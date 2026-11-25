@@ -1658,6 +1658,19 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   arrows. Rows that are no part of
   the whole close it by name and figure under the legend, their figures ending with the
   legend's. Its table twin is `RankedBarsTable`.
+- **Details walked from the keyboard:** a text that is no control and whose hint is a detail —
+  a whole id or date where the line prints its start, an exact figure, how a figure is counted —
+  is a Tab stop always, by the rule a cut text follows while it is cut (`cutTextStops`), so focus
+  shows its detail as the pointer does: the Analytics bar's freshness, a quota window's bar, the
+  spending table's summary, a holder's name in the card. Such texts that repeat a row each are
+  one stop for the list that holds them, which declares itself a walk (`data-hint-walk`): the
+  arrows, Home and End walk its texts in reading order and stop at its ends, and Tab comes back to
+  the text last walked to. A walk inside one is a part of it, so the card's agents, with their
+  dates, ids and figures of usage, are one stop, and so are a goal's participants, its watchers,
+  the usage lines and the commits under the Volumes numbers. A text in a table's row no walk holds
+  is the row's and no stop of its own. Before, an agent's dates and id were out of the keyboard's
+  reach, and a stop each would have been forty on a task of ten agents. At rest nothing changes:
+  a stop shows only by its focus ring.
 - **Empty and error states:** one shared state component (`DataEmptyState`)
   explains what is absent, why it matters, and the next valid action when one
   exists. It stands in the middle of the space the data would fill when a whole
