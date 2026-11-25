@@ -4,9 +4,8 @@
  * when it would only repeat the name. Leaving the page takes back all it wrote. Every hint
  * states its kind, and one that states none is no hint.
  */
-import { defineComponent, effectScope, nextTick, ref } from 'vue'
+import { effectScope, nextTick } from 'vue'
 
-import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useCutTextStops } from '@/shared/ui/cutTextStops.ts'
@@ -15,17 +14,9 @@ import {
   tooltipAnchorOf,
   tooltipDescriptions,
   tooltipOf,
-  vTooltip,
 } from '@/shared/ui/tooltipAnchors.ts'
 
-function host(template: string, state: Record<string, unknown> = {}) {
-  const values = Object.fromEntries(Object.entries(state).map(([key, value]) => [key, ref(value)]))
-  const wrapper = mount(
-    defineComponent({ directives: { tooltip: vTooltip }, setup: () => values, template }),
-    { attachTo: document.body },
-  )
-  return { values, wrapper }
-}
+import { host, layOutLines, overflowing } from '../support/cutText.ts'
 
 const described = (element: Element) =>
   (element.getAttribute('aria-describedby') ?? '')
@@ -185,30 +176,6 @@ describe('v-tooltip for assistive technology', () => {
     expect(tooltipDescriptions.has(id)).toBe(false)
   })
 })
-
-/**
- * A box that holds more than it shows, as a browser would measure it: 100px wide and 200px of
- * what it holds, of which its text is laid out `text` pixels wide from its start.
- */
-function overflowing(element: HTMLElement, text = 200) {
-  element.style.overflowX = 'hidden'
-  Object.defineProperty(element, 'scrollWidth', { value: 200 })
-  Object.defineProperty(element, 'clientWidth', { value: 100 })
-  element.getBoundingClientRect = () => rect(100)
-  element.dataset.textWidth = String(text)
-}
-
-/** A line's box from the left edge, `width` wide and one line tall. */
-const rect = (width: number) =>
-  ({ left: 0, right: width, top: 0, bottom: 16, width, height: 16, x: 0, y: 0 }) as DOMRect
-
-/** A text's line laid out as wide as the box it stands in says (`overflowing`). */
-function layOutLines() {
-  vi.spyOn(Range.prototype, 'getClientRects').mockImplementation(function laidOut(this: Range) {
-    const box = this.startContainer.parentElement?.closest<HTMLElement>('[data-text-width]')
-    return [rect(Number(box?.dataset.textWidth ?? 0))] as unknown as DOMRectList
-  })
-}
 
 describe('textIsClipped', () => {
   // jsdom lays out nothing: a text's line is as wide as the box it stands in says (`overflowing`).

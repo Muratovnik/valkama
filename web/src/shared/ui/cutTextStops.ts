@@ -6,8 +6,9 @@
  * the keyboard's walk while it is cut, so focus a key brings shows its whole words at once, as a
  * control's are shown (`hintManager.ts`); whole, it is none. Cut is what the hints already measure
  * (`textIsClipped`), read as the stop is settled. A name that is a control is reached as that
- * control, and one in a list, a tree or a table its keys walk as that row or cell: a stop of its
- * own there would break the one stop such a composite is.
+ * control, and one in a list, a tree or a table its keys walk as that row or cell, whose focus
+ * shows the cut words it holds (`focusAnchorOf`): a stop of its own there would break the one stop
+ * such a composite is. Both read what a control is from one list (`controlParts.ts`).
  *
  * The stops are settled as each Tab is pressed, either way, before the browser picks where focus
  * goes, so they are right for the width the page has then. A press of the pointer ends the walk and
@@ -21,62 +22,11 @@
  */
 import { onScopeDispose } from 'vue'
 
-import { textIsClipped, tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
-
-/** A `tabindex` the page's markup writes, not the one a stop has. */
-const OWN_TABINDEX = '[tabindex]:not([data-tooltip-stop])'
-/**
- * What a reader presses or works as one control: text in it or holding it is that control's. A tab
- * is a button, and a tree's rows are rows its keys move focus to, so neither needs a role here.
- */
-const CONTROL = [
-  'a[href]',
-  'button',
-  'input',
-  'label',
-  'select',
-  'summary',
-  'textarea',
-  '[contenteditable]:not([contenteditable="false"])',
-  ...[
-    'button',
-    'checkbox',
-    'combobox',
-    'grid',
-    'gridcell',
-    'link',
-    'listbox',
-    'menu',
-    'menubar',
-    'menuitem',
-    'menuitemcheckbox',
-    'menuitemradio',
-    'option',
-    'radio',
-    'radiogroup',
-    'row',
-    'searchbox',
-    'slider',
-    'spinbutton',
-    'switch',
-    'textbox',
-    'tree',
-    'treeitem',
-  ].map((role) => `[role="${role}"]`),
-  // A row or a cell a table's keys move focus to, whatever role the table writes.
-  ...['tr', 'td', 'th'].map((part) => `${part}${OWN_TABINDEX}`),
-].join(', ')
-/** What focus stands on by the page's own markup. */
-const FOCUSABLE = `${CONTROL}, ${OWN_TABINDEX}`
+import { CONTROL, FOCUSABLE } from '@/shared/ui/controlParts.ts'
+import { saysCutWords, textIsClipped } from '@/shared/ui/tooltipAnchors.ts'
 
 /** The keyboard walks the page: from a Tab to the next press of the pointer. */
 let walking = false
-
-/** Whether the element's hint says its words whole while they are cut. */
-function saysCutWords(element: HTMLElement) {
-  const tooltip = tooltipOf(element)
-  return tooltip !== undefined && (tooltip.clipped || tooltip.words !== '')
-}
 
 /**
  * Whether the element is a control, holds one, or stands in one or in what hides it: its words

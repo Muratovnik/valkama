@@ -1,0 +1,100 @@
+/**
+ * Focus a key brings onto a control shows the cut words it holds as its own (`focusAnchorOf`): a
+ * tree's row its title, a cell its own, a press the title in it, while a control's own hint, the
+ * words of a control inside it, and what a field, a list or a landing holds stay out of it.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { focusAnchorOf, textIsClipped } from '@/shared/ui/tooltipAnchors.ts'
+
+import { host, layOutLines, overflowing } from '../support/cutText.ts'
+
+const words = 'Rover telemetry and ground station planning'
+const holder = 'reviewer of the night shift'
+const at = (selector: string) => document.querySelector<HTMLElement>(selector) as HTMLElement
+const anchorOf = (selector: string) => focusAnchorOf(at(selector))?.dataset.case ?? null
+
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+/** A tree's row, a press holding a cut title, and what holds words that are not its own. */
+function controls() {
+  const { wrapper } = host(
+    `<div>
+    <table role="treegrid"><tr data-case="row" tabindex="0">
+      <td data-case="work" tabindex="-1"><span>MAIN-1</span><span data-case="title" v-tooltip.clipped="words">{{ words }}</span></td>
+      <td data-case="state" tabindex="-1">Open</td>
+      <td data-case="holder-cell" tabindex="-1"><span data-case="holder" v-tooltip.clipped="holder">{{ holder }}</span></td>
+    </tr></table>
+    <button data-case="press"><span data-case="press-title" v-tooltip.clipped="words">{{ words }}</span></button>
+    <button data-case="own" v-tooltip.detail="'Goes home'"><span data-case="own-title" v-tooltip.clipped="words">{{ words }}</span></button>
+    <div role="row" data-case="holds-press" tabindex="0"><button data-case="inner" v-tooltip.clipped="words">{{ words }}</button></div>
+    <button data-case="words-detail"><span data-case="lead" v-tooltip.detail="{ text: 'Ran for an hour', words }">{{ words }}</span></button>
+    <article data-case="landing" tabindex="-1"><p data-case="landing-text" v-tooltip.clipped="words">{{ words }}</p></article>
+    <div role="listbox" data-case="listbox" tabindex="0"><div role="option"><span data-case="option-text" v-tooltip.clipped="words">{{ words }}</span></div></div>
+    <div data-case="field" role="textbox" contenteditable="true"><span data-case="field-text" v-tooltip.clipped="words">{{ words }}</span></div>
+  </div>`,
+    { holder, words },
+  )
+  for (const element of document.querySelectorAll<HTMLElement>('[data-tooltip]'))
+    overflowing(element)
+  return wrapper
+}
+
+describe('focus on a control shows the cut words it holds as its own (`focusAnchorOf`)', () => {
+  // jsdom lays out nothing, so a cut is a box that says it is cut (`overflowing`).
+  beforeEach(() => {
+    layOutLines()
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('shows the first cut text a row holds, in reading order, and a cell its own', () => {
+    const wrapper = controls()
+    expect(anchorOf('[data-case="row"]'), 'the row: its title').toBe('title')
+    expect(anchorOf('[data-case="work"]'), 'the title’s cell').toBe('title')
+    expect(anchorOf('[data-case="holder-cell"]'), 'the holder’s cell').toBe('holder')
+    expect(anchorOf('[data-case="state"]'), 'a cell that cuts nothing').toBeNull()
+    at('[data-case="title"]').dataset.textWidth = '90'
+    expect(anchorOf('[data-case="row"]'), 'the title whole: the next cut one').toBe('holder')
+    at('[data-case="holder"]').dataset.textWidth = '90'
+    expect(anchorOf('[data-case="row"]'), 'all whole: none').toBeNull()
+    wrapper.unmount()
+  })
+
+  it('shows the cut words a press holds, and a detail on words only while they are cut', () => {
+    const wrapper = controls()
+    expect(anchorOf('[data-case="press"]')).toBe('press-title')
+    expect(anchorOf('[data-case="words-detail"]')).toBe('lead')
+    at('[data-case="lead"]').dataset.textWidth = '90'
+    expect(
+      anchorOf('[data-case="words-detail"]'),
+      'its words whole: its detail is not the press’s',
+    ).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('keeps a control’s own hint, and the words of a control inside it to that control', () => {
+    const wrapper = controls()
+    expect(anchorOf('[data-case="own"]'), 'a press with a hint of its own shows that').toBe('own')
+    expect(
+      anchorOf('[data-case="holds-press"]'),
+      'a press inside a row speaks for itself',
+    ).toBeNull()
+    expect(anchorOf('[data-case="inner"]')).toBe('inner')
+    wrapper.unmount()
+  })
+
+  it('shows nothing for what holds other words than its own: a landing, a list, a field', () => {
+    const wrapper = controls()
+    expect(anchorOf('[data-case="landing"]')).toBeNull()
+    expect(anchorOf('[data-case="listbox"]')).toBeNull()
+    expect(anchorOf('[data-case="field"]')).toBeNull()
+    // The present control: each of their texts is cut and says its words whole.
+    for (const text of ['landing-text', 'option-text', 'field-text'])
+      expect(textIsClipped(at(`[data-case="${text}"]`)), text).toBe(true)
+    wrapper.unmount()
+  })
+})

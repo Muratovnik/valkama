@@ -1,0 +1,68 @@
+/**
+ * What a reader presses, chooses or works as one control, as the hints read it: words that stand
+ * in a control are that control's. Focus on a control shows the cut words it holds as its own
+ * (`focusAnchorOf`), and a cut text in none is a stop of its own (`cutTextStops.ts`).
+ */
+
+const roles = (...names: string[]) => names.map((name) => `[role="${name}"]`)
+
+/** A `tabindex` the page's markup writes, not the one a cut text's stop has (`cutTextStops.ts`). */
+const OWN_TABINDEX = '[tabindex]:not([data-tooltip-stop])'
+
+/**
+ * What is pressed or chosen as one, the words in it its own. A tab is a button, and a tree's rows
+ * are rows its keys move focus to, so neither needs a role here.
+ */
+export const PRESSED = [
+  'a[href]',
+  'button',
+  'summary',
+  ...roles(
+    'button',
+    'checkbox',
+    'combobox',
+    'gridcell',
+    'link',
+    'menuitem',
+    'menuitemcheckbox',
+    'menuitemradio',
+    'option',
+    'radio',
+    'row',
+    'switch',
+    'treeitem',
+  ),
+  // A row or a cell a table's keys move focus to, whatever role the table writes.
+  ...['tr', 'td', 'th'].map((part) => `${part}${OWN_TABINDEX}`),
+].join(', ')
+
+/**
+ * Every control: what is pressed as one, a field whose words are what is typed in it, and a
+ * composite its keys walk, whose words are its items'.
+ */
+export const CONTROL = [
+  PRESSED,
+  'input',
+  'label',
+  'select',
+  'textarea',
+  '[contenteditable]:not([contenteditable="false"])',
+  ...roles(
+    'grid',
+    'listbox',
+    'menu',
+    'menubar',
+    'radiogroup',
+    'searchbox',
+    'slider',
+    'spinbutton',
+    'textbox',
+    'tree',
+  ),
+].join(', ')
+
+/** What focus stands on by the page's own markup. */
+export const FOCUSABLE = `${CONTROL}, ${OWN_TABINDEX}`
+
+/** A row's part: what a row's cells say is the row's. */
+export const CELL = 'td, th, [role="gridcell"]'

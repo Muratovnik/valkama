@@ -1172,8 +1172,13 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   scope's words beside an Analytics section's heading — is a Tab stop while it is cut, by one
   rule for every such text (`cutTextStops`), and focus a key brings there lays its whole words at
   once, as on a control; whole, it is none, and Tab passes it by. A name that is a control is
-  reached as that control, and one in a list, tree or table its keys walk as that row or cell.
-  The stops are settled as each Tab goes down, either way, and a press of the pointer ends the
+  reached as that control, and one in a list, tree or table its keys walk as that row or cell:
+  focus a key brings onto a press, a row or a cell lays at once the whole words of the first cut
+  text it holds as its own (`focusAnchorOf`), as a chain's row its title, unless it has a hint of
+  its own, and a text in a control inside it is that control's. A tree's row lays its title, and
+  → to the holder's cell lays the holder's name; a field, a list and a landing hold no words of
+  their own. Before, focus on a row of a goal's contents stood on the row while its cut title lay
+  in the row's cell, and showed nothing. The stops are settled as each Tab goes down, either way, and a press of the pointer ends the
   walk and takes them away before anything takes focus, so a press gives focus where it gave it
   before. Focus stays on such a text when a width leaves it whole, which takes its words down, and
   a width that cuts it again lays them again, unless Escape took them down there. A reader is told

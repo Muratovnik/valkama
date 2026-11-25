@@ -63,12 +63,15 @@
  * the hint is its name, as `aria-label`; otherwise it is its description, through
  * `aria-describedby` and a hidden copy of the words the host keeps, unless it says nothing
  * the name does not, which would only be heard twice. A cut text that is no control is reached
- * from the keyboard by one rule, `cutTextStops.ts`: a Tab stop while it is cut.
+ * from the keyboard by one rule, `cutTextStops.ts`: a Tab stop while it is cut. One a control
+ * holds as its own, as a tree's row its title, is reached as that control: focus on it shows the
+ * whole words (`focusAnchorOf`), and adds nothing to what a reader hears of it.
  */
 import { shallowReactive } from 'vue'
 import type { Directive, DirectiveBinding } from 'vue'
 
 import type { SeriesSlot } from '@/shared/lib/seriesColors.ts'
+import { CELL, CONTROL, PRESSED } from '@/shared/ui/controlParts.ts'
 import { hintAnchorGone, hintAnchorResized } from '@/shared/ui/hintManager.ts'
 import type { Box, HintAlign, HintSide } from '@/shared/ui/hintPlacement.ts'
 import type { Point } from '@/shared/ui/hintWay.ts'
@@ -373,14 +376,55 @@ export function pointerAnchorOf(
  * hint of its own inside an element whose hint is its words whole (`clipped`), that element's,
  * since the control's words are a part of the words it cuts: a table's row name with an id after
  * it holds that hint on the line, and focus on the name's press showed nothing of what the
- * pointer saw there. A control inside an element with any other hint shows none: it is not that
- * element, and what the element's hint says is not its own.
+ * pointer saw there. A control inside an element with any other hint shows none of that hint: it
+ * is not that element, and what the element's hint says is not its own.
+ *
+ * Failing those, a control shows the cut words it holds as its own (`heldCutWordsOf`): focus on a
+ * tree's row stood on the row while the row's cut title lay in a cell inside it, and showed
+ * nothing, so a keyboard reader who sees never read a long title there.
  */
 export function focusAnchorOf(target: EventTarget | null): HTMLElement | null {
+  if (!(target instanceof Element)) return null
   const anchor = tooltipAnchorOf(target)
-  if (!anchor || !(target instanceof Element)) return null
-  if (anchor === target || areaOf(target)?.contains(anchor)) return anchor
-  return tooltipOf(anchor)?.kind === 'clipped' ? anchor : null
+  const speaks =
+    anchor !== null &&
+    (anchor === target ||
+      areaOf(target)?.contains(anchor) === true ||
+      tooltipOf(anchor)?.kind === 'clipped')
+  return speaks ? anchor : heldCutWordsOf(target)
+}
+
+/** Whether the element's hint says its words whole while they are cut: `clipped`, or `words`. */
+export function saysCutWords(element: Element) {
+  const tooltip = tooltipOf(element)
+  return tooltip !== undefined && (tooltip.clipped || tooltip.words !== '')
+}
+
+/**
+ * The cut words a control holds as its own, which focus on it shows as the pointer shows them on
+ * the words: the first, in reading order, of the texts in it whose hint says them whole and which
+ * are cut now. Only what is pressed or chosen as one holds words of its own (`PRESSED`): a field's
+ * are what is typed in it, and a composite's or a landing's are its items'. A text in another
+ * control inside it is that control's, but a row's cells are the row's: a tree row's cut holder is
+ * shown by focus on the holder's cell, which the row's keys reach, while focus on the row shows
+ * its cut title. One surface shows at a time, so a row that cuts two texts shows the first.
+ */
+function heldCutWordsOf(control: Element): HTMLElement | null {
+  if (!control.matches(PRESSED)) return null
+  for (const text of control.querySelectorAll<HTMLElement>('[data-tooltip]'))
+    if (saysCutWords(text) && ownedBy(text, control) && textIsClipped(text)) return text
+  return null
+}
+
+/** Whether no control inside `control` holds `text`, but for a cell of the row it is. */
+function ownedBy(text: Element, control: Element) {
+  for (
+    let holder = text.closest(CONTROL);
+    holder && holder !== control;
+    holder = holder.parentElement?.closest(CONTROL) ?? null
+  )
+    if (!holder.matches(CELL)) return false
+  return true
 }
 
 /** The element whose hover holds `anchor`'s hint up: its area, or itself. */
