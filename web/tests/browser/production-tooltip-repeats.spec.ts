@@ -37,6 +37,8 @@ type Locale = 'en' | 'ru'
 const WORDS = {
   en: { action: 'Open in VS Code', picture: 'Open the picture full size', state: 'running' },
   ru: { action: 'Открыть в VS Code', picture: 'Открыть картинку целиком', state: 'идёт' },
+  // The signs beside a session button's name say whose client it is (DESIGN.md «Hints»).
+  client: 'Claude Code',
 } as const
 
 async function prepare(page: Page, locale: Locale, width: number) {
@@ -301,7 +303,8 @@ for (const width of [1280, 390] as const)
       await pointAt(page, button)
       await expect(hint(page)).toBeVisible()
       const note = hint(page).locator('.tooltip-note')
-      await expect(note).toHaveText(WORDS[locale].state)
+      // Under the action, what the signs beside the name say: whose client, then the state.
+      await expect(note).toHaveText(`${WORDS.client} · ${WORDS[locale].state}`)
       const lines = await hint(page).evaluate((node) => {
         const text = [...node.childNodes].find(
           (child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim(),
