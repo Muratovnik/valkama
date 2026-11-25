@@ -1185,7 +1185,16 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   field's words are its label's alone, and a list and a landing hold none of their own. Before,
   focus on a row of a goal's contents stood on the row while its cut title lay in the row's cell,
   and focus on a question's radio while its option's cut excerpt lay in the label around it, and
-  neither showed anything. The stops are settled as each Tab goes down, either way, and a press of the pointer ends the
+  neither showed anything. A field that keeps focus over its list and names the highlighted row
+  (`aria-activedescendant`), as the task finder's, the `@` list's and the Work filter's menu do,
+  stands on that row and holds no words of its own while it names one: a key that moves the
+  highlight lays at once the whole words of the first cut text the row holds as its own, where
+  and in the type the pointer's rest lays them, and takes the old row's down; a row whose words
+  are whole lays none, and Escape takes them down and goes no further. A highlight the pointer
+  moves lays nothing, and takes a key's words down, and so does one the page puts on the rows a
+  typed word brought, as a key that acts brings no hint: the pointer raises a row's cut words as
+  before, and the list a key typed into is the page's answer. Before, the keys walked those rows
+  with focus in the field, and no row's cut words ever showed. The stops are settled as each Tab goes down, either way, and a press of the pointer ends the
   walk and takes them away before anything takes focus, so a press gives focus where it gave it
   before. Focus stays on such a text when a width leaves it whole, which takes its words down, and
   a width that cuts it again lays them again, unless Escape took them down there. A reader is told

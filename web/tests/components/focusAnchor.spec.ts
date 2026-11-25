@@ -4,6 +4,8 @@
  * labels or describes it, while a control's own hint, the words of a control inside it, and what a
  * field, a list or a landing holds stay out of it.
  */
+import { nextTick } from 'vue'
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { focusAnchorOf, textIsClipped } from '@/shared/ui/tooltipAnchors.ts'
@@ -127,6 +129,49 @@ describe('focus on a control shows the cut words it holds as its own (`focusAnch
     expect(anchorOf('[data-case="why"]'), 'whose focus shows them').toBe('why-words')
     expect(anchorOf('[data-case="landing"]'), 'a landing named by a cut heading').toBeNull()
     expect(textIsClipped(at('[data-case="heading"]')), 'which is cut').toBe(true)
+    wrapper.unmount()
+  })
+
+  it('stands on the row a field or a list names as highlighted, and shows only that row’s words', async () => {
+    const { values, wrapper } = host(
+      `<div>
+      <label for="find"><span data-case="field-label" v-tooltip.clipped="words">{{ words }}</span></label>
+      <input data-case="field" id="find" role="combobox" :aria-activedescendant="active" />
+      <div role="listbox">
+        <div role="option" id="first"><span>MAIN-1</span><span data-case="first-title" v-tooltip.clipped="words">{{ words }}</span><span data-case="first-detail" v-tooltip.clipped="holder">{{ holder }}</span></div>
+        <div role="option" id="choice" data-case="choice" v-tooltip.detail="'Every label at once'">All of them</div>
+      </div>
+      <div role="listbox" data-case="list" tabindex="0" aria-activedescendant="second"><div role="option" id="second"><span data-case="second-title" v-tooltip.clipped="words">{{ words }}</span></div></div>
+    </div>`,
+      { active: 'first', holder, words },
+    )
+    for (const element of document.querySelectorAll<HTMLElement>('[data-tooltip]'))
+      overflowing(element)
+    expect(anchorOf('[data-case="field"]'), 'the row’s first cut text').toBe('first-title')
+    expect(anchorOf('[data-case="list"]'), 'a list naming its own highlighted row').toBe(
+      'second-title',
+    )
+    at('[data-case="first-title"]').dataset.textWidth = '90'
+    expect(anchorOf('[data-case="field"]'), 'the title whole: the next cut one').toBe(
+      'first-detail',
+    )
+    at('[data-case="first-detail"]').dataset.textWidth = '90'
+    expect(
+      anchorOf('[data-case="field"]'),
+      'a row all whole: none, not the field’s label',
+    ).toBeNull()
+    values.active.value = 'choice'
+    await nextTick()
+    expect(anchorOf('[data-case="field"]'), 'a row’s own detail is no cut words of it').toBeNull()
+    // The present control: the same field with no highlighted row shows its label's words.
+    values.active.value = undefined
+    await nextTick()
+    expect(anchorOf('[data-case="field"]'), 'no row: the field’s label').toBe('field-label')
+    values.active.value = 'gone'
+    await nextTick()
+    expect(anchorOf('[data-case="field"]'), 'a row the page lacks: the field’s label').toBe(
+      'field-label',
+    )
     wrapper.unmount()
   })
 

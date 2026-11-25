@@ -31,6 +31,12 @@
  *   opened or back to the element a closed one came from, is the page's, and its hint would make
  *   the next Escape close the hint instead of the layer under it. Focus moving from the anchor
  *   into the shown surface, or within it, keeps it and asks for nothing else.
+ * - Focus on an element that names its highlighted row (`aria-activedescendant`), as a search
+ *   field over its list does, stands on that row (`focusAnchorOf`): a key that moves the highlight
+ *   shows the new row's hint at once, as a key moving focus does, and the old row's goes. A
+ *   highlight the pointer moves, or the page moves after a key that typed, as rows arriving for the
+ *   words typed do, shows nothing and takes the old row's hint down: the pointer's own hints are
+ *   its own, and the list the words changed is the page's answer, as is focus after an acting key.
  * - Escape closes the hint and goes no further; with no hint up it is not touched. One focus raised
  *   stays closed while focus stays, until another key moves it, whatever a width does to its anchor.
  * - A press closes the hint. Resting on what was pressed brings none back; another anchor, or
@@ -50,6 +56,9 @@
  */
 import { computed, onScopeDispose, shallowRef } from 'vue'
 
+import { activeRowOf } from '@/shared/ui/controlParts.ts'
+import { walkHighlight } from '@/shared/ui/highlightWalk.ts'
+import type { HighlightWalk } from '@/shared/ui/highlightWalk.ts'
 import { closeUnderPopups } from '@/shared/ui/hintPopups.ts'
 import { crossesReach, reachedAt } from '@/shared/ui/hintReach.ts'
 import { onWayTo } from '@/shared/ui/hintWay.ts'
@@ -145,6 +154,8 @@ let coolTimer: ReturnType<typeof setTimeout> | undefined
 let dismissed: { anchor: HTMLElement; part: Element | null } | null = null
 /** A key that moves focus, not a press, was the last input: focus that moves is the reader's. */
 let keyed = false
+/** Who moves the highlight of the row focus stands on, while the listeners run. */
+let walk: HighlightWalk | null = null
 /** Where the pointer stood last, and where it last stood on the shown hint's anchor. */
 let lastAt: Point | null = null
 let leftFrom: Point | null = null
@@ -431,21 +442,39 @@ function escape(event: KeyboardEvent) {
 function focusIn(event: FocusEvent) {
   const target = event.target instanceof Element ? event.target : null
   focused.value = target
+  walk?.follow(target)
   if (!keyed || !target) return
   // Focus a key moved is where the reader stands now, not where the pointer rests.
   pointed.value = null
   showFocused(target)
 }
 
-/** Focus a key brought to `target` shows its anchor's hint, if that is `only` where one is named. */
+/**
+ * Focus a key brought to `target` shows its anchor's hint, if that is `only` where one is named;
+ * on a highlighted row it names, only while the key that walked there is the reader's last act.
+ */
 function showFocused(target: Element, only?: HTMLElement) {
   if (onShownSurface(target) || !target.matches(':focus-visible')) return
+  if (activeRowOf(target) && walk?.walked() !== true) return
   const asked = resolve(target, 'focus')
   if (asked && (only === undefined || asked.anchor === only)) open(asked, 'focus')
 }
 
+/**
+ * The focused element names another row as highlighted, or none: the hint focus raised on the row
+ * it named goes, and a key that moved the highlight shows the new row's.
+ */
+function highlightMoved() {
+  const target = focused.value
+  if (!target) return
+  const now = shown.value
+  if (now?.by === 'focus' && resolve(target, 'focus')?.anchor !== now.anchor) close()
+  if (keyed) showFocused(target)
+}
+
 function focusOut(event: FocusEvent) {
   focused.value = null
+  walk?.follow(null)
   const now = shown.value
   if (now?.by !== 'focus') return
   const keeps = (target: EventTarget | null) =>
@@ -518,6 +547,7 @@ function listen(): () => void {
     },
     captured,
   )
+  walk = walkHighlight(signal, (event) => !ACTING_KEYS.has(event.key), highlightMoved)
   // At the window, ahead of every listener on the page, so the key goes no further.
   window.addEventListener('keydown', escape, captured)
   document.addEventListener('focusin', focusIn, { signal })
@@ -525,7 +555,10 @@ function listen(): () => void {
   document.addEventListener('scroll', scrolled, quietly)
   document.addEventListener('scrollend', scrollEnded, quietly)
   closeUnderPopups(shown, close, signal)
-  return () => listening.abort()
+  return () => {
+    listening.abort()
+    walk = null
+  }
 }
 
 function reset() {

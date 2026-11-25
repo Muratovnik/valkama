@@ -67,3 +67,14 @@ export const FOCUSABLE = `${CONTROL}, ${OWN_TABINDEX}`
 
 /** A row's part: what a row's cells say is the row's. */
 export const CELL = 'td, th, [role="gridcell"]'
+
+/**
+ * The row an element names as the one its keys highlight (`aria-activedescendant`), as a search
+ * field keeping focus over its list does, or null: for the hints, focus on the element stands on
+ * that row.
+ */
+export function activeRowOf(element: Element): HTMLElement | null {
+  const id = element.getAttribute('aria-activedescendant')
+  const row = id ? element.ownerDocument.querySelector(`#${CSS.escape(id)}`) : null
+  return row instanceof HTMLElement ? row : null
+}

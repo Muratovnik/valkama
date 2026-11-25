@@ -7,7 +7,8 @@
  * the list, and names the highlighted row through `aria-activedescendant`; a
  * pointer press anywhere on it, a group's name included, is kept from stealing
  * the caret for the same reason. The host places it: this draws the surface, not
- * where it stands.
+ * where it stands. A row's words the list cuts show whole under the pointer, and on
+ * the row a key highlights, as focus on a row shows them (`focusAnchorOf`).
  *
  * A group may offer choices about the group itself in its head, which stays in
  * sight while its values scroll. A list holds options and nothing else, and a

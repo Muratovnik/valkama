@@ -72,7 +72,7 @@ import { shallowReactive } from 'vue'
 import type { Directive, DirectiveBinding } from 'vue'
 
 import type { SeriesSlot } from '@/shared/lib/seriesColors.ts'
-import { CELL, CONTROL, PRESSED } from '@/shared/ui/controlParts.ts'
+import { activeRowOf, CELL, CONTROL, PRESSED } from '@/shared/ui/controlParts.ts'
 import { hintAnchorGone, hintAnchorResized } from '@/shared/ui/hintManager.ts'
 import type { Box, HintAlign, HintSide } from '@/shared/ui/hintPlacement.ts'
 import type { Point } from '@/shared/ui/hintWay.ts'
@@ -384,9 +384,16 @@ export function pointerAnchorOf(
  * what labels or describes it: focus on a tree's row stood on the row while the row's cut title lay
  * in a cell inside it, and showed nothing, so a keyboard reader who sees never read a long title
  * there.
+ *
+ * Focus on an element that names a highlighted row (`aria-activedescendant`), as a search field
+ * keeps focus over its list, stands on that row: it shows the cut words the row holds as its own
+ * and nothing of the field's, so a row whose words are whole shows none. The keys walked the task
+ * finder's rows and the `@` list's with focus in the field, and a row's cut title showed nothing.
  */
 export function focusAnchorOf(target: EventTarget | null): HTMLElement | null {
   if (!(target instanceof Element)) return null
+  const row = activeRowOf(target)
+  if (row) return heldCutWordsOf(row)
   const anchor = tooltipAnchorOf(target)
   const speaks =
     anchor !== null &&

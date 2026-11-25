@@ -14,7 +14,8 @@
  *
  * Focus stays in the field, which names the active row and keeps the keys; this
  * only draws and answers a pointer. A name, title or line the row cuts short shows
- * whole under the pointer, as other cut text does.
+ * whole under the pointer, as other cut text does, and the first of them on the row
+ * a key highlights, as focus on a row shows it (`focusAnchorOf`).
  */
 import { computed, ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
