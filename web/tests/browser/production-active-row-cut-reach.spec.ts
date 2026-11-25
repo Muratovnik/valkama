@@ -1,10 +1,11 @@
 /**
  * A key that moves the highlight in a list whose field keeps focus and names the highlighted row
  * (`aria-activedescendant`), in the real app over the browser double. The oracle is the
- * requirement (`DESIGN.md`, Hints): focus a key brings lays the whole words of the first cut text
- * a row holds as its own at once, and a field that names its highlighted row stands on that row,
- * so a key that moves the highlight lays the new row's cut words where the pointer's rest lays
- * them, in the same type, and takes the old row's down; a row whose words are whole lays none.
+ * requirement (`DESIGN.md`, Hints): focus a key brings lays the whole words of the cut texts a
+ * row holds as its own at once, several on one line, and a field that names its highlighted row
+ * stands on that row, so a key that moves the highlight lays the new row's cut words where the
+ * pointer's rest lays them, in the same type, and takes the old row's down; a row whose words
+ * are whole lays none.
  * Escape takes the words down and goes no further; with no words up it does what it did. The
  * pointer's path is as before: a highlight it moves lays nothing by focus, and its rest on a cut
  * text lays the words. Rows the page highlights for the words typed lay nothing either. Before,
@@ -81,11 +82,16 @@ const cutParts = (row: Locator) =>
       ),
     )
 
-/** The words of the first cut part of a row whose parts say `words`, in reading order. */
-async function firstCut(row: Locator, words: readonly string[]) {
+/**
+ * The words a key lays whole for a row whose parts say `words`, in reading order: those of every
+ * part from the first cut one to the last, joined by a space as the rows show nothing between
+ * them; none where none is cut.
+ */
+async function laidWords(row: Locator, words: readonly string[]) {
   const cut = await cutParts(row)
   expect(cut, 'one flag for each of the row’s parts').toHaveLength(words.length)
-  return words[cut.indexOf(true)] ?? null
+  const [first, last] = [cut.indexOf(true), cut.lastIndexOf(true)]
+  return first < 0 ? null : words.slice(first, last + 1).join(' ')
 }
 
 /** Where the whole words stand and the type they are drawn in. */
@@ -202,11 +208,11 @@ for (const lang of ['en', 'ru'] as const)
         const { dialog, field, rows } = await finder(page, lang, width)
         const whole = wholeText(page)
         const [first, next, short] = [rows.nth(0), rows.nth(1), rows.nth(2)]
-        expect(await firstCut(first, [FIRST_TITLE, 'state']), 'the first title is cut').toBe(
+        expect(await laidWords(first, [FIRST_TITLE, 'state']), 'the first title is cut').toBe(
           FIRST_TITLE,
         )
-        expect(await firstCut(next, [NEXT_TITLE, 'state']), 'and the next').toBe(NEXT_TITLE)
-        expect(await firstCut(short, [SHORT_TITLE, 'state']), 'the short one is whole').toBeNull()
+        expect(await laidWords(next, [NEXT_TITLE, 'state']), 'and the next').toBe(NEXT_TITLE)
+        expect(await laidWords(short, [SHORT_TITLE, 'state']), 'the short one is whole').toBeNull()
 
         await check(field, 'focus stays in the field').toBeFocused()
         expect(await names(field, first), 'the rows arrived on the first').toBe(true)
@@ -249,15 +255,19 @@ for (const lang of ['en', 'ru'] as const)
         await record(info, `finder ${lang} ${width}`, { keyed, pointed })
       })
 
-      test('↑ and ↓ in the @ list lay the highlighted row’s first cut words whole', async ({
+      test('↑ and ↓ in the @ list lay the highlighted row’s cut words whole', async ({
         page,
       }, info) => {
         const { comment, drawer, list, rows } = await mentions(page, lang, width)
         const whole = wholeText(page)
         const [task, file, notes] = [rows.nth(0), rows.nth(1), rows.nth(2)]
-        expect(await firstCut(task, ['MAIN-3', TASK.title, 'state']), 'the task fits').toBeNull()
-        const fileCut = await firstCut(file, fileWords(LONG_FILE))
-        const notesCut = await firstCut(notes, fileWords(NOTES, LINE))
+        expect(await laidWords(task, ['MAIN-3', TASK.title, 'state']), 'the task fits').toBeNull()
+        const fileCut = await laidWords(file, fileWords(LONG_FILE))
+        expect(await cutParts(file), 'its name and its path both cut, laid together').toEqual([
+          true,
+          true,
+        ])
+        const notesCut = await laidWords(notes, fileWords(NOTES, LINE))
         expect(fileCut, 'the long file’s row cuts its words').not.toBeNull()
         expect(notesCut, 'the notes’ row cuts its line').toBe(LINE)
 
@@ -267,9 +277,7 @@ for (const lang of ['en', 'ru'] as const)
 
         await page.keyboard.press('ArrowDown')
         expect(await names(comment, file)).toBe(true)
-        await check(whole, '↓ lays the file row’s first cut words at once').toHaveText(
-          fileCut ?? '',
-        )
+        await check(whole, '↓ lays the file row’s cut words at once').toHaveText(fileCut ?? '')
         const keyed = await look(page)
         await page.screenshot({ path: info.outputPath(`mentions-${lang}-${width}.png`) })
         await page.keyboard.press('ArrowDown')
@@ -311,11 +319,11 @@ for (const lang of ['en', 'ru'] as const)
       }, info) => {
         const { field, menu, row } = await labels(page, lang, width)
         const whole = wholeText(page)
-        expect(await firstCut(row(FIRST_LABEL), [FIRST_LABEL]), 'the first label is cut').toBe(
+        expect(await laidWords(row(FIRST_LABEL), [FIRST_LABEL]), 'the first label is cut').toBe(
           FIRST_LABEL,
         )
-        expect(await firstCut(row(NEXT_LABEL), [NEXT_LABEL]), 'and the next').toBe(NEXT_LABEL)
-        expect(await firstCut(row(SHORT_LABEL), [SHORT_LABEL]), 'the short one fits').toBeNull()
+        expect(await laidWords(row(NEXT_LABEL), [NEXT_LABEL]), 'and the next').toBe(NEXT_LABEL)
+        expect(await laidWords(row(SHORT_LABEL), [SHORT_LABEL]), 'the short one fits').toBeNull()
         await check(field, 'focus stays in the field').toBeFocused()
         expect(await names(field, row(FIRST_LABEL)), 'stepping in lands on the first').toBe(true)
         await check(whole, 'a highlight the pointer’s step put there lays nothing').toBeHidden()
@@ -391,7 +399,7 @@ for (const lang of ['en', 'ru'] as const)
         await page.keyboard.press('ArrowDown')
         expect(await names(comment, rows.nth(2))).toBe(true)
         await check(wholeText(page)).toHaveText(
-          (await firstCut(rows.nth(2), fileWords(NOTES, LINE))) ?? '',
+          (await laidWords(rows.nth(2), fileWords(NOTES, LINE))) ?? '',
         )
         await keptInWindow(page, info, `mentions ${lang} ${width}`)
       })
