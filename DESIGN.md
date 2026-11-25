@@ -1199,10 +1199,11 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   one from the first it cuts to the last, a whole one between them too, in reading order and
   whole, from the first one's first letter and in its type, joined by what the control shows
   between them, as a side panel's link its «›», or by a space where nothing stands there; the
-  pointer still lays each over itself. For every text after the first this departs, by the
-  owner's decision, from whole words lying over their own cut text in its place. Before, focus
-  laid the first alone, and a link that cut its goal kept its cut title from the keys. The stops
-  are settled as each Tab goes down, either way, and a press of the pointer ends the
+  cells of a row its keys walk lay theirs one by one, as above. The pointer still lays each over
+  itself. For every text after the first this departs, by the owner's decision, from whole
+  words lying over their own cut text in its place. Before, focus laid the first alone, and a
+  link that cut its goal kept its cut title from the keys. The stops are settled as each Tab
+  goes down, either way, and a press of the pointer ends the
   walk and takes them away before anything takes focus, so a press gives focus where it gave it
   before. Focus stays on such a text when a width leaves it whole, which takes its words down, and
   a width that cuts it again lays them again, unless Escape took them down there. A reader is told

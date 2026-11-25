@@ -66,12 +66,22 @@ function focusedOn(target: Element): { anchor: HTMLElement } | { control: Elemen
  * the first cut one was all a keyboard reader read: a side panel's link that cut its goal kept its
  * cut title from the keys. They are laid from the first one's place, as its whole words are, and
  * read on from there (`WholeText`); the pointer still lays each one over itself.
+ *
+ * A row's cells are stops its keys reach, each laying its own words, so a row lays together only
+ * the texts in the cell of its first cut one: a goal's row laid its title, its state and its
+ * holder across the columns, though → reached the holder's cell and laid it there.
  */
 export function cutTogetherOf(target: EventTarget | null): HTMLElement[] {
   if (!(target instanceof Element)) return []
   const on = focusedOn(target)
   if ('anchor' in on) return []
-  const texts = ownWordsOf(on.control)
+  const own = ownWordsOf(on.control)
+  const cellOf = (text: Element) => {
+    const cell = text.closest(CELL)
+    return cell && cell !== on.control && on.control.contains(cell) ? cell : null
+  }
+  const lead = own.find((text) => textIsClipped(text))
+  const texts = lead ? own.filter((text) => cellOf(text) === cellOf(lead)) : []
   const cut = texts.map((text) => textIsClipped(text))
   const [first, last] = [cut.indexOf(true), cut.lastIndexOf(true)]
   return first >= 0 && last > first ? texts.slice(first, last + 1) : []

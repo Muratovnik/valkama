@@ -248,6 +248,14 @@ describe('focus lays a control’s several cut texts together (`cutTogetherOf`, 
     wrapper.unmount()
   })
 
+  it('keeps apart the cut texts of a row’s cells, which its keys reach one by one', () => {
+    const wrapper = controls()
+    expect(together('[data-case="row"]'), 'the title’s cell and the holder’s').toEqual([])
+    expect(anchorOf('[data-case="row"]'), 'the row lays its title').toBe('title')
+    expect(anchorOf('[data-case="holder-cell"]'), 'the holder’s cell its holder').toBe('holder')
+    wrapper.unmount()
+  })
+
   it('joins them by what the control shows between them, else by a space', () => {
     const wrapper = links()
     expect(
