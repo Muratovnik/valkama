@@ -152,7 +152,6 @@ describe('ChoiceSelect refuses a choice it cannot make, and keeps it in reach', 
     await flushPromises()
     const review = optionNamed('Review')
     expect(review.getAttribute('aria-disabled')).toBe('true')
-    expect('disabled' in review.dataset, 'drawn as an option it refuses').toBe(true)
     expect(review.getAttribute('tabindex'), 'focus and the arrows reach it').toBe('-1')
     expect(review.dataset.tooltip, 'its hint says why').toBe('Needs a reviewer first')
     review.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))

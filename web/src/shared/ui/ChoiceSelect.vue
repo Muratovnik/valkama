@@ -103,8 +103,6 @@ const triggerTab = computed(() => (props.keyed ? -1 : undefined))
 
 /** Absent rather than false where the choice can be made: `aria-disabled` is a claim. */
 const refusedMark = (refused: boolean | undefined) => (refused ? 'true' : undefined)
-/** The flag the list draws a refused option by, as Reka draws a disabled one. */
-const refusedFlag = (refused: boolean | undefined) => (refused ? '' : undefined)
 /** Whether the option with this value cannot be chosen now. */
 const refuses = (value: string) =>
   props.options.find((option) => option.value === value)?.disabled === true
@@ -237,7 +235,8 @@ defineExpose({ show: () => updateOpen(true) })
           </label>
           <SelectViewport class="choice-viewport">
             <!-- Its own element, so the refusal it writes is not Reka's: Reka writes its own
-                 `aria-disabled` and `data-disabled` over what is handed to the item. -->
+                 `aria-disabled` and `data-disabled` over what is handed to the item. No
+                 `data-disabled` here: Reka's arrows pass by an item that has it. -->
             <SelectItem
               v-for="option in filtered"
               :key="option.value"
@@ -251,7 +250,6 @@ defineExpose({ show: () => updateOpen(true) })
                 class="choice-option"
                 :class="{ 'has-icon': option.icon }"
                 :aria-disabled="refusedMark(option.disabled)"
-                :data-disabled="refusedFlag(option.disabled)"
               >
                 <ControlIcon
                   v-if="option.icon"
