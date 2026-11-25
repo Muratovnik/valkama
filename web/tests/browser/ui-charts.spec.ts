@@ -344,6 +344,15 @@ function ring(page: Page) {
   })
 }
 
+/** Presses `key` until focus stands on the mark whose `attribute` is `value`, ten times at most. */
+async function walkTo(page: Page, key: string, attribute: string, value: string) {
+  for (let press = 0; press < 10; press += 1) {
+    if ((await page.locator(':focus').getAttribute(attribute)) === value) return
+    await page.keyboard.press(key)
+  }
+  await expect(page.locator(':focus')).toHaveAttribute(attribute, value)
+}
+
 for (const width of [1440, 390] as const) {
   test(`at ${width}px the keyboard reaches, walks and presses what the charts open, ringed`, async ({
     page,
@@ -353,27 +362,26 @@ for (const width of [1440, 390] as const) {
     const selected = page.locator('[data-harness="selected"]')
     const rings: unknown[] = []
 
-    // The ranked chart: its first row that opens is the first stop; Enter presses it.
+    // The ranked chart is one stop, its first row, which opens; Enter presses it, and the arrows
+    // walk its rows, those that open and those that only show alike (DESIGN.md, Charts).
     await page.locator('body').press('Tab')
     await expect(page.locator(':focus')).toHaveAttribute('data-key', 'core')
     rings.push(await ring(page))
     await page.keyboard.press('Enter')
     await expect(selected).toHaveText('row core')
-    await page.keyboard.press('Tab')
+    await walkTo(page, 'ArrowDown', 'data-key', 'web')
     await page.keyboard.press('Space')
     await expect(selected).toHaveText('row web')
 
-    // Tab leaves the ranked chart past its rows that open, then lands once in the days chart,
-    // first on its legend's entries that act, then once on the latest day itself, which says what
-    // it holds; up climbs into its segments that act. A press on a segment or an entry acts for its
-    // series, never for the day it stands in.
+    // Tab leaves the ranked chart at once, then lands once in the days chart's legend, whose
+    // arrows walk its entries, then once on the latest day itself, which says what it holds; up
+    // climbs into its segments that act. A press on a segment or an entry acts for its series,
+    // never for the day it stands in.
     await page.keyboard.press('Tab')
-    await page.keyboard.press('Tab')
-    await page.keyboard.press('Tab')
-    await expect(page.locator(':focus')).toHaveAttribute('data-series', 'personal')
+    await expect(page.locator(':focus')).toHaveAttribute('data-walk', /^series:/u)
+    await walkTo(page, 'ArrowRight', 'data-series', 'personal')
     await page.keyboard.press('Enter')
     await expect(selected).toHaveText('series personal')
-    await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
     const day = page.locator(':focus')
     await expect(day).toHaveAttribute('data-cell', '29:')
@@ -388,10 +396,10 @@ for (const width of [1440, 390] as const) {
     await page.keyboard.press('Enter')
     await expect(selected).toHaveText('series work')
 
-    // Tab leaves the days chart for the hours chart, past its one entry that acts: thirty days
-    // were one stop.
+    // Tab leaves the days chart for the hours chart, its legend one stop: thirty days were one
+    // stop.
     await page.keyboard.press('Tab')
-    await expect(page.locator(':focus')).toHaveAttribute('data-series', 'work')
+    await expect(page.locator(':focus')).toHaveAttribute('data-walk', /^series:/u)
     await page.keyboard.press('Tab')
     await expect(page.locator(':focus')).toHaveAttribute('data-cell', '23:')
     await page.keyboard.press('Home')
