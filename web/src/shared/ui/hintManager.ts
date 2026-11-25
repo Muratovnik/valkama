@@ -33,10 +33,11 @@
  *   into the shown surface, or within it, keeps it and asks for nothing else.
  * - Focus on an element that names its highlighted row (`aria-activedescendant`), as a search
  *   field over its list does, stands on that row (`focusAnchorOf`): a key that moves the highlight
- *   shows the new row's hint at once, as a key moving focus does, and the old row's goes. A
- *   highlight the pointer moves, or the page moves after a key that typed, as rows arriving for the
- *   words typed do, shows nothing and takes the old row's hint down: the pointer's own hints are
- *   its own, and the list the words changed is the page's answer, as is focus after an acting key.
+ *   shows the new row's hint at once, as a key moving focus does, and the old row's goes. Focus
+ *   arriving on it, a highlight the pointer moves, and one the page puts on arriving rows, after
+ *   words typed or a key that opened the list again, show nothing and take the old row's hint down
+ *   (`highlightWalk.ts`): the pointer's own hints are its own, and the list the page brought is its
+ *   answer, as is focus after an acting key.
  * - Escape closes the hint and goes no further; with no hint up it is not touched. One focus raised
  *   stays closed while focus stays, until another key moves it, whatever a width does to its anchor.
  * - A press closes the hint. Resting on what was pressed brings none back; another anchor, or
@@ -451,7 +452,8 @@ function focusIn(event: FocusEvent) {
 
 /**
  * Focus a key brought to `target` shows its anchor's hint, if that is `only` where one is named;
- * on a highlighted row it names, only while the key that walked there is the reader's last act.
+ * on a highlighted row it names, only while a key's move put the highlight there and is the
+ * reader's last act.
  */
 function showFocused(target: Element, only?: HTMLElement) {
   if (onShownSurface(target) || !target.matches(':focus-visible')) return
@@ -547,7 +549,7 @@ function listen(): () => void {
     },
     captured,
   )
-  walk = walkHighlight(signal, (event) => !ACTING_KEYS.has(event.key), highlightMoved)
+  walk = walkHighlight(signal, highlightMoved)
   // At the window, ahead of every listener on the page, so the key goes no further.
   window.addEventListener('keydown', escape, captured)
   document.addEventListener('focusin', focusIn, { signal })
