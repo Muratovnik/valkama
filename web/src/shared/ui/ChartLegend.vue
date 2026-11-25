@@ -54,10 +54,12 @@
  * or the keyboard standing on an entry is sent out as `point` with its key, and leaving it as
  * `point` with none, so the chart can lift the entry's marks.
  *
- * The entries are one stop for Tab, a series that acts, one that only shows and a mark's key alike,
- * walked with the arrows, Home and End in the legend's order (`useMarkWalk`); a key whose room is
- * held unseen is not among them. Each entry that only showed was out of the keyboard's reach, its
- * hint with it, and each that acted was a stop of its own.
+ * The series and the layers' keys are one stop for Tab, a series that acts and one that only shows
+ * alike, walked with the arrows, Home and End in the legend's order (`useMarkWalk`); a key whose
+ * room is held unseen is not among them. The hatch's key, which says nothing but its name, is no
+ * mark of the walk: a stop only while its name is cut (`cutTextStops`). Each series that only
+ * showed was out of the keyboard's reach, its hint with it, and each that acted was a stop of its
+ * own.
  *
  * What a reader of the page selects it by: the list declares itself (`data-hint-list="legend"`),
  * and each line is an item of it. A series' key carries the series' key (`data-series`), its
@@ -154,15 +156,16 @@ const figureOf = (key: string) => props.figures?.get(key)
 
 /** A series' key and a mark's never meet as the walk's keys: each says which it is. */
 const seriesWalk = (key: string) => `series:${key}`
-const markWalk = (mark: 'hatch' | PeriodLayer) => `mark:${mark}`
+const markWalk = (mark: PeriodLayer) => `mark:${mark}`
 const legend = ref<HTMLElement | null>(null)
 /** Every entry the legend shows, in its order, an entry a line; none whose room is held unseen. */
 const { markAttrs } = useMarkWalk(legend, () => [
   ...named.value.map((one) => [seriesWalk(one.key)]),
-  ...(props.hatch ? [[markWalk('hatch')]] : []),
   ...(props.outline && !unseenOf('outline') ? [[markWalk('outline')]] : []),
   ...(props.change && !unseenOf('change') ? [[markWalk('change')]] : []),
 ])
+/** A layer's key as a mark of the walk, unless its room is held unseen. */
+const layerAttrs = (layer: PeriodLayer) => (unseenOf(layer) ? {} : markAttrs(markWalk(layer)))
 /** A series' entry as a control where it acts, and as the mark of the walk whatever it does. */
 const entryAttrs = (one: PeriodSeries) => ({ ...keyAttrs(one), ...markAttrs(seriesWalk(one.key)) })
 </script>
@@ -222,7 +225,6 @@ const entryAttrs = (one: PeriodSeries) => ({ ...keyAttrs(one), ...markAttrs(seri
         v-tooltip.clipped="hatch"
         class="chart-mark"
         data-mark="hatch"
-        v-bind="markAttrs(markWalk('hatch'))"
       >
         <span
           class="chart-hatch hatched"
@@ -245,7 +247,7 @@ const entryAttrs = (one: PeriodSeries) => ({ ...keyAttrs(one), ...markAttrs(seri
         class="chart-mark"
         layer="outline"
         data-mark="outline"
-        v-bind="markAttrs(markWalk('outline'))"
+        v-bind="layerAttrs('outline')"
       >
         <span
           class="chart-outline"
@@ -268,7 +270,7 @@ const entryAttrs = (one: PeriodSeries) => ({ ...keyAttrs(one), ...markAttrs(seri
         class="chart-mark"
         layer="change"
         data-mark="change"
-        v-bind="markAttrs(markWalk('change'))"
+        v-bind="layerAttrs('change')"
       >
         <span
           class="chart-change"

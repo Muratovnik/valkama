@@ -103,19 +103,30 @@ const series: PeriodSeries[] = [
 ]
 
 describe('a legend from the keyboard', () => {
-  it('is one stop over its series and its marks, and skips a mark held unseen', async () => {
+  it('is one stop over its series and its layers, and skips a key held unseen', async () => {
     const legend = mount(ChartLegend, {
-      props: { series, hatch: 'in progress', outline: 'week before', unseen: ['outline'] },
+      props: {
+        series,
+        hatch: 'in progress',
+        outline: 'week before',
+        change: 'account change',
+        unseen: ['outline'],
+      },
       attachTo: document.body,
     })
+    expect(marks(legend).map((mark) => mark.attributes('data-walk'))).toEqual([
+      'series:ci',
+      'series:work',
+      'mark:change',
+    ])
     expect(stops(legend)).toEqual(['series:ci'])
+    // The hatch's key says only its name, and is no mark of the walk.
+    expect(legend.get('[data-mark="hatch"]').attributes('tabindex')).toBeUndefined()
     focus(legend, 'series:ci')
     await press('ArrowRight')
     expect(focusedMark()).toBe('series:work')
     await press('ArrowDown')
-    expect(focusedMark()).toBe('mark:hatch')
-    await press('ArrowDown')
-    expect(focusedMark(), 'the unseen outline is not walked to').toBe('mark:hatch')
+    expect(focusedMark(), 'the unseen outline is not walked to').toBe('mark:change')
   })
 })
 

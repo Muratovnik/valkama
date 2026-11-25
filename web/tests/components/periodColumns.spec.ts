@@ -132,15 +132,9 @@ describe('period columns that open nothing', () => {
     const key = running.get('.chart-mark[data-mark="hatch"]')
     expect(key.text()).toBe('in progress')
     expect(key.get('.chart-hatch').classes()).toContain('hatched')
-    // The key only shows: no link, no button. The legend's arrows reach it as they reach every
-    // entry, and Tab lands on the legend's first entry, a series.
+    // The key only shows: no link, no button, no focus.
     expect(key.element.tagName).toBe('SPAN')
-    expect(key.attributes('tabindex')).toBe('-1')
-    expect(
-      running
-        .findAll('[data-hint-list="legend"] [tabindex="0"]')
-        .map((one) => one.attributes('data-walk')),
-    ).toEqual(['series:ci'])
+    expect(key.attributes('tabindex')).toBeUndefined()
     // Its hint is an entry's with nothing to add: its name, whole while it is cut.
     expect(key.attributes('data-tooltip')).toBe('in progress')
     expect(key.attributes('data-tooltip-kind')).toBe('clipped')
