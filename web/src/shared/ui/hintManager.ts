@@ -31,7 +31,8 @@
  *   opened or back to the element a closed one came from, is the page's, and its hint would make
  *   the next Escape close the hint instead of the layer under it. Focus moving from the anchor
  *   into the shown surface, or within it, keeps it and asks for nothing else.
- * - Escape closes the hint and goes no further; with no hint up it is not touched.
+ * - Escape closes the hint and goes no further; with no hint up it is not touched. One focus raised
+ *   stays closed while focus stays, until another key moves it, whatever a width does to its anchor.
  * - A press closes the hint. Resting on what was pressed brings none back; another anchor, or
  *   another part of an area (`HintKind.isArea`), asks again.
  * - A surface a reader works on (`HintKind.interactive`), as a card with controls and text to
@@ -432,9 +433,14 @@ function focusIn(event: FocusEvent) {
   if (!keyed || !target) return
   // Focus a key moved is where the reader stands now, not where the pointer rests.
   pointed.value = null
+  showFocused(target)
+}
+
+/** Focus a key brought to `target` shows its anchor's hint, if that is `only` where one is named. */
+function showFocused(target: Element, only?: HTMLElement) {
   if (onShownSurface(target) || !target.matches(':focus-visible')) return
   const asked = resolve(target, 'focus')
-  if (asked) open(asked, 'focus')
+  if (asked && (only === undefined || asked.anchor === only)) open(asked, 'focus')
 }
 
 function focusOut(event: FocusEvent) {
@@ -471,22 +477,20 @@ function scrollEnded(event: Event) {
 }
 
 /** Closes whatever hint shows: another surface took the reader, or its anchor went. */
-export function closeHint() {
-  close()
-}
+export const closeHint = close
 
 /**
  * An anchor's box changed size, as a text does when the window or a panel narrows or widens it:
  * whether its hint may show is asked again, with no pointer moving. One that no longer shows
- * closes; under a resting pointer, one that shows now asks for its hint as on arrival.
+ * closes; under a resting pointer, one that shows now asks for its hint as on arrival, and under
+ * focus a key brought it shows at once, as on focus, unless Escape or a press came since (`keyed`).
  */
 export function hintAnchorResized(anchor: HTMLElement) {
   const now = shown.value
   if (now?.anchor === anchor) {
     if (!kinds.get(now.kind)?.shows(anchor)) close()
-    return
-  }
-  if (hovered?.anchor === anchor && pending?.anchor !== anchor) enter(hovered)
+  } else if (hovered?.anchor === anchor && pending?.anchor !== anchor) enter(hovered)
+  else if (keyed && focused.value) showFocused(focused.value, anchor)
 }
 
 /** An anchor left the page or stopped asking for a hint. */

@@ -39,11 +39,14 @@
  * - A hint with a structure (`body`) is drawn as a grid (`TooltipBody`), its width estimated from
  *   its widest cells before it opens, and the main row of the part of its area that the pointer or
  *   the keyboard stands on (`data-tooltip-row`) is marked, without opening the hint again.
+ * - For as long as it lives, a cut text that is no control is a Tab stop while cut (`cutTextStops.ts`),
+ *   so the keyboard reaches its whole words as the pointer does.
  */
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import { HoverCardContent, HoverCardPortal, HoverCardRoot, VisuallyHidden } from 'reka-ui'
 
+import { useCutTextStops } from '@/shared/ui/cutTextStops.ts'
 import { focusedPart, pointedPart, shownHint, useHintKind } from '@/shared/ui/hintManager.ts'
 import { EDGE, hintPlaceOf, OFFSET } from '@/shared/ui/hintPlacement.ts'
 import { previewAnchorOf } from '@/shared/ui/referencePreviewAnchors.ts'
@@ -65,6 +68,8 @@ import WholeText from '@/shared/ui/WholeText.vue'
 
 /** The element whose hint an event's target asks for, unless its hint is its words whole. */
 const besideOf = (anchor: HTMLElement | null) => (anchor && !showsWhole(anchor) ? anchor : null)
+
+useCutTextStops()
 
 useHintKind('tooltip', {
   pointedAnchor: (target, at) =>

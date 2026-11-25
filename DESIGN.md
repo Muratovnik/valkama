@@ -1167,7 +1167,19 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   hover and does what it does,
   and the pointer anywhere on it holds it up. A width that leaves the text whole takes it down
   without a hover, and one that cuts it again lays it again; a zoom or a move of the graph's
-  camera lays it again on the text, or takes it down where the text went out of sight. A list
+  camera lays it again on the text, or takes it down where the text went out of sight. A cut
+  text that is no control — nothing presses it, it holds no control and stands in none, as the
+  scope's words beside an Analytics section's heading — is a Tab stop while it is cut, by one
+  rule for every such text (`cutTextStops`), and focus a key brings there lays its whole words at
+  once, as on a control; whole, it is none, and Tab passes it by. A name that is a control is
+  reached as that control, and one in a list, tree or table its keys walk as that row or cell.
+  The stops are settled as each Tab goes down, either way, and a press of the pointer ends the
+  walk and takes them away before anything takes focus, so a press gives focus where it gave it
+  before. Focus stays on such a text when a width leaves it whole, which takes its words down, and
+  a width that cuts it again lays them again, unless Escape took them down there. A reader is told
+  it by its own words, whole in the page, with no name or description added, so they are heard
+  once. Before, Tab went from a section heading's «ⓘ» past a long space name cut at its second line
+  to the section's choice, and a keyboard reader who sees never read the name. A list
   declares itself once on
   its container (`data-hint-list`), and its rows say nothing: in it every other hint stands
   aside of the list, level with its row's

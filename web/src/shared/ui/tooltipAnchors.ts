@@ -62,7 +62,8 @@
  * For assistive technology it does what `title` did. With nothing else naming the element
  * the hint is its name, as `aria-label`; otherwise it is its description, through
  * `aria-describedby` and a hidden copy of the words the host keeps, unless it says nothing
- * the name does not, which would only be heard twice.
+ * the name does not, which would only be heard twice. A cut text that is no control is reached
+ * from the keyboard by one rule, `cutTextStops.ts`: a Tab stop while it is cut.
  */
 import { shallowReactive } from 'vue'
 import type { Directive, DirectiveBinding } from 'vue'
