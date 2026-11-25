@@ -6,7 +6,7 @@
  * The directive files the text against the element and marks it with the words, as
  * `data-tooltip`, and nothing more: no wrapper, no listener, no popup per element. The hint
  * manager (`hintManager.ts`) hears the pointer and the focus for every hint, and finds the marked
- * element through the rules below (`pointerAnchorOf`, `focusAnchorOf`).
+ * element through the rule below (`pointerAnchorOf`) and what focus shows (`focusWords.ts`).
  *
  *     <button v-tooltip.name="t('refresh.title')">       an icon's name, always
  *     <a v-tooltip.clipped="name">{{ name }}</a>          only while its text is cut
@@ -72,7 +72,6 @@ import { shallowReactive } from 'vue'
 import type { Directive, DirectiveBinding } from 'vue'
 
 import type { SeriesSlot } from '@/shared/lib/seriesColors.ts'
-import { activeRowOf, CELL, CONTROL, PRESSED } from '@/shared/ui/controlParts.ts'
 import { hintAnchorGone, hintAnchorResized } from '@/shared/ui/hintManager.ts'
 import type { Box, HintAlign, HintSide } from '@/shared/ui/hintPlacement.ts'
 import type { Point } from '@/shared/ui/hintWay.ts'
@@ -338,12 +337,13 @@ const pickerOf = (element: Element) => {
 }
 
 /** The area the element stands in, which speaks with the one hint it holds, if any. */
-const areaOf = (element: Element) => element.closest<HTMLElement>('[data-tooltip-area]')
+export const tooltipAreaOf = (element: Element) =>
+  element.closest<HTMLElement>('[data-tooltip-area]')
 
 /** The element an event happened on or in, if it shows a hint: its area's, inside one. */
 export function tooltipAnchorOf(target: EventTarget | null): HTMLElement | null {
   if (!(target instanceof Element)) return null
-  const area = areaOf(target)
+  const area = tooltipAreaOf(target)
   return area
     ? area.querySelector<HTMLElement>('[data-tooltip]')
     : target.closest<HTMLElement>('[data-tooltip]')
@@ -372,103 +372,14 @@ export function pointerAnchorOf(
   return speaker ?? element
 }
 
-/**
- * The element whose hint focus on `target` shows: its own, its area's, or, for a control with no
- * hint of its own inside an element whose hint is its words whole (`clipped`), that element's,
- * since the control's words are a part of the words it cuts: a table's row name with an id after
- * it holds that hint on the line, and focus on the name's press showed nothing of what the
- * pointer saw there. A control inside an element with any other hint shows none of that hint: it
- * is not that element, and what the element's hint says is not its own.
- *
- * Failing those, a control shows the cut words it holds as its own (`heldCutWordsOf`), in it or in
- * what labels or describes it: focus on a tree's row stood on the row while the row's cut title lay
- * in a cell inside it, and showed nothing, so a keyboard reader who sees never read a long title
- * there.
- *
- * Focus on an element that names a highlighted row (`aria-activedescendant`), as a search field
- * keeps focus over its list, stands on that row: it shows the cut words the row holds as its own
- * and nothing of the field's, so a row whose words are whole shows none. The keys walked the task
- * finder's rows and the `@` list's with focus in the field, and a row's cut title showed nothing.
- */
-export function focusAnchorOf(target: EventTarget | null): HTMLElement | null {
-  if (!(target instanceof Element)) return null
-  const row = activeRowOf(target)
-  if (row) return heldCutWordsOf(row)
-  const anchor = tooltipAnchorOf(target)
-  const speaks =
-    anchor !== null &&
-    (anchor === target ||
-      areaOf(target)?.contains(anchor) === true ||
-      tooltipOf(anchor)?.kind === 'clipped')
-  return speaks ? anchor : heldCutWordsOf(target)
-}
-
 /** Whether the element's hint says its words whole while they are cut: `clipped`, or `words`. */
 export function saysCutWords(element: Element) {
   const tooltip = tooltipOf(element)
   return tooltip !== undefined && (tooltip.clipped || tooltip.words !== '')
 }
 
-/**
- * The cut words a control holds as its own, which focus on it shows as the pointer shows them on
- * the words: the first, in reading order, of the texts in its own words' places (`wordPlacesOf`)
- * whose hint says them whole and which are cut now. A text in another control inside such a place
- * is that control's, but a row's cells are the row's: a tree row's cut holder is shown by focus on
- * the holder's cell, which the row's keys reach, while focus on the row shows its cut title. One
- * surface shows at a time, so a control that cuts two texts shows the first.
- */
-function heldCutWordsOf(control: Element): HTMLElement | null {
-  const texts = new Set<HTMLElement>()
-  for (const place of wordPlacesOf(control))
-    for (const text of hintedIn(place))
-      if (saysCutWords(text) && ownedBy(text, place)) texts.add(text)
-  // The page's hinted elements stand in reading order; one or none needs no order.
-  const ordered =
-    texts.size > 1 ? [...document.querySelectorAll<HTMLElement>('[data-tooltip]')] : [...texts]
-  return ordered.find((text) => texts.has(text) && textIsClipped(text)) ?? null
-}
-
-/**
- * Where a control's own words stand: in it, where it is pressed or chosen as one (`PRESSED`), and,
- * for every control, in what labels or describes it — a `<label>` around it or for it, and what its
- * `aria-labelledby` and `aria-describedby` name — the words a reader hears of it. A field's own
- * text is what is typed in it, and a composite's or a landing's are its items': neither is pressed
- * as one, and a landing is no control, so its title is no word of its own. Focus on a question's
- * radio stood on the radio while its option's cut excerpt lay in the `<label>` around it, and on a
- * space's radio while its project's cut folder lay beside it, and showed nothing.
- */
-function wordPlacesOf(control: Element): Element[] {
-  const places = control.matches(PRESSED) ? [control] : []
-  if (!control.matches(CONTROL) || control instanceof HTMLLabelElement) return places
-  const labels =
-    'labels' in control ? (control.labels as NodeListOf<HTMLLabelElement> | null) : null
-  const named = ['aria-labelledby', 'aria-describedby']
-    .flatMap((attribute) => (control.getAttribute(attribute) ?? '').split(/\s+/))
-    .filter(Boolean)
-    .map((id) => document.querySelector(`#${CSS.escape(id)}`))
-    .filter((place) => place !== null)
-  return [...places, ...(labels ?? []), ...named]
-}
-
-/** The hinted elements a place holds, itself among them. */
-const hintedIn = (place: Element) => [
-  ...(place.matches('[data-tooltip]') ? [place as HTMLElement] : []),
-  ...place.querySelectorAll<HTMLElement>('[data-tooltip]'),
-]
-
-/** Whether no control inside `place` holds `text`, but for a cell of the row it is. */
-function ownedBy(text: Element, place: Element) {
-  for (
-    let holder = text.closest(CONTROL);
-    holder && holder !== place && place.contains(holder);
-    holder = holder.parentElement?.closest(CONTROL) ?? null
-  )
-    if (!holder.matches(CELL)) return false
-  return true
-}
-
 /** The element whose hover holds `anchor`'s hint up: its area, or itself. */
-export const tooltipReachOf = (anchor: HTMLElement) => areaOf(anchor) ?? anchor
+export const tooltipReachOf = (anchor: HTMLElement) => tooltipAreaOf(anchor) ?? anchor
 
 /**
  * Whether the pointer at `x`, `y` on `anchor` reaches its words: anywhere on it, or only over the
@@ -484,14 +395,14 @@ export function onTooltipWords(anchor: HTMLElement, x: number, y: number): boole
 }
 
 /** Whether the element stands in an area, which speaks with the one hint it holds. */
-export const inTooltipArea = (element: Element) => areaOf(element) !== null
+export const inTooltipArea = (element: Element) => tooltipAreaOf(element) !== null
 
 /**
  * The key of the main row of `anchor`'s hint that `part` stands for (`data-tooltip-row`): only
  * a part of the area `anchor` speaks for, and none for the area's own ground.
  */
 export function tooltipRowOf(anchor: HTMLElement, part: Element | null): string | null {
-  const area = areaOf(anchor)
+  const area = tooltipAreaOf(anchor)
   const row = part?.closest<HTMLElement>('[data-tooltip-row]')
   return area && row && area.contains(row) ? (row.dataset.tooltipRow ?? null) : null
 }

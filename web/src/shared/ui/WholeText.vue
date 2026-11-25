@@ -41,6 +41,12 @@
  *   as plain words, in the same chip in the same place, and the rest in the line's type. Laid as
  *   plain words over a preview that starts with code, its first letter stood 4px left of the cut
  *   one, the chip's inset.
+ * - Focus a key brings onto a control that cuts several of its own texts lays them whole together,
+ *   as one line in reading order, from the first cut one's first letter and in its line's type,
+ *   joined by what the control shows between them, as a side panel's link its «›»
+ *   (`cutTogetherOf`, `shownBetween`): one surface shows at a time, and the first alone kept the
+ *   rest from the keys. Each is laid as its drawing's copy where it is drawn so, as one alone is.
+ *   The pointer still lays each over itself.
  * - It is drawn, not read: assistive technology reads the element's own words, which are whole
  *   in the page however the screen cuts them.
  */
@@ -50,20 +56,19 @@ import type { CSSProperties, Directive } from 'vue'
 import { useEventListener, useRafFn, useResizeObserver } from '@vueuse/core'
 
 import { copyDrawings, drawingsOf } from '@/shared/ui/drawnText.ts'
-import { closeHint, shownHint, useHintKind } from '@/shared/ui/hintManager.ts'
+import { cutTogetherOf, focusAnchorOf, shownBetween, wordsOf } from '@/shared/ui/focusWords.ts'
+import { closeHint, focusedPart, shownHint, useHintKind } from '@/shared/ui/hintManager.ts'
 import { placeWhole } from '@/shared/ui/hintPlacement.ts'
 import type { WholePlace } from '@/shared/ui/hintPlacement.ts'
 import { previewAnchorOf } from '@/shared/ui/referencePreviewAnchors.ts'
 import {
   cutLinesOf,
   firstLetterOf,
-  focusAnchorOf,
   inTooltipArea,
   onTooltipWords,
   pointerAnchorOf,
   showsWhole,
   textIsClipped,
-  tooltipOf,
 } from '@/shared/ui/tooltipAnchors.ts'
 
 /** What the whole text takes from the line it starts on, so it is drawn in the same type. */
@@ -93,7 +98,8 @@ const wholeOf = (anchor: HTMLElement | null) => (anchor && showsWhole(anchor) ? 
 useHintKind('whole', {
   pointedAnchor: (target, at) =>
     previewAnchorOf(target) ? null : wholeOf(pointerAnchorOf(target, at)),
-  focusedAnchor: (target) => (previewAnchorOf(target) ? null : wholeOf(focusAnchorOf(target))),
+  focusedAnchor: (target) =>
+    previewAnchorOf(target) ? null : (cutTogetherOf(target)[0] ?? wholeOf(focusAnchorOf(target))),
   shows: (anchor) => textIsClipped(anchor) && firstLetterOf(anchor) !== null,
   isArea: inTooltipArea,
   reaches: onTooltipWords,
@@ -105,13 +111,41 @@ useHintKind('whole', {
 
 /** The element whose words show whole, while the manager shows them. */
 const anchor = computed(() => (shownHint.value?.kind === 'whole' ? shownHint.value.anchor : null))
-const text = computed(() => (anchor.value ? (tooltipOf(anchor.value)?.text ?? '') : ''))
-/** The elements whose drawing of the cut text it copies, when it is drawn so (`drawnText.ts`). */
-const drawings = computed(() =>
-  anchor.value && text.value ? drawingsOf(anchor.value, text.value) : null,
+/**
+ * The texts laid whole: those focus on a control that cuts several of its own lays together, from
+ * the shown one on (`cutTogetherOf`), else the shown one alone.
+ */
+const laidTexts = computed<readonly HTMLElement[]>(() => {
+  const [shown, at] = [anchor.value, focusedPart.value]
+  if (!shown) return []
+  const together = shownHint.value?.by === 'focus' && at ? cutTogetherOf(at) : []
+  return together[0] === shown ? together : [shown]
+})
+/**
+ * The laid texts as one line, in parts: each text's words, with the elements whose drawing of them
+ * it copies where they are drawn so (`drawnText.ts`), and before each but the first what the page
+ * shows between them.
+ */
+const parts = computed<{ drawings: readonly Element[] | null; words: string }[]>(() =>
+  laidTexts.value.flatMap((each, at) => {
+    const words = wordsOf(each)
+    const before = laidTexts.value[at - 1]
+    const between = before ? [{ drawings: null, words: shownBetween(before, each) }] : []
+    return [...between, { drawings: words ? drawingsOf(each, words) : null, words }]
+  }),
 )
-/** Draws the copy of the cut text's drawing it is handed, again only when handed another. */
-const vCopyOf: Directive<HTMLElement, readonly Element[]> = {
+const text = computed(() => parts.value.map((part) => part.words).join(''))
+/**
+ * What the copy draws, where a laid text is drawn in a markup of its own: each such text's drawing
+ * and the words of the rest, so its code is code here too.
+ */
+const drawings = computed<readonly (Element | string)[] | null>(() =>
+  parts.value.some((part) => part.drawings)
+    ? parts.value.flatMap<Element | string>((part) => part.drawings ?? [part.words])
+    : null,
+)
+/** Draws the copy of the cut texts' drawing it is handed, again only when handed another. */
+const vCopyOf: Directive<HTMLElement, readonly (Element | string)[]> = {
   beforeMount: (target, { value }) => copyDrawings(target, value),
   updated: (target, { value, oldValue }) => {
     if (value !== oldValue) copyDrawings(target, value)

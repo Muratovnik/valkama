@@ -1188,13 +1188,21 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   neither showed anything. A field that keeps focus over its list and names the highlighted row
   (`aria-activedescendant`), as the task finder's, the `@` list's and the Work filter's menu do,
   stands on that row and holds no words of its own while it names one: a key that moves the
-  highlight lays at once the whole words of the first cut text the row holds as its own, where
-  and in the type the pointer's rest lays them, and takes the old row's down; a row whose words
+  highlight lays at once the whole words of the cut text the row holds as its own, where and in
+  the type the pointer's rest lays them, and takes the old row's down; a row whose words
   are whole lays none, and Escape takes them down and goes no further. A highlight the pointer
   moves lays nothing, and takes a key's words down, and so does one the page puts on the rows a
   typed word brought, as a key that acts brings no hint: the pointer raises a row's cut words as
   before, and the list a key typed into is the page's answer. Before, the keys walked those rows
-  with focus in the field, and no row's cut words ever showed. The stops are settled as each Tab goes down, either way, and a press of the pointer ends the
+  with focus in the field, and no row's cut words ever showed. A control, or a highlighted row,
+  that cuts several texts of its own lays them on one surface over it (`cutTogetherOf`): every
+  one from the first it cuts to the last, a whole one between them too, in reading order and
+  whole, from the first one's first letter and in its type, joined by what the control shows
+  between them, as a side panel's link its «›», or by a space where nothing stands there; the
+  pointer still lays each over itself. For every text after the first this departs, by the
+  owner's decision, from whole words lying over their own cut text in its place. Before, focus
+  laid the first alone, and a link that cut its goal kept its cut title from the keys. The stops
+  are settled as each Tab goes down, either way, and a press of the pointer ends the
   walk and takes them away before anything takes focus, so a press gives focus where it gave it
   before. Focus stays on such a text when a width leaves it whole, which takes its words down, and
   a width that cuts it again lays them again, unless Escape took them down there. A reader is told

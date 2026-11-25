@@ -47,11 +47,11 @@ import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { HoverCardContent, HoverCardPortal, HoverCardRoot, VisuallyHidden } from 'reka-ui'
 
 import { useCutTextStops } from '@/shared/ui/cutTextStops.ts'
+import { cutTogetherOf, focusAnchorOf } from '@/shared/ui/focusWords.ts'
 import { focusedPart, pointedPart, shownHint, useHintKind } from '@/shared/ui/hintManager.ts'
 import { EDGE, hintPlaceOf, OFFSET } from '@/shared/ui/hintPlacement.ts'
 import { previewAnchorOf } from '@/shared/ui/referencePreviewAnchors.ts'
 import {
-  focusAnchorOf,
   inTooltipArea,
   namesHidden,
   pointerAnchorOf,
@@ -74,7 +74,11 @@ useCutTextStops()
 useHintKind('tooltip', {
   pointedAnchor: (target, at) =>
     previewAnchorOf(target) ? null : besideOf(pointerAnchorOf(target, at)),
-  focusedAnchor: (target) => (previewAnchorOf(target) ? null : besideOf(focusAnchorOf(target))),
+  // Several cut texts a control holds are laid whole together over it (`WholeText`).
+  focusedAnchor: (target) =>
+    previewAnchorOf(target) || cutTogetherOf(target).length
+      ? null
+      : besideOf(focusAnchorOf(target)),
   // Words hidden whole show only while they are hidden: a width that shows them takes it down.
   shows: (anchor) =>
     tooltipOf(anchor)?.clipped === true

@@ -8,7 +8,8 @@ import { nextTick } from 'vue'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { focusAnchorOf, textIsClipped } from '@/shared/ui/tooltipAnchors.ts'
+import { cutTogetherOf, focusAnchorOf, shownBetween } from '@/shared/ui/focusWords.ts'
+import { textIsClipped } from '@/shared/ui/tooltipAnchors.ts'
 
 import { host, layOutLines, overflowing } from '../support/cutText.ts'
 
@@ -183,6 +184,88 @@ describe('focus on a control shows the cut words it holds as its own (`focusAnch
     // The present control: each of their texts is cut and says its words whole.
     for (const text of ['landing-text', 'option-text', 'field-text'])
       expect(textIsClipped(at(`[data-case="${text}"]`)), text).toBe(true)
+    wrapper.unmount()
+  })
+})
+
+const together = (selector: string) => cutTogetherOf(at(selector)).map((text) => text.dataset.case)
+
+/** A side panel's link: its goal, a mark between, its title and a word after them. */
+function links() {
+  const { wrapper } = host(
+    `<div>
+    <a href="#work" data-case="link"><span data-case="goal" v-tooltip.clipped="words">{{ words }}</span><span aria-hidden="true">›</span><span data-case="title" v-tooltip.clipped="holder">{{ holder }}</span><span data-case="word" v-tooltip.clipped="'Open'">Open</span></a>
+    <button data-case="press"><span data-case="lead" v-tooltip.clipped="words">{{ words }}</span><span data-case="middle" v-tooltip.clipped="'Open'">Open</span><span class="visually-hidden">, by</span><span data-case="tail" v-tooltip.clipped="holder">{{ holder }}</span></button>
+    <button data-case="own" v-tooltip.detail="'Goes home'"><span data-case="own-name" v-tooltip.clipped="words">{{ words }}</span><span data-case="own-note" v-tooltip.clipped="holder">{{ holder }}</span></button>
+    <input data-case="field" role="combobox" :aria-activedescendant="active" />
+    <div role="listbox"><div role="option" id="file"><span data-case="name" v-tooltip.clipped="words">{{ words }}</span><span data-case="path" v-tooltip.clipped="holder">{{ holder }}</span></div></div>
+  </div>`,
+    { active: 'file', holder, words },
+  )
+  for (const element of document.querySelectorAll<HTMLElement>('[data-tooltip]'))
+    overflowing(element)
+  for (const whole of ['word', 'middle']) at(`[data-case="${whole}"]`).dataset.textWidth = '20'
+  return wrapper
+}
+
+describe('focus lays a control’s several cut texts together (`cutTogetherOf`, `shownBetween`)', () => {
+  beforeEach(() => {
+    layOutLines()
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('lays every own text from the first cut one to the last, a whole one between them too', () => {
+    const wrapper = links()
+    expect(
+      together('[data-case="link"]'),
+      'the goal and the title, not the whole word after',
+    ).toEqual(['goal', 'title'])
+    expect(together('[data-case="press"]'), 'a whole text between two cut ones').toEqual([
+      'lead',
+      'middle',
+      'tail',
+    ])
+    expect(together('[data-case="field"]'), 'the highlighted row a field names').toEqual([
+      'name',
+      'path',
+    ])
+    expect(focusAnchorOf(at('[data-case="link"]'))?.dataset.case, 'laid from the first').toBe(
+      'goal',
+    )
+    wrapper.unmount()
+  })
+
+  it('lays none together where one or none is cut, or the control has a hint of its own', () => {
+    const wrapper = links()
+    expect(together('[data-case="own"]'), 'its own hint speaks for it').toEqual([])
+    at('[data-case="title"]').dataset.textWidth = '90'
+    expect(together('[data-case="link"]'), 'one cut: its words alone').toEqual([])
+    expect(focusAnchorOf(at('[data-case="link"]'))?.dataset.case).toBe('goal')
+    at('[data-case="goal"]').dataset.textWidth = '90'
+    expect(together('[data-case="link"]'), 'none cut').toEqual([])
+    wrapper.unmount()
+  })
+
+  it('joins them by what the control shows between them, else by a space', () => {
+    const wrapper = links()
+    expect(
+      shownBetween(at('[data-case="goal"]'), at('[data-case="title"]')),
+      'the link’s mark',
+    ).toBe(' › ')
+    expect(
+      shownBetween(at('[data-case="middle"]'), at('[data-case="tail"]')),
+      'words kept for a reader alone are not shown',
+    ).toBe(' ')
+    expect(
+      shownBetween(at('[data-case="name"]'), at('[data-case="path"]')),
+      'nothing between',
+    ).toBe(' ')
+    expect(
+      shownBetween(at('[data-case="title"]'), at('[data-case="lead"]')),
+      'no one control holds both',
+    ).toBe(' ')
     wrapper.unmount()
   })
 })

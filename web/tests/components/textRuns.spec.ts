@@ -106,6 +106,19 @@ describe('a line drawn in parts', () => {
     expect(drawingsOf(anchor, 'MAIN-7 Raise STORE_SCHEMA_VERSION · high')).toBeNull()
   })
 
+  it('is copied with the plain words laid between texts focus lays together', () => {
+    // A side panel's link cutting its goal and its title: the goal plain, the title in runs.
+    const title = document.createElement('span')
+    drawRuns(title, titleRuns('Raise `STORE_SCHEMA_VERSION`'))
+    const copy = document.createElement('span')
+    copyDrawings(copy, ['Release 3.0', ' › ', title])
+    expect(copy.textContent).toBe('Release 3.0 › Raise STORE_SCHEMA_VERSION')
+    expect(copy.querySelector('code')?.textContent, 'its code still a chip').toBe(
+      'STORE_SCHEMA_VERSION',
+    )
+    expect(copy.dataset.textRuns, 'still read as a title written').toBe('')
+  })
+
   it('lays runs into the place a sentence of the interface keeps for them', () => {
     const runs = titleRuns('Raise `X`')
     expect(runsWithin('Task: \u{E000}', '\u{E000}', runs)).toEqual([
