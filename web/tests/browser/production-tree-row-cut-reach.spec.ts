@@ -30,6 +30,7 @@ import { goalRow, volumesAnswer } from '../support/volumesDouble.ts'
 import { record } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { retitledChain, serve, smallChain } from './chainFixtures.ts'
+import { focusedNode } from './focusedNode.ts'
 import { boxOf, wholeText } from './hintFramesPage.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
@@ -149,20 +150,6 @@ const cellOf = (text: Locator) => text.locator('xpath=ancestor::td[1]')
 /** Whether the element holds more than it shows across, as its one line's ellipsis cuts it. */
 const cut = (text: Locator) => text.evaluate((element) => element.scrollWidth > element.clientWidth)
 
-/** What the browser tells assistive technology of the focused element: its role and its name. */
-async function focusedNode(page: Page) {
-  const cdp = await page.context().newCDPSession(page)
-  await cdp.send('Accessibility.enable')
-  const { result } = await cdp.send('Runtime.evaluate', { expression: 'document.activeElement' })
-  const { nodes } = await cdp.send('Accessibility.getPartialAXTree', {
-    objectId: result.objectId,
-    fetchRelatives: false,
-  })
-  await cdp.detach()
-  const [node] = nodes
-  return { role: node?.role?.value ?? null, name: node?.name?.value ?? null }
-}
-
 for (const locale of ['en', 'ru'] as const)
   for (const width of [1440, 1024])
     test(`in ${locale} at ${width}px, focus on a tree's row shows its cut title whole`, async ({
@@ -194,7 +181,7 @@ for (const locale of ['en', 'ru'] as const)
       await check(whole).toHaveText(LONG_TITLE)
       expect(await first.ariaSnapshot(), 'heard as before').toBe(heard)
       const told = await focusedNode(page)
-      expect(told, 'the row says its reference and its title, once').toEqual({
+      expect(told, 'the row says its reference and its title, once').toMatchObject({
         role: 'row',
         name: `MAIN-1601 ${LONG_TITLE}`,
       })

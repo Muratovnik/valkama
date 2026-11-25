@@ -25,6 +25,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { task, value } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { openPanel, record, serve } from './analyticsPage.ts'
+import { focusedNode } from './focusedNode.ts'
 import { boxOf, quietPoint, wholeText } from './hintFramesPage.ts'
 import { projectId, shellSpaceFor, spaceRef, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
@@ -90,20 +91,6 @@ const focusedOne = (page: Page) =>
       ? 'body'
       : (element.dataset.part ?? `${element.tagName.toLowerCase()}.${element.className}`)
   })
-
-/** What the browser tells assistive technology of the focused element: its role and its name. */
-async function focusedNode(page: Page) {
-  const cdp = await page.context().newCDPSession(page)
-  await cdp.send('Accessibility.enable')
-  const { result } = await cdp.send('Runtime.evaluate', { expression: 'document.activeElement' })
-  const { nodes } = await cdp.send('Accessibility.getPartialAXTree', {
-    objectId: result.objectId,
-    fetchRelatives: false,
-  })
-  await cdp.detach()
-  const [node] = nodes
-  return { role: node?.role?.value ?? null, name: node?.name?.value ?? null }
-}
 
 /** Whether focus stands inside `locator`'s element. */
 const focusIn = (locator: Locator) =>
