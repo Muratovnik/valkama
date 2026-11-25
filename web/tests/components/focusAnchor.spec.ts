@@ -1,7 +1,8 @@
 /**
  * Focus a key brings onto a control shows the cut words it holds as its own (`focusAnchorOf`): a
- * tree's row its title, a cell its own, a press the title in it, while a control's own hint, the
- * words of a control inside it, and what a field, a list or a landing holds stay out of it.
+ * tree's row its title, a cell its own, a press the title in it, any control the words of what
+ * labels or describes it, while a control's own hint, the words of a control inside it, and what a
+ * field, a list or a landing holds stay out of it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -34,6 +35,26 @@ function controls() {
     <article data-case="landing" tabindex="-1"><p data-case="landing-text" v-tooltip.clipped="words">{{ words }}</p></article>
     <div role="listbox" data-case="listbox" tabindex="0"><div role="option"><span data-case="option-text" v-tooltip.clipped="words">{{ words }}</span></div></div>
     <div data-case="field" role="textbox" contenteditable="true"><span data-case="field-text" v-tooltip.clipped="words">{{ words }}</span></div>
+  </div>`,
+    { holder, words },
+  )
+  for (const element of document.querySelectorAll<HTMLElement>('[data-tooltip]'))
+    overflowing(element)
+  return wrapper
+}
+
+/** Controls whose cut words stand beside them, in what labels or describes them. */
+function labelled() {
+  const { wrapper } = host(
+    `<div>
+    <label><input data-case="radio" type="radio" aria-labelledby="keep-name" /><span id="keep-name">Keep it</span>
+      <button data-case="why">Why <span data-case="why-words" v-tooltip.clipped="words">{{ words }}</span></button>
+      <span data-case="excerpt" v-tooltip.clipped="words">{{ words }}</span></label>
+    <input data-case="field" id="queue-field" /><label for="queue-field"><span data-case="field-label" v-tooltip.clipped="words">{{ words }}</span></label>
+    <div role="radiogroup"><input data-case="described" type="radio" aria-describedby="folder" /><span id="folder" data-case="folder" v-tooltip.clipped="words">{{ words }}</span></div>
+    <button data-case="named" aria-labelledby="named-title">+</button><h3 id="named-title"><span data-case="title" v-tooltip.clipped="words">{{ words }}</span></h3>
+    <button data-case="both" aria-describedby="after"><span data-case="inside" v-tooltip.clipped="words">{{ words }}</span></button><span id="after" data-case="after" v-tooltip.clipped="holder">{{ holder }}</span>
+    <article data-case="landing" tabindex="-1" aria-labelledby="landing-heading"><h2 id="landing-heading" data-case="heading" v-tooltip.clipped="words">{{ words }}</h2></article>
   </div>`,
     { holder, words },
   )
@@ -84,6 +105,28 @@ describe('focus on a control shows the cut words it holds as its own (`focusAnch
       'a press inside a row speaks for itself',
     ).toBeNull()
     expect(anchorOf('[data-case="inner"]')).toBe('inner')
+    wrapper.unmount()
+  })
+
+  it('shows the cut words of what labels or describes a control, beside it', () => {
+    const wrapper = labelled()
+    expect(anchorOf('[data-case="radio"]'), 'a radio: the excerpt in the label around it').toBe(
+      'excerpt',
+    )
+    expect(anchorOf('[data-case="field"]'), 'a field: its label for it').toBe('field-label')
+    expect(anchorOf('[data-case="described"]'), 'a radio: what describes it').toBe('folder')
+    expect(anchorOf('[data-case="named"]'), 'a press: what names it').toBe('title')
+    expect(anchorOf('[data-case="both"]'), 'in it before what describes it').toBe('inside')
+    at('[data-case="inside"]').dataset.textWidth = '90'
+    expect(anchorOf('[data-case="both"]'), 'that whole: what describes it').toBe('after')
+    at('[data-case="excerpt"]').dataset.textWidth = '90'
+    expect(
+      anchorOf('[data-case="radio"]'),
+      'the excerpt whole: a press’s words in the label stay that press’s',
+    ).toBeNull()
+    expect(anchorOf('[data-case="why"]'), 'whose focus shows them').toBe('why-words')
+    expect(anchorOf('[data-case="landing"]'), 'a landing named by a cut heading').toBeNull()
+    expect(textIsClipped(at('[data-case="heading"]')), 'which is cut').toBe(true)
     wrapper.unmount()
   })
 

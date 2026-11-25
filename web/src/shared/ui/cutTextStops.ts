@@ -6,9 +6,10 @@
  * the keyboard's walk while it is cut, so focus a key brings shows its whole words at once, as a
  * control's are shown (`hintManager.ts`); whole, it is none. Cut is what the hints already measure
  * (`textIsClipped`), read as the stop is settled. A name that is a control is reached as that
- * control, and one in a list, a tree or a table its keys walk as that row or cell, whose focus
- * shows the cut words it holds (`focusAnchorOf`): a stop of its own there would break the one stop
- * such a composite is. Both read what a control is from one list (`controlParts.ts`).
+ * control, one in a list, a tree or a table its keys walk as that row or cell, and one in a
+ * control's `<label>` as that control, whose focus shows the cut words it holds (`focusAnchorOf`):
+ * a stop of its own there would be a second stop for one control, and in a composite would break
+ * the one stop it is. Both read what a control is from one list (`controlParts.ts`).
  *
  * The stops are settled as each Tab is pressed, either way, before the browser picks where focus
  * goes, so they are right for the width the page has then. A press of the pointer ends the walk and

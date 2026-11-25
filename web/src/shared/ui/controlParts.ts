@@ -1,7 +1,8 @@
 /**
  * What a reader presses, chooses or works as one control, as the hints read it: words that stand
- * in a control are that control's. Focus on a control shows the cut words it holds as its own
- * (`focusAnchorOf`), and a cut text in none is a stop of its own (`cutTextStops.ts`).
+ * in a control, or in what labels or describes one, are that control's. Focus on a control shows
+ * the cut words it holds as its own (`focusAnchorOf`), and a cut text in none is a stop of its own
+ * (`cutTextStops.ts`).
  */
 
 const roles = (...names: string[]) => names.map((name) => `[role="${name}"]`)

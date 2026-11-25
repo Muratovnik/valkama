@@ -64,8 +64,9 @@
  * `aria-describedby` and a hidden copy of the words the host keeps, unless it says nothing
  * the name does not, which would only be heard twice. A cut text that is no control is reached
  * from the keyboard by one rule, `cutTextStops.ts`: a Tab stop while it is cut. One a control
- * holds as its own, as a tree's row its title, is reached as that control: focus on it shows the
- * whole words (`focusAnchorOf`), and adds nothing to what a reader hears of it.
+ * holds as its own, as a tree's row its title or a radio the excerpt in its `<label>`, is reached as
+ * that control: focus on it shows the whole words (`focusAnchorOf`), and adds nothing to what a
+ * reader hears of it.
  */
 import { shallowReactive } from 'vue'
 import type { Directive, DirectiveBinding } from 'vue'
@@ -379,9 +380,10 @@ export function pointerAnchorOf(
  * pointer saw there. A control inside an element with any other hint shows none of that hint: it
  * is not that element, and what the element's hint says is not its own.
  *
- * Failing those, a control shows the cut words it holds as its own (`heldCutWordsOf`): focus on a
- * tree's row stood on the row while the row's cut title lay in a cell inside it, and showed
- * nothing, so a keyboard reader who sees never read a long title there.
+ * Failing those, a control shows the cut words it holds as its own (`heldCutWordsOf`), in it or in
+ * what labels or describes it: focus on a tree's row stood on the row while the row's cut title lay
+ * in a cell inside it, and showed nothing, so a keyboard reader who sees never read a long title
+ * there.
  */
 export function focusAnchorOf(target: EventTarget | null): HTMLElement | null {
   if (!(target instanceof Element)) return null
@@ -402,25 +404,56 @@ export function saysCutWords(element: Element) {
 
 /**
  * The cut words a control holds as its own, which focus on it shows as the pointer shows them on
- * the words: the first, in reading order, of the texts in it whose hint says them whole and which
- * are cut now. Only what is pressed or chosen as one holds words of its own (`PRESSED`): a field's
- * are what is typed in it, and a composite's or a landing's are its items'. A text in another
- * control inside it is that control's, but a row's cells are the row's: a tree row's cut holder is
- * shown by focus on the holder's cell, which the row's keys reach, while focus on the row shows
- * its cut title. One surface shows at a time, so a row that cuts two texts shows the first.
+ * the words: the first, in reading order, of the texts in its own words' places (`wordPlacesOf`)
+ * whose hint says them whole and which are cut now. A text in another control inside such a place
+ * is that control's, but a row's cells are the row's: a tree row's cut holder is shown by focus on
+ * the holder's cell, which the row's keys reach, while focus on the row shows its cut title. One
+ * surface shows at a time, so a control that cuts two texts shows the first.
  */
 function heldCutWordsOf(control: Element): HTMLElement | null {
-  if (!control.matches(PRESSED)) return null
-  for (const text of control.querySelectorAll<HTMLElement>('[data-tooltip]'))
-    if (saysCutWords(text) && ownedBy(text, control) && textIsClipped(text)) return text
-  return null
+  const texts = new Set<HTMLElement>()
+  for (const place of wordPlacesOf(control))
+    for (const text of hintedIn(place))
+      if (saysCutWords(text) && ownedBy(text, place)) texts.add(text)
+  // The page's hinted elements stand in reading order; one or none needs no order.
+  const ordered =
+    texts.size > 1 ? [...document.querySelectorAll<HTMLElement>('[data-tooltip]')] : [...texts]
+  return ordered.find((text) => texts.has(text) && textIsClipped(text)) ?? null
 }
 
-/** Whether no control inside `control` holds `text`, but for a cell of the row it is. */
-function ownedBy(text: Element, control: Element) {
+/**
+ * Where a control's own words stand: in it, where it is pressed or chosen as one (`PRESSED`), and,
+ * for every control, in what labels or describes it — a `<label>` around it or for it, and what its
+ * `aria-labelledby` and `aria-describedby` name — the words a reader hears of it. A field's own
+ * text is what is typed in it, and a composite's or a landing's are its items': neither is pressed
+ * as one, and a landing is no control, so its title is no word of its own. Focus on a question's
+ * radio stood on the radio while its option's cut excerpt lay in the `<label>` around it, and on a
+ * space's radio while its project's cut folder lay beside it, and showed nothing.
+ */
+function wordPlacesOf(control: Element): Element[] {
+  const places = control.matches(PRESSED) ? [control] : []
+  if (!control.matches(CONTROL) || control instanceof HTMLLabelElement) return places
+  const labels =
+    'labels' in control ? (control.labels as NodeListOf<HTMLLabelElement> | null) : null
+  const named = ['aria-labelledby', 'aria-describedby']
+    .flatMap((attribute) => (control.getAttribute(attribute) ?? '').split(/\s+/))
+    .filter(Boolean)
+    .map((id) => document.querySelector(`#${CSS.escape(id)}`))
+    .filter((place) => place !== null)
+  return [...places, ...(labels ?? []), ...named]
+}
+
+/** The hinted elements a place holds, itself among them. */
+const hintedIn = (place: Element) => [
+  ...(place.matches('[data-tooltip]') ? [place as HTMLElement] : []),
+  ...place.querySelectorAll<HTMLElement>('[data-tooltip]'),
+]
+
+/** Whether no control inside `place` holds `text`, but for a cell of the row it is. */
+function ownedBy(text: Element, place: Element) {
   for (
     let holder = text.closest(CONTROL);
-    holder && holder !== control;
+    holder && holder !== place && place.contains(holder);
     holder = holder.parentElement?.closest(CONTROL) ?? null
   )
     if (!holder.matches(CELL)) return false

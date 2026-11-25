@@ -10,8 +10,10 @@
  * starts at one edge; a long name wraps within its share of the row rather than taking the
  * folder's room, and the radio stands on the name's first line. A folder too long for its row is
  * cut in its middle, so its last folder, which tells one project from the next, stays whole while
- * the row has room for it; it is shown whole in its hint. On a narrow window the folder goes
- * under the name.
+ * the row has room for it; it is shown whole in its hint. The radio is named by the project's name
+ * and described by its folder, which tells one project from the next to a reader as well, and
+ * focus a key brings onto the radio lays a cut folder whole (`focusAnchorOf`). On a narrow window
+ * the folder goes under the name.
  *
  * The start of a cut folder is as wide as what it shows of itself and its «…», worked out from
  * the room its row leaves it (`ellipsisFit`), so the «…» stands against the last folder in every
@@ -213,6 +215,7 @@ const headLeast = (project: string) => {
           :value="project.project_id"
           :checked="isDefault(project.project_id)"
           :disabled="disabled"
+          :aria-describedby="`${group}-${project.project_id}-root`"
           @change="draft = withDefault(draft, project.project_id)"
         />
         <label
@@ -222,6 +225,7 @@ const headLeast = (project: string) => {
           >{{ project.display_name }}</label
         >
         <span
+          :id="`${group}-${project.project_id}-root`"
           ref="roots"
           v-tooltip.clipped="project.root"
           class="project-root"
