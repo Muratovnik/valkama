@@ -8,8 +8,11 @@
  * are whole lays none.
  * Escape takes the words down and goes no further; with no words up it does what it did. The
  * pointer's path is as before: a highlight it moves lays nothing by focus, and its rest on a cut
- * text lays the words. Rows the page highlights for the words typed lay nothing either. Before,
- * the keys walked these rows with focus in the field and no row's cut words ever showed.
+ * text lays the words. Rows the page highlights for the words typed lay nothing either, nor do
+ * the rows Ctrl+K brings back when it reopens the finder on its words: one Escape closes it, as
+ * before. Ctrl+K stood for a move once, and the first Escape took the first row's words down
+ * instead. Before, the keys walked these rows with focus in the field and no row's cut words
+ * ever showed.
  *
  * At 1440 and 1024 pixels, in both languages, in the task finder (`CommandList`), in a comment's
  * `@` list (`MarkdownSuggestions`) and in the Work filter's menu (`FacetFilter` over
@@ -27,7 +30,7 @@ import { installDocuments } from './documentBackend.ts'
 import { openCard } from './editorPage.ts'
 import { openSpace } from './filterPage.ts'
 import { openFinder } from './finderPage.ts'
-import { wholeText } from './hintFramesPage.ts'
+import { pass, wholeText } from './hintFramesPage.ts'
 import { planningSpace } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -253,6 +256,41 @@ for (const lang of ['en', 'ru'] as const)
         await page.keyboard.press('Escape')
         await check(dialog, 'with no words up, Escape closes the finder as before').toBeHidden()
         await record(info, `finder ${lang} ${width}`, { keyed, pointed })
+      })
+
+      test('Ctrl+K reopening the finder on its words lays nothing, and one Escape closes it', async ({
+        page,
+      }) => {
+        const { dialog, field, rows } = await finder(page, lang, width)
+        const whole = wholeText(page)
+        await page.keyboard.press('Escape')
+        await check(dialog).toBeHidden()
+        await page.keyboard.press('Control+k')
+        await check(dialog, 'open again on the words it kept').toBeVisible()
+        await check(field).toHaveValue('main')
+        await check(rows).toHaveCount(3)
+        await check
+          .poll(() => names(field, rows.nth(0)), 'the page highlights the first')
+          .toBe(true)
+        expect(await laidWords(rows.nth(0), [FIRST_TITLE, 'state']), 'whose title is cut').toBe(
+          FIRST_TITLE,
+        )
+        // Past the time the rows' words would take to lay: a key that opens moves no highlight.
+        await pass(page, 600)
+        await check(whole, 'the highlight the page put lays nothing').toBeHidden()
+        await page.keyboard.press('ArrowDown')
+        await check(whole, '↓ still lays the next row’s at once').toHaveText(NEXT_TITLE)
+        await page.keyboard.press('Escape')
+        await check(whole).toBeHidden()
+        await page.keyboard.press('Escape')
+        await check(dialog, 'with none up, one Escape closes the finder').toBeHidden()
+
+        await page.keyboard.press('Control+k')
+        await check(rows).toHaveCount(3)
+        await pass(page, 600)
+        await check(whole, 'reopened again: nothing').toBeHidden()
+        await page.keyboard.press('Escape')
+        await check(dialog, 'and one Escape closes it').toBeHidden()
       })
 
       test('↑ and ↓ in the @ list lay the highlighted row’s cut words whole', async ({
