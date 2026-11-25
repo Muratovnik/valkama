@@ -54,6 +54,11 @@
  * or the keyboard standing on an entry is sent out as `point` with its key, and leaving it as
  * `point` with none, so the chart can lift the entry's marks.
  *
+ * The entries are one stop for Tab, a series that acts, one that only shows and a mark's key alike,
+ * walked with the arrows, Home and End in the legend's order (`useMarkWalk`); a key whose room is
+ * held unseen is not among them. Each entry that only showed was out of the keyboard's reach, its
+ * hint with it, and each that acted was a stop of its own.
+ *
  * What a reader of the page selects it by: the list declares itself (`data-hint-list="legend"`),
  * and each line is an item of it. A series' key carries the series' key (`data-series`), its
  * swatch the slot of its hue (`data-slot`); a mark's key carries its mark (`data-mark`, `hatch`,
@@ -61,7 +66,7 @@
  * the line of a key whose room is held unseen is `data-unseen`.
  * In either, the name is `data-part="name"`, and the figure at a line's end `data-part="figure"`.
  */
-import { computed, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 
 import type { PeriodLayer, PeriodSeries } from '@/shared/ui/chartGeometry.ts'
 import { markPartId, markTag, markType } from '@/shared/ui/chartGeometry.ts'
@@ -69,6 +74,7 @@ import LayerKey from '@/shared/ui/LayerKey.vue'
 import PairName from '@/shared/ui/PairName.vue'
 import type { TooltipValue } from '@/shared/ui/tooltipAnchors.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import { useMarkWalk } from '@/shared/ui/useMarkWalk.ts'
 
 const props = defineProps<{
   series: readonly PeriodSeries[]
@@ -145,10 +151,25 @@ function hintOf(key: string): TooltipValue {
 const unseenOf = (layer: PeriodLayer) => props.unseen?.includes(layer) || undefined
 /** The figure an entry gives at the end of its line; none in a legend of names. */
 const figureOf = (key: string) => props.figures?.get(key)
+
+/** A series' key and a mark's never meet as the walk's keys: each says which it is. */
+const seriesWalk = (key: string) => `series:${key}`
+const markWalk = (mark: 'hatch' | PeriodLayer) => `mark:${mark}`
+const legend = ref<HTMLElement | null>(null)
+/** Every entry the legend shows, in its order, an entry a line; none whose room is held unseen. */
+const { markAttrs } = useMarkWalk(legend, () => [
+  ...named.value.map((one) => [seriesWalk(one.key)]),
+  ...(props.hatch ? [[markWalk('hatch')]] : []),
+  ...(props.outline && !unseenOf('outline') ? [[markWalk('outline')]] : []),
+  ...(props.change && !unseenOf('change') ? [[markWalk('change')]] : []),
+])
+/** A series' entry as a control where it acts, and as the mark of the walk whatever it does. */
+const entryAttrs = (one: PeriodSeries) => ({ ...keyAttrs(one), ...markAttrs(seriesWalk(one.key)) })
 </script>
 
 <template>
   <ul
+    ref="legend"
     class="chart-legend"
     data-hint-list="legend"
     :class="{ 'chart-legend-figures': figures }"
@@ -167,7 +188,7 @@ const figureOf = (key: string) => props.figures?.get(key)
         v-tooltip.detail="hintOf(one.key)"
         class="chart-key"
         :data-series="one.key"
-        v-bind="keyAttrs(one)"
+        v-bind="entryAttrs(one)"
         @click="(event: MouseEvent) => press(one, event)"
         @auxclick="(event: MouseEvent) => pressAside(one, event)"
       >
@@ -201,6 +222,7 @@ const figureOf = (key: string) => props.figures?.get(key)
         v-tooltip.clipped="hatch"
         class="chart-mark"
         data-mark="hatch"
+        v-bind="markAttrs(markWalk('hatch'))"
       >
         <span
           class="chart-hatch hatched"
@@ -223,6 +245,7 @@ const figureOf = (key: string) => props.figures?.get(key)
         class="chart-mark"
         layer="outline"
         data-mark="outline"
+        v-bind="markAttrs(markWalk('outline'))"
       >
         <span
           class="chart-outline"
@@ -245,6 +268,7 @@ const figureOf = (key: string) => props.figures?.get(key)
         class="chart-mark"
         layer="change"
         data-mark="change"
+        v-bind="markAttrs(markWalk('change'))"
       >
         <span
           class="chart-change"

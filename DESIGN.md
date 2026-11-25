@@ -1317,7 +1317,15 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   `PeriodColumns` stands a column per day or hour, stacked by a few series. `SmallMultiples`
   draws one small chart of the span per leading value, all on one scale whose top is written
   once over them, each with its name on one line and its figure; the folded tail shares the
-  scale, while «no task» and «unknown» close the charts by name and figure and set nothing. Each
+  scale, while «no task» and «unknown» close the charts by name and figure and set nothing. The
+  ranked rows, the small charts and a legend's entries are each one Tab stop, a mark that acts
+  and one that only shows alike, walked with the arrows, Home and End and stopping at the ends
+  (`useMarkWalk`), as a ring's sectors are walked round: → and ← go from mark to mark in reading
+  order, and among small charts along a chart's name and then its periods, where the periods are
+  named, while ↓ and ↑ go to the same place of the next chart and the one before; a legend's key
+  held unseen is not walked to. Tab stopped on every row that opened something and on none that
+  only showed, so a keyboard reader never read the hint of a row, a small chart's period or a
+  legend entry that did not act. Each
   has a table twin (`RankedBarsTable`, `PeriodColumnsTable`, `SmallMultiplesTable`) that holds
   every number its chart draws and opens what the chart opens; a page shows it beside the
   chart or instead of it, and a twin wider than its column scrolls sideways in its own frame

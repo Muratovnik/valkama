@@ -132,9 +132,15 @@ describe('period columns that open nothing', () => {
     const key = running.get('.chart-mark[data-mark="hatch"]')
     expect(key.text()).toBe('in progress')
     expect(key.get('.chart-hatch').classes()).toContain('hatched')
-    // The key only shows: no link, no button, no focus.
+    // The key only shows: no link, no button. The legend's arrows reach it as they reach every
+    // entry, and Tab lands on the legend's first entry, a series.
     expect(key.element.tagName).toBe('SPAN')
-    expect(key.attributes('tabindex')).toBeUndefined()
+    expect(key.attributes('tabindex')).toBe('-1')
+    expect(
+      running
+        .findAll('[data-hint-list="legend"] [tabindex="0"]')
+        .map((one) => one.attributes('data-walk')),
+    ).toEqual(['series:ci'])
     // Its hint is an entry's with nothing to add: its name, whole while it is cut.
     expect(key.attributes('data-tooltip')).toBe('in progress')
     expect(key.attributes('data-tooltip-kind')).toBe('clipped')
@@ -273,7 +279,7 @@ describe('period columns whose periods open', () => {
     const chart = mountColumns({ columns: under })
 
     expect(chart.get('[data-cell="2:"]').attributes('tabindex')).toBe('0')
-    expect(chart.findAll('[tabindex="0"]')).toHaveLength(1)
+    expect(chart.findAll('[data-cell][tabindex="0"]')).toHaveLength(1)
   })
 
   it('walk the periods with the arrows, Home and End, and keep the stop where the reader went', async () => {
@@ -319,7 +325,7 @@ describe('period columns whose series act', () => {
     ])
     // The period is no control of its own, and no ancestor of one.
     expect(chart.findAll('[role="img"] a, [role="img"] button')).toHaveLength(0)
-    expect(chart.findAll('[tabindex="0"]')).toHaveLength(1)
+    expect(chart.findAll('[data-cell][tabindex="0"]')).toHaveLength(1)
     expect(chart.get('[data-cell="3:"]').attributes('tabindex')).toBe('0')
   })
 

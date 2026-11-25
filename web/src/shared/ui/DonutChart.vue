@@ -36,9 +36,8 @@
  * Presentational, and it moves nothing under the pointer. With no part above zero it is the
  * chart's empty state. Its table twin is `RankedBarsTable`, which the host shows instead.
  */
-import { computed, nextTick, ref } from 'vue'
+import { computed, ref } from 'vue'
 
-import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import type { PeriodSeries, RankedRow } from '@/shared/ui/chartGeometry.ts'
 import ChartLegend from '@/shared/ui/ChartLegend.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
@@ -54,6 +53,7 @@ import {
 } from '@/shared/ui/donutGeometry.ts'
 import { ringHint, ringPart } from '@/shared/ui/markHints.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import { useMarkWalk } from '@/shared/ui/useMarkWalk.ts'
 
 /** The words a ring needs from its caller. */
 export interface DonutWords {
@@ -154,20 +154,22 @@ const pointed = ref<string | null>(null)
 /** A sector lifted by its legend entry is marked; one that is not carries no mark at all. */
 const liftedBy = (sector: RingSector) => (sector.key === pointed.value ? '' : undefined)
 
-/** The one sector Tab lands on: the last stood on while it is still there, else the first. */
-const stood = ref(0)
-const stop = computed(() => (stood.value < drawn.value.length ? stood.value : 0))
 const drawing = ref<SVGSVGElement | null>(null)
-const STEPS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
+/** The sectors are one stop, walked round the ring: a sector a line (`useMarkWalk`). */
+const marks = useMarkWalk(drawing, () => drawn.value.map((sector) => [sector.key]), {
+  round: true,
+})
+const { stand } = marks
 
 /**
  * A sector is a button where it opens something, named by what it does, else a picture named by
  * its part; only the one Tab lands on is in the page's order, and the arrows reach the rest.
  */
-const sectorAttrs = (sector: RingSector, index: number) => ({
+const sectorAttrs = (sector: RingSector) => ({
   'role': pressable(sector) ? 'button' : 'img',
   'aria-label': sector.row?.action ?? nameOf(sector),
-  'tabindex': index === stop.value ? 0 : -1,
+  'tabindex': marks.tabStop(sector.key),
+  'data-walk': sector.key,
 })
 
 /** A press on a sector that opens something; a sector that only shows does nothing. */
@@ -179,24 +181,13 @@ function press(sector: RingSector) {
  * A key on a sector: Enter and Space press one that opens something, the arrows walk round the
  * ring, on past its end to its start, and Home and End go to its first and last sector.
  */
-async function walk(event: KeyboardEvent, index: number) {
-  const sector = drawn.value[index]
-  if (sector && (event.key === 'Enter' || event.key === ' ') && pressable(sector)) {
+function walk(event: KeyboardEvent, sector: RingSector) {
+  if ((event.key === 'Enter' || event.key === ' ') && pressable(sector)) {
     event.preventDefault()
     press(sector)
     return
   }
-  const count = drawn.value.length
-  const step = STEPS[event.key]
-  let to: number | null = null
-  if (event.key === 'Home') to = 0
-  else if (event.key === 'End') to = count - 1
-  else if (step !== undefined) to = (index + step + count) % count
-  if (to === null) return
-  event.preventDefault()
-  stood.value = to
-  await nextTick()
-  moveFocus(drawing.value?.querySelector<SVGElement>(`[data-sector="${to}"]`))
+  void marks.walk(event, sector.key)
 }
 </script>
 
@@ -238,12 +229,12 @@ async function walk(event: KeyboardEvent, index: number) {
             :data-sector="index"
             :data-hint-point="pointOf(sector, index)"
             :data-lifted="liftedBy(sector)"
-            v-bind="sectorAttrs(sector, index)"
+            v-bind="sectorAttrs(sector)"
             @pointermove="(event: PointerEvent) => aimAt(event, index)"
             @pointerleave="aim = null"
             @click="press(sector)"
-            @keydown="(event: KeyboardEvent) => walk(event, index)"
-            @focus="stood = index"
+            @keydown="(event: KeyboardEvent) => walk(event, sector)"
+            @focus="stand(sector.key)"
           />
         </svg>
       </div>

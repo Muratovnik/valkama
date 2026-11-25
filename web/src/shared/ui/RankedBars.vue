@@ -25,6 +25,9 @@
  * and stands at its bar, the mark it declares (`data-hint-mark`), or at the row where it draws none.
  * A row's name takes one line and ends in an ellipsis where it is cut, said whole in that hint;
  * a name of two parts keeps its end whole and cuts its first part (`labelEnd`, `PairName`).
+ * The rows are one stop for Tab, a row that opens something and one that only shows alike, walked
+ * with the arrows, Home and End from the first ranked row to the last row apart (`useMarkWalk`),
+ * so the keyboard reaches every row's hint as the pointer does.
  * The values stand in one column whatever the names do. In a narrow container the name takes a
  * line of its own over its bar, and so does a pair's at every width: its second part is a whole
  * value's name, as wide as a model's, which the one-line column of two-fifths of the row could not
@@ -41,7 +44,7 @@
  * one scale with the categories (`rankRows`'s `drawApart`), so a large «no task» still reads as
  * large.
  */
-import { computed, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 
 import type { SeriesSlot } from '@/shared/lib/seriesColors.ts'
 import type { PlacedRow, RankedRow, RankedWords } from '@/shared/ui/chartGeometry.ts'
@@ -50,6 +53,7 @@ import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { namedHint } from '@/shared/ui/markHints.ts'
 import PairName from '@/shared/ui/PairName.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import { useMarkWalk } from '@/shared/ui/useMarkWalk.ts'
 
 const props = defineProps<{
   /** What the chart shows, as its accessible name: "Time by project". */
@@ -81,6 +85,14 @@ const groups = computed(() =>
     { tag: 'ul', rest: true, rows: placed.value.rest },
   ].filter((group) => group.rows.length),
 )
+
+const chart = ref<HTMLElement | null>(null)
+/** The rows in the order they stand, ranked first, a row a line (`useMarkWalk`). */
+const { markAttrs } = useMarkWalk(chart, () =>
+  groups.value.flatMap((group) => group.rows.map((row) => [row.key])),
+)
+/** A row as a control where it acts, and as the mark of the walk whatever it does. */
+const rowAttrs = (row: PlacedRow) => ({ ...lineAttrs(row), ...markAttrs(row.key) })
 
 const ids = useId()
 /** The id of a row's value, which describes the row where the row is a control. */
@@ -133,6 +145,7 @@ function pressAside(row: PlacedRow, event: MouseEvent) {
 
 <template>
   <figure
+    ref="chart"
     class="ranked-bars"
     :class="{ 'ranked-dense': dense, 'ranked-pairs': pairs, 'ranked-free': freeText }"
     :aria-label="label"
@@ -166,7 +179,7 @@ function pressAside(row: PlacedRow, event: MouseEvent) {
             class="ranked-line row-state"
             :data-key="row.key"
             :data-hint-mark="lineMark(row)"
-            v-bind="lineAttrs(row)"
+            v-bind="rowAttrs(row)"
             @click="(event: MouseEvent) => press(row, event)"
             @auxclick="(event: MouseEvent) => pressAside(row, event)"
           >
