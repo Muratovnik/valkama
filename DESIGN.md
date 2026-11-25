@@ -1069,7 +1069,12 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   palette across work items, executions, references, and Settings.
 - **Choice controls:** one accessible custom control owns search, icons,
   keyboard behavior, and collision-aware portal positioning. Native selects or
-  local popovers must not reappear in feature code.
+  local popovers must not reappear in feature code. A choice that cannot be made now
+  stays in the keys' reach and refuses, by the owner's decision: its button and an option
+  it cannot take are `aria-disabled`, drawn as disabled, so Tab and the arrows stop on them
+  and their hints show — a bare button's value, an option's reason — while a press, a key
+  or a typed letter opens nothing and chooses nothing. Disabled outright, the button took
+  no focus and the arrows passed the option by, and neither hint reached the keyboard.
 - **Dialogs and drawers:** one overlay host owns focus, Escape, stacking, body
   lock, and restoration. A command dialog layers above an open drawer instead
   of unmounting it. In a window 620px wide or narrower a dialog takes the whole
@@ -1189,8 +1194,11 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   (`aria-activedescendant`), as the task finder's, the `@` list's and the Work filter's menu do,
   stands on that row and holds no words of its own while it names one: a key that moves the
   highlight lays at once the whole words of the cut text the row holds as its own, where and in
-  the type the pointer's rest lays them, and takes the old row's down; a row whose words
-  are whole lays none, and Escape takes them down and goes no further. Only the keys that move a
+  the type the pointer's rest lays them, and takes the old row's down, and a row with a detail or
+  a name of its own shows that hint as focus on the row itself would; a row whose words are
+  whole and that has neither lays none, and Escape takes them down and goes
+  no further. Before, the Work filter's choices said what each lets through to the pointer
+  alone. Only the keys that move a
   highlight (the arrows, Home, End, Page Up and Page Down) lay a row's words, and only for the
   highlight the list puts in answer to that key. Focus arriving on the field lays nothing, and a
   highlight the pointer moves lays nothing and takes a key's words down, and so does one the page
@@ -1265,7 +1273,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   takes the pointer past its words marks the part they stand in (`data-tooltip-words`), and
   focus a key brings still shows them. A hint may carry a note, a second line in the quiet ink, for a
   state that qualifies the action: a session button hints what a press does — «Open in
-  VS Code» — over the session's state, and never the holder's name it shows. A detail on
+  VS Code» — over what the signs beside its name say: whose client, the session's state and
+  that a setting chose the place, and never the holder's name it shows. Focus stands on the
+  button and shows its hint, not the signs', so the client and the setting were the
+  pointer's alone; a button that says its action has the signs' line as its hint. A detail on
   an element whose own words can be cut (a one-line name, a path, a value) is given those
   words too: while they are cut the hint says them whole on a first line, over the
   detail, since a cut word is not on screen; while they are whole it is the detail alone,
@@ -1854,7 +1865,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   control's hover went out and came back. A field whose words under it change as
   it is typed in names every hint and reason it can come to say, and holds the
   room of the tallest from the start, so a reason appearing, or one taking a
-  hint's place on more lines, moves nothing under the field. Six screens
+  hint's place on more lines, moves nothing under the field. A host's detail on
+  a field (`detail`) stands on the control, where focus and the pointer are:
+  written on the field's frame, which focus never reaches, Tab into an account's
+  name showed nothing of where the name is kept. Six screens
   had written their own text field and no two agreed on the fill, the hairline
   or the radius; `check:ui-system` rejects a new `<input>` or `<textarea>`
   outside the primitive, and lets a checkbox, a radio and the search box

@@ -88,3 +88,82 @@ describe('ChoiceSelect as an action select', () => {
     wrapper.unmount()
   })
 })
+
+// A choice that cannot be made now stays in the keys' reach, so its hint shows, and refuses
+// what a press or a key would do (`aria-disabled`, not Reka's `disabled`): disabled, the button
+// took no focus and the arrows passed the option by, and neither hint was read from the keyboard.
+describe('ChoiceSelect refuses a choice it cannot make, and keeps it in reach', () => {
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  const options = [
+    { value: 'open', label: 'Open' },
+    { value: 'review', label: 'Review', disabled: true, title: 'Needs a reviewer first' },
+    { value: 'done', label: 'Done' },
+  ]
+
+  it('stops Tab on a disabled button and opens nothing on its press or keys', async () => {
+    const chosen: string[] = []
+    const wrapper = mount(ChoiceSelect, {
+      attachTo: document.body,
+      props: {
+        'label': 'Sort by',
+        'modelValue': 'open',
+        'options': options,
+        'bare': true,
+        'disabled': true,
+        'onUpdate:modelValue': (value: string) => chosen.push(value),
+      },
+    })
+    const trigger = wrapper.get('.choice-trigger')
+    expect(trigger.attributes('aria-disabled')).toBe('true')
+    expect(
+      trigger.attributes('disabled'),
+      'no disabled attribute keeps it out of Tab',
+    ).toBeUndefined()
+    expect(trigger.attributes('tabindex') ?? '0', 'in the Tab order').not.toBe('-1')
+    expect(trigger.attributes('data-tooltip'), 'its hint names the value it hides').toBe('Open')
+    for (const key of ['Enter', ' ', 'ArrowDown', 'd']) await trigger.trigger('keydown', { key })
+    await trigger.trigger('pointerdown', { button: 0, pointerType: 'mouse' })
+    await flushPromises()
+    expect(document.querySelectorAll('[role="option"]'), 'the list stays shut').toHaveLength(0)
+    expect(chosen).toEqual([])
+    // The present control: the same button, not disabled, opens on Enter.
+    await wrapper.setProps({ disabled: false })
+    await trigger.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(3)
+    wrapper.unmount()
+  })
+
+  it('lets the arrows reach a disabled option, which refuses Enter and a press', async () => {
+    const chosen: string[] = []
+    const wrapper = mount(ChoiceSelect, {
+      attachTo: document.body,
+      props: {
+        'label': 'State',
+        'modelValue': 'open',
+        'options': options,
+        'onUpdate:modelValue': (value: string) => chosen.push(value),
+      },
+    })
+    await wrapper.get('.choice-trigger').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    const review = optionNamed('Review')
+    expect(review.getAttribute('aria-disabled')).toBe('true')
+    expect('disabled' in review.dataset, 'drawn as an option it refuses').toBe(true)
+    expect(review.getAttribute('tabindex'), 'focus and the arrows reach it').toBe('-1')
+    expect(review.dataset.tooltip, 'its hint says why').toBe('Needs a reviewer first')
+    review.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    review.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+    await flushPromises()
+    expect(chosen, 'nothing chosen').toEqual([])
+    expect(optionNamed('Review').isConnected, 'the list stays open').toBe(true)
+    // The present control: an option that can be chosen is.
+    optionNamed('Done').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await flushPromises()
+    expect(chosen).toEqual(['done'])
+    wrapper.unmount()
+  })
+})

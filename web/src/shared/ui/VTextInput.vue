@@ -28,11 +28,16 @@
  * filter is 81px of text on a phone — may name a `shortPlaceholder`. The field
  * measures its whole placeholder against its own text box and shows the short
  * one where the whole one would be cut: half a hint says less than a short one.
+ *
+ * A host's `detail` is the field's hint (`v-tooltip.detail`), and it stands on the control
+ * itself, where focus and the pointer are: written on the component, it landed on the frame
+ * around the control, which focus never reaches, so Tab into the field showed nothing.
  */
 import { computed, ref, useTemplateRef } from 'vue'
 
 import { useResizeObserver } from '@vueuse/core'
 
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VField from '@/shared/ui/VField.vue'
 
 const props = withDefaults(
@@ -56,6 +61,8 @@ const props = withDefaults(
     controlId?: string
     /** The id of a message the host draws apart from the field; see `invalid`. */
     describedby?: string
+    /** What the field's hint says that the screen does not; see the note above. */
+    detail?: string
     disabled?: boolean
     /** Why the value was refused; shown under the control and named by it. */
     error?: string
@@ -106,6 +113,7 @@ const props = withDefaults(
     size: 'default',
     bare: false,
     controlId: undefined,
+    detail: undefined,
     describedby: undefined,
     invalid: false,
   },
@@ -192,6 +200,7 @@ defineExpose({
       v-if="rows"
       :id="fieldControlId"
       ref="element"
+      v-tooltip.detail="detail"
       class="control"
       :class="{ bare }"
       :style="{ '--text-area-rows': rows }"
@@ -214,6 +223,7 @@ defineExpose({
       v-else
       :id="fieldControlId"
       ref="element"
+      v-tooltip.detail="detail"
       class="control"
       :class="`size-${size}`"
       :type="type"

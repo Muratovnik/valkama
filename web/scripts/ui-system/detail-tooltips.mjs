@@ -32,7 +32,7 @@ export const DETAIL_TOOLTIPS = new Map([
   ],
   [
     'features/session-open/OpenAction.vue <VButton> v-tooltip.detail="{ ...tooltip, words: name }"',
-    'what a press does and, under it, the state the session is in; the button shows the holder; while its own words are cut, they come first, whole',
+    'what a press does and, under it, what the signs beside the name say — the client, the state the session is in and that a setting chose the place; the button shows the holder; while its own words are cut, they come first, whole',
   ],
   [
     'pages/analytics/components/AnalyticsBar.vue <p> v-tooltip.detail="freshHint"',
@@ -79,10 +79,6 @@ export const DETAIL_TOOLTIPS = new Map([
     'where a chosen colour is kept, which the swatch does not say; it stood as a paragraph over the group',
   ],
   [
-    `pages/settings/components/SettingsAccounts.vue <VTextInput> v-tooltip.detail="t('settings.accountAliases.kept')"`,
-    'where an account name is said and where it is kept, which the field does not say',
-  ],
-  [
     `pages/settings/components/SettingsOpening.vue <small> v-tooltip.detail="t('open.settings.lastPlaceHint')"`,
     'which place «the place» is, the last one a session was open in; it stood as a paragraph over the group',
   ],
@@ -107,12 +103,20 @@ export const DETAIL_TOOLTIPS = new Map([
     'the chosen option’s hint, which no row of the field draws; while its own words are cut, they come first, whole',
   ],
   [
-    'shared/ui/ChoiceSelect.vue <SelectItem> v-tooltip.detail="{ text: option.title, words: option.label }"',
+    'shared/ui/ChoiceSelect.vue <div> v-tooltip.detail="{ text: option.title, words: option.label }"',
     'an option’s hint, which its row does not draw; while the option’s words are cut, whatever the host draws them with, they come first, whole',
   ],
   [
     'shared/ui/OptionGroups.vue <div> v-tooltip.detail="entry.option.title"',
     'what a choice lets through, which its one word does not say',
+  ],
+  [
+    'shared/ui/VTextInput.vue <textarea> v-tooltip.detail="detail"',
+    'what its host says the field does that the screen does not, as where an account name is said and kept, on the control focus reaches',
+  ],
+  [
+    'shared/ui/VTextInput.vue <input> v-tooltip.detail="detail"',
+    'what its host says the field does that the screen does not, as where an account name is said and kept, on the control focus reaches',
   ],
   [
     'shared/ui/OverlayResizer.vue <div> v-tooltip.detail="{ text: folded?.state, words: folded?.name }"',

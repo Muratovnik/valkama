@@ -6,6 +6,13 @@
  * a value one way. What a value means stays the option's note under it in the list.
  * A host's drawing keeps the one-line rule the default title has, and its box says the value's
  * words whole while it is cut: the trigger's box the chosen value's, as each row its option's.
+ *
+ * A choice that cannot be made now is refused by this component rather than taken out of reach:
+ * the button of a `disabled` choice and an option marked `disabled` are `aria-disabled`, so Tab
+ * and the arrows still stop on them and their hints show — a bare button's value, an option's
+ * reason — while a press, a key or a typed letter changes nothing and opens nothing. Disabled in
+ * Reka, the button took no focus and the arrows passed the option by, so the keyboard never read
+ * either hint.
  */
 import { computed, nextTick, ref } from 'vue'
 
@@ -94,11 +101,24 @@ const bareName = computed(() => (props.bare ? selected.value?.label || props.pla
 /** Out of the Tab order where the host's keys reach the button. */
 const triggerTab = computed(() => (props.keyed ? -1 : undefined))
 
+/** Absent rather than false where the choice can be made: `aria-disabled` is a claim. */
+const refusedMark = (refused: boolean | undefined) => (refused ? 'true' : undefined)
+/** The flag the list draws a refused option by, as Reka draws a disabled one. */
+const refusedFlag = (refused: boolean | undefined) => (refused ? '' : undefined)
+/** Whether the option with this value cannot be chosen now. */
+const refuses = (value: string) =>
+  props.options.find((option) => option.value === value)?.disabled === true
+
 function updateValue(value: unknown) {
-  if (typeof value !== 'string') return
+  if (typeof value !== 'string' || props.disabled) return
   const decoded = decodeChoiceValue(codec.value, value)
-  if (decoded === null || decoded === props.modelValue) return
+  if (decoded === null || decoded === props.modelValue || refuses(decoded)) return
   emit('update:modelValue', decoded)
+}
+
+/** A press or a key on an option that cannot be chosen now leaves the list as it is. */
+function refuse(option: Option, event: Event) {
+  if (option.disabled) event.preventDefault()
 }
 
 function optionToken(value: string): string {
@@ -108,6 +128,7 @@ function optionToken(value: string): string {
 }
 
 function updateOpen(value: boolean) {
+  if (value && props.disabled) return
   open.value = value
   if (!value) {
     query.value = ''
@@ -128,7 +149,6 @@ defineExpose({ show: () => updateOpen(true) })
     <SelectRoot
       :model-value="internalValue"
       :open="open"
-      :disabled="disabled"
       @update:model-value="updateValue"
       @update:open="updateOpen"
     >
@@ -139,6 +159,7 @@ defineExpose({ show: () => updateOpen(true) })
         :aria-label="label"
         :aria-invalid="invalidMark"
         :aria-describedby="describedby"
+        :aria-disabled="refusedMark(disabled)"
         :tabindex="triggerTab"
       >
         <ControlIcon
@@ -215,42 +236,50 @@ defineExpose({ show: () => updateOpen(true) })
             />
           </label>
           <SelectViewport class="choice-viewport">
+            <!-- Its own element, so the refusal it writes is not Reka's: Reka writes its own
+                 `aria-disabled` and `data-disabled` over what is handed to the item. -->
             <SelectItem
               v-for="option in filtered"
               :key="option.value"
-              v-tooltip.detail="{ text: option.title, words: option.label }"
-              class="choice-option"
-              :class="{ 'has-icon': option.icon }"
               :value="optionToken(option.value)"
-              :disabled="option.disabled"
               :text-value="`${option.label} ${option.description ?? ''}`"
+              as-child
+              @select="refuse(option, $event)"
             >
-              <ControlIcon
-                v-if="option.icon"
-                class="choice-icon"
-                :name="option.icon"
-                :size="24"
-              />
-              <SelectItemText as-child>
-                <span class="choice-value">
-                  <slot
-                    name="option"
-                    :option="option"
-                    ><strong class="choice-title one-line">{{ option.label }}</strong></slot
-                  >
-                  <small
-                    v-if="option.description"
-                    v-tooltip.clipped="option.description"
-                    class="choice-note one-line"
-                    >{{ option.description }}</small
-                  >
-                </span>
-              </SelectItemText>
-              <SelectItemIndicator
-                ><ControlIcon
-                  class="choice-check"
-                  name="check"
-              /></SelectItemIndicator>
+              <div
+                v-tooltip.detail="{ text: option.title, words: option.label }"
+                class="choice-option"
+                :class="{ 'has-icon': option.icon }"
+                :aria-disabled="refusedMark(option.disabled)"
+                :data-disabled="refusedFlag(option.disabled)"
+              >
+                <ControlIcon
+                  v-if="option.icon"
+                  class="choice-icon"
+                  :name="option.icon"
+                  :size="24"
+                />
+                <SelectItemText as-child>
+                  <span class="choice-value">
+                    <slot
+                      name="option"
+                      :option="option"
+                      ><strong class="choice-title one-line">{{ option.label }}</strong></slot
+                    >
+                    <small
+                      v-if="option.description"
+                      v-tooltip.clipped="option.description"
+                      class="choice-note one-line"
+                      >{{ option.description }}</small
+                    >
+                  </span>
+                </SelectItemText>
+                <SelectItemIndicator
+                  ><ControlIcon
+                    class="choice-check"
+                    name="check"
+                /></SelectItemIndicator>
+              </div>
             </SelectItem>
             <p
               v-if="!filtered.length"
@@ -323,12 +352,12 @@ defineExpose({ show: () => updateOpen(true) })
 /* A host on another ramp, the chrome, names its two fills through `--color-choice-trigger-fill`
    and `--color-choice-trigger-fill-hover` rather than restyling these states from outside, which
    lit up a disabled trigger on hover: the host's rule had no `:not(:disabled)` in it. */
-.choice-trigger:hover:not(:disabled),
+.choice-trigger:hover:not([aria-disabled='true']),
 .choice-trigger[data-state='open'] {
   background: var(--color-choice-trigger-fill-hover, var(--color-surface-active));
 }
 
-.choice-trigger:disabled {
+.choice-trigger[aria-disabled='true'] {
   opacity: 0.55;
   cursor: not-allowed;
 }

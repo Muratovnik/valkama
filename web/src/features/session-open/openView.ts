@@ -226,24 +226,30 @@ export function openWords(t: Translate, view: OpenView): string {
 }
 
 /**
- * A button's hover hint: one line for what a press does and, in the quiet ink under it,
- * the state the session is in. It never says the holder's name, which the button shows,
- * or the whole id, the lease and the reason for the place, which made it five lines; the
- * glyphs beside the name say the place and the setting under their own hints.
+ * A button's hint: one line for what a press does and, in the quiet ink under it, what the
+ * signs beside its name say (`openMarks`) — whose session it is, the state it is in and that a
+ * setting chose the place. It never says the holder's name, which the button shows, or the
+ * whole id, the lease and the reason for the place, which made it five lines. The signs keep
+ * their own hints for the pointer, but focus stands on the button, whose own hint is the one it
+ * shows, so the client and the setting reached no keyboard reader until the hint said them.
+ * A button that says its action has no line of its own to add, and the signs' line is its hint.
  */
 export function openTip(
   t: Translate,
   view: OpenView,
-  who: { action?: string },
+  who: { action?: string; client?: SessionFamily },
 ): { note: string; text: string } {
-  const note = view.state
+  const client = who.client ? t(`workItem.facet.client.${who.client}`) : ''
+  const setting = view.setting ? t('open.mark.setting') : ''
   // Where it runs is no sign beside the name, so the state under the hint says it.
-  if (view.running) return { text: t('open.tip.running'), note: `${note} ${view.where}`.trim() }
+  const state = view.running ? `${view.state} ${view.where}`.trim() : view.state
+  const note = [client, state, setting].filter(Boolean).join(' · ')
+  if (view.running) return { text: t('open.tip.running'), note }
   if (view.where) return { text: t('open.tip.at', { where: view.where }), note }
   // The owner's own command opens it, which is no place to be in.
   if (view.place === 'custom') return { text: view.text, note }
-  // A button that says its action already says what the hint would.
-  return { text: who.action ? '' : t('open.tip.plain'), note }
+  // A button that says its action already says what the line would.
+  return who.action ? { text: note, note: '' } : { text: t('open.tip.plain'), note }
 }
 
 /**

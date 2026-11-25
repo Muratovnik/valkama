@@ -35,7 +35,6 @@ import type { AccountAliases } from '@/shared/lib/accountAliases.ts'
 import { accountLabel, idStart, resetWords } from '@/shared/lib/accountLabel.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
-import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
@@ -210,10 +209,10 @@ onMounted(() => void namesStore.read())
       </template>
       <div class="account-field">
         <VTextInput
-          v-tooltip.detail="t('settings.accountAliases.kept')"
           class="account-input"
           autocomplete="off"
           size="compact"
+          :detail="t('settings.accountAliases.kept')"
           :control-id="row.fieldId"
           :model-value="row.text"
           :label="row.fieldLabel"
