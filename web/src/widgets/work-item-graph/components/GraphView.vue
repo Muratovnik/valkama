@@ -401,6 +401,7 @@ function toggleFrame(frameId: string) {
         :edges="flowEdges"
         :settled="fitted"
         :min-zoom="minZoom"
+        :far="far"
         @init="onFlowInit"
         @node-click="onNodeClick"
       >
