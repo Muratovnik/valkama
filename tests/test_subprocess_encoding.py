@@ -138,6 +138,25 @@ class SourceGuardTests(unittest.TestCase):
                 )
         self.assertGreaterEqual(calls, 1, "the guard found no taskkill call to check")
 
+    def test_every_child_the_server_starts_is_told_not_to_open_a_window(self) -> None:
+        # Under `pythonw.exe` a console child opens a window on the owner's screen
+        # unless its call names `creationflags`, as `processes.NO_WINDOW` is passed.
+        calls, unguarded = 0, []
+        for relative, tree in server_modules():
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr in {"run", "Popen", "check_output", "check_call", "call"}
+                    and isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "subprocess"
+                ):
+                    calls += 1
+                    if not any(keyword.arg == "creationflags" for keyword in node.keywords):
+                        unguarded.append(f"{relative}:{node.lineno}")
+        self.assertGreaterEqual(calls, 1, "the guard found no child process call to check")
+        self.assertEqual([], unguarded)
+
     def test_a_call_that_decodes_names_both_its_codec_and_its_policy(self) -> None:
         calls = 0
         decoded_outputs = 0
