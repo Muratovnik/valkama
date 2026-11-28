@@ -987,6 +987,7 @@ class EntryProcessTests(unittest.TestCase):
                 "server.hooks.notify",
                 "server.hooks.pairs",
                 "server.hooks.place",
+                "server.hooks.turns",
             },
             set(transform),
         )

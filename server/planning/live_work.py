@@ -28,8 +28,13 @@ A session is at work when a turn of its own runs or it has a live subagent.
 
 A turn of its own runs when the last of its own events that open or end a turn, a
 real start, a `prompt`, a `turn_end` or a `session_end`, is a `prompt`, and the client
-is seen alive in it. A notice (`attention`) does neither: it comes in the middle of a
-turn as often as after one, and what it says is that the client waits for a person.
+is seen alive in it. A notice (`attention`) reads by its type (`hooks.turns`): one that
+waits for a person, a permission, an elicitation or the Enter after a usage limit, comes
+in the middle of a turn as often as after one and opens or ends nothing; `idle_prompt`
+ends the turn, as a `turn_end` does; any other type, and `other`, is not read at all.
+A notice with no type, as every one before the type was kept, waits for a person. A
+`resume`, which a tool call that ends such a wait records, is the client at work again,
+read as the last event as a prompt is.
 The client is seen alive by its transcript, written with every message and tool
 result, as a subagent is: a turn runs while the later of its last event and that
 file's time is within `TURN_SILENT`. After a notice the turn runs again once the
@@ -40,9 +45,9 @@ request in two. With no such file to read, as for a client that keeps none there
 one that never wrote it, when the session was last heard from stands in for the file's
 time: its own hooks, a launch of a subagent among them, its subagents' hooks and every
 call to Planning move that, and no other tool does. A notice then stops the
-turn until the next prompt. A session whose open turn a notice stopped
-`asks`: it stands in the middle of its work until a person answers, which is not the
-wait of one whose turn is over.
+turn until the next prompt, or a tool call that ends after it. A session whose open
+turn a notice stopped `asks`: it stands in the middle of its work until a person
+answers, which is not the wait of one whose turn is over.
 
 A session whose own turn runs stands on one item. Among the items it holds, by the
 claims its calls took and the open steps it holds itself, that is the one its own
@@ -132,6 +137,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from .. import sessions
+from ..hooks import turns
 from . import agents, calls, ladder, leases, participation
 
 #: How long a live session may stay silent before it reads `quiet`.
@@ -218,16 +224,14 @@ _SESSIONS = (
 #: not what it is doing now. Each subquery walks `execution_events_session` back from
 #: the newest event, and the writes are ranges of that index.
 _LIFECYCLE = (
-    "WITH last AS (SELECT j.value AS session_id,"
+    "WITH last AS (SELECT j.value AS session_id,"  # noqa: S608 - constant text
     " (SELECT e.id FROM execution_events e"
     "  WHERE e.session_id = j.value AND e.session_id IS NOT NULL"
-    "  AND e.kind IN ('session_start', 'prompt', 'turn_end', 'attention', 'session_end')"
-    "  AND NOT (e.kind = 'session_start' AND COALESCE(e.source, '') = ?4)"
+    f"  AND {turns.LAST_EVENT}"
     "  AND COALESCE(e.agent_id, '') = '' ORDER BY e.id DESC LIMIT 1) AS last_event,"
     " (SELECT e.id FROM execution_events e"
     "  WHERE e.session_id = j.value AND e.session_id IS NOT NULL"
-    "  AND e.kind IN ('session_start', 'prompt', 'turn_end', 'session_end')"
-    "  AND NOT (e.kind = 'session_start' AND COALESCE(e.source, '') = ?4)"
+    f"  AND {turns.TURN_EVENT}"
     "  AND COALESCE(e.agent_id, '') = '' ORDER BY e.id DESC LIMIT 1) AS turn_event,"
     " (SELECT e.id FROM execution_events e"
     "  WHERE e.session_id = j.value AND e.session_id IS NOT NULL"
@@ -494,7 +498,9 @@ def _turn(read: _Lifecycle, transcript: str, heard: str, now: datetime) -> str:
     if read.turn_kind != "prompt":
         return ""
     limit = (now - TURN_SILENT).strftime(_MOMENT)
-    noticed = read.last_kind == "attention"
+    # The read counts only a notice that waits for the person, or `idle_prompt`,
+    # which ends the turn and so never reaches here.
+    noticed = read.last_kind == turns.ATTENTION
     if not noticed and read.last_at >= limit:
         return _RUNS
     written = agents.session_transcript_moment(transcript)

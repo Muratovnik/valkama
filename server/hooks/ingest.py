@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 from .. import sessions, transcripts
 from ..quota import samples
-from . import light, spool
+from . import light, spool, turns
 from .light import UnwritableError, open_light
 from .normalize import AGENT_LAUNCH, HookEvent
 
@@ -42,6 +42,7 @@ _TRANSITIONS = {
     "turn_end": "waiting",
     "attention": "blocked",
     "prompt": "working",
+    turns.RESUME: "working",
 }
 _SESSION_KINDS = frozenset({"session_start", "session_end"})
 _SUBAGENT_KINDS = frozenset({"subagent_start", "subagent_stop"})
@@ -151,6 +152,10 @@ def _apply_to_sessions(conn: sqlite3.Connection, event: HookEvent) -> None:
     name = _TRANSITIONS.get(event.kind)
     if event.kind == "session_start" and event.source == sessions.COMPACTED_START:
         name = "compacted"
+    elif event.kind == turns.ATTENTION and not turns.asks(event.kind, event.reason):
+        # Only a notice that waits for the person blocks; `idle_prompt` says the turn
+        # is over, as a turn end does, and the other types say nothing of the turn.
+        name = "waiting" if event.reason == turns.ENDS_TURN else None
     if name is not None and current:
         sessions.transition(conn, target, name, at=event.occurred_at, client=event.client)
 

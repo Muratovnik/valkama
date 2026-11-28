@@ -22,6 +22,7 @@ import unicodedata
 from dataclasses import asdict, dataclass
 
 from . import place as places
+from . import turns
 
 #: The command's two arguments, `valkama hook <client> <event>`, mapped to the
 #: client's own hook name and the kind Valkama records. The event names are the
@@ -49,8 +50,15 @@ CLIENT_EVENTS: dict[str, frozenset[str]] = {
 AGENT_TOOLS = frozenset({"Agent", "Task"})
 AGENT_LAUNCH = "agent_launch"
 
-#: The kind each client hook name records, for a reader that validates a stored line.
-_KIND_OF_HOOK = dict(LIFECYCLE_EVENTS.values())
+#: The tool hooks that record a `resume` when their call ends a wait for a person.
+RESUME_HOOKS = {"post-tool-use": "PostToolUse", "post-tool-use-failure": "PostToolUseFailure"}
+
+#: The kinds each client hook name records, for a reader that validates a stored line.
+_KINDS_OF_HOOK: dict[str, frozenset[str]] = {
+    hook: frozenset({kind}) for hook, kind in LIFECYCLE_EVENTS.values()
+}
+for _hook in RESUME_HOOKS.values():
+    _KINDS_OF_HOOK[_hook] = _KINDS_OF_HOOK.get(_hook, frozenset()) | {turns.RESUME}
 
 #: The longest value kept per field. A longer one is treated as not reported
 #: rather than cut: a truncated id or path names something else.
@@ -225,18 +233,14 @@ def lifecycle_event(
     if event not in CLIENT_EVENTS.get(client, frozenset()):
         return None
     hook_event, kind = LIFECYCLE_EVENTS[event]
-    named = payload.get("hook_event_name")
-    if named is not None and named != hook_event:
+    fields = _kept(client, hook_event, kind, payload)
+    if fields is None:
         return None
-    fields: dict[str, str | None] = {
-        field: _text(payload.get(field), field) for field in (*_COMMON, *_PER_KIND.get(kind, ()))
-    }
-    session_id = fields.pop("session_id")
-    if session_id is None:
-        return None
-    fields["turn_id"] = _text(
-        payload.get("turn_id" if client == "codex" else "prompt_id"), "turn_id"
-    )
+    session_id = str(fields.pop("session_id"))
+    if kind == turns.ATTENTION:
+        # Kept in `reason`, which no notification otherwise fills: a documented
+        # type, `other`, or nothing when the client sent none.
+        fields["reason"] = turns.notification_type(payload.get("notification_type"))
     if kind == AGENT_LAUNCH:
         launched = _launched_agent(payload)
         if launched is None:
@@ -257,6 +261,53 @@ def lifecycle_event(
         session_id=session_id,
         **fields,
     )
+
+
+def resume_event(
+    event: str, payload: dict, *, event_uid: str, occurred_at: str
+) -> HookEvent | None:
+    """The `resume` a Claude Code tool call records when it ends a wait, or nothing.
+
+    Whether it ends one is the store's question (`turns.waits`); this keeps only the
+    common fields of the input, as any lifecycle event does.
+    """
+
+    hook_event = RESUME_HOOKS.get(event)
+    if hook_event is None:
+        return None
+    fields = _kept("claude", hook_event, turns.RESUME, payload)
+    if fields is None:
+        return None
+    session_id = str(fields.pop("session_id"))
+    return HookEvent(
+        event_uid=event_uid,
+        occurred_at=occurred_at,
+        client="claude",
+        hook_event=hook_event,
+        kind=turns.RESUME,
+        session_id=session_id,
+        **fields,
+    )
+
+
+def _kept(client: str, hook_event: str, kind: str, payload: dict) -> dict[str, str | None] | None:
+    """The fields every lifecycle input and its kind's own keep, or nothing without a session.
+
+    Input that names a different hook than the command line does records nothing either.
+    """
+
+    named = payload.get("hook_event_name")
+    if named is not None and named != hook_event:
+        return None
+    fields: dict[str, str | None] = {
+        field: _text(payload.get(field), field) for field in (*_COMMON, *_PER_KIND.get(kind, ()))
+    }
+    if fields["session_id"] is None:
+        return None
+    fields["turn_id"] = _text(
+        payload.get("turn_id" if client == "codex" else "prompt_id"), "turn_id"
+    )
+    return fields
 
 
 def _launched_agent(payload: dict) -> dict[str, str | None] | None:
@@ -348,7 +399,15 @@ def read_spool_line(line: dict) -> tuple[HookEvent, str] | None:
         return None
     if not _UID.fullmatch(record.event_uid) or not _TIMESTAMP.fullmatch(record.occurred_at):
         return None
-    if record.client not in CLIENT_EVENTS or _KIND_OF_HOOK.get(record.hook_event) != record.kind:
+    if record.client not in CLIENT_EVENTS or record.kind not in _KINDS_OF_HOOK.get(
+        record.hook_event, ()
+    ):
+        return None
+    if (
+        record.kind == turns.ATTENTION
+        and record.reason is not None
+        and record.reason != turns.notification_type(record.reason)
+    ):
         return None
     if version == SPOOL_VERSION and not _valid_place(record):
         return None

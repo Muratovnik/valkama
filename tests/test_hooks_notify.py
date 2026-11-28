@@ -1249,7 +1249,7 @@ class StatementsTests(Harness):
     """What a hook reads, statement by statement: it runs on every tool call."""
 
     def statements(self, agent: str | None = None) -> list[str]:
-        conn = notify._connect(self.path)
+        conn = notify.connect(self.path)
         assert conn is not None
         self.addCleanup(conn.close)
         seen: list[str] = []

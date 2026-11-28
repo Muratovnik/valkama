@@ -333,7 +333,7 @@ def state_directory(store: str, *, create: bool) -> str | None:
     return directory
 
 
-def _connect(store: str) -> sqlite3.Connection | None:
+def connect(store: str) -> sqlite3.Connection | None:
     """A read-only connection, or None. The hook never writes the store."""
 
     if not os.path.isfile(store):
@@ -2113,7 +2113,7 @@ def deliver(
     news: list = News()
     language = None
     if enabled and state and not (hook_event == "Stop" and payload.get("stop_hook_active")):
-        conn = _connect(store)
+        conn = connect(store)
         if conn is not None:
             try:
                 # A notice at `Stop` continues the turn: another agent's words do only when
@@ -2297,7 +2297,7 @@ def _watch(environ: Mapping[str, str], state: str, store: str, session_id: str, 
         store_now, enabled = settings(environ)
         if not enabled or store_now != store:
             return 0
-        conn = _connect(store)
+        conn = connect(store)
         if conn is None:
             continue
         try:
