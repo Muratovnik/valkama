@@ -609,7 +609,8 @@ class LauncherUninstallTests(GitHookCase):
                 str(directory or self.launcher_directory),
                 *options,
             )
-        return code, json.loads(out)
+        # A refusal prints its reason to stderr and no answer.
+        return code, json.loads(out) if code == 0 else {}
 
     def assert_refused_keeps_hooks(
         self, directory: Path, state: str, expected: dict[str, str]
@@ -698,6 +699,31 @@ class LauncherUninstallTests(GitHookCase):
             shim.write(b"# changed by hand\n")
 
         self.assert_refused_keeps_hooks(directory, "drifted", expected)
+
+    def test_a_launcher_changed_while_its_hooks_go_out_is_not_refused_after_them(self) -> None:
+        """The launcher is checked once, before the hooks go: a change to it after that
+        check, while the hooks are taken out, cannot turn the command into a refusal that
+        has already removed them. Here a person edits the shim at that moment."""
+
+        directory = self.own_launcher()
+        git_hook.install(str(directory))
+        real = git_hook.uninstall
+
+        def removed_while_the_shim_changes(*arguments, **keywords):
+            answer = real(*arguments, **keywords)
+            with (directory / launcher.SHIM_NAME).open("ab") as shim:
+                shim.write(b"# changed by hand\n")
+            return answer
+
+        with mock.patch.object(git_hook, "uninstall", side_effect=removed_while_the_shim_changes):
+            code, answer = self.launcher_uninstall(directory=directory)
+
+        self.assertEqual(0, code, "the hooks are gone, so the launcher goes with them")
+        self.assertEqual("missing", answer["state"])
+        self.assertTrue(answer["git_hook"]["changed"])
+        for name in hook.NAMES.values():
+            self.assertEqual([], self.values(f"hook.{name}.command"))
+        self.assertEqual("missing", launcher.status(directory)["state"])
 
     def test_a_drifted_launcher_taken_out_with_force_takes_its_hooks_too(self) -> None:
         directory = self.own_launcher()

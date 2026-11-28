@@ -1253,11 +1253,7 @@ def check_uninstall(
     force: bool = False,
     platform_name: str | None = None,
 ) -> dict[str, object]:
-    """The launcher's status when `uninstall` may remove it; raises `LauncherError` on its refusal.
-
-    Callers that remove something else first (the Git hook) run this before they do,
-    so a refused removal changes nothing.
-    """
+    """The launcher's status when `uninstall` may remove it; raises `LauncherError` on its refusal."""
 
     current = status(directory, platform_name=platform_name)
     if current["state"] in {"unmanaged", "drifted"} and not force:
@@ -1274,11 +1270,21 @@ def uninstall(
     force: bool = False,
     platform_name: str | None = None,
     effects: ListenerEffects | None = None,
+    before_removal: Callable[[], object] | None = None,
 ) -> dict[str, object]:
+    """Remove the launcher, refusing an unmanaged or drifted one unless `force`.
+
+    `before_removal` runs once the refusal has passed and before anything is removed:
+    what the caller takes out first, such as the Git hook that runs the shim. The
+    refusal is decided once, so a command that removed that much is not refused after.
+    """
+
     platform = platform_name or os.name
     root = Path(directory).expanduser().resolve() if directory else default_directory(platform)
     paths = _paths(root, platform)
     current = check_uninstall(root, force=force, platform_name=platform)
+    if before_removal is not None:
+        before_removal()
     if current["state"] == "missing":
         return current
     # Only a value naming this launcher's shim is this launcher's to remove, and a
