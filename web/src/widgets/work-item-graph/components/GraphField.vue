@@ -137,6 +137,9 @@ const PRESS_SLOP = 4
      tells the browser before any script runs, so a busy frame cannot start a scroll. */
   touch-action: none;
 
+  /* A drag here pans, so it runs no text selection and none of the hit tests that costs. */
+  user-select: none;
+
   /* The field and its dots are drawn immediately; only the nodes wait for the
      camera, so opening the graph shows an empty field settling into a graph
      rather than a flash of oversized cards. */
