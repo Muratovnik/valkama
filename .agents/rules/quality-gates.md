@@ -66,9 +66,9 @@ Each command below runs in `web/`:
   shows the selection without running it; `--specs=<file>` runs the specs a file
   names, one a line, each by its file name, that name without `.spec.ts` or its
   path (`production-list.spec.ts`, `production-list`,
-  `tests/browser/production-list.spec.ts`). An option that needs a value takes
-  it after `=` or as the next word (`--grep "a|b"`, `--workers 4`); one whose
-  value is optional, such as `--update-snapshots`, takes it after `=` alone. The
+  `tests/browser/production-list.spec.ts`). Outside `tests/run_record.py run`,
+  which names its record in `VALKAMA_RUN_RECORD`, it refuses more than 10 specs
+  but `--list`: only a record carries the run onto later commits. The
   runner reads the whole command line and refuses what it
   cannot read before it asks the gate for room, so a refusal never follows a
   wait.
