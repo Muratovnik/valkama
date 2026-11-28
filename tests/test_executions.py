@@ -491,6 +491,11 @@ class LaunchLifecycleTests(LaunchHarness):
         self.assertEqual([], [part for part in argv if part.startswith("launch-")])
         self.assertEqual(("thread-a", "thread-a"), (resumed["resumed_from"], resumed["session_id"]))
         self.assertEqual(("live", "thread-a", "launch"), self.lease_of(reference))
+        self.assertEqual(
+            "codex (session thread-a)",
+            planning.get_work_item(self.conn, reference)["claim_ref"],
+            "a resume runs under the client's own session, so the claim holds as it",
+        )
         self.processes[1].code = 0
         executions.reap_launches(self.conn)
 
