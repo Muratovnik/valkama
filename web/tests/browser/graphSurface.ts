@@ -1,7 +1,7 @@
 /**
  * The harness page for the graph's own drawings: a laid-out field of frames,
  * cards and lines, drawn with the product's components on a field the size the
- * browser gives it, with live work on it and the switch that stops it moving.
+ * browser gives it, with live work on it.
  *
  * The field is the sample layout (`placedSample`): the goal with the long
  * title open round two cards, the largest goal and the work under no goal
@@ -26,14 +26,10 @@ import GraphFieldCorner from '@/widgets/work-item-graph/components/GraphFieldCor
 import GraphFrame from '@/widgets/work-item-graph/components/GraphFrame.vue'
 import GraphNodeCard from '@/widgets/work-item-graph/components/GraphNodeCard.vue'
 import { useGraphFlowElements } from '@/widgets/work-item-graph/composables/useGraphFlowElements.ts'
-import {
-  movesOn,
-  signsOf,
-  useGraphMotion,
-} from '@/widgets/work-item-graph/composables/useGraphMotion.ts'
 import { GRAPH_FLOW_ID } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type { LiveWork } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type { GraphLayout } from '@/widgets/work-item-graph/utils/graphLayout.ts'
+import { signsOf, workGoesOn } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
 
 import type { ChainGroup } from '@/shared/api/planningChainGroups.ts'
 
@@ -65,8 +61,7 @@ export const GraphSurface = defineComponent({
     const zoomedOut = zoom === 'out'
     const placed = shallowRef<GraphLayout | null>(placedSample())
     const live = liveOn(placedSample(), query.get('live'))
-    const moving = computed(() => new Set(Object.keys(live).filter((id) => movesOn(live[id]))))
-    const { motion, toggle: toggleMotion } = useGraphMotion()
+    const moving = computed(() => new Set(Object.keys(live).filter((id) => workGoesOn(live[id]))))
     const { nodes, edges } = useGraphFlowElements({ focusSet: ref(null), placed, moving })
     const { fitView, setViewport, zoomTo } = useVueFlow({ id: GRAPH_FLOW_ID })
 
@@ -104,13 +99,11 @@ export const GraphSurface = defineComponent({
               hasEdges: true,
               keepDone: false,
               readyCount: 3,
-              motion: motion.value,
               moving: moving.value.size > 0,
               // The signs the drawn cards show, as the graph's key names them.
               signs: signsOf(
                 Object.keys(live).flatMap((id) => (cardAt(id).length ? [live[id]] : [])),
               ),
-              onToggleMotion: toggleMotion,
             }),
           ]),
           h(
@@ -118,7 +111,6 @@ export const GraphSurface = defineComponent({
             {
               nodes: nodes.value,
               edges: edges.value,
-              motion: motion.value,
               settled: settled.value,
               onInit,
             },

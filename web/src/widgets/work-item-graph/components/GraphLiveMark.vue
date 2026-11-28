@@ -8,8 +8,9 @@
  */
 import { computed } from 'vue'
 
-import { signOf, useLiveWord } from '@/widgets/work-item-graph/composables/useGraphMotion.ts'
+import { useLiveWord } from '@/widgets/work-item-graph/composables/useLiveWord.ts'
 import type { LiveWork } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
+import { signOf } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
 
 import SessionSign from '@/shared/ui/SessionSign.vue'
 

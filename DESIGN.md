@@ -2463,7 +2463,8 @@ column does and a group of states by the group's own word, never by a
 workflow key. The graph's key stands in the field's own strip above the flow,
 not in the bar, and keeps the place of a state a switch can add, and unseen the place
 of what a fold hides — the groups, the sessions' signs and the lines the field would
-draw were every frame open — so no switch and no fold moves the bar or the field; the
+draw were every frame open — and of the signs the cards stop drawing zoomed out past
+reading, so no switch, no fold and no zoom moves the bar or the field; the
 camera controls stand in the strip below. Neither
 lies on the flow, so no framing and no pan puts a node under either, and the field is as
 tall as the room the two strips leave it. It keeps a floor — one row of cards at the size
@@ -2752,11 +2753,11 @@ not mark them all as worked on at every turn, and the items of a session whose t
 ended and that waits for a person say «ждёт», and those of one that asks a person in
 the middle of a turn «спрашивает»: a sign that also meant holding or waiting would no
 longer tell work from rest. The words say what the session's events show, as a card's
-«Agents» tab does, and never that a process was seen alive. A frame counts the items under it being worked on,
-so a folded one still shows the work going on inside it. The key names the live line,
-and the strip offers the switch, only while something on the field is worked on: a
-drawn card being worked on, or a frame, folded or open, that counts work going on
-under it. Work the filter or the chain leaves off the field draws nothing there.
+«Agents» tab does, and never that a process was seen alive. A frame counts the items
+under it being worked on, so a folded one still shows the work going on inside it. The
+key names the live line only while something on the field is worked on: a drawn card
+being worked on, or a frame, folded or open, that counts work going on under it. Work
+the filter or the chain leaves off the field draws nothing there.
 The key explains each session's sign a card on the field shows, and only those, with the
 card's own glyph at the card's size: «сессия работает над ней»,
 «спрашивает человека посреди хода», «ждёт: ход закончен», «у сессии, сейчас не в работе»
@@ -2778,15 +2779,9 @@ working sign turns, as on a tile and in the rail, where it stands alone. A frame
 stream changes a line's look or a sign at once, with nothing easing in or out: a
 background refresh is never animated. The layout and the camera do not move for live
 work: it is laid on the placed field by id and takes no part in what decides the layout,
-and a refresh never moves the camera.
-
-The strip above the flow still holds one button, «Остановить движение» and then
-«Пустить движение». Its place is held whether or not it is offered, so its
-arriving with the first work going on moves nothing. The choice is one for every
-graph and every space, kept in this browser (`localStorage`, `valkama-graph-motion`)
-across reloads and never in the address a link carries; storage that refuses the
-write keeps it as long as the page. Reduced motion outranks the button, which is then
-not offered.
+and a refresh never moves the camera. With nothing on the field moving there is nothing
+to stop, so the field offers no switch for motion, and a preference for reduced motion
+changes nothing there.
 
 A card is a bar that never moves and one scroller under it, and no layout in it
 depends on where that scroller stands. Its head waits for the record: going from a

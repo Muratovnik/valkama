@@ -388,7 +388,6 @@ export type IconName =
   | 'link'
   | 'menu'
   | 'message-square'
-  | 'play'
   | 'refresh'
   | 'search'
   | 'sessions'

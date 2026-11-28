@@ -3,9 +3,8 @@
  *
  * A read that makes a line live, or stops it being live, is a background
  * update: the line takes its new look at once, as every background change on
- * the page does. And the key's «work going on» and the
- * switch that stops the motion speak only of motion on the field: a working
- * item the filter leaves out moves nothing there.
+ * the page does. And the key's «work going on» speaks only of work on the
+ * field: a working item the filter leaves out draws nothing there.
  *
  * Served the broad synthetic space, with the live work each test names.
  */
@@ -80,24 +79,18 @@ async function searchWith(page: Page, working: string, reference: string) {
   ).toBeVisible()
 }
 
-test('work moving where the filter leaves it out offers no key to its line and no switch', async ({
-  page,
-}) => {
+test('work moving where the filter leaves it out offers no key to its line', async ({ page }) => {
   const { lone, elsewhere } = twoItems()
   await searchWith(page, elsewhere.work_item_id, lone.reference)
   await expect(page.locator('.graph-flow .graph-live')).toHaveCount(0)
   // A frame's count of its moving work, shown present in production-graph-frame-working.spec.ts.
   await expect(page.locator('.graph-frame-working')).toHaveCount(0)
-  await expect(page.locator('.graph-motion-toggle')).toHaveCount(0)
   await expect(page.locator('.graph-legend-on-field')).not.toContainText('work going on')
 })
 
-test('the same work moving on the field brings the key to its line and the switch', async ({
-  page,
-}) => {
+test('the same work moving on the field brings the key to its line', async ({ page }) => {
   const { lone } = twoItems()
   await searchWith(page, lone.work_item_id, lone.reference)
   await expect(page.locator('.graph-flow .graph-live[data-live="working"]')).toHaveCount(1)
-  await expect(page.locator('.graph-motion-toggle')).toBeVisible()
   await expect(page.locator('.graph-legend-on-field')).toContainText('work going on')
 })

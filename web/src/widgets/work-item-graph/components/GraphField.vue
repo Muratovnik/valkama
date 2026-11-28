@@ -13,15 +13,10 @@ import type { Edge as FlowEdge, Node as FlowNode } from '@vue-flow/core'
  * the host decides what a card or a frame says and this file how the flow holds
  * them: frames under the lines, cards over them.
  *
- * `motion` is the field's one switch for live work moving (`useGraphMotion`),
- * written on the flow as `data-motion`.
- *
- * Nothing on the field moves at rest: an animation anywhere on it repaints or re-layers
- * the whole field on every frame. A line live work runs along says so by its stroke,
- * held wider in the hue of work under way.
+ * Nothing on the field moves at rest, so there is nothing to stop: an animation anywhere
+ * on it repaints or re-layers the whole field on every frame. A line live work runs along
+ * says so by its stroke, held wider in the hue of work under way.
  */
-import type { GraphMotion } from '@/widgets/work-item-graph/composables/useGraphMotion.ts'
-
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
 import '@vue-flow/controls/dist/style.css'
@@ -31,7 +26,6 @@ import { GRAPH_ZOOM_MAX, GRAPH_ZOOM_MIN } from '@/widgets/work-item-graph/utils/
 
 const { minZoom = GRAPH_ZOOM_MIN } = defineProps<{
   edges: FlowEdge[]
-  motion: GraphMotion
   nodes: FlowNode[]
   /** The camera has framed the field, so its drawing may show. */
   settled: boolean
@@ -61,7 +55,6 @@ const PRESS_SLOP = 4
     no-wheel-class-name="nowheel"
     :style="{ '--graph-field-floor': `${GRAPH_FIELD_FLOOR}px` }"
     :class="{ settled }"
-    :data-motion="motion"
     :nodes="nodes"
     :edges="edges"
     :nodes-draggable="false"

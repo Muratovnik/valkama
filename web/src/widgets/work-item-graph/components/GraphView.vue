@@ -37,7 +37,6 @@ import { useGraphFlowElements } from '@/widgets/work-item-graph/composables/useG
 import { useGraphGroundTap } from '@/widgets/work-item-graph/composables/useGraphGroundTap.ts'
 import { useGraphKey } from '@/widgets/work-item-graph/composables/useGraphKey.ts'
 import { useGraphKeyboard } from '@/widgets/work-item-graph/composables/useGraphKeyboard.ts'
-import { useGraphMotion } from '@/widgets/work-item-graph/composables/useGraphMotion.ts'
 import { useGraphNodeMarks } from '@/widgets/work-item-graph/composables/useGraphNodeMarks.ts'
 import { useGraphProjection } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
 import type { OtherSpaceEnds } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
@@ -172,7 +171,6 @@ const cardAt = (id: string) => [cardById.value.get(id)].filter((node) => node !=
 /** The frame drawn at a place: none, or one. */
 const frameAt = (id: string) => [frameById.value.get(id)].filter((frame) => frame !== undefined)
 
-const { motion, toggle: toggleMotion } = useGraphMotion()
 const liveOf = (node: PlacedNode) => live.value[node.work_item_id] ?? null
 
 /**
@@ -384,11 +382,9 @@ function toggleFrame(frameId: string) {
           :keep-edges="keepEdges"
           :kept-signs="keptSigns"
           :ready-count="ready.length"
-          :motion="motion"
           :moving="anyMoving"
           :signs="signs"
           :unread="unread"
-          @toggle-motion="toggleMotion"
         />
       </div>
       <GraphField
@@ -396,7 +392,6 @@ function toggleFrame(frameId: string) {
         :edges="flowEdges"
         :settled="fitted"
         :min-zoom="minZoom"
-        :motion="motion"
         @init="onFlowInit"
         @node-click="onNodeClick"
       >
@@ -486,9 +481,9 @@ function toggleFrame(frameId: string) {
 
   /* The key's row is one line tall whether or not it draws anything yet, so a
      switch that brings the first link or state into it moves no node — and
-     neither does the layout's own status, which stands at its start. It is as
-     tall as a pointer target, so the motion switch's target fits inside it:
-     shorter, the flow under it and the field's edge above took its ends. */
+     neither does the layout's own status, which stands at its start. It stays as
+     tall as a pointer target, the height it had while it held a button, so the
+     field under it keeps the place and the size it had. */
   min-height: var(--size-control-target);
   padding: var(--space-2) var(--space-3);
 }

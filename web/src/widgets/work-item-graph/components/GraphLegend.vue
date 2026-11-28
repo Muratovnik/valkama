@@ -14,11 +14,12 @@
  * the others: the switch never moves a word of the key. A fold hides cards, and with
  * them groups, signs and lines, so the places of those the field would draw were every
  * frame open are kept unseen too (`kept`, `keptSigns`, `keepEdges`), and a fold moves no
- * word of the key and no row of its strip either. Each group's entry is a
+ * word of the key and no row of its strip either. Zoomed out past reading the cards draw
+ * no sign, and the signs' places are kept the same way, so a zoom moves no row either. Each group's entry is a
  * `SemanticState` of the `work-item-chain-group` dimension, and says its group in
  * `data-state`.
  *
- * A line live work runs along is named only while some work on the field moves,
+ * A line live work runs along is named only while something on the field is worked on,
  * and a session's sign (`SessionSign`) only while a card on the field draws it:
  * the same glyph at the same size, held still, with what it means — at work, asking
  * a person in the middle of a turn, waiting with the turn over, holding the item
@@ -56,7 +57,7 @@ const props = defineProps<{
   kept?: readonly ChainGroup[]
   /** The signs whose place is kept beside those drawn, in the order the key names them. */
   keptSigns?: readonly LiveSign[]
-  /** Some live work on the field moves, so its line is drawn. */
+  /** Some live work on the field goes on now, so its line is drawn live. */
   moving?: boolean
   /** The sessions' signs the cards on the field draw, in the order the key names them. */
   signs?: readonly LiveSign[]

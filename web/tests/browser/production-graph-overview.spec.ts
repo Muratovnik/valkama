@@ -91,10 +91,14 @@ test('a block carries no sign of its own, and its name and tooltip say the state
   await serve(page)
   await zoomedOut(page)
   // The blocks are drawn, and draw no sign: the sign a card draws is shown present in
-  // ui-graph-motion.spec.ts, and its key in production-session-signs.spec.ts.
+  // ui-graph-live.spec.ts, and its key in production-session-signs.spec.ts.
   await expect(page.locator('.flow-node-overview').first()).toBeVisible()
   await expect(page.locator('.flow-node-overview .session-sign')).toHaveCount(0)
-  await expect(page.locator('.graph-legend-sign')).toHaveCount(0)
+  // The key names no sign, and keeps the places of the two the cards draw close up unseen,
+  // so zooming past reading moves no row of the strip and the field stays under the pointer.
+  const keyed = page.locator('.graph-legend-on-field [data-sign]')
+  await expect(keyed).toHaveCount(2)
+  await expect(keyed.filter({ visible: true })).toHaveCount(0)
   const working = page.locator('.flow-node-card').filter({ hasText: LONGEST[0] })
   await expect(working).toHaveAccessibleName(/ · working$/u)
   await expect(working).toHaveAttribute('data-tooltip', /working/u)

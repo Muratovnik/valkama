@@ -1,8 +1,8 @@
 /**
  * Live work as the read model carries it, on the whole space's graph: a card
  * an agent's turn works on says «working», one its session holds aside «held», and
- * nothing on the field moves, neither a sign nor a line; the strip above the field
- * offers the switch at every width — and offers none under reduced motion.
+ * nothing on the field moves, neither a sign nor a line, so the field offers nothing
+ * to stop.
  *
  * Served the broad synthetic space with `live_work` for each of its live claims.
  */
@@ -73,32 +73,6 @@ for (const width of [1500, 390]) {
 }
 
 for (const width of [1500, 390]) {
-  test(`the strip offers the switch above the field at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 })
-    await serveLiveSpace(page)
-    await page.goto(graphRoute({}))
-    await expect(page.locator('.graph-canvas.settled')).toBeVisible()
-    // The switch stands in the strip above the field, at the phone's width too.
-    const toggle = page.locator('.graph-legend-place .graph-motion-toggle')
-    await expect(toggle).toBeVisible()
-    await expect(toggle).toHaveAccessibleName('Stop the motion')
-    await toggle.click()
-    await expect(toggle).toHaveAccessibleName('Start the motion')
-  })
-}
-
-test('under reduced motion live work stands still and no switch is offered', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.setViewportSize({ width: 1500, height: 900 })
-  await serveLiveSpace(page)
-  await page.goto(graphRoute({}))
-  await expect(page.locator('.graph-canvas.settled')).toBeVisible()
-  await expect(page.locator('.graph-flow .graph-live[data-live="working"]').first()).toBeVisible()
-  await expect(page.locator('.graph-motion-toggle')).toHaveCount(0)
-  await expect.poll(() => animationsInField(page)).toEqual([])
-})
-
-for (const width of [1500, 390]) {
   for (const [kind, holder] of Object.entries(HOLDERS)) {
     test(`every live word stands whole beside a ${kind} holder's name at ${width}px`, async ({
       page,
@@ -149,30 +123,4 @@ for (const width of [1500, 390]) {
       ).toHaveAccessibleName(new RegExp(holder.split(' ')[0], 'u'))
     })
   }
-}
-
-for (const width of [1500, 390]) {
-  test(`the switch answers a pointer across 44 px at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 })
-    await serveLiveSpace(page)
-    await page.goto(graphRoute({}))
-    await expect(page.locator('.graph-canvas.settled')).toBeVisible()
-    const toggle = page.locator('.graph-legend-place .graph-motion-toggle')
-    await expect(toggle).toBeVisible()
-    const reach = await toggle.evaluate((button) => {
-      const box = button.getBoundingClientRect()
-      const [x, y] = [box.left + box.width / 2, box.top + box.height / 2]
-      // Just inside each corner of a 44 px square round the glyph.
-      return [
-        [-21, -21],
-        [21, -21],
-        [-21, 21],
-        [21, 21],
-      ].map(
-        ([dx, dy]) =>
-          document.elementFromPoint(x + dx, y + dy)?.closest('.graph-motion-toggle') === button,
-      )
-    })
-    expect(reach).toEqual([true, true, true, true])
-  })
 }

@@ -67,7 +67,6 @@ import {
   PanelRightOpen,
   Pause,
   Pin,
-  Play,
   Plus,
   RadioTower,
   RefreshCw,
@@ -220,9 +219,8 @@ const ICONS: Record<string, Component> = {
   'message-square': MessageSquare,
   // A menu of what else can be done to what it stands beside: a card's «…».
   'more': Ellipsis,
-  // The graph's one switch for live work moving: stop it, or let it run.
+  // Work put off, among the card's hindrances.
   'pause': Pause,
-  'play': Play,
   'plus': Plus,
   'refresh': RefreshCw,
   'search': Search,
