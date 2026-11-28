@@ -102,16 +102,11 @@ test('a block carries no sign of its own, and its name and tooltip say the state
   await expect(held).toHaveAttribute('data-tooltip', /held/u)
 })
 
-test('with the motion stopped, a block keeps the state in its name and the frame its count', async ({
+test('zoomed out, a block keeps the state in its name and the frame its count', async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('valkama-graph-motion', 'paused')
-  })
   await serve(page)
   await zoomedOut(page)
-  // A comet is shown present where the motion runs, in production-graph-comet.spec.ts.
-  await expect(page.locator('.graph-comet')).toHaveCount(0)
   await expect(page.locator('.graph-frame-working').first()).toContainText('1')
   await expect(page.locator('.flow-node-card').filter({ hasText: LONGEST[0] })).toHaveAttribute(
     'data-tooltip',

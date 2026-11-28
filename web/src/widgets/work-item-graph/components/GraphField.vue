@@ -14,8 +14,11 @@ import type { Edge as FlowEdge, Node as FlowNode } from '@vue-flow/core'
  * them: frames under the lines, cards over them.
  *
  * `motion` is the field's one switch for live work moving (`useGraphMotion`),
- * written on the flow as `data-motion`: a paused field, or one under reduced
- * motion, holds a live line still and wider instead of running a comet on it.
+ * written on the flow as `data-motion`.
+ *
+ * Nothing on the field moves at rest: an animation anywhere on it repaints or re-layers
+ * the whole field on every frame. A line live work runs along says so by its stroke,
+ * held wider in the hue of work under way.
  */
 import type { GraphMotion } from '@/widgets/work-item-graph/composables/useGraphMotion.ts'
 
@@ -113,9 +116,6 @@ const PRESS_SLOP = 4
 
 <style scoped>
 .graph-flow {
-  /* The camera says how much a comet's stroke grows against a field zoomed far out. */
-  --graph-comet-stroke-scale: 1;
-
   /* The field's floor, written over from `GRAPH_FIELD_FLOOR` by the template. */
   --graph-field-floor: 0px;
 
@@ -207,18 +207,17 @@ const PRESS_SLOP = 4
   stroke-dasharray: 4 4;
 }
 
-/* A line live work runs along, held still: the field is paused or asked for
-   less motion. It keeps its stroke — solid for a block, dashed for context —
-   and says «work is going on» by the hue and the width alone. */
-.graph-flow:not([data-motion='running'])
-  :deep(.vue-flow__edge.graph-edge.live .vue-flow__edge-path) {
-  stroke: var(--color-info);
-  stroke-width: 2.4;
-}
-
 :deep(.vue-flow__edge.graph-edge.lit .vue-flow__edge-path) {
   stroke: var(--color-action-primary);
   stroke-width: 1.9;
+}
+
+/* A line live work runs along keeps its stroke — solid for a block, dashed for
+   context — and says «work is going on» by the hue and the width alone,
+   lit or not. */
+:deep(.vue-flow__edge.graph-edge.live .vue-flow__edge-path) {
+  stroke: var(--color-info);
+  stroke-width: 2.4;
 }
 
 :deep(.vue-flow__edge.graph-edge.recessed) {
@@ -240,8 +239,7 @@ const PRESS_SLOP = 4
 }
 
 /* A forced palette draws every line in its one ink, so a live line is told
-   apart by the colour the palette keeps for what is picked out, and a width,
-   whether it moves or not. */
+   apart by the colour the palette keeps for what is picked out, and a width. */
 @media (forced-colors: active) {
   :deep(.vue-flow__edge.graph-edge.live .vue-flow__edge-path) {
     stroke: Highlight;

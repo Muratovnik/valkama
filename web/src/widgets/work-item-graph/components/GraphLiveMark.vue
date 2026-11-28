@@ -1,12 +1,10 @@
 <script setup lang="ts">
 /**
  * What an agent's session behind a card is doing now: the session's one sign
- * (`SessionSign`), as the side panel and a tile draw it, and a word. Only the sign
- * of an item an agent is seen working on turns, and only while the field's motion
- * runs; an item the session holds while it is about other work, a session that
- * asks or waits and one fallen silent draw signs that never move, and a paused
- * field holds the working one still. The word and the shape carry the state, so no
- * colour has to.
+ * (`SessionSign`), as the side panel and a tile draw it, and a word. On the field
+ * every sign stands still, the working one too: a turning ring there gave every node
+ * drawn over it a layer of its own, and each frame of a pan paid for all of them. The
+ * word and the shape carry the state, so no colour has to.
  */
 import { computed } from 'vue'
 
@@ -15,10 +13,8 @@ import type { LiveWork } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 
 import SessionSign from '@/shared/ui/SessionSign.vue'
 
-const { live, still = false } = defineProps<{
+const { live } = defineProps<{
   live: LiveWork
-  /** The field's motion does not run: paused, or reduced. */
-  still?: boolean
 }>()
 
 const liveWord = useLiveWord()
@@ -34,7 +30,7 @@ const sign = computed(() => signOf(live))
     <SessionSign
       class="graph-live-sign"
       :sign="sign"
-      :still="still"
+      still
     />
     <span class="graph-live-word">{{ word }}</span>
   </span>

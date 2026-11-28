@@ -3,7 +3,8 @@
  * The work moving under a frame, in the hue of work under way, after the state on
  * its first line, where folding does not move it: for a folded frame the one sign
  * of it. It says what its number is beside the working session's sign (`SessionSign`),
- * «◌ 5 работают», at the far end of the line.
+ * «◌ 5 работают», at the far end of the line. The sign stands still, as every sign on the
+ * field does.
  *
  * Zoomed out, where its line leaves the phrase no room, it shortens to the count beside
  * the working sign, «◌ 5», the sign a card on the field draws for the same work, and the
@@ -28,8 +29,6 @@ const {
   overview?: boolean
   /** The count alone beside the sign: the line has no room for the phrase. */
   short?: boolean
-  /** The field's motion does not run, so the sign holds still. */
-  still?: boolean
 }>()
 const { t } = useI18n()
 
@@ -63,7 +62,7 @@ defineExpose({ wholeWidth })
       >{{ shown }}</span
     ><SessionSign
       sign="working"
-      :still="still"
+      still
     /><span
       v-if="overview"
       ref="whole"

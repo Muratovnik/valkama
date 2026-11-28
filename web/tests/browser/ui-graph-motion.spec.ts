@@ -1,8 +1,8 @@
 /**
- * Live work moving on the graph as the browser runs it: a comet only on the
- * lines that reach work being done now, one switch that stops all of it and is
- * remembered across a reload, nothing moving under reduced motion, and the
- * live line in the forced palette's own colour for what is picked out.
+ * Live work on the graph as the browser draws it: only the lines that reach work
+ * being done now held wider in the hue of work under way, every sign standing still,
+ * one switch remembered across a reload, and the live line in the forced palette's own
+ * colour for what is picked out.
  *
  * Drawn on the harness's sample layout, where the first card is being worked
  * on and the second has fallen silent; `live=folded` also puts work under way
@@ -30,34 +30,37 @@ const fieldAnimations = (page: Page) =>
     () => document.querySelector('.graph-flow')?.getAnimations({ subtree: true }).length,
   )
 
-/** Which lines carry a comet, by whether they are live. */
-const comets = (page: Page) =>
+/** Each line, by whether it is live and whether it is drawn wider than a resting line. */
+const lines = (page: Page) =>
   page.locator('.vue-flow__edge').evaluateAll((edges) =>
-    edges.map((edge) => ({
-      live: edge.classList.contains('live'),
-      comet: edge.querySelector('.graph-comet') !== null,
-    })),
+    edges.map((edge) => {
+      const path = edge.querySelector('.vue-flow__edge-path')
+      if (!path) throw new Error('a line draws its path')
+      return {
+        live: edge.classList.contains('live'),
+        wide: Number.parseFloat(getComputedStyle(path).strokeWidth) > 1.6,
+      }
+    }),
   )
 
 const toggle = (page: Page) => page.locator('.graph-motion-toggle')
 
-test('a comet runs only on a line that reaches work being done now', async ({ page }) => {
+test('only a line that reaches work being done now is held wider', async ({ page }) => {
   await page.goto(surface())
   await settled(page)
   // The line between the two cards reaches the one being worked on; the line
   // folded onto the largest goal reaches only the silent one.
-  expect(await comets(page)).toEqual([
-    { live: true, comet: true },
-    { live: false, comet: false },
+  expect(await lines(page)).toEqual([
+    { live: true, wide: true },
+    { live: false, wide: false },
   ])
   await page.goto(surface('folded'))
   await settled(page)
-  expect(await comets(page)).toEqual([
-    { live: true, comet: true },
-    { live: true, comet: true },
+  expect(await lines(page)).toEqual([
+    { live: true, wide: true },
+    { live: true, wide: true },
   ])
   await expect(page.locator('.graph-frame.folded .graph-frame-working').first()).toContainText('1')
-  expect(await fieldAnimations(page)).toBeGreaterThan(0)
 })
 
 test('an item a session holds without working on it stands still, and the key says so', async ({
@@ -70,18 +73,18 @@ test('an item a session holds without working on it stands still, and the key sa
   await settled(page)
   const held = page.locator('.graph-live[data-live="held"]')
   await expect(held).toHaveText('held')
-  // Its sign stands still while the card being worked on turns beside it.
+  // Its sign stands still, and so does the working card's beside it.
   const turns = (live: string) =>
     page
       .locator(`.graph-live[data-live="${live}"] .session-sign`)
       .first()
       .evaluate((sign) => sign.getAnimations().length)
   expect(await turns('held')).toBe(0)
-  expect(await turns('working')).toBeGreaterThan(0)
-  // The line it reaches carries no comet, and the key names each sign the cards draw.
-  expect(await comets(page)).toEqual([
-    { live: true, comet: true },
-    { live: false, comet: false },
+  expect(await turns('working')).toBe(0)
+  // The line it reaches is not live, and the key names each sign the cards draw.
+  expect(await lines(page)).toEqual([
+    { live: true, wide: true },
+    { live: false, wide: false },
   ])
   // The key's entries by the sign each names (`data-sign`): one for each sign a card draws,
   // and none for a sign no card draws. Whatever else the key holds is not a sign's entry.
@@ -114,7 +117,6 @@ test('the switch stops all motion at once and the stop survives a reload', async
   await expect(toggle(page)).toHaveAccessibleName('Stop the motion')
   await toggle(page).click()
   await expect(toggle(page)).toHaveAccessibleName('Start the motion')
-  await expect(page.locator('.graph-comet')).toHaveCount(0)
   await expect(page.locator('.graph-flow')).toHaveAttribute('data-motion', 'paused')
   // A transition the switch began ends in a moment; nothing repeats after it.
   await expect.poll(() => fieldAnimations(page), { timeout: 2000 }).toBe(0)
@@ -132,7 +134,7 @@ test('the switch stops all motion at once and the stop survives a reload', async
   // A transition the switch began ends in a moment; nothing repeats after it.
   await expect.poll(() => fieldAnimations(page), { timeout: 2000 }).toBe(0)
   await toggle(page).click()
-  await expect(page.locator('.graph-comet')).toHaveCount(2)
+  await expect(toggle(page)).toHaveAccessibleName('Stop the motion')
 })
 
 test('under reduced motion nothing moves and there is no switch', async ({ page }) => {
@@ -140,7 +142,6 @@ test('under reduced motion nothing moves and there is no switch', async ({ page 
   await page.goto(surface('folded'))
   await settled(page)
   await expect(toggle(page)).toHaveCount(0)
-  await expect(page.locator('.graph-comet')).toHaveCount(0)
   // A transition the switch began ends in a moment; nothing repeats after it.
   await expect.poll(() => fieldAnimations(page), { timeout: 2000 }).toBe(0)
   // Both lines of this field carry live work, held still as when the switch stops it: wider
@@ -173,12 +174,10 @@ test('in a forced palette the live line is drawn in the colour kept for what is 
     return {
       highlight,
       live: stroke('.vue-flow__edge.live .vue-flow__edge-path'),
-      comet: stroke('.graph-comet'),
       rest: stroke('.vue-flow__edge:not(.live) .vue-flow__edge-path'),
     }
   })
   expect(paint.live).toBe(paint.highlight)
-  expect(paint.comet).toBe(paint.highlight)
   expect(paint.rest).not.toBe(paint.highlight)
 })
 

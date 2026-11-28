@@ -2,8 +2,8 @@
  * Live work as it changes and as it is filtered, on the whole space's graph.
  *
  * A read that makes a line live, or stops it being live, is a background
- * update: the line takes its new look at once, paused or not, as every
- * background change on the page does. And the key's «work going on» and the
+ * update: the line takes its new look at once, as every background change on
+ * the page does. And the key's «work going on» and the
  * switch that stops the motion speak only of motion on the field: a working
  * item the filter leaves out moves nothing there.
  *
@@ -56,24 +56,17 @@ const strokeTransition = (page: Page) =>
       return longest
     })
 
-for (const motion of ['paused', 'running'] as const) {
-  test(`a read that makes a line live changes it at once while the motion is ${motion}`, async ({
-    page,
-  }) => {
-    await page.addInitScript((choice) => {
-      localStorage.setItem('valkama-graph-motion', choice)
-    }, motion)
-    await page.setViewportSize({ width: 1500, height: 900 })
-    const { model } = broadSpace()
-    await serveSpace(page, (read) => (read === 0 ? {} : liveWorkFor(model)))
-    await page.goto(graphRoute({}))
-    await expect(page.locator('.graph-canvas.settled')).toBeVisible()
-    await expect(page.locator('.vue-flow__edge.graph-edge.live')).toHaveCount(0)
-    await refresh(page)
-    await expect(page.locator('.vue-flow__edge.graph-edge.live').first()).toBeAttached()
-    expect(await strokeTransition(page)).toBe(0)
-  })
-}
+test('a read that makes a line live changes it at once', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 900 })
+  const { model } = broadSpace()
+  await serveSpace(page, (read) => (read === 0 ? {} : liveWorkFor(model)))
+  await page.goto(graphRoute({}))
+  await expect(page.locator('.graph-canvas.settled')).toBeVisible()
+  await expect(page.locator('.vue-flow__edge.graph-edge.live')).toHaveCount(0)
+  await refresh(page)
+  await expect(page.locator('.vue-flow__edge.graph-edge.live').first()).toBeAttached()
+  expect(await strokeTransition(page)).toBe(0)
+})
 
 /** The field narrowed by a search to the lone item, with one item working. */
 async function searchWith(page: Page, working: string, reference: string) {

@@ -49,8 +49,6 @@ const {
   overview?: boolean
   /** The goal is the root of the chain the field is narrowed to, marked as its card was. */
   root?: boolean
-  /** The field's motion does not run, so the working sign holds still. */
-  still?: boolean
   /** Zoomed out, the band gives the line a second row for what the first cannot hold. */
   wraps?: boolean
 }>()
@@ -143,7 +141,6 @@ useResizeObserver(
       :count="working"
       :overview="overview"
       :short="short"
-      :still="still"
     />
   </span>
 </template>

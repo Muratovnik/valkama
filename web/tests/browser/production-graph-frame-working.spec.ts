@@ -86,13 +86,6 @@ function marks(page: Page): Promise<Mark[]> {
       const range = document.createRange()
       if (words) range.selectNodeContents(words)
       const drawn = words ? range.getBoundingClientRect() : undefined
-      // The sign as it stands, not as its turn leans it: a square turned 45° spans 1.4 times its
-      // side, while the ring it draws spans the same at every angle.
-      const turning = frame.querySelector('.graph-frame-working .session-sign')
-      for (const animation of turning?.getAnimations() ?? []) {
-        animation.pause()
-        animation.currentTime = 0
-      }
       const sign = box('.graph-frame-working .session-sign')
       const reference = frame.querySelector<HTMLElement>('.graph-frame-reference')
       const named = reference?.getBoundingClientRect()

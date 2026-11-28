@@ -1,8 +1,8 @@
 /**
  * Live work as the read model carries it, on the whole space's graph: a card
- * an agent's turn works on turns its sign «working», one its session holds aside
- * stands still «held», and the strip above the field offers the switch that
- * stops the motion at every width — and offers none under reduced motion.
+ * an agent's turn works on says «working», one its session holds aside «held», and
+ * nothing on the field moves, neither a sign nor a line; the strip above the field
+ * offers the switch at every width — and offers none under reduced motion.
  *
  * Served the broad synthetic space with `live_work` for each of its live claims.
  */
@@ -33,44 +33,57 @@ async function serveLiveSpace(page: Page, { holder = '' } = {}) {
   )
 }
 
-/** How many animations run on the sign of the first card in that live state. */
-const signAnimations = (page: Page, state: string) =>
-  page
-    .locator(`.graph-flow .graph-live[data-live="${state}"] .session-sign`)
-    .first()
-    .evaluate((sign) => sign.getAnimations().length)
-
-/** Every animation running in the field. */
-const fieldAnimations = (page: Page) =>
-  page.evaluate(
-    () => document.querySelector('.graph-flow')?.getAnimations({ subtree: true }).length,
-  )
+/**
+ * Every animation the document runs on something inside the field, by name: a CSS
+ * animation's or transition's own, or the script's id. The whole document's list, so an
+ * animation is found wherever its target stands under the field.
+ */
+const animationsInField = (page: Page) =>
+  page.evaluate(() => {
+    const field = document.querySelector('.graph-flow')
+    if (!field) throw new Error('the field is drawn')
+    return document.getAnimations().flatMap((animation) => {
+      const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null
+      if (!target || !field.contains(target)) return []
+      if (animation instanceof CSSAnimation) return [animation.animationName]
+      if (animation instanceof CSSTransition) return [animation.transitionProperty]
+      return [animation.id]
+    })
+  })
 
 for (const width of [1500, 390]) {
-  test(`live work from the read model moves on the graph, and the strip stops it at ${width}px`, async ({
+  test(`nothing on the field moves while live work is drawn on it at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
     await serveLiveSpace(page)
     await page.goto(graphRoute({}))
     await expect(page.locator('.graph-canvas.settled')).toBeVisible()
-    await expect(page.locator('.graph-flow .graph-live[data-live="working"]').first()).toHaveText(
-      'working',
-    )
+    // The field draws work going on: the working sign on a card, and a line it runs along.
+    const working = page.locator('.graph-flow .graph-live[data-live="working"]').first()
+    await expect(working).toHaveText('working')
+    await expect(working.locator('.session-sign')).toBeVisible()
     await expect(page.locator('.graph-flow .graph-live[data-live="held"]').first()).toHaveText(
       'held',
     )
-    expect(await signAnimations(page, 'working')).toBeGreaterThan(0)
-    // Only work going on moves: a held, asking, waiting or silent session's sign stands still.
-    for (const still of ['held', 'asks', 'waiting', 'quiet'])
-      expect(await signAnimations(page, still), still).toBe(0)
+    await expect(page.locator('.graph-flow .vue-flow__edge.graph-edge.live').first()).toBeAttached()
+    // The field eases in once as it settles; past that, nothing inside it runs.
+    await expect.poll(() => animationsInField(page)).toEqual([])
+  })
+}
+
+for (const width of [1500, 390]) {
+  test(`the strip offers the switch above the field at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await serveLiveSpace(page)
+    await page.goto(graphRoute({}))
+    await expect(page.locator('.graph-canvas.settled')).toBeVisible()
     // The switch stands in the strip above the field, at the phone's width too.
     const toggle = page.locator('.graph-legend-place .graph-motion-toggle')
     await expect(toggle).toBeVisible()
     await expect(toggle).toHaveAccessibleName('Stop the motion')
     await toggle.click()
     await expect(toggle).toHaveAccessibleName('Start the motion')
-    await expect.poll(() => fieldAnimations(page)).toBe(0)
   })
 }
 
@@ -82,7 +95,7 @@ test('under reduced motion live work stands still and no switch is offered', asy
   await expect(page.locator('.graph-canvas.settled')).toBeVisible()
   await expect(page.locator('.graph-flow .graph-live[data-live="working"]').first()).toBeVisible()
   await expect(page.locator('.graph-motion-toggle')).toHaveCount(0)
-  await expect.poll(() => fieldAnimations(page)).toBe(0)
+  await expect.poll(() => animationsInField(page)).toEqual([])
 })
 
 for (const width of [1500, 390]) {

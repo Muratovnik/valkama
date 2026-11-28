@@ -109,10 +109,8 @@ for (const width of [1280, 390]) {
     const boxes = await signBoxes(nodes, '.graph-live .session-sign', '.graph-live-word')
     console.info(`graph sign boxes at ${width}px`, JSON.stringify(boxes))
     expect(boxes.map((box) => box.sign).toSorted()).toEqual(EVERY_SIGN.toSorted())
-    // Only the working sign turns; every other stands still.
-    expect(boxes.filter((box) => box.turns).map((box) => box.sign)).toEqual([
-      'session-sign-working',
-    ])
+    // On the field every sign stands still, the working one too.
+    expect(boxes.filter((box) => box.turns).map((box) => box.sign)).toEqual([])
     for (const box of boxes) {
       expect(box.width, box.sign).toBeCloseTo(14, 1)
       expect(box.height, box.sign).toBeCloseTo(14, 1)

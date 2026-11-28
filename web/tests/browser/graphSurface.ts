@@ -67,7 +67,6 @@ export const GraphSurface = defineComponent({
     const live = liveOn(placedSample(), query.get('live'))
     const moving = computed(() => new Set(Object.keys(live).filter((id) => movesOn(live[id]))))
     const { motion, toggle: toggleMotion } = useGraphMotion()
-    const still = computed(() => motion.value !== 'running')
     const { nodes, edges } = useGraphFlowElements({ focusSet: ref(null), placed, moving })
     const { fitView, setViewport, zoomTo } = useVueFlow({ id: GRAPH_FLOW_ID })
 
@@ -125,18 +124,12 @@ export const GraphSurface = defineComponent({
             },
             {
               edge: (edge: { data: never; id: string; markerEnd: string }) =>
-                h(GraphEdge, {
-                  id: edge.id,
-                  data: edge.data,
-                  markerEnd: edge.markerEnd,
-                  motion: motion.value,
-                }),
+                h(GraphEdge, { id: edge.id, data: edge.data, markerEnd: edge.markerEnd }),
               frame: ({ data }: { data: { id: string } }) =>
                 frameAt(data.id).map((frame) =>
                   h(GraphFrame, {
                     frame,
                     overview: zoomedOut,
-                    still: still.value,
                     working: frame.members.filter((id) => moving.value.has(id)).length,
                     onToggle: toggle,
                   }),
@@ -150,7 +143,6 @@ export const GraphSurface = defineComponent({
                     framed: framed(node.frameId),
                     overview: zoomedOut,
                     live: live[node.work_item_id] ?? null,
-                    still: still.value,
                   }),
                 ),
             },

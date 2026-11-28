@@ -173,7 +173,6 @@ const cardAt = (id: string) => [cardById.value.get(id)].filter((node) => node !=
 const frameAt = (id: string) => [frameById.value.get(id)].filter((frame) => frame !== undefined)
 
 const { motion, toggle: toggleMotion } = useGraphMotion()
-const still = computed(() => motion.value !== 'running')
 const liveOf = (node: PlacedNode) => live.value[node.work_item_id] ?? null
 
 /**
@@ -210,7 +209,6 @@ const isRootFrame = (frame: PlacedFrame) => frame.id === chainRootId.value
 const {
   anchorId,
   arrivalId,
-  cometStrokeScale,
   far,
   fitted,
   fitWhole,
@@ -399,7 +397,6 @@ function toggleFrame(frameId: string) {
         :settled="fitted"
         :min-zoom="minZoom"
         :motion="motion"
-        :style="{ '--graph-comet-stroke-scale': cometStrokeScale }"
         @init="onFlowInit"
         @node-click="onNodeClick"
       >
@@ -408,7 +405,6 @@ function toggleFrame(frameId: string) {
             :id="edgeProps.id"
             :data="edgeProps.data"
             :marker-end="edgeProps.markerEnd"
-            :motion="motion"
           />
         </template>
         <template #frame="{ data }">
@@ -422,7 +418,6 @@ function toggleFrame(frameId: string) {
             :marked="isBranchFrame(frame)"
             :tab-stop="frameStop(frame)"
             :working="workingIn(frame)"
-            :still="still"
             @focus="onFrameFocus"
             @toggle="toggleFrame"
             @open="(reference) => emit('open', reference)"
@@ -444,7 +439,6 @@ function toggleFrame(frameId: string) {
             :tabbable="isTabStop(node.work_item_id)"
             :waiting-on="waitingFor(node)"
             :live="liveOf(node)"
-            :still="still"
             @focus="onNodeFocus"
             @blur="onNodeBlur"
           />
