@@ -30,8 +30,8 @@ A turn of its own runs when the last of its own events that open or end a turn, 
 real start, a `prompt`, a `turn_end` or a `session_end`, is a `prompt`, and the client
 is seen alive in it. A notice (`attention`) reads by its type (`hooks.turns`): one that
 waits for a person, a permission, an elicitation or the Enter after a usage limit, comes
-in the middle of a turn as often as after one and opens or ends nothing; `idle_prompt`
-ends the turn, as a `turn_end` does; any other type, and `other`, is not read at all.
+in the middle of a turn as often as after one and opens or ends nothing; any other
+type, `idle_prompt` and `other` among them, is not read at all.
 A notice with no type, as every one before the type was kept, waits for a person. A
 `resume`, which a tool call that ends such a wait records, is the client at work again,
 read as the last event as a prompt is.
@@ -498,8 +498,7 @@ def _turn(read: _Lifecycle, transcript: str, heard: str, now: datetime) -> str:
     if read.turn_kind != "prompt":
         return ""
     limit = (now - TURN_SILENT).strftime(_MOMENT)
-    # The read counts only a notice that waits for the person, or `idle_prompt`,
-    # which ends the turn and so never reaches here.
+    # The read counts only a notice that waits for the person.
     noticed = read.last_kind == turns.ATTENTION
     if not noticed and read.last_at >= limit:
         return _RUNS

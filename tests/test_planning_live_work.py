@@ -444,7 +444,7 @@ CASES: list[tuple[str, list[str] | None, _Build, dict | None]] = [
     ("a claim after an elicitation", None, _noticed("elicitation_dialog"), ASKS),
     ("a claim after an elicitation by URL", None, _noticed("elicitation_url_dialog"), ASKS),
     ("a claim after a paused task's notice", None, _noticed("quota_auto_resume_stale"), ASKS),
-    ("a claim after an idle prompt", None, _noticed("idle_prompt"), WAITING),
+    ("a claim after an idle prompt", None, _noticed("idle_prompt"), WORKING),
     ("a claim after a sign-in", None, _noticed("auth_success"), WORKING),
     ("a claim after a task continued", None, _noticed("quota_auto_resume_fired"), WORKING),
     ("a claim after a notice of a type not known", None, _noticed("brand_new_type"), WORKING),
@@ -1144,11 +1144,31 @@ class ResumeTests(LiveWorkCase):
         self.hook(self.session, "session-start", ago(seconds=20), source="compact")
         self.assertEqual(WORKING, self.state(), "a turn across a compaction still runs")
 
-    def test_an_idle_prompt_ends_the_turn_as_a_stop_does(self) -> None:
+    def test_an_idle_prompt_adds_nothing_to_the_turn_end_before_it(self) -> None:
+        self.hook(self.session, "stop", ago(minutes=6))
         self.notice("idle_prompt", ago(minutes=5))
         self.assertEqual(WAITING, self.state())
         self.tool_call()
         self.assertEqual((WAITING, 0), (self.state(), self.resumes()), "nothing waits for it")
+
+    def test_a_late_idle_prompt_does_not_end_a_newer_turn(self) -> None:
+        self.hook(self.session, "stop", ago(minutes=8))
+        self.hook(self.session, "user-prompt-submit", ago(minutes=2))
+        self.notice("idle_prompt", ago(minutes=7))  # delivered from the spool after the prompt
+        self.assertEqual(WORKING, self.state())
+
+    def test_a_late_tool_call_after_the_turn_ended_reopens_nothing(self) -> None:
+        self.notice("permission_prompt", ago(minutes=5))
+        self.hook(self.session, "stop", ago(minutes=4))
+        self.tool_call()
+        self.assertEqual((WAITING, 0), (self.state(), self.resumes()))
+
+    def test_a_session_end_after_a_wait_does_not_ask(self) -> None:
+        self.notice("permission_prompt", ago(minutes=5))
+        self.hook(self.session, "session-end", ago(minutes=4))
+        self.assertNotEqual(ASKS, self.state())
+        self.tool_call()
+        self.assertEqual(0, self.resumes())
 
 
 class StoreAgeTests(unittest.TestCase):

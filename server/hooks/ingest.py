@@ -153,9 +153,10 @@ def _apply_to_sessions(conn: sqlite3.Connection, event: HookEvent) -> None:
     if event.kind == "session_start" and event.source == sessions.COMPACTED_START:
         name = "compacted"
     elif event.kind == turns.ATTENTION and not turns.asks(event.kind, event.reason):
-        # Only a notice that waits for the person blocks; `idle_prompt` says the turn
-        # is over, as a turn end does, and the other types say nothing of the turn.
-        name = "waiting" if event.reason == turns.ENDS_TURN else None
+        # Only a notice that waits for the person blocks; the other types say nothing
+        # of the turn. `idle_prompt` follows the `turn_end` that already said it is
+        # over, and saying it again would ring an inbox entry the person has seen.
+        name = None
     if name is not None and current:
         sessions.transition(conn, target, name, at=event.occurred_at, client=event.client)
 

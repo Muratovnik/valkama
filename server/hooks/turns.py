@@ -8,15 +8,19 @@ one thing:
   permission, an MCP elicitation, or the Enter that continues a task a usage limit
   paused. This is what a notice meant before the type was kept, so a row with no
   type, written before or by a client that sends none, reads the same way;
-- `ENDS_TURN`, `idle_prompt`: the turn is over and the person has not typed for a
-  minute, which says what a `turn_end` says;
 - every other type, `other` included, says nothing of the turn: a sign-in, an
-  automatic continuation, a mod's message.
+  automatic continuation, a mod's message, and `idle_prompt` too. That one comes a
+  minute after the turn ended, when `Stop` has already recorded its `turn_end`, so it
+  adds nothing; read as a turn's end, one delivered late from the spool would end
+  the turn a newer prompt opened.
 
 A tool call that ends after such a wait is the client at work again. So a Claude Code
 `PostToolUse` or `PostToolUseFailure` whose session's last counted event is a wait
 records one `resume`, which reads as a turn going on (`waits`). Every other tool call
-reads one indexed row and writes nothing.
+reads one indexed row and writes nothing. The read walks the session's events back
+from the newest to the agent's last counted one: for the session's own agent its last
+prompt or turn end, for a subagent its `subagent_start`, as a subagent records no
+prompt and no turn end of its own.
 
 Imports nothing: the tool hooks load this on every call.
 """
@@ -52,9 +56,6 @@ OTHER = "other"
 ASKS = frozenset(
     {"permission_prompt", "elicitation_dialog", "elicitation_url_dialog", "quota_auto_resume_stale"}
 )
-#: The type that says the turn is over.
-ENDS_TURN = "idle_prompt"
-
 ATTENTION = "attention"
 #: The kind a tool call records when it ends a wait for the person.
 RESUME = "resume"
@@ -81,26 +82,25 @@ def _quoted(values: frozenset[str] | set[str]) -> str:
 _NOT_COMPACTED = f"NOT (e.kind = 'session_start' AND COALESCE(e.source, '') = '{COMPACTED_START}')"
 
 #: SQL over `execution_events e`: an event the live reading takes as a session's last,
-#: a notice of a type that says something of the turn included.
+#: a notice that waits for the person included.
 LAST_EVENT = (
     f"(e.kind IN ('session_start', 'prompt', 'turn_end', 'session_end', '{RESUME}')"
-    f" OR (e.kind = '{ATTENTION}'"
-    f" AND (e.reason IS NULL OR e.reason IN ({_quoted(ASKS | {ENDS_TURN})}))))"
+    f" OR (e.kind = '{ATTENTION}' AND (e.reason IS NULL OR e.reason IN ({_quoted(ASKS)}))))"
     f" AND {_NOT_COMPACTED}"
 )
-#: SQL over `execution_events e`: an event that opens or ends a turn, `idle_prompt` an end.
+#: SQL over `execution_events e`: an event that opens or ends a turn.
 TURN_EVENT = (
-    "(e.kind IN ('session_start', 'prompt', 'turn_end', 'session_end')"
-    f" OR (e.kind = '{ATTENTION}' AND e.reason = '{ENDS_TURN}'))"
-    f" AND {_NOT_COMPACTED}"
+    f"e.kind IN ('session_start', 'prompt', 'turn_end', 'session_end') AND {_NOT_COMPACTED}"
 )
 
 #: The last counted event of one session and agent, by `execution_events_session`
-#: walked back from the newest row: the one read a tool call makes.
+#: walked back from the newest row: the one read a tool call makes. A subagent's own
+#: start counts, and is no wait, so its walk stops there and not at the session's end.
 _LAST = (
     "SELECT e.kind, e.reason FROM execution_events e"  # noqa: S608 - constant text
     " WHERE e.session_id = ? AND e.session_id IS NOT NULL AND COALESCE(e.agent_id, '') = ?"
-    f" AND {LAST_EVENT} ORDER BY e.id DESC LIMIT 1"
+    f" AND ({LAST_EVENT} OR (e.kind = 'subagent_start' AND COALESCE(e.agent_id, '') != ''))"
+    " ORDER BY e.id DESC LIMIT 1"
 )
 
 

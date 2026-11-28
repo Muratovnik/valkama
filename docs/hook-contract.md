@@ -188,7 +188,7 @@ reader uses, with the same lifecycle as events posted to `/api/ingest`:
 | `session_start` | `active`; attention and end cleared; `client` set |
 | `session_end` | `ended` with `ended_at`; a `failed` session stays `failed` |
 | `turn_end` | attention `waiting`, only while active |
-| `attention` | by its type: one that waits for the person, or none, attention `blocked`; `idle_prompt` attention `waiting`; any other, nothing but the heartbeat; each only while active |
+| `attention` | by its type: one that waits for the person, or none, attention `blocked`, only while active; any other, nothing but the heartbeat |
 | `prompt` | attention cleared, only while active |
 | `resume` | attention cleared, only while active |
 | `compact` | heartbeat only |
@@ -232,9 +232,15 @@ describes it:
 | Type | What it says | How it reads |
 | --- | --- | --- |
 | `permission_prompt`, `elicitation_dialog`, `elicitation_url_dialog`, `quota_auto_resume_stale` | the client waits for the person in the middle of a turn: a permission, an MCP elicitation, the Enter a task paused by a usage limit waits for | the session waits for a person in its open turn (`asks` in the live reading) |
-| `idle_prompt` | a minute after a turn ended, the person has not typed | as `turn_end` |
-| `auth_success`, `auth_storage_failure`, `elicitation_complete`, `elicitation_response`, `agent_needs_input`, `agent_completed`, `quota_auto_resume_fired`, `quota_auto_resume_disabled`, `plugin_notification`, `other` | nothing about the turn | not read: what stood before it stands |
+| `idle_prompt`, `auth_success`, `auth_storage_failure`, `elicitation_complete`, `elicitation_response`, `agent_needs_input`, `agent_completed`, `quota_auto_resume_fired`, `quota_auto_resume_disabled`, `plugin_notification`, `other` | nothing about the turn | not read: what stood before it stands |
 | none | what every notification said before the type was kept | as one that waits for the person |
+
+`idle_prompt` comes about a minute after the turn ended, and only when the person has
+not typed since, so `Stop` has already recorded the `turn_end`. Read as the end of a
+turn it would add nothing, and one delivered late from the spool, after a newer
+prompt, would end the turn that prompt opened. It also makes no session-row change: a
+second `waiting` would ring again the inbox entry the turn's end rang. Only a permission
+prompt and the other types in its row wait; an idle prompt never does.
 
 A type Claude Code adds later is kept as `other` until this list names it. The
 notification's text and title are never read.
@@ -254,7 +260,11 @@ and records nothing.
 **What it costs.** Every Claude Code tool call makes that one read, on a read-only
 connection of its own, through `execution_events_session` from the session's newest
 row back to its last counted event; a call with nothing waiting writes nothing and
-loads no store module. On a store in daily use the read took 6 µs at the median and 72
+loads no store module. For the session's own agent that event is no further back
+than its last start, prompt or turn end. A subagent records neither, so for it the walk stops at its own
+`subagent_start` and reads the rows the session wrote since that subagent started,
+however long the session ran before; a subagent whose start was never recorded walks
+the whole session. On a store in daily use the read took 6 µs at the median and 72
 µs at most over 300 reads of 60 recent sessions, whose last counted event was at most
 15 rows back; opening the connection and loading the schema took about 1.6 ms on a
 store of 200 000 events. From process start to exit, 60 runs each, interleaved, on a

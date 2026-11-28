@@ -235,8 +235,8 @@ seen alive: the later of its last event and the time its transcript was last wri
 within fifteen minutes. A notice that the client waits for a person (a permission, an
 elicitation, the Enter a paused task waits for, or a notice with no type) stops the turn
 until the transcript is written again after it, which is the answer arriving, or until a
-tool call of the same agent ends after it. A notice that the person has been idle since
-the turn ended reads as the end of a turn, and any other notice is not read. Where no
+tool call of the same agent ends after it. Any other notice is not read, the one that
+the person has been idle since the turn ended among them. Where no
 transcript can be read, the time the session was last heard from stands in for it, and
 a notice stops the turn until the next prompt or that tool call. See
 [A notification and the tool call after it](hook-contract.md#a-notification-and-the-tool-call-after-it).

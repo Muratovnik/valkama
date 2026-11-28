@@ -2,9 +2,9 @@
 
 The types and what each says come from Claude Code's hook documentation (the
 `Notification` matcher table): a permission prompt, an elicitation and the Enter a
-paused task waits for wait for the person in the middle of a turn; `idle_prompt`
-comes a minute after a turn ended; the rest, a sign-in among them, say nothing of the
-turn. A row with no type is what every notice was before the type was kept, and keeps
+paused task waits for wait for the person in the middle of a turn; the rest say
+nothing of the turn: a sign-in, and `idle_prompt`, which comes a minute after `Stop`
+already ended it. A row with no type is what every notice was before the type was kept, and keeps
 the reading it had: a wait for the person.
 
 The live reading these records make is `test_planning_live_work`'s; here are what is
@@ -28,6 +28,25 @@ from server.hooks import entry, ingest, normalize, notify, spool, turns
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SESSION = "6f1c2a8e-0000-4000-8000-000000000001"
+
+#: The `Notification` matcher values of https://code.claude.com/docs/en/hooks.md, its
+#: matcher table as read on 2026-11-28, copied by hand: the oracle for the allowlist.
+DOCUMENTED_TYPES = (
+    "permission_prompt",
+    "idle_prompt",
+    "auth_success",
+    "auth_storage_failure",
+    "elicitation_dialog",
+    "elicitation_url_dialog",
+    "elicitation_complete",
+    "elicitation_response",
+    "agent_needs_input",
+    "agent_completed",
+    "quota_auto_resume_fired",
+    "quota_auto_resume_stale",
+    "quota_auto_resume_disabled",
+    "plugin_notification",
+)
 
 
 class Uids:
@@ -75,8 +94,8 @@ class KeptTypeTests(unittest.TestCase):
         return record.reason
 
     def test_a_documented_type_is_kept_as_it_came(self) -> None:
-        self.assertEqual(14, len(turns.NOTIFICATION_TYPES))
-        for value in sorted(turns.NOTIFICATION_TYPES):
+        self.assertEqual(set(DOCUMENTED_TYPES), set(turns.NOTIFICATION_TYPES))
+        for value in DOCUMENTED_TYPES:
             with self.subTest(value):
                 self.assertEqual(value, self.kept({"notification_type": value}))
 
@@ -232,7 +251,7 @@ class SessionRowTests(StoreCase):
             ("permission_prompt", "blocked"),
             ("elicitation_dialog", "blocked"),
             (None, "blocked"),
-            ("idle_prompt", sessions.WAITING_ATTENTION),
+            ("idle_prompt", ""),
             ("auth_success", ""),
             ("brand_new_type", ""),
         ):
@@ -244,6 +263,17 @@ class SessionRowTests(StoreCase):
                     event("notification", self.uid(), minute(1), session=session, **fields),
                 )
                 self.assertEqual(expected, self.attention(session))
+
+    def test_an_idle_prompt_after_the_turn_end_rings_nothing_again(self) -> None:
+        self.lived("user-prompt-submit", "stop")
+        self.assertEqual(sessions.WAITING_ATTENTION, self.attention())
+        self.conn.execute("UPDATE sessions SET attention_seen = 1 WHERE id = ?", (SESSION,))
+        self.conn.commit()
+        self.write(event("notification", self.uid(), minute(2), notification_type="idle_prompt"))
+        row = self.conn.execute(
+            "SELECT attention, attention_seen FROM sessions WHERE id = ?", (SESSION,)
+        ).fetchone()
+        self.assertEqual((sessions.WAITING_ATTENTION, 1), tuple(row), "the person saw it")
 
     def test_a_resume_clears_what_the_notice_blocked(self) -> None:
         self.lived("user-prompt-submit", "notification", notification_type="permission_prompt")
@@ -282,6 +312,27 @@ class WaitsTests(StoreCase):
         self.lived("notification", notification_type="auth_success")
         self.assertTrue(self.waits())
 
+    def test_a_wait_ends_with_its_turn_or_its_session(self) -> None:
+        for end in ("stop", "session-end"):
+            with self.subTest(end=end):
+                session = f"S-{end}"
+                self.write(
+                    event("user-prompt-submit", self.uid(), minute(0), session=session),
+                    event(
+                        "notification",
+                        self.uid(),
+                        minute(1),
+                        session=session,
+                        notification_type="permission_prompt",
+                    ),
+                    event(end, self.uid(), minute(2), session=session),
+                )
+                conn = entry_connect(self.path)
+                try:
+                    self.assertFalse(turns.waits(conn, session, None))
+                finally:
+                    conn.close()
+
     def test_a_compaction_answers_no_wait(self) -> None:
         self.lived("user-prompt-submit", "notification", notification_type="permission_prompt")
         self.lived("pre-compact", "session-start", source="compact")
@@ -293,6 +344,39 @@ class WaitsTests(StoreCase):
         self.lived("notification", agent="a2", notification_type="permission_prompt")
         self.assertTrue(self.waits("a2"))
         self.assertTrue(self.waits(), "the parent's own wait stands beside the subagent's")
+
+    def steps(self, earlier: int) -> int:
+        """SQLite's VM steps for a subagent's read, `earlier` parent rows before its start."""
+
+        session = f"S-{earlier}"
+        self.write(event("user-prompt-submit", self.uid(), minute(0), session=session))
+        self.conn.executemany(
+            "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
+            " session_id) VALUES (?, 'planning_call', 'confirmed', 'hook', ?)",
+            [(self.uid(), session) for _ in range(earlier)],
+        )
+        self.conn.commit()
+        self.write(event("subagent-start", self.uid(), minute(1), session=session, agent="a1"))
+        conn = entry_connect(self.path)
+        try:
+            conn.execute("SELECT 1 FROM execution_events LIMIT 1").fetchall()  # load the schema
+            counted = [0]
+
+            def step() -> int:
+                counted[0] += 1
+                return 0
+
+            conn.set_progress_handler(step, 1)
+            self.assertFalse(turns.waits(conn, session, "a1"))
+            conn.set_progress_handler(None, 1)
+        finally:
+            conn.close()
+        return counted[0]
+
+    def test_a_subagents_read_stops_at_its_start_however_long_the_session(self) -> None:
+        few, many = self.steps(100), self.steps(10_000)
+        self.assertGreater(few, 0)
+        self.assertLessEqual(many, few + 20, f"{few} steps behind 100 rows, {many} behind 10 000")
 
     def test_the_read_walks_the_sessions_index_and_scans_no_table(self) -> None:
         plan = self.conn.execute("EXPLAIN QUERY PLAN " + turns._LAST, (SESSION, "")).fetchall()
@@ -339,6 +423,16 @@ class ToolCallTests(StoreCase):
         self.assertEqual("", self.attention())
         self.call()
         self.assertEqual(1, len(self.rows(turns.RESUME)), "nothing waits any more")
+
+    def test_a_late_tool_call_after_the_turn_ended_reopens_nothing(self) -> None:
+        self.write(
+            event("user-prompt-submit", self.uid(), minute(0)),
+            event("notification", self.uid(), minute(1), notification_type="permission_prompt"),
+            event("stop", self.uid(), minute(2)),
+        )
+        self.call()
+        self.assertEqual([], self.rows(turns.RESUME))
+        self.assertEqual(sessions.WAITING_ATTENTION, self.attention())
 
     def test_a_failed_tool_call_ends_a_wait_too(self) -> None:
         self.lived("user-prompt-submit", "notification", notification_type="elicitation_dialog")
