@@ -24,7 +24,7 @@ import unittest
 from datetime import UTC, datetime, timedelta
 from unittest import mock
 
-from server import store
+from server import sessions, store
 from server.planning import (
     api,
     calls,
@@ -340,6 +340,37 @@ class AskingTests(Harness):
         self.assertIsNotNone(shown[0]["at"])
         self.assertEqual("open", self.category(goal))
         self.assertIsNone(self.action(goal).outcome)
+
+
+class LaunchedHolderTests(Harness):
+    def test_a_launched_session_is_asked_by_the_name_it_holds_as(self) -> None:
+        """A session Valkama launched for its own client holds its task by the launch's
+        call alone until it makes a call of its own: the round names it as it holds."""
+
+        self.at(participation.MINIMAL)
+        goal = self.filed("The owner's goal", kind="goal")
+        task = self.filed("Launched", parent=goal)
+        launched = "launched-session"
+        self.as_(
+            calls.launch(launched, "claude", own_session=True),
+            "launch_work_item",
+            service.claim_work_item,
+            task,
+            author="claude:executor",
+        )
+        sessions.transition(
+            self.conn,
+            launched,
+            "start",
+            at=self.clock.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            client="claude",
+        )
+        self.conn.commit()
+        held_as = f"claude (session {launched})"
+        self.assertEqual(held_as, service.get_work_item(self.conn, task)["claim_ref"])
+        self.tool("apply_work_item_changes", id=goal, comment={"body": "Another goal covers it."})
+        answer = self.cancel(goal)
+        self.assertEqual([held_as], answer["waits_for_sessions"]["sessions"])
 
 
 class RoundTests(Harness):

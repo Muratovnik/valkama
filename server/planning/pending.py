@@ -331,12 +331,18 @@ def ask_sessions(
 
 
 #: The requests an action asked of sessions, each with `channel`: the source of the
-#: latest confirmed call its session made through a channel that names a holder.
+#: latest confirmed call its session made through a channel that names a holder; and
+#: `launch_claim`: the holder of the claim its latest launch call took, while that call
+#: still holds it, for a launched session that has made no call of its own yet.
 _CONSENT_ROWS = (
     "SELECT r.*, (SELECT c.identity_source FROM execution_events c"
     " WHERE c.session_id = r.addressee AND c.identity_state = ?"
     " AND c.identity_source IN (SELECT value FROM json_each(?))"
-    " ORDER BY c.id DESC LIMIT 1) AS channel"
+    " ORDER BY c.id DESC LIMIT 1) AS channel,"
+    " (SELECT w.claim_ref FROM execution_events l JOIN work_items w"
+    " ON w.work_item_id = l.work_item_id AND w.claim_call_id = l.id"
+    " WHERE l.session_id = r.addressee AND l.identity_state = ? AND l.identity_source = ?"
+    " ORDER BY l.id DESC LIMIT 1) AS launch_claim"
     " FROM work_item_requests r"
     " WHERE r.work_item_id = ? AND r.action_id = ? AND r.addressee IS NOT NULL"
     # The order they were asked in: their ids are random, and one write asks them all.
@@ -350,7 +356,8 @@ def consent_rows(conn: sqlite3.Connection, action: Action) -> list[sqlite3.Row]:
 
     channels = json.dumps(list(calls.CHANNEL_SOURCES))
     return conn.execute(
-        _CONSENT_ROWS, (calls.CONFIRMED, channels, action.work_item_id, action.id)
+        _CONSENT_ROWS,
+        (calls.CONFIRMED, channels, calls.CONFIRMED, calls.LAUNCH, action.work_item_id, action.id),
     ).fetchall()
 
 
@@ -358,10 +365,14 @@ def session_label(row: sqlite3.Row) -> str:
     """How a request asked of a session names that session: as it holds, by the channel its
     confirmed calls proved it through (`calls.channel_holder`), never by the client name its
     session row took from a handshake. A session a round asks holds or follows work, so a
-    call of it proved a channel; `agent` names one whose calls proved none."""
+    call of it proved a channel, or a launch's claim names it as its holder before the
+    launched session's first call of its own (`calls.claim_holder`); `agent` names one
+    whose calls proved none."""
 
     session = str(row["addressee"])
     held = calls.channel_holder(str(row["channel"]), session) if row["channel"] else None
+    if held is None and row["launch_claim"]:
+        held = calls.claim_holder(calls.LAUNCH, session, str(row["launch_claim"]))
     return held if held is not None else calls.holder_label("agent", session)
 
 
