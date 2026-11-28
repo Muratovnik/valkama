@@ -43,7 +43,12 @@ otherwise, naming the step and the path. What a step reads, conservatively:
 - the browser suite (`test:browser`, `playwright`) reads, spec by spec, the spec
   and the modules of `web/tests` it reaches by name (`SpecReach`), and for every
   spec the rest of `web/` but `web/dist` and the modules `BROWSER_ROOTS` do not
-  load, with `server/`, `valkama.py` and `BROWSER_READS`. A run of the same words
+  load, with `BROWSER_READS`. What only the real server reads, `SERVER_READS`,
+  is read by the specs of the `server` project alone, which the configuration
+  runs on that server when a store is named; a run ran them only when its log
+  shows that project ran (a line of it starts `[server]`), and, as with the
+  clipboard specs its runner left out, a spec a run did not run is no input of
+  it, nor does that run stand for another's run of it. A run of the same words
   over the specs a change reaches carries the suite; a failed run counts once
   each spec its log says did not pass is one a change reached and a newer run
   passed;
@@ -129,14 +134,15 @@ EVERY_STEP = (
 EVERY_TEST = ("desktop/", "windows/", ".github/", "pyproject.toml")
 RELEASE_KIT = ".github/relkit.pyz"
 WEB_BUILD = "web/dist/"
-#: Files outside `web/` and `server/` the browser suite reads: the server its
-#: configuration starts, the desktop page a spec renders, and the tray's and the
-#: toast's files in `windows/`, which that server reads as it runs.
-#: `tests/test_record_chain.py` holds every path a browser source climbs out of
-#: `web/` to, and every file those two read, either to this list or to a path not placed.
-BROWSER_READS = (
+#: The file outside `web/` a spec of the browser suite reads: the desktop page one renders.
+BROWSER_READS = ("desktop/startup_page.js",)
+#: What only the real server reads, which the configuration starts for the `server` project
+#: alone: `server/`, its entry point, and the tray's and the toast's files in `windows/`.
+#: `tests/test_record_chain.py` holds every path a browser source climbs out of `web/` to, and
+#: every file those two read, to this list, to `BROWSER_READS` or to a path not placed.
+SERVER_READS = (
+    "server/",
     "valkama.py",
-    "desktop/startup_page.js",
     "windows/tray.ps1",
     "windows/valkama.ico",
     "windows/toast.cs",
@@ -145,6 +151,10 @@ WEB_TESTS = "web/tests/"
 #: The browser suite: the files of this directory with the ending below.
 SUITE = "web/tests/browser/"
 SPEC = ".spec.ts"
+#: The specs of the `server` project, by Playwright's `testMatch` for it, and the line the
+#: line reporter writes for each of its tests, which only a run of that project has.
+_SERVER_SPEC = re.compile(r"server-[a-z0-9-]+\.spec\.ts")
+_SERVER_RAN = re.compile(r"^(?:\[\d+/\d+\] )?\[server\] \u203a ", re.MULTILINE)
 #: What the browser run loads whatever specs it runs: the configuration Playwright loads, the
 #: suite's runner and the harness page. A file of `web/tests` they name is loaded with them.
 BROWSER_ROOTS = (
@@ -593,6 +603,15 @@ class SpecReach:
         self._top = top
         self._namers: dict[str, set[str]] | None = None
         self._reached: dict[str, str | dict[str, str]] = {}
+        self._served: list[str] | None = None
+
+    def server_specs(self) -> list[str]:
+        """The specs of the `server` project, by file name."""
+
+        if self._served is None:
+            names = (name.removeprefix(SUITE) for name in _git(self._top, "ls-files", "-z", SUITE))
+            self._served = sorted(name for name in names if is_server_spec(name))
+        return self._served
 
     def _index(self) -> dict[str, set[str]]:
         if self._namers is None:
@@ -675,8 +694,21 @@ def reads(kind: str, path: str, web_names: Names, scope: tuple[str, ...] | None 
     if kind == WEB:
         return _in_web(path) or (not path.startswith("web/") and web_names.names(path))
     if kind == BROWSER:
-        return _in_web(path) or path.startswith("server/") or path in BROWSER_READS
+        return _in_web(path) or serves(path) or path in BROWSER_READS
     return True
+
+
+def serves(path: str) -> bool:
+    """Whether `path` is read by the real server alone, so by the specs of the `server` project."""
+
+    directories = tuple(name for name in SERVER_READS if name.endswith("/"))
+    return path.startswith(directories) or path in SERVER_READS
+
+
+def is_server_spec(spec: str) -> bool:
+    """Whether the spec of that file name is one of the `server` project's."""
+
+    return _SERVER_SPEC.fullmatch(spec) is not None
 
 
 @dataclass
@@ -934,8 +966,9 @@ def _touched_units(
 class _Browsed:
     """A browser run: its record, the step, the rank of its record (0 the newest), its words but
     its list, the specs its list named (None for the whole suite those words select), what
-    touches every spec of it, each spec of it a change reaches, and the specs that did not pass
-    (None when it failed and its log does not say which)."""
+    touches every spec of it, each spec of it a change reaches, the specs that did not pass
+    (None when it failed and its log does not say which), the clipboard specs its runner left
+    out, and whether its log shows the `server` project ran."""
 
     link: Link
     entry: Mapping[str, object]
@@ -945,6 +978,19 @@ class _Browsed:
     whole: str | None = None
     touched: dict[str, str] = field(default_factory=dict)
     failed: frozenset[str] | None = frozenset()
+    left_out: frozenset[str] = frozenset()
+    served: bool = False
+
+    def ran(self, spec: str) -> bool:
+        """Whether this run ran `spec`, if its words select it: a spec of the `server` project
+        only when its log shows that project ran."""
+
+        return spec not in self.left_out and (self.served or not is_server_spec(spec))
+
+    def ran_all_of(self, other: _Browsed) -> bool:
+        """Whether, of the whole suite its words select, this run left out no spec `other` ran."""
+
+        return self.left_out <= other.left_out and (self.served or not other.served)
 
     def speaks_for(self, spec: str) -> bool:
         """Whether this run ran `spec` as it is now; one that failed it counts on its own."""
@@ -952,6 +998,7 @@ class _Browsed:
         return (
             self.whole is None
             and (self.specs is None or spec in self.specs)
+            and self.ran(spec)
             and spec not in self.touched
         )
 
@@ -962,9 +1009,10 @@ class _Browsed:
         if self.rank >= other.rank or self.whole is not None:
             return False
         if other.specs is None:
-            return self.specs is None and not self.touched
+            return self.specs is None and not self.touched and self.ran_all_of(other)
         return (self.specs is None or other.specs <= self.specs) and not (
             other.specs & self.touched.keys()
+            or any(other.ran(spec) and not self.ran(spec) for spec in other.specs)
         )
 
 
@@ -1042,23 +1090,30 @@ def _browsed(
     text = _log_text(link, entry)
     if entry.get("exit") != 0:
         run.failed = _not_passed(text)
+    if run.specs is None:
+        run.left_out = frozenset(_left_out(text))
+    run.served = _SERVER_RAN.search(text) is not None
     if link.newest:
         return run
     since = f"since {link.head}"
     if unplaced is not None:
         run.whole = f"may read {unplaced}, which changed {since} and which no rule places"
         return run
-    left_out = _left_out(text) if run.specs is None else set()
     for path in link.changed:
         if not reads(BROWSER, path, web_names):
             continue
-        reached = spec_reach.reach(path) if path.startswith(WEB_TESTS) else path
+        reached: str | dict[str, str] = path
+        if serves(path):
+            why = f"runs on the real server, and {path} changed"
+            reached = dict.fromkeys(spec_reach.server_specs(), why)
+        elif path.startswith(WEB_TESTS):
+            reached = spec_reach.reach(path)
         if isinstance(reached, str):
             loads = "" if reached == path else f" and which {reached} loads for every spec"
             run.whole = f"reads {path}, which changed {since}{loads}"
             return run
         for spec, why in reached.items():
-            if spec not in left_out and (run.specs is None or spec in run.specs):
+            if run.ran(spec) and (run.specs is None or spec in run.specs):
                 run.touched.setdefault(spec, f"{why} {since}")
     return run
 
@@ -1090,8 +1145,10 @@ def _judge_browser(
         name = run.entry["name"]
         if run.whole is not None:
             if run.specs is None:
-                whole = [other for other in same if other.whole is None and other.specs is None]
-                missing = not whole
+                missing = not any(
+                    other.whole is None and other.specs is None and other.ran_all_of(run)
+                    for other in same
+                )
             else:
                 missing = any(
                     exists(spec) and not any(other.speaks_for(spec) for other in same)
