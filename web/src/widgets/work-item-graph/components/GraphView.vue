@@ -41,6 +41,7 @@ import { useGraphNodeMarks } from '@/widgets/work-item-graph/composables/useGrap
 import { useGraphPanCapture } from '@/widgets/work-item-graph/composables/useGraphPanCapture.ts'
 import { useGraphProjection } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
 import type { OtherSpaceEnds } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
+import { useHeldHeight } from '@/widgets/work-item-graph/composables/useHeldHeight.ts'
 import { drawnBranch } from '@/widgets/work-item-graph/utils/graphCamera.ts'
 import { FOUND_FRAME, GRAPH_FLOW_ID } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type {
@@ -269,6 +270,8 @@ const { nodes: flowNodes, edges: flowEdges } = useGraphFlowElements({
 const canvas = useTemplateRef<HTMLElement>('canvas')
 useGraphGroundTap(canvas)
 useGraphPanCapture(canvas)
+const strip = useTemplateRef<HTMLElement>('strip')
+const stripHold = useHeldHeight(strip, pending)
 
 const {
   isTabStop,
@@ -368,7 +371,11 @@ function toggleFrame(frameId: string) {
       :class="[{ settled: fitted }]"
       @keydown="onKeydown"
     >
-      <div class="graph-legend-place">
+      <div
+        ref="strip"
+        class="graph-legend-place"
+        :style="stripHold"
+      >
         <GraphLayoutStatus
           :drawn="drawn"
           :failed="failed"
