@@ -321,7 +321,7 @@ class PersonOnTheTreeTests(Harness):
     def woken(self, session: str) -> bool:
         """Whether the watcher would wake the session now, read without moving a place."""
 
-        conn = notify._connect(self.path)
+        conn = notify.connect(self.path)
         assert conn is not None
         try:
             state = os.path.join(os.path.dirname(self.path), marks.STATE_DIRECTORY)
