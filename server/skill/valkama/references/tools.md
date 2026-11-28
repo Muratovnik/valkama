@@ -592,7 +592,8 @@ active and showed a sign of life within the lease term of the item's space,
 `lease_quiet_days` (3 days unless the owner changed it), `stale` once it ended or
 went quiet, `unconfirmed` when no session was proved. A launch's claim is a
 lease of the session the launch started, which the launch proves
-(`source: launch`): it is `live` while the launched agent runs and follows the
+(`source: launch`), and its holder is that session, `claude (session …)` or
+`codex (session …)`: it is `live` while the launched agent runs and follows the
 same rule after it ends. That session is the agent's own when the launch assigns
 or resumes it. On a fresh launch of a client that announces its own session once
 it runs, as Codex does, it is the launch's (`launch-…`): the agent's own session

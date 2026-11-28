@@ -29,7 +29,7 @@ import unittest
 from datetime import UTC, datetime, timedelta
 from unittest import mock
 
-from server import mcp_surface, store
+from server import mcp_surface, sessions, store
 from server.hooks import marks, notify
 from server.planning import (
     api,
@@ -64,6 +64,8 @@ AS_E = {"sessionId": E}
 E1 = "0e000000-0000-4000-8000-0000000000e1"
 AS_E1 = {"sessionId": E, "threadId": E1}
 AS_F = {"sessionId": F}
+#: The session a launch starts, which the launch proves.
+L = "1a000000-0000-4000-8000-00000000001a"
 CREATE = "/api/planning/work-items"
 COMMENT = "/api/planning/work-item/comment"
 UPDATE = "/api/planning/work-item/update"
@@ -488,6 +490,52 @@ class DeferredGoalTests(Harness):
         self.assertIsNone(self.hook(D))
 
 
+class LaunchedSessionTests(Harness):
+    """Valkama launches an agent on T3 under session L, as a launch claims: in a call of
+    the launch's own that proves L. A takes T1 itself. Both tasks stand in S1 under the
+    goal, so both sessions work on it the same way."""
+
+    def launch(self, ref: str, session: str) -> None:
+        with calls.bind(calls.launch(session, "claude"), "launch_work_item"):
+            service.claim_work_item(self.conn, ref, author="claude:executor")
+        at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        sessions.transition(self.conn, session, "start", at=at, client="claude")
+        self.conn.commit()
+
+    def test_a_launched_session_holds_and_works_under_the_goal_as_its_own_session(self) -> None:
+        self.launch(self.t3, L)
+        self.agent("claim_work_item", AS_A, id=self.t1)
+        goal = read_model.item_row(self.conn, self.goal)
+        listed = {entry["session"]: entry for entry in participants.of_container(self.conn, goal)}
+        self.assertEqual({A, L}, set(listed), "the launched session is a participant")
+        self.assertEqual(
+            (f"claude (session {L})", [self.t3]), (listed[L]["label"], listed[L]["holds"])
+        )
+        self.assertEqual(
+            f"claude (session {L})",
+            service.get_work_item(self.conn, self.t3)["claim_ref"],
+            "it holds as its session, as the session's own claim would",
+        )
+        self.assertEqual(frozenset({goal["work_item_id"]}), notify.watched(self.conn, L))
+        self.assertEqual(notify.watched(self.conn, A), notify.watched(self.conn, L))
+
+    def test_news_reaches_a_launched_session_as_it_reaches_an_interactive_one(self) -> None:
+        self.launch(self.t3, L)
+        self.agent("claim_work_item", AS_A, id=self.t1)
+        self.settle(A, L)
+        self.comment(AS_B, self.t3, "B on the launched task, marker L-1")
+        self.comment(AS_B, self.t1, "B on the interactive task, marker A-1")
+        self.comment(AS_B, self.s1, "B on the stage, marker S-1")
+        launched, interactive = self.hook(L), self.hook(A)
+        assert launched is not None, "the launched session hears its task and its tree"
+        assert interactive is not None
+        for told, own in ((launched, "L-1"), (interactive, "A-1")):
+            with self.subTest(own=own):
+                self.assertIn(f"marker {own}", told, "what is written on the task it holds")
+                self.assertIn("marker S-1", told, "and on the stage over it")
+        self.assertIsNone(self.hook(L), "once")
+
+
 class MutedGoalTests(Harness):
     """A holds T1 under S1 and muted the goal G; B writes beside it."""
 
@@ -690,7 +738,7 @@ class WatchedTests(Harness):
         )
 
     def test_the_channels_are_the_planning_rules(self) -> None:
-        self.assertEqual(set(calls._CHANNEL_NAMES), set(notify.CHANNELS))
+        self.assertEqual(set(calls.CHANNEL_SOURCES), set(notify.CHANNELS))
 
 
 if __name__ == "__main__":

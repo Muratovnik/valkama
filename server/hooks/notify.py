@@ -578,9 +578,9 @@ def _holds_step(checklist: str, suffix: str) -> bool:
 
 # --- under a goal -----------------------------------------------------------------
 
-#: The call sources a session holds and follows through as itself, the keys of
-#: `planning.calls._CHANNEL_NAMES`, held equal by a test.
-CHANNELS = ("claude-hook", "claude-pair", "codex-meta")
+#: The call sources a session holds and follows through as itself, a launch's among
+#: them: `planning.calls.CHANNEL_SOURCES`, held equal by a test.
+CHANNELS = ("claude-hook", "claude-pair", "codex-meta", "launch")
 _CHANNEL_LIST = ",".join(f"'{source}'" for source in CHANNELS)
 #: How far a climb to a tree's root goes: a goal's tree is a few levels deep, and a
 #: cycle in a damaged store ends there instead of looping.

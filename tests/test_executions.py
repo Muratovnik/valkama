@@ -148,7 +148,11 @@ class LaunchLifecycleTests(LaunchHarness):
 
         detail = planning.get_work_item(self.conn, reference)
         self.assertEqual("dev", detail["state"]["key"], "launching a queued item starts it")
-        self.assertEqual("claude:executor", detail["claim_ref"])
+        self.assertEqual(
+            f"claude (session {started['client_session_id']})",
+            detail["claim_ref"],
+            "the launch holds as the session it starts",
+        )
         self.assertIn(
             started["client_session_id"],
             [ref["value"] for ref in detail["refs"] if ref["kind"] == "session"],
@@ -259,7 +263,9 @@ class LaunchLifecycleTests(LaunchHarness):
         self,
     ) -> None:
         reference = self.item("left at work")
-        executions.launch_work_item(self.conn, self.packet(reference))
+        session = executions.launch_work_item(self.conn, self.packet(reference))[
+            "client_session_id"
+        ]
         started = planning.get_work_item(self.conn, reference)["started_at"]
         self.assertIsNotNone(started)
         self.deliver(reference)
@@ -273,7 +279,7 @@ class LaunchLifecycleTests(LaunchHarness):
         self.assertEqual("", detail["claim_ref"])
         self.assertEqual(started, detail["started_at"], "it stays started")
         self.assertIn(
-            ("released", "session-ended: claude:executor"),
+            ("released", f"session-ended: claude (session {session})"),
             [(event["action"], event["detail"]) for event in detail["events"]],
         )
 
@@ -303,7 +309,7 @@ class LaunchLifecycleTests(LaunchHarness):
         claim = planning.get_work_item(self.conn, reference)["claim"]
         # Proved by the launch, which assigned the session, and recorded as the launch's.
         self.assertEqual(
-            ("claude:executor", "live", session, "launch"),
+            (f"claude (session {session})", "live", session, "launch"),
             (claim["holder"], claim["state"], claim["session_id"], claim["source"]),
         )
         self.assertEqual([(session, "active")], self.sessions())

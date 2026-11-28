@@ -353,13 +353,16 @@ def by_person() -> bool:
 #: after the channel rather than the handshake's `clientInfo`, so one client
 #: reads the same whether or not it opened with `initialize`.
 _CHANNEL_NAMES = {CODEX_META: "codex", CLAUDE_PAIR: "claude", CLAUDE_HOOK: "claude"}
+#: The names a holder opens with. A launch proves the session it starts for the client
+#: it starts, so its holder opens with that client's name, one of these.
+_HOLDER_NAMES = frozenset(_CHANNEL_NAMES.values())
 #: The sources whose confirmed calls name a holder (`channel_holder`).
-CHANNEL_SOURCES = tuple(_CHANNEL_NAMES)
+CHANNEL_SOURCES = (*_CHANNEL_NAMES, LAUNCH)
 _PLAIN_TEXT = r"[A-Za-z0-9._:-]{1,40}"
 #: An identifier a holder carries as it is: what both clients send today.
 _PLAIN_ID = re.compile(f"^{_PLAIN_TEXT}$")
 _HOLDER_LABEL = re.compile(
-    f"(?:{'|'.join(sorted(set(_CHANNEL_NAMES.values())))})"
+    f"(?:{'|'.join(sorted(_HOLDER_NAMES))})"
     f"(?: agent ({_PLAIN_TEXT}))? \\(session ({_PLAIN_TEXT})\\)"
 )
 
@@ -371,9 +374,11 @@ def holder(author: str | None) -> str:
     `author` it signs with: `codex (session 019a…)`, and inside a subagent
     `claude agent a7 (session 5937…)`. Agents used to sign claims as `claude`,
     `claude-code`, `agent` or a name of their own, so two sessions read as one
-    holder and one session as several. Any other call — no identity, an
-    unconfirmed one, the browser, the runner — holds by its `author`, as every
-    claim did before.
+    holder and one session as several. A launch proves the session it starts,
+    so its claim holds as that session too, under the client it launched:
+    `claude (session 5937…)`. Any other call — no identity, an unconfirmed
+    one, the browser, the runner — holds by its `author`, as every claim did
+    before.
 
     The label is text in `claim_ref` and `claimed_by`, so an earlier build reads
     it as the name it always held. `name (session id)` is also the spelling the
@@ -383,17 +388,23 @@ def holder(author: str | None) -> str:
     identity = current()
     if identity is None or identity.state != CONFIRMED or identity.session_id is None:
         return model.actor(author)
-    held = channel_holder(identity.source, identity.session_id, identity.agent_id)
+    held = channel_holder(
+        identity.source, identity.session_id, identity.agent_id, client=identity.client
+    )
     return held if held is not None else model.actor(author)
 
 
-def channel_holder(source: str, session_id: str, agent_id: str | None = None) -> str | None:
+def channel_holder(
+    source: str, session_id: str, agent_id: str | None = None, *, client: str | None
+) -> str | None:
     """The holder a confirmed session, or an agent of it, holds as through `source`.
 
-    None for a source that names no channel: such a call holds by its `author`.
+    `client` is the call's own (`execution_events.client`): a launch's holder takes
+    its name from it, and every reader of a call passes it so that none forgets the
+    launch. None for a source that names no channel: such a call holds by its `author`.
     """
 
-    name = _CHANNEL_NAMES.get(source)
+    name = client if source == LAUNCH and client in _HOLDER_NAMES else _CHANNEL_NAMES.get(source)
     return holder_label(name, session_id, agent_id) if name is not None else None
 
 

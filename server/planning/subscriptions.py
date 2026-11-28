@@ -228,7 +228,9 @@ def subscribers(conn: sqlite3.Connection, work_item_id: str) -> list[dict]:
         if _lapsed(row):
             continue
         session, agent = str(row["follower"]), str(row["follower_agent"]) or None
-        label = calls.channel_holder(str(row["identity_source"]), session, agent)
+        label = calls.channel_holder(
+            str(row["identity_source"]), session, agent, client=row["client"]
+        )
         if label is None:
             continue
         listed.append(

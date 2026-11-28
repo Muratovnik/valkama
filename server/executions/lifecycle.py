@@ -519,10 +519,11 @@ def _restore(
     conn.execute("BEGIN IMMEDIATE")
     try:
         current = planning_service.get_work_item(conn, reference)
+        held_as = session.holder(actor)
         owned = (
             current["revision"] == launched["revision"]
             and current["state"]["state_id"] == launched["state"]["state_id"]
-            and current["claim_ref"] == launched["claim_ref"] == actor
+            and current["claim_ref"] == launched["claim_ref"] == held_as
         )
         if owned:
             restored = planning_service.put_back_after_launch(
@@ -538,7 +539,7 @@ def _restore(
             # would requeue it. A move out of work has already let the launch's
             # claim go, and a second release would only write a second, empty
             # `released`.
-            if claim is None and restored["claim_ref"] == actor:
+            if claim is None and restored["claim_ref"] == held_as:
                 with session.proving():
                     planning_service.claim_work_item(
                         conn,
@@ -608,6 +609,13 @@ class _LaunchSession:
         """Make the writes inside this block the launch's call for its session."""
 
         return planning_calls.bind(planning_calls.launch(self.session_id, self.client), _TOOL)
+
+    def holder(self, actor: str) -> str:
+        """The holder the launch's claim records: the session, or `actor` for a client
+        whose name no holder opens with."""
+
+        with self.proving():
+            return planning_calls.holder(actor)
 
     def open(self, conn: sqlite3.Connection) -> None:
         """Open the session in the claim's transaction, so the claim reads `live` from the start.

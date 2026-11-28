@@ -3935,8 +3935,8 @@ search and an item of the Exact Project read.
 
 A claim and a checklist step record their holder as text: `claim_ref`, and a
 step's `claimed_by` and `done_by`. When the write call is `confirmed` with a
-session -- source `codex-meta` or `claude-hook` -- the holder is that session,
-whatever `author` the call signs with:
+session -- source `codex-meta`, `claude-pair`, `claude-hook` or a launch's
+`launch` -- the holder is that session, whatever `author` the call signs with:
 
 | The call comes from | The holder reads |
 | --- | --- |
@@ -3944,16 +3944,19 @@ whatever `author` the call signs with:
 | a Codex subagent (`threadId` differs) | `codex agent <threadId> (session <sessionId>)` |
 | a Claude Code session, through the hook | `claude (session <session_id>)` |
 | a Claude Code subagent | `claude agent <agent_id> (session <session_id>)` |
+| a launch, for the session it starts | `<client> (session <session_id>)`, `claude` or `codex` |
 
 The name is the identity channel's, not the handshake's `clientInfo`, so one
-client reads the same either way it opens. An id is carried as it is when it is
+client reads the same either way it opens; a launch's is the client it launched.
+An id is carried as it is when it is
 at most 40 letters, digits, `.`, `_`, `:` or `-`, which both clients' ids are;
 any other id is carried as the first 16 hex digits of its SHA-256, which keeps
 the holder within the 128 characters a holder may have.
 
 Every other call holds by its `author`, as every claim did before: an
 `unconfirmed` call, a call with no identity, the browser (`user` unless the
-payload names someone), a launch (`<client>:<role>`). `author` itself is what
+payload names someone). A launch held by its author (`<client>:<role>`) before
+it held as its session, and such a claim keeps that text. `author` itself is what
 the history records about the call: each event, comment and ref keeps the
 author the call signed, beside the identity its call row proved.
 

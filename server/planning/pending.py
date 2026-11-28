@@ -330,14 +330,15 @@ def ask_sessions(
             )
 
 
-#: The requests an action asked of sessions, each with `channel`: the source of the
-#: latest confirmed call its session made through a channel that names a holder.
+#: The requests an action asked of sessions, each with `channel` and `channel_client`: the
+#: source and the client of the latest confirmed call its session made through a channel
+#: that names a holder.
 _CONSENT_ROWS = (
-    "SELECT r.*, (SELECT c.identity_source FROM execution_events c"
-    " WHERE c.session_id = r.addressee AND c.identity_state = ?"
-    " AND c.identity_source IN (SELECT value FROM json_each(?))"
-    " ORDER BY c.id DESC LIMIT 1) AS channel"
-    " FROM work_item_requests r"
+    "SELECT r.*, c.identity_source AS channel, c.client AS channel_client"
+    " FROM work_item_requests r LEFT JOIN execution_events c ON c.id ="
+    " (SELECT x.id FROM execution_events x WHERE x.session_id = r.addressee"
+    " AND x.identity_state = ? AND x.identity_source IN (SELECT value FROM json_each(?))"
+    " ORDER BY x.id DESC LIMIT 1)"
     " WHERE r.work_item_id = ? AND r.action_id = ? AND r.addressee IS NOT NULL"
     # The order they were asked in: their ids are random, and one write asks them all.
     " ORDER BY r.created_at, r.rowid"
@@ -361,7 +362,11 @@ def session_label(row: sqlite3.Row) -> str:
     call of it proved a channel; `agent` names one whose calls proved none."""
 
     session = str(row["addressee"])
-    held = calls.channel_holder(str(row["channel"]), session) if row["channel"] else None
+    held = (
+        calls.channel_holder(str(row["channel"]), session, client=row["channel_client"])
+        if row["channel"]
+        else None
+    )
     return held if held is not None else calls.holder_label("agent", session)
 
 
@@ -625,7 +630,8 @@ def _asking_call(conn: sqlite3.Connection, action: Action) -> sqlite3.Row | None
     """
 
     found: sqlite3.Row | None = conn.execute(
-        "SELECT identity_state, identity_source, session_id FROM execution_events WHERE id = ?",
+        "SELECT identity_state, identity_source, client, session_id FROM execution_events"
+        " WHERE id = ?",
         (action.asked_call,),
     ).fetchone()
     return found
@@ -648,7 +654,11 @@ def asker(conn: sqlite3.Connection, action: Action, author: str) -> str:
     if row["identity_source"] == calls.VALKAMA:
         return VALKAMA
     session = _proved(row)
-    held = None if session is None else calls.channel_holder(str(row["identity_source"]), session)
+    held = (
+        None
+        if session is None
+        else calls.channel_holder(str(row["identity_source"]), session, client=row["client"])
+    )
     return held if held is not None else author
 
 

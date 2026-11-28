@@ -163,7 +163,12 @@ class VerificationTests(unittest.TestCase):
             self.assertEqual(SESSION, calls.confirmed_session())
             self.assertFalse(calls.from_agent())
             self.assertFalse(calls.by_person())
-            self.assertEqual("claude:executor", calls.holder("claude:executor"))
+            self.assertEqual(f"claude (session {SESSION})", calls.holder("claude:executor"))
+        # The name is the launched client's; a client no holder opens with holds by its author.
+        with calls.bind(calls.launch(SESSION, "codex"), "launch_work_item"):
+            self.assertEqual(f"codex (session {SESSION})", calls.holder("codex:executor"))
+        with calls.bind(calls.launch(SESSION, "other"), "launch_work_item"):
+            self.assertEqual("other:executor", calls.holder("other:executor"))
 
     def test_a_write_outside_any_call_points_at_nothing(self) -> None:
         conn = mock.Mock()
