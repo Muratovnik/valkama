@@ -10,9 +10,10 @@ What it holds: in the module's own text, each call of `rglob`, `glob`, `iterdir`
 or `walk` on a path, of `os.walk`, `os.listdir` or `os.scandir`, and of
 `glob.glob` or `glob.iglob`, whose path is built from `__file__`, directly or
 through names the module binds at its top level, in the function around the
-call, or imports from another module under `tests/`. A name a loop or a
-comprehension takes from such a read is an entry of the directory that read
-reads. It fails a directory under the repository that no declaration of the
+call, or imports from another module under `tests/`. A path built on an entry a
+loop or a comprehension takes from such a read, as its leftmost part, is read
+under the directory that read reads; an entry joined onto another base is a read
+it cannot work out. It fails a directory under the repository that no declaration of the
 module covers, a read of the repository itself, which no declaration holds short
 of every change, a read it cannot work out, and a declared directory no read of
 the module is in. A `glob` pattern narrows the directory to its literal parts;
@@ -21,7 +22,9 @@ an `rglob` pattern does not, since it matches at any depth.
 What it does not see: a path relative to the working directory, one kept on
 `self` in `setUp`, a parameter's default, a function imported by name
 (`from os import walk`), and a directory read inside a function of another
-module, such as a server module.
+module, such as a server module. Such a read is declared by hand, and the
+declaration passes when a name the module builds from `__file__` at its top
+level is that directory, as `JUDGED = SAMPLES / "judged"` handed to a helper.
 
 A path is worked out by evaluating the expression the call reads, and the
 assignments in its function before it, in the module's namespace, and only when
@@ -271,16 +274,24 @@ def _built(nodes: list[ast.stmt], built: set[str], *, into_functions: bool) -> s
     return found
 
 
-def _imported_built(text: str, built_at_top: Mapping[str, set[str]]) -> set[str]:
+def _imports(tree: ast.Module) -> list[tuple[str, str, str]]:
+    """Each name a module imports from a module under `tests/`: that module's path,
+    the name there, and the name here."""
+
+    return [
+        (f"{(node.module or '').replace('.', '/')}.py", alias.name, alias.asname or alias.name)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("tests.")
+        for alias in node.names
+    ]
+
+
+def _imported_built(
+    imports: list[tuple[str, str, str]], built_at_top: Mapping[str, set[str]]
+) -> set[str]:
     """The names a module imports from a module under `tests/` that builds them from `__file__`."""
 
-    names: set[str] = set()
-    for node in ast.walk(ast.parse(text)):
-        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("tests."):
-            origin = f"{(node.module or '').replace('.', '/')}.py"
-            there = built_at_top.get(origin, set())
-            names |= {alias.asname or alias.name for alias in node.names if alias.name in there}
-    return names
+    return {here for origin, there, here in imports if there in built_at_top.get(origin, set())}
 
 
 def _value(node: ast.expr, source: str, scope: dict[str, Any]) -> object:
@@ -334,21 +345,53 @@ def _directory(value: object, read: Read) -> str | None:
     return "/".join(parts)
 
 
+def _base(node: ast.expr) -> ast.expr:
+    """The leftmost part a path expression is built on: `ROOT` in `(ROOT / "a").parent`,
+    `top` in `os.path.join(top, name)`."""
+
+    while True:
+        if isinstance(node, ast.BinOp):
+            node = node.left
+        elif isinstance(node, ast.Attribute | ast.Subscript):
+            node = node.value
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            owner = node.func.value
+            module = isinstance(owner, ast.Name | ast.Attribute) and ast.unparse(owner) in {
+                "os",
+                "os.path",
+            }
+            if not module:
+                node = owner
+            elif node.args:
+                node = node.args[0]
+            else:
+                return node
+        elif isinstance(node, ast.Call) and node.args:
+            node = node.args[0]
+        else:
+            return node
+
+
 def _read_directory(read: Read, namespace: Mapping[str, Any], depth: int = 0) -> str | None:
-    """The directory `read` reads: that of the read a loop took its path's entry from,
-    or else what the path evaluates to."""
+    """The directory `read` reads: that of the read a loop took its path's base from,
+    or else what the path evaluates to.
+
+    An entry a loop takes from a read is under that read's directory only as the
+    base of the path; joined onto another base, as in `ROOT / "server" / entry.name`,
+    it says nothing of the directory, which is then a read this test cannot work out.
+    """
 
     loops = _loop_reads(read)
-    entry = next(
-        (
-            loops[part.id]
-            for part in ast.walk(read.expression)
-            if isinstance(part, ast.Name) and part.id in loops
-        ),
-        None,
+    base = _base(read.expression)
+    if isinstance(base, ast.Name) and base.id in loops and depth < MAX_NESTING:
+        return _read_directory(loops[base.id], namespace, depth + 1)
+    joined = sorted(
+        {part.id for part in ast.walk(read.expression) if isinstance(part, ast.Name)} & set(loops)
     )
-    if entry is not None and depth < MAX_NESTING:
-        return _read_directory(entry, namespace, depth + 1)
+    if joined:
+        raise ValueError(
+            f"{', '.join(joined)}, an entry a loop takes from a read, is joined onto another base"
+        )
     return _directory(_evaluate(read, namespace), read)
 
 
@@ -356,17 +399,31 @@ def problems(found: Mapping[str, str], namespace: Namespace = module_namespace) 
     """What breaks the rule in the sources `found`, by repository path, each as one line."""
 
     said: list[str] = []
+    trees = {source: ast.parse(text) for source, text in found.items()}
+    imports = {source: _imports(tree) for source, tree in trees.items()}
+    # A top-level name may be built from one another module under `tests/` builds,
+    # which may import it in turn: rounds follow such a chain until nothing changes.
     built_at_top = {
-        source: _built(ast.parse(text).body, set(), into_functions=False)
-        for source, text in found.items()
+        source: _built(tree.body, set(), into_functions=False) for source, tree in trees.items()
     }
+    seeds: dict[str, set[str]] = {source: set() for source in found}
+    for _ in range(MAX_NESTING):
+        changed = False
+        for source, tree in trees.items():
+            seed = _imported_built(imports[source], built_at_top)
+            if seed != seeds[source]:
+                seeds[source] = seed
+                built_at_top[source] = _built(tree.body, seed, into_functions=False)
+                changed = True
+        if not changed:
+            break
     for source, text in found.items():
         try:
             declared = affected.declared_directories(text)
         except ValueError as error:
             said.append(f"{source}: {error}")
             continue
-        built = built_at_top[source] | _imported_built(text, built_at_top)
+        built = built_at_top[source]
         used: set[str] = set()
         loaded: Mapping[str, Any] | None = None
         for read in reads(source, text):
@@ -401,12 +458,24 @@ def problems(found: Mapping[str, str], namespace: Namespace = module_namespace) 
                     f" {affected.DECLARATION} declares neither it nor a directory above it"
                 )
             used |= covering
-        said.extend(
-            f"{source}: declares {directory}, which no read of it is in"
-            for directory in declared
-            if directory not in used
-        )
+        unseen = [directory for directory in declared if directory not in used]
+        if unseen:
+            # A read this test cannot see, such as a helper's that is handed the
+            # path, is declared by hand: its directory is then a name the module
+            # builds from `__file__` at its top level.
+            loaded = namespace(source) if loaded is None else loaded
+            named = {_directory(loaded.get(name), BARE) for name in built}
+            said.extend(
+                f"{source}: declares {directory}, which no read of it is in and no name"
+                " the module builds from __file__ is"
+                for directory in unseen
+                if directory not in named
+            )
     return said
+
+
+#: A read of a value itself, with no pattern: what a name of the module is.
+BARE = Read("", 0, ast.Constant(None), None, False, (), ast.Module(body=[], type_ignores=[]))
 
 
 class DirectoryReadersTest(unittest.TestCase):
@@ -519,6 +588,43 @@ class ControlTest(unittest.TestCase):
             {line.split(", and")[0] for line in refused},
         )
 
+    def test_an_entry_joined_onto_another_base_is_not_read_under_its_directory(self) -> None:
+        text = (
+            "import os\n"
+            "from pathlib import Path\n"
+            "ROOT = Path(__file__).resolve().parents[1]\n"
+            'READS_DIRECTORIES = ("docs",)\n'
+            "def pages():\n"
+            "    for sub in (ROOT / 'docs').iterdir():\n"
+            "        yield from (ROOT / 'server' / sub.name).iterdir()\n"
+            "    for name in os.listdir(os.path.join(ROOT, 'docs')):\n"
+            "        yield from os.listdir(os.path.join(ROOT, 'server', name))\n"
+        )
+        refused = self.judged(text)
+        self.assertEqual(2, len(refused), refused)
+        self.assertIn(f"{PROBE}:7: reads a directory built from __file__", refused[0])
+        self.assertIn("sub, an entry a loop takes from a read, is joined onto another", refused[0])
+        self.assertIn(f"{PROBE}:9: reads a directory built from __file__", refused[1])
+        # The control: the same entries as the base of the path are read under docs.
+        based = text.replace("ROOT / 'server' / sub.name", "sub / 'x'").replace(
+            "os.path.join(ROOT, 'server', name)", "os.path.join(name, 'x')"
+        )
+        self.assertEqual([], self.judged(based))
+
+    def test_a_read_it_cannot_see_is_declared_by_the_name_the_module_builds(self) -> None:
+        text = (
+            "from pathlib import Path\n"
+            "from tests import agent_probes\n"
+            "CASES = Path(__file__).resolve().parents[1] / {!r}\n"
+            'READS_DIRECTORIES = ("tests/agent_probes/judged",)\n'
+            "def cases():\n"
+            "    return agent_probes.load_cases(CASES, None)\n"
+        )
+        self.assertEqual([], self.judged(text.format("tests/agent_probes/judged")))
+        refused = self.judged(text.format("tests/agent_probes"))
+        self.assertEqual(1, len(refused), refused)
+        self.assertIn("declares tests/agent_probes/judged, which no read of it is in", refused[0])
+
     def test_a_read_of_the_repository_itself_is_refused_with_what_to_do(self) -> None:
         refused = self.judged(
             "from pathlib import Path\n"
@@ -542,7 +648,13 @@ class ControlTest(unittest.TestCase):
 
     def test_a_declared_directory_no_read_is_in_is_refused(self) -> None:
         refused = self.judged('READS_DIRECTORIES = ("docs",)\n')
-        self.assertEqual([f"{PROBE}: declares docs, which no read of it is in"], refused)
+        self.assertEqual(
+            [
+                f"{PROBE}: declares docs, which no read of it is in and no name the module"
+                " builds from __file__ is"
+            ],
+            refused,
+        )
 
     def test_a_read_it_cannot_work_out_is_refused_rather_than_passed(self) -> None:
         refused = self.judged(

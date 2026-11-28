@@ -7,10 +7,13 @@ that imports the changed code red for the next change to find.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import sys
 import unittest
 from collections.abc import Mapping
 from typing import ClassVar
+from unittest import mock
 
 import grimp
 
@@ -174,18 +177,51 @@ class DeclaredDirectoriesTest(unittest.TestCase):
             ("docs", "web/dist"),
             affected.declared_directories('READS_DIRECTORIES = ("docs", "web/dist")\n'),
         )
-        for text in ('READS_DIRECTORIES = ("docs" + "/x",)\n', 'READS_DIRECTORIES = "docs"\n'):
+        for text in (
+            'READS_DIRECTORIES = ("docs" + "/x",)\n',
+            'READS_DIRECTORIES = "docs"\n',
+            # A literal Python cannot build: a set of lists raises TypeError.
+            'READS_DIRECTORIES = {["docs"]}\n',
+        ):
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, "string literals"):
                 affected.declared_directories(text)
 
     def test_a_broken_declaration_stops_the_selection_naming_its_file(self) -> None:
-        for text in ('READS_DIRECTORIES = ("docs/",)\n', 'READS_DIRECTORIES = ("docs",\n'):
+        for text in (
+            'READS_DIRECTORIES = ("docs/",)\n',
+            'READS_DIRECTORIES = ("docs",\n',
+            'READS_DIRECTORIES = {["docs"]}\n',
+        ):
             sources = {**self.sources, "tests/test_unrelated.py": text}
             with (
                 self.subTest(text=text),
                 self.assertRaisesRegex(affected.DeclarationError, "^tests/test_unrelated.py: "),
             ):
                 affected.select(["docs/x.md"], self.graph, sources)
+
+    def test_the_script_exits_2_naming_the_file_of_a_broken_declaration(self) -> None:
+        sources = {**self.sources, "tests/test_unrelated.py": 'READS_DIRECTORIES = ("docs/",)\n'}
+        said = io.StringIO()
+        with (
+            mock.patch.object(affected, "changed_files", return_value=["docs/x.md"]),
+            mock.patch.object(affected, "build_graph", return_value=self.graph),
+            mock.patch.object(affected, "test_sources", return_value=sources),
+            contextlib.redirect_stderr(said),
+            self.assertRaises(SystemExit) as stopped,
+        ):
+            affected.main(["--list"])
+        self.assertEqual(2, stopped.exception.code)
+        self.assertIn("tests/test_unrelated.py: READS_DIRECTORIES names 'docs/'", said.getvalue())
+        # The control: the same run over a sound declaration lists and exits 0.
+        with (
+            mock.patch.object(affected, "changed_files", return_value=["docs/x.md"]),
+            mock.patch.object(affected, "build_graph", return_value=self.graph),
+            mock.patch.object(affected, "test_sources", return_value=self.sources),
+            contextlib.redirect_stdout(io.StringIO()) as listed,
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(0, affected.main(["--list"]))
+        self.assertEqual("tests.test_folder\n", listed.getvalue())
 
 
 class SurfacesTest(unittest.TestCase):
@@ -307,6 +343,12 @@ class HistoryTest(unittest.TestCase):
         self.assertLessEqual(
             {"tests.test_docs_lifecycle", "tests.test_docs_retired_words"}, set(chosen)
         )
+
+    def test_a_new_judged_case_reaches_the_judge_test_that_a_helper_reads_it_for(self) -> None:
+        # `agent_probes.load_cases(JUDGED, None)` reads the directory inside the
+        # helper, where the guard cannot see it, so the judge test declares it by hand.
+        chosen = affected.select(["tests/agent_probes/judged/new.json"], self.graph, self.sources)
+        self.assertIn("tests.test_agent_probes_judge", chosen)
 
     def test_a_change_of_this_script_names_its_own_tests(self) -> None:
         self.assertIn(
