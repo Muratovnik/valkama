@@ -1809,6 +1809,46 @@ class AcceptanceQuestionTests(SettingHarness):
             self.described("apply_work_item_changes"),
         )
 
+    def test_an_open_question_is_the_one_refusal_and_it_says_to_wait(self) -> None:
+        # The first advice of `[acceptance]` (pass an assignment) would meet this refusal
+        # again, so while the question stands the refusal names only the answer to wait for.
+        # The question is the owner's over the goal, which has no basis, and so over the task.
+        goal, asked = self.proposed("A goal the agent proposes")
+        task = self.filed("Work under the proposed goal", parent=goal)
+        self.assertEqual(("triage", None), self.where(task))
+        before = self.counts()
+        for move in ({"state": "ready"}, {"state": "ready", "acceptance": "assignment"}):
+            with self.subTest(move=move):
+                status, code, message = self.refusal(
+                    functools.partial(
+                        self.tool, "apply_work_item_changes", id=task, transition=move
+                    )
+                )
+                self.assertEqual((409, "workflow_guard"), (status, code))
+                self.assertEqual(
+                    f"transition: [acceptance_question] the owner has not decided whether {task}"
+                    f" is to be done (question {asked}): {WAIT_FOR}",
+                    message,
+                )
+        self.assertEqual(before, self.counts(), "nothing written")
+
+    def test_no_open_question_keeps_the_acceptance_refusal_and_its_advice(self) -> None:
+        # Control: with nothing asked about the item, its move to ready is refused as before.
+        task = self.filed("A task nobody asked the owner about")
+        self.assertEqual(("triage", None), self.where(task))
+        self.assertEqual([], self.owners_list())
+        status, code, message = self.refusal(
+            functools.partial(
+                self.tool, "apply_work_item_changes", id=task, transition={"state": "ready"}
+            )
+        )
+        self.assertEqual((409, "workflow_guard"), (status, code))
+        self.assertEqual(
+            f"transition: [acceptance] {task} is not accepted: pass acceptance assignment for work"
+            " you were asked to do, or leave it to the owner to accept",
+            message,
+        )
+
     def test_a_persons_move_is_their_answer(self) -> None:
         self.at(participation.MANUAL)
         task, asked = self.waiting_task("A task the owner takes on")
