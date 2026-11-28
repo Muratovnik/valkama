@@ -700,6 +700,21 @@ class UnitTests(ChainCase):
             code, said = self.judged(self.record("docs", [TYPOS, SUBJECTS, docs]), full)
             self.assertEqual(run_record.PASSED, code, said)
 
+        # A declaration that cannot be read refuses the chain, naming its file.
+        for text, why in (
+            ('NAME = "docs"\nREADS_DIRECTORIES = (NAME,)\n', "is a tuple of string literals"),
+            ('READS_DIRECTORIES = ("docs/",)\n', "names 'docs/'"),
+        ):
+            sources["tests/test_docs.py"] = text
+            with (
+                self.subTest(text=text),
+                mock.patch.object(record_chain, "reach_for", return_value=reach),
+            ):
+                code, said = self.judged(self.record("broken", [TYPOS, SUBJECTS]), full)
+                self.assertEqual(run_record.REFUSED, code, said)
+                self.assertIn("refused: the test modules a change reaches cannot be read", said)
+                self.assertIn(f"tests/test_docs.py: READS_DIRECTORIES {why}", said)
+
     def test_a_run_on_another_python_neither_sets_aside_nor_hides_a_run_of_the_suite(
         self,
     ) -> None:

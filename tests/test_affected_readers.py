@@ -4,18 +4,29 @@
 names. A test that reads a directory whole names no file in it, and builds the
 directory's path from parts (`ROOT / "docs"`), so a new guide reached none of
 the tests that read every guide. Such a module declares the directory in
-`READS_DIRECTORIES`, and this test holds every module to it: it finds each call
-of `rglob`, `glob`, `iterdir` or `walk` on a path, and of `os.walk`,
-`os.listdir` or `os.scandir`, whose path is built from `__file__`, works out
-the directory from the names the module builds it from, and fails a directory
-under the repository that no declaration of the module covers, a read it cannot
-work out, and a declared directory no read of the module is in.
+`READS_DIRECTORIES`, and this test holds every module to it.
+
+What it holds: in the module's own text, each call of `rglob`, `glob`, `iterdir`
+or `walk` on a path, of `os.walk`, `os.listdir` or `os.scandir`, and of
+`glob.glob` or `glob.iglob`, whose path is built from `__file__`, directly or
+through names the module binds at its top level, in the function around the
+call, or imports from another module under `tests/`. A name a loop or a
+comprehension takes from such a read is an entry of the directory that read
+reads. It fails a directory under the repository that no declaration of the
+module covers, a read of the repository itself, which no declaration holds short
+of every change, a read it cannot work out, and a declared directory no read of
+the module is in. A `glob` pattern narrows the directory to its literal parts;
+an `rglob` pattern does not, since it matches at any depth.
+
+What it does not see: a path relative to the working directory, one kept on
+`self` in `setUp`, a parameter's default, a function imported by name
+(`from os import walk`), and a directory read inside a function of another
+module, such as a server module.
 
 A path is worked out by evaluating the expression the call reads, and the
 assignments in its function before it, in the module's namespace, and only when
 every part of them is a name, a literal or a path operation: nothing else the
-module does is run. A directory read inside a function of another module, such
-as a server module, is that module's business and is not seen here.
+module does is run.
 """
 
 from __future__ import annotations
@@ -23,9 +34,10 @@ from __future__ import annotations
 import ast
 import contextlib
 import importlib
+import itertools
 import os
 import unittest
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -37,10 +49,17 @@ TESTS = ROOT / "tests"
 #: This test reads every module under `tests/`.
 READS_DIRECTORIES = ("tests",)
 
-#: Methods of a path that read a directory whole, and whether a pattern follows.
-PATH_READS = {"rglob": True, "glob": True, "iterdir": False, "walk": False}
+#: Methods of a path that read a directory whole, and whether their pattern narrows
+#: what they read to its literal parts: `rglob`'s matches at any depth, so it does not.
+PATH_READS = {"rglob": False, "glob": True, "iterdir": False, "walk": False}
 #: Functions of `os` that read the directory they are given.
 OS_READS = frozenset({"walk", "listdir", "scandir"})
+#: Functions of `glob` that read what the pattern they are given matches.
+GLOB_READS = frozenset({"glob", "iglob"})
+#: Calls that only order or collect the entries a loop takes from a read.
+ORDERINGS = frozenset({"sorted", "list", "tuple", "set", "reversed"})
+#: How many loops over reads, one inside another, a path is followed through.
+MAX_NESTING = 8
 #: The calls a path is built with that the evaluation may make: nothing else runs.
 PATH_CALLS = frozenset({"Path", "PurePath", "PurePosixPath", "str", "fspath"})
 PATH_METHODS = frozenset(
@@ -76,7 +95,9 @@ class Read:
     line: int
     expression: ast.expr
     pattern: str | None
+    globbed: bool
     scopes: tuple[Function, ...]
+    module: ast.Module
 
 
 def sources() -> dict[str, str]:
@@ -98,6 +119,25 @@ def module_namespace(source: str) -> Mapping[str, Any]:
     return vars(importlib.import_module(module))
 
 
+def read_call(node: ast.AST) -> tuple[ast.expr, str | None, bool] | None:
+    """What a call that reads a directory reads: the path expression, a `Path.glob`
+    pattern, and whether the expression is itself a `glob` pattern; None for another call."""
+
+    if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+        return None
+    name, owner = node.func.attr, node.func.value
+    if isinstance(owner, ast.Name) and owner.id in {"os", "glob"}:
+        functions = OS_READS if owner.id == "os" else GLOB_READS
+        if name not in functions or not node.args:
+            return None
+        return node.args[0], None, owner.id == "glob"
+    if name not in PATH_READS:
+        return None
+    given = node.args[0] if node.args and PATH_READS[name] else None
+    literal = given.value if isinstance(given, ast.Constant) else None
+    return owner, literal if isinstance(literal, str) else None, False
+
+
 def reads(source: str, text: str) -> Iterator[Read]:
     """Each call in `text` that reads a directory, with the functions around it."""
 
@@ -107,19 +147,7 @@ def reads(source: str, text: str) -> Iterator[Read]:
         for child in ast.iter_child_nodes(node):
             parents[child] = node
     for node in ast.walk(tree):
-        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
-            continue
-        name, owner = node.func.attr, node.func.value
-        if isinstance(owner, ast.Name) and owner.id == "os":
-            if name not in OS_READS or not node.args:
-                continue
-            expression, pattern = node.args[0], None
-        elif name in PATH_READS:
-            expression = owner
-            given = node.args[0] if node.args and PATH_READS[name] else None
-            literal = given.value if isinstance(given, ast.Constant) else None
-            pattern = literal if isinstance(literal, str) else None
-        else:
+        if not isinstance(node, ast.Call) or (found := read_call(node)) is None:
             continue
         scopes: list[Function] = []
         above = parents.get(node)
@@ -127,7 +155,35 @@ def reads(source: str, text: str) -> Iterator[Read]:
             if isinstance(above, Function):
                 scopes.insert(0, above)
             above = parents.get(above)
-        yield Read(source, node.lineno, expression, pattern, tuple(scopes))
+        yield Read(source, node.lineno, *found, tuple(scopes), tree)
+
+
+def _loop_reads(read: Read) -> dict[str, Read]:
+    """The names a loop or a comprehension around `read` binds to the entries of a
+    directory it reads, each with that read: an entry is under the directory read."""
+
+    found: dict[str, Read] = {}
+    scopes: list[tuple[list[ast.stmt], bool]] = [(read.module.body, False)]
+    scopes += [(function.body, True) for function in read.scopes]
+    for body, into_functions in scopes:
+        for node in _walk(body, into_functions=into_functions):
+            if not isinstance(node, ast.For | ast.AsyncFor | ast.comprehension):
+                continue
+            iterable = node.iter
+            while (
+                isinstance(iterable, ast.Call)
+                and isinstance(iterable.func, ast.Name)
+                and iterable.func.id in ORDERINGS
+                and len(iterable.args) == 1
+            ):
+                iterable = iterable.args[0]
+            if (called := read_call(iterable)) is None:
+                continue
+            entries = Read(read.source, iterable.lineno, *called, read.scopes, read.module)
+            for name in ast.walk(node.target):
+                if isinstance(name, ast.Name):
+                    found[name.id] = entries
+    return found
 
 
 def _safe(node: ast.AST) -> bool:
@@ -249,12 +305,24 @@ def _evaluate(read: Read, namespace: Mapping[str, Any]) -> object:
     return _value(read.expression, read.source, scope)
 
 
-def _directory(value: object, pattern: str | None) -> str | None:
-    """The repository directory `value` is, with a pattern's literal parts; None outside it."""
+def _literal(parts: Iterable[str]) -> list[str]:
+    """The parts of a pattern before its first wildcard."""
+
+    return list(itertools.takewhile(lambda part: not WILDCARDS & set(part), parts))
+
+
+def _directory(value: object, read: Read) -> str | None:
+    """The repository directory `value` is, narrowed by a pattern's literal parts, `""`
+    for the repository itself, None outside it or for a `glob` pattern with no wildcard."""
 
     if not isinstance(value, str | os.PathLike):
         return None
     path = Path(os.fspath(value))
+    if read.globbed:
+        literal = _literal(path.parts)
+        if len(literal) == len(path.parts):
+            return None
+        path = Path(*literal)
     if not path.is_absolute():
         return None
     try:
@@ -262,11 +330,26 @@ def _directory(value: object, pattern: str | None) -> str | None:
     except ValueError:
         return None
     parts = list(relative.parts)
-    for part in PurePosixPath(pattern or "").parts[:-1]:
-        if WILDCARDS & set(part):
-            break
-        parts.append(part)
+    parts += _literal(PurePosixPath(read.pattern or "").parts[:-1])
     return "/".join(parts)
+
+
+def _read_directory(read: Read, namespace: Mapping[str, Any], depth: int = 0) -> str | None:
+    """The directory `read` reads: that of the read a loop took its path's entry from,
+    or else what the path evaluates to."""
+
+    loops = _loop_reads(read)
+    entry = next(
+        (
+            loops[part.id]
+            for part in ast.walk(read.expression)
+            if isinstance(part, ast.Name) and part.id in loops
+        ),
+        None,
+    )
+    if entry is not None and depth < MAX_NESTING:
+        return _read_directory(entry, namespace, depth + 1)
+    return _directory(_evaluate(read, namespace), read)
 
 
 def problems(found: Mapping[str, str], namespace: Namespace = module_namespace) -> list[str]:
@@ -283,11 +366,6 @@ def problems(found: Mapping[str, str], namespace: Namespace = module_namespace) 
         except ValueError as error:
             said.append(f"{source}: {error}")
             continue
-        said.extend(
-            f"{source}: declares {directory!r}, which is not a repository path"
-            for directory in declared
-            if directory != PurePosixPath(directory).as_posix() or directory.startswith(("/", "."))
-        )
         built = built_at_top[source] | _imported_built(text, built_at_top)
         used: set[str] = set()
         loaded: Mapping[str, Any] | None = None
@@ -300,7 +378,7 @@ def problems(found: Mapping[str, str], namespace: Namespace = module_namespace) 
             where = f"{source}:{read.line}"
             try:
                 loaded = namespace(source) if loaded is None else loaded
-                directory = _directory(_evaluate(read, loaded), read.pattern)
+                directory = _read_directory(read, loaded)
             except Exception as error:  # noqa: BLE001 - every failure is a finding to report
                 said.append(
                     f"{where}: reads a directory built from __file__ that this test cannot"
@@ -309,10 +387,17 @@ def problems(found: Mapping[str, str], namespace: Namespace = module_namespace) 
                 continue
             if directory is None:
                 continue
+            if not directory:
+                said.append(
+                    f"{where}: reads the repository itself whole, which no declaration holds"
+                    " short of every change: read the files it needs by name, or the"
+                    " directory below the root that holds them"
+                )
+                continue
             covering = {d for d in declared if d == directory or affected.under(directory, d)}
             if not covering:
                 said.append(
-                    f"{where}: reads {directory or 'the repository'} whole, and"
+                    f"{where}: reads {directory} whole, and"
                     f" {affected.DECLARATION} declares neither it nor a directory above it"
                 )
             used |= covering
@@ -389,17 +474,71 @@ class ControlTest(unittest.TestCase):
         self.assertEqual(1, len(refused), refused)
         self.assertIn("reads docs whole", refused[0])
 
-    def test_a_read_of_a_directory_outside_the_repository_needs_no_declaration(self) -> None:
-        self.assertEqual(
-            [],
-            self.judged(
-                "import tempfile\n"
-                "from pathlib import Path\n"
-                "def listed(root):\n"
-                "    here = Path(tempfile.mkdtemp())\n"
-                "    return list(root.iterdir()), list(here.rglob('*'))\n"
-            ),
+    def test_an_rglob_pattern_matches_at_any_depth_and_does_not_narrow(self) -> None:
+        text = (
+            "from pathlib import Path\n"
+            "ROOT = Path(__file__).resolve().parents[1]\n"
+            "READS_DIRECTORIES = ({},)\n"
+            'NOTES = sorted((ROOT / "server").rglob("references/*.md"))\n'
         )
+        refused = self.judged(text.format('"server/references"'))
+        self.assertEqual(2, len(refused), refused)
+        self.assertIn(f"{PROBE}:4: reads server whole", refused[0])
+        self.assertEqual([], self.judged(text.format('"server"')))
+
+    def test_a_glob_module_pattern_is_read_by_its_literal_parts(self) -> None:
+        text = (
+            "import glob, os\n"
+            "ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))\n"
+            "{}"
+            'NOTES = glob.glob(os.path.join(ROOT, "docs", "guides", "*.md"))\n'
+        )
+        refused = self.judged(text.format(""))
+        self.assertEqual(1, len(refused), refused)
+        self.assertIn(f"{PROBE}:3: reads docs/guides whole", refused[0])
+        self.assertEqual([], self.judged(text.format('READS_DIRECTORIES = ("docs/guides",)\n')))
+
+    def test_a_name_a_loop_takes_from_a_read_is_an_entry_of_its_directory(self) -> None:
+        text = (
+            "from pathlib import Path\n"
+            "DOCS = Path(__file__).resolve().parents[1] / 'docs'\n"
+            "{}"
+            "def pages():\n"
+            "    for sub in sorted(DOCS.iterdir()):\n"
+            "        yield from sub.glob('*.md')\n"
+            "    yield from (p for top in DOCS.glob('guides/*') for p in top.rglob('*'))\n"
+        )
+        self.assertEqual([], self.judged(text.format('READS_DIRECTORIES = ("docs",)\n')))
+        refused = self.judged(text.format(""))
+        self.assertEqual(
+            {
+                f"{PROBE}:4: reads docs whole",
+                f"{PROBE}:5: reads docs whole",
+                f"{PROBE}:6: reads docs/guides whole",
+            },
+            {line.split(", and")[0] for line in refused},
+        )
+
+    def test_a_read_of_the_repository_itself_is_refused_with_what_to_do(self) -> None:
+        refused = self.judged(
+            "from pathlib import Path\n"
+            "ROOT = Path(__file__).resolve().parents[1]\n"
+            "TOP = sorted(ROOT.iterdir()), sorted(ROOT.rglob('docs/*.md'))\n"
+        )
+        self.assertEqual(2, len(refused), refused)
+        for line in refused:
+            self.assertIn("reads the repository itself whole", line)
+            self.assertIn("read the files it needs by name", line)
+
+    def test_a_read_of_a_directory_outside_the_repository_needs_no_declaration(self) -> None:
+        text = (
+            "from pathlib import Path\n"
+            "def listed():\n"
+            "    return list(Path(__file__).resolve().parents[{}].iterdir())\n"
+        )
+        # The control: the same read one level down is the repository's, and refused.
+        self.assertEqual(1, len(self.judged(text.format(1))))
+        self.assertEqual([], self.judged(text.format(2)))
 
     def test_a_declared_directory_no_read_is_in_is_refused(self) -> None:
         refused = self.judged('READS_DIRECTORIES = ("docs",)\n')
@@ -420,6 +559,13 @@ class ControlTest(unittest.TestCase):
         refused = self.judged('NAME = "docs"\nREADS_DIRECTORIES = (NAME,)\n')
         self.assertEqual(1, len(refused), refused)
         self.assertIn("a tuple of string literals", refused[0])
+
+    def test_a_declared_directory_is_written_as_git_writes_it(self) -> None:
+        for written in ("docs/", ".", "", "./docs", "/docs", "docs/../web", "docs\\\\guides"):
+            with self.subTest(written=written):
+                refused = self.judged(f'READS_DIRECTORIES = ("{written}",)\n')
+                self.assertEqual(1, len(refused), refused)
+                self.assertIn("not a directory under the repository as Git writes it", refused[0])
 
 
 if __name__ == "__main__":

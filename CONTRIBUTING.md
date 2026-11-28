@@ -134,9 +134,15 @@ checks), when it names a changed file outside that graph, such as a document,
 a fixture or `valkama.py`, when the changed file is under a directory it reads
 whole and declares in `READS_DIRECTORIES = ("docs",)`, or when it is one of the
 modules that hold a whole surface of the server, which run on every change
-under `server/`. A test that reads a directory of the repository whole, by
-`rglob`, `glob`, `iterdir` or `os.walk`, declares it:
-`tests/test_affected_readers.py` fails one that does not. A change to
+under `server/`. A test that reads a directory of the repository whole declares
+it. `tests/test_affected_readers.py` fails one that does not, for the reads it
+can see: a call of `rglob`, `glob`, `iterdir` or `walk` on a path, of
+`os.walk`, `os.listdir` or `os.scandir`, or of `glob.glob` or `glob.iglob`, in
+the module's own text, over a path built from `__file__` through names the
+module binds at its top level or in the function around the call. It does not
+see a path relative to the working directory, one kept on `self` in `setUp`, a
+parameter's default or a function imported by name (`from os import walk`), so
+declare such a read by hand. A change to
 a central module reaches most of the suite, because the tests that import the
 MCP or HTTP surface import nearly all of the server through it; a selection of
 more than a quarter of the test modules runs under the machine's heavy-test

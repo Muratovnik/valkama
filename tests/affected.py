@@ -27,12 +27,13 @@ A test module is reached when:
   parts joined with `/` or `,` between strings count as one string;
 - it, or a helper under `tests/` it imports, declares a directory the changed
   file is under, Python or not, in `READS_DIRECTORIES`: a tuple of repository
-  paths written as literals, such as `READS_DIRECTORIES = ("docs",)`, for the
-  directories it reads whole by `rglob`, `glob`, `iterdir` or `os.walk`. Such a
-  test names no file of the directory and may build its path from parts, so the
-  rules above do not see it. The declaration is read from the text, not by
-  importing the module, and `tests/test_affected_readers.py` fails a read of a
-  directory under the repository that no declaration covers;
+  directories written as literals, such as `READS_DIRECTORIES = ("docs",)`, for
+  the directories it reads whole. Such a test names no file of the directory and
+  may build its path from parts, so the rules above do not see it. The
+  declaration is read from the text, not by importing the module; a declaration
+  that is no such tuple, or a file that does not parse, stops the selection with
+  `DeclarationError`, naming the file. `tests/test_affected_readers.py` says
+  which reads it holds to a declaration and which it cannot see;
 - it is one of `SURFACES`, which run on every change under `server/`.
 
 A change under `web/`, other than `web/dist`, is printed as the command that covers it,
@@ -157,11 +158,17 @@ def module_of(path: str) -> str | None:
     return ".".join(parts)
 
 
+class DeclarationError(ValueError):
+    """A module's `READS_DIRECTORIES` cannot be read; the message names the module."""
+
+
 def declared_directories(text: str) -> tuple[str, ...]:
     """The directories a module's source declares in `READS_DIRECTORIES`, empty when none.
 
     Read from the module's top level without running it, so the value is a tuple
-    of string literals; anything else raises ValueError.
+    of string literals, each a directory under the repository written as Git
+    writes it: `docs/guides`, never `docs/`, `.`, `./docs` or `/docs`. Anything
+    else raises ValueError, and a text that does not parse SyntaxError.
     """
 
     if DECLARATION not in text:
@@ -181,14 +188,21 @@ def declared_directories(text: str) -> tuple[str, ...]:
             found = None
         if not isinstance(found, tuple) or not all(isinstance(item, str) for item in found):
             raise ValueError(f"{DECLARATION} is a tuple of string literals, line {node.lineno}")
+        for directory in found:
+            parts = directory.split("/")
+            if "\\" in directory or any(part in {"", ".", ".."} for part in parts):
+                raise ValueError(
+                    f"{DECLARATION} names {directory!r}, which is not a directory under the"
+                    f" repository as Git writes it, line {node.lineno}"
+                )
         return found
     return ()
 
 
 def under(path: str, directory: str) -> bool:
-    """Whether `path` is under `directory`, the repository itself when it is empty."""
+    """Whether `path` is under `directory`."""
 
-    return not directory or path.startswith(directory + "/")
+    return path.startswith(directory + "/")
 
 
 class _Naming:
@@ -258,11 +272,15 @@ def select(
         holder = module_of(source)
         if holder is None or holder not in graph.modules:
             continue
-        for directory in declared_directories(text):
+        try:
+            declared = declared_directories(text)
+        except (ValueError, SyntaxError) as error:
+            raise DeclarationError(f"{source}: {error}") from error
+        for directory in declared:
             inside = next((path for path in changed if under(path, directory)), None)
             if inside is None:
                 continue
-            reads = f"reads all of {directory or 'the repository'}, {inside} among it"
+            reads = f"reads all of {directory}, {inside} among it"
             take([holder], reads)
             take(graph.find_downstream_modules(holder), f"imports {holder}, which {reads}")
 
@@ -325,7 +343,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     changed = changed_files(options.range, staged=options.staged)
     graph = build_graph()
-    chosen = select(changed, graph, test_sources())
+    try:
+        chosen = select(changed, graph, test_sources())
+    except DeclarationError as error:
+        parser.exit(2, f"{parser.prog}: {error}\n")
     command = web_command(changed)
     sys.stdout.writelines(
         f"{module}  # {reason}\n" if options.why else f"{module}\n"

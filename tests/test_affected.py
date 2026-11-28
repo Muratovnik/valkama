@@ -178,6 +178,15 @@ class DeclaredDirectoriesTest(unittest.TestCase):
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, "string literals"):
                 affected.declared_directories(text)
 
+    def test_a_broken_declaration_stops_the_selection_naming_its_file(self) -> None:
+        for text in ('READS_DIRECTORIES = ("docs/",)\n', 'READS_DIRECTORIES = ("docs",\n'):
+            sources = {**self.sources, "tests/test_unrelated.py": text}
+            with (
+                self.subTest(text=text),
+                self.assertRaisesRegex(affected.DeclarationError, "^tests/test_unrelated.py: "),
+            ):
+                affected.select(["docs/x.md"], self.graph, sources)
+
 
 class SurfacesTest(unittest.TestCase):
     #: The modules that hold every MCP tool, every HTTP path and every web contract
