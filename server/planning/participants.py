@@ -40,9 +40,9 @@ MOST_HOLDS = 20
 
 #: The tasks named, as one JSON array, each with the session its claim's call proved.
 _TASKS = (
-    "SELECT p.key, i.number, i.checklist,"
+    "SELECT p.key, i.number, i.checklist, i.claim_ref,"
     " CASE WHEN i.claim_ref != '' AND c.identity_state = ? THEN c.session_id END AS session_id,"
-    " c.identity_source, c.client, c.agent_id"
+    " c.identity_source, c.agent_id"
     " FROM work_items i JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
     " LEFT JOIN execution_events c ON c.id = i.claim_call_id"
     " WHERE i.kind != ? AND i.work_item_id IN (SELECT value FROM json_each(?))"
@@ -50,7 +50,7 @@ _TASKS = (
 )
 #: Who follows the items named, with the channel that proved the subscribing call.
 _FOLLOWERS = (
-    "SELECT u.session_id, c.identity_source, c.client FROM work_item_subscriptions u"
+    "SELECT u.session_id, c.identity_source FROM work_item_subscriptions u"
     " JOIN execution_events c ON c.id = u.call_id"
     " WHERE u.follows = 1 AND u.work_item_id IN (SELECT value FROM json_each(?))"
     " ORDER BY u.created_at, u.session_id"
@@ -158,7 +158,7 @@ def _live(conn: sqlite3.Connection, root: str, followed: Iterable[str]) -> list[
         _hold(found, holder, named, reference)
     for row in conn.execute(_FOLLOWERS, (json.dumps(list(followed)),)):
         session = str(row["session_id"])
-        label = calls.channel_holder(str(row["identity_source"]), session, client=row["client"])
+        label = calls.channel_holder(str(row["identity_source"]), session)
         if label is not None:
             found.setdefault(session, _Found(label)).follows = True
     if not found:
@@ -191,8 +191,8 @@ def _holdings(conn: sqlite3.Connection, root: str) -> Iterator[tuple[str, str | 
         reference = model.human_id(str(task["key"]), int(task["number"]))
         if task["session_id"]:
             session = str(task["session_id"])
-            label = calls.channel_holder(
-                str(task["identity_source"]), session, client=task["client"]
+            label = calls.claim_holder(
+                str(task["identity_source"]), session, str(task["claim_ref"])
             )
             if label is not None:
                 agent = calls.label_id(task["agent_id"]) if task["agent_id"] else None

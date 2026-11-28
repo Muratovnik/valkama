@@ -130,7 +130,7 @@ _FROM = (
 #: the cancel the sessions agreed to, the call that asked that action (`asked_call`).
 _ROWS = (
     "SELECT d.event_id, d.point, d.what, d.what_key, d.what_values, e.created_at, e.author,"
-    " w.work_item_id, c.client,"
+    " w.work_item_id,"
     " w.number, w.title, s.key, c.identity_state, c.identity_source, c.session_id, c.agent_id"
     + _FROM
     + " LEFT JOIN pending_actions a ON a.ended_call = e.call_id"
@@ -222,10 +222,7 @@ def _session(row: sqlite3.Row) -> str:
 
     if row["identity_state"] == calls.CONFIRMED and row["session_id"] is not None:
         held = calls.channel_holder(
-            str(row["identity_source"]),
-            str(row["session_id"]),
-            row["agent_id"],
-            client=row["client"],
+            str(row["identity_source"]), str(row["session_id"]), row["agent_id"]
         )
         if held is not None:
             return held

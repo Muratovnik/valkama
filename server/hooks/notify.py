@@ -578,10 +578,15 @@ def _holds_step(checklist: str, suffix: str) -> bool:
 
 # --- under a goal -----------------------------------------------------------------
 
-#: The call sources a session holds and follows through as itself, a launch's among
-#: them: `planning.calls.CHANNEL_SOURCES`, held equal by a test.
-CHANNELS = ("claude-hook", "claude-pair", "codex-meta", "launch")
+#: The call sources a session holds and follows through as itself, the keys of
+#: `planning.calls._CHANNEL_NAMES`, held equal by a test.
+CHANNELS = ("claude-hook", "claude-pair", "codex-meta")
 _CHANNEL_LIST = ",".join(f"'{source}'" for source in CHANNELS)
+#: The call sources a claim may name its session through: the channels and a launch,
+#: whose claim names it only when it records that session as its holder;
+#: `planning.calls.CLAIM_SOURCES`, held equal by a test.
+CLAIM_CHANNELS = (*CHANNELS, "launch")
+_CLAIM_CHANNEL_LIST = ",".join(f"'{source}'" for source in CLAIM_CHANNELS)
 #: How far a climb to a tree's root goes: a goal's tree is a few levels deep, and a
 #: cycle in a damaged store ends there instead of looping.
 MOST_DEPTH = 64
@@ -601,7 +606,8 @@ _WATCHED = (
     " AND kind = 'planning_write' AND identity_state = 'confirmed' AND work_item_id IS NOT NULL)"
     " AND w.kind <> 'container' AND ((w.claim_ref <> '' AND EXISTS (SELECT 1 FROM"
     " execution_events c WHERE c.id = w.claim_call_id AND c.session_id = ?1"
-    f" AND c.identity_state = 'confirmed' AND c.identity_source IN ({_CHANNEL_LIST})))"
+    f" AND c.identity_state = 'confirmed' AND c.identity_source IN ({_CLAIM_CHANNEL_LIST})"
+    " AND (c.identity_source <> 'launch' OR substr(w.claim_ref, -length(?2)) = ?2)))"
     " OR (instr(w.checklist, ?2) > 0 AND EXISTS (SELECT 1 FROM json_each(w.checklist) s"
     " WHERE json_extract(s.value, '$.done') = 0"
     " AND substr(json_extract(s.value, '$.claimed_by'), -length(?2)) = ?2)))),"

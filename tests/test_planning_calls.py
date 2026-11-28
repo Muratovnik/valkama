@@ -150,14 +150,14 @@ class VerificationTests(unittest.TestCase):
                 ({}, HOOK, None),
                 ({}, None, None),
             )
-        } | {calls.browser(), calls.valkama(), calls.launch(SESSION, "claude")}
+        } | {calls.browser(), calls.valkama(), calls.launch(SESSION, "claude", own_session=True)}
         self.assertLessEqual({identity.state for identity in produced}, set(calls.STATES))
         self.assertLessEqual({identity.source for identity in produced}, set(calls.SOURCES))
 
     def test_a_launch_proves_its_session_but_is_no_agent_writing(self) -> None:
         # What a person left waiting is handed only to an agent that hears the answer:
         # the launched agent never sees the answer to its launch's claim.
-        launched = calls.launch(SESSION, "claude")
+        launched = calls.launch(SESSION, "claude", own_session=True)
         self.assertEqual((calls.CONFIRMED, calls.LAUNCH), (launched.state, launched.source))
         with calls.bind(launched, "launch_work_item"):
             self.assertEqual(SESSION, calls.confirmed_session())
@@ -165,10 +165,14 @@ class VerificationTests(unittest.TestCase):
             self.assertFalse(calls.by_person())
             self.assertEqual(f"claude (session {SESSION})", calls.holder("claude:executor"))
         # The name is the launched client's; a client no holder opens with holds by its author.
-        with calls.bind(calls.launch(SESSION, "codex"), "launch_work_item"):
+        with calls.bind(calls.launch(SESSION, "codex", own_session=True), "launch_work_item"):
             self.assertEqual(f"codex (session {SESSION})", calls.holder("codex:executor"))
-        with calls.bind(calls.launch(SESSION, "other"), "launch_work_item"):
+        with calls.bind(calls.launch(SESSION, "other", own_session=True), "launch_work_item"):
             self.assertEqual("other:executor", calls.holder("other:executor"))
+        # A launch under its own id proves a session no client runs under: its signature holds.
+        with calls.bind(calls.launch(SESSION, "codex", own_session=False), "launch_work_item"):
+            self.assertEqual(SESSION, calls.confirmed_session())
+            self.assertEqual("codex:executor", calls.holder("codex:executor"))
 
     def test_a_write_outside_any_call_points_at_nothing(self) -> None:
         conn = mock.Mock()

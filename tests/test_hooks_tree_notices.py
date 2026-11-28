@@ -496,7 +496,7 @@ class LaunchedSessionTests(Harness):
     goal, so both sessions work on it the same way."""
 
     def launch(self, ref: str, session: str) -> None:
-        with calls.bind(calls.launch(session, "claude"), "launch_work_item"):
+        with calls.bind(calls.launch(session, "claude", own_session=True), "launch_work_item"):
             service.claim_work_item(self.conn, ref, author="claude:executor")
         at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         sessions.transition(self.conn, session, "start", at=at, client="claude")
@@ -739,6 +739,7 @@ class WatchedTests(Harness):
 
     def test_the_channels_are_the_planning_rules(self) -> None:
         self.assertEqual(set(calls.CHANNEL_SOURCES), set(notify.CHANNELS))
+        self.assertEqual(set(calls.CLAIM_SOURCES), set(notify.CLAIM_CHANNELS))
 
 
 if __name__ == "__main__":

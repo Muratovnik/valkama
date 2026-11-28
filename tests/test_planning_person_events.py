@@ -534,7 +534,8 @@ class WhoCountsTests(Harness):
         # The launch proves the session it starts, and the claim is that session's lease;
         # but the launched agent wrote nothing, so the person's words still wait for it.
         self.says()
-        with calls.bind(calls.launch("launched-session", "claude"), "launch_work_item"):
+        launched = calls.launch("launched-session", "claude", own_session=True)
+        with calls.bind(launched, "launch_work_item"):
             service.claim_work_item(self.conn, self.ref, author="claude:executor")
         self.conn.commit()
         self.assertEqual(["comment"], self.kinds())

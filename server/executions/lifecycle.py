@@ -90,7 +90,7 @@ def _launch_reserved(
         deferred_before = planning_service.deferral_of(conn, reference)
         assigned = runner.session_identity(packet, resume_session_id)
         launch_id = runner.new_launch_id()
-        session = _LaunchSession.of(conn, packet, assigned or launch_id)
+        session = _LaunchSession.of(conn, packet, assigned or launch_id, own=bool(assigned))
         # The reservation proves no launch of this item runs here any more, so an
         # earlier launch's claim is this one's to take over, though its end awaits
         # the next reap and its session still reads live.
@@ -596,23 +596,28 @@ class _LaunchSession:
     #: Whether the session was not open before the claim: the launch opened it, so a
     #: launch that never started ends it again.
     opens: bool
+    #: Whether the session is the client's own, assigned or resumed, which the client
+    #: runs under and hears through: then the claim holds as it. The launch's own id
+    #: holds by the launch's signature (`calls.holder`).
+    own: bool
 
     @classmethod
     def of(
-        cls, conn: sqlite3.Connection, packet: runner.LaunchPacket, session_id: str
+        cls, conn: sqlite3.Connection, packet: runner.LaunchPacket, session_id: str, *, own: bool
     ) -> _LaunchSession:
         row = conn.execute("SELECT status FROM sessions WHERE id = ?", (session_id,)).fetchone()
         opens = row is None or row[0] != "active"
-        return cls(session_id, packet.client, opens)
+        return cls(session_id, packet.client, opens, own)
 
     def proving(self) -> contextlib.AbstractContextManager[None]:
         """Make the writes inside this block the launch's call for its session."""
 
-        return planning_calls.bind(planning_calls.launch(self.session_id, self.client), _TOOL)
+        proved = planning_calls.launch(self.session_id, self.client, own_session=self.own)
+        return planning_calls.bind(proved, _TOOL)
 
     def holder(self, actor: str) -> str:
-        """The holder the launch's claim records: the session, or `actor` for a client
-        whose name no holder opens with."""
+        """The holder the launch's claim records: the session when it is the client's own,
+        else `actor`, the launch's signature."""
 
         with self.proving():
             return planning_calls.holder(actor)
