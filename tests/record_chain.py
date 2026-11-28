@@ -36,32 +36,32 @@ otherwise, naming the step and the path. What a step reads, conservatively:
   configuration; semgrep reads `server/` and `valkama.py`. A ruff or vulture
   command with a word this does not know reads every Python file;
 - an npm, npx or node command run in `web/` reads everything under `web/` but
-  `web/dist`, and every file a source there names; the browser suite
-  (`test:browser`, `playwright`) reads everything under `web/` but `web/dist`,
-  `server/`, `valkama.py`, which its configuration serves, the files outside
-  them its sources read, and the tray's and the toast's files in `windows/` that
-  the server reads as it runs (`BROWSER_READS`). An untouched, passed `npm test`
+  `web/dist`, and every file a source there names. An untouched, passed `npm test`
   in `web/` covers the `npm run NAME` steps its `test` script runs, expanded
   through the scripts those run, so a touched one of them needs no record of its
   own;
+- the browser suite (`test:browser`, `playwright`) reads, spec by spec, the spec
+  and the modules of `web/tests` it reaches by name (`SpecReach`), and for every
+  spec the rest of `web/` but `web/dist` and the modules `BROWSER_ROOTS` do not
+  load, with `server/`, `valkama.py` and `BROWSER_READS`. A run of the same words
+  over the specs a change reaches carries the suite; a failed run counts once
+  each spec its log says did not pass is one a change reached and a newer run
+  passed;
 - the vendored Release Kit, `.github/relkit.pyz`, is run by the release audit
   alone, and a test module that names it is reached as any module naming a file
   is, so an update of it needs again the audit, those modules and `coverage
   report`, which reads them, and leaves the other steps as true as they were.
   The rest of `.github/`, the workflows the audit reads among it, touches the
   audit, every test module and `coverage report`;
-- `desktop/` is read by the steps above that read it: the tests, `coverage
-  report`, a web step when a source there names a file of it, and the browser
-  suite the page a spec renders (`BROWSER_READS`); its own `npm test` runs in
+- `desktop/` is read by the steps above that read it; its own `npm test` runs in
   `desktop/`, a command no rule places;
 - every other top-level path is not placed, and is an input of every step.
   `EVERY_STEP` lists those, and a test holds each tracked path to a placed one
   or to that list.
 
 The same step is the same command in the same directory, by its words after the
-program, and for the browser runner by the specs its list file named when `run`
-ran it in place of the file's path, so two runs of one list kept at two paths are
-one step and runs of two lists are two. A unittest run is the one step whose
+program, and for the browser runner its words but the list file it read, whose
+specs `run` kept: the part of the suite it ran. A unittest run is the one step whose
 program counts too: runs on two interpreters are two pieces of evidence, so a
 run of the suite on one Python neither sets aside nor carries the touched tests
 of a run on another, and only a run of the same program does. An earlier record made on uncommitted changes counts with the paths
@@ -76,9 +76,10 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections import defaultdict
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from server import git_worktrees, processes
 from tests import affected, run_record
@@ -140,6 +141,25 @@ BROWSER_READS = (
     "windows/valkama.ico",
     "windows/toast.cs",
 )
+WEB_TESTS = "web/tests/"
+#: The browser suite: the files of this directory with the ending below.
+SUITE = "web/tests/browser/"
+SPEC = ".spec.ts"
+#: What the browser run loads whatever specs it runs: the configuration Playwright loads, the
+#: suite's runner and the harness page. A file of `web/tests` they name is loaded with them.
+BROWSER_ROOTS = (
+    "web/playwright.config.ts",
+    "web/tests/browser/allowedRun.ts",
+    "web/tests/browser/harness.html",
+)
+#: The files of `web/tests` that reach only the specs naming them; a spec may read any other
+#: file there, a fixture or a page, by a path it builds, so a change of one touches every spec.
+SPEC_MODULES = (".ts", ".mts")
+_TEMPLATE = re.compile(r"`((?:[^`\\]|\\.)*)`")
+_HOLE = re.compile(r"\$\{[^}]*\}")
+_LEFT_OUT = re.compile(r"^\d+ spec files; clipboard specs left out: (.*)$", re.MULTILINE)
+_SUMMARY = "Specs not passed"
+_NOT_PASSED = re.compile(_SUMMARY + r" \((\d+)\): (.*)")
 #: What a Python tool reads besides Python: its configuration, by file name.
 PYTHON_SOURCES = (".py", ".pyi")
 PYTHON_CONFIGURATION = frozenset(
@@ -547,6 +567,91 @@ class Names:
         return self._naming.names(path)
 
 
+def _words(text: str) -> str:
+    """Each word of a template literal or of a quoted string with a space, quoted alone, so that
+    a name in one is a string of its own: `--config tests/browser/vite.config.ts` names that file."""
+
+    parts = [_HOLE.sub(" ", match[1]) for match in _TEMPLATE.finditer(text)]
+    for match in affected._STRING.finditer(text):
+        string = match[1] if match[1] is not None else match[2]
+        if " " in string:
+            parts.append(string)
+    return "\n".join(f"'{word}'" for part in parts for word in part.split() if "'" not in word)
+
+
+class SpecReach:
+    """Which specs of the browser suite a changed file of `web/tests` reaches, by what names it.
+
+    A file is reached by every file of `web/tests` and of `BROWSER_ROOTS` that names it as
+    `tests/affected.py` reads a name: a string, or a word of one, that ends in its file name, or,
+    for a module, a relative one without its extension. Every import names its module so, and so
+    does a read of a file by its name. A spec is an input of itself alone: what names a spec, as
+    the runner's lists do, does not read it.
+    """
+
+    def __init__(self, top: str) -> None:
+        self._top = top
+        self._namers: dict[str, set[str]] | None = None
+        self._reached: dict[str, str | dict[str, str]] = {}
+
+    def _index(self) -> dict[str, set[str]]:
+        if self._namers is None:
+            namers: dict[str, set[str]] = defaultdict(set)
+            for name in _git(self._top, "ls-files", "-z", "--", WEB_TESTS, *BROWSER_ROOTS):
+                try:
+                    text = (Path(self._top) / name).read_bytes().decode("utf-8", "ignore")
+                except OSError:
+                    continue
+                naming = affected._Naming(f"{text}\n{_words(text)}")
+                for tail in naming.tails:
+                    namers[tail].add(name)
+                for string in naming.strings:
+                    tail = string.rsplit("/", 1)[-1]
+                    if string.startswith(("./", "../")) and "." not in tail:
+                        for suffix in SPEC_MODULES:
+                            namers[tail + suffix].add(name)
+            self._namers = namers
+        return self._namers
+
+    def namers(self, path: str) -> set[str]:
+        """The files that name `path`."""
+
+        return self._index().get(PurePosixPath(path).name, set())
+
+    def reach(self, path: str) -> str | dict[str, str]:
+        """The specs a changed `path` of `web/tests` reaches, each with how; or, when every spec
+        reads it, the file that makes it so: `path` itself, or the root that loads it."""
+
+        if path not in self._reached:
+            self._reached[path] = self._walk(path) if path.endswith(SPEC_MODULES) else path
+        return self._reached[path]
+
+    def _walk(self, path: str) -> str | dict[str, str]:
+        seen = {path}
+        pending = [path]
+        specs: dict[str, str] = {}
+        while pending:
+            current = pending.pop()
+            if current in BROWSER_ROOTS:
+                return current
+            if is_spec(current):
+                specs[current.removeprefix(SUITE)] = (
+                    "changed" if current == path else f"reaches {path}, which changed"
+                )
+                continue
+            for namer in sorted(self.namers(current)):
+                if namer not in seen:
+                    seen.add(namer)
+                    pending.append(namer)
+        return specs
+
+
+def is_spec(path: str) -> bool:
+    """Whether `path` is a spec of the browser suite."""
+
+    return path.startswith(SUITE) and path.endswith(SPEC) and "/" not in path.removeprefix(SUITE)
+
+
 def _in_web(path: str) -> bool:
     return path.startswith("web/") and not path.startswith(WEB_BUILD)
 
@@ -694,6 +799,7 @@ def _judge(
 ) -> tuple[int, str]:
     top = str(current["worktree"])
     web_names = Names(top)
+    spec_reach = SpecReach(top)
     reach: Reach | None = None
 
     def reached(link: Link) -> dict[str, str]:
@@ -705,13 +811,19 @@ def _judge(
     # Each step as placed, and for an earlier record the path that touches it.
     plain: list[tuple[Link, Mapping[str, object], tuple[object, ...], str | None]] = []
     runs: list[tuple[Link, Mapping[str, object], _Ran, dict[str, str]]] = []
-    for link in links:
+    browsed: list[_Browsed] = []
+    for rank, link in enumerate(links):
         worktree = str(link.tree.get("worktree", ""))
         unplaced = next((path for path in link.changed if not placed(path)), None)
         for entry in link.record["steps"]:
             placement = place(entry, worktree, link.logs())
             if placement.kind == UNITS:
                 runs.append((link, entry, *_touched_units(link, placement, unplaced, reached)))
+                continue
+            if placement.kind == BROWSER and (
+                run := _browsed(link, entry, rank, unplaced, web_names, spec_reach)
+            ):
+                browsed.append(run)
                 continue
             touched = _touched(link, placement, unplaced, web_names, reached)
             plain.append((link, entry, (placement.kind, *identity(entry, worktree)), touched))
@@ -750,10 +862,13 @@ def _judge(
             if not _superseded(ran, [other for other in covered if other.program == ran.program]):
                 counting.append((link, entry))
         covered += [ran for _, ran in mine]
+    browser_problems, browser_counting, excused = _judge_browser(browsed, top)
+    problems += browser_problems
+    counting += browser_counting
 
     if problems:
         return run_record.REFUSED, "refused: " + "; ".join(problems)
-    return _verdict(links, counting, required)
+    return _verdict(links, counting, required, excused)
 
 
 def _touched(
@@ -815,6 +930,202 @@ def _touched_units(
     return _Ran(placement.units, frozenset(modules), program), touched
 
 
+@dataclass
+class _Browsed:
+    """A browser run: its record, the step, the rank of its record (0 the newest), its words but
+    its list, the specs its list named (None for the whole suite those words select), what
+    touches every spec of it, each spec of it a change reaches, and the specs that did not pass
+    (None when it failed and its log does not say which)."""
+
+    link: Link
+    entry: Mapping[str, object]
+    rank: int
+    key: tuple[object, ...]
+    specs: frozenset[str] | None
+    whole: str | None = None
+    touched: dict[str, str] = field(default_factory=dict)
+    failed: frozenset[str] | None = frozenset()
+
+    def speaks_for(self, spec: str) -> bool:
+        """Whether this run ran `spec` as it is now; one that failed it counts on its own."""
+
+        return (
+            self.whole is None
+            and (self.specs is None or spec in self.specs)
+            and spec not in self.touched
+        )
+
+    def covers(self, other: _Browsed) -> bool:
+        """Whether this run is a newer run of all the specs of `other`, each as it is now, which
+        replaces it."""
+
+        if self.rank >= other.rank or self.whole is not None:
+            return False
+        if other.specs is None:
+            return self.specs is None and not self.touched
+        return (self.specs is None or other.specs <= self.specs) and not (
+            other.specs & self.touched.keys()
+        )
+
+
+def _suite_run(
+    entry: Mapping[str, object], worktree: str
+) -> tuple[tuple[object, ...], frozenset[str] | None] | None:
+    """A browser step's words but its list, and the specs that list named, None for none; None
+    for a step whose list `run` could not read, or with several, which stays one step whole."""
+
+    words, where, lists = identity(entry, worktree)
+    if not isinstance(words, tuple) or not isinstance(lists, tuple):
+        return None
+    if not lists:
+        specs = None
+    elif lists[0] == "--specs" and isinstance(lists[1], tuple):
+        # The runner skips a line that starts with `#`, whatever path it names.
+        lines = (str(line).strip() for line in lists[1])
+        names = (line.replace("\\", "/").rsplit("/", 1)[-1] for line in lines if line[:1] != "#")
+        specs = frozenset(name if name.endswith(SPEC) else name + SPEC for name in names if name)
+    else:
+        return None
+    unlisted: tuple[object, ...] = words
+    if unlisted[-1:] == ("--",):
+        unlisted = unlisted[:-1]
+    return (BROWSER, unlisted, where), specs
+
+
+def _log_text(link: Link, entry: Mapping[str, object]) -> str:
+    try:
+        found = (link.logs() / str(entry.get("log", ""))).read_bytes()
+    except OSError:
+        return ""
+    return found.decode("utf-8", errors="replace").replace("\r\n", "\n")
+
+
+def _names(listed: str) -> set[str]:
+    return set() if listed.strip() == "none" else {name.strip() for name in listed.split(",")}
+
+
+def _left_out(text: str) -> set[str]:
+    """The clipboard specs a run of the whole suite left out, by the first line that says so: the
+    runner's, printed before any test runs."""
+
+    found = _LEFT_OUT.search(text)
+    return _names(found[1]) if found else set()
+
+
+def _not_passed(text: str) -> frozenset[str] | None:
+    """The specs a failed run's log says did not pass, by the last line that starts as the
+    summary does (`web/tests/browser/runSummary.ts`); None when that line names none, not as
+    many as it counts, or not in the summary's form."""
+
+    said = [line for line in text.splitlines() if line.startswith(_SUMMARY)]
+    found = _NOT_PASSED.fullmatch(said[-1]) if said else None
+    if found is None:
+        return None
+    names = _names(found[2])
+    return frozenset(names) if names and int(found[1]) == len(names) else None
+
+
+def _browsed(
+    link: Link,
+    entry: Mapping[str, object],
+    rank: int,
+    unplaced: str | None,
+    web_names: Names,
+    spec_reach: SpecReach,
+) -> _Browsed | None:
+    """A browser run as the chain weighs it, spec by spec; None for one weighed whole."""
+
+    found = _suite_run(entry, str(link.tree.get("worktree", "")))
+    if found is None:
+        return None
+    run = _Browsed(link, entry, rank, *found)
+    text = _log_text(link, entry)
+    if entry.get("exit") != 0:
+        run.failed = _not_passed(text)
+    if link.newest:
+        return run
+    since = f"since {link.head}"
+    if unplaced is not None:
+        run.whole = f"may read {unplaced}, which changed {since} and which no rule places"
+        return run
+    left_out = _left_out(text) if run.specs is None else set()
+    for path in link.changed:
+        if not reads(BROWSER, path, web_names):
+            continue
+        reached = spec_reach.reach(path) if path.startswith(WEB_TESTS) else path
+        if isinstance(reached, str):
+            loads = "" if reached == path else f" and which {reached} loads for every spec"
+            run.whole = f"reads {path}, which changed {since}{loads}"
+            return run
+        for spec, why in reached.items():
+            if spec not in left_out and (run.specs is None or spec in run.specs):
+                run.touched.setdefault(spec, f"{why} {since}")
+    return run
+
+
+def _judge_browser(
+    runs: Sequence[_Browsed], top: str
+) -> tuple[list[str], list[tuple[Link, Mapping[str, object]]], set[int]]:
+    """The problems browser runs leave, the runs that count, and those whose exit is set aside.
+
+    A run a newer one of all its specs untouched replaces does not count. Every other run needs,
+    for each spec of it a change reaches, a run of the same words that ran that spec untouched, a
+    newer one when the spec failed in it; a run touched as a whole needs that for all its specs. A
+    run that ran a spec untouched and failed it counts with that failure. A run
+    counts for the specs it ran untouched, and its failure is set aside when every spec that did
+    not pass in it is one a change since reaches.
+    """
+
+    problems: list[str] = []
+    counting: list[tuple[Link, Mapping[str, object]]] = []
+    excused: set[int] = set()
+
+    def exists(spec: str) -> bool:
+        return (Path(top) / SUITE / spec).is_file()
+
+    for run in runs:
+        same = [other for other in runs if other is not run and other.key == run.key]
+        if any(other.covers(run) for other in same):
+            continue
+        name = run.entry["name"]
+        if run.whole is not None:
+            if run.specs is None:
+                whole = [other for other in same if other.whole is None and other.specs is None]
+                missing = not whole
+            else:
+                missing = any(
+                    exists(spec) and not any(other.speaks_for(spec) for other in same)
+                    for spec in run.specs
+                )
+            if missing:
+                problems.append(
+                    f"{run.link.path}: step {name} {run.whole}, and no record has it untouched"
+                )
+            continue
+        failed = run.failed
+        unspoken = []
+        for spec, why in sorted(run.touched.items()):
+            fell = failed is None or spec in failed
+            if exists(spec) and not any(
+                other.speaks_for(spec) and (not fell or other.rank < run.rank) for other in same
+            ):
+                unspoken.append(
+                    f"{spec}, which {why}" + (" and did not pass in it" if fell else "")
+                )
+        if unspoken:
+            more = f"; and {len(unspoken) - 5} more" if len(unspoken) > 5 else ""
+            problems.append(
+                f"{run.link.path}: step {name} ran specs that no record ran untouched since:"
+                f" {'; '.join(unspoken[:5])}{more}"
+            )
+        if run.specs is not None and run.specs <= run.touched.keys():
+            continue
+        counting.append((run.link, run.entry))
+        if run.entry.get("exit") != 0 and failed is not None and failed <= run.touched.keys():
+            excused.add(id(run.entry))
+    return problems, counting, excused
+
+
 def _superseded(ran: _Ran, newer: list[_Ran]) -> bool:
     """Whether newer runs cover every test this run's valid part covers."""
 
@@ -828,12 +1139,20 @@ def _superseded(ran: _Ran, newer: list[_Ran]) -> bool:
 
 
 def _verdict(
-    links: list[Link], counting: list[tuple[Link, Mapping[str, object]]], required: Sequence[str]
+    links: list[Link],
+    counting: list[tuple[Link, Mapping[str, object]]],
+    required: Sequence[str],
+    excused: Collection[int] = (),
 ) -> tuple[int, str]:
     def said(entry: Mapping[str, object]) -> str:
-        return f"{entry['name']} exit={entry['exit']}" + (
-            f" tests={entry['tests']}" if "tests" in entry else ""
+        return (
+            f"{entry['name']} exit={entry['exit']}"
+            + (f" tests={entry['tests']}" if "tests" in entry else "")
+            + (" (each spec that did not pass ran since)" if failed_aside(entry) else "")
         )
+
+    def failed_aside(entry: Mapping[str, object]) -> bool:
+        return entry["exit"] != 0 and id(entry) in excused
 
     lines = []
     for link in links:
@@ -861,7 +1180,7 @@ def _verdict(
     failed = [
         str(entry["name"]) + (" (required)" if entry["name"] in required else "")
         for _, entry in counting
-        if entry["exit"] != 0
+        if entry["exit"] != 0 and not failed_aside(entry)
     ]
     if not counting:
         failed = ["no step ran"]

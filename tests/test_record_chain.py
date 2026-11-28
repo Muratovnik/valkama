@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import posixpath
 import re
 import sys
 import unittest
@@ -117,6 +118,8 @@ class ChainCase(test_run_record.TreeCase):
         self.write("web/src/App.vue", "<template>one</template>\n")
         self.write("web/scripts/tokens.mjs", "const source = { file: 'DESIGN.md' }\n")
         self.write("web/package.json", json.dumps(PACKAGE, indent=2) + "\n")
+        for spec in ("production-one", "production-two"):
+            self.write(f"web/tests/browser/{spec}.spec.ts", f"test('{spec}')\n")
         self.write("DESIGN.md", "# Design\n")
         self.write("docs/rules.md", "rules\n")
         self.commit("feat: the web and the documents")
@@ -285,6 +288,276 @@ class WebTests(ChainCase):
         self.assertTrue(said.rstrip().endswith("failed: npm-run-lint"), said)
         code, said = self.judged(self.record("again", [TYPOS, SUBJECTS, LINT]), full)
         self.assertEqual(run_record.PASSED, code, said)
+
+
+#: A run of the whole suite as `run` keeps it, and the lines its runner's log ends with.
+SUITE_PASSED = "3 spec files; clipboard specs left out: none\nSpecs not passed (0): none\n"
+WHOLE: Step = (
+    "browser-suite",
+    ["C:/node/npm.CMD", "run", "test:browser:allowed"],
+    "web",
+    0,
+    SUITE_PASSED,
+)
+ONE, TWO, THREE = (f"production-{name}.spec.ts" for name in ("one", "two", "three"))
+
+
+def failed_suite(said: str) -> Step:
+    return (WHOLE[0], WHOLE[1], WHOLE[2], 1, said)
+
+
+class SpecTests(ChainCase):
+    """A browser run is weighed spec by spec: a change of a spec or of a helper it imports is
+    an input of the specs that reach it, and anything else the run reads of every spec."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.write(
+            "web/playwright.config.ts",
+            "import { appPort } from './tests/browser/browserRun.ts'\n"
+            "const harness = `node vite.js --config tests/browser/vite.config.ts --port ${appPort}`\n",
+        )
+        self.write("web/tests/browser/browserRun.ts", "export const appPort = 4175\n")
+        self.write("web/tests/browser/vite.config.ts", "export default {}\n")
+        self.write("web/tests/browser/test.ts", "export const test = () => {}\n")
+        self.write(
+            "web/tests/browser/cardPage.ts",
+            "import { test } from './test.ts'\nexport const card = test\n",
+        )
+        self.write("web/tests/browser/frames.ts", "export const frames = 1\n")
+        self.write(
+            f"web/tests/browser/{ONE}",
+            "import { test } from './test.ts'\nimport { card } from './cardPage.ts'\n",
+        )
+        self.write(
+            f"web/tests/browser/{TWO}",
+            "import { card } from './cardPage.ts'\nimport { frames } from './frames'\n",
+        )
+        self.write(f"web/tests/browser/{THREE}", "import { test } from './test.ts'\n")
+        self.write("web/tests/cardPage.test.ts", "import { card } from './browser/cardPage.ts'\n")
+        self.write("web/tests/fixtures/server/card.json", "{}\n")
+        self.commit("test(web): a suite of three specs")
+
+    def change(self, path: str) -> str:
+        """Commit a change of `path`, and give the commit the earlier record was made at."""
+
+        made_at = self.head()
+        self.write(path, (self.repo / path).read_text(encoding="utf-8") + "// changed\n")
+        self.commit(f"test(web): change {path}")
+        return made_at
+
+    def targeted(self, run: str, names: Sequence[str], code: int = 0) -> Path:
+        """A record of the tree as it is now with a run of the suite's runner over `names`."""
+
+        self.specs(names)
+        step: Step = (BROWSER[0], BROWSER[1], BROWSER[2], code, "")
+        return self.record(run, [TYPOS, SUBJECTS, step])
+
+    def test_a_helper_several_specs_import_needs_again_those_specs_and_no_other(self) -> None:
+        full = self.record("full", [TYPOS, SUBJECTS, WHOLE])
+        made_at = self.change("web/tests/browser/cardPage.ts")
+
+        code, said = self.judged(self.record("small", [TYPOS, SUBJECTS]), full)
+
+        self.assertEqual(run_record.REFUSED, code, said)
+        for spec in (ONE, TWO):
+            self.assertIn(
+                f"{spec}, which reaches web/tests/browser/cardPage.ts, which changed since"
+                f" {made_at}",
+                said,
+            )
+        self.assertNotIn(THREE, said, "the third spec imports test.ts alone")
+        code, said = self.judged(self.targeted("both", [ONE, TWO]), full, required=["typos"])
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertRegex(said, r"full\S* made in .*: browser-suite exit=0")
+        # The control: a run of one of the two leaves the other without a record.
+        code, said = self.judged(self.targeted("one", [ONE]), full)
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(f"{TWO}, which reaches web/tests/browser/cardPage.ts", said)
+        self.assertNotIn(f"{ONE}, which", said)
+
+    def test_a_helper_reaches_the_specs_that_import_it_through_another_and_without_extension(
+        self,
+    ) -> None:
+        full = self.record("full", [TYPOS, SUBJECTS, WHOLE])
+        self.change("web/tests/browser/test.ts")
+        code, said = self.judged(self.targeted("two", [TWO]), full)
+        # The second spec reaches test.ts through cardPage.ts; the two others import it.
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(f"{ONE}, which reaches web/tests/browser/test.ts", said)
+        self.assertIn(f"{THREE}, which reaches web/tests/browser/test.ts", said)
+        self.assertEqual(
+            run_record.PASSED, self.judged(self.targeted("all", [ONE, TWO, THREE]), full)[0]
+        )
+
+        full = self.record("again", [TYPOS, SUBJECTS, WHOLE])
+        self.change("web/tests/browser/frames.ts")
+        code, said = self.judged(self.record("small", [TYPOS, SUBJECTS]), full)
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(f"{TWO}, which reaches web/tests/browser/frames.ts", said)
+        self.assertEqual(run_record.PASSED, self.judged(self.targeted("frames", [TWO]), full)[0])
+
+    def test_an_edit_of_one_spec_needs_again_that_spec_alone(self) -> None:
+        full = self.record("full", [TYPOS, SUBJECTS, WHOLE])
+        made_at = self.change(f"web/tests/browser/{THREE}")
+
+        code, said = self.judged(self.record("small", [TYPOS, SUBJECTS]), full)
+
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(f"{THREE}, which changed since {made_at}", said)
+        self.assertNotIn(ONE, said)
+        self.assertNotIn(TWO, said)
+        code, said = self.judged(self.targeted("three", [THREE]), full, required=["typos"])
+        self.assertEqual(run_record.PASSED, code, said)
+        # The control: a run of another spec does not stand for this one.
+        self.assertEqual(run_record.REFUSED, self.judged(self.targeted("one", [ONE]), full)[0])
+
+    def test_a_web_unit_test_no_spec_names_is_no_input_of_the_browser_suite(self) -> None:
+        full = self.record("full", [TYPOS, SUBJECTS, WHOLE])
+        self.change("web/tests/cardPage.test.ts")
+
+        code, said = self.judged(self.record("small", [TYPOS, SUBJECTS]), full)
+
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertRegex(said, r"full\S* made in .*: browser-suite exit=0")
+
+    def test_an_app_input_or_a_file_the_run_reads_for_every_spec_needs_the_whole_suite_again(
+        self,
+    ) -> None:
+        cases = {
+            "web/src/App.vue": "",
+            # The configuration imports it, and names the harness's in a template literal.
+            "web/tests/browser/browserRun.ts": " and which web/playwright.config.ts loads",
+            "web/tests/browser/vite.config.ts": " and which web/playwright.config.ts loads",
+            # A fixture a spec may read by a path it builds.
+            "web/tests/fixtures/server/card.json": "",
+        }
+        for path, loads in cases.items():
+            with self.subTest(path=path):
+                run = path.replace("/", "-")
+                full = self.record(f"full-{run}", [TYPOS, SUBJECTS, WHOLE])
+                made_at = self.change(path)
+
+                code, said = self.judged(self.targeted(f"all-{run}", [ONE, TWO, THREE]), full)
+
+                self.assertEqual(run_record.REFUSED, code, said)
+                self.assertIn(
+                    f"step browser-suite reads {path}, which changed since {made_at}{loads}", said
+                )
+                # The control: the whole suite again is what the chain needs.
+                again = self.record(f"again-{run}", [TYPOS, SUBJECTS, WHOLE])
+                self.assertEqual(run_record.PASSED, self.judged(again, full)[0])
+
+    def test_a_failed_suite_counts_once_each_spec_that_did_not_pass_changed_and_passed_since(
+        self,
+    ) -> None:
+        failed = failed_suite(f"Specs not passed (1): {THREE}\n")
+        full = self.record("full", [TYPOS, SUBJECTS, failed])
+        self.change(f"web/tests/browser/{THREE}")
+
+        code, said = self.judged(self.targeted("fixed", [THREE]), full, required=["typos"])
+
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertIn("browser-suite exit=1 (each spec that did not pass ran since)", said)
+        # The controls: no newer run of it, and a newer run that failed again.
+        code, said = self.judged(self.record("small", [TYPOS, SUBJECTS]), full)
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(f"{THREE}, which changed since", said)
+        self.assertIn("did not pass in it", said)
+        code, said = self.judged(self.targeted("again", [THREE], code=1), full)
+        self.assertEqual(run_record.FAILED, code, said)
+        self.assertTrue(said.rstrip().endswith("failed: browser-specs"), said)
+
+    def test_a_failed_suite_still_fails_for_a_spec_no_change_reached_or_a_log_that_names_none(
+        self,
+    ) -> None:
+        logs = {
+            "untouched": f"Specs not passed (1): {ONE}\n",
+            "unnamed": "  1 failed\n",
+            "miscounted": f"Specs not passed (2): {THREE}\n",
+        }
+        for case, log in logs.items():
+            with self.subTest(case=case):
+                full = self.record(f"full-{case}", [TYPOS, SUBJECTS, failed_suite(log)])
+                self.change(f"web/tests/browser/{THREE}")
+
+                rerun = self.targeted(f"rerun-{case}", [ONE, THREE])
+                code, said = self.judged(rerun, full)
+
+                self.assertEqual(run_record.FAILED, code, said)
+                self.assertTrue(said.rstrip().endswith("failed: browser-suite"), said)
+                # The control: the whole suite again replaces the failed run.
+                again = self.record(f"again-{case}", [TYPOS, SUBJECTS, WHOLE])
+                self.assertEqual(run_record.PASSED, self.judged(again, full)[0])
+
+    def test_a_spec_back_at_the_text_it_failed_on_is_not_carried_by_a_pass_of_another_text(
+        self,
+    ) -> None:
+        path = f"web/tests/browser/{THREE}"
+        failed_list: Step = (
+            BROWSER[0],
+            BROWSER[1],
+            BROWSER[2],
+            1,
+            f"Specs not passed (1): {THREE}\n",
+        )
+        runs = {
+            "whole": (failed_suite(f"Specs not passed (1): {THREE}\n"), WHOLE),
+            "list": (failed_list, BROWSER),
+        }
+        for case, (failed, passed) in runs.items():
+            with self.subTest(case=case):
+                self.specs([THREE])
+                text = (self.repo / path).read_text(encoding="utf-8")
+                failing = self.record(f"failing-{case}", [TYPOS, SUBJECTS, failed])
+                self.change(path)
+                passing = self.record(f"passing-{case}", [TYPOS, SUBJECTS, passed])
+                self.write(path, text)
+                self.commit(f"test(web): take back the change of {THREE}")
+
+                code, said = self.judged(
+                    self.record(f"back-{case}", [TYPOS, SUBJECTS]), passing, failing
+                )
+
+                # The only run of the spec as it is now failed, and it counts.
+                self.assertEqual(run_record.FAILED, code, said)
+                self.assertTrue(said.rstrip().endswith(f"failed: {failed[0]}"), said)
+                # The control: the same run again, of the spec as it is now, carries it.
+                again = self.record(f"again-{case}", [TYPOS, SUBJECTS, passed])
+                self.assertEqual(run_record.PASSED, self.judged(again, passing, failing)[0])
+
+    def test_a_comment_of_a_list_file_names_no_spec(self) -> None:
+        full = self.record("full", [TYPOS, SUBJECTS, WHOLE])
+        self.change(f"web/tests/browser/{ONE}")
+
+        commented = [f"# after editing tests/browser/{ONE}", THREE]
+        code, said = self.judged(self.targeted("commented", commented), full)
+
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(f"{ONE}, which changed since", said)
+        self.assertEqual(run_record.PASSED, self.judged(self.targeted("one", [ONE]), full)[0])
+
+    def test_the_summary_s_last_line_counts_and_not_an_earlier_one_a_test_printed(self) -> None:
+        # The summary ends the log, so an earlier line like it is a test's output.
+        not_known = (
+            f"Specs not passed (1): {THREE}\nSpecs not passed: not known, 1 outside any test\n"
+        )
+        full = self.record("full", [TYPOS, SUBJECTS, failed_suite(not_known)])
+        self.change(f"web/tests/browser/{THREE}")
+        code, said = self.judged(self.targeted("three", [THREE]), full)
+        self.assertEqual(run_record.FAILED, code, said)
+        self.assertTrue(said.rstrip().endswith("failed: browser-suite"), said)
+
+    def test_the_runner_s_first_left_out_line_counts_and_not_a_later_one_a_test_printed(
+        self,
+    ) -> None:
+        # The runner says what it left out before Playwright starts, so a later line is a test's.
+        left_out = f"{SUITE_PASSED}1 spec files; clipboard specs left out: {THREE}\n"
+        full = self.record("left-out", [TYPOS, SUBJECTS, (*WHOLE[:4], left_out)])
+        self.change(f"web/tests/browser/{THREE}")
+        code, said = self.judged(self.record("small", [TYPOS, SUBJECTS]), full)
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(f"{THREE}, which changed since", said)
 
 
 class NpmTestTests(ChainCase):
@@ -795,6 +1068,72 @@ class ThisCheckoutTests(unittest.TestCase):
             with self.subTest(path=path, source=named_by):
                 read = record_chain.reads(record_chain.BROWSER, path, names)
                 self.assertTrue(read or not record_chain.placed(path))
+
+    def test_every_import_of_a_file_of_web_tests_is_a_name_the_spec_reach_follows(self) -> None:
+        # An independent reading of an import: a statement's relative specifier, or a dynamic
+        # import's, and the module it resolves to. Text that only quotes an import is no import.
+        relative = r"""['"](\.{1,2}/[^'"]+)['"]"""
+        statement = re.compile(
+            rf"^[ \t]*(?:(?:(?:import|export)\b[^'\"\n]*?|\}})[ \t]*\bfrom|import)[ \t]*{relative}",
+            re.MULTILINE,
+        )
+        dynamic = re.compile(rf"\bimport\(\s*{relative}\s*\)")
+        tracked = set(record_chain._git(str(ROOT), "ls-files", "-z", "--", "web"))
+        reach = record_chain.SpecReach(str(ROOT))
+        edges = 0
+        for source in sorted(tracked):
+            if not source.startswith(record_chain.WEB_TESTS) or not source.endswith(
+                (".ts", ".mts")
+            ):
+                continue
+            text = (ROOT / source).read_text(encoding="utf-8")
+            for named in statement.findall(text) + dynamic.findall(text):
+                base = posixpath.normpath(posixpath.join(posixpath.dirname(source), named))
+                target = next(
+                    (f for f in (base, f"{base}.ts", f"{base}.mts") if f in tracked), None
+                )
+                with self.subTest(source=source, specifier=named):
+                    self.assertIsNotNone(target, f"{source} imports {named}, no tracked file")
+                if target is None or not target.startswith(record_chain.WEB_TESTS):
+                    continue
+                edges += 1
+                with self.subTest(source=source, target=target):
+                    self.assertIn(source, reach.namers(target))
+        self.assertGreater(edges, 1000, "the suite's sources import one another by relative paths")
+
+    def test_what_the_configuration_the_runner_and_the_harness_load_reaches_every_spec(
+        self,
+    ) -> None:
+        reach = record_chain.SpecReach(str(ROOT))
+        # What `web/playwright.config.ts`, `allowedRun.ts` and `harness.html` import or name.
+        loaded = [
+            "browserRun.ts",
+            "clipboardSpecs.ts",
+            "serverStore.ts",
+            "timedChecks.ts",
+            "keptShots.setup.ts",
+            "servedApp.setup.ts",
+            "lockHolderReporter.ts",
+            "vite.config.ts",
+            "runSummary.ts",
+            "allowedRun.ts",
+            "harness.ts",
+            "harness.css",
+            "../heavyLock.ts",
+        ]
+        for name in loaded:
+            path = posixpath.normpath(record_chain.SUITE + name)
+            with self.subTest(path=path):
+                self.assertIsInstance(reach.reach(path), str)
+        # The controls: a spec is an input of itself alone, and a page helper of the specs
+        # that import it.
+        spec = "production-card-notes.spec.ts"
+        self.assertEqual({spec: "changed"}, reach.reach(record_chain.SUITE + spec))
+        helper = reach.reach(record_chain.SUITE + "cardNotesPage.ts")
+        if not isinstance(helper, dict):
+            self.fail(f"cardNotesPage.ts reaches every spec through {helper}")
+        self.assertIn(spec, helper)
+        self.assertLess(len(helper), 10)
 
     def test_every_tracked_path_is_placed_or_listed_as_an_input_of_every_step(self) -> None:
         def declared(path: str) -> bool:

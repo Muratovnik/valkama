@@ -772,6 +772,23 @@ class RunTests(TreeCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             run_record.main(["run", "--out", str(self.root / "cli"), "--"])
 
+    def test_a_step_keeps_the_list_it_was_started_on_though_the_list_changes_as_it_runs(
+        self,
+    ) -> None:
+        listed = self.repo / "tmp" / "specs.txt"
+        listed.parent.mkdir(parents=True, exist_ok=True)
+        listed.write_text("a.spec.ts\n", encoding="utf-8")
+        rewrite = "open('tmp/specs.txt', 'w').write('b.spec.ts\\n')"
+
+        code, said = self.ran("python", "-c", rewrite, "--specs=tmp/specs.txt", name="browser")
+
+        self.assertEqual(0, code, said)
+        self.assertEqual("b.spec.ts\n", listed.read_text(encoding="utf-8"), "the step ran")
+        self.assertEqual(
+            [{"tmp/specs.txt": ["a.spec.ts"]}],
+            [entry["lists"] for entry in self.recorded()["steps"]],
+        )
+
 
 class WorktreeDefectTests(TreeCase):
     """`run` and `check` refuse a worktree that breaks a rule of parallel work, before anything runs."""
