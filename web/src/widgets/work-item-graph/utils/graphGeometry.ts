@@ -113,9 +113,10 @@ export const FOLDED_WIDTH = 312
 export const GRAPH_FLOW_ID = 'valkama-work-graph'
 
 /**
- * How many pixels a hand may slip and still have pressed. Every press on the field starts
- * a pan, and past this the press was a drag, so it opens nothing: at no slip at all, one
- * pixel of a shaking hand on a far-out frame or card lost the press to a pan.
+ * How many pixels a hand may slip and still have pressed. A press on the field's ground or
+ * on a frame starts a pan, and past this it was a drag, so it opens or folds nothing: at no
+ * slip at all, one pixel of a shaking hand on a far-out frame lost the press to a pan. A card
+ * pans nothing (`nopan`): a press on it is the card's wherever it is let go on the card.
  */
 export const PRESS_SLOP = 4
 

@@ -152,17 +152,17 @@ const edgesHeld = computed(() => !props.hasEdges && Boolean(props.keepEdges))
 </template>
 
 <style scoped>
+/* The key sets no ground or inset of its own: on the field's strip its last word ends where
+   the strip's content does, as the layout's status at the strip's start begins there, and
+   the options under a phone-wide bar give it the ground it stands on there (`GraphBar`). */
 .graph-legend {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-4);
   justify-content: flex-end;
   align-items: center;
-  padding: 0 var(--space-3);
   color: var(--color-text-muted);
   font: var(--font-count);
-  background: var(--color-surface-recess);
-  border-radius: var(--radius-status);
 }
 
 /* Kept, not drawn: the place «Done» takes when the closed members are shown, and
@@ -197,6 +197,15 @@ const edgesHeld = computed(() => !props.hasEdges && Boolean(props.keepEdges))
   &.live {
     border-top-width: 3px;
     border-top-color: var(--color-info);
+  }
+}
+
+/* A forced palette draws the field's live line in the colour it keeps for what is picked out
+   (`GraphField`), so the key's sample of it takes that colour too. */
+@media (forced-colors: active) {
+  .stroke.live {
+    border-top-color: Highlight;
+    forced-color-adjust: none;
   }
 }
 </style>

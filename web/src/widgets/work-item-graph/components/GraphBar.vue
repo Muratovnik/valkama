@@ -196,8 +196,12 @@ const hasOptions = computed(() => switchShown.value || props.keyed)
     order: 2;
   }
 
+  /* The key stands on the recess here, as the field's strip under it does. */
   .graph-options-legend {
     display: block;
+    padding: 0 var(--space-3);
+    background: var(--color-surface-recess);
+    border-radius: var(--radius-status);
   }
 
   .graph-frontier-count {
