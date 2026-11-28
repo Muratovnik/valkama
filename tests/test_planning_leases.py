@@ -23,6 +23,7 @@ question to the owner stands on the item.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import http.client
 import io
 import json
@@ -46,6 +47,8 @@ ONE = "019a3c2e-0001-7c11-9e0f-2f4b6d8a1c3e"
 TWO = "019a3c2e-0002-7c11-9e0f-2f4b6d8a1c3e"
 THREAD = "019a3c2e-0003-7c11-9e0f-2f4b6d8a1c3e"
 THREE = "019a3c2e-0004-7c11-9e0f-2f4b6d8a1c3e"
+#: One character past what a holder label carries as it is, so the label carries its digest.
+LONG = "019a3c2e-0005-7c11-9e0f-2f4b6d8a1c3e-long"
 SECOND = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -1232,6 +1235,25 @@ class StepHoldTests(SweepTestCase):
                 ("checklist_released", "two"),
                 ("transitioned", "ready: lease-expired"),
             ],
+            self.by_valkama(),
+        )
+
+    def test_a_step_of_a_session_whose_id_is_41_characters_stays_live_while_the_session_is_alive(
+        self,
+    ) -> None:
+        self.assertEqual(41, len(LONG))
+        self.take_step(codex(LONG), 0)
+        label = f"codex (session {hashlib.sha256(LONG.encode()).hexdigest()[:16]})"
+        self.assertEqual(("", [label, "", ""], "dev"), self.holders(), "held under the digest")
+        # The item is quiet past the lease term, which lapses only a hold no session proved.
+        self.quiet_item(self.reference, QUIET + MINUTE)
+        self.assertEqual(0, self.sweep(), "the session is alive, so its step stays")
+        self.assertEqual(("", [label, "", ""], "dev"), self.holders())
+        self.silent(LONG, QUIET + MINUTE)
+        self.assertEqual(1, self.sweep(), "and lapses with the session")
+        self.assertEqual(("", ["", "", ""], "ready"), self.holders())
+        self.assertEqual(
+            [("checklist_released", "one"), ("transitioned", "ready: lease-expired")],
             self.by_valkama(),
         )
 

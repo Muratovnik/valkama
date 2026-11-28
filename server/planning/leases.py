@@ -319,13 +319,15 @@ def of_step(
 
     A step records no call, so the session its holder label names
     (`calls.holder_ids`) stands behind it through that session's newest confirmed
-    call. A holder no session proved ages with the item, as an unconfirmed claim
-    does.
+    call, the session whose id the label carries as a digest included
+    (`calls.labelled_session`). A holder no session proved ages with the item, as an
+    unconfirmed claim does.
     """
 
     quiet = _quiet_of(settings, row)
     ids = calls.holder_ids(holder)
-    call = conn.execute(_NEWEST_CALL, (ids[0],)).fetchone() if ids is not None else None
+    session = calls.labelled_session(conn, ids[0]) if ids is not None else None
+    call = conn.execute(_NEWEST_CALL, (session,)).fetchone() if session is not None else None
     found = of_call(holder, call, quiet=quiet)
     if found.state == STALE and found.reason != LEASE_EXPIRED:
         return found

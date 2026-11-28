@@ -452,6 +452,31 @@ def label_id(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
 
 
+#: What `label_id` spells as a digest.
+_DIGEST = re.compile("^[0-9a-f]{16}$")
+#: The sessions whose id a label carries as its digest: longer than 40 characters, or
+#: with one a plain id has not.
+_DIGESTED_SESSIONS = "SELECT id FROM sessions WHERE length(id) > 40 OR id GLOB '*[^A-Za-z0-9._:-]*'"
+
+
+def labelled_session(conn: sqlite3.Connection, spelled: str) -> str:
+    """The session id a holder label spells as `spelled` (`holder_ids`).
+
+    A plain id is itself. A digest is looked up among the sessions whose id a label
+    carries that way, so a hold of such a session is read against the session it
+    names; a digest no session row has, and any other text, comes back as it is.
+    """
+
+    if not _DIGEST.match(spelled):
+        return spelled
+    if conn.execute("SELECT 1 FROM sessions WHERE id = ?", (spelled,)).fetchone() is not None:
+        return spelled
+    for (session,) in conn.execute(_DIGESTED_SESSIONS):
+        if label_id(str(session)) == spelled:
+            return str(session)
+    return spelled
+
+
 def written(conn: sqlite3.Connection) -> tuple[int, str | None] | None:
     """The row of the call in progress and the item it acted on, once a write inserted it."""
 
