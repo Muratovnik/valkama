@@ -38,6 +38,12 @@ import { timedList } from './timedChecks.ts'
  * VALKAMA_BROWSER_STORE naming a store, the configuration narrows the run to the `server` project
  * without saying so, so the run must name it with `--project=server`, or it is refused.
  *
+ * A run of more than `targetedSpecs` spec files, the whole suite among them, is refused but as a
+ * step of `python tests/run_record.py run`, which names its result directory to the command in
+ * `recordVariable`: the record chain carries a result onto later commits only from a record, so
+ * a run of the suite with none is a whole run again on the next commit. A list of that many specs
+ * or fewer is a targeted run and goes either way, and `--list` runs no test.
+ *
  * Input that means one thing is taken in each of its forms: a list file names a spec by its file
  * name, by that name without `.spec.ts` or by its path, and so does `--with-clipboard`, which also
  * takes `all`; an option of the runner's or of Playwright's that needs a value takes it after `=`
@@ -89,6 +95,8 @@ export interface RunnerIo {
   projects: () => Promise<readonly ProjectRule[]>
   /** A list file's text, or null when there is no such file. */
   readList: (file: string) => string | null
+  /** Whether the run is a step `tests/run_record.py run` records (`recordVariable`). */
+  recorded: () => boolean
   say: (line: string) => void
   /**
    * Whether VALKAMA_BROWSER_STORE names a store: the configuration then runs its server project
@@ -103,6 +111,14 @@ export interface RunnerIo {
 
 /** What `--with-clipboard` takes to name every clipboard spec. */
 const everyClipboardSpec = 'all'
+
+/**
+ * The most spec files a run outside a record may select: a targeted run names one to ten, and a
+ * batch of the suite more.
+ */
+const targetedSpecs = 10
+/** What `tests/run_record.py run` sets for its command: the directory its record is in. */
+const recordVariable = 'VALKAMA_RUN_RECORD'
 
 /**
  * The options of `playwright test` that take a value, by every spelling, each mapped to its long
@@ -299,6 +315,15 @@ export async function runAllowed(argv: readonly string[], io: RunnerIo): Promise
     specs = selectSpecs(request, io)
     if (specs.length === 0) throw new Refusal('the list of specs to run is empty')
     if (request.listFile !== undefined) refuseUnrun(specs, await io.projects())
+    if (specs.length > targetedSpecs && !request.playwright.includes('--list') && !io.recorded())
+      throw new Refusal(
+        `${specs.length} spec files are more than a targeted run's ${targetedSpecs}, and a run ` +
+          'of the suite goes through tests/run_record.py run, or the record chain will not ' +
+          'carry its result onto later commits: run it from web/ as ' +
+          'python ../tests/run_record.py run --out <result directory> -- ' +
+          'npm run test:browser:allowed -- <these options>, ' +
+          `or name at most ${targetedSpecs} specs with --specs=<file>`,
+      )
   } catch (error) {
     if (!(error instanceof Refusal)) throw error
     io.say(`Refused, no test ran: ${error.message}`)
@@ -386,6 +411,7 @@ export const realIo: RunnerIo = {
   },
   projects: configProjects,
   readList: (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null),
+  recorded: () => Boolean(process.env[recordVariable]),
   say: (line) => process.stdout.write(`${line}\n`),
   storeNamed: () => serverStore() !== null,
   suiteSpecs: () => readdirSync(suiteDirectory).filter((name) => name.endsWith('.spec.ts')),

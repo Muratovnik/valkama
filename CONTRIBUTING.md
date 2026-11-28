@@ -411,8 +411,8 @@ run first, by the same commands, and `prepare` runs as soon as they pass:
    publication stages are not copied into a gate of their own: a copy is a
    second list of stages, and it runs in another environment.
 7. The whole browser suite, which `check` does not run, once on the candidate:
-   `npm run test:browser:allowed` in `web/`. Like the suites of `prepare`, it
-   takes its room at the machine's heavy-process gate.
+   `npm run test:browser:allowed` in `web/`, under `tests/run_record.py run`,
+   which the runner requires of it.
 
 Publication follows, on the day of it:
 

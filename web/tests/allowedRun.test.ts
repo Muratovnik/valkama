@@ -36,11 +36,20 @@ const projects: ProjectRule[] = [
   { name: 'production', testMatch: [productionMatch], testIgnore: [legacyIgnore] },
 ]
 
+/** Eleven harness specs, one more than a run outside a record may select. */
+const many = Array.from({ length: 11 }, (_, index) => `ui-many-${index + 1}.spec.ts`)
+
 /**
  * A runner whose suite is `allowed`, the clipboard specs and `more`, and whose lists are `lists`;
- * `store` says whether VALKAMA_BROWSER_STORE names a store.
+ * `store` says whether VALKAMA_BROWSER_STORE names a store, and `recorded` whether the run is a
+ * step `tests/run_record.py run` records.
  */
-function runner(lists: Record<string, string> = {}, more: readonly string[] = [], store = false) {
+function runner(
+  lists: Record<string, string> = {},
+  more: readonly string[] = [],
+  store = false,
+  recorded = false,
+) {
   const written: string[][] = []
   const said: string[] = []
   const playwright = vi.fn(
@@ -56,6 +65,7 @@ function runner(lists: Record<string, string> = {}, more: readonly string[] = []
     projects: () => Promise.resolve(projects),
     storeNamed: () => store,
     readList: (file) => lists[file] ?? null,
+    recorded: () => recorded,
     say: (line) => said.push(line),
     suiteSpecs: () => [...allowed, ...clipboardSpecs, ...more],
     writeList: (specs) => {
@@ -344,6 +354,56 @@ describe('the allowed browser run', () => {
     expect(await runAllowed([], io)).toBe(0)
     expect(playwright).toHaveBeenCalledOnce()
     expect(playwright.mock.calls[0]?.[0]).not.toContain('--project=server')
+  })
+
+  it('refuses a run of the suite outside a record before any list or lease, saying how and why', async () => {
+    for (const argv of [[], ['--with-clipboard=all'], ['--workers=4']]) {
+      const { io, playwright, said, written } = runner({}, many)
+      expect(await runAllowed(argv, io)).toBe(2)
+      expect(playwright).not.toHaveBeenCalled()
+      expect(written).toEqual([])
+      expect(said).toHaveLength(1)
+      expect(said[0]).toMatch(/^Refused, no test ran: /)
+      expect(said[0]).toContain('python ../tests/run_record.py run --out')
+      expect(said[0]).toContain('the record chain will not carry its result onto later commits')
+    }
+  })
+
+  it('runs the same suite as a step run_record records, under a lease of all its specs', async () => {
+    const { io, playwright, written } = runner({}, many, false, true)
+    expect(await runAllowed([], io)).toBe(0)
+    expect(playwright).toHaveBeenCalledOnce()
+    expect(written).toEqual([[...allowed, ...many]])
+    expect(playwright.mock.calls[0]?.[2]).toEqual({ size: allowed.length + many.length })
+  })
+
+  it('runs a list of ten specs outside a record, refuses one of eleven, and lists the suite', async () => {
+    const lists = { 'ten.txt': many.slice(0, 10).join('\n'), 'eleven.txt': many.join('\n') }
+    const ten = runner(lists, many)
+    expect(await runAllowed(['--specs=ten.txt'], ten.io)).toBe(0)
+    expect(ten.written).toEqual([many.slice(0, 10)])
+
+    const eleven = runner(lists, many)
+    expect(await runAllowed(['--specs=eleven.txt'], eleven.io)).toBe(2)
+    expect(eleven.playwright).not.toHaveBeenCalled()
+    expect(eleven.said[0]).toContain('11 spec files are more than')
+
+    const listed = runner({}, many)
+    expect(await runAllowed(['--list'], listed.io)).toBe(0)
+    expect(listed.playwright.mock.calls[0]?.[2]).toBeNull()
+  })
+
+  it('takes a run as recorded when run_record names its result directory, and only then', () => {
+    try {
+      vi.stubEnv('VALKAMA_RUN_RECORD', 'tmp/records/head-browser')
+      expect(realIo.recorded()).toBe(true)
+      vi.stubEnv('VALKAMA_RUN_RECORD', '')
+      expect(realIo.recorded()).toBe(false)
+      vi.stubEnv('VALKAMA_RUN_RECORD', undefined)
+      expect(realIo.recorded()).toBe(false)
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('refuses a bare argument, which Playwright would take for a spec name', async () => {

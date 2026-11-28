@@ -505,6 +505,22 @@ class RunTests(TreeCase):
         # No marker of a holder, so a targeted test run in it still names the holder when it fails.
         self.assertEqual(b"given None", (self.out / "logs" / "env.log").read_bytes().strip())
 
+    def test_the_command_is_told_the_result_directory_by_the_name_the_browser_runner_reads(
+        self,
+    ) -> None:
+        source = (ROOT / "web" / "tests" / "browser" / "allowedRun.ts").read_text(encoding="utf-8")
+        read = re.search(r"const recordVariable = '([A-Z_]+)'", source)
+        assert read is not None, "the browser runner no longer names the variable it reads so"
+        show = "import os, sys; print(os.environ.get(sys.argv[1]))"
+        given = {name: value for name, value in os.environ.items() if name != read.group(1)}
+
+        code, _ = self.ran("python", "-c", show, read.group(1), name="env", environment=given)
+
+        self.assertEqual(0, code)
+        self.assertEqual(
+            str(self.out).encode(), (self.out / "logs" / "env.log").read_bytes().strip()
+        )
+
     def during(self, first: str, then: tuple[str, ...]) -> contextlib.AbstractContextManager:
         """`_run_step` with the first run of the step named `first` doing the run `then` meanwhile.
 

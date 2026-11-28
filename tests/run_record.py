@@ -79,6 +79,9 @@ REFUSED_BEFORE_START: dict[int, re.Pattern[bytes]] = {
 #: under another records nothing either.
 DEFECT_EXIT = 2
 DEFECT_REFUSAL = "Refused, no test ran:"
+#: What `run` sets for its command, naming the result directory: the browser runner
+#: refuses a run of the suite without it, since only a record lets a chain carry the run.
+RECORD_VARIABLE = "VALKAMA_RUN_RECORD"
 
 
 def refused_before_start(code: int, log: bytes) -> str | None:
@@ -569,10 +572,11 @@ def run(
     and this says why. The record is read again and written under `out`'s lock once
     the command has ended, so runs into one `out` at the same time each add their
     step. Each command writes its log under a name of its own while it runs, and the
-    log takes the step's name only then. The command gets `environment` as it is: no
-    throwaway profile and no lock, so a targeted test run stays a targeted run, and a
-    failed one says which heavy runs were going. `REFUSED` is the exit code when the
-    lock stays held for `LOCK_WAIT_SECONDS` and the step is not recorded.
+    log takes the step's name only then. The command gets `environment` as it is, with
+    `RECORD_VARIABLE` naming `out`: no throwaway profile and no lock, so a targeted
+    test run stays a targeted run, and a failed one says which heavy runs were going.
+    `REFUSED` is the exit code when the lock stays held for `LOCK_WAIT_SECONDS` and the
+    step is not recorded.
 
     A step its runner refused before any test started, as `REFUSED_BEFORE_START`
     declares, ran nothing and is not recorded: the record stays as it was, so the
@@ -605,7 +609,8 @@ def run(
     running = logs / f".{_step_name(words, ())}.{os.getpid()}.log"
     argv = _resolved(command)
     started = now()
-    code = isolated._run_step(isolated.Run(words, argv, cwd), running, environment)
+    given = {**environment, RECORD_VARIABLE: str(out)}
+    code = isolated._run_step(isolated.Run(words, argv, cwd), running, given)
     if (refusal := refused_before_start(code, running.read_bytes())) is not None:
         _say(
             f"not recorded: exit={code}, the runner refused before any test ran: {refusal};"

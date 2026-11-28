@@ -157,8 +157,9 @@ split with it:
   side of the merge did not change is not run again, and the check names each
   one it did change, which the integrator reruns.
   The integrator runs the full list above and the whole browser suite once, on
-  the integrated head, through `npm run test:browser:allowed` in `web/`. Only one
-  such run goes on a machine at a time: two at once fail tests that pass alone.
+  the integrated head, through `npm run test:browser:allowed` in `web/` under
+  `tests/run_record.py run`. Only one such run goes on a machine at a time: two
+  at once fail tests that pass alone.
   The runner, `npm test` and the whole `unittest` suite go through the
   machine's heavy-process gate for every checkout on it, each as a kind of run
   `.heavy-gate.toml` declares: in an agent's session a run that finds no room
@@ -171,8 +172,8 @@ split with it:
   with no link: through one it empties the modules of every checkout sharing
   them. The runners refuse a worktree with a copy where a link was due.
 
-How to run one browser spec, a probe spec kept outside the suite, or the whole
-suite, and which specs that runner leaves out, is in
+How to run a browser spec, a probe or the whole suite, and the specs the
+runner leaves out, is in
 `.agents/rules/quality-gates.md`: read it before the first browser run.
 
 What a web test may select a set by, and what lets its check fail, is in
