@@ -224,21 +224,20 @@ reaches every module; ruff and vulture read the Python files under the paths the
 name, and mypy and lint-imports every Python file, each with `pyproject.toml`;
 a command in `web/` reads `web/` but
 `web/dist` and every file a source there names, as `DESIGN.md` is by the token
-check `npm test` runs; the browser suite reads `web/` but `web/dist`, `server/`,
-`valkama.py`, the desktop page a spec renders and the tray's and the toast's
-files the server reads; the vendored `.github/relkit.pyz` touches the release audit,
+check `npm test` runs; the browser suite reads, spec by spec, each spec and the
+modules of `web/tests` it imports or names, so a change there needs again the
+specs it reaches, and a failed run counts once a newer run passed each spec that
+did not pass, if a change reached it; for every spec it reads the rest of `web/`
+but `web/dist`, `server/`, `valkama.py` and `BROWSER_READS`; the vendored
+`.github/relkit.pyz` touches the release audit,
 the test modules that name it and the coverage report; the other top-level paths,
 which `EVERY_STEP` in `tests/record_chain.py` lists and a test holds every
 tracked path to, touch every step. A touched step
 counts from a record where it is untouched, and is refused, naming it and the
 path, when none is. A passed `npm test` in `web/` counts for the web steps its `test`
 script runs, including those the scripts it runs reach, so a touched one of them
-needs no run of its own. The same step is the same words in the same directory, and
-for the browser runner the specs its list file named, which `run` keeps,
-whatever path the file had. A
-document no check names therefore needs `typos` and the subjects alone. After a
-merge the branch's records count on the merged head the same way, so only the
-steps the other side's changes touch run again. The chain's Python reach is this
+needs no run of its own. The same step is the same words in the same directory, for
+the browser runner but its list file, whose specs `run` keeps. The chain's Python reach is this
 checkout's import graph, so a worktree's chain is checked with that worktree's
 own `tests/run_record.py`.
 
