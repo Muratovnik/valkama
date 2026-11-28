@@ -1274,29 +1274,33 @@ def uninstall(
 ) -> dict[str, object]:
     """Remove the launcher, refusing an unmanaged or drifted one unless `force`.
 
-    `before_removal` runs once the refusal has passed and before anything is removed:
-    what the caller takes out first, such as the Git hook that runs the shim. The
-    refusal is decided once, so a command that removed that much is not refused after.
+    Every step that can refuse comes first: the launcher's own check, made once, and
+    the stop of a listener it holds on demand. `before_removal` runs after them and
+    before anything is removed: what the caller takes out first, such as the Git hook
+    that runs the shim. So a refused command has removed nothing, and once the caller's
+    part is gone the launcher goes too.
     """
 
     platform = platform_name or os.name
     root = Path(directory).expanduser().resolve() if directory else default_directory(platform)
     paths = _paths(root, platform)
     current = check_uninstall(root, force=force, platform_name=platform)
-    if before_removal is not None:
-        before_removal()
     if current["state"] == "missing":
+        if before_removal is not None:
+            before_removal()
         return current
     # Only a value naming this launcher's shim is this launcher's to remove, and a
     # listener holding the port on demand cannot be proved once the manifest is gone.
     used = effects or ListenerEffects()
     autostart = autostart_status(root, platform_name=platform)
-    if autostart["state"] in {"enabled", "stale"}:
-        AUTOSTART_STORE.delete()
     port = autostart["port"] if isinstance(autostart["port"], int) else None
     port = configuration.listener_port() if port is None else port
     if current["state"] == "installed" and _on_demand_reading(root, platform, port, used):
         _stop_on_demand(root, platform, port, used)
+    if before_removal is not None:
+        before_removal()
+    if autostart["state"] in {"enabled", "stale"}:
+        AUTOSTART_STORE.delete()
     for name in ("command", "shim", "manifest"):
         with contextlib.suppress(FileNotFoundError):
             paths[name].unlink()

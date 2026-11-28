@@ -725,6 +725,26 @@ class LauncherUninstallTests(GitHookCase):
             self.assertEqual([], self.values(f"hook.{name}.command"))
         self.assertEqual("missing", launcher.status(directory)["state"])
 
+    def test_a_listener_that_refuses_to_stop_keeps_the_hooks_in_place(self) -> None:
+        """The listener held on demand is stopped before the hooks go: when it refuses, the
+        command ends in that refusal and nothing it removes has gone yet."""
+
+        git_hook.install(str(self.launcher_directory))
+        expected = self.expected()
+        before = self.global_file.read_bytes()
+        refusal = launcher.LauncherError("refusing to stop the listener on port 8642")
+        with (
+            mock.patch.object(launcher, "_on_demand_reading", return_value={"state": "valkama"}),
+            mock.patch.object(launcher, "_stop_on_demand", side_effect=refusal),
+        ):
+            code, answer = self.launcher_uninstall()
+
+        self.assertEqual((2, {}), (code, answer))
+        self.assertEqual(before, self.global_file.read_bytes())
+        for event, name in hook.NAMES.items():
+            self.assertEqual([expected[event]], self.values(f"hook.{name}.command"))
+        self.assertEqual("installed", launcher.status(self.launcher_directory)["state"])
+
     def test_a_drifted_launcher_taken_out_with_force_takes_its_hooks_too(self) -> None:
         directory = self.own_launcher()
         git_hook.install(str(directory))
