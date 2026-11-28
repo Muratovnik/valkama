@@ -1249,7 +1249,7 @@ class StatementsTests(Harness):
     """What a hook reads, statement by statement: it runs on every tool call."""
 
     def statements(self, agent: str | None = None) -> list[str]:
-        conn = notify._connect(self.path)
+        conn = notify.connect(self.path)
         assert conn is not None
         self.addCleanup(conn.close)
         seen: list[str] = []
@@ -1405,7 +1405,8 @@ class CostTests(unittest.TestCase):
                 timeout=60,
             ).stdout.decode()
         # The look for the session's commit records loads only its own module, which
-        # imports `os` alone.
+        # imports `os` alone, and the look for a wait the call ends only `turns`, which
+        # imports nothing.
         self.assertEqual(
             {
                 "server",
@@ -1414,6 +1415,7 @@ class CostTests(unittest.TestCase):
                 "server.hooks.entry",
                 "server.hooks.marks",
                 "server.hooks.notify",
+                "server.hooks.turns",
             },
             set(loaded.split()),
         )

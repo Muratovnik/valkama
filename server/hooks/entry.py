@@ -11,8 +11,10 @@ that wakes an idle session with that notice (`notify`). A `session-start` after
 a resume or a compaction may answer with a note of the work the session holds
 (`held_note`). Before anything else, `post-tool-use` and Claude Code's
 `post-tool-use-failure` take into the store the commit records the Git hook left
-for their session (`commit_records`, `planning.commits`): the one way a tool hook
-writes the store, and only when there is such a record.
+for their session (`commit_records`, `planning.commits`). After them, a Claude Code
+tool call that ends its agent's wait for a person records a `resume` (`turns`). Those
+are the two ways a tool hook writes the store, each only when there is something to
+record: otherwise a tool call reads one row.
 
 The contract with the client is the same in every case: exit 0, and print
 nothing but a notice or that note. A hook that failed its client
@@ -39,7 +41,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import BinaryIO, TypeVar
 
-    from . import place
+    from . import normalize, place
 
     T = TypeVar("T")
 
@@ -68,6 +70,8 @@ COMMIT_EVENTS = {
     "claude": frozenset({"post-tool-use", FAILURE_EVENT}),
     "codex": frozenset({"post-tool-use"}),
 }
+#: The Claude Code events after a tool call, which end a wait for a person (`turns`).
+RESUME_EVENTS = frozenset({"post-tool-use", FAILURE_EVENT})
 
 
 def main(
@@ -134,11 +138,13 @@ def _run(arguments: list[str], stdin: BinaryIO, stdout: BinaryIO) -> int:
     lines = None
     if event in COMMIT_EVENTS.get(client, frozenset()) and payload is not None:
         lines = _stage(_commits, client, payload)
+    if event in RESUME_EVENTS and client == "claude" and payload is not None:
+        _stage(_resume, event, payload)
     if event == FAILURE_EVENT:
         # The commit lines alone: a failed call is no point a notice is delivered at.
         if lines:
             _write(stdout, notify.output(FAILURE_HOOK_EVENT, lines))
-        return 0  # a failed tool call is no lifecycle event
+        return 0  # a failed tool call is no lifecycle event of its own
     delivery = notify.DELIVERY_EVENTS.get(client, {}).get(event)
     if delivery is not None and payload is not None:
         answer = _stage(notify.deliver, client, event, payload, None, lines or "")
@@ -306,11 +312,59 @@ def _lifecycle(client: str, event: str, payload: dict | None) -> None:
         occurred_at=normalize.timestamp(occurred_ns),
         place=_place(client) if event == SESSION_START else None,
     )
-    if record is None:
+    if record is not None:
+        _deliver(record, occurred_ns)
+
+
+def _resume(event: str, payload: dict) -> None:
+    """Record that this tool call ended its agent's wait for a person, when it did.
+
+    One indexed read of the store, read-only, on every call; a write only after a
+    notice that waits, which the next call then no longer finds as the last event.
+    """
+
+    import _sqlite3
+
+    from . import notify, turns
+
+    store_path = notify.settings()[0]
+    if store_path is None:
+        return  # the store is protected in this environment
+    conn = notify.connect(store_path)
+    if conn is None:
         return
+    try:
+        waiting = turns.waits(conn, payload.get("session_id"), payload.get("agent_id"))
+    except _sqlite3.Error:
+        return  # an older store, or one busy past the read's wait: nothing to end now
+    finally:
+        conn.close()
+    if not waiting:
+        return
+    import time
+    import uuid
+
+    from . import normalize
+
+    occurred_ns = time.time_ns()
+    record = normalize.resume_event(
+        event,
+        payload,
+        event_uid=str(uuid.uuid4()),
+        occurred_at=normalize.timestamp(occurred_ns),
+    )
+    if record is not None:
+        _deliver(record, occurred_ns)
+
+
+def _deliver(record: normalize.HookEvent, occurred_ns: int) -> None:
+    """Write one event into the store, or spool it."""
+
+    import time
+
     # Only here: the call pair and the notice must not load the store.
     from .. import store
-    from . import ingest
+    from . import ingest, normalize
 
     ingest.deliver(
         record,

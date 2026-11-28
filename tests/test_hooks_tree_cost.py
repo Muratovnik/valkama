@@ -84,7 +84,7 @@ class TreeCostTests(unittest.TestCase):
         assert isinstance(answer, dict) and "error" not in answer, answer
 
     def collect(self, *, take: bool = True) -> notify.News:
-        conn = notify._connect(self.path)
+        conn = notify.connect(self.path)
         assert conn is not None
         try:
             return notify.collect(conn, self.state, A, None, take=take)
@@ -106,7 +106,7 @@ class TreeCostTests(unittest.TestCase):
         """The statements one `notify.collect` that takes nothing issues, with
         `notify.<name>` replaced when a name is given; the replacement is undone after."""
 
-        conn = notify._connect(self.path)
+        conn = notify.connect(self.path)
         assert conn is not None
         self.addCleanup(conn.close)
         original = getattr(notify, name) if name else None
@@ -203,7 +203,7 @@ class TreeCostTests(unittest.TestCase):
         task, stage = identities[self.tasks[TASKS + 1]], identities[self.stages[1]]
         for children_first in (True, False):
             with self.subTest(children_first=children_first):
-                conn = notify._connect(self.path)
+                conn = notify.connect(self.path)
                 assert conn is not None
                 self.addCleanup(conn.close)
                 ordered = _Ordered(conn, children_first)

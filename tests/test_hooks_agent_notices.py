@@ -827,7 +827,7 @@ class UpgradeTests(Harness):
 
 class CostTests(Harness):
     def statements(self) -> list[str]:
-        conn = notify._connect(self.path)
+        conn = notify.connect(self.path)
         assert conn is not None
         self.addCleanup(conn.close)
         seen: list[str] = []

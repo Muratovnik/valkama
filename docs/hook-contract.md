@@ -47,9 +47,9 @@ store, and an internal error:
 | `stop` | `Stop` | `turn_end` | yes | yes |
 | `user-prompt-submit` | `UserPromptSubmit` | `prompt` | yes | yes |
 | `pre-compact` | `PreCompact` | `compact` | yes | yes |
-| `notification` | `Notification` | `attention` | yes | no such hook |
-| `post-tool-use` | `PostToolUse` | `agent_launch`, for the Agent tool only | yes | nothing recorded |
-| `post-tool-use-failure` | `PostToolUseFailure` | nothing: only [commits](#commits) | yes | no such hook |
+| `notification` | `Notification` | `attention`, with its [type](#a-notification-and-the-tool-call-after-it) | yes | no such hook |
+| `post-tool-use` | `PostToolUse` | `agent_launch`, for the Agent tool only; `resume`, after a [wait for the person](#a-notification-and-the-tool-call-after-it) | yes | nothing recorded |
+| `post-tool-use-failure` | `PostToolUseFailure` | `resume`, after a [wait for the person](#a-notification-and-the-tool-call-after-it); otherwise only [commits](#commits) | yes | no such hook |
 | `pre-tool-use` | `PreToolUse` | nothing in the store: [the call pair](#the-call-pair) | yes | not needed |
 | `watch` | `UserPromptSubmit` and `Stop`, with `asyncRewake` | nothing: [the watcher](#the-watcher) | yes | no such mechanism |
 
@@ -88,6 +88,7 @@ something else.
 | `cwd`, `transcript_path` | every event | 4096 |
 | `source` | `SessionStart` only (`startup`, `resume`, `clear`, …) | 32 |
 | `reason` | `SessionEnd` only | 64 |
+| `notification_type` | `Notification` only, kept in `reason`: one of the types Claude Code documents as it came, `other` for any other value; nothing when the input has none | the list in [A notification and the tool call after it](#a-notification-and-the-tool-call-after-it) |
 | `agent_transcript_path` | `SubagentStop` only | 4096 |
 | `agent_id`, `agent_type`, `label` | `PostToolUse` of the Agent tool only; see [Naming an agent](#naming-an-agent) | 128, 128, 120 |
 
@@ -187,8 +188,9 @@ reader uses, with the same lifecycle as events posted to `/api/ingest`:
 | `session_start` | `active`; attention and end cleared; `client` set |
 | `session_end` | `ended` with `ended_at`; a `failed` session stays `failed` |
 | `turn_end` | attention `waiting`, only while active |
-| `attention` | attention `blocked`, only while active |
+| `attention` | by its type: one that waits for the person, or none, attention `blocked`, only while active; any other, nothing but the heartbeat |
 | `prompt` | attention cleared, only while active |
+| `resume` | attention cleared, only while active |
 | `compact` | heartbeat only |
 | `subagent_start`, `subagent_stop` | the subagent's own row becomes `active` or `ended` |
 | `agent_launch` | the started agent's row takes its label; see [Naming an agent](#naming-an-agent) |
@@ -219,6 +221,61 @@ only), then the subagent's own row, `<session_id>:<agent_id>`, with
 subagent row. `SubagentStop` ends that row and records the subagent's
 transcript path. `session_start` and `session_end` always apply to the
 top-level session.
+
+### A notification and the tool call after it
+
+Claude Code's `Notification` input names its `notification_type`. The types say
+different things, so the type is kept, allowlisted, in the row's `reason`, and each
+reads as the [Notification matcher table](https://code.claude.com/docs/en/hooks.md)
+describes it:
+
+| Type | What it says | How it reads |
+| --- | --- | --- |
+| `permission_prompt`, `elicitation_dialog`, `elicitation_url_dialog`, `quota_auto_resume_stale` | the client waits for the person in the middle of a turn: a permission, an MCP elicitation, the Enter a task paused by a usage limit waits for | the session waits for a person in its open turn (`asks` in the live reading) |
+| `idle_prompt`, `auth_success`, `auth_storage_failure`, `elicitation_complete`, `elicitation_response`, `agent_needs_input`, `agent_completed`, `quota_auto_resume_fired`, `quota_auto_resume_disabled`, `plugin_notification`, `other` | nothing about the turn | not read: what stood before it stands |
+| none | what every notification said before the type was kept | as one that waits for the person |
+
+`idle_prompt` comes about a minute after the turn ended, and only when the person has
+not typed since, so `Stop` has already recorded the `turn_end`. Read as the end of a
+turn it would add nothing, and one delivered late from the spool, after a newer
+prompt, would end the turn that prompt opened. It also makes no session-row change: a
+second `waiting` would ring again the inbox entry the turn's end rang. Only a permission
+prompt and the other types in its row wait; an idle prompt never does.
+
+A type Claude Code adds later is kept as `other` until this list names it. The
+notification's text and title are never read.
+
+**The tool call after a wait.** A permission granted, the tool runs and its
+`PostToolUse` arrives, or `PostToolUseFailure` when it failed: the agent is at work
+again. So `valkama hook claude post-tool-use` and `post-tool-use-failure` read the
+last event of their session and agent that the live reading counts: a start that is
+no compaction, a prompt, a turn end, a session end, a `resume`, or a notification the
+table above reads. When that is a notification that waits for the person they record
+one `resume`, which the live reading takes as its last event as it takes a prompt. The key is
+the session and the input's `agent_id`, `''` for the session's own conversation, so
+a subagent's tool call never answers its parent's wait; a parent with a live
+subagent is at work by that subagent anyway. The next call finds the `resume` last
+and records nothing.
+
+**What it costs.** Every Claude Code tool call makes that one read, on a read-only
+connection of its own, through `execution_events_session` from the session's newest
+row back to its last counted event; a call with nothing waiting writes nothing and
+loads no store module. For the session's own agent that event is no further back
+than its last start, prompt or turn end. A subagent records neither, so for it the walk stops at its own
+`subagent_start` and reads the rows the session wrote since that subagent started,
+however long the session ran before; a subagent whose start was never recorded walks
+the whole session. On a store in daily use the read took 6 µs at the median and 72
+µs at most over 300 reads of 60 recent sessions, whose last counted event was at most
+15 rows back; opening the connection and loading the schema took about 1.6 ms on a
+store of 200 000 events. From process start to exit, 60 runs each, interleaved, on a
+small store with notices on, `python -I -S valkama.py hook claude post-tool-use` took
+52.5 ms at the median before this and 51.7 ms after it: no difference past the
+noise. Codex has no `Notification`, so its tool calls read nothing for this.
+
+**The spool.** A `resume` that cannot be written now is spooled as any event is, as
+a version 1 line. A build from before it sets such a line aside as `*.rejected`, as
+it does an event it does not know; a typed notification is a line it still reads,
+and it keeps the type without reading it.
 
 ### Naming an agent
 

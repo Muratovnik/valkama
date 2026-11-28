@@ -745,7 +745,7 @@ class BudgetTests(Wakes):
 
 class CostTests(Wakes):
     def statements(self, **reading: bool) -> list[str]:
-        conn = notify._connect(self.path)
+        conn = notify.connect(self.path)
         assert conn is not None
         self.addCleanup(conn.close)
         seen: list[str] = []

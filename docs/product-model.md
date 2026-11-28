@@ -232,10 +232,15 @@ turn and its subagents.
 A turn of its own runs when a prompt is the last of the session's events that open or end
 a turn (a start, a prompt, the end of a turn, the end of the session) and its client is
 seen alive: the later of its last event and the time its transcript was last written is
-within fifteen minutes. A notice that the client waits for a person stops the turn until
-the transcript is written again after it, which is the answer arriving. Where no
+within fifteen minutes. A notice that the client waits for a person (a permission, an
+elicitation, the Enter a paused task waits for, or a notice with no type) stops the turn
+until the transcript is written again after it, which is the answer arriving, or until a
+tool call of the same agent ends after it. Any other notice is not read, the one that
+the person has been idle since the turn ended among them. Where no
 transcript can be read, the time the session was last heard from stands in for it, and
-a notice stops the turn until the next prompt. Then:
+a notice stops the turn until the next prompt or that tool call. See
+[A notification and the tool call after it](hook-contract.md#a-notification-and-the-tool-call-after-it).
+Then:
 
 - `working`: a session at work is seen working on this item, whether or not it holds it.
   A session whose own turn runs stands on one item: among the items it holds, the one its

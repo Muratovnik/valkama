@@ -25,6 +25,7 @@ session and applies to the row.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import sqlite3
@@ -36,7 +37,7 @@ from datetime import UTC, datetime, timedelta
 from unittest import mock
 
 from server import store
-from server.hooks import ingest, normalize
+from server.hooks import entry, ingest, normalize
 from server.http_surface import EventFrames
 from server.planning import calls, leases, live_work, participation, service, views
 from tests.planning_fixtures import bulk_items
@@ -175,6 +176,18 @@ def _claimed_then(*events: str, agent_events: tuple[str, ...] = ()) -> _Build:
             case.hook(session, event, ago(minutes=(len(events) - index) * 10))
         for event in agent_events:
             case.hook(session, event, ago(minutes=1), agent="a1")
+
+    return build
+
+
+def _noticed(notification_type: str) -> _Build:
+    """A claim, a prompt, then a notice of this type in the same turn, ten minutes later."""
+
+    def build(case: LiveWorkCase, reference: str) -> None:
+        session = _session()
+        case.claim(reference, session)
+        case.hook(session, "user-prompt-submit", ago(minutes=20))
+        case.hook(session, "notification", ago(minutes=10), notification_type=notification_type)
 
     return build
 
@@ -422,11 +435,19 @@ CASES: list[tuple[str, list[str] | None, _Build, dict | None]] = [
     ),
     ("a claim after the turn ended", None, _claimed_then("user-prompt-submit", "stop"), WAITING),
     (
-        "a claim after a notification",
+        "a claim after a notification with no type",
         None,
         _claimed_then("user-prompt-submit", "notification"),
         ASKS,
     ),
+    ("a claim after a permission prompt", None, _noticed("permission_prompt"), ASKS),
+    ("a claim after an elicitation", None, _noticed("elicitation_dialog"), ASKS),
+    ("a claim after an elicitation by URL", None, _noticed("elicitation_url_dialog"), ASKS),
+    ("a claim after a paused task's notice", None, _noticed("quota_auto_resume_stale"), ASKS),
+    ("a claim after an idle prompt", None, _noticed("idle_prompt"), WORKING),
+    ("a claim after a sign-in", None, _noticed("auth_success"), WORKING),
+    ("a claim after a task continued", None, _noticed("quota_auto_resume_fired"), WORKING),
+    ("a claim after a notice of a type not known", None, _noticed("brand_new_type"), WORKING),
     (
         "a resumed session with a claim and no prompt",
         None,
@@ -1027,6 +1048,127 @@ class TurnTests(LiveWorkCase):
         self.hold_step(other, short)
         self.hook(short, "stop", ago(minutes=5))
         self.assertEqual(WAITING, self.state_of(other))
+
+
+class ResumeTests(LiveWorkCase):
+    """A tool call after a notice that waits for a person, through the real hook entry.
+
+    The session keeps no transcript, so nothing but its own events can say its turn
+    went on: before this, a notice stopped such a turn until the next prompt.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.reference = self.item()
+        self.session = _session()
+        self.claim(self.reference, self.session)
+        self.hook(self.session, "session-start", ago(hours=1), source="startup")
+        self.hook(self.session, "user-prompt-submit", ago(minutes=10))
+
+    def notice(self, notification_type: str, when: str) -> None:
+        self.hook(self.session, "notification", when, notification_type=notification_type)
+
+    def tool_call(self, hook: str = "post-tool-use", agent: str | None = None) -> None:
+        """`valkama hook claude <hook>` for one Bash call, at the clock's moment."""
+
+        self.conn.commit()  # the hook reads and writes through connections of its own
+        payload: dict[str, object] = {
+            "session_id": self.session,
+            "hook_event_name": {"post-tool-use": "PostToolUse"}.get(hook, "PostToolUseFailure"),
+            "tool_name": "Bash",
+        }
+        if agent is not None:
+            payload["agent_id"] = agent
+        moment = int(NOW.timestamp()) * 1_000_000_000
+        with mock.patch("time.time_ns", return_value=moment):
+            entry.main(["claude", hook], io.BytesIO(json.dumps(payload).encode()), io.BytesIO())
+
+    def resumes(self) -> int:
+        query = "SELECT COUNT(*) FROM execution_events WHERE kind = 'resume'"
+        return int(self.conn.execute(query).fetchone()[0])
+
+    def state(self) -> dict | None:
+        return self.state_of(self.reference)
+
+    def test_a_tool_call_after_a_permission_prompt_runs_the_turn_again(self) -> None:
+        self.notice("permission_prompt", ago(minutes=5))
+        self.assertEqual(ASKS, self.state(), "no tool call yet: it waits for the person")
+        self.tool_call()
+        self.assertEqual(WORKING, self.state(), "the call ran, so the person answered")
+        self.assertEqual(1, self.resumes())
+
+    def test_a_failed_tool_call_runs_it_again_too(self) -> None:
+        self.notice("elicitation_dialog", ago(minutes=5))
+        self.tool_call("post-tool-use-failure")
+        self.assertEqual(WORKING, self.state())
+
+    def test_each_wait_is_ended_once_and_a_new_one_asks_again(self) -> None:
+        self.notice("permission_prompt", ago(minutes=5))
+        self.tool_call()
+        self.tool_call()
+        self.assertEqual(1, self.resumes(), "the second call found nothing waiting")
+        self.notice("permission_prompt", ago(seconds=30))
+        self.assertEqual(ASKS, self.state())
+        self.tool_call()
+        self.assertEqual((WORKING, 2), (self.state(), self.resumes()))
+
+    def test_a_tool_call_with_no_wait_before_it_writes_nothing(self) -> None:
+        self.conn.commit()
+        count = "SELECT COUNT(*) FROM execution_events"
+        before = self.conn.execute(count).fetchone()[0]
+        self.tool_call()
+        self.tool_call("post-tool-use-failure")
+        self.assertEqual(before, self.conn.execute(count).fetchone()[0])
+        self.assertEqual(WORKING, self.state())
+
+    def test_a_subagents_tool_call_does_not_answer_its_parents_wait(self) -> None:
+        self.notice("permission_prompt", ago(minutes=5))
+        self.tool_call(agent="a1")
+        self.assertEqual((ASKS, 0), (self.state(), self.resumes()))
+
+    def test_a_sign_in_between_the_wait_and_the_call_changes_nothing(self) -> None:
+        self.notice("permission_prompt", ago(minutes=5))
+        self.notice("auth_success", ago(minutes=4))
+        self.assertEqual(ASKS, self.state(), "a sign-in answers no permission")
+        self.tool_call()
+        self.assertEqual(WORKING, self.state())
+
+    def test_a_compaction_neither_answers_the_wait_nor_hides_it_from_the_call(self) -> None:
+        self.notice("permission_prompt", ago(minutes=5))
+        self.hook(self.session, "pre-compact", ago(minutes=4))
+        self.hook(self.session, "session-start", ago(minutes=4), source="compact")
+        self.assertEqual(ASKS, self.state())
+        self.tool_call()
+        self.assertEqual(WORKING, self.state())
+        self.hook(self.session, "pre-compact", ago(seconds=20))
+        self.hook(self.session, "session-start", ago(seconds=20), source="compact")
+        self.assertEqual(WORKING, self.state(), "a turn across a compaction still runs")
+
+    def test_an_idle_prompt_adds_nothing_to_the_turn_end_before_it(self) -> None:
+        self.hook(self.session, "stop", ago(minutes=6))
+        self.notice("idle_prompt", ago(minutes=5))
+        self.assertEqual(WAITING, self.state())
+        self.tool_call()
+        self.assertEqual((WAITING, 0), (self.state(), self.resumes()), "nothing waits for it")
+
+    def test_a_late_idle_prompt_does_not_end_a_newer_turn(self) -> None:
+        self.hook(self.session, "stop", ago(minutes=8))
+        self.hook(self.session, "user-prompt-submit", ago(minutes=2))
+        self.notice("idle_prompt", ago(minutes=7))  # delivered from the spool after the prompt
+        self.assertEqual(WORKING, self.state())
+
+    def test_a_late_tool_call_after_the_turn_ended_reopens_nothing(self) -> None:
+        self.notice("permission_prompt", ago(minutes=5))
+        self.hook(self.session, "stop", ago(minutes=4))
+        self.tool_call()
+        self.assertEqual((WAITING, 0), (self.state(), self.resumes()))
+
+    def test_a_session_end_after_a_wait_does_not_ask(self) -> None:
+        self.notice("permission_prompt", ago(minutes=5))
+        self.hook(self.session, "session-end", ago(minutes=4))
+        self.assertNotEqual(ASKS, self.state())
+        self.tool_call()
+        self.assertEqual(0, self.resumes())
 
 
 class StoreAgeTests(unittest.TestCase):

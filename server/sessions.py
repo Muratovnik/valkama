@@ -11,6 +11,7 @@ import re
 import sqlite3
 from collections.abc import Iterable
 
+from .hooks import turns
 from .projects import project_registry
 from .store_identity.metadata import read_store_metadata
 from .store_identity.refs import planning_space_entity
@@ -35,8 +36,9 @@ WAITING_ATTENTION = "waiting"
 #: turn too. Claude Code and Codex both send it. Every other start is a new run:
 #: `startup`, `resume`, `clear`, `fork` and one that names no source, which an
 #: earlier client or a value not known here may be. So a reader asking whether the
-#: client really started compares with this and with nothing else.
-COMPACTED_START = "compact"
+#: client really started compares with this and with nothing else. It is spelled in
+#: `hooks.turns`, which the tool hooks load and which imports nothing.
+COMPACTED_START = turns.COMPACTED_START
 
 SESSION_FIELD_LIMITS = {
     "session_id": 128,
