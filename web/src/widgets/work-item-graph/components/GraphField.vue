@@ -206,7 +206,7 @@ const emit = defineEmits<{
    lit or not. */
 :deep(.vue-flow__edge.graph-edge.live .vue-flow__edge-path) {
   stroke: var(--color-info);
-  stroke-width: 2.4;
+  stroke-width: 3;
 }
 
 :deep(.vue-flow__edge.graph-edge.recessed) {
