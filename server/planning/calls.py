@@ -455,8 +455,12 @@ def label_id(value: str) -> str:
 #: What `label_id` spells as a digest.
 _DIGEST = re.compile("^[0-9a-f]{16}$")
 #: The sessions whose id a label carries as its digest: longer than 40 characters, or
-#: with one a plain id has not.
-_DIGESTED_SESSIONS = "SELECT id FROM sessions WHERE length(id) > 40 OR id GLOB '*[^A-Za-z0-9._:-]*'"
+#: with one a plain id has not. Top-level ones only: a subagent's row, `<session>:<agent>`,
+#: is often that long, but a subagent's label names its session, never that row.
+_DIGESTED_SESSIONS = (
+    "SELECT id FROM sessions WHERE parent_session_id = ''"
+    " AND (length(id) > 40 OR id GLOB '*[^A-Za-z0-9._:-]*')"
+)
 
 
 def labelled_session(conn: sqlite3.Connection, spelled: str) -> str:

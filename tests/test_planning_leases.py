@@ -40,7 +40,7 @@ from unittest import mock
 from server import housekeeping, http_surface, mcp_surface, store
 from server.hooks import ingest, normalize
 from server.ops import tray
-from server.planning import leases, participation, requests, service, sweep, views
+from server.planning import calls, leases, participation, requests, service, sweep, views
 
 PROTOCOL = {"io.modelcontextprotocol/protocolVersion": mcp_surface.MODERN_PROTOCOL}
 ONE = "019a3c2e-0001-7c11-9e0f-2f4b6d8a1c3e"
@@ -1256,6 +1256,27 @@ class StepHoldTests(SweepTestCase):
             [("checklist_released", "one"), ("transitioned", "ready: lease-expired")],
             self.by_valkama(),
         )
+
+    def test_a_digest_is_looked_up_among_top_level_sessions_and_never_a_subagents_row(
+        self,
+    ) -> None:
+        # A subagent's row is named `<session>:<agent>`, past what a label carries, but a
+        # subagent's label names its session: no digest names that row, so it is not read.
+        subagent = f"{LONG}:agent-1"
+        self.conn.executemany(
+            "INSERT INTO sessions(id, client, parent_session_id, agent_id) VALUES (?, ?, ?, ?)",
+            [(LONG, "codex", "", ""), (subagent, "codex", LONG, "agent-1")],
+        )
+        self.conn.commit()
+
+        def digest(value: str) -> str:
+            return hashlib.sha256(value.encode()).hexdigest()[:16]
+
+        with mock.patch.object(calls, "label_id", wraps=calls.label_id) as hashed:
+            self.assertEqual(LONG, calls.labelled_session(self.conn, digest(LONG)))
+            self.assertEqual(digest(subagent), calls.labelled_session(self.conn, digest(subagent)))
+        self.assertIn(mock.call(LONG), hashed.call_args_list, "the session's row is read")
+        self.assertNotIn(mock.call(subagent), hashed.call_args_list)
 
     def test_a_live_step_of_another_session_keeps_the_item_at_work(self) -> None:
         self.take(codex(ONE))
