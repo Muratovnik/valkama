@@ -209,6 +209,7 @@ const isRootFrame = (frame: PlacedFrame) => frame.id === chainRootId.value
 const {
   anchorId,
   arrivalId,
+  dashUnseen,
   far,
   fitted,
   fitWhole,
@@ -401,7 +402,6 @@ function toggleFrame(frameId: string) {
         :edges="flowEdges"
         :settled="fitted"
         :min-zoom="minZoom"
-        :far="far"
         @init="onFlowInit"
         @node-click="onNodeClick"
       >
@@ -410,6 +410,7 @@ function toggleFrame(frameId: string) {
             :id="edgeProps.id"
             :data="edgeProps.data"
             :marker-end="edgeProps.markerEnd"
+            :dash-unseen="dashUnseen"
           />
         </template>
         <template #frame="{ data }">

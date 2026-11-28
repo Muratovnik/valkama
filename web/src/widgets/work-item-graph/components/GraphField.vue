@@ -18,8 +18,7 @@ import type { Edge as FlowEdge, Node as FlowNode } from '@vue-flow/core'
  * says so by its stroke, held wider in the hue of work under way.
  *
  * A line's stroke is declared here, on the line Vue Flow renders, as `--graph-line-*`
- * properties that the line's own paths read (`GraphEdge`), and so is a context line's
- * dash, which far out is no dash at all.
+ * properties that the line's own paths read (`GraphEdge`).
  */
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
@@ -28,13 +27,11 @@ import { GRAPH_FIELD_FLOOR } from '@/widgets/work-item-graph/utils/graphCamera.t
 import { GRAPH_FLOW_ID, PRESS_SLOP } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import { GRAPH_ZOOM_MAX, GRAPH_ZOOM_MIN } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 
-const { minZoom = GRAPH_ZOOM_MIN, far = false } = defineProps<{
+const { minZoom = GRAPH_ZOOM_MIN } = defineProps<{
   edges: FlowEdge[]
   nodes: FlowNode[]
   /** The camera has framed the field, so its drawing may show. */
   settled: boolean
-  /** The camera stands far out, where a context line's dash would be under a pixel. */
-  far?: boolean
   /** The farthest out the camera goes, for the field as it is drawn now. */
   minZoom?: number
 }>()
@@ -53,7 +50,7 @@ const emit = defineEmits<{
     no-pan-class-name="nopan"
     no-wheel-class-name="nowheel"
     :style="{ '--graph-field-floor': `${GRAPH_FIELD_FLOOR}px` }"
-    :class="{ settled, far }"
+    :class="{ settled }"
     :nodes="nodes"
     :edges="edges"
     :nodes-draggable="false"
@@ -111,11 +108,6 @@ const emit = defineEmits<{
   /* The field's floor, written over from `GRAPH_FIELD_FLOOR` by the template. */
   --graph-field-floor: 0px;
 
-  /* A context line's dash and the gap after it, in the field's units, and how much of its
-     stroke it draws. */
-  --graph-line-dash: 4 4;
-  --graph-line-dash-strength: 1;
-
   /* Whether the workspace is phone-wide, read by the camera (`graphZoomFloor.ts`): there it
      goes no further out than the cards read. */
   --graph-phone-wide: 0;
@@ -154,14 +146,6 @@ const emit = defineEmits<{
 
   &.settled :deep(.vue-flow__transformationpane) {
     opacity: 1;
-  }
-
-  /* Far out a context line's dash would be under a pixel, so its dashes add up on the
-     screen to a whole line at half its strength: drawn so, it looks the same and costs
-     the browser none of the dashes it would draw at every frame the camera moves. */
-  &.far {
-    --graph-line-dash: none;
-    --graph-line-dash-strength: 0.5;
   }
 }
 

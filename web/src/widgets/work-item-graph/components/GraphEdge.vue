@@ -7,16 +7,20 @@
  * whole field on every frame.
  *
  * A block is one solid path. A context line is dashed, and its dashes are drawn as its
- * straight runs (`routeRuns`), each marked `data-dash` and taking up the dash where the
- * run before it left it: the browser dashes a straight line only where it is in sight,
- * a bent one along all of it on every frame the camera moves. The whole route is still
- * one path under them, drawing no stroke of its own, that holds the line's arrow, its
+ * straight runs (`routeRuns`), each marked `data-dash` and starting its dash as far into
+ * the pattern as the runs before it reach along the route: the browser dashes a straight
+ * line only where it is in sight, a bent one along all of it on every frame the camera
+ * moves. The whole route is still one path, drawn over the runs so its arrow covers the
+ * line's end as before, drawing no stroke of its own; it holds the arrow, the line's
  * length and the area a pointer finds it by.
  *
- * The stroke, its width and the dash come from the field (`GraphField`) as
- * `--graph-line-stroke`, `--graph-line-width`, `--graph-line-dash` and
- * `--graph-line-dash-strength`: far out, the dash is none and the runs draw half
- * the stroke.
+ * Zoomed out past `DASH_UNSEEN_ZOOM` a dash and its gap together are under a pixel, so the
+ * runs draw no dash, at half the stroke, which is about what their dashes added up to.
+ * The host says when (`dashUnseen`), and only the runs restyle: a value the whole field
+ * inherits restyled every card with them, a third of a second on a large space.
+ *
+ * The stroke and its width come from the field (`GraphField`) as `--graph-line-stroke`
+ * and `--graph-line-width`.
  */
 import { computed } from 'vue'
 
@@ -24,38 +28,44 @@ import { BaseEdge } from '@vue-flow/core'
 import type { EdgeProps } from '@vue-flow/core'
 import type { ElkPoint } from 'elkjs/lib/elk-api'
 
-import { routePath, routeRuns } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
+import { ROUTE_DASH, routePath, routeRuns } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
 
 import type { PlanningEdge } from '@/shared/api/planningModel.ts'
 
-const props =
-  defineProps<
-    Pick<
-      EdgeProps<{ kind: PlanningEdge['kind']; points: ElkPoint[]; live?: boolean }>,
-      'id' | 'data' | 'markerEnd'
-    >
-  >()
+const props = defineProps<
+  Pick<
+    EdgeProps<{ kind: PlanningEdge['kind']; points: ElkPoint[]; live?: boolean }>,
+    'id' | 'data' | 'markerEnd'
+  > & {
+    /** The camera stands where a dash and its gap together are under a pixel. */
+    dashUnseen?: boolean
+  }
+>()
 const points = computed(() => props.data?.points ?? [])
 const path = computed(() => routePath(points.value))
 const runs = computed(() => (props.data?.kind === 'blocks' ? [] : routeRuns(points.value)))
-/** Under its runs, the route draws no stroke. */
+/** Over its runs, the route draws no stroke. */
 const routeOpacity = computed(() => (runs.value.length > 0 ? 0 : undefined))
+const runDash = computed(() => (props.dashUnseen ? 'none' : `${ROUTE_DASH} ${ROUTE_DASH}`))
+const runStrength = computed(() => (props.dashUnseen ? 0.5 : undefined))
 </script>
 
 <template>
-  <BaseEdge
-    :id="id"
-    :path="path"
-    :marker-end="markerEnd"
-    :stroke-opacity="routeOpacity"
-  />
   <path
     v-for="run in runs"
     :key="run.from"
     class="graph-edge-dash"
     :d="run.d"
-    :stroke-dashoffset="-run.from"
+    :stroke-dasharray="runDash"
+    :stroke-dashoffset="run.from"
+    :stroke-opacity="runStrength"
     data-dash
+  />
+  <BaseEdge
+    :id="id"
+    :path="path"
+    :marker-end="markerEnd"
+    :stroke-opacity="routeOpacity"
   />
 </template>
 
@@ -63,11 +73,9 @@ const routeOpacity = computed(() => (runs.value.length > 0 ? 0 : undefined))
 .graph-edge-dash {
   fill: none;
   stroke: var(--graph-line-stroke, var(--color-graph-line-muted));
-  stroke-dasharray: var(--graph-line-dash, 4 4);
-  stroke-opacity: var(--graph-line-dash-strength, 1);
   stroke-width: var(--graph-line-width, 1.6);
 
-  /* The route under the dashes is what a pointer finds the line by. */
+  /* The route over the runs is what a pointer finds the line by. */
   pointer-events: none;
 }
 </style>

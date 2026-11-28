@@ -1,10 +1,11 @@
 /**
  * How the field draws a context line's dash (DESIGN.md, the graph's lines): as the route's
- * straight runs, each `data-dash` and carrying the dash on where the run before it left it,
- * over the route that holds the arrow and draws no stroke of its own; a block stays one solid
- * path. The dash and its gap are 4 of the field's units; zoomed out past a quarter of the
- * field's size, where a dash is under a pixel, the line is whole at half its strength, which
- * is what its dashes added up to there, and the browser draws none of them.
+ * straight runs, each `data-dash`, under the route that holds the arrow and draws no stroke
+ * of its own; a block stays one solid path. A dash and its gap are 4 of the field's units
+ * and the dash carries on round a bend, so a point `p` along the route is in a dash when
+ * `p mod 8 < 4`. Zoomed out past an eighth of the field's size, where a dash and its gap
+ * together are under a pixel, the line is whole at half its strength and the browser draws
+ * none of the dashes it drew at every frame the camera moved.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -20,6 +21,8 @@ const RUN = '[data-dash]'
 const LINE = '.vue-flow__edges [data-id]'
 /** The path that holds a line's arrow: the whole route. */
 const ROUTE = 'path[marker-end]'
+/** An eighth of the field's size: there a dash and its gap together are one pixel. */
+const DASH_UNSEEN_ZOOM = 1 / 8
 
 /** A point read in the field's own units, which the layout placed the route in. */
 type Point = { x: number; y: number }
@@ -35,13 +38,17 @@ const runs = (page: Page) =>
       const start = path.getPointAtLength(0)
       const end = path.getPointAtLength(length)
       const style = getComputedStyle(path)
+      const route = path.closest('[data-id]')?.querySelector('path[marker-end]')
       return {
         line: (path.closest('[data-id]') as HTMLElement | null)?.dataset.id ?? '',
         start: { x: start.x, y: start.y },
         end: { x: end.x, y: end.y },
         length,
         chord: Math.hypot(end.x - start.x, end.y - start.y),
-        offset: Number.parseFloat(style.strokeDashoffset),
+        // SVG paints in document order, so the route after a run is drawn over it.
+        under: Boolean(
+          route && path.compareDocumentPosition(route) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ),
         dash: style.strokeDasharray,
         stroke: style.stroke,
         width: style.strokeWidth,
@@ -86,6 +93,40 @@ const runStrokes = (page: Page) =>
     }),
   )
 
+/**
+ * On every run of every dashed line, whether the browser draws the middle of the dash and the
+ * middle of the gap the rule puts there: the run starting `from` along its route, the point `t`
+ * into it stands at `from + t`, mid-dash where that is 2 past a multiple of 8 and mid-gap 4 on.
+ * A run whose `from` is about 2 past a multiple of 4 tells a dash started the wrong way round
+ * from one carried on: its pattern would stand there 4 off.
+ */
+const bends = (page: Page) =>
+  page
+    .locator(LINE)
+    .filter({ has: page.locator(RUN) })
+    .evaluateAll((lines) => {
+      const checks: { dash: boolean; gap: boolean; telling: boolean }[] = []
+      for (const line of lines) {
+        let along = 0
+        // The page runs this, so the selector is written out rather than taken from RUN.
+        for (const element of line.querySelectorAll('[data-dash]')) {
+          const run = element as SVGPathElement
+          const from = along
+          const length = run.getTotalLength()
+          along += length
+          const dashAt = (((2 - from) % 8) + 8) % 8
+          if (dashAt + 4 > length) continue
+          const phase = from % 4
+          checks.push({
+            telling: phase > 1.5 && phase < 2.5,
+            dash: run.isPointInStroke(run.getPointAtLength(dashAt)),
+            gap: run.isPointInStroke(run.getPointAtLength(dashAt + 4)),
+          })
+        }
+      }
+      return checks
+    })
+
 /** Nearer in with the field's own control until the camera stands at `zoom` or past it. */
 async function nearerTo(page: Page, zoom: number) {
   const zoomIn = page.getByRole('button', { name: 'Zoom in', exact: true })
@@ -96,7 +137,7 @@ async function nearerTo(page: Page, zoom: number) {
   }
 }
 
-test('a context line is drawn as its straight runs over a route that draws no stroke, and a block as one path', async ({
+test('a context line is drawn as its straight runs under a route that draws no stroke, and a block as one path', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -113,23 +154,21 @@ test('a context line is drawn as its straight runs over a route that draws no st
   expect(drawn.length).toBeGreaterThanOrEqual(1)
   const whole = await route(page, true)
   expect(new Set(drawn.map((run) => run.line)).size).toBe(1)
-  // The runs follow the route end to end, each straight, each taking the dash up where
-  // the runs before it left it.
+  // The runs follow the route end to end, each straight.
   const joints = [whole.start, ...drawn.map((run) => run.end)]
   expect(near(joints[drawn.length], whole.end)).toBe(true)
-  let along = 0
   for (const [index, run] of drawn.entries()) {
     expect(near(run.start, joints[index])).toBe(true)
     expect(run.length).toBeCloseTo(run.chord, 2)
-    expect(run.offset).toBeCloseTo(-along, 2)
-    along += run.length
   }
-  expect(along).toBeCloseTo(whole.length, 1)
-  // The runs draw the line's stroke; the route under them holds the arrow and draws none.
+  expect(drawn.reduce((sum, run) => sum + run.length, 0)).toBeCloseTo(whole.length, 1)
+  // The runs draw the line's stroke under the route, whose arrow covers the line's end
+  // and which draws no stroke of its own.
   for (const run of drawn) {
     expect(run.dash).not.toBe('none')
     expect(run.stroke).toBe(whole.stroke)
     expect(run.width).toBe(whole.width)
+    expect(run.under).toBe(true)
   }
   expect(whole.marker).toMatch(/^url\(/u)
   expect(whole.opacity).toBe('0')
@@ -140,12 +179,12 @@ test('a context line is drawn as its straight runs over a route that draws no st
   expect(block.dash).toBe('none')
 })
 
-test('far out a context line is whole at half its strength, and nearer in dashed again', async ({
+test('far out a context line is whole at half its strength; nearer in it is dashed, the dash carried on round each bend', async ({
   page,
 }) => {
   await openBroadField(page, 1500)
   await fitWhole(page)
-  expect(await settledZoom(page)).toBeLessThan(0.25)
+  expect(await settledZoom(page)).toBeLessThan(DASH_UNSEEN_ZOOM)
   const far = await runStrokes(page)
   expect(far.length).toBeGreaterThanOrEqual(1)
   for (const run of far) {
@@ -153,12 +192,18 @@ test('far out a context line is whole at half its strength, and nearer in dashed
     expect(run.strength).toBe('0.5')
   }
 
-  await nearerTo(page, 0.25)
-  expect(await settledZoom(page)).toBeGreaterThanOrEqual(0.25)
-  const near = await runStrokes(page)
-  expect(near.length).toBeGreaterThanOrEqual(1)
-  for (const run of near) {
+  await nearerTo(page, DASH_UNSEEN_ZOOM)
+  expect(await settledZoom(page)).toBeGreaterThanOrEqual(DASH_UNSEEN_ZOOM)
+  const nearer = await runStrokes(page)
+  expect(nearer.length).toBeGreaterThanOrEqual(1)
+  for (const run of nearer) {
     expect(run.dash).toEqual([4, 4])
     expect(run.strength).toBe('1')
+  }
+  const checks = await bends(page)
+  expect(checks.filter((check) => check.telling).length).toBeGreaterThanOrEqual(1)
+  for (const check of checks) {
+    expect(check.dash).toBe(true)
+    expect(check.gap).toBe(false)
   }
 })
