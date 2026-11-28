@@ -158,7 +158,8 @@ SPEC_MODULES = (".ts", ".mts")
 _TEMPLATE = re.compile(r"`((?:[^`\\]|\\.)*)`")
 _HOLE = re.compile(r"\$\{[^}]*\}")
 _LEFT_OUT = re.compile(r"^\d+ spec files; clipboard specs left out: (.*)$", re.MULTILINE)
-_NOT_PASSED = re.compile(r"^Specs not passed \((\d+)\): (.*)$", re.MULTILINE)
+_SUMMARY = "Specs not passed"
+_NOT_PASSED = re.compile(_SUMMARY + r" \((\d+)\): (.*)")
 #: What a Python tool reads besides Python: its configuration, by file name.
 PYTHON_SOURCES = (".py", ".pyi")
 PYTHON_CONFIGURATION = frozenset(
@@ -946,6 +947,8 @@ class _Browsed:
     failed: frozenset[str] | None = frozenset()
 
     def speaks_for(self, spec: str) -> bool:
+        """Whether this run ran `spec` as it is now; one that failed it counts on its own."""
+
         return (
             self.whole is None
             and (self.specs is None or spec in self.specs)
@@ -953,12 +956,15 @@ class _Browsed:
         )
 
     def covers(self, other: _Browsed) -> bool:
-        """Whether this run is a newer run of all the specs of `other`, which it replaces."""
+        """Whether this run is a newer run of all the specs of `other`, each as it is now, which
+        replaces it."""
 
-        return (
-            self.rank < other.rank
-            and self.whole is None
-            and (self.specs is None or (other.specs is not None and other.specs <= self.specs))
+        if self.rank >= other.rank or self.whole is not None:
+            return False
+        if other.specs is None:
+            return self.specs is None and not self.touched
+        return (self.specs is None or other.specs <= self.specs) and not (
+            other.specs & self.touched.keys()
         )
 
 
@@ -974,12 +980,10 @@ def _suite_run(
     if not lists:
         specs = None
     elif lists[0] == "--specs" and isinstance(lists[1], tuple):
-        names = (str(name).strip().replace("\\", "/").rsplit("/", 1)[-1] for name in lists[1])
-        specs = frozenset(
-            name if name.endswith(SPEC) else name + SPEC
-            for name in names
-            if name and not name.startswith("#")
-        )
+        # The runner skips a line that starts with `#`, whatever path it names.
+        lines = (str(line).strip() for line in lists[1])
+        names = (line.replace("\\", "/").rsplit("/", 1)[-1] for line in lines if line[:1] != "#")
+        specs = frozenset(name if name.endswith(SPEC) else name + SPEC for name in names if name)
     else:
         return None
     unlisted: tuple[object, ...] = words
@@ -1001,22 +1005,24 @@ def _names(listed: str) -> set[str]:
 
 
 def _left_out(text: str) -> set[str]:
-    """The clipboard specs the runner's log says a run of the whole suite left out."""
+    """The clipboard specs a run of the whole suite left out, by the first line that says so: the
+    runner's, printed before any test runs."""
 
-    found = _LEFT_OUT.findall(text)
-    return _names(found[-1]) if found else set()
+    found = _LEFT_OUT.search(text)
+    return _names(found[1]) if found else set()
 
 
 def _not_passed(text: str) -> frozenset[str] | None:
-    """The specs a failed run's log says did not pass, None when it names none or not as many
-    as it counts (`web/tests/browser/runSummary.ts`)."""
+    """The specs a failed run's log says did not pass, by the last line that starts as the
+    summary does (`web/tests/browser/runSummary.ts`); None when that line names none, not as
+    many as it counts, or not in the summary's form."""
 
-    found = _NOT_PASSED.findall(text)
-    if not found:
+    said = [line for line in text.splitlines() if line.startswith(_SUMMARY)]
+    found = _NOT_PASSED.fullmatch(said[-1]) if said else None
+    if found is None:
         return None
-    count, listed = found[-1]
-    names = _names(listed)
-    return frozenset(names) if names and int(count) == len(names) else None
+    names = _names(found[2])
+    return frozenset(names) if names and int(found[1]) == len(names) else None
 
 
 def _browsed(
@@ -1062,9 +1068,10 @@ def _judge_browser(
 ) -> tuple[list[str], list[tuple[Link, Mapping[str, object]]], set[int]]:
     """The problems browser runs leave, the runs that count, and those whose exit is set aside.
 
-    A run a newer one of all its specs replaces does not count. Every other run needs, for each
-    spec of it a change reaches, a run of the same words that ran that spec untouched, a newer
-    one when the spec failed in it; a run touched as a whole needs that for all its specs. A run
+    A run a newer one of all its specs untouched replaces does not count. Every other run needs,
+    for each spec of it a change reaches, a run of the same words that ran that spec untouched, a
+    newer one when the spec failed in it; a run touched as a whole needs that for all its specs. A
+    run that ran a spec untouched and failed it counts with that failure. A run
     counts for the specs it ran untouched, and its failure is set aside when every spec that did
     not pass in it is one a change since reaches.
     """

@@ -601,6 +601,7 @@ def run(
     words = name or " ".join([Path(command[0]).stem, *command[1:]])
     logs = out / isolated.LOGS
     logs.mkdir(parents=True, exist_ok=True)
+    lists = named_lists(command, cwd)  # as the step reads them, before it can change them
     # A step's name never starts with a dot, so no step's log has this name.
     running = logs / f".{_step_name(words, ())}.{os.getpid()}.log"
     argv = _resolved(command)
@@ -614,7 +615,9 @@ def run(
         return code
     try:
         with _locked(out / LOCK):
-            label, written = _add_step(out, root, tree, started, words, argv, cwd, running, code)
+            label, written = _add_step(
+                out, root, tree, started, words, argv, cwd, running, code, lists
+            )
     except LockTimeoutError as error:
         _say(f"not recorded: {error}; the log is {running}")
         return REFUSED
@@ -682,6 +685,7 @@ def _add_step(
     cwd: Path,
     running: Path,
     code: int,
+    lists: Mapping[str, list[str] | None],
 ) -> tuple[str, Path]:
     """Add the step that ran on `tree` to the record in `out` as it is now: its name and the record.
 
@@ -705,8 +709,8 @@ def _add_step(
     entry = step(label, argv, cwd, log, code)
     if "tests" not in entry and (counted := tests_said(log)) is not None:
         entry["tests"] = counted
-    if lists := named_lists(argv, cwd):
-        entry["lists"] = lists
+    if lists:
+        entry["lists"] = dict(lists)
     steps.append(entry)
     result = 0 if all(entry["exit"] == 0 for entry in steps) else 1
     return label, write(out, record, steps, result)

@@ -490,6 +490,75 @@ class SpecTests(ChainCase):
                 again = self.record(f"again-{case}", [TYPOS, SUBJECTS, WHOLE])
                 self.assertEqual(run_record.PASSED, self.judged(again, full)[0])
 
+    def test_a_spec_back_at_the_text_it_failed_on_is_not_carried_by_a_pass_of_another_text(
+        self,
+    ) -> None:
+        path = f"web/tests/browser/{THREE}"
+        failed_list: Step = (
+            BROWSER[0],
+            BROWSER[1],
+            BROWSER[2],
+            1,
+            f"Specs not passed (1): {THREE}\n",
+        )
+        runs = {
+            "whole": (failed_suite(f"Specs not passed (1): {THREE}\n"), WHOLE),
+            "list": (failed_list, BROWSER),
+        }
+        for case, (failed, passed) in runs.items():
+            with self.subTest(case=case):
+                self.specs([THREE])
+                text = (self.repo / path).read_text(encoding="utf-8")
+                failing = self.record(f"failing-{case}", [TYPOS, SUBJECTS, failed])
+                self.change(path)
+                passing = self.record(f"passing-{case}", [TYPOS, SUBJECTS, passed])
+                self.write(path, text)
+                self.commit(f"test(web): take back the change of {THREE}")
+
+                code, said = self.judged(
+                    self.record(f"back-{case}", [TYPOS, SUBJECTS]), passing, failing
+                )
+
+                # The only run of the spec as it is now failed, and it counts.
+                self.assertEqual(run_record.FAILED, code, said)
+                self.assertTrue(said.rstrip().endswith(f"failed: {failed[0]}"), said)
+                # The control: the same run again, of the spec as it is now, carries it.
+                again = self.record(f"again-{case}", [TYPOS, SUBJECTS, passed])
+                self.assertEqual(run_record.PASSED, self.judged(again, passing, failing)[0])
+
+    def test_a_comment_of_a_list_file_names_no_spec(self) -> None:
+        full = self.record("full", [TYPOS, SUBJECTS, WHOLE])
+        self.change(f"web/tests/browser/{ONE}")
+
+        commented = [f"# after editing tests/browser/{ONE}", THREE]
+        code, said = self.judged(self.targeted("commented", commented), full)
+
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(f"{ONE}, which changed since", said)
+        self.assertEqual(run_record.PASSED, self.judged(self.targeted("one", [ONE]), full)[0])
+
+    def test_the_summary_s_last_line_counts_and_not_an_earlier_one_a_test_printed(self) -> None:
+        # The summary ends the log, so an earlier line like it is a test's output.
+        not_known = (
+            f"Specs not passed (1): {THREE}\nSpecs not passed: not known, 1 outside any test\n"
+        )
+        full = self.record("full", [TYPOS, SUBJECTS, failed_suite(not_known)])
+        self.change(f"web/tests/browser/{THREE}")
+        code, said = self.judged(self.targeted("three", [THREE]), full)
+        self.assertEqual(run_record.FAILED, code, said)
+        self.assertTrue(said.rstrip().endswith("failed: browser-suite"), said)
+
+    def test_the_runner_s_first_left_out_line_counts_and_not_a_later_one_a_test_printed(
+        self,
+    ) -> None:
+        # The runner says what it left out before Playwright starts, so a later line is a test's.
+        left_out = f"{SUITE_PASSED}1 spec files; clipboard specs left out: {THREE}\n"
+        full = self.record("left-out", [TYPOS, SUBJECTS, (*WHOLE[:4], left_out)])
+        self.change(f"web/tests/browser/{THREE}")
+        code, said = self.judged(self.record("small", [TYPOS, SUBJECTS]), full)
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(f"{THREE}, which changed since", said)
+
 
 class NpmTestTests(ChainCase):
     def test_a_passed_npm_test_counts_for_the_web_steps_its_test_script_runs(self) -> None:
@@ -1001,8 +1070,14 @@ class ThisCheckoutTests(unittest.TestCase):
                 self.assertTrue(read or not record_chain.placed(path))
 
     def test_every_import_of_a_file_of_web_tests_is_a_name_the_spec_reach_follows(self) -> None:
-        # An independent reading of an import: the module a relative specifier resolves to.
-        specifier = re.compile(r"""(?:\bfrom|\bimport)\s*\(?\s*['"](\.{1,2}/[^'"]+)['"]""")
+        # An independent reading of an import: a statement's relative specifier, or a dynamic
+        # import's, and the module it resolves to. Text that only quotes an import is no import.
+        relative = r"""['"](\.{1,2}/[^'"]+)['"]"""
+        statement = re.compile(
+            rf"^[ \t]*(?:(?:(?:import|export)\b[^'\"\n]*?|\}})[ \t]*\bfrom|import)[ \t]*{relative}",
+            re.MULTILINE,
+        )
+        dynamic = re.compile(rf"\bimport\(\s*{relative}\s*\)")
         tracked = set(record_chain._git(str(ROOT), "ls-files", "-z", "--", "web"))
         reach = record_chain.SpecReach(str(ROOT))
         edges = 0
@@ -1011,11 +1086,14 @@ class ThisCheckoutTests(unittest.TestCase):
                 (".ts", ".mts")
             ):
                 continue
-            for named in specifier.findall((ROOT / source).read_text(encoding="utf-8")):
+            text = (ROOT / source).read_text(encoding="utf-8")
+            for named in statement.findall(text) + dynamic.findall(text):
                 base = posixpath.normpath(posixpath.join(posixpath.dirname(source), named))
                 target = next(
                     (f for f in (base, f"{base}.ts", f"{base}.mts") if f in tracked), None
                 )
+                with self.subTest(source=source, specifier=named):
+                    self.assertIsNotNone(target, f"{source} imports {named}, no tracked file")
                 if target is None or not target.startswith(record_chain.WEB_TESTS):
                     continue
                 edges += 1
