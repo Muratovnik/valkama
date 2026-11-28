@@ -19,6 +19,8 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
 ROOT = DOCS.parent
+#: The directories this module reads whole, as tests/affected.py takes them.
+READS_DIRECTORIES = ("docs",)
 STATUSES = ("draft", "adopted", "superseded")
 # Planning card ids are not a document's business: any frontmatter key that
 # starts with this prefix is refused, so the field cannot come back under a new

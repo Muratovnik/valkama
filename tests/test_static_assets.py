@@ -13,6 +13,9 @@ from unittest import mock
 from server import http_surface, static_assets
 from server.platform import modules as platform_modules
 
+#: The directories this module reads whole, as tests/affected.py takes them.
+READS_DIRECTORIES = ("web/dist",)
+
 
 class StaticAssetTests(unittest.TestCase):
     def test_every_file_type_the_build_ships_is_served_with_its_type(self) -> None:

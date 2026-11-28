@@ -20,6 +20,8 @@ from server.planning import tools
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILL = ROOT.joinpath(*skills.SOURCE_PARTS)
+#: The directories this module reads whole, as tests/affected.py takes them.
+READS_DIRECTORIES = ("server/skill/valkama",)
 NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 #: A planning tool's name: a verb, then what it acts on.
 TOOL = re.compile(

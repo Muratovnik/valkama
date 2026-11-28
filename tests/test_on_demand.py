@@ -22,6 +22,8 @@ from server.ops import configuration, doctor
 from server.planning import service
 
 ROOT = Path(__file__).resolve().parents[1]
+#: The directories this module reads whole, as tests/affected.py takes them.
+READS_DIRECTORIES = ("server",)
 
 
 def _free_port() -> int:

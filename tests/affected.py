@@ -23,9 +23,16 @@ A test module is reached when:
 - it, or a helper under `tests/` it imports, names a changed file that is not
   in the graph (a document, a fixture, `valkama.py`, a deleted module): by its
   repository path anywhere in its text, by a string that ends in the file's name,
-  or by a string that is the file's directory, two levels deep or more, which is
-  how a test that reads every file of a directory names it. Path parts joined
-  with `/` or `,` between strings count as one string;
+  or by a string that is the file's directory, two levels deep or more. Path
+  parts joined with `/` or `,` between strings count as one string;
+- it, or a helper under `tests/` it imports, declares a directory the changed
+  file is under, Python or not, in `READS_DIRECTORIES`: a tuple of repository
+  paths written as literals, such as `READS_DIRECTORIES = ("docs",)`, for the
+  directories it reads whole by `rglob`, `glob`, `iterdir` or `os.walk`. Such a
+  test names no file of the directory and may build its path from parts, so the
+  rules above do not see it. The declaration is read from the text, not by
+  importing the module, and `tests/test_affected_readers.py` fails a read of a
+  directory under the repository that no declaration covers;
 - it is one of `SURFACES`, which run on every change under `server/`.
 
 A change under `web/`, other than `web/dist`, is printed as the command that covers it,
@@ -39,6 +46,7 @@ between commits.
 from __future__ import annotations
 
 import argparse
+import ast
 import re
 import subprocess
 import sys
@@ -86,6 +94,9 @@ HEAVY_SHARE = 0.25
 HEAVY_SELECTION_KIND = "unittest-suite"
 #: The runner of a heavy selection in several processes, run as a script.
 PARALLEL = ROOT / "tests" / "parallel.py"
+
+#: The name of a module's declaration of the directories it reads whole.
+DECLARATION = "READS_DIRECTORIES"
 
 WEB = "web/"
 WEB_BUILD = "web/dist/"
@@ -146,6 +157,40 @@ def module_of(path: str) -> str | None:
     return ".".join(parts)
 
 
+def declared_directories(text: str) -> tuple[str, ...]:
+    """The directories a module's source declares in `READS_DIRECTORIES`, empty when none.
+
+    Read from the module's top level without running it, so the value is a tuple
+    of string literals; anything else raises ValueError.
+    """
+
+    if DECLARATION not in text:
+        return ()
+    for node in ast.parse(text).body:
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        else:
+            continue
+        if not any(isinstance(target, ast.Name) and target.id == DECLARATION for target in targets):
+            continue
+        try:
+            found = ast.literal_eval(value)
+        except ValueError:
+            found = None
+        if not isinstance(found, tuple) or not all(isinstance(item, str) for item in found):
+            raise ValueError(f"{DECLARATION} is a tuple of string literals, line {node.lineno}")
+        return found
+    return ()
+
+
+def under(path: str, directory: str) -> bool:
+    """Whether `path` is under `directory`, the repository itself when it is empty."""
+
+    return not directory or path.startswith(directory + "/")
+
+
 class _Naming:
     """What one source names: its text, and its strings with joined parts joined."""
 
@@ -186,6 +231,7 @@ def select(
             if is_test_module(module):
                 chosen.setdefault(module, reason)
 
+    changed = list(changed)
     named: list[str] = []
     touches_server = False
     for path in changed:
@@ -207,6 +253,18 @@ def select(
                     continue
                 take([holder], f"names {path}")
                 take(graph.find_downstream_modules(holder), f"imports {holder}, which names {path}")
+
+    for source, text in sources.items():
+        holder = module_of(source)
+        if holder is None or holder not in graph.modules:
+            continue
+        for directory in declared_directories(text):
+            inside = next((path for path in changed if under(path, directory)), None)
+            if inside is None:
+                continue
+            reads = f"reads all of {directory or 'the repository'}, {inside} among it"
+            take([holder], reads)
+            take(graph.find_downstream_modules(holder), f"imports {holder}, which {reads}")
 
     if touches_server:
         for module, why in SURFACES.items():

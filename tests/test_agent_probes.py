@@ -40,6 +40,8 @@ from tests.test_registry_owner import _former_projection as former_projection
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLES = ROOT / "tests" / "agent_probes"
+#: The directories this module reads whole, as tests/affected.py takes them.
+READS_DIRECTORIES = ("tests/agent_probes/cases",)
 FAKE = SAMPLES / "fake_client.py"
 
 

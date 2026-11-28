@@ -29,6 +29,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 SERVER = os.path.join(ROOT, "server")
+#: The directories this module reads whole, as tests/affected.py takes them.
+READS_DIRECTORIES = ("server",)
 DECODING_KEYWORDS = ("text", "universal_newlines", "encoding", "errors")
 # The first bytes of taskkill's "process not found" message on a Russian
 # Windows, in CP866. Written by a child this test controls, because pointing a

@@ -58,6 +58,8 @@ from tests.test_planning_questions import BOOLEAN, CHOICE, MULTI, TEXT
 from tests.web_fixture_closed import closed_in_period
 
 FIXTURES = Path(__file__).resolve().parents[1] / "web" / "tests" / "fixtures" / "server"
+#: The directories this module reads whole, as tests/affected.py takes them.
+READS_DIRECTORIES = ("web/tests/fixtures/server",)
 PROJECT = "example-project"
 SPACE = "MAIN"
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
