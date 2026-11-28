@@ -113,6 +113,13 @@ export const FOLDED_WIDTH = 312
 export const GRAPH_FLOW_ID = 'valkama-work-graph'
 
 /**
+ * How many pixels a hand may slip and still have pressed. Every press on the field starts
+ * a pan, and past this the press was a drag, so it opens nothing: at no slip at all, one
+ * pixel of a shaking hand on a far-out frame or card lost the press to a pan.
+ */
+export const PRESS_SLOP = 4
+
+/**
  * Siblings of one parent stay together, and within a parent the item number
  * decides. Numbers order the rows rather than ids because a work item id is a
  * UUID: sorting by it would scatter siblings created minutes apart.

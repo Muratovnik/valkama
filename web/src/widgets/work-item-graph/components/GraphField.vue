@@ -21,7 +21,7 @@ import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
 import '@vue-flow/controls/dist/style.css'
 import { GRAPH_FIELD_FLOOR } from '@/widgets/work-item-graph/utils/graphCamera.ts'
-import { GRAPH_FLOW_ID } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
+import { GRAPH_FLOW_ID, PRESS_SLOP } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import { GRAPH_ZOOM_MAX, GRAPH_ZOOM_MIN } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 
 const { minZoom = GRAPH_ZOOM_MIN } = defineProps<{
@@ -37,13 +37,6 @@ const emit = defineEmits<{
   'init': []
   'node-click': [id: string]
 }>()
-
-/**
- * How many pixels a hand may slip and still have pressed. Every press on the field starts
- * a pan, and past this the press was a drag, so it opens nothing: at no slip at all, one
- * pixel of a shaking hand on a far-out frame or card lost the press to a pan.
- */
-const PRESS_SLOP = 4
 </script>
 
 <template>
