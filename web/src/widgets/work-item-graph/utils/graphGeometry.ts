@@ -113,6 +113,14 @@ export const FOLDED_WIDTH = 312
 export const GRAPH_FLOW_ID = 'valkama-work-graph'
 
 /**
+ * How many pixels a hand may slip and still have pressed. A press on the field's ground or
+ * on a frame starts a pan, and past this it was a drag, so it opens or folds nothing: at no
+ * slip at all, one pixel of a shaking hand on a far-out frame lost the press to a pan. A card
+ * pans nothing (`nopan`): a press on it is the card's wherever it is let go on the card.
+ */
+export const PRESS_SLOP = 4
+
+/**
  * Siblings of one parent stay together, and within a parent the item number
  * decides. Numbers order the rows rather than ids because a work item id is a
  * UUID: sorting by it would scatter siblings created minutes apart.
@@ -133,8 +141,8 @@ export function rowOrder(left: WorkItemBrief, right: WorkItemBrief): number {
 /**
  * The ends a link is drawn between: the line runs from `source` to `target`, the arrow
  * stands at the target, and the layout ranks the source before it. Every place that turns
- * a stored link into a drawn line asks this, so the layout, the frames, the arrow and the
- * comet agree on one direction.
+ * a stored link into a drawn line asks this, so the layout, the frames and the arrow agree
+ * on one direction.
  *
  * A link is stored the way its relation reads — `from` blocks `to`, `from` was discovered
  * from `to` — and a block is drawn that way, blocker first. A discovery is drawn the other

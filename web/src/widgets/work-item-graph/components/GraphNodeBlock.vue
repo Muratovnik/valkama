@@ -6,8 +6,8 @@
  * the card survives. The root is framed in the text colour, so it is found
  * without its word. It carries no sign of what an agent is doing: a session's sign
  * with no word beside it says little on a block already filled with a colour.
- * That stays on the lines' comets and the frame's count, and in the card's name
- * and tooltip.
+ * That stays on the live lines' hue and width and the frame's count, and in the card's
+ * name and tooltip.
  *
  * The reference is grown to read at this zoom, and held to what the block has room
  * for, so a long one stands whole at a smaller size rather than running off the edge.

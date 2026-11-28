@@ -275,10 +275,6 @@ export const ru = {
       waiting: 'ждёт',
       quiet: 'молчит с {since}',
     },
-    motion: {
-      pause: 'Остановить движение',
-      resume: 'Пустить движение',
-    },
   },
   launch: {
     title: 'Запустить попытку',

@@ -104,7 +104,7 @@ describe('the whole-space graph and the items no link touches', () => {
     expect(keys(underFrame).map((key) => key.moving)).toEqual([true, true])
   })
 
-  it('says nothing of motion for work the chain leaves off the field', async () => {
+  it('names no live line for work the chain leaves off the field', async () => {
     const chain = { members: [id(2), id(3), id(4)], reference: 'MAIN-1', total: 3 }
     const moving = (work: number) =>
       openGraph({

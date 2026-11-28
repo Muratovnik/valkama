@@ -119,7 +119,7 @@ describe('a session’s sign', () => {
     )
   })
 
-  it('holds still where its host stops motion: a paused graph, a key’s sample', () => {
+  it('holds still where its host draws nothing that moves: the graph’s field, a key’s sample', () => {
     expect(mount(SessionSign, { props: { sign: 'working' } }).classes()).not.toContain('still')
     expect(mount(SessionSign, { props: { sign: 'working', still: true } }).classes()).toContain(
       'still',

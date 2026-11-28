@@ -14,11 +14,12 @@
  * the others: the switch never moves a word of the key. A fold hides cards, and with
  * them groups, signs and lines, so the places of those the field would draw were every
  * frame open are kept unseen too (`kept`, `keptSigns`, `keepEdges`), and a fold moves no
- * word of the key and no row of its strip either. Each group's entry is a
+ * word of the key and no row of its strip either. Zoomed out past reading the cards draw
+ * no sign, and the signs' places are kept the same way, so a zoom moves no row either. Each group's entry is a
  * `SemanticState` of the `work-item-chain-group` dimension, and says its group in
  * `data-state`.
  *
- * A line live work runs along is named only while some work on the field moves,
+ * A line live work runs along is named only while something on the field is worked on,
  * and a session's sign (`SessionSign`) only while a card on the field draws it:
  * the same glyph at the same size, held still, with what it means — at work, asking
  * a person in the middle of a turn, waiting with the turn over, holding the item
@@ -56,7 +57,7 @@ const props = defineProps<{
   kept?: readonly ChainGroup[]
   /** The signs whose place is kept beside those drawn, in the order the key names them. */
   keptSigns?: readonly LiveSign[]
-  /** Some live work on the field moves, so its line is drawn. */
+  /** Some live work on the field goes on now, so its line is drawn live. */
   moving?: boolean
   /** The sessions' signs the cards on the field draw, in the order the key names them. */
   signs?: readonly LiveSign[]
@@ -151,17 +152,17 @@ const edgesHeld = computed(() => !props.hasEdges && Boolean(props.keepEdges))
 </template>
 
 <style scoped>
+/* The key sets no ground or inset of its own: on the field's strip its last word ends where
+   the strip's content does, as the layout's status at the strip's start begins there, and
+   the options under a phone-wide bar give it the ground it stands on there (`GraphBar`). */
 .graph-legend {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-4);
   justify-content: flex-end;
   align-items: center;
-  padding: 0 var(--space-3);
   color: var(--color-text-muted);
   font: var(--font-count);
-  background: var(--color-surface-recess);
-  border-radius: var(--radius-status);
 }
 
 /* Kept, not drawn: the place «Done» takes when the closed members are shown, and
@@ -196,6 +197,15 @@ const edgesHeld = computed(() => !props.hasEdges && Boolean(props.keepEdges))
   &.live {
     border-top-width: 3px;
     border-top-color: var(--color-info);
+  }
+}
+
+/* A forced palette draws the field's live line in the colour it keeps for what is picked out
+   (`GraphField`), so the key's sample of it takes that colour too. */
+@media (forced-colors: active) {
+  .stroke.live {
+    border-top-color: Highlight;
+    forced-color-adjust: none;
   }
 }
 </style>

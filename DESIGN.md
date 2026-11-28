@@ -2463,7 +2463,8 @@ column does and a group of states by the group's own word, never by a
 workflow key. The graph's key stands in the field's own strip above the flow,
 not in the bar, and keeps the place of a state a switch can add, and unseen the place
 of what a fold hides — the groups, the sessions' signs and the lines the field would
-draw were every frame open — so no switch and no fold moves the bar or the field; the
+draw were every frame open — and of the signs the cards stop drawing zoomed out past
+reading, so no switch, no fold and no zoom moves the bar or the field; the
 camera controls stand in the strip below. Neither
 lies on the flow, so no framing and no pan puts a node under either, and the field is as
 tall as the room the two strips leave it. It keeps a floor — one row of cards at the size
@@ -2740,55 +2741,47 @@ gives way: the holder's name beside it is cut first, and the card's accessible n
 says that name whole. Beside live work the foot drops «Закреплено за», which the
 word already implies, so the word, the name and a priority share the line and some
 of the name always stays. «молчит с» names the day alone: a session is called
-silent only after a day without a sign, so the hour tells a reader nothing. Only `working` moves: an item a session at work (its turn running, or a
+silent only after a day without a sign, so the hour tells a reader nothing. Only `working` is work going on: an item a session at work (its turn running, or a
 subagent of it) wrote to since the last message a person sent it — a claim, a step,
 a comment, a link from it — whether or not it holds the item, by itself or through
 a subagent; an item one of its subagents holds a step of; and an item Valkama runs
-an attempt on. Its sign turns, and every line that stands for one of its links
-carries a comet: a short bright stroke in the hue of work under way, running from
-the line's start to its arrow over the line as it is drawn, solid or dashed. An
-item the session holds while it works on others stands still with «у сессии», so a
-coordinator holding many items does not move them all on every turn, and the items
-of a session whose turn ended and that waits for a person stand still with «ждёт», and
-those of one that asks a person in the middle of a turn with «спрашивает»:
-motion that also meant holding or waiting would no longer tell work from rest. The
-words say what the session's events show, as a card's «Agents» tab does, and
-never that a process was seen alive. A frame counts the items under it that move,
-so a folded one still shows the work inside it moving. The key names the live line,
-and the strip offers the switch that stops it, only while something on the field moves: a
-drawn card being worked on, or a frame, folded or open, that counts work moving
-under it. Work the filter or the chain leaves off the field moves nothing there.
+an attempt on. Its card draws the working sign, and every line that stands for one
+of its links is a live line: it keeps its stroke as it is drawn, solid or dashed, held
+wider and in the hue of work under way. An item the session holds while it works on
+others says «у сессии» beside its own sign, so a coordinator holding many items does
+not mark them all as worked on at every turn, and the items of a session whose turn
+ended and that waits for a person say «ждёт», and those of one that asks a person in
+the middle of a turn «спрашивает»: a sign that also meant holding or waiting would no
+longer tell work from rest. The words say what the session's events show, as a card's
+«Agents» tab does, and never that a process was seen alive. A frame counts the items
+under it being worked on, so a folded one still shows the work going on inside it. The
+key names the live line only while something on the field is worked on: a drawn card
+being worked on, or a frame, folded or open, that counts work going on under it. Work
+the filter or the chain leaves off the field draws nothing there.
 The key explains each session's sign a card on the field shows, and only those, with the
-card's own glyph at the card's size and standing still: «сессия работает над ней»,
+card's own glyph at the card's size: «сессия работает над ней»,
 «спрашивает человека посреди хода», «ждёт: ход закончен», «у сессии, сейчас не в работе»
 and «молчит больше суток». A sign is a stroke, so a forced palette draws it in its host's
 ink. The loading panel's three dots, the one indicator still drawn as dots, keep their
 fill in the palette's text colour: a palette clears every fill to its ground, and dots
-made of a fill would vanish with it.
+made of a fill would vanish with it. A forced palette clears the hues, so a live line
+takes the palette's colour for what is picked out (`Highlight`) and a wider stroke; a
+frame, its ground cleared, is outlined; and its edge fills what is finished, dashes what
+has begun (review and work under way) and leaves the rest an empty outlined track.
 
-Moving work starts by itself and lasts as long as the work, so the reader can stop
-it (WCAG 2.2.2): one button in the strip above the flow, «Остановить движение» and
-then «Пустить движение». Its place is held whether or not it is offered, so its
-arriving with the first moving work moves nothing. The choice is one for every
-graph and every space, kept in this browser (`localStorage`, `valkama-graph-motion`)
-across reloads and never in the address a link carries; storage that refuses the
-write keeps it as long as the page. Stopped, there is no comet at all, since a
-frozen one would be a dot stuck at an arrow: a live line keeps its stroke and is
-held still and wider, in the hue of work under way, and every working sign on the
-field stands still. Reduced motion outranks the button and needs none: nothing
-moves, as when stopped, and the button is not offered. A forced palette clears the
-hues, so a live line and its comet take the palette's colour for what is picked out
-(`Highlight`) and a wider stroke, moving or not; a frame, its ground cleared, is
-outlined; and its edge fills what is finished, dashes what has begun (review and
-work under way) and leaves the rest an empty outlined track.
-
-The comet keeps the rule, stated with the motion tokens, that a background refresh
-is never animated. It is a looping indicator, as the working sign's turn is, saying that
-work goes on for as long as it does, and not a transition of anything being read. A
-frame of the stream turns it on or off at once, with nothing easing in or out. The
-layout and the camera do not move for it: live work is laid on the placed field by
-id and takes no part in what decides the layout, and a refresh never moves the
-camera. And since it lasts as long as the work does, it has the pause above.
+Nothing on the field moves: no sign turns and nothing runs along a line. An animation
+anywhere on the field makes the browser repaint or re-layer the whole field on every
+frame, so on a large space the field kept a processor busy at rest and made every pan
+dearer. The working sign stands still on a card, in a frame's count and in the key, as
+every other sign does; shape and word tell working, asking, waiting, held and silent
+apart, and the live line says that work goes on by its width and hue alone. Elsewhere the
+working sign turns, as on a tile and in the rail, where it stands alone. A frame of the
+stream changes a line's look or a sign at once, with nothing easing in or out: a
+background refresh is never animated. The layout and the camera do not move for live
+work: it is laid on the placed field by id and takes no part in what decides the layout,
+and a refresh never moves the camera. With nothing on the field moving there is nothing
+to stop, so the field offers no switch for motion, and a preference for reduced motion
+changes nothing there.
 
 A card is a bar that never moves and one scroller under it, and no layout in it
 depends on where that scroller stands. Its head waits for the record: going from a

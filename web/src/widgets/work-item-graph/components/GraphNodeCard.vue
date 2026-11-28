@@ -13,7 +13,7 @@ import { Handle, Position } from '@vue-flow/core'
 
 import GraphLiveMark from '@/widgets/work-item-graph/components/GraphLiveMark.vue'
 import GraphNodeBlock from '@/widgets/work-item-graph/components/GraphNodeBlock.vue'
-import { useLiveWord } from '@/widgets/work-item-graph/composables/useGraphMotion.ts'
+import { useLiveWord } from '@/widgets/work-item-graph/composables/useLiveWord.ts'
 import type { LiveWork, PlacedNode } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 
 import FacetMarks from '@/entities/work-item/components/FacetMarks.vue'
@@ -36,7 +36,6 @@ const {
   marked = false,
   overview = false,
   root = false,
-  still = false,
   tabbable = false,
   waitingOn = null,
 } = defineProps<{
@@ -56,8 +55,6 @@ const {
   parentReference?: string
   /** The item the chain the field is scoped to grew from. */
   root?: boolean
-  /** The field's motion does not run, so live work holds still. */
-  still?: boolean
   /** The field's one Tab stop; the arrows reach every other node. */
   tabbable?: boolean
   /** The reference of an open item that blocks this one, wherever it lives. */
@@ -234,7 +231,6 @@ const blockTitle = computed(() => (overview ? accessibleName.value : undefined))
         <GraphLiveMark
           v-if="live"
           :live="live"
-          :still="still"
         />
       </span>
     </template>

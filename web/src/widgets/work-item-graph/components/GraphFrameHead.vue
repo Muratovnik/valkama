@@ -42,7 +42,6 @@ const {
   measure = false,
   overview = false,
   root = false,
-  still = false,
   tabStop = null,
   working = 0,
 } = defineProps<{
@@ -57,8 +56,6 @@ const {
   overview?: boolean
   /** Its goal is the root of the chain the field is narrowed to. */
   root?: boolean
-  /** The field's motion does not run, so the working sign holds still. */
-  still?: boolean
   /** The walk target that takes Tab, when it is one of this frame's. */
   tabStop?: string | null
   /** How many items under it an agent is working on now. */
@@ -200,7 +197,6 @@ function onOpenBlur() {
         :named="referenceShown"
         :overview="overview"
         :root="root"
-        :still="still"
         :title="title"
         :working="working"
         :wraps="bandWraps"

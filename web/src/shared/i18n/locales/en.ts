@@ -277,10 +277,6 @@ export const en = {
       waiting: 'waiting',
       quiet: 'silent since {since}',
     },
-    motion: {
-      pause: 'Stop the motion',
-      resume: 'Start the motion',
-    },
   },
   launch: {
     title: 'Start an attempt',

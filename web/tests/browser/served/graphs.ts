@@ -72,21 +72,6 @@ export function overviewSpace(longest: readonly string[]) {
   return { workflow: model.workflow, work_items: items, links: model.links, live_work: live }
 }
 
-/** The broad space with its open items being worked on, or as many as `working` that have lines. */
-export function cometSpace(working = Number.POSITIVE_INFINITY) {
-  const { model } = broadSpace()
-  const linked = new Set(model.links.flatMap((link) => [link.from, link.to]))
-  const open = model.work_items
-    .filter(
-      (item) => !item.state?.is_terminal && (working === Infinity || linked.has(item.work_item_id)),
-    )
-    .slice(0, working)
-  const live: Record<string, LiveWork> = Object.fromEntries(
-    open.map((item) => [item.work_item_id, { state: 'working' }]),
-  )
-  return { ...broadRead(), live_work: live }
-}
-
 /** Only open work under no goal, too much of it to start open. */
 export function looseSpace() {
   const { model } = broadSpace()
@@ -132,7 +117,5 @@ export const served: Served[] = [
   read('liveSpace(holder)', liveSpace('claude (session 3f2a9c1e-5b7d-4e2a-9c1f-0a1b2c3d4e5f)')),
   read('workingSpace()', workingSpace('WWWWWWWW-888888888')),
   read('overviewSpace()', overviewSpace(['WWWWWWWW-888888888', 'ABCDEFGH-123456789'])),
-  read('cometSpace()', cometSpace()),
-  read('cometSpace(1)', cometSpace(1)),
   read('looseSpace()', looseSpace()),
 ]

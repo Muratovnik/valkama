@@ -37,10 +37,11 @@ import { useGraphFlowElements } from '@/widgets/work-item-graph/composables/useG
 import { useGraphGroundTap } from '@/widgets/work-item-graph/composables/useGraphGroundTap.ts'
 import { useGraphKey } from '@/widgets/work-item-graph/composables/useGraphKey.ts'
 import { useGraphKeyboard } from '@/widgets/work-item-graph/composables/useGraphKeyboard.ts'
-import { useGraphMotion } from '@/widgets/work-item-graph/composables/useGraphMotion.ts'
 import { useGraphNodeMarks } from '@/widgets/work-item-graph/composables/useGraphNodeMarks.ts'
+import { useGraphPanCapture } from '@/widgets/work-item-graph/composables/useGraphPanCapture.ts'
 import { useGraphProjection } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
 import type { OtherSpaceEnds } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
+import { useHeldHeight } from '@/widgets/work-item-graph/composables/useHeldHeight.ts'
 import { drawnBranch } from '@/widgets/work-item-graph/utils/graphCamera.ts'
 import { FOUND_FRAME, GRAPH_FLOW_ID } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type {
@@ -172,8 +173,6 @@ const cardAt = (id: string) => [cardById.value.get(id)].filter((node) => node !=
 /** The frame drawn at a place: none, or one. */
 const frameAt = (id: string) => [frameById.value.get(id)].filter((frame) => frame !== undefined)
 
-const { motion, toggle: toggleMotion } = useGraphMotion()
-const still = computed(() => motion.value !== 'running')
 const liveOf = (node: PlacedNode) => live.value[node.work_item_id] ?? null
 
 /**
@@ -210,7 +209,6 @@ const isRootFrame = (frame: PlacedFrame) => frame.id === chainRootId.value
 const {
   anchorId,
   arrivalId,
-  cometStrokeScale,
   far,
   fitted,
   fitWhole,
@@ -271,6 +269,9 @@ const { nodes: flowNodes, edges: flowEdges } = useGraphFlowElements({
 
 const canvas = useTemplateRef<HTMLElement>('canvas')
 useGraphGroundTap(canvas)
+useGraphPanCapture(canvas)
+const strip = useTemplateRef<HTMLElement>('strip')
+const stripHold = useHeldHeight(strip, pending)
 
 const {
   isTabStop,
@@ -370,7 +371,11 @@ function toggleFrame(frameId: string) {
       :class="[{ settled: fitted }]"
       @keydown="onKeydown"
     >
-      <div class="graph-legend-place">
+      <div
+        ref="strip"
+        class="graph-legend-place"
+        :style="stripHold"
+      >
         <GraphLayoutStatus
           :drawn="drawn"
           :failed="failed"
@@ -386,11 +391,9 @@ function toggleFrame(frameId: string) {
           :keep-edges="keepEdges"
           :kept-signs="keptSigns"
           :ready-count="ready.length"
-          :motion="motion"
           :moving="anyMoving"
           :signs="signs"
           :unread="unread"
-          @toggle-motion="toggleMotion"
         />
       </div>
       <GraphField
@@ -398,8 +401,6 @@ function toggleFrame(frameId: string) {
         :edges="flowEdges"
         :settled="fitted"
         :min-zoom="minZoom"
-        :motion="motion"
-        :style="{ '--graph-comet-stroke-scale': cometStrokeScale }"
         @init="onFlowInit"
         @node-click="onNodeClick"
       >
@@ -408,7 +409,6 @@ function toggleFrame(frameId: string) {
             :id="edgeProps.id"
             :data="edgeProps.data"
             :marker-end="edgeProps.markerEnd"
-            :motion="motion"
           />
         </template>
         <template #frame="{ data }">
@@ -422,7 +422,6 @@ function toggleFrame(frameId: string) {
             :marked="isBranchFrame(frame)"
             :tab-stop="frameStop(frame)"
             :working="workingIn(frame)"
-            :still="still"
             @focus="onFrameFocus"
             @toggle="toggleFrame"
             @open="(reference) => emit('open', reference)"
@@ -444,7 +443,6 @@ function toggleFrame(frameId: string) {
             :tabbable="isTabStop(node.work_item_id)"
             :waiting-on="waitingFor(node)"
             :live="liveOf(node)"
-            :still="still"
             @focus="onNodeFocus"
             @blur="onNodeBlur"
           />
@@ -492,9 +490,9 @@ function toggleFrame(frameId: string) {
 
   /* The key's row is one line tall whether or not it draws anything yet, so a
      switch that brings the first link or state into it moves no node — and
-     neither does the layout's own status, which stands at its start. It is as
-     tall as a pointer target, so the motion switch's target fits inside it:
-     shorter, the flow under it and the field's edge above took its ends. */
+     neither does the layout's own status, which stands at its start. It stays as
+     tall as a pointer target, the height it had while it held a button, so the
+     field under it keeps the place and the size it had. */
   min-height: var(--size-control-target);
   padding: var(--space-2) var(--space-3);
 }
