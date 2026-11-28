@@ -217,7 +217,8 @@ the tray and `listener status` or `stop` it is an ordinary managed listener;
   reach hands over to the pinned release at its next bind attempt or connection.
 - **`launcher uninstall`.** It takes Valkama's three Git commit hooks out of the global
   Git configuration, removes a value naming this shim and stops a listener held on
-  demand. Another program's value and hook stay.
+  demand. Another program's value and hook stay. When that listener cannot be
+  stopped, the command refuses and removes nothing.
 
 The log records how long each load took, as `serving after N s`. The desktop app
 gives a managed listener about 2.5 seconds to answer. If the first load takes longer

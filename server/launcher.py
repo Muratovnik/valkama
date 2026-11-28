@@ -1296,7 +1296,12 @@ def uninstall(
     port = autostart["port"] if isinstance(autostart["port"], int) else None
     port = configuration.listener_port() if port is None else port
     if current["state"] == "installed" and _on_demand_reading(root, platform, port, used):
-        _stop_on_demand(root, platform, port, used)
+        stopped = _stop_on_demand(root, platform, port, used)
+        if stopped["state"] == "refused":
+            raise LauncherError(
+                f"refusing to remove the launcher: the listener on port {port} could not be"
+                f" stopped: {stopped.get('detail')}"
+            )
     if before_removal is not None:
         before_removal()
     if autostart["state"] in {"enabled", "stale"}:

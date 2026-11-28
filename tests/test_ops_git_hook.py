@@ -27,6 +27,7 @@ from server.hooks import commit_records
 from server.hooks import git_hook as hook
 from server.ops import doctor, git_hook, setup
 
+from . import RunKeyDouble
 from .registry_fixtures import project_entry, registry_bytes
 from .test_launcher import make_checkout
 
@@ -38,6 +39,8 @@ FOREIGN = (
 )
 #: A launcher install that reads no process on the port: nothing here runs a listener.
 NO_PORT = launcher.ListenerEffects(process_reader=lambda _port: [])
+#: A port of the tests' own for a listener held on demand.
+PORT = 8674
 SESSION = "019a3c2e-5b7d-7c11-9e0f-2f4b6d8a1c3e"
 HOUR_NS = 60 * 60 * 1_000_000_000
 
@@ -725,25 +728,65 @@ class LauncherUninstallTests(GitHookCase):
             self.assertEqual([], self.values(f"hook.{name}.command"))
         self.assertEqual("missing", launcher.status(directory)["state"])
 
-    def test_a_listener_that_refuses_to_stop_keeps_the_hooks_in_place(self) -> None:
-        """The listener held on demand is stopped before the hooks go: when it refuses, the
-        command ends in that refusal and nothing it removes has gone yet."""
+    def test_a_listener_that_refuses_to_stop_keeps_the_hooks_and_the_autostart_value(
+        self,
+    ) -> None:
+        """The listener held on demand is stopped before anything goes. Here the process
+        cannot be ended, so `stop_listener` answers refused: the command ends in that
+        refusal with the hooks, the autostart value and the launcher where they were."""
 
-        git_hook.install(str(self.launcher_directory))
-        expected = self.expected()
+        directory = self.own_launcher()
+        git_hook.install(str(directory))
+        expected = git_hook.commands(str(directory))
+        assert expected is not None
+        run_key = RunKeyDouble()
+        store = mock.patch.object(launcher, "AUTOSTART_STORE", run_key)
+        store.start()
+        self.addCleanup(store.stop)
+        owners: list[dict[str, object]] = []
+
+        def cannot_end(_handle: object) -> None:
+            raise PermissionError("access is denied")
+
+        effects = launcher.ListenerEffects(
+            process_reader=lambda _port: list(owners),
+            process_guard=lambda pid: contextlib.nullcontext(pid),
+            stopper=cannot_end,
+            spawner=lambda _arguments, _directory: 5555,
+            release_checks=1,
+        )
+        launcher.enable_autostart(directory, port=PORT, platform_name="nt", effects=effects)
+        installed = launcher.status(directory, platform_name="nt")
+        windowed = str(Path(str(installed["python"])).parent / launcher.WINDOWED_PYTHON)
+        owners[:] = [
+            {
+                "pid": 4321,
+                "command_line": subprocess.list2cmdline(
+                    [windowed, str(installed["shim"]), "serve", "--on-demand", "--port", str(PORT)]
+                ),
+                "executable_path": windowed,
+                "identity_token": "creation-a",
+            }
+        ]
+        value = run_key.command
+        self.assertIsNotNone(value, "the autostart value is this launcher's")
         before = self.global_file.read_bytes()
-        refusal = launcher.LauncherError("refusing to stop the listener on port 8642")
-        with (
-            mock.patch.object(launcher, "_on_demand_reading", return_value={"state": "valkama"}),
-            mock.patch.object(launcher, "_stop_on_demand", side_effect=refusal),
-        ):
-            code, answer = self.launcher_uninstall()
+        real = launcher.uninstall
 
-        self.assertEqual((2, {}), (code, answer))
+        def uninstall(*arguments, **keywords):
+            return real(*arguments, platform_name="nt", effects=effects, **keywords)
+
+        with mock.patch.object(cli.launcher, "uninstall", side_effect=uninstall):
+            code, out, errors = self.cli("launcher", "uninstall", "--directory", str(directory))
+
+        self.assertEqual((2, ""), (code, out))
+        self.assertIn("could not be stopped", errors)
+        self.assertIn("access is denied", errors)
         self.assertEqual(before, self.global_file.read_bytes())
         for event, name in hook.NAMES.items():
             self.assertEqual([expected[event]], self.values(f"hook.{name}.command"))
-        self.assertEqual("installed", launcher.status(self.launcher_directory)["state"])
+        self.assertEqual(value, run_key.command)
+        self.assertEqual("installed", launcher.status(directory, platform_name="nt")["state"])
 
     def test_a_drifted_launcher_taken_out_with_force_takes_its_hooks_too(self) -> None:
         directory = self.own_launcher()
