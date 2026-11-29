@@ -190,7 +190,9 @@ test.describe('a day of one session', () => {
     // The main track's wait for its subagent and the subagent's wait for it look alike.
     await expect(stretch(first, 1)).toHaveAttribute('data-look', 'agent')
     await expect(stretch(main, 3)).toHaveAttribute('data-look', 'agent')
+    // No person's wait on the subagent's lane, where the main lane draws its question to one.
     await expect(first.locator('rect[data-look="human"]')).toHaveCount(0)
+    await expect(main.locator('rect[data-look="human"]')).toHaveCount(1)
     await stretch(first, 1).hover()
     await expect(hint).toContainText('Ждёт главного')
     await expect(hint).toContainText('10:07–10:09')
