@@ -16,7 +16,7 @@ import type { ElkPoint } from 'elkjs/lib/elk-api'
 export const ROUTE_DASH = 4
 
 /** Below this zoom a dash and its gap together are under a pixel on the screen. */
-export const DASH_UNSEEN_ZOOM = 1 / (2 * ROUTE_DASH)
+const DASH_UNSEEN_ZOOM = 1 / (2 * ROUTE_DASH)
 
 /** Far out, a dash is at least this many pixels on the screen, and under twice as many. */
 const FAR_DASH_PIXELS = 2
