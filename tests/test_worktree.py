@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import os
 import sys
 import tempfile
@@ -188,6 +189,107 @@ class RemoveTests(WorktreeCase):
         self.assertEqual(0, code, err)
         self.assertIn(f"left in {self.path}, which Git did not remove", out)
         self.assert_main_modules_intact()
+
+
+class KeepRecordsTests(WorktreeCase):
+    """`remove` moves the run records made on the main checkout's HEAD into its `tmp/records/`."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        # Records live under the ignored tmp/; this exclude file is shared by every worktree.
+        with (self.main / ".git" / "info" / "exclude").open("a", encoding="utf-8") as exclude:
+            exclude.write("tmp/\n")
+        self.path = self.base / "wt"
+        code, _out, err = self.run_tool("add", "-b", "probe", str(self.path))
+        self.assertEqual(0, code, err)
+        self.head = self.git(self.main, "rev-parse", "HEAD").strip()
+
+    def record(self, directory: Path, head: str, *, dirty: bool = False) -> Path:
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / "record.json"
+        path.write_text(json.dumps({"tree": {"head": head, "dirty": dirty}}), encoding="utf-8")
+        return path
+
+    def test_a_clean_record_at_the_main_head_moves_with_its_logs_and_survives(self) -> None:
+        directory = self.path / "tmp" / "records" / "x"
+        self.record(directory, self.head)
+        (directory / "logs").mkdir()
+        (directory / "logs" / "step.log").write_text("ok\n", encoding="utf-8")
+
+        code, out, err = self.run_tool("remove", str(self.path))
+
+        self.assertEqual(0, code, err)
+        self.assertFalse(os.path.lexists(self.path))
+        kept = self.main / "tmp" / "records" / "x"
+        self.assertEqual(
+            {"tree": {"head": self.head, "dirty": False}},
+            json.loads((kept / "record.json").read_bytes()),
+        )
+        self.assertEqual("ok\n", (kept / "logs" / "step.log").read_text(encoding="utf-8"))
+        self.assertIn(f"kept tmp/records/x as {kept}", out)
+
+    def test_a_record_at_another_commit_stays_and_goes_with_the_worktree(self) -> None:
+        self.git(self.path, "commit", "-q", "--allow-empty", "-m", "chore: a commit on the branch")
+        branch_head = self.git(self.path, "rev-parse", "HEAD").strip()
+        self.record(self.path / "tmp" / "records" / "y", branch_head)
+
+        code, out, err = self.run_tool("remove", str(self.path))
+
+        self.assertEqual(0, code, err)
+        self.assertNotIn("kept", out)
+        self.assertFalse((self.main / "tmp" / "records" / "y").exists())
+        self.assertFalse(os.path.lexists(self.path))
+
+    def test_a_dirty_record_at_the_main_head_is_not_moved(self) -> None:
+        self.record(self.path / "tmp" / "records" / "z", self.head, dirty=True)
+
+        code, out, err = self.run_tool("remove", str(self.path))
+
+        self.assertEqual(0, code, err)
+        self.assertNotIn("kept", out)
+        self.assertFalse((self.main / "tmp" / "records" / "z").exists())
+        self.assertFalse(os.path.lexists(self.path))
+
+    def test_a_name_already_in_the_main_records_gets_a_numbered_destination(self) -> None:
+        taken = self.main / "tmp" / "records" / "x"
+        taken.mkdir(parents=True)
+        (taken / "keep.txt").write_text("already here", encoding="utf-8")
+        self.record(self.path / "tmp" / "records" / "x", self.head)
+
+        code, out, err = self.run_tool("remove", str(self.path))
+
+        self.assertEqual(0, code, err)
+        self.assertEqual("already here", (taken / "keep.txt").read_text(encoding="utf-8"))
+        numbered = self.main / "tmp" / "records" / "x-2"
+        self.assertTrue((numbered / "record.json").is_file())
+        self.assertIn(f"kept tmp/records/x as {numbered}", out)
+
+    def test_a_gates_record_one_level_or_two_levels_down_is_found(self) -> None:
+        self.record(self.path / "tmp" / f"gates-{self.head}", self.head)
+        self.record(self.path / "tmp" / "gates" / self.head, self.head)
+
+        code, out, err = self.run_tool("remove", str(self.path))
+
+        self.assertEqual(0, code, err)
+        self.assertTrue(
+            (self.main / "tmp" / "records" / f"gates-{self.head}" / "record.json").is_file()
+        )
+        self.assertTrue((self.main / "tmp" / "records" / self.head / "record.json").is_file())
+        self.assertIn(f"kept tmp/gates-{self.head} as ", out)
+        self.assertIn(f"kept tmp/gates/{self.head} as ", out)
+
+    def test_a_record_reached_through_a_link_is_not_followed(self) -> None:
+        outside = self.base / "outside"
+        self.record(outside, self.head)
+        (self.path / "tmp").mkdir()
+        worktree.link_directory(self.path / "tmp" / "linked", outside)
+
+        code, out, err = self.run_tool("remove", str(self.path))
+
+        self.assertEqual(0, code, err)
+        self.assertNotIn("kept", out)
+        self.assertFalse((self.main / "tmp" / "records" / "linked").exists())
+        self.assertTrue((outside / "record.json").is_file())
 
 
 class DefectsTests(WorktreeCase):

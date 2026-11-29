@@ -29,7 +29,9 @@ worktree's registration and files but leaves a junction, and the directory that
 holds it, where a later recursive delete that follows the junction would empty
 the main checkout's modules. Before it touches a link, `remove` refuses a
 worktree that Git would refuse to remove: one that is locked or has changes. It
-never passes `--force`.
+never passes `--force`. After those refusals it moves the run records made on the
+main checkout's HEAD into the main checkout's `tmp/records/`, so a later chain
+check can use them.
 
 `defects` says how a worktree breaks the rules of parallel work: a copy of
 modules where a link was due, and a worker's commit that carries `web/dist`.
@@ -43,6 +45,7 @@ Git run from this tool must see the caller's.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from collections.abc import Sequence
@@ -230,6 +233,74 @@ def add(
     return [f"added {worktree}", *link_modules(main, worktree)]
 
 
+def _through_link(directory: Path, stop: Path) -> bool:
+    """Whether `directory`, or a directory from it up to `stop`, is a link or junction."""
+
+    current = directory
+    while True:
+        if os.path.islink(current) or git_worktrees.is_reparse_point(str(current)):
+            return True
+        if current == stop:
+            return False
+        current = current.parent
+
+
+def _is_clean_record_at(record_file: Path, commit: str) -> bool:
+    """Whether `record_file` is a run record of a clean tree at `commit`; unreadable is no."""
+
+    try:
+        tree = json.loads(record_file.read_bytes())["tree"]
+        return tree["head"] == commit and not tree.get("dirty")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
+def _free_name(directory: Path, name: str) -> Path:
+    """`directory / name`, or the first `name-2`, `name-3`, ... that is not taken."""
+
+    candidate = directory / name
+    number = 2
+    while os.path.lexists(candidate):
+        candidate = directory / f"{name}-{number}"
+        number += 1
+    return candidate
+
+
+def keep_records(main: Path, worktree: Path) -> list[str]:
+    """Move the clean run records of the main checkout's HEAD out of `worktree`; one line each.
+
+    A record is `tmp/<name>/record.json` or `tmp/<name>/<name>/record.json` in `worktree`.
+    Its whole directory moves, logs included, into the main checkout's `tmp/records/`, so
+    a chain check can use it after `git worktree remove` deletes the ignored `tmp/`. A
+    record whose tree is dirty or at another commit stays. A link on the way is not
+    followed. A move that fails refuses, and names the records already moved.
+    """
+
+    head = git_worktrees.git_text(str(main), "rev-parse", "HEAD")
+    if head.returncode:
+        raise RefusalError(f"could not read the HEAD of {main}: {head.stderr.strip()}")
+    commit = head.stdout.strip()
+    records = worktree / "tmp"
+    candidates = sorted([*records.glob("*/record.json"), *records.glob("*/*/record.json")])
+    said: list[str] = []
+    for record_file in candidates:
+        directory = record_file.parent
+        if _through_link(directory, records) or not _is_clean_record_at(record_file, commit):
+            continue
+        destination_root = main / "tmp" / "records"
+        destination_root.mkdir(parents=True, exist_ok=True)
+        destination = _free_name(destination_root, directory.name)
+        try:
+            directory.rename(destination)
+        except OSError as error:
+            moved = "; ".join(said) or "none"
+            raise RefusalError(
+                f"could not move {directory} to {destination}: {error}; already moved: {moved}"
+            ) from error
+        said.append(f"kept {directory.relative_to(worktree).as_posix()} as {destination}")
+    return said
+
+
 def remove(main: Path, worktree: Path) -> list[str]:
     """Take the module links out of `worktree`, then `git worktree remove` it."""
 
@@ -246,7 +317,7 @@ def remove(main: Path, worktree: Path) -> list[str]:
         raise RefusalError(
             f"{worktree} has changes, so Git would not remove it:\n{status.stdout.rstrip()}"
         )
-    said = []
+    said = keep_records(main, worktree)
     for name in release.NPM_PACKAGES:
         modules = worktree / name / "node_modules"
         if git_worktrees.is_reparse_point(str(modules)):
