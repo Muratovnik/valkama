@@ -6,8 +6,9 @@
  * on every frame the camera moves: a large space's lines ran to millions of dashes a
  * frame. A straight two-point line is dashed only where it is in sight, so a dashed
  * line is drawn as its straight runs, each starting its dash where the run before it
- * left off. Far out, where a dash and its gap together are under a pixel, there is no
- * dash to see and none is drawn.
+ * left off. Far out, where that dash and its gap together are under a pixel, the dash
+ * grows instead to stay a few pixels on the screen (`farDashAt`), and so long a dash
+ * costs little on the whole route.
  */
 import type { ElkPoint } from 'elkjs/lib/elk-api'
 
@@ -16,6 +17,22 @@ export const ROUTE_DASH = 4
 
 /** Below this zoom a dash and its gap together are under a pixel on the screen. */
 export const DASH_UNSEEN_ZOOM = 1 / (2 * ROUTE_DASH)
+
+/** Far out, a dash is at least this many pixels on the screen, and under twice as many. */
+const FAR_DASH_PIXELS = 2
+
+/**
+ * The dash a context line takes at `zoom`, in the field's units, where its own dash
+ * and gap are under a pixel (`DASH_UNSEEN_ZOOM`): `ROUTE_DASH` doubled until it is
+ * `FAR_DASH_PIXELS` to twice that on the screen, so it changes only at each halving
+ * of the zoom. Nearer in, none.
+ */
+export function farDashAt(zoom: number): number | undefined {
+  if (!Number.isFinite(zoom) || zoom <= 0 || zoom >= DASH_UNSEEN_ZOOM) return undefined
+  let dash = ROUTE_DASH
+  while (dash * zoom < FAR_DASH_PIXELS) dash *= 2
+  return dash
+}
 
 /** The route as one path, as a solid line and a line's arrow, length and hit area take it. */
 export function routePath(points: readonly ElkPoint[]): string {

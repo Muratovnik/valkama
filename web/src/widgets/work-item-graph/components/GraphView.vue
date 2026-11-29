@@ -209,7 +209,7 @@ const isRootFrame = (frame: PlacedFrame) => frame.id === chainRootId.value
 const {
   anchorId,
   arrivalId,
-  dashUnseen,
+  farDash,
   far,
   fitted,
   fitWhole,
@@ -410,7 +410,7 @@ function toggleFrame(frameId: string) {
             :id="edgeProps.id"
             :data="edgeProps.data"
             :marker-end="edgeProps.markerEnd"
-            :dash-unseen="dashUnseen"
+            :far-dash="farDash"
           />
         </template>
         <template #frame="{ data }">

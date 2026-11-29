@@ -3,9 +3,10 @@
  * straight runs, each `data-dash`, under the route that holds the arrow and draws no stroke
  * of its own; a block stays one solid path. A dash and its gap are 4 of the field's units
  * and the dash carries on round a bend, so a point `p` along the route is in a dash when
- * `p mod 8 < 4`. Zoomed out past an eighth of the field's size, where a dash and its gap
- * together are under a pixel, the line is whole at half its strength and the browser draws
- * none of the dashes it drew at every frame the camera moved.
+ * `p mod 8 < 4`. Zoomed out past an eighth of the field's size, where that dash and its gap
+ * together are under a pixel, the runs are not drawn and the route itself is dashed, its dash
+ * 4 units doubled until it is 2 to 4 pixels on the screen: the browser draws a few long dashes
+ * where it drew millions at every frame the camera moved.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -80,18 +81,38 @@ const route = (page: Page, dashed: boolean) =>
       }
     })
 
-/** How every run is stroked: its dash and gap in field units, and how much of the stroke it draws. */
+/** How every run is drawn: whether it is, and its dash and gap in field units, none when solid. */
 const runStrokes = (page: Page) =>
   page.locator(RUN).evaluateAll((found) =>
     found.map((element) => {
       const style = getComputedStyle(element)
       const dash = style.strokeDasharray
       return {
-        dash: dash === 'none' ? dash : dash.split(/[\s,]+/u).map((part) => Number.parseFloat(part)),
-        strength: style.strokeOpacity,
+        drawn: style.display !== 'none',
+        dash: dash === 'none' ? [] : dash.split(/[\s,]+/u).map((part) => Number.parseFloat(part)),
       }
     }),
   )
+
+/**
+ * How the route of every line with runs is stroked: its dash and gap in field units, none
+ * when solid, and how much of the stroke it draws.
+ */
+const contextRoutes = (page: Page) =>
+  page
+    .locator(LINE)
+    .filter({ has: page.locator(RUN) })
+    .locator(ROUTE)
+    .evaluateAll((found) =>
+      found.map((element) => {
+        const style = getComputedStyle(element)
+        const dash = style.strokeDasharray
+        return {
+          dash: dash === 'none' ? [] : dash.split(/[\s,]+/u).map((part) => Number.parseFloat(part)),
+          strength: style.strokeOpacity,
+        }
+      }),
+    )
 
 /**
  * On every run of every dashed line, whether the browser draws the middle of the dash and the
@@ -179,26 +200,42 @@ test('a context line is drawn as its straight runs under a route that draws no s
   expect(block.dash).toBe('none')
 })
 
-test('far out a context line is whole at half its strength; nearer in it is dashed, the dash carried on round each bend', async ({
+test('far out a context line is its route dashed a few pixels long; nearer in its runs, the dash carried on round each bend', async ({
   page,
 }) => {
   await openBroadField(page, 1500)
   await fitWhole(page)
-  expect(await settledZoom(page)).toBeLessThan(DASH_UNSEEN_ZOOM)
+  const zoom = await settledZoom(page)
+  expect(zoom).toBeLessThan(DASH_UNSEEN_ZOOM)
   const far = await runStrokes(page)
   expect(far.length).toBeGreaterThanOrEqual(1)
-  for (const run of far) {
-    expect(run.dash).toBe('none')
-    expect(run.strength).toBe('0.5')
+  for (const run of far) expect(run.drawn).toBe(false)
+  const routes = await contextRoutes(page)
+  expect(routes.length).toBeGreaterThanOrEqual(1)
+  for (const route of routes) {
+    expect(route.strength).toBe('1')
+    expect(route.dash).toHaveLength(2)
+    const [dash = 0, gap = 0] = route.dash
+    expect(gap).toBe(dash)
+    // 4 units doubled, and 2 to 4 pixels at the camera's zoom.
+    expect(Number.isInteger(Math.log2(dash / 4))).toBe(true)
+    expect(dash * zoom).toBeGreaterThanOrEqual(2)
+    expect(dash * zoom).toBeLessThan(4)
   }
 
   await nearerTo(page, DASH_UNSEEN_ZOOM)
   expect(await settledZoom(page)).toBeGreaterThanOrEqual(DASH_UNSEEN_ZOOM)
   const nearer = await runStrokes(page)
-  expect(nearer.length).toBeGreaterThanOrEqual(1)
+  expect(nearer).toHaveLength(far.length)
   for (const run of nearer) {
+    expect(run.drawn).toBe(true)
     expect(run.dash).toEqual([4, 4])
-    expect(run.strength).toBe('1')
+  }
+  const nearerRoutes = await contextRoutes(page)
+  expect(nearerRoutes).toHaveLength(routes.length)
+  for (const route of nearerRoutes) {
+    expect(route.strength).toBe('0')
+    expect(route.dash).toEqual([])
   }
   const checks = await bends(page)
   expect(checks.filter((check) => check.telling).length).toBeGreaterThanOrEqual(1)

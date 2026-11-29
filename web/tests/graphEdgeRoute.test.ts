@@ -1,10 +1,12 @@
 /**
  * A line's route as the field draws it: the whole route as one path, and a dashed line as
- * its straight runs, each carrying the dash on from where the runs before it end.
+ * its straight runs, each carrying the dash on from where the runs before it end; far out,
+ * where a dash of 4 units and its gap are under a pixel, a dash of 4 units doubled until it
+ * is 2 to 4 pixels on the screen.
  */
 import { describe, expect, it } from 'vitest'
 
-import { routePath, routeRuns } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
+import { farDashAt, routePath, routeRuns } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
 
 /** Right 30, down 40, a bend point given twice, then left 20. */
 const bent = [
@@ -31,5 +33,31 @@ describe('a route', () => {
   it('has no run with fewer than two points', () => {
     expect(routeRuns([{ x: 5, y: 5 }])).toEqual([])
     expect(routeRuns([])).toEqual([])
+  })
+})
+
+describe('a far dash', () => {
+  it('is none where a dash of 4 units and its gap make a pixel or more', () => {
+    expect(farDashAt(1)).toBeUndefined()
+    expect(farDashAt(1 / 8)).toBeUndefined()
+  })
+
+  it('is 4 units doubled until it is 2 to 4 pixels on the screen', () => {
+    // 32 units at 0.124 are 3.97 pixels, at a sixteenth 2; 64 at 0.06 are 3.84; 256 at 0.01 are 2.56.
+    expect(farDashAt(0.124)).toBe(32)
+    expect(farDashAt(1 / 16)).toBe(32)
+    expect(farDashAt(0.06)).toBe(64)
+    expect(farDashAt(0.01)).toBe(256)
+  })
+
+  it('stays 2 to 4 pixels however far out', () => {
+    const zooms = Array.from({ length: 200 }, (_, step) => 0.124 * 0.97 ** step)
+    expect(zooms.at(-1)).toBeLessThan(0.001)
+    for (const zoom of zooms) {
+      const dash = farDashAt(zoom) ?? 0
+      expect(Number.isInteger(Math.log2(dash / 4))).toBe(true)
+      expect(dash * zoom).toBeGreaterThanOrEqual(2)
+      expect(dash * zoom).toBeLessThan(4)
+    }
   })
 })

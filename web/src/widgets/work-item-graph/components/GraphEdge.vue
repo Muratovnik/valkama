@@ -14,10 +14,12 @@
  * line's end as before, drawing no stroke of its own; it holds the arrow, the line's
  * length and the area a pointer finds it by.
  *
- * Zoomed out past `DASH_UNSEEN_ZOOM` a dash and its gap together are under a pixel, so the
- * runs draw no dash, at half the stroke, which is about what their dashes added up to.
- * The host says when (`dashUnseen`), and only the runs restyle: a value the whole field
- * inherits restyled every card with them, a third of a second on a large space.
+ * Zoomed out past `DASH_UNSEEN_ZOOM` a run's dash and its gap together are under a pixel.
+ * There the runs are not drawn and the route itself is dashed, with the dash the host gives
+ * (`farDash`, from `farDashAt`): a few pixels on the screen, so the line still reads as
+ * dashed, and so few dashes to a line that dashing all of it costs little. Only the line's
+ * own paths restyle when that dash changes: a value the whole field inherits restyled every
+ * card with them, a third of a second on a large space.
  *
  * The stroke and its width come from the field (`GraphField`) as `--graph-line-stroke`
  * and `--graph-line-width`.
@@ -37,17 +39,20 @@ const props = defineProps<
     EdgeProps<{ kind: PlanningEdge['kind']; points: ElkPoint[]; live?: boolean }>,
     'id' | 'data' | 'markerEnd'
   > & {
-    /** The camera stands where a dash and its gap together are under a pixel. */
-    dashUnseen?: boolean
+    /** A context line's dash where a run's is under a pixel (`farDashAt`), none nearer in. */
+    farDash?: number
   }
 >()
 const points = computed(() => props.data?.points ?? [])
 const path = computed(() => routePath(points.value))
 const runs = computed(() => (props.data?.kind === 'blocks' ? [] : routeRuns(points.value)))
+const RUN_DASH = `${ROUTE_DASH} ${ROUTE_DASH}`
+/** Far out, a context line is its route, dashed, and its runs are not drawn. */
+const far = computed(() => runs.value.length > 0 && props.farDash !== undefined)
 /** Over its runs, the route draws no stroke. */
-const routeOpacity = computed(() => (runs.value.length > 0 ? 0 : undefined))
-const runDash = computed(() => (props.dashUnseen ? 'none' : `${ROUTE_DASH} ${ROUTE_DASH}`))
-const runStrength = computed(() => (props.dashUnseen ? 0.5 : undefined))
+const routeOpacity = computed(() => (runs.value.length > 0 && !far.value ? 0 : undefined))
+const routeDash = computed(() => (far.value ? `${props.farDash} ${props.farDash}` : undefined))
+const runDisplay = computed(() => (far.value ? 'none' : undefined))
 </script>
 
 <template>
@@ -56,9 +61,9 @@ const runStrength = computed(() => (props.dashUnseen ? 0.5 : undefined))
     :key="run.from"
     class="graph-edge-dash"
     :d="run.d"
-    :stroke-dasharray="runDash"
+    :stroke-dasharray="RUN_DASH"
     :stroke-dashoffset="run.from"
-    :stroke-opacity="runStrength"
+    :display="runDisplay"
     data-dash
   />
   <BaseEdge
@@ -66,6 +71,7 @@ const runStrength = computed(() => (props.dashUnseen ? 0.5 : undefined))
     :path="path"
     :marker-end="markerEnd"
     :stroke-opacity="routeOpacity"
+    :stroke-dasharray="routeDash"
   />
 </template>
 
