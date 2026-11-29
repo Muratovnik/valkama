@@ -245,7 +245,7 @@ Heavy runs beside one another fail tests that pass alone, so each goes through
 the machine's heavy-process gate, `heavy-gate`, which Host Runtime installs with
 its `heavy-gate.json` in `%USERPROFILE%/.agent-host-runtime/bin`.
 `.heavy-gate.toml` declares Valkama's kinds of run, and `tests/heavy_gate.py`
-takes the lease for each: `unittest-parallel`, `tests/parallel.py`, sized by
+takes the lease for each of these: `unittest-parallel`, `tests/parallel.py`, sized by
 its modules, which runs K processes at once of the 8 it wants by default (half
 the CPUs on a smaller machine); `unittest-suite`, the whole unittest suite in one
 process, from its package's `load_tests` until its process ends; `vitest-suite`,
@@ -263,6 +263,19 @@ are the OS's: they go with a run that dies. `heavy-gate mode serial` lets one
 heavy run in at a time across the machine, and `heavy-gate mode measured` goes
 back. Where no gate is installed, the run goes direct and says so. The gate's
 hook refuses a heavy command started outside it, naming the command to run.
+In a subagent's call it also refuses a run of the whole suite, the `integration`
+or `release` level of the "Checks" section in `AGENTS.md`, and names the
+`handoff` run to make instead: `npm test`, `npm run test:unit` and
+`npm run test:browser:allowed` with no `--specs`, `python tests/parallel.py
+--coverage`, the one-process suite as `AGENTS.md` spells it, `tests/isolated.py
+gates` without `--only`, `windows/release.py check` and `release prepare`. Those
+are the kinds with a `level`; the ones the file marks hook-only take no lease,
+and come first because a runner leases the kind that shares their command for a
+selection too. `npm run test:unit` given files is refused with them, and
+`npm run test:unit:files` is the targeted run. The hook reads only the command
+line it is given, so a whole run inside `tests/run_record.py run`, or spelled
+another way, such as `python tests/parallel.py` with no module, is not refused.
+`tests/test_heavy_gate.py` holds the whole runs and the targeted ones to the kinds.
 The gate reads the kinds from the repository it starts in, so in a copy of the
 sources outside every repository it knows none and refuses a command naming
 `{k}`. `windows/release.py check` runs its npm stages in such a copy and names

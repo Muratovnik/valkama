@@ -6,9 +6,28 @@
 # takes the leases; a `self_gated` command takes its own, so the hook lets it through.
 # A `seed` is the kind's first profile, until the gate has a run of it to learn from:
 # cores at the `want` workers, as measured on the development machine.
+#
+# A kind of `level = "integration"` or `"release"` is a run of the whole suite, which
+# a worker does not start: in a subagent's call the hook refuses it and names the
+# kind's `handoff`, the targeted run of the "Checks" section in `AGENTS.md`, or that
+# section. The first kind that matches a command wins, so each of the hook-only kinds
+# comes before the leased kind that shares its command: a runner leases those for a
+# selection too, and the gate writes a kind's level into the history of all its runs.
+# The hook-only kinds lease nothing and have no history; `self_gated` keeps the hook
+# from wrapping them in a second lease, since what they start takes its own.
 
 schema = 1
 project = "valkama"
+
+# Hook-only: `npm run test:browser:allowed` with no `--specs`, `--project` or `--list`,
+# the whole browser suite. Its lease is `browser-suite`'s.
+[[kind]]
+name = "browser-suite-whole"
+commands = ["node web/tests/browser/allowedRun.ts"]
+except = ["--list", "--specs", "--project"]
+self_gated = true
+level = "integration"
+handoff = "python tests/run_record.py run --out DIR --cwd web -- npm run test:browser:allowed -- --specs=FILE"
 
 # `npm run test:browser:allowed`: the whole browser suite or a batch of it, on the
 # 16 Playwright workers its configuration gives. Seed: 13.3 cores with the browsers
@@ -21,13 +40,26 @@ self_gated = true
 seed = { cores = 13.3, memory_gb = 3.1 }
 
 # `npm run test:unit`, the last step of `npm test`: the whole Vitest suite, with K
-# workers. Seed: 7.4 cores, the suite's p95 on 8 workers.
+# workers. A run given files or `-t` takes no lease; chosen files have their own
+# entry, `npm run test:unit:files`. Seed: 7.4 cores, the suite's p95 on 8 workers.
 [[kind]]
 name = "vitest-suite"
 commands = ["node web/tests/unitRun.ts"]
+except = ["-t", "--testNamePattern"]
 self_gated = true
+level = "integration"
+handoff = "python tests/run_record.py run --out DIR --cwd web -- npm run test:unit:files -- FILE ..."
 workers = { min = 2, want = 8, max = 16 }
 seed = { cores = 7.4 }
+
+# Hook-only: `python tests/parallel.py --coverage`, the whole suite as the gates run
+# it. Its lease is `unittest-parallel`'s.
+[[kind]]
+name = "unittest-parallel-whole"
+commands = ["python tests/parallel.py --coverage"]
+self_gated = true
+level = "integration"
+handoff = "python tests/run_record.py run --out DIR -- python tests/affected.py HEAD~1..HEAD"
 
 # `python tests/parallel.py`: the unittest suite or a selection of it, one process a
 # module, K processes at once, sized by its modules. Seed: 3.1 cores, the most any ten
@@ -39,13 +71,42 @@ self_gated = true
 workers = { min = 1, want = 8, max = 16 }
 seed = { cores = 3.1 }
 
-# The whole unittest suite, one process, which takes its lease while it loads.
+# Hook-only: the whole unittest suite in one process, as `AGENTS.md` spells it; `-k`
+# narrows it. Its lease is `unittest-suite`'s.
+[[kind]]
+name = "unittest-suite-whole"
+commands = [
+    "python -m unittest discover -s . -p test_*.py",
+    "python -m coverage run -m unittest discover -s . -p test_*.py",
+]
+except = ["-k"]
+self_gated = true
+level = "integration"
+handoff = "python tests/run_record.py run --out DIR -- python tests/affected.py HEAD~1..HEAD"
+
+# The whole unittest suite, one process, which takes its lease while it loads, and a
+# large selection `tests/affected.py --jobs 1` runs in one process.
 # Seed: 1.0 core and 0.23 GB, the job's p90 and peak over a whole run.
 [[kind]]
 name = "unittest-suite"
 commands = ["python -m unittest discover", "python -m coverage run -m unittest discover"]
 self_gated = true
 seed = { cores = 1.0, memory_gb = 0.23 }
+
+# Hook-only: every gate of the `AGENTS.md` list in one call; `--only` runs part of it.
+[[kind]]
+name = "gates"
+commands = ["python tests/isolated.py gates"]
+except = ["--only"]
+self_gated = true
+level = "integration"
+
+# Hook-only: the release candidate's stages, the gates among them.
+[[kind]]
+name = "release-check"
+commands = ["python windows/release.py check", "python .github/relkit.pyz release prepare"]
+self_gated = true
+level = "release"
 
 # Playwright started by hand: one spec, a few, or a probe spec outside the suite.
 # The hook refuses it outside the gate and gives the command through it, with

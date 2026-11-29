@@ -19,13 +19,14 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import unittest
 from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
 import tests
-from tests import heavy_gate, heavy_gate_double, legacy_lock
+from tests import heavy_gate, heavy_gate_double, legacy_lock, parallel
 from tests.test_legacy_lock import DEADLINE_SECONDS, earlier_whole_machine_run
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -667,6 +668,103 @@ class WholeSuiteTests(unittest.TestCase):
         # A kind the rules do not declare is refused by the gate with exit code 64.
         self.assertIsNone(heavy_gate.rules_want(tests.WHOLE_SUITE_KIND))
         self.assertIn(f'name = "{tests.WHOLE_SUITE_KIND}"', heavy_gate.RULES.read_text())
+
+
+#: The check levels whose runs the gate's hook refuses in a subagent's call.
+WHOLE_SUITE_LEVELS = ("integration", "release")
+
+
+def rules_kind(command: str) -> dict[str, object] | None:
+    """The kind of the rules file the gate's hook reads `command` as, or None.
+
+    The hook's documented reading: the first kind in the file's order with a command
+    prefix the words start with and none of its `except` arguments among them, alone
+    or as `ARG=value`. `command` is written as the hook sees it once it has unwrapped
+    npm and made paths relative to the repository root: `npm test` and
+    `npm run test:unit` in `web/` reach `node web/tests/unitRun.ts`.
+    """
+
+    words = command.split()
+    kinds = tomllib.loads(heavy_gate.RULES.read_text(encoding="utf-8"))["kind"]
+    for kind in kinds:
+        if not any(words[: len(p.split())] == p.split() for p in kind["commands"]):
+            continue
+        light = kind.get("except", [])
+        if any(word == arg or word.startswith(f"{arg}=") for word in words for arg in light):
+            continue
+        return kind
+    return None
+
+
+class CheckLevelTests(unittest.TestCase):
+    """A worker runs the targeted checks, and the whole suite runs once, by whoever integrates.
+
+    The gate's hook holds a subagent to that by the `level` of the kind a command is,
+    so a whole run has to be a kind of a whole-suite level and nothing a worker runs may be.
+    """
+
+    def test_a_whole_run_is_a_kind_of_a_whole_suite_level_the_hook_lets_through(self) -> None:
+        whole = (
+            "python tests/parallel.py --coverage",
+            "python -m unittest discover -s . -p test_*.py",
+            "python -m coverage run -m unittest discover -s . -p test_*.py",
+            "node web/tests/unitRun.ts",
+            "node web/tests/unitRun.ts --reporter dot",
+            "node web/tests/browser/allowedRun.ts",
+            "node web/tests/browser/allowedRun.ts --with-clipboard=all",
+            "python tests/isolated.py gates --out DIR",
+            "python windows/release.py check",
+        )
+        for command in whole:
+            with self.subTest(command=command):
+                kind = rules_kind(command)
+                self.assertIsNotNone(kind)
+                assert kind is not None
+                self.assertIn(kind.get("level"), WHOLE_SUITE_LEVELS)
+                # Each takes its own leases: in a session that is no subagent's the
+                # hook lets it through, rather than wrapping it in a second lease.
+                self.assertIs(True, kind.get("self_gated"))
+
+    def test_a_targeted_run_and_the_command_a_refusal_names_are_not(self) -> None:
+        kinds = tomllib.loads(heavy_gate.RULES.read_text(encoding="utf-8"))["kind"]
+        handoffs = [str(kind["handoff"]) for kind in kinds if "handoff" in kind]
+        # A present control: the refusals name a command to run instead.
+        self.assertTrue(handoffs)
+        targeted = (
+            "python tests/parallel.py tests.test_parallel",
+            "python tests/parallel.py --jobs 2 tests.test_parallel",
+            "python -m unittest tests.test_parallel",
+            "python -m unittest discover -s . -p test_parallel.py",
+            "python -m unittest discover -s . -p test_*.py -k planning",
+            "python tests/affected.py HEAD~1..HEAD",
+            "node web/tests/unitFiles.ts tests/unitRun.test.ts",
+            "node web/tests/unitRun.ts -t name",
+            "node web/tests/unitRun.ts --testNamePattern=name",
+            "node web/tests/browser/allowedRun.ts --specs=FILE",
+            "node web/tests/browser/allowedRun.ts --specs FILE",
+            "node web/tests/browser/allowedRun.ts --list",
+            "node web/tests/browser/allowedRun.ts --project=server",
+            "npx playwright test tests/browser/one.spec.ts",
+            "python tests/isolated.py gates --out DIR --only typos",
+            "python tests/run_record.py run --out DIR -- typos",
+            "python tests/commit_subjects.py",
+            "typos",
+            *handoffs,
+        )
+        for command in targeted:
+            with self.subTest(command=command):
+                kind = rules_kind(command)
+                self.assertNotIn(None if kind is None else kind.get("level"), WHOLE_SUITE_LEVELS)
+
+    def test_a_kind_a_runner_takes_for_a_targeted_run_too_carries_no_level(self) -> None:
+        # The gate writes a kind's level into the history line of every run of it, and
+        # these leases are taken for a selection as well as for the whole suite.
+        kinds = tomllib.loads(heavy_gate.RULES.read_text(encoding="utf-8"))["kind"]
+        declared = {kind["name"]: kind for kind in kinds}
+        for name in (parallel.KIND, tests.WHOLE_SUITE_KIND, "browser-suite", "browser-targeted"):
+            with self.subTest(kind=name):
+                self.assertIn(name, declared)
+                self.assertNotIn("level", declared[name])
 
 
 class LoadNoteTests(GateCase):
