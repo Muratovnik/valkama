@@ -305,7 +305,7 @@ force, and the gates hold each:
 |---|---|---|---|
 | `edit` | the author, while editing | a unittest module or subpackage by name; Vitest files through `npm run test:unit:files -- <file> ...` in `web/` and one browser spec, as `.agents/rules/quality-gates.md` says | the code being changed |
 | `handoff` | every worker, right after each commit | the route under `handoff` below | what the commit changed |
-| `integration` | whoever integrates, once, on the integrated head | the list below and the whole browser suite | the whole suite and every gate |
+| `integration` | whoever integrates, once, on the integrated head | the steps of the list below and the browser suite that the record chain names as touched | the whole suite and every gate |
 | `release` | the release session | `python .github/relkit.pyz release prepare <version>`, in the order `CONTRIBUTING.md` gives in "From candidate to publication" | the release candidate |
 
 A worker is the session or subagent doing one task in its own branch or
@@ -351,7 +351,7 @@ process is still `python -m coverage run -m unittest discover -s . -p "test_*.py
 
 The history step reads every commit and refuses a tracked tree with uncommitted
 changes, so it is not a step between commits: it runs on the clean head before
-that head is published, in the integrator's full run and before a push or a
+that head is published, in the integrator's run and before a push or a
 release. Between commits,
 `python .github/relkit.pyz audit --staged` in the commit step above checks what
 is about to be committed.
@@ -380,13 +380,13 @@ explicitly authorizes that hook mutation and its rollback:
   check DIR [DIR ...] --tree <the worktree> --require typos`, which refuses a record
   with no `typos` step and a chain that leaves a touched step without a record
   where it is untouched. After a merge, the branch's records count on the merged
-  head the same way, beside a record made there: a step whose inputs the other
-  side of the merge did not change is not run again, and the check names each
-  one it did change, which the integrator reruns.
-  The integrator runs the full list above and the whole browser suite once, on
-  the integrated head, through `npm run test:browser:allowed` in `web/` under
-  `tests/run_record.py run`. Only one such run goes on a machine at a time: two
-  at once fail tests that pass alone.
+  head the same way, beside a record made there. On the integrated head the
+  integrator runs, under `tests/run_record.py run`, each step that
+  `python tests/run_record.py check` over that head's record and those of the
+  branch and of main's head names as touched, the browser suite
+  (`npm run test:browser:allowed` in `web/`) among them, and no other. Only one
+  browser suite goes on a machine at a time: two at once fail tests that pass
+  alone.
   The runner, `npm test` and the whole `unittest` suite go through the
   machine's heavy-process gate for every checkout on it, each as a kind of run
   `.heavy-gate.toml` declares: in an agent's session a run that finds no room
