@@ -5,7 +5,7 @@
  * and the dash carries on round a bend, so a point `p` along the route is in a dash when
  * `p mod 8 < 4`. Zoomed out past an eighth of the field's size, where that dash and its gap
  * together are under a pixel, the runs are not drawn and the route itself is dashed, its dash
- * 4 units doubled until it is 2 to 4 pixels on the screen: the browser draws a few long dashes
+ * 4 units taken four times until it is 2 to 8 pixels on the screen: the browser draws a few long dashes
  * where it drew millions at every frame the camera moved.
  */
 import { expect } from '@playwright/test'
@@ -217,10 +217,10 @@ test('far out a context line is its route dashed a few pixels long; nearer in it
     expect(route.dash).toHaveLength(2)
     const [dash = 0, gap = 0] = route.dash
     expect(gap).toBe(dash)
-    // 4 units doubled, and 2 to 4 pixels at the camera's zoom.
-    expect(Number.isInteger(Math.log2(dash / 4))).toBe(true)
+    // 4 units taken four times, and 2 to 8 pixels at the camera's zoom.
+    expect(Number.isInteger(Math.log2(dash / 4) / 2)).toBe(true)
     expect(dash * zoom).toBeGreaterThanOrEqual(2)
-    expect(dash * zoom).toBeLessThan(4)
+    expect(dash * zoom).toBeLessThan(8)
   }
 
   await nearerTo(page, DASH_UNSEEN_ZOOM)

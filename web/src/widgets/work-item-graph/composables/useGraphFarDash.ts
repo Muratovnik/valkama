@@ -4,7 +4,7 @@
  *
  * It goes round the flow rather than through it. Passed as a prop in the flow's edge slot,
  * every step of that dash re-rendered the library's wrapper of every line, a block's too:
- * about a tenth of a second on a large space at each halving of the zoom. Read here, it
+ * about a tenth of a second on a large space at each step of the dash. Read here, it
  * re-renders only the lines that read it, a context line far out.
  */
 import { inject, provide, shallowRef } from 'vue'
