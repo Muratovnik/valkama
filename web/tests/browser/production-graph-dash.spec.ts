@@ -6,8 +6,7 @@
  * `p mod 8 < 4`. Zoomed out past an eighth of the field's size, where that dash and its gap
  * together are under a pixel, the runs are not drawn and the route itself is dashed, its dash
  * 4 units doubled until it is 2 to 4 pixels on the screen: the browser draws a few long dashes
- * where it drew millions at every frame the camera moved. That dash steps only once the camera
- * has rested 150 ms: while it moves, a line keeps the dash it had.
+ * where it drew millions at every frame the camera moved.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -15,7 +14,6 @@ import type { Page } from '@playwright/test'
 import { installBackend } from './backend.ts'
 import { graphRoute, serve } from './chainFixtures.ts'
 import { fitWhole, openBroadField, settledZoom, zoomNow } from './graphFieldCamera.ts'
-import { standClock } from './pageClock.ts'
 import { workItemRef } from './planningFixtures.ts'
 import { discoveryChain } from './served/graphDiscovery.ts'
 import { test } from './test.ts'
@@ -26,10 +24,6 @@ const LINE = '.vue-flow__edges [data-id]'
 const ROUTE = 'path[marker-end]'
 /** An eighth of the field's size: there a dash and its gap together are one pixel. */
 const DASH_UNSEEN_ZOOM = 1 / 8
-/** How long the camera stays put before a line's far dash steps (DESIGN.md). */
-const REST_MS = 150
-/** One wheel turn of 100 the field takes as a zoom of `2 ** 0.2` (Vue Flow's wheel). */
-const TURN = 2 ** 0.2
 
 /** A point read in the field's own units, which the layout placed the route in. */
 type Point = { x: number; y: number }
@@ -154,39 +148,6 @@ const bends = (page: Page) =>
       return checks
     })
 
-/** Whether `dash` is a far dash at `zoom`: 4 units doubled, 2 to 4 pixels on the screen. */
-const farAt = (dash: number[], zoom: number) => {
-  const [length = 0, gap = 0] = dash
-  return (
-    dash.length === 2 &&
-    gap === length &&
-    Number.isInteger(Math.log2(length / 4)) &&
-    length * zoom >= 2 &&
-    length * zoom < 4
-  )
-}
-
-/** Whether every context line's route is dashed as far out at `zoom` (`farAt`). */
-async function routesFarAt(page: Page, zoom: number) {
-  const lines = await contextRoutes(page)
-  return lines.every((line) => farAt(line.dash, zoom))
-}
-
-/** A point of bare ground on the field: in it, and on no node or line, so the wheel zooms there. */
-const ground = (page: Page) =>
-  page.evaluate(() => {
-    const field = document.querySelector('.graph-flow')?.getBoundingClientRect()
-    if (!field) return null
-    for (let row = 1; row < 20; row += 1)
-      for (let column = 1; column < 20; column += 1) {
-        const x = field.left + (field.width * column) / 20
-        const y = field.top + (field.height * row) / 20
-        const found = document.elementFromPoint(x, y)
-        if (found?.closest('.graph-flow') && !found.closest('[data-id]')) return { x, y }
-      }
-    return null
-  })
-
 /** Nearer in with the field's own control until the camera stands at `zoom` or past it. */
 async function nearerTo(page: Page, zoom: number) {
   const zoomIn = page.getByRole('button', { name: 'Zoom in', exact: true })
@@ -246,8 +207,6 @@ test('far out a context line is its route dashed a few pixels long; nearer in it
   await fitWhole(page)
   const zoom = await settledZoom(page)
   expect(zoom).toBeLessThan(DASH_UNSEEN_ZOOM)
-  // The dash steps once the camera rests.
-  await expect.poll(() => routesFarAt(page, zoom)).toBe(true)
   const far = await runStrokes(page)
   expect(far.length).toBeGreaterThanOrEqual(1)
   for (const run of far) expect(run.drawn).toBe(false)
@@ -284,40 +243,4 @@ test('far out a context line is its route dashed a few pixels long; nearer in it
     expect(check.dash).toBe(true)
     expect(check.gap).toBe(false)
   }
-})
-
-test('far out a context line keeps its dash while the camera moves, and takes the new one once it rests', async ({
-  page,
-}) => {
-  await page.clock.install()
-  // A smaller window than the test above, so the whole view stands out past a sixteenth.
-  await openBroadField(page, 1000, 650)
-  await fitWhole(page)
-  const fit = await settledZoom(page)
-  // Six turns in more than double the zoom, so a step of the dash lies between, and stay out
-  // past an eighth.
-  expect(fit * TURN ** 6).toBeLessThan(DASH_UNSEEN_ZOOM)
-  await expect.poll(() => routesFarAt(page, fit)).toBe(true)
-  const rested = await contextRoutes(page)
-  expect(rested.length).toBeGreaterThanOrEqual(1)
-  const point = await ground(page)
-  expect(point).not.toBeNull()
-  await page.mouse.move(point?.x ?? 0, point?.y ?? 0)
-
-  await standClock(page)
-  for (let turn = 0; turn < 6; turn += 1) await page.mouse.wheel(0, -100)
-  const moved = await zoomNow(page)
-  expect(moved).toBeGreaterThanOrEqual(fit * 2)
-  expect(moved).toBeLessThan(DASH_UNSEEN_ZOOM)
-  // Moving, every line keeps the dash it rested with, which is no longer the zoom's own.
-  const moving = await contextRoutes(page)
-  expect(moving).toEqual(rested)
-  for (const line of moving) expect(farAt(line.dash, moved)).toBe(false)
-
-  await page.clock.runFor(REST_MS - 1)
-  expect(await contextRoutes(page)).toEqual(rested)
-  await page.clock.runFor(1)
-  const stepped = await contextRoutes(page)
-  expect(stepped).toHaveLength(rested.length)
-  for (const line of stepped) expect(farAt(line.dash, moved)).toBe(true)
 })

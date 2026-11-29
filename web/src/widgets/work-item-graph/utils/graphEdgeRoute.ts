@@ -8,8 +8,7 @@
  * line is drawn as its straight runs, each starting its dash where the run before it
  * left off. Far out, where that dash and its gap together are under a pixel, the dash
  * grows instead to stay a few pixels on the screen (`farDashAt`), and so long a dash
- * costs little on the whole route. It grows as the camera comes to rest, not in the
- * frames it moves (`movingFarDash`).
+ * costs little on the whole route.
  */
 import type { ElkPoint } from 'elkjs/lib/elk-api'
 
@@ -33,23 +32,6 @@ export function farDashAt(zoom: number): number | undefined {
   let dash = ROUTE_DASH
   while (dash * zoom < FAR_DASH_PIXELS) dash *= 2
   return dash
-}
-
-/**
- * The far dash at `zoom` while the camera moves, given the zoom it last came to rest at and
- * the dash it drew a moment ago (`last`). Past `DASH_UNSEEN_ZOOM` and back the dash comes and
- * goes at once: a run's own dash out there is the cost the far dash removes. Out there it
- * keeps the dash of the zoom it rested at, or the one it took on its way out, and takes the
- * new one only once it rests: a dash that changed in a moving frame restyled every context
- * line in it, a frame of its own on a large space.
- */
-export function movingFarDash(
-  zoom: number,
-  restingZoom: number,
-  last: number | undefined,
-): number | undefined {
-  const now = farDashAt(zoom)
-  return now === undefined || last === undefined ? now : (farDashAt(restingZoom) ?? last)
 }
 
 /** The route as one path, as a solid line and a line's arrow, length and hit area take it. */

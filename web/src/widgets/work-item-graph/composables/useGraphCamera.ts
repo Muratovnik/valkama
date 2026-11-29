@@ -30,7 +30,6 @@ import type { Ref, WatchSource } from 'vue'
 import { useVueFlow } from '@vue-flow/core'
 import type { ViewportTransform } from '@vue-flow/core'
 
-import { useRestingFarDash } from '@/widgets/work-item-graph/composables/useGraphFarDash.ts'
 import {
   graphAnchor,
   graphCameraMove,
@@ -47,6 +46,7 @@ import type {
   HeldFrame,
   TakenZoom,
 } from '@/widgets/work-item-graph/utils/graphCamera.ts'
+import { farDashAt } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
 import { FRAME_GAP, GRAPH_ZOOM_MIN } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 import type { GraphLayout } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 import { revealView } from '@/widgets/work-item-graph/utils/graphReveal.ts'
@@ -223,8 +223,8 @@ export function useGraphCamera(input: CameraInput) {
   /** Zoomed out past reading: cards are blocks and headers bands, their folds hidden. */
   const overview = computed(() => (viewport?.value.zoom ?? 1) < OVERVIEW_ZOOM)
   const far = computed(() => (viewport?.value.zoom ?? 1) < FAR_ZOOM)
-  /** A context line's dash out where its own is under a pixel, stepped as the camera rests. */
-  const farDash = useRestingFarDash(() => viewport?.value.zoom ?? 1)
+  /** A context line's dash out where its own is under a pixel, none nearer in. */
+  const farDash = computed(() => farDashAt(viewport?.value.zoom ?? 1))
 
   return {
     fitted,

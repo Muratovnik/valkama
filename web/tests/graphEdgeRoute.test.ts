@@ -2,16 +2,11 @@
  * A line's route as the field draws it: the whole route as one path, and a dashed line as
  * its straight runs, each carrying the dash on from where the runs before it end; far out,
  * where a dash of 4 units and its gap are under a pixel, a dash of 4 units doubled until it
- * is 2 to 4 pixels on the screen, stepped as the camera comes to rest.
+ * is 2 to 4 pixels on the screen.
  */
 import { describe, expect, it } from 'vitest'
 
-import {
-  farDashAt,
-  movingFarDash,
-  routePath,
-  routeRuns,
-} from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
+import { farDashAt, routePath, routeRuns } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
 
 /** Right 30, down 40, a bend point given twice, then left 20. */
 const bent = [
@@ -64,24 +59,5 @@ describe('a far dash', () => {
       expect(dash * zoom).toBeGreaterThanOrEqual(2)
       expect(dash * zoom).toBeLessThan(4)
     }
-  })
-})
-
-describe('a far dash while the camera moves', () => {
-  it('is the dash of the zoom the camera rested at, and steps once it rests again', () => {
-    // Rested at 0.05 with 64; on the way to 0.01, whose own dash is 256, it keeps 64.
-    expect(movingFarDash(0.05, 0.05, 64)).toBe(64)
-    expect(movingFarDash(0.01, 0.05, 64)).toBe(64)
-    expect(movingFarDash(0.01, 0.01, 64)).toBe(256)
-  })
-
-  it('comes at once on the way out past an eighth, and is kept to the rest of the move', () => {
-    // Rested at 0.5, where there is none; at 0.1 it is that zoom's own, 32.
-    expect(movingFarDash(0.1, 0.5, undefined)).toBe(32)
-    expect(movingFarDash(0.01, 0.5, 32)).toBe(32)
-  })
-
-  it('goes at once on the way in past an eighth', () => {
-    expect(movingFarDash(0.2, 0.01, 256)).toBeUndefined()
   })
 })
