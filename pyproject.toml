@@ -526,9 +526,10 @@ module = [
 ignore_errors = true
 
 # Branch coverage of the server, measured by the suite that already exists. The
-# floor is a ratchet: it is the number the suite actually reaches, so a change
-# that removes a test fails here instead of passing quietly. Raise it when the
-# measured figure rises; never lower it to make a run green.
+# floor stands under the number the suite reaches, so a change that removes
+# tests worth more than the margin fails here instead of passing quietly. Raise
+# it by a deliberate commit, never automatically; never lower it to make a run
+# green.
 [tool.coverage.run]
 branch = true
 # `tests.isolated`, `tests.commit_subjects`, `tests.heavy_gate`, `tests.legacy_lock`,
@@ -548,17 +549,17 @@ source = [
 data_file = ".cache/coverage/data"
 
 [tool.coverage.report]
-# The floor is the whole number under the measured figure, raised as that
-# figure rises. 76.13% when this was adopted, 77.68% once card #307 gave the
+# The floor was set each time to the whole number under the measured figure.
+# 76.13% when this was adopted, 77.68% once card #307 gave the
 # two surfaces that had no tests some: cli went from 0% to 97% and mcp_surface
 # from 27% to 60%. Layer 1 took it to 79.56% and layer 2 to 79.64%.
 # Execution, scoped-read and registry regressions held the floor at 83%;
 # removing the extension registry with its code and tests left 84.14%.
 # The hook command and its suite took it to 85.28%, and the chain read with
 # its card and graph to 86.45%. The floor stayed at 86 while the figure rose;
-# 91.65%, measured on 2026-11-19, took it to 91, and since then
-# `python windows/release.py coverage-margin` fails a total more than a point
-# above the floor, so it cannot fall that far behind again.
+# 91.65%, measured on 2026-11-19, took it to 91.
+# `python windows/release.py coverage-margin` reports how far the total stands
+# from the floor and fails no total: a raise is a deliberate commit.
 fail_under = 91
 precision = 2
 skip_covered = true

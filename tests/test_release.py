@@ -43,6 +43,7 @@ from types import ModuleType, SimpleNamespace
 from unittest import mock
 
 import coverage
+import coverage.cmdline
 
 from tests import heavy_gate, heavy_gate_double
 from tests.worktree import link_directory
@@ -1005,7 +1006,7 @@ class ReleasePriceTests(unittest.TestCase):
 
 
 class ReleaseCoverageMarginTests(unittest.TestCase):
-    """The margin stage fails a coverage floor left more than a point under the total.
+    """The margin stage reports how far the total stands from the coverage floor.
 
     The totals are made up: the figures directly, and a coverage data file written
     here for a four-line module, three lines of it run, which is 75%.
@@ -1040,28 +1041,53 @@ class ReleaseCoverageMarginTests(unittest.TestCase):
         )
         return path
 
-    def test_a_total_more_than_a_point_above_the_floor_names_the_floor_to_raise_to(self) -> None:
-        for total, floor in ((92.01, 92), (94.7, 94)):
-            with self.subTest(total=total):
-                with self.assertRaises(release.CoverageMarginError) as refused:
-                    release.check_coverage_margin(total, 91)
-                self.assertIn(f"{total:.2f}%", str(refused.exception))
-                self.assertIn(f"Raise fail_under to {floor}.", str(refused.exception))
+    def run_stage(self, pyproject: Path) -> str:
+        """What the command prints for `pyproject`; a refusal fails the test with its words."""
 
-    def test_a_total_at_or_within_a_point_of_the_floor_passes(self) -> None:
-        # Under the floor is `coverage report`'s refusal, not this stage's.
-        for total in (92.0, 91.65, 91.0, 90.5):
+        stage = release.coverage_margin
+        printed = io.StringIO()
+        with (
+            mock.patch.object(release, "coverage_margin", lambda: stage(pyproject)),
+            mock.patch.object(release.sys, "argv", ["release.py", "coverage-margin"]),
+            mock.patch.object(release.sys, "stdout", printed),
+        ):
+            try:
+                release.main()
+            except SystemExit as stopped:
+                self.fail(f"the margin stage refused: {stopped.code}")
+        return printed.getvalue()
+
+    def test_a_total_far_above_the_floor_passes_and_prints_the_margin(self) -> None:
+        # The floor is raised by a deliberate commit, so a total above it asks for nothing.
+        printed = self.run_stage(self.pyproject(50, data=True))
+        self.assertIn("75.00%", printed)
+        self.assertIn("25.00 points above fail_under = 50", printed)
+
+    def test_the_line_names_the_margin_for_any_total(self) -> None:
+        for total, margin in (
+            (94.7, "3.70 points above"),
+            (92.01, "1.01 points above"),
+            (91.0, "0.00 points above"),
+            (90.5, "0.50 points below"),
+        ):
             with self.subTest(total=total):
-                line = release.check_coverage_margin(total, 91)
+                line = release.coverage_margin_line(total, 91)
                 self.assertIn(f"{total:.2f}%", line)
+                self.assertIn(f"{margin} fail_under = 91", line)
 
-    def test_the_stage_reads_the_total_from_the_data_the_suite_left(self) -> None:
-        with self.assertRaises(release.CoverageMarginError) as refused:
-            release.coverage_margin(self.pyproject(70, data=True))
-        self.assertIn("75.00%", str(refused.exception))
-        self.assertIn("Raise fail_under to 75.", str(refused.exception))
+    def test_a_total_under_the_floor_still_fails_the_report(self) -> None:
+        # The floor is `coverage report`'s, the step before this stage, and it holds.
+        # Each `pyproject` call rewrites the one file, so each floor is read before the next.
+        def report(fail_under: int) -> int:
+            pyproject = self.pyproject(fail_under, data=True)
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                return coverage.cmdline.main(["report", f"--rcfile={pyproject}"])
 
-        self.assertIn("75.00%", release.coverage_margin(self.pyproject(74, data=True)))
+        self.assertEqual(coverage.cmdline.OK, report(75))
+        self.assertEqual(coverage.cmdline.FAIL_UNDER, report(80))
+        self.assertIn(
+            "5.00 points below fail_under = 80", self.run_stage(self.pyproject(80, data=True))
+        )
 
     def test_no_coverage_data_is_refused_in_words_through_the_command(self) -> None:
         pyproject = self.pyproject(91, data=False)

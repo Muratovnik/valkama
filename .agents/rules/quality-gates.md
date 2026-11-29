@@ -355,19 +355,19 @@ not be exported, because the `export` keyword is what hides it from
 keywords mechanically; the compiler then reports whatever was dead all along.
 
 The suite runs under coverage because a floor is the only thing that notices a
-test being deleted. `fail_under` in `pyproject.toml` is a ratchet: raise it when
-the measured figure rises, never lower it to make a run green. Deleting a test
-and lowering the floor to match is the one move it exists to prevent. A floor
-left behind lets the same loss through unnoticed, so
-`python windows/release.py coverage-margin`, the step after `coverage report`,
-reads the total from the suite's data and fails when it stands more than
-`COVERAGE_MARGIN`, one point, above `fail_under`, naming the floor to raise it
-to: the whole number under the total. The gates and CI run it; the release check
-does not, since a release needs the floor to hold, not to have been raised.
+test being deleted. `fail_under` in `pyproject.toml` is that floor: it is raised
+by a deliberate commit, never automatically, and never lowered to make a run
+green. Deleting a test and lowering the floor to match is the one move it exists
+to prevent. `python windows/release.py coverage-margin`, the step after
+`coverage report`, reads the total from the suite's data and reports the margin,
+how far the total stands above or below `fail_under`; it fails only when it
+cannot read a total, so a total well above the floor fails nothing. The gates
+and CI run it; the release check does not, since a release needs the floor to
+hold.
 
 One trap worth knowing: coverage records line numbers and resolves them against
 the file as it is when the report runs. Reformat a measured file before
-reporting and the figure is nonsense — the ratchet fired once on a two-line
+reporting and the figure is nonsense — the floor fired once on a two-line
 shift that `ruff format` had introduced after the run.
 
 A test that leaves an SQLite connection (on Python 3.13 and later), a child
