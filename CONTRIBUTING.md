@@ -38,10 +38,12 @@ and the desktop app from source and rebuild them.
 
 ## The gates
 
-Every change runs all of these, from the repository root. GitHub CI runs the
-same pinned Python, web, and desktop gates on Windows; run them locally before
-you open a pull request so a remote runner is not the first place the change is
-exercised.
+Run all of these once, from the repository root, on the head that is about to
+go further: before you open a pull request, install the change or cut a release.
+While you work, run the targeted checks instead: between commits,
+`tests/affected.py` (below) picks the tests a change reaches. GitHub CI runs the
+same pinned Python, web, and desktop gates on Windows; run them locally first so
+a remote runner is not the first place the change is exercised.
 
 ```powershell
 python -m ruff check .
@@ -140,8 +142,8 @@ lock, as the gates' `unittest` step does. For a change
 under `web/` the script prints the `npx vitest related` command to run from
 `web/` and runs no node itself. It picks no browser spec: those are chosen by
 the route, fixture or page helper they rely on, not by import. It is the
-targeted run between commits, not the gates: every change still runs the full
-list above before a pull request.
+targeted run between commits, not the gates: the full list above still runs
+once, on the head that goes to a pull request, an install or a release.
 
 ## Rules that will send a pull request back
 
