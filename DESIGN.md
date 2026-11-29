@@ -2729,6 +2729,13 @@ link keep. Drawn as stored, the new task stood before its goal with the arrow on
 goal, and the dashed line read as that task done into it. All the links from one drawn
 end to another are one line, its arrow keeping that direction: solid when any of them
 blocks, since a block is the one hard dependency, and dashed as context otherwise.
+A dash and the gap after it are 4 of the field's units, so they grow and shrink with
+the field, and the dash carries on round a bend. Zoomed out past an eighth of the field's
+own size, that dash and its gap together are under a pixel, too fine to draw as they are,
+and the dash grows instead: doubled at each halving of the zoom, it stays 2 to 4 pixels on
+the screen, and a context line reads as dashed however far out. Drawn at 4 units so far
+out, the thousands of dashes on each line were drawn at every frame the camera moved, out
+of sight too, and a large space's field fell to a few frames a second.
 
 Live work is what the read model's `live_work` says an agent's session is doing on
 an item now. A card says it at its foot as the session's sign (`SessionSign`), the one

@@ -16,6 +16,9 @@ import type { Edge as FlowEdge, Node as FlowNode } from '@vue-flow/core'
  * Nothing on the field moves at rest, so there is nothing to stop: an animation anywhere
  * on it repaints or re-layers the whole field on every frame. A line live work runs along
  * says so by its stroke, held wider in the hue of work under way.
+ *
+ * A line's stroke is declared here, on the line Vue Flow renders, as `--graph-line-*`
+ * properties that the line's own paths read (`GraphEdge`).
  */
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
@@ -173,40 +176,43 @@ const emit = defineEmits<{
   cursor: grabbing;
 }
 
-:deep(.vue-flow__edge.graph-edge) {
-  transition: opacity var(--duration-quick) var(--ease-out);
-}
-
 /* A line's hue and width change at once: a read can make it live or stop it
    being live, and a background update is never animated. Only its fading back
    while the pointer or the keyboard lights another lineage is eased, which the
    reader's own hand starts. */
-:deep(.vue-flow__edge.graph-edge .vue-flow__edge-path) {
-  fill: none;
-  stroke: var(--color-graph-line);
-  stroke-width: 1.6;
+:deep(.vue-flow__edge.graph-edge) {
+  --graph-line-stroke: var(--color-graph-line);
+  --graph-line-width: 1.6;
+
   transition: opacity var(--duration-quick) var(--ease-out);
 }
 
 /* Only a block is a hard dependency. Everything else the model can link —
    a discovery, a duplicate, a loose relation — is context, and reads as a
    dashed quieter line rather than as structure. */
-:deep(.vue-flow__edge.graph-edge:not(.blocks) .vue-flow__edge-path) {
-  stroke: var(--color-graph-line-muted);
-  stroke-dasharray: 4 4;
+:deep(.vue-flow__edge.graph-edge:not(.blocks)) {
+  --graph-line-stroke: var(--color-graph-line-muted);
 }
 
-:deep(.vue-flow__edge.graph-edge.lit .vue-flow__edge-path) {
-  stroke: var(--color-action-primary);
-  stroke-width: 1.9;
+:deep(.vue-flow__edge.graph-edge.lit) {
+  --graph-line-stroke: var(--color-action-primary);
+  --graph-line-width: 1.9;
 }
 
 /* A line live work runs along keeps its stroke — solid for a block, dashed for
    context — and says «work is going on» by the hue and the width alone,
    lit or not. */
-:deep(.vue-flow__edge.graph-edge.live .vue-flow__edge-path) {
-  stroke: var(--color-info);
-  stroke-width: 3;
+:deep(.vue-flow__edge.graph-edge.live) {
+  --graph-line-stroke: var(--color-info);
+  --graph-line-width: 3;
+}
+
+/* The path Vue Flow draws: a block's stroke, and under a context line's dashes the
+   route that holds its arrow and draws no stroke of its own (`GraphEdge`). */
+:deep(.vue-flow__edge.graph-edge .vue-flow__edge-path) {
+  fill: none;
+  stroke: var(--graph-line-stroke);
+  stroke-width: var(--graph-line-width);
 }
 
 :deep(.vue-flow__edge.graph-edge.recessed) {
@@ -222,17 +228,17 @@ const emit = defineEmits<{
 
 @media (prefers-reduced-motion: reduce) {
   .graph-flow :deep(.vue-flow__transformationpane),
-  :deep(.vue-flow__edge.graph-edge .vue-flow__edge-path) {
+  :deep(.vue-flow__edge.graph-edge) {
     transition: none;
   }
 }
 
-/* A forced palette draws every line in its one ink, so a live line is told
-   apart by the colour the palette keeps for what is picked out, and a width. */
+/* In a forced palette a live line takes the colour the palette keeps for what is
+   picked out, a colour of the palette's own, and keeps its width. */
 @media (forced-colors: active) {
-  :deep(.vue-flow__edge.graph-edge.live .vue-flow__edge-path) {
-    stroke: Highlight;
-    stroke-width: 3;
+  :deep(.vue-flow__edge.graph-edge.live) {
+    --graph-line-stroke: Highlight;
+
     forced-color-adjust: none;
   }
 }
