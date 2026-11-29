@@ -29,6 +29,11 @@ import { openReport, pageAt, record } from './analyticsPage.ts'
 import { NOW, serveLive } from './liveDouble.ts'
 import { DAYS } from './served/analyticsBarRoom.ts'
 import { test } from './test.ts'
+
+// Each test opens a page of its own and serves it a live double, sharing nothing with another
+// test, so they run side by side rather than one after another in one worker.
+test.describe.configure({ mode: 'parallel' })
+
 /**
  * Where the age the freshness shows is drawn, how wide its words are, and every box that would
  * hide what it covers: each around it up to the bar that does not show what overflows it, and the

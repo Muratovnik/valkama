@@ -33,6 +33,10 @@ import { ellipsisGaps, inView } from './spaceWindowMeasures.ts'
 import { openPortfolio, WORDS } from './spaceWindowPage.ts'
 import { test } from './test.ts'
 
+// Each test opens a page of its own and gives the window's double a world of its own, sharing
+// nothing with another test, so they run side by side rather than one after another.
+test.describe.configure({ mode: 'parallel' })
+
 const SIZES = [
   { width: 320, height: 700 },
   { width: 390, height: 844 },

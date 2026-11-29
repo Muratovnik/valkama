@@ -33,6 +33,10 @@ import { hint, pass } from './hintFramesPage.ts'
 import { PROJECT, SESSION } from './served/analyticsBarStates.ts'
 import { test } from './test.ts'
 
+// Each test opens a page of its own, serves it a failing double and holds its reads, sharing
+// nothing with another test, so they run side by side rather than one after another.
+test.describe.configure({ mode: 'parallel' })
+
 const WIDTHS = [320, 340, 360, 370, 380, 384, 390, 399, 400, 401, 410, 430] as const
 
 /**
