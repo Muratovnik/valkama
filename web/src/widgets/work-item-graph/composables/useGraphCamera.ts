@@ -46,6 +46,7 @@ import type {
   HeldFrame,
   TakenZoom,
 } from '@/widgets/work-item-graph/utils/graphCamera.ts'
+import { farDashAt } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
 import { FRAME_GAP, GRAPH_ZOOM_MIN } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 import type { GraphLayout } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 import { revealView } from '@/widgets/work-item-graph/utils/graphReveal.ts'
@@ -222,6 +223,8 @@ export function useGraphCamera(input: CameraInput) {
   /** Zoomed out past reading: cards are blocks and headers bands, their folds hidden. */
   const overview = computed(() => (viewport?.value.zoom ?? 1) < OVERVIEW_ZOOM)
   const far = computed(() => (viewport?.value.zoom ?? 1) < FAR_ZOOM)
+  /** A context line's dash out where its own is under a pixel, none nearer in. */
+  const farDash = computed(() => farDashAt(viewport?.value.zoom ?? 1))
 
   return {
     fitted,
@@ -246,6 +249,7 @@ export function useGraphCamera(input: CameraInput) {
       const chosen = placed ? graphChosen(placed, anchorOptions(), overview.value) : undefined
       return chosen?.id ?? null
     }),
+    farDash,
     far,
     fitWhole,
     holdFrame,

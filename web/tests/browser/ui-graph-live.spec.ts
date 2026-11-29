@@ -128,6 +128,33 @@ test('in a forced palette the live line is drawn in the colour kept for what is 
   expect(paint.rest).not.toBe(paint.highlight)
 })
 
+test('in a forced palette a live context line draws its dashes in that colour too, held wider', async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: 'active' })
+  await page.goto(surface('folded'))
+  await settled(page)
+  // The line folded onto the largest goal is the sample's one context line, three runs long.
+  const runs = page.locator('[data-dash]')
+  await expect(runs).toHaveCount(3)
+  const paint = await page.evaluate(() => {
+    const probe = document.createElement('i')
+    probe.style.color = 'Highlight'
+    document.body.append(probe)
+    const highlight = getComputedStyle(probe).color
+    probe.remove()
+    const strokes = [...document.querySelectorAll('[data-dash]')].map((run) => {
+      const style = getComputedStyle(run)
+      return { stroke: style.stroke, width: Number.parseFloat(style.strokeWidth) }
+    })
+    return { highlight, strokes }
+  })
+  for (const run of paint.strokes) {
+    expect(run.stroke).toBe(paint.highlight)
+    expect(run.width).toBeGreaterThan(1.6)
+  }
+})
+
 for (const colorScheme of ['dark', 'light'] as const)
   test(`in the ${colorScheme} forced palette the sessions' signs stay drawn, on a card and in the key`, async ({
     page,

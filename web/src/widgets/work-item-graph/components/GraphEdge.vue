@@ -5,6 +5,24 @@
  * A line live work runs along looks so by its stroke alone, which the field gives it
  * (`GraphField`): nothing runs along it, since anything moving on the field repaints the
  * whole field on every frame.
+ *
+ * A block is one solid path. A context line is dashed, and its dashes are drawn as its
+ * straight runs (`routeRuns`), each marked `data-dash` and starting its dash as far into
+ * the pattern as the runs before it reach along the route: the browser dashes a straight
+ * line only where it is in sight, a bent one along all of it on every frame the camera
+ * moves. The whole route is still one path, drawn over the runs so its arrow covers the
+ * line's end as before, drawing no stroke of its own; it holds the arrow, the line's
+ * length and the area a pointer finds it by.
+ *
+ * Zoomed out past `DASH_UNSEEN_ZOOM` a run's dash and its gap together are under a pixel.
+ * There the runs are not drawn and the route itself is dashed, with the dash the host gives
+ * (`farDash`, from `farDashAt`): a few pixels on the screen, so the line still reads as
+ * dashed, and so few dashes to a line that dashing all of it costs little. Only the line's
+ * own paths restyle when that dash changes: a value the whole field inherits restyled every
+ * card with them, a third of a second on a large space.
+ *
+ * The stroke and its width come from the field (`GraphField`) as `--graph-line-stroke`
+ * and `--graph-line-width`.
  */
 import { computed } from 'vue'
 
@@ -12,27 +30,58 @@ import { BaseEdge } from '@vue-flow/core'
 import type { EdgeProps } from '@vue-flow/core'
 import type { ElkPoint } from 'elkjs/lib/elk-api'
 
+import { ROUTE_DASH, routePath, routeRuns } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
+
 import type { PlanningEdge } from '@/shared/api/planningModel.ts'
 
-const props =
-  defineProps<
-    Pick<
-      EdgeProps<{ kind: PlanningEdge['kind']; points: ElkPoint[]; live?: boolean }>,
-      'id' | 'data' | 'markerEnd'
-    >
-  >()
-const path = computed(
-  () =>
-    props.data?.points
-      .map((point, index) => `${index ? 'L' : 'M'} ${point.x} ${point.y}`)
-      .join(' ') ?? '',
-)
+const props = defineProps<
+  Pick<
+    EdgeProps<{ kind: PlanningEdge['kind']; points: ElkPoint[]; live?: boolean }>,
+    'id' | 'data' | 'markerEnd'
+  > & {
+    /** A context line's dash where a run's is under a pixel (`farDashAt`), none nearer in. */
+    farDash?: number
+  }
+>()
+const points = computed(() => props.data?.points ?? [])
+const path = computed(() => routePath(points.value))
+const runs = computed(() => (props.data?.kind === 'blocks' ? [] : routeRuns(points.value)))
+const RUN_DASH = `${ROUTE_DASH} ${ROUTE_DASH}`
+/** Far out, a context line is its route, dashed, and its runs are not drawn. */
+const far = computed(() => runs.value.length > 0 && props.farDash !== undefined)
+/** Over its runs, the route draws no stroke. */
+const routeOpacity = computed(() => (runs.value.length > 0 && !far.value ? 0 : undefined))
+const routeDash = computed(() => (far.value ? `${props.farDash} ${props.farDash}` : undefined))
+const runDisplay = computed(() => (far.value ? 'none' : undefined))
 </script>
 
 <template>
+  <path
+    v-for="run in runs"
+    :key="run.from"
+    class="graph-edge-dash"
+    :d="run.d"
+    :stroke-dasharray="RUN_DASH"
+    :stroke-dashoffset="run.from"
+    :display="runDisplay"
+    data-dash
+  />
   <BaseEdge
     :id="id"
     :path="path"
     :marker-end="markerEnd"
+    :stroke-opacity="routeOpacity"
+    :stroke-dasharray="routeDash"
   />
 </template>
+
+<style scoped>
+.graph-edge-dash {
+  fill: none;
+  stroke: var(--graph-line-stroke, var(--color-graph-line-muted));
+  stroke-width: var(--graph-line-width, 1.6);
+
+  /* The route over the runs is what a pointer finds the line by. */
+  pointer-events: none;
+}
+</style>
