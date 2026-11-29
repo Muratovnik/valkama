@@ -310,12 +310,27 @@ class CodexRun:
             },
         )
 
-    def started(self, at: float, trigger: str = "composer") -> None:
-        self._row(
-            at,
-            "event_msg",
-            {"type": "task_started", "turn_attribution": {"turn_trigger": trigger}},
-        )
+    def started(
+        self,
+        at: float,
+        trigger: str = "composer",
+        *,
+        initiator: str | None = None,
+        parent_turn: str | None = None,
+        attributed: bool = True,
+    ) -> None:
+        """A turn's start. `initiator` is the path of the agent that started it, which a
+        client writes in a child thread whose parent started the turn and leaves null for a
+        person's; an older client writes no attribution at all (`attributed=False`)."""
+
+        payload: dict[str, object] = {"type": "task_started"}
+        if attributed:
+            payload["turn_attribution"] = {
+                "turn_trigger": trigger,
+                "initiating_agent_path": initiator,
+                "parent_turn_id": parent_turn,
+            }
+        self._row(at, "event_msg", payload)
 
     def complete(self, at: float) -> None:
         self._row(at, "event_msg", {"type": "task_complete", "duration_ms": 1})

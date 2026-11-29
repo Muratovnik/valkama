@@ -10,6 +10,7 @@ import itertools
 import unittest
 
 from server.telemetry.usage_clock import BACKGROUND_LIMIT_SECONDS, MODEL_WAIT_LIMIT_SECONDS
+from server.telemetry.usage_steps import PEER, claude_step
 from tests.usage_fixtures import HOUR, MINUTE, Case, stamp
 
 
@@ -311,6 +312,51 @@ class SubagentTests(Case):
         self.read()
         self.assertEqual(150.0, self.seconds("sess-1", "worker"))
         self.assertEqual(2 * HOUR - 100, self.run_row("sess-1", "worker")["subagent_seconds"])
+        self.assertEqual(0, self.run_row("sess-1", "worker")["human_seconds"])
+
+    def test_a_turn_its_coordinator_started_is_no_prompt_of_a_person(self) -> None:
+        """What `SendMessage` to a subagent writes in its transcript: a `user` record of
+        origin `coordinator` and `isMeta`, its text a string. The clock reads it as a peer's
+        input, so the wait before it is the subagent's, not a person's."""
+
+        row = {
+            "type": "user",
+            "timestamp": stamp(0),
+            "sessionId": "sess-1",
+            "isSidechain": True,
+            "agentId": "worker",
+            "isMeta": True,
+            "origin": {"kind": "coordinator"},
+            "message": {"role": "user", "content": "more"},
+        }
+        step = claude_step(row, "sess-1")
+        assert step is not None
+        self.assertEqual(PEER, step.kind)
+
+    def test_a_subagents_wait_before_its_stop_hook_wakes_it_is_counted_as_a_persons(
+        self,
+    ) -> None:
+        """Characterization: where a Claude subagent's time counted as a person's comes from.
+
+        A keep-warm wake from a stop hook is bookkeeping to the clock; written over a minute
+        after the turn ended, it says a person came back, and the reply it asks for is read
+        as the start of a person's turn, so the time up to that reply is a person's too.
+        """
+
+        self.session()
+        self.ticks((0, 3 * HOUR))
+        worker = self.subagent("sess-1", "worker")
+        worker.prompt(0, "go", origin=None)
+        worker.end_turn(100)
+        worker.prompt(
+            HOUR + 100, "Stop hook feedback:\nkeepwarm: still waiting", origin=None, isMeta=True
+        )
+        worker.end_turn(HOUR + 110)
+        self.read()
+        row = self.run_row("sess-1", "worker")
+        self.assertEqual(HOUR + 10, row["human_seconds"])
+        self.assertEqual(0, row["subagent_seconds"])
+        self.assertEqual(100.0, self.seconds("sess-1", "worker"))
 
 
 class FailureTests(Case):

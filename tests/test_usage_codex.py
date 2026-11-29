@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 
+from server.telemetry.usage_steps import PEER, PROMPT, Step, codex_step
 from tests.usage_fixtures import HOUR, Case, CodexRun, stamp
 
 
@@ -184,6 +185,90 @@ class CodexTests(CodexCase):
         self.assertEqual(HOUR - 10, row["human_seconds"])
         self.assertEqual(HOUR - 10, row["subagent_seconds"])
         self.assertEqual(9 + 10 + 5, self.seconds())
+
+
+class ParentTurnTests(CodexCase):
+    """A child thread's next turn, which its parent started, as the clock reads it today.
+
+    Characterization, not the rule: these say where the wait before such a turn goes now.
+    The record that starts it is `task_started`. A client that attributes turns names the
+    agent that started one in `initiating_agent_path` and leaves it null for a person's,
+    whatever the trigger says: the parent's turn is triggered as `composer`, `queue` or
+    `resume_interrupted_task`, the words a person's turn has. An older client writes no
+    attribution, and a reviewer thread's turn is triggered as `guardian_review`.
+    """
+
+    def child(self, thread: str = "kid") -> CodexRun:
+        parent = self.rollout()
+        parent.settings(1)
+        parent.started(1)
+        parent.complete(10)
+        run = CodexRun(
+            self.root / "codex" / "2030/03/04" / f"rollout-{thread}.jsonl", thread, "sess-1"
+        )
+        run.settings(1)
+        return run
+
+    @staticmethod
+    def start_step(**options: object) -> Step | None:
+        payload: dict[str, object] = {"type": "task_started"}
+        payload.update(options)
+        return codex_step({"timestamp": stamp(0), "type": "event_msg", "payload": payload}, {})
+
+    def test_a_turn_its_parent_started_is_read_as_a_persons_prompt(self) -> None:
+        by_parent = {
+            "turn_trigger": "composer",
+            "initiating_agent_path": "/main",
+            "parent_turn_id": "turn-p",
+        }
+        by_person = {"turn_trigger": "composer", "initiating_agent_path": None}
+        unattributed = self.start_step()
+        assert unattributed is not None
+        self.assertEqual(PROMPT, unattributed.kind)
+        for attribution in (by_parent, by_person):
+            step = self.start_step(turn_attribution=attribution)
+            assert step is not None
+            self.assertEqual(PROMPT, step.kind, attribution)
+        reviewer = self.start_step(turn_attribution={"turn_trigger": "guardian_review"})
+        assert reviewer is not None
+        self.assertEqual(PEER, reviewer.kind)
+
+    def test_the_wait_before_a_turn_its_parent_started_is_counted_as_a_persons(self) -> None:
+        run = self.child()
+        self.ticks((0, 2 * HOUR))
+        run.started(1, initiator="/main", parent_turn="turn-p1")
+        run.usage_record(5, input_tokens=9, cached=0, output=1)
+        run.complete(20)
+        run.started(HOUR + 20, initiator="/main", parent_turn="turn-p2")
+        run.usage_record(HOUR + 25, input_tokens=9, cached=0, output=1)
+        run.complete(HOUR + 40)
+        self.read()
+        row = self.run_row("sess-1", "kid")
+        self.assertEqual(HOUR, row["human_seconds"])
+        self.assertEqual(0, row["subagent_seconds"])
+        self.assertEqual(19 + 20, self.seconds("sess-1", "kid"))
+
+    def test_an_unattributed_next_turn_of_a_child_is_counted_as_a_persons_wait(self) -> None:
+        run = self.child()
+        self.ticks((0, 2 * HOUR))
+        run.started(1, attributed=False)
+        run.complete(20)
+        run.started(HOUR + 20, attributed=False)
+        run.complete(HOUR + 40)
+        self.read()
+        self.assertEqual(HOUR, self.run_row("sess-1", "kid")["human_seconds"])
+
+    def test_a_reviewer_threads_next_turn_is_counted_as_a_subagent_wait(self) -> None:
+        run = self.child("reviewer")
+        self.ticks((0, 2 * HOUR))
+        run.started(1, "guardian_review", parent_turn="turn-p1")
+        run.complete(20)
+        run.started(HOUR + 20, "guardian_review", parent_turn="turn-p2")
+        run.complete(HOUR + 40)
+        self.read()
+        row = self.run_row("sess-1", "reviewer")
+        self.assertEqual(0, row["human_seconds"])
+        self.assertEqual(HOUR, row["subagent_seconds"])
 
 
 class CodexSettingsTests(CodexCase):
