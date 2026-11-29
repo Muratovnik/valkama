@@ -382,21 +382,22 @@ explicitly authorizes that hook mutation and its rollback:
   where it is untouched. After a merge, the branch's records count on the merged
   head the same way, beside a record made there. On the integrated head the
   integrator runs, under `tests/run_record.py run`, each step that
-  `python tests/run_record.py check` over that head's record and those of the
-  branch and of main's head names as touched, the browser suite
-  (`npm run test:browser:allowed` in `web/`) among them, and no other. Only one
-  browser suite goes on a machine at a time: two at once fail tests that pass
-  alone.
+  `python tests/run_record.py check --specs-out FILE` over that head's record
+  and those of the branch and of main's head names as touched, and of the
+  browser suite what FILE names, as `.agents/rules/quality-gates.md` says.
+  Only one browser suite goes on a machine at a time: two at once fail tests
+  that pass alone.
   The runner, `npm test` and the whole `unittest` suite go through the
-  machine's heavy-process gate for every checkout on it, each as a kind of run
-  `.heavy-gate.toml` declares: in an agent's session a run that finds no room
-  exits 75 and says why, and `HEAVY_GATE_WAIT=1` makes it wait.
+  machine's heavy-process gate, with the kinds `.heavy-gate.toml` declares: in
+  an agent's session a run that finds no room exits 75, and
+  `HEAVY_GATE_WAIT=1` makes it wait.
   A defect that depends on a neighbouring worktree shows up only at this run.
 - When the work is split across parallel worktrees of this repository, each
   worktree is made with `python tests/worktree.py add`, which links its
   `web` and `desktop` `node_modules` to the main checkout's where the lockfile
   is the same byte for byte, and removed with `python tests/worktree.py
-  remove`, which takes the links out first. `npm ci` runs only in a package
+  remove`, which takes the links out first and moves the records made at main's
+  head into the main checkout's `tmp/records/`. `npm ci` runs only in a package
   with no link: through one it empties the modules of every checkout sharing
   them. The runners refuse a worktree with a copy where a link was due.
 

@@ -68,10 +68,7 @@ Each command below runs in `web/`:
   path (`production-list.spec.ts`, `production-list`,
   `tests/browser/production-list.spec.ts`). Outside `tests/run_record.py run`,
   which names its record in `VALKAMA_RUN_RECORD`, it refuses more than 10 specs
-  but `--list`: only a record carries the run onto later commits. The
-  runner reads the whole command line and refuses what it
-  cannot read before it asks the gate for room, so a refusal never follows a
-  wait.
+  but `--list`: only a record carries the run onto later commits.
 
 The specs that use the system clipboard are named in
 `web/tests/browser/clipboardSpecs.ts`, and they run only when asked for: with
@@ -195,12 +192,11 @@ step of that name; a step that `run` records takes the name of its command's
 words, so `run --out DIR -- typos` is the step `typos` the integrator requires
 of a worker's record. `run` replaces the record in DIR once the tree has
 changed, so each commit's checks go into a directory of their own. `run` and
-`gates` both refuse a tree with uncommitted changes, untracked files among them,
-before the first step and naming the files, since that record holds only while
-those same changes stand; `gates` refuses it before the toolchain check too, and
+`gates` refuse a tree with uncommitted changes, untracked files among them,
+before the first step, since that record holds only while those changes stand;
 `--allow-dirty` runs either there all the same. A run its runner refused
 before any test started, the browser runner's exit 2 or the heavy-process gate's
-75 for no room, each with the line it says then, is not recorded, so its
+75 for no room, is not recorded, so its
 corrected run joins the record without the other steps running again; a run
 whose tests ran and failed stays, beside any rerun. Use `gates`
 instead of a wrapper of your own, and
@@ -239,7 +235,10 @@ script runs, including those the scripts it runs reach, so a touched one of them
 needs no run of its own. The same step is the same words in the same directory, for
 the browser runner but its list file, whose specs `run` keeps. The chain's Python reach is this
 checkout's import graph, so a worktree's chain is checked with that worktree's
-own `tests/run_record.py`.
+own `tests/run_record.py`. `check --specs-out FILE` writes what of the browser
+suite the chain needs run again, as `check --help` says; the `server-` specs
+of a list run apart, with `--project=server` and `VALKAMA_BROWSER_STORE`
+naming an empty directory.
 
 Heavy runs beside one another fail tests that pass alone, so each goes through
 the machine's heavy-process gate, `heavy-gate`, which Host Runtime installs with
