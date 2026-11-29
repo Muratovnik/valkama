@@ -93,126 +93,6 @@ is complete on its own.
   `tests/test_store_schema_pin.py` pins the fresh store's
   declaration to the version it belongs to: a change to that declaration without
   a raise fails it, and the commit that makes the raise moves the pin there.
-- For Valkama changes run:
-
-```powershell
-python -m ruff check .
-python -m ruff format --check .
-python tests/commit_subjects.py
-python .github/relkit.pyz audit --history
-typos
-vulture server tests valkama.py vulture_whitelist.py --min-confidence 60
-mypy
-lint-imports --cache-dir .cache/import-linter
-semgrep scan --config p/python --config p/security-audit --metrics off --error server valkama.py
-python tests/parallel.py --coverage
-python -m coverage report
-python windows/release.py coverage-margin
-cd web
-npm test
-npm run build
-cd ../desktop
-npm test
-```
-
-`tests/parallel.py` runs every test module in a process of its own, several at
-once, and sums their results into one unittest verdict. The same suite in one
-process is still `python -m coverage run -m unittest discover -s . -p "test_*.py"`.
-
-The history step reads every commit and refuses a tracked tree with uncommitted
-changes, so it is not a step between commits: it runs on the clean head before
-that head is published, in the integrator's full run and before a push or a
-release. Between commits,
-`python .github/relkit.pyz audit --staged` in the commit step below checks what
-is about to be committed.
-
-On the owner workstation, install the private-value gate only when the user
-explicitly authorizes that hook mutation and its rollback:
-`python .github/relkit.pyz protect install`. Before the first push, verify with
-`python .github/relkit.pyz audit --history --owner`.
-
-When the work is split across parallel worktrees of this repository, the checks
-split with it:
-
-- The worker of one worktree runs, right after each commit and each through
-  `python tests/run_record.py run` into a result directory of that commit's
-  own, whose records its report cites: the targeted
-  tests of what the commit changed, `python tests/commit_subjects.py` and
-  `typos`, the last as `python tests/run_record.py run --out DIR -- typos` so
-  the record holds a step named `typos`; when the commit touches `web/`, also `npm run lint`, `npm run typecheck`,
-  `npm run check:ui-system` and `npm run lint:dead` there; an export a commit
-  leaves unused fails nothing else short of the whole `npm test`. A step of an
-  earlier record whose inputs the commit did not touch is not run again:
-  `python tests/run_record.py check NEW OLD ... --require typos` takes the
-  records as a chain, the newest made at the tree as it is now, and names each
-  step of an earlier one a change since touched, with the path; that step goes
-  into the new record. The worker does not run the whole browser suite or the
-  history audit.
-- The integrator accepts a worker's branch only on the records its report
-  cites, checked in that worktree with that worktree's `python tests/run_record.py
-  check DIR [DIR ...] --tree <the worktree> --require typos`, which refuses a record
-  with no `typos` step and a chain that leaves a touched step without a record
-  where it is untouched. After a merge, the branch's records count on the merged
-  head the same way, beside a record made there: a step whose inputs the other
-  side of the merge did not change is not run again, and the check names each
-  one it did change, which the integrator reruns.
-  The integrator runs the full list above and the whole browser suite once, on
-  the integrated head, through `npm run test:browser:allowed` in `web/` under
-  `tests/run_record.py run`. Only one such run goes on a machine at a time: two
-  at once fail tests that pass alone.
-  The runner, `npm test` and the whole `unittest` suite go through the
-  machine's heavy-process gate for every checkout on it, each as a kind of run
-  `.heavy-gate.toml` declares: in an agent's session a run that finds no room
-  exits 75 and says why, and `HEAVY_GATE_WAIT=1` makes it wait.
-  A defect that depends on a neighbouring worktree shows up only at this run.
-- Each worktree is made with `python tests/worktree.py add`, which links its
-  `web` and `desktop` `node_modules` to the main checkout's where the lockfile
-  is the same byte for byte, and removed with `python tests/worktree.py
-  remove`, which takes the links out first. `npm ci` runs only in a package
-  with no link: through one it empties the modules of every checkout sharing
-  them. The runners refuse a worktree with a copy where a link was due.
-
-How to run a browser spec, a probe or the whole suite, and the specs the
-runner leaves out, is in
-`.agents/rules/quality-gates.md`: read it before the first browser run.
-
-What a web test may select a set by, and what lets its check fail, is in
-`.agents/rules/web-tests.md`: read it before writing or changing a test under
-`web/tests`.
-
-`npm run build` is mandatory, and it is not the last step. The server serves the
-snapshot of `web/dist` it read when it started, so a browser check against a
-listener that predates the build inspects the bundle that build replaced, and a
-green screenshot means nothing. Rebuild, then prove that the listener on port
-8642 is the Valkama-managed process in scope before restarting it for live
-verification and handoff. If ownership cannot be proved, do not stop it and
-report live acceptance blocked. Leaving it stale is not a cosmetic loss: the tray
-compares runtime identities, so a stale listener makes it refuse every click. When anything under `desktop/` changed, run
-`npm run dist` there as well; the installed app is a separate artifact that no
-web build touches, and reporting a desktop change as delivered without it hands
-the owner their previous binary. A browser an agent drives against a real listener
-opens a card through its route or `/open/<number>?in=browser`, because `/open/<number>`
-alone starts the desktop app on the person's screen, and a visible Electron
-window is opened only at a time agreed with the person.
-
-Every tool above is a development dependency pinned in `requirements-dev.txt`
-(semgrep in `requirements-semgrep.txt`, for an environment of its own that
-`.agents/rules/quality-gates.md` describes), configured in `pyproject.toml`.
-The server itself imports nothing outside the
-standard library and must keep it that way, because the desktop app launches the
-system Python with no virtualenv.
-
-What each gate runs, what each ratchet measures, and the traps that earned their
-sentences live in `.agents/rules/quality-gates.md`, to read before touching the
-toolchain, the tests, or a number a gate compares against. Two rules from it are
-always in force:
-
-- Ratchets only tighten. The mypy overrides list only empties, the coverage
-  floor `fail_under` only rises, and a module or test absent from a list is
-  checked, not skipped.
-- Dead code fails the gate on both sides: knip for the web, vulture for the
-  Python server.
-
 Before adding a `subprocess.run`, read `.agents/rules/subprocess-encoding.md`.
 On Windows `text=True` swallows decode failures, so subprocess text goes through
 `processes.run_text` — bytes in, decoded with a named codec and error policy —
@@ -418,6 +298,148 @@ force, and the gates hold each:
   fixture, before a commit carries it into history. Never hand off task-owned
   staged changes, and preserve any pre-existing staged state. Push only when the
   user explicitly requests it.
+
+## Checks
+
+| Level | Who, when | Runs | Covers |
+|---|---|---|---|
+| `edit` | the author, while editing | a unittest module or subpackage by name; Vitest files through `npm run test:unit:files -- <file> ...` in `web/` and one browser spec, as `.agents/rules/quality-gates.md` says | the code being changed |
+| `handoff` | every worker, right after each commit | the route under `handoff` below | what the commit changed |
+| `integration` | whoever integrates, once, on the integrated head | the list below and the whole browser suite | the whole suite and every gate |
+| `release` | the release session | `python .github/relkit.pyz release prepare <version>`, in the order `CONTRIBUTING.md` gives in "From candidate to publication" | the release candidate |
+
+A worker is the session or subagent doing one task in its own branch or
+worktree. A session that carries a change alone runs `handoff` as it works and
+`integration` once, before the head goes further: an install, a push or a
+release.
+
+Documents are `.agents/rules/` and `CLAUDE.md`. A change to documents alone
+runs the commit step's `python .github/relkit.pyz audit --staged` and, at
+`handoff`, `python tests/commit_subjects.py` and `typos`, and no tests. A file a
+test reads is not a document, and its change runs `handoff` as code does:
+`AGENTS.md` (`tests/test_isolated.py`, `tests/test_commit_subjects.py`), every
+`*.md` under `docs/`, `README.md`, `SERVICE.md`, `CONTRIBUTING.md`,
+`CHANGELOG.md` and `DESIGN.md` (`tests/test_docs_lifecycle.py` and the modules
+`python tests/affected.py HEAD~1..HEAD --list --why` names; `DESIGN.md` is read
+in `web/` too).
+
+- The `integration` list. For Valkama changes run:
+
+```powershell
+python -m ruff check .
+python -m ruff format --check .
+python tests/commit_subjects.py
+python .github/relkit.pyz audit --history
+typos
+vulture server tests valkama.py vulture_whitelist.py --min-confidence 60
+mypy
+lint-imports --cache-dir .cache/import-linter
+semgrep scan --config p/python --config p/security-audit --metrics off --error server valkama.py
+python tests/parallel.py --coverage
+python -m coverage report
+python windows/release.py coverage-margin
+cd web
+npm test
+npm run build
+cd ../desktop
+npm test
+```
+
+`tests/parallel.py` runs every test module in a process of its own, several at
+once, and sums their results into one unittest verdict. The same suite in one
+process is still `python -m coverage run -m unittest discover -s . -p "test_*.py"`.
+
+The history step reads every commit and refuses a tracked tree with uncommitted
+changes, so it is not a step between commits: it runs on the clean head before
+that head is published, in the integrator's full run and before a push or a
+release. Between commits,
+`python .github/relkit.pyz audit --staged` in the commit step above checks what
+is about to be committed.
+
+On the owner workstation, install the private-value gate only when the user
+explicitly authorizes that hook mutation and its rollback:
+`python .github/relkit.pyz protect install`. Before the first push, verify with
+`python .github/relkit.pyz audit --history --owner`.
+
+- At `handoff`, every worker runs, right after each commit and each through
+  `python tests/run_record.py run` into a result directory of that commit's
+  own, whose records its report cites: the targeted
+  tests of what the commit changed, `python tests/commit_subjects.py` and
+  `typos`, the last as `python tests/run_record.py run --out DIR -- typos` so
+  the record holds a step named `typos`; when the commit touches `web/`, also `npm run lint`, `npm run typecheck`,
+  `npm run check:ui-system` and `npm run lint:dead` there; an export a commit
+  leaves unused fails nothing else short of the whole `npm test`. A step of an
+  earlier record whose inputs the commit did not touch is not run again:
+  `python tests/run_record.py check NEW OLD ... --require typos` takes the
+  records as a chain, the newest made at the tree as it is now, and names each
+  step of an earlier one a change since touched, with the path; that step goes
+  into the new record. The worker does not run the whole browser suite or the
+  history audit.
+- At `integration`, the integrator accepts a worker's branch only on the
+  records its report cites, checked in that worktree with that worktree's `python tests/run_record.py
+  check DIR [DIR ...] --tree <the worktree> --require typos`, which refuses a record
+  with no `typos` step and a chain that leaves a touched step without a record
+  where it is untouched. After a merge, the branch's records count on the merged
+  head the same way, beside a record made there: a step whose inputs the other
+  side of the merge did not change is not run again, and the check names each
+  one it did change, which the integrator reruns.
+  The integrator runs the full list above and the whole browser suite once, on
+  the integrated head, through `npm run test:browser:allowed` in `web/` under
+  `tests/run_record.py run`. Only one such run goes on a machine at a time: two
+  at once fail tests that pass alone.
+  The runner, `npm test` and the whole `unittest` suite go through the
+  machine's heavy-process gate for every checkout on it, each as a kind of run
+  `.heavy-gate.toml` declares: in an agent's session a run that finds no room
+  exits 75 and says why, and `HEAVY_GATE_WAIT=1` makes it wait.
+  A defect that depends on a neighbouring worktree shows up only at this run.
+- When the work is split across parallel worktrees of this repository, each
+  worktree is made with `python tests/worktree.py add`, which links its
+  `web` and `desktop` `node_modules` to the main checkout's where the lockfile
+  is the same byte for byte, and removed with `python tests/worktree.py
+  remove`, which takes the links out first. `npm ci` runs only in a package
+  with no link: through one it empties the modules of every checkout sharing
+  them. The runners refuse a worktree with a copy where a link was due.
+
+How to run a browser spec, a probe or the whole suite, and the specs the
+runner leaves out, is in
+`.agents/rules/quality-gates.md`: read it before the first browser run.
+
+What a web test may select a set by, and what lets its check fail, is in
+`.agents/rules/web-tests.md`: read it before writing or changing a test under
+`web/tests`.
+
+`npm run build` is mandatory, and it is not the last step. The server serves the
+snapshot of `web/dist` it read when it started, so a browser check against a
+listener that predates the build inspects the bundle that build replaced, and a
+green screenshot means nothing. Rebuild, then prove that the listener on port
+8642 is the Valkama-managed process in scope before restarting it for live
+verification and handoff. If ownership cannot be proved, do not stop it and
+report live acceptance blocked. Leaving it stale is not a cosmetic loss: the tray
+compares runtime identities, so a stale listener makes it refuse every click. When anything under `desktop/` changed, run
+`npm run dist` there as well; the installed app is a separate artifact that no
+web build touches, and reporting a desktop change as delivered without it hands
+the owner their previous binary. A browser an agent drives against a real listener
+opens a card through its route or `/open/<number>?in=browser`, because `/open/<number>`
+alone starts the desktop app on the person's screen, and a visible Electron
+window is opened only at a time agreed with the person.
+
+Every tool above is a development dependency pinned in `requirements-dev.txt`
+(semgrep in `requirements-semgrep.txt`, for an environment of its own that
+`.agents/rules/quality-gates.md` describes), configured in `pyproject.toml`.
+The server itself imports nothing outside the
+standard library and must keep it that way, because the desktop app launches the
+system Python with no virtualenv.
+
+What each gate runs, what each ratchet measures, and the traps that earned their
+sentences live in `.agents/rules/quality-gates.md`, to read before touching the
+toolchain, the tests, or a number a gate compares against. Two rules from it are
+always in force:
+
+- Ratchets only tighten. The mypy overrides list only empties, the coverage
+  floor `fail_under` only rises, and a module or test absent from a list is
+  checked, not skipped.
+- Dead code fails the gate on both sides: knip for the web, vulture for the
+  Python server.
 
 ## Web platform guidance
 
