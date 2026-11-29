@@ -4,7 +4,7 @@ The gap between neighbouring records counts as work, except:
 
 | Left out as | When |
 |---|---|
-| `human` | a turn ended and the next thing is a person's prompt; a question to a person (`AskUserQuestion`, `request_user_input`) from its call to its answer; a permission request (`attention`) until the call goes on |
+| `human` | a turn ended and the next thing is a person's prompt; a question to a person (`AskUserQuestion`, `request_user_input`) from its call to its answer; a notice that waits for the person (`attention` with a type in `hooks.turns.ASKS`, or with none) until the call goes on |
 | `subagent` | a turn ended and the next thing is a subagent's notice or message, or a foreground subagent call. That time is in the subagent's own segments. A subagent with no transcript of its own has nobody else to carry it, so it counts here instead |
 | `external` | after `system/api_error` until the next reply, and a model wait over `MODEL_WAIT_LIMIT_SECONDS` |
 | `gap` | what lies in a hole between liveness intervals, and everything between the last record of a run that fell (a prompt arrives with a tool call unanswered) and the next one: nothing is built on a run's end |

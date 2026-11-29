@@ -27,6 +27,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
 from .. import transcripts
+from ..hooks.turns import ASKS
 from ..planning import agents, calls, ladder
 from . import liveness, usage_claims
 from .usage_claims import Claimant
@@ -520,8 +521,10 @@ class Collector:
         memo = state.setdefault("codex", {}) if target.client == CODEX else {}
         return steps_of(lines, target, memo)
 
-    def _events(self, target: Target, after: int) -> list[tuple[float, int, str, str | None]]:
-        """What the store knows of this run since last time: writes and permission requests.
+    def _events(
+        self, target: Target, after: int
+    ) -> list[tuple[float, int, str, str | None, str | None]]:
+        """What the store knows of this run since last time: writes and notices.
 
         A Codex child thread reports under its own id as its session, since no hook names
         it as a subagent.
@@ -533,9 +536,15 @@ class Collector:
             else (target.session, target.agent)
         )
         return [
-            (moment(str(row["at"])), int(row["id"]), str(row["kind"]), row["work_item_id"])
+            (
+                moment(str(row["at"])),
+                int(row["id"]),
+                str(row["kind"]),
+                row["work_item_id"],
+                row["reason"],
+            )
             for row in self.conn.execute(
-                "SELECT id, kind, work_item_id, COALESCE(occurred_at, received_at) AS at"
+                "SELECT id, kind, work_item_id, reason, COALESCE(occurred_at, received_at) AS at"
                 " FROM execution_events WHERE session_id = ? AND id > ?"
                 " AND COALESCE(agent_id, '') = ? AND ((kind = ? AND identity_state = ?"
                 " AND work_item_id IS NOT NULL) OR kind = 'attention') ORDER BY id",
@@ -544,11 +553,11 @@ class Collector:
         ]
 
     @staticmethod
-    def _mark_event(clock: Clock, event: tuple[float, int, str, str | None]) -> None:
-        at, _identity, kind, item = event
+    def _mark_event(clock: Clock, event: tuple[float, int, str, str | None, str | None]) -> None:
+        at, _identity, kind, item, reason = event
         if kind == calls.KIND and item is not None:
             clock.mark_write(at, item)
-        elif kind == "attention":
+        elif kind == "attention" and (reason is None or reason in ASKS):
             clock.mark_attention(at)
 
     # -- what places a stretch of work ----------------------------------------
