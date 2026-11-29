@@ -508,8 +508,9 @@ class RunTests(TreeCase):
     def test_the_command_is_told_the_result_directory_by_the_name_the_browser_runner_reads(
         self,
     ) -> None:
-        source = (ROOT / "web" / "tests" / "browser" / "allowedRun.ts").read_text(encoding="utf-8")
-        read = re.search(r"const recordVariable = '([A-Z_]+)'", source)
+        # The constant lives in the run summary, which the browser runner imports.
+        source = (ROOT / "web" / "tests" / "browser" / "runSummary.ts").read_text(encoding="utf-8")
+        read = re.search(r"export const recordVariable = '([A-Z_]+)'", source)
         assert read is not None, "the browser runner no longer names the variable it reads so"
         show = "import os, sys; print(os.environ.get(sys.argv[1]))"
         given = {name: value for name, value in os.environ.items() if name != read.group(1)}

@@ -7,6 +7,7 @@ import type { PlaywrightTestConfig } from '@playwright/test'
 import { lockedCommand, spawnInherited } from '../heavyLock.ts'
 import { harnessPort } from './browserRun.ts'
 import { clipboardOptIn, clipboardSpecs } from './clipboardSpecs.ts'
+import { recordVariable } from './runSummary.ts'
 import { serverStore } from './serverStore.ts'
 import { timedList } from './timedChecks.ts'
 
@@ -117,8 +118,6 @@ const everyClipboardSpec = 'all'
  * batch of the suite more.
  */
 const targetedSpecs = 10
-/** What `tests/run_record.py run` sets for its command: the directory its record is in. */
-const recordVariable = 'VALKAMA_RUN_RECORD'
 
 /**
  * The options of `playwright test` that take a value, by every spelling, each mapped to its long
