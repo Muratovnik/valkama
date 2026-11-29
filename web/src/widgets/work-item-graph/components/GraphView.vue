@@ -33,6 +33,7 @@ import GraphLayoutStatus from '@/widgets/work-item-graph/components/GraphLayoutS
 import GraphLegend from '@/widgets/work-item-graph/components/GraphLegend.vue'
 import GraphNodeCard from '@/widgets/work-item-graph/components/GraphNodeCard.vue'
 import { useGraphCamera } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
+import { provideGraphFarDash } from '@/widgets/work-item-graph/composables/useGraphFarDash.ts'
 import { useGraphFlowElements } from '@/widgets/work-item-graph/composables/useGraphFlowElements.ts'
 import { useGraphGroundTap } from '@/widgets/work-item-graph/composables/useGraphGroundTap.ts'
 import { useGraphKey } from '@/widgets/work-item-graph/composables/useGraphKey.ts'
@@ -232,6 +233,7 @@ const {
   ],
   narrowings: [() => props.filter, showDone],
 })
+provideGraphFarDash(farDash)
 
 /** The chain has closed members, so the key keeps the place «Done» comes and goes from. */
 const keepDone = computed(() => inChain.value && hiddenDone.value > 0)
@@ -410,7 +412,6 @@ function toggleFrame(frameId: string) {
             :id="edgeProps.id"
             :data="edgeProps.data"
             :marker-end="edgeProps.markerEnd"
-            :far-dash="farDash"
           />
         </template>
         <template #frame="{ data }">
