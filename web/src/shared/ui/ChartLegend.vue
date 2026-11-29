@@ -82,6 +82,8 @@ const props = defineProps<{
   hints?: ReadonlyMap<string, TooltipValue>
   /** The name of the mark of the period compared with, when the chart draws one. */
   outline?: string
+  /** The name of the line under a mark whose part may still change, when the chart draws one. */
+  underline?: string
   /** The layers whose keys, named above, keep their room unseen: their read failed. */
   unseen?: readonly PeriodLayer[]
 }>()
@@ -175,6 +177,7 @@ const figureOf = (key: string) => props.figures?.get(key)
           class="chart-swatch series-fill"
           aria-hidden="true"
           :data-slot="one.slot"
+          :data-tone="one.tone"
         />
         <span
           :id="nameId(one)"
@@ -210,6 +213,26 @@ const figureOf = (key: string) => props.figures?.get(key)
           class="chart-mark-name one-line"
           data-part="name"
           >{{ hatch }}</span
+        >
+      </span>
+    </li>
+    <li
+      v-if="underline"
+      class="chart-entry chart-entry-mark"
+    >
+      <span
+        v-tooltip.clipped="underline"
+        class="chart-mark"
+        data-mark="underline"
+      >
+        <span
+          class="chart-underline"
+          aria-hidden="true"
+        />
+        <span
+          class="chart-mark-name one-line"
+          data-part="name"
+          >{{ underline }}</span
         >
       </span>
     </li>
@@ -359,6 +382,22 @@ const figureOf = (key: string) => props.figures?.get(key)
   border-block-start: var(--space-half) solid currentcolor;
   color: var(--color-text);
   opacity: var(--layer-key-swatch-opacity, 1);
+}
+
+/* The hair under a mark whose part may still change, as a lane draws it (`TimelineLane`): a
+   short bar of the text's ink at the swatch's foot, a forced palette's ink there. */
+.chart-underline {
+  flex: none;
+  align-self: end;
+  inline-size: var(--space-3);
+  block-size: var(--space-half);
+  margin-block-end: var(--space-1);
+  background: var(--color-text);
+
+  @media (forced-colors: active) {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
 }
 
 /* The line of a change at a period's start, as the plot draws it (`periodPlot.css`): a hair

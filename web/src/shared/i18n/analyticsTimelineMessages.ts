@@ -1,0 +1,142 @@
+/**
+ * The timeline's tracks (`TimelineTracks`): what each state of a track is called, in the legend
+ * (`looks`) and, where a look holds several, in a stretch's hint (`states`); what a call's hint
+ * says of it; what a fold of hours with no work says on the axis; the controls of the zoom and the
+ * overview; and the four states the tracks stand in besides ready: waiting for their read, empty,
+ * read only in part, and a session still open. `analyticsMessages` holds these under
+ * `analytics.timeline`.
+ */
+export const analyticsTimelineMessages = {
+  en: {
+    label: 'Tracks of agent time',
+    looks: {
+      model: 'Model',
+      tool: 'Tool',
+      hook: 'Hook',
+      compaction: 'Compaction',
+      background: 'Background',
+      human: 'Person',
+      subagent: 'Subagent',
+      external: 'Service',
+      gap: 'Not observed',
+    },
+    states: {
+      model: 'Model writing',
+      tool: 'A call open',
+      hook: 'A hook running',
+      compaction: 'Context compaction',
+      background: 'Background command',
+      human: {
+        prompt: 'Waits for a person’s message',
+        question: 'A question to a person open',
+        permission: 'Waits for a permission',
+        notice: 'Waits after a notice',
+        parent: 'Waits for the main session',
+      },
+      subagent: 'Waits for its subagent',
+      external: 'Waits for the model service',
+      gap: 'Not observed',
+    },
+    running: 'in progress',
+    provisional: 'card may still move',
+    span: '{start}–{end}',
+    untilNow: '{start} – now',
+    card: 'Card {reference}',
+    otherCard: 'On another card: {reference}',
+    outsideClaim: 'outside the claim',
+    calls: 'Calls',
+    callsOf: 'Calls of {name}',
+    statesOf: 'States of {name}',
+    call: {
+      held: 'Held',
+      ran: 'Ran',
+      unnamed: 'no name',
+      hook: 'Hook {event}',
+    },
+    fold: {
+      mark: '⋯ {span} ⋯',
+      hint: 'No track worked for {span}',
+    },
+    zoom: {
+      in: 'Zoom in',
+      out: 'Zoom out',
+      whole: 'Whole span',
+    },
+    overview: {
+      label: 'The whole span',
+      frame: 'Shown: {span}',
+    },
+    loading: 'Loading the tracks…',
+    empty: 'No work in this scope',
+    counted: '{share} of runs read again so far',
+    strip: {
+      inState: 'in this state {span}',
+    },
+  },
+  ru: {
+    label: 'Дорожки времени агентов',
+    looks: {
+      model: 'Модель',
+      tool: 'Инструмент',
+      hook: 'Хук',
+      compaction: 'Сжатие',
+      background: 'Фон',
+      human: 'Человек',
+      subagent: 'Субагент',
+      external: 'Сервис',
+      gap: 'Без наблюдения',
+    },
+    states: {
+      model: 'Модель пишет ответ',
+      tool: 'Открыт вызов',
+      hook: 'Работает хук',
+      compaction: 'Сжатие контекста',
+      background: 'Фоновая команда',
+      human: {
+        prompt: 'Ждёт сообщения человека',
+        question: 'Открыт вопрос человеку',
+        permission: 'Ждёт разрешения',
+        notice: 'Ожидание после уведомления',
+        parent: 'Ждёт главного',
+      },
+      subagent: 'Ждёт своего субагента',
+      external: 'Ждёт сервиса модели',
+      gap: 'Без наблюдения',
+    },
+    running: 'идёт',
+    provisional: 'карточка может смениться',
+    span: '{start}–{end}',
+    untilNow: '{start} – сейчас',
+    card: 'Карточка {reference}',
+    otherCard: 'На другой карточке: {reference}',
+    outsideClaim: 'вне захвата',
+    calls: 'Вызовы',
+    callsOf: 'Вызовы: {name}',
+    statesOf: 'Состояния: {name}',
+    call: {
+      held: 'Держал',
+      ran: 'Шёл',
+      unnamed: 'без имени',
+      hook: 'Хук {event}',
+    },
+    fold: {
+      mark: '⋯ {span} ⋯',
+      hint: 'Ни одна дорожка не работала {span}',
+    },
+    zoom: {
+      in: 'Увеличить',
+      out: 'Уменьшить',
+      whole: 'Весь охват',
+    },
+    overview: {
+      label: 'Весь охват',
+      frame: 'Видно: {span}',
+    },
+    loading: 'Дорожки загружаются…',
+    empty: 'Работы в охвате нет',
+    counted: 'Перечитано {share} прогонов',
+    strip: {
+      inState: 'в состоянии {span}',
+    },
+  },
+} as const

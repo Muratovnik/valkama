@@ -26,6 +26,7 @@ import {
   stretchAt,
   timeAt,
   viewOfSpan,
+  withinFold,
   workColumns,
   xAt,
   zoomView,
@@ -319,6 +320,19 @@ describe('the keyboard along a track', () => {
     assert.equal(stretchAt(apart, at(9, 25), now), 1)
     assert.equal(stretchAt(apart, at(8), now), 0)
     assert.equal(stretchAt(apart, at(17, 40), at(17, 45)), 2)
+  })
+})
+
+describe('stretches a fold holds', () => {
+  test('one inside a fold is held whole; one that reaches past it is not', () => {
+    assert.equal(withinFold(segment('human.prompt', at(10), at(12)), [fold], now), true)
+    assert.equal(withinFold(segment('human.prompt', at(9, 30), at(16, 30)), [fold], now), false)
+    assert.equal(withinFold(segment('model', at(9), at(9, 20)), [fold], now), false)
+  })
+
+  test('one still running is held while now stands inside the fold', () => {
+    assert.equal(withinFold(segment('human.prompt', at(10), null), [fold], at(11)), true)
+    assert.equal(withinFold(segment('human.prompt', at(10), null), [fold], at(17)), false)
   })
 })
 

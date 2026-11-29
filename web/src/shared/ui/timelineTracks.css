@@ -1,0 +1,134 @@
+/*
+ * The timeline's tracks (`TimelineTracks`) as a grid of two columns, the names and the lanes: the
+ * overview and the axis stand over the lanes, and every row of the tree is a row of the same two
+ * columns, so a name, its lane and the axis keep one line each. Where the tracks are narrower
+ * than both need, a row's name stands over its lane and the lanes take the whole width.
+ */
+.timeline-tracks {
+  min-width: 0;
+  margin: 0;
+  container: timeline / inline-size;
+}
+
+.timeline-body {
+  --timeline-names: 11.25rem;
+
+  display: grid;
+  grid-template-columns: var(--timeline-names) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.timeline-counted,
+.timeline-loading,
+.timeline-rows,
+.timeline-zoom,
+.timeline-legend {
+  grid-column: 1 / -1;
+}
+
+.timeline-lanes-column {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.timeline-counted {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+}
+
+/* The axis's names and each fold's length on its mark, on one line over the lanes. */
+.timeline-scale {
+  position: relative;
+  min-block-size: var(--space-5);
+}
+
+.timeline-fold {
+  position: absolute;
+  inset-block: 0;
+  display: grid;
+  place-items: center;
+  color: var(--color-text-tertiary);
+  font: var(--font-count);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The rows are a table to assistive technology and a grid of the two columns to the eye. */
+.timeline-rows {
+  display: grid;
+  min-width: 0;
+  border-collapse: collapse;
+
+  & tbody {
+    display: grid;
+  }
+}
+
+.timeline-row {
+  display: grid;
+  grid-template-columns: var(--timeline-names) minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-items: center;
+  min-block-size: var(--space-6);
+}
+
+.timeline-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  color: var(--color-text);
+  font: var(--font-detail);
+  text-align: start;
+}
+
+.timeline-name-words {
+  min-width: 0;
+}
+
+.timeline-row[data-kind='calls'] .timeline-name,
+.timeline-row[data-kind='strip'] .timeline-name {
+  color: var(--color-text-muted);
+}
+
+.timeline-lane-cell {
+  min-width: 0;
+  padding: 0;
+}
+
+/* The place a read in progress holds: the overview's band and three rows of lanes, unlit. */
+.timeline-placeholder {
+  display: block;
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-control);
+}
+
+.timeline-placeholder-overview {
+  block-size: var(--space-6);
+}
+
+.timeline-placeholder-name {
+  inline-size: 60%;
+  block-size: var(--space-3);
+}
+
+.timeline-placeholder-lane {
+  block-size: var(--space-3);
+}
+
+/* Narrower than a name's column and a useful lane, a row's name stands over its lane. */
+@container timeline (width < 580px) {
+  .timeline-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .timeline-lanes-column {
+    grid-column: 1;
+  }
+
+  .timeline-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

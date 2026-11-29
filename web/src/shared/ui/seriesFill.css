@@ -13,6 +13,11 @@
  * shows on the light greys as on the hues: a share of the way left the lighter grey a step no eye
  * finds.
  *
+ * A mark of a state rather than a series takes a tone of its hue (`data-tone`): `quiet`, the hue
+ * mixed toward the ground, for time spent waiting beside the solid hues of work, and `bare`, the
+ * ground with the hue as its outline, for time nothing was observed in. The lifted paint lifts
+ * the quiet hue, so a waiting mark under the pointer stays lighter than a working one.
+ *
  * A forced palette clears every fill, so a mark there names the palette's ink itself and keeps
  * the gaps between marks: the legend's order and the table say which series is which. A lifted
  * mark takes the palette's highlight there.
@@ -52,6 +57,22 @@
     --series-hue: var(--color-series-other);
   }
 
+  &[data-tone='quiet'] {
+    --series-quiet: color-mix(in srgb, var(--series-hue) 45%, var(--color-canvas));
+    --series-lifted: oklch(from var(--series-quiet) calc(l + 0.08) c h);
+
+    background: var(--series-quiet);
+    fill: var(--series-quiet);
+  }
+
+  &[data-tone='bare'] {
+    background: transparent;
+    box-shadow: inset 0 0 0 var(--space-hair) var(--series-hue);
+    fill: transparent;
+    stroke: var(--series-hue);
+    stroke-width: 1px;
+  }
+
   @media (forced-colors: active) {
     &,
     &[data-slot] {
@@ -64,6 +85,10 @@
     &[data-slot='apart'],
     &[data-slot='other'] {
       --series-hue: GrayText;
+    }
+
+    &[data-tone='quiet'] {
+      --series-quiet: GrayText;
     }
   }
 }

@@ -12,18 +12,18 @@ import type { SeriesSlot } from '@/shared/lib/seriesColors.ts'
 import { seriesSlots } from '@/shared/lib/seriesColors.ts'
 
 /** The five states of work, in the order the legend names them. */
-export const WORK_STATES = ['model', 'tool', 'hook', 'compaction', 'background'] as const
-export type WorkState = (typeof WORK_STATES)[number]
+const WORK_STATES = ['model', 'tool', 'hook', 'compaction', 'background'] as const
+type WorkState = (typeof WORK_STATES)[number]
 
 /** What a person is waited for: a message, an answer, a permission, after a notice, the main session. */
-export const HUMAN_STATES = [
+const HUMAN_STATES = [
   'human.prompt',
   'human.question',
   'human.permission',
   'human.notice',
   'human.parent',
 ] as const
-export type HumanState = (typeof HUMAN_STATES)[number]
+type HumanState = (typeof HUMAN_STATES)[number]
 
 /** A state a track's time is in: work, a wait, or no observation (`gap`). */
 export type TimelineState = WorkState | HumanState | 'subagent' | 'external' | 'gap'
@@ -36,7 +36,7 @@ export type StateLook = WorkState | 'human' | 'subagent' | 'external' | 'gap'
 
 export const LOOKS: readonly StateLook[] = [...WORK_STATES, 'human', 'subagent', 'external', 'gap']
 
-export const isWork = (state: TimelineState): state is WorkState =>
+const isWork = (state: TimelineState): state is WorkState =>
   (WORK_STATES as readonly string[]).includes(state)
 
 export const lookOf = (state: TimelineState): StateLook =>
@@ -116,7 +116,7 @@ export interface TimelineCall {
 }
 
 /** A span of a row of a card's strip: who holds it, its state, its question, time with no work. */
-export interface StripSpan extends Span {
+interface StripSpan extends Span {
   key: string
   label: string
 }
@@ -138,7 +138,7 @@ export interface StripRow {
 }
 
 /** A stretch of no work this long or longer folds into one mark. */
-export const FOLD_AFTER = 30 * 60_000
+const FOLD_AFTER = 30 * 60_000
 
 /** How wide a fold's mark stands on the tracks and on the overview, in pixels. */
 export const FOLD_WIDTH = 56
@@ -189,7 +189,7 @@ export interface TimeField extends Omit<TimeScale, 'perMs'> {
 }
 
 /** How long the scope runs outside its folds. */
-export const liveLength = (scope: Span, folds: readonly Span[]) =>
+const liveLength = (scope: Span, folds: readonly Span[]) =>
   scope.end - scope.start - folds.reduce((sum, fold) => sum + fold.end - fold.start, 0)
 
 /** How wide the whole scope stands on its scale. */
@@ -371,6 +371,8 @@ const TICK_STEPS = [
 
 /** The room one name of the axis needs, in pixels, as a period chart's (`chartGeometry`). */
 const TICK_ROOM = 72
+/** How far a name's middle stands clear of a fold's mark: half a clock time, «22:00», and air. */
+const FOLD_CLEAR = 24
 
 /** A moment the axis names, and where it stands in the field. */
 export interface AxisTick {
@@ -380,8 +382,8 @@ export interface AxisTick {
 
 /**
  * The moments the axis names: round moments of the local day, a step apart that leaves each name
- * its room, none on a fold's mark or within half a name's room of it, since the fold says its own
- * length there.
+ * its room, none on a fold's mark or so near it that the two names would touch, since the fold says
+ * its own length there.
  */
 export function axisTicks(field: TimeField, view: TimeView): AxisTick[] {
   const scale = scaleOf(field, view)
@@ -389,7 +391,7 @@ export function axisTicks(field: TimeField, view: TimeView): AxisTick[] {
   const shown = shownSpan(view, field)
   const marks = drawnFolds(field, view)
   const clear = (x: number) =>
-    marks.every((mark) => x + TICK_ROOM / 2 <= mark.x || x - TICK_ROOM / 2 >= mark.x + mark.width)
+    marks.every((mark) => x + FOLD_CLEAR <= mark.x || x - FOLD_CLEAR >= mark.x + mark.width)
   const midnight = new Date(shown.start)
   midnight.setHours(0, 0, 0, 0)
   const first = midnight.getTime() + Math.ceil((shown.start - midnight.getTime()) / step) * step
@@ -446,6 +448,13 @@ export function nextStretch(count: number, at: number, key: string): number | nu
   const to = { ArrowLeft: at - 1, ArrowRight: at + 1, End: count - 1, Home: 0 }[key]
   return to === undefined || to < 0 || to >= count || to === at ? null : to
 }
+
+/** Whether a stretch lies inside one fold, where nothing of it is drawn and no key stops on it. */
+export const withinFold = (
+  stretch: { end: number | null; start: number },
+  folds: readonly Span[],
+  now: number,
+) => folds.some((fold) => stretch.start >= fold.start && endOf(stretch, now) <= fold.end)
 
 /** The stretch nearest a moment, by index: the one that holds it, else the closest by its ends. */
 export function stretchAt(

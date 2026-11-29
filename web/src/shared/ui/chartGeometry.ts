@@ -182,6 +182,8 @@ export interface PeriodSeries extends MarkAction {
   labelEnd?: string
   /** The label as the runs it is drawn in, where it holds a work item's title (`RankedRow`). */
   labelRuns?: readonly TextRun[]
+  /** The tone of its hue, where a series is a state: quiet for a wait, bare for no observation. */
+  tone?: 'bare' | 'quiet'
 }
 
 export interface PeriodColumn {

@@ -21,12 +21,14 @@ import { styleBlocks } from './sfc.mjs'
 // along the lane it came from, which no icon set can draw. A window's step line draws its
 // readings as steps beside a sloped line of steady pace, which boxes of HTML cannot draw. A ring
 // of shares draws each part as a band of an annulus, a shape the pointer and the focus take
-// whole, which boxes of HTML cannot draw either.
+// whole, which boxes of HTML cannot draw either. A timeline's lane draws hundreds of stretches
+// along one axis, cut where idle hours fold and drawn anew at each zoom, as bands of one drawing.
 const svgOwners = new Set([
   'shared/ui/VIcon.vue',
   'shared/ui/BrandMark.vue',
   'shared/ui/DonutChart.vue',
   'shared/ui/StepLine.vue',
+  'shared/ui/TimelineLane.vue',
   'widgets/work-item-inspector/components/ChainBranchMap.vue',
   'widgets/work-item-inspector/components/ChainScopeChart.vue',
 ])

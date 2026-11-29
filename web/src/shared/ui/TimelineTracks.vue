@@ -1,0 +1,545 @@
+<script setup lang="ts">
+/**
+ * The timeline's tracks: where the time of a session and of its subagents went, state by state
+ * along one time axis, with the calls each made under it and, for a card, the card's strip over
+ * them — who held its claim, its state, its open question and its time with no work.
+ *
+ * The tracks are a tree of rows (`treeRows`), a subagent under the track that started it and a
+ * track's calls under it; the main track starts open and the deeper ones folded. Each row is its
+ * name and its lane (`TimelineLane`), the names beside the lanes while the tracks have room for
+ * both and over them where they do not. Hours when no track works fold into a mark of one width,
+ * which names its length on the axis. Over the axis stands the whole scope (`TimelineOverview`)
+ * with the frame of the part shown, which the frame moves.
+ *
+ * The keyboard walks the rows as every tree does (`useListKeys`): ↑ and ↓ between tracks, → into a
+ * track's lane and ← back, and in the lane ← and → between its stretches, Home and End to its
+ * ends, + and − zoom. Ctrl with the wheel, or a pinch, zooms about the pointer; the wheel sideways
+ * or with Shift moves along. Where the tracks are narrow, buttons zoom out, in and back to the
+ * whole scope.
+ *
+ * Besides ready, the tracks stand in four states: waiting for their read, the place held by
+ * empty lanes under the one loading panel; empty, said in words; read in part, a line over them
+ * saying how much has been read again so far; and a session still open, its running stretches
+ * drawn to now and hatched, and a stretch whose card may still move underlined.
+ */
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import { useElementSize } from '@vueuse/core'
+
+import { uiLoading } from '@/shared/api/platformUiState.ts'
+import { MINUTE, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
+import { treeGridAttrs, treeRowAttrs, treeRows } from '@/shared/lib/treeRows.ts'
+import type { PeriodSeries } from '@/shared/ui/chartGeometry.ts'
+import ChartLegend from '@/shared/ui/ChartLegend.vue'
+import ChartTicks from '@/shared/ui/ChartTicks.vue'
+import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
+import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
+import type { Span, StripRow, TimelineTrack, TimeView } from '@/shared/ui/timelineGeometry.ts'
+import {
+  axisTicks,
+  clampView,
+  drawnFolds,
+  fitPerMs,
+  FOLD_WIDTH,
+  foldRoom,
+  idleFolds,
+  LOOKS,
+  paintOf,
+  scaleOf,
+  shownSpan,
+  xAt,
+  zoomView,
+} from '@/shared/ui/timelineGeometry.ts'
+import TimelineLane from '@/shared/ui/TimelineLane.vue'
+import type { LaneMark, MarkWords } from '@/shared/ui/timelineMarks.ts'
+import { callMarks, stateMarks, stripMarks } from '@/shared/ui/timelineMarks.ts'
+import TimelineOverview from '@/shared/ui/TimelineOverview.vue'
+import TimelineZoom from '@/shared/ui/TimelineZoom.vue'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import TreeRowLead from '@/shared/ui/TreeRowLead.vue'
+import { useListKeys } from '@/shared/ui/useListKeys.ts'
+
+const props = withDefaults(
+  defineProps<{
+    label: string
+    now: number
+    scope: Span
+    tracks: readonly TimelineTrack[]
+    /** The share of runs read again so far, from 0 to 1, while a reread runs; null once all are. */
+    counted?: number | null
+    loading?: boolean
+    /** A card's strip over its tracks, on a timeline of a card. */
+    strip?: readonly StripRow[]
+  }>(),
+  { counted: null, loading: false, strip: () => [] },
+)
+
+const emit = defineEmits<{ open: [reference: string] }>()
+
+const { d, n, t } = useI18n()
+
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+const clock = (at: number) => d(at, 'clock')
+const length = (milliseconds: number) =>
+  milliseconds < MINUTE
+    ? t('analytics.time.seconds', { count: Math.max(1, Math.round(milliseconds / 1000)) })
+    : spanWords(milliseconds, spanWordsOf(t))
+/** A fold's length on its mark: its largest unit alone, which the mark's width holds. */
+function foldLength(milliseconds: number) {
+  if (milliseconds >= DAY) return t('time.days', { count: Math.floor(milliseconds / DAY) })
+  if (milliseconds >= HOUR) return t('time.hours', { count: Math.floor(milliseconds / HOUR) })
+  return t('time.minutes', { count: Math.floor(milliseconds / MINUTE) })
+}
+const spanOf = (start: number, end: number | null) =>
+  end === null
+    ? t('analytics.timeline.untilNow', { start: clock(start) })
+    : t('analytics.timeline.span', { start: clock(start), end: clock(end) })
+
+const words = computed<MarkWords>(() => ({
+  calls: {
+    held: t('analytics.timeline.call.held'),
+    hook: (event) => t('analytics.timeline.call.hook', { event }),
+    ran: t('analytics.timeline.call.ran'),
+    unnamed: t('analytics.timeline.call.unnamed'),
+  },
+  card: (card) =>
+    t(card.own === false ? 'analytics.timeline.otherCard' : 'analytics.timeline.card', {
+      reference: card.reference,
+    }),
+  inState: (span) => t('analytics.timeline.strip.inState', { span }),
+  length,
+  outsideClaim: t('analytics.timeline.outsideClaim'),
+  provisional: t('analytics.timeline.provisional'),
+  running: t('analytics.timeline.running'),
+  span: spanOf,
+  state: (state) => t(`analytics.timeline.states.${state}`),
+}))
+
+/* The field: the width the lanes draw in, the scope's folds and the part of it shown. */
+const axis = ref<HTMLElement | null>(null)
+const { width: measured } = useElementSize(axis)
+const width = computed(() => Math.floor(measured.value))
+const folds = computed(() => idleFolds(props.tracks, props.scope, props.now))
+const field = computed(() => ({
+  folds: folds.value,
+  foldWidth: foldRoom(folds.value.length, width.value, FOLD_WIDTH),
+  scope: props.scope,
+  width: width.value,
+}))
+/** The reader's zoom and place; none shows the whole scope. */
+const chosen = ref<TimeView | null>(null)
+watch([() => props.scope.start, () => props.scope.end], () => (chosen.value = null))
+const view = computed(() =>
+  chosen.value ? clampView(chosen.value, field.value) : { offset: 0, perMs: fitPerMs(field.value) },
+)
+const whole = computed(() => chosen.value === null || view.value.perMs <= fitPerMs(field.value))
+
+function zoom(factor: number, anchor = width.value / 2) {
+  chosen.value = zoomView(view.value, factor, anchor, field.value)
+}
+const pan = (offset: number) => (chosen.value = clampView({ ...view.value, offset }, field.value))
+
+/** Ctrl with the wheel, which a pinch sends too, zooms about the pointer; sideways moves along. */
+function wheel(event: WheelEvent) {
+  const box = axis.value?.getBoundingClientRect()
+  if (!box) return
+  if (event.ctrlKey) {
+    event.preventDefault()
+    zoom(Math.exp(-event.deltaY * 0.002), event.clientX - box.left)
+    return
+  }
+  const along = event.shiftKey ? event.deltaY : event.deltaX
+  if (Math.abs(along) <= Math.abs(event.shiftKey ? event.deltaX : event.deltaY)) return
+  event.preventDefault()
+  pan(view.value.offset + along)
+}
+
+const shown = computed(() => shownSpan(view.value, field.value))
+const shownWords = computed(() =>
+  t('analytics.timeline.overview.frame', { span: spanOf(shown.value.start, shown.value.end) }),
+)
+
+/* The axis: round moments named outside the folds, and each fold's length on its mark. */
+/** A scope of one day names its moments by the clock; one of several names each day's first. */
+const days = computed(
+  () => new Date(props.scope.start).toDateString() !== new Date(props.scope.end).toDateString(),
+)
+const ticks = computed(() => {
+  let day = ''
+  return axisTicks(field.value, view.value).map((tick) => {
+    const date = new Date(tick.at).toDateString()
+    const text = days.value && date !== day ? d(tick.at, 'day') : clock(tick.at)
+    day = date
+    return {
+      edge: 'middle' as const,
+      key: tick.at,
+      offset: width.value ? tick.x / width.value : 0,
+      text,
+    }
+  })
+})
+const foldMarks = computed(() =>
+  (props.loading ? [] : drawnFolds(field.value, view.value)).map((fold) => ({
+    hint: t('analytics.timeline.fold.hint', {
+      span: spanWords(fold.end - fold.start, spanWordsOf(t)),
+    }),
+    index: fold.index,
+    text: t('analytics.timeline.fold.mark', { span: foldLength(fold.end - fold.start) }),
+    x: fold.x,
+  })),
+)
+
+/* The rows: the strip's first, then the tracks as a tree, each track's calls first under it. */
+type RowItem =
+  | { id: string; kind: 'calls' | 'track'; track: TimelineTrack }
+  | { id: string; kind: 'strip'; place: number; row: StripRow }
+
+const items = computed<RowItem[]>(() => [
+  ...props.strip.map((row, place) => ({
+    id: `strip:${row.key}`,
+    kind: 'strip' as const,
+    place,
+    row,
+  })),
+  ...props.tracks.flatMap((track) => [
+    { id: track.id, kind: 'track' as const, track },
+    ...(track.calls.length ? [{ id: `${track.id}:calls`, kind: 'calls' as const, track }] : []),
+  ]),
+])
+const RANKS = { calls: 1, strip: 0, track: 2 }
+function order(left: RowItem, right: RowItem) {
+  if (left.kind !== right.kind) return RANKS[left.kind] - RANKS[right.kind]
+  if (left.kind === 'strip' && right.kind === 'strip') return left.place - right.place
+  if (left.kind === 'strip' || right.kind === 'strip') return 0
+  const first = (item: RowItem & { track: TimelineTrack }) =>
+    item.track.segments[0]?.start ?? Number.MAX_SAFE_INTEGER
+  return first(left) - first(right)
+}
+
+/** The reader's folds, by row; a track nobody folded is open at the top and folded deeper. */
+const folded = ref(new Map<string, boolean>())
+const itemOf = computed(() => new Map(items.value.map((item) => [item.id, item])))
+function foldedNow(id: string) {
+  const item = itemOf.value.get(id)
+  return folded.value.get(id) ?? (item?.kind === 'track' && item.track.parentId !== null)
+}
+
+const tree = computed(() =>
+  treeRows<RowItem>(
+    {
+      id: (item) => item.id,
+      isContainer: (item) => item.kind === 'track',
+      isOpen: () => false,
+      parentId: (item) => {
+        if (item.kind === 'calls') return item.track.id
+        return item.kind === 'track' ? item.track.parentId : null
+      },
+    },
+    { folded: foldedNow, items: items.value, matches: null, order },
+  ),
+)
+const rows = computed(() => tree.value.rows)
+const placeOf = computed(() => new Map(rows.value.map((row, at) => [row.id, at])))
+
+const table = ref<HTMLElement | null>(null)
+const keys = useListKeys(
+  table,
+  () => ({
+    count: () => rows.value.length,
+    heightAt: () => 24,
+    idAt: (index) => rows.value[index]?.id,
+    placeOf: (id) => placeOf.value.get(id) ?? -1,
+    reveal: () => false,
+  }),
+  (reference) => emit('open', reference),
+  {
+    kind: 'row',
+    tree: {
+      expanded: (id) => rows.value.find((row) => row.id === id)?.expanded ?? null,
+      parentOf: (id) => tree.value.parentOf(id),
+      toggle: (id) => folded.value.set(id, !foldedNow(id)),
+    },
+  },
+)
+
+const marks = computed(() => {
+  const all = new Map<string, LaneMark[]>()
+  for (const item of items.value) {
+    if (item.kind === 'strip') all.set(item.id, stripMarks(item.row, words.value))
+    else if (item.kind === 'calls') all.set(item.id, callMarks(item.track, props.now, words.value))
+    else all.set(item.id, stateMarks(item.track, props.now, words.value))
+  }
+  return all
+})
+
+function nameOf(item: RowItem) {
+  if (item.kind === 'strip') return item.row.label
+  return item.kind === 'calls' ? t('analytics.timeline.calls') : item.track.name
+}
+function laneLabel(item: RowItem) {
+  if (item.kind === 'strip') return item.row.label
+  const name = item.track.name
+  return t(item.kind === 'calls' ? 'analytics.timeline.callsOf' : 'analytics.timeline.statesOf', {
+    name,
+  })
+}
+
+/** The keyboard went to a stretch: the view moves to show it where it stands out of sight. */
+function reach(id: string, index: number) {
+  const mark = marks.value.get(id)?.[index]
+  if (!mark) return
+  const end = mark.end ?? props.now
+  if (end > shown.value.start && mark.start < shown.value.end) return
+  const at = xAt(scaleOf(field.value, view.value), mark.start)
+  pan(at - width.value / 10)
+}
+
+/** Each row's lane, which focus given to its cell goes into. */
+const lanes = new Map<string, InstanceType<typeof TimelineLane>>()
+function keepLane(id: string, lane: unknown) {
+  if (lane) lanes.set(id, lane as InstanceType<typeof TimelineLane>)
+  else lanes.delete(id)
+}
+
+/* The legend: each look the tracks draw, the hatch while a stretch runs, the underline of a
+   card that may still move. */
+const segments = computed(() => props.tracks.flatMap((track) => track.segments))
+const legend = computed<PeriodSeries[]>(() => {
+  const drawnLooks = new Set([...marks.value.values()].flat().map((mark) => mark.look))
+  return LOOKS.filter((look) => drawnLooks.has(look)).map((look) => ({
+    key: look,
+    label: t(`analytics.timeline.looks.${look}`),
+    ...paintOf(look),
+  }))
+})
+const running = computed(
+  () =>
+    segments.value.some((segment) => segment.end === null) ||
+    props.tracks.some((track) => track.calls.some((call) => call.end === null)),
+)
+const provisional = computed(() => segments.value.some((segment) => segment.provisional))
+
+const empty = computed(
+  () =>
+    !props.loading &&
+    props.strip.length === 0 &&
+    !segments.value.some(
+      (segment) =>
+        (segment.end ?? props.now) > props.scope.start && segment.start < props.scope.end,
+    ),
+)
+const countedWords = computed(() =>
+  props.counted === null
+    ? ''
+    : t('analytics.timeline.counted', {
+        share: n(props.counted, { style: 'percent', maximumFractionDigits: 0 }),
+      }),
+)
+const PLACEHOLDERS = 3
+
+const shownState = computed(() => {
+  if (props.loading) return 'loading'
+  return empty.value ? 'empty' : 'ready'
+})
+const shownTicks = computed(() => (props.loading ? [] : ticks.value))
+const hatchName = computed(() => (running.value ? t('analytics.timeline.running') : undefined))
+const underlineName = computed(() =>
+  provisional.value ? t('analytics.timeline.provisional') : undefined,
+)
+
+/** What each row draws: its name, its lane's marks, and what it says to assistive technology. */
+const lines = computed(() =>
+  rows.value.map((row) => ({
+    depth: row.depth,
+    expanded: row.expanded,
+    id: row.id,
+    lane: row.item.kind === 'track' ? ('states' as const) : row.item.kind,
+    laneLabel: laneLabel(row.item),
+    marks: marks.value.get(row.id) ?? [],
+    name: nameOf(row.item),
+    row,
+  })),
+)
+type Line = (typeof lines.value)[number]
+/** A row's place in the tree, its Tab stop and, since a row drawn as a grid loses its role in
+    some browsers, its role said. */
+function rowAttrs(line: Line) {
+  return {
+    ...treeRowAttrs(line.row),
+    'data-id': line.id,
+    'data-kind': line.row.item.kind,
+    'role': 'row',
+    'tabindex': keys.tabStop(line.id),
+  }
+}
+const toggle = (line: Line) => keys.toggle(line.id)
+const enter = (line: Line) => lanes.get(line.id)?.enter()
+
+/** Tracks this narrow are zoomed by buttons as well, under them. */
+const BUTTONS_BELOW = 480
+const root = ref<HTMLElement | null>(null)
+const { width: rootWidth } = useElementSize(root)
+const buttons = computed(() => rootWidth.value > 0 && rootWidth.value < BUTTONS_BELOW)
+</script>
+
+<template>
+  <figure
+    ref="root"
+    class="timeline-tracks"
+    :aria-label="label"
+    :data-state="shownState"
+  >
+    <DataEmptyState
+      v-if="empty"
+      :title="t('analytics.timeline.empty')"
+      compact
+    />
+    <div
+      v-else
+      class="timeline-body"
+    >
+      <p
+        v-if="countedWords"
+        class="timeline-counted"
+        data-note="counted"
+      >
+        {{ countedWords }}
+      </p>
+      <div
+        v-if="loading"
+        class="timeline-loading"
+      >
+        <PlatformStatePanel
+          :state="uiLoading()"
+          compact
+        />
+      </div>
+      <TimelineOverview
+        v-if="!loading"
+        class="timeline-lanes-column"
+        :field="field"
+        :label="t('analytics.timeline.overview.label')"
+        :now="now"
+        :tracks="tracks"
+        :value-text="shownWords"
+        :view="view"
+        @pan="pan"
+      />
+      <span
+        v-else
+        class="timeline-lanes-column timeline-placeholder timeline-placeholder-overview"
+        aria-hidden="true"
+      />
+      <div
+        ref="axis"
+        class="timeline-lanes-column timeline-scale"
+        data-region="axis"
+      >
+        <ChartTicks
+          along="inline"
+          :ticks="shownTicks"
+        />
+        <span
+          v-for="fold in foldMarks"
+          :key="fold.index"
+          v-tooltip.detail="fold.hint"
+          class="timeline-fold"
+          role="img"
+          :aria-label="fold.hint"
+          :data-fold="fold.index"
+          :style="{ insetInlineStart: `${fold.x}px`, inlineSize: `${field.foldWidth}px` }"
+          >{{ fold.text }}</span
+        >
+      </div>
+      <div
+        v-if="loading"
+        class="timeline-rows"
+        aria-hidden="true"
+      >
+        <div
+          v-for="place in PLACEHOLDERS"
+          :key="place"
+          class="timeline-row"
+        >
+          <span class="timeline-placeholder timeline-placeholder-name" />
+          <span class="timeline-placeholder timeline-placeholder-lane" />
+        </div>
+      </div>
+      <table
+        v-else
+        ref="table"
+        class="timeline-rows"
+        v-bind="treeGridAttrs({ rowCount: rows.length, windowed: false })"
+        :aria-label="label"
+        @wheel="wheel"
+      >
+        <tbody>
+          <tr
+            v-for="line in lines"
+            :key="line.id"
+            class="timeline-row row-state"
+            v-bind="rowAttrs(line)"
+          >
+            <!-- A cell drawn as a grid loses its role in some browsers, so the role stays said. -->
+            <!-- eslint-disable-next-line vuejs-accessibility/no-redundant-roles -->
+            <th
+              class="timeline-name"
+              role="rowheader"
+              scope="row"
+            >
+              <TreeRowLead
+                :depth="line.depth"
+                :expanded="line.expanded"
+                :name="line.name"
+                @toggle="toggle(line)"
+              />
+              <span
+                v-tooltip.clipped="line.name"
+                class="timeline-name-words one-line"
+                >{{ line.name }}</span
+              >
+            </th>
+            <td
+              class="timeline-lane-cell"
+              role="gridcell"
+              tabindex="-1"
+              @focus="enter(line)"
+            >
+              <TimelineLane
+                :ref="(lane) => keepLane(line.id, lane)"
+                :field="field"
+                :kind="line.lane"
+                :label="line.laneLabel"
+                :marks="line.marks"
+                :now="now"
+                :view="view"
+                @reach="(index: number) => reach(line.id, index)"
+                @zoom="zoom"
+              />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <TimelineZoom
+        v-if="!loading && buttons"
+        class="timeline-zoom"
+        :whole="whole"
+        @zoom="zoom"
+        @whole="chosen = null"
+      />
+      <ChartLegend
+        v-if="!loading"
+        class="timeline-legend"
+        :series="legend"
+        :hatch="hatchName"
+        :underline="underlineName"
+      />
+    </div>
+  </figure>
+</template>
+
+<style scoped src="@/shared/ui/rowStates.css"></style>
+
+<style scoped src="@/shared/ui/timelineTracks.css"></style>

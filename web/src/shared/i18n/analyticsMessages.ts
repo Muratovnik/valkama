@@ -12,6 +12,7 @@ import { analyticsQuotaMessages } from '@/shared/i18n/analyticsQuotaMessages.ts'
 import { analyticsRailMessages } from '@/shared/i18n/analyticsRailMessages.ts'
 import { analyticsTableMessages } from '@/shared/i18n/analyticsTableMessages.ts'
 import { analyticsTimeMessages } from '@/shared/i18n/analyticsTimeMessages.ts'
+import { analyticsTimelineMessages } from '@/shared/i18n/analyticsTimelineMessages.ts'
 import { analyticsValueMessages } from '@/shared/i18n/analyticsValueMessages.ts'
 
 export const analyticsMessages = {
@@ -177,6 +178,7 @@ export const analyticsMessages = {
       pauses: analyticsPausesMessages.en,
       quota: analyticsQuotaMessages.en,
       time: analyticsTimeMessages.en,
+      timeline: analyticsTimelineMessages.en,
     },
   },
   ru: {
@@ -340,6 +342,7 @@ export const analyticsMessages = {
       pauses: analyticsPausesMessages.ru,
       quota: analyticsQuotaMessages.ru,
       time: analyticsTimeMessages.ru,
+      timeline: analyticsTimelineMessages.ru,
     },
   },
 } as const

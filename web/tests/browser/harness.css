@@ -290,3 +290,56 @@
     justify-content: end;
   }
 }
+
+/* The timeline's stage (`timelineSurface.ts`), as the analytics page lays its rail and panel
+   (`AnalyticsView.vue`): the rail as wide as it asks beside the panel, or the panel alone, on
+   the page's ground, with the panel's insets. */
+.timeline-stage-main {
+  min-width: 0;
+  min-height: 0;
+}
+
+.timeline-stage-page {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  color: var(--color-text);
+  background: var(--color-canvas);
+
+  &[data-narrow] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.timeline-stage-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-content: start;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-3) calc(var(--size-page-gutter) - var(--size-scrollbar)) var(--space-6)
+    var(--size-page-gutter);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+
+  [data-narrow] > & {
+    padding-inline-start: var(--space-5);
+  }
+}
+
+@container main (width <= 586px) {
+  [data-narrow] > .timeline-stage-panel {
+    padding-inline-start: var(--space-3);
+  }
+}
+
+.timeline-stage-back {
+  justify-self: start;
+}
+
+.timeline-stage-title {
+  margin: 0;
+  font: var(--font-section-title);
+}
