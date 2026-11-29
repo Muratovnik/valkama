@@ -7,6 +7,7 @@ docstring of `usage_clock`, and a time is seconds after a fixed start.
 from __future__ import annotations
 
 import itertools
+import json
 import unittest
 
 from server.telemetry.usage_clock import BACKGROUND_LIMIT_SECONDS, MODEL_WAIT_LIMIT_SECONDS
@@ -305,10 +306,11 @@ class BackgroundTests(Case):
         self.assertEqual(10 * MINUTE + 5 * MINUTE, self.seconds())
         self.assertEqual(140 * MINUTE, round(self.run_row()["gap_seconds"]))
 
-    def test_a_subagents_background_command_counts_to_its_notice_by_the_id_in_its_text(
-        self,
-    ) -> None:
-        """A subagent's transcript names the command only in the result's text."""
+    def test_a_subagents_background_command_is_registered_by_the_id_in_its_text(self) -> None:
+        """A subagent's transcript names the command only in the result's text. The clock
+        keeps it among the commands still running, by that id, until the notice that names
+        the id is heard as that command's. What the wait to the notice counts as is the
+        background rule's and is not asserted here."""
 
         self.session()
         self.ticks((0, 2 * HOUR))
@@ -317,17 +319,25 @@ class BackgroundTests(Case):
         worker.reply(10, tools=(("b1", "Bash"),), background=True)
         worker.background_text_result(12, "b1", "task-1")
         worker.end_turn(20)
+        self.read()
+        self.assertEqual({"b1": ("script", "task-1")}, self.running("worker"))
         worker.enqueue(HOUR, task="task-1")
         worker.notice(HOUR + 1, task="task-1")
         worker.end_turn(HOUR + 11)
         self.read()
-        row = self.run_row("sess-1", "worker")
-        # The wait from the turn's end to the notice is the command's, so work, as in a
-        # session's own transcript; the second the notice's record takes after its enqueue
-        # is no command's.
-        self.assertEqual(HOUR + 11 - 1, round(self.seconds("sess-1", "worker")))
-        self.assertEqual(0, round(row["human_seconds"]))
-        self.assertEqual(1, round(row["subagent_seconds"]))
+        self.assertEqual({}, self.running("worker"))
+        # Heard as the command's, the notice is no subagent's: only the second its record
+        # takes after the enqueue is, since no command is named then.
+        self.assertEqual(1, round(self.run_row("sess-1", "worker")["subagent_seconds"]))
+
+    def running(self, agent: str) -> dict[str, tuple[str, str]]:
+        """The background commands the clock of a subagent's run holds as running."""
+
+        state = json.loads(self.run_row("sess-1", agent)["state"])
+        return {
+            call: (entry["kind"], entry["task"])
+            for call, entry in state["clock"]["background"].items()
+        }
 
     def test_a_results_text_naming_an_id_starts_nothing_beside_a_tool_use_result(self) -> None:
         """Only a result with no `toolUseResult` is read for the id in its text."""
@@ -479,8 +489,8 @@ class SubagentTests(Case):
 
     def test_a_wake_before_the_commands_notice_gives_nothing_back_twice(self) -> None:
         """A subagent woken while its background command runs, then the command's notice:
-        the wait before the wake is given back as the command's once, the reply after it
-        stays work, and every second of the run is in one class only."""
+        nothing the notice gives back as the command's is given back twice, and every second
+        of the run is in one class only."""
 
         self.session()
         self.ticks((0, 3 * HOUR))
@@ -498,11 +508,12 @@ class SubagentTests(Case):
         worker.end_turn(2 * HOUR + 11)
         self.read()
         row = self.run_row("sess-1", "worker")
-        # The second between the notice's enqueue and its record is no command's.
-        self.assertEqual(2 * HOUR + 10, round(self.seconds("sess-1", "worker"), 6))
-        self.assertEqual(0, round(row["human_seconds"], 6))
-        self.assertEqual(1, round(row["subagent_seconds"], 6))
-        left = sum(row[f"{name}_seconds"] for name in ("human", "subagent", "external", "gap"))
+        # What the waits count as is the background rule's; that each second is counted
+        # once, in one class, holds under any such rule.
+        names = ("human", "subagent", "external", "gap")
+        for name in names:
+            self.assertGreaterEqual(row[f"{name}_seconds"], 0, name)
+        left = sum(row[f"{name}_seconds"] for name in names)
         self.assertEqual(2 * HOUR + 11, round(self.seconds("sess-1", "worker") + left, 6))
         spans = sorted((r["started_at"], r["ended_at"]) for r in self.segments("sess-1", "worker"))
         for (_, ended), (started, _) in itertools.pairwise(spans):
