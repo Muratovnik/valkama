@@ -216,6 +216,7 @@ defineExpose({ enter })
         :height="band.size"
       >
         <text
+          class="lane-word"
           x="6"
           :y="band.size / 2 + 4"
         >
@@ -240,7 +241,7 @@ defineExpose({ enter })
 /* A mark lifts under the pointer and the keyboard, as every chart's mark does; it takes the
    keyboard's ring as its own outline, drawn round its band. */
 .lane-mark {
-  shape-rendering: crispEdges;
+  shape-rendering: crispedges;
 
   &:hover,
   &:focus-visible {
@@ -259,8 +260,8 @@ defineExpose({ enter })
 
 /* The fold's gap in each lane, in the tertiary ink the axis names its length in. */
 .lane-fold {
-  fill: var(--color-text-tertiary);
   font: var(--font-count);
+  fill: var(--color-text-tertiary);
 }
 
 /* A card that may still move, as the legend names it: a hair under its stretch, in the ink. */
@@ -273,9 +274,9 @@ defineExpose({ enter })
 }
 
 /* A strip's words stand inside their span, cut at its end. */
-.lane-words text {
-  fill: var(--color-text);
+.lane-word {
   font: var(--font-detail);
+  fill: var(--color-text);
   pointer-events: none;
 }
 </style>

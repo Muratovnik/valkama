@@ -475,7 +475,7 @@ const buttons = computed(() => rootWidth.value > 0 && rootWidth.value < BUTTONS_
         :aria-label="label"
         @wheel="wheel"
       >
-        <tbody>
+        <tbody class="timeline-rows-body">
           <tr
             v-for="line in lines"
             :key="line.id"

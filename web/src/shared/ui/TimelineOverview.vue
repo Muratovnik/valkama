@@ -181,8 +181,8 @@ function key(event: KeyboardEvent) {
   position: relative;
   block-size: var(--space-6);
   background: var(--color-surface-recess);
-  border-radius: var(--radius-control);
   overflow: hidden;
+  border-radius: var(--radius-control);
   touch-action: none;
   cursor: pointer;
 }

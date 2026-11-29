@@ -11,8 +11,8 @@ import { analyticsPausesMessages } from '@/shared/i18n/analyticsPausesMessages.t
 import { analyticsQuotaMessages } from '@/shared/i18n/analyticsQuotaMessages.ts'
 import { analyticsRailMessages } from '@/shared/i18n/analyticsRailMessages.ts'
 import { analyticsTableMessages } from '@/shared/i18n/analyticsTableMessages.ts'
-import { analyticsTimeMessages } from '@/shared/i18n/analyticsTimeMessages.ts'
 import { analyticsTimelineMessages } from '@/shared/i18n/analyticsTimelineMessages.ts'
+import { analyticsTimeMessages } from '@/shared/i18n/analyticsTimeMessages.ts'
 import { analyticsValueMessages } from '@/shared/i18n/analyticsValueMessages.ts'
 
 export const analyticsMessages = {

@@ -55,7 +55,7 @@ export const TimelineSurface = defineComponent({
     const language = i18n.global.locale.value === 'en' ? 'en' : 'ru'
     const en = language === 'en'
     const page = ref<HTMLElement | null>(null)
-    const rail = ref<InstanceType<typeof AnalyticsRail> | null>(null)
+    const rail = ref<{ $el?: unknown } | null>(null)
     const { narrow } = usePanelRoom(page, rail)
     const tracks = computed(() => {
       if (kase === 'empty') return []

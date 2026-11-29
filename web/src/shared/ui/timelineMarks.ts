@@ -39,7 +39,7 @@ export interface LaneMark {
 
 /** The catalogue's words the marks are told with. */
 export interface MarkWords {
-  calls: { held: string; ran: string; unnamed: string; hook: (event: string) => string; }
+  calls: { held: string; ran: string; unnamed: string; hook: (event: string) => string }
   outsideClaim: string
   provisional: string
   running: string
