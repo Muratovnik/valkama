@@ -284,6 +284,53 @@ class BackgroundTests(Case):
         self.assertEqual(10 * MINUTE + 5 * MINUTE, self.seconds())
         self.assertEqual(140 * MINUTE, round(self.run_row()["gap_seconds"]))
 
+    def test_a_subagents_background_command_counts_to_its_notice_by_the_id_in_its_text(
+        self,
+    ) -> None:
+        """A subagent's transcript names the command only in the result's text."""
+
+        self.session()
+        self.ticks((0, 2 * HOUR))
+        worker = self.subagent("sess-1", "worker")
+        worker.prompt(0, "go", origin=None)
+        worker.reply(10, tools=(("b1", "Bash"),), background=True)
+        worker.background_text_result(12, "b1", "task-1")
+        worker.end_turn(20)
+        worker.enqueue(HOUR, task="task-1")
+        worker.notice(HOUR + 1, task="task-1")
+        worker.end_turn(HOUR + 11)
+        self.read()
+        row = self.run_row("sess-1", "worker")
+        # The wait from the turn's end to the notice is the command's, so work, as in a
+        # session's own transcript; the second the notice's record takes after its enqueue
+        # is no command's.
+        self.assertEqual(HOUR + 11 - 1, round(self.seconds("sess-1", "worker")))
+        self.assertEqual(0, round(row["human_seconds"]))
+        self.assertEqual(1, round(row["subagent_seconds"]))
+
+    def test_a_results_text_naming_an_id_starts_nothing_beside_a_tool_use_result(self) -> None:
+        """Only a result with no `toolUseResult` is read for the id in its text."""
+
+        row = {
+            "type": "user",
+            "timestamp": stamp(0),
+            "sessionId": "sess-1",
+            "message": {
+                "role": "user",
+                "content": [
+                    {"type": "tool_result", "tool_use_id": "t1", "content": "made with ID: x1"}
+                ],
+            },
+            "toolUseResult": {"stdout": "made with ID: x1", "stderr": ""},
+        }
+        step = claude_step(row, "sess-1")
+        assert step is not None
+        self.assertEqual({}, step.background)
+        del row["toolUseResult"]
+        step = claude_step(row, "sess-1")
+        assert step is not None
+        self.assertEqual({"t1": {"kind": "script", "task": "x1"}}, step.background)
+
     def test_a_monitor_counts_up_to_its_last_event(self) -> None:
         run = self.session()
         self.ticks((0, 3 * HOUR))

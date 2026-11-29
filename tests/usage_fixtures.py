@@ -203,6 +203,18 @@ class ClaudeRun:
     def background_result(self, at: float, ident: str, task: str) -> None:
         self.result(at, ident, backgroundTaskId=task, stdout="", stderr="")
 
+    def background_text_result(self, at: float, ident: str, task: str) -> None:
+        """A background command's start as a subagent's transcript writes it: no
+        `toolUseResult`, and the command's id only in the result's text."""
+
+        row = self._base(at, "user")
+        text = f"Command running in background with ID: {task}. Output is being written to: out"
+        row["message"] = {
+            "role": "user",
+            "content": [{"type": "tool_result", "tool_use_id": ident, "content": text}],
+        }
+        self._write(row)
+
     def agent_launched(self, at: float, ident: str, agent: str) -> None:
         self.result(at, ident, status="async_launched", agentId=agent, isAsync=True)
 

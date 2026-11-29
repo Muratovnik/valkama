@@ -20,6 +20,10 @@ A Claude transcript, as measured:
   session its hooks report, the one its archived copy is filed under.
 - `user` is a person's prompt, an input of another kind (`origin.kind`:
   `task-notification`, `peer`, `coordinator`), or the result of a tool call.
+- A tool call's result names a background command it started in `toolUseResult`
+  (`backgroundTaskId`, or a monitor's `taskId`). A subagent's transcript writes no
+  `toolUseResult` for such a result, and the command's id is only in the result's text,
+  as `with ID: <id>`.
 - `queue-operation` with `enqueue` says a notice arrived, which is when a background
   command ended, and the `user` record with its text may come later. Its `<tool-use-id>`
   or `<task-id>` says which command.
@@ -101,6 +105,10 @@ _ENDS_TURN = frozenset({"end_turn", "stop_sequence", "max_tokens", "refusal"})
 _PERSON_TRIGGERS = frozenset({None, "composer", "queue", "resume_interrupted_task"})
 _TOOL_USE_ID = re.compile(r"<tool-use-id>([^<]{1,128})</tool-use-id>")
 _TASK_ID = re.compile(r"<task-id>([^<]{1,128})</task-id>")
+#: The id of a background command in the text of the result that started it.
+_STARTED_ID = re.compile(r"with ID: ([A-Za-z0-9_-]{1,128})")
+#: How far into a result's text that id can sit.
+_STARTED_HEAD = 512
 _NOTICE = "<task-notification"
 #: How far into a record its `attachment` key can sit, past its two ids.
 _ATTACHMENT_HEAD = 160
@@ -337,6 +345,15 @@ def _claude_text(content: object) -> str:
     return ""
 
 
+def _result_text(content: list) -> str:
+    """The text of the first tool result in a record, a string or its first text block."""
+
+    for block in content:
+        if isinstance(block, dict) and block.get("type") == "tool_result":
+            return _claude_text(block.get("content"))
+    return ""
+
+
 def _claude_result(at: float, row: Mapping[str, object], content: list) -> Step:
     closed = tuple(
         str(block.get("tool_use_id"))
@@ -345,7 +362,12 @@ def _claude_result(at: float, row: Mapping[str, object], content: list) -> Step:
     )
     step = Step(at, RESULT, closed=closed)
     result = row.get("toolUseResult")
-    if isinstance(result, Mapping) and closed:
+    if not isinstance(result, Mapping) and closed:
+        # A subagent's transcript: the id is in the text alone (see the module).
+        started = _STARTED_ID.search(_result_text(content)[:_STARTED_HEAD])
+        if started is not None:
+            step.background[closed[0]] = {"kind": SCRIPT, "task": started.group(1)}
+    elif isinstance(result, Mapping) and closed:
         task = result.get("backgroundTaskId") or (
             result.get("taskId") if "timeoutMs" in result else None
         )
