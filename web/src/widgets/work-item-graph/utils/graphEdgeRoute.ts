@@ -8,7 +8,8 @@
  * line is drawn as its straight runs, each starting its dash where the run before it
  * left off. Far out, where that dash and its gap together are under a pixel, the dash
  * grows instead to stay a few pixels on the screen (`farDashAt`), and so long a dash
- * costs little on the whole route.
+ * costs little on the whole route. It grows by fours, so it changes at every other
+ * halving of the zoom: each change restyles every context line in its frame.
  */
 import type { ElkPoint } from 'elkjs/lib/elk-api'
 
@@ -18,19 +19,22 @@ export const ROUTE_DASH = 4
 /** Below this zoom a dash and its gap together are under a pixel on the screen. */
 const DASH_UNSEEN_ZOOM = 1 / (2 * ROUTE_DASH)
 
-/** Far out, a dash is at least this many pixels on the screen, and under twice as many. */
+/** Far out, a dash is at least this many pixels on the screen, and under `FAR_DASH_STEP` times as many. */
 const FAR_DASH_PIXELS = 2
+
+/** How many times longer a far dash grows at each step. */
+const FAR_DASH_STEP = 4
 
 /**
  * The dash a context line takes at `zoom`, in the field's units, where its own dash
- * and gap are under a pixel (`DASH_UNSEEN_ZOOM`): `ROUTE_DASH` doubled until it is
- * `FAR_DASH_PIXELS` to twice that on the screen, so it changes only at each halving
- * of the zoom. Nearer in, none.
+ * and gap are under a pixel (`DASH_UNSEEN_ZOOM`): `ROUTE_DASH` taken `FAR_DASH_STEP`
+ * times until it is `FAR_DASH_PIXELS` to `FAR_DASH_STEP` times that on the screen, so
+ * it changes only at each quartering of the zoom. Nearer in, none.
  */
 export function farDashAt(zoom: number): number | undefined {
   if (!Number.isFinite(zoom) || zoom <= 0 || zoom >= DASH_UNSEEN_ZOOM) return undefined
   let dash = ROUTE_DASH
-  while (dash * zoom < FAR_DASH_PIXELS) dash *= 2
+  while (dash * zoom < FAR_DASH_PIXELS) dash *= FAR_DASH_STEP
   return dash
 }
 
