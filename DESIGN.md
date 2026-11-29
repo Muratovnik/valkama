@@ -2735,7 +2735,11 @@ own size, that dash and its gap together are under a pixel, too fine to draw as 
 and the dash grows instead: doubled at each halving of the zoom, it stays 2 to 4 pixels on
 the screen, and a context line reads as dashed however far out. Drawn at 4 units so far
 out, the thousands of dashes on each line were drawn at every frame the camera moved, out
-of sight too, and a large space's field fell to a few frames a second.
+of sight too, and a large space's field fell to a few frames a second. The dash grows or
+shrinks once the camera has rested 150 ms, not while it moves: a line keeps the dash it
+had through a zoom, finer or coarser than 2 to 4 pixels for that moment, since a step taken
+in a moving frame restyled every context line in it and cost a large space a frame of its
+own at each halving. Passing an eighth the dash comes or goes at once.
 
 Live work is what the read model's `live_work` says an agent's session is doing on
 an item now. A card says it at its foot as the session's sign (`SessionSign`), the one

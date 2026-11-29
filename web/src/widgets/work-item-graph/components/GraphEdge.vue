@@ -17,9 +17,10 @@
  * Zoomed out past `DASH_UNSEEN_ZOOM` a run's dash and its gap together are under a pixel.
  * There the runs are not drawn and the route itself is dashed, with the dash the view hands
  * down (`useGraphFarDash`, from `farDashAt`): a few pixels on the screen, so the line still
- * reads as dashed, and so few dashes to a line that dashing all of it costs little. Only the
- * line's own paths restyle when that dash changes: a value the whole field inherits
- * restyled every card with them, a third of a second on a large space.
+ * reads as dashed, and so few dashes to a line that dashing all of it costs little. That
+ * dash changes only as the camera comes to rest (`movingFarDash`), and then only the line's
+ * own paths restyle: a value the whole field inherits restyled every card with them, a
+ * third of a second on a large space.
  *
  * The stroke and its width come from the field (`GraphField`) as `--graph-line-stroke`
  * and `--graph-line-width`.
