@@ -32,7 +32,7 @@ from server.executions import lifecycle as executions
 from server.executions import results as execution_results
 from server.executions import service as execution_service
 from server.planning import calls as planning_calls
-from server.planning import leases, participation, sweep
+from server.planning import leases, participants, participation, read_model, sweep, tools
 from server.planning import model as planning_model
 from server.planning import service as planning
 from server.planning import views as planning_views
@@ -148,7 +148,11 @@ class LaunchLifecycleTests(LaunchHarness):
 
         detail = planning.get_work_item(self.conn, reference)
         self.assertEqual("dev", detail["state"]["key"], "launching a queued item starts it")
-        self.assertEqual("claude:executor", detail["claim_ref"])
+        self.assertEqual(
+            f"claude (session {started['client_session_id']})",
+            detail["claim_ref"],
+            "the launch holds as the session it starts",
+        )
         self.assertIn(
             started["client_session_id"],
             [ref["value"] for ref in detail["refs"] if ref["kind"] == "session"],
@@ -259,7 +263,9 @@ class LaunchLifecycleTests(LaunchHarness):
         self,
     ) -> None:
         reference = self.item("left at work")
-        executions.launch_work_item(self.conn, self.packet(reference))
+        session = executions.launch_work_item(self.conn, self.packet(reference))[
+            "client_session_id"
+        ]
         started = planning.get_work_item(self.conn, reference)["started_at"]
         self.assertIsNotNone(started)
         self.deliver(reference)
@@ -273,7 +279,7 @@ class LaunchLifecycleTests(LaunchHarness):
         self.assertEqual("", detail["claim_ref"])
         self.assertEqual(started, detail["started_at"], "it stays started")
         self.assertIn(
-            ("released", "session-ended: claude:executor"),
+            ("released", f"session-ended: claude (session {session})"),
             [(event["action"], event["detail"]) for event in detail["events"]],
         )
 
@@ -303,7 +309,7 @@ class LaunchLifecycleTests(LaunchHarness):
         claim = planning.get_work_item(self.conn, reference)["claim"]
         # Proved by the launch, which assigned the session, and recorded as the launch's.
         self.assertEqual(
-            ("claude:executor", "live", session, "launch"),
+            (f"claude (session {session})", "live", session, "launch"),
             (claim["holder"], claim["state"], claim["session_id"], claim["source"]),
         )
         self.assertEqual([(session, "active")], self.sessions())
@@ -407,6 +413,69 @@ class LaunchLifecycleTests(LaunchHarness):
         self.assert_lapses_after_the_grace(reference)
         self.assertEqual("", planning.get_work_item(self.conn, reference)["claim_ref"])
 
+    def test_a_fresh_codex_launch_holds_by_its_signature_and_works_on_no_goal(self) -> None:
+        # The claim is the lease of the launch's own id, a session no client runs under:
+        # it hears nothing and answers nothing, so it names no holder, makes no participant
+        # and keeps no other agent's cancel waiting for it.
+        goal = str(
+            planning.create_work_item(
+                self.conn, space="TST", title="the goal", kind="goal", acceptance="assignment"
+            )["reference"]
+        )
+        reference = str(
+            planning.create_work_item(
+                self.conn,
+                space="TST",
+                title="under the goal",
+                parent=goal,
+                state="ready",
+                acceptance="assignment",
+            )["reference"]
+        )
+        self.conn.commit()
+        launched = self.launch_codex(reference)["launch_id"]
+        try:
+            detail = planning.get_work_item(self.conn, reference)
+            self.assertEqual(
+                ("codex:executor", "live", launched, "launch"),
+                (detail["claim_ref"], *self.lease_of(reference)),
+                "the claim holds, as the launch's lease, under the launch's signature",
+            )
+            self.assertEqual(
+                [], participants.of_container(self.conn, read_model.item_row(self.conn, goal))
+            )
+            # The owner decides a cancel outside the agent's own work here, so the route the
+            # cancel takes is what the answer names, and the claim stands meanwhile.
+            participation.write_value(
+                self.conn,
+                read_model.space_identity(self.conn, "TST"),
+                "cancel_outside",
+                participation.HUMAN,
+            )
+            other = planning_calls.Identity(
+                planning_calls.CONFIRMED,
+                planning_calls.CLAUDE_PAIR,
+                session_id="another-session",
+                client="claude",
+            )
+            with planning_calls.bind(other, "apply_work_item_changes"):
+                answer = tools.OPS["apply_work_item_changes"](
+                    self.conn,
+                    {
+                        "id": reference,
+                        "summary": {"done": "Not needed.", "next": "Nothing."},
+                        "transition": {"state": "cancelled", "reason": "not needed"},
+                    },
+                )
+            self.conn.commit()
+            self.assertNotIn("waits_for_sessions", answer)
+            self.assertEqual("cancel_outside", answer["waits_for_owner"]["point"])
+            self.assertEqual(("live", launched, "launch"), self.lease_of(reference))
+        finally:
+            self.processes[0].code = 0
+            executions.reap_launches(self.conn)
+            self.conn.commit()
+
     def test_a_resumed_codex_launch_reattaches_to_the_session_its_client_announced(
         self,
     ) -> None:
@@ -422,6 +491,11 @@ class LaunchLifecycleTests(LaunchHarness):
         self.assertEqual([], [part for part in argv if part.startswith("launch-")])
         self.assertEqual(("thread-a", "thread-a"), (resumed["resumed_from"], resumed["session_id"]))
         self.assertEqual(("live", "thread-a", "launch"), self.lease_of(reference))
+        self.assertEqual(
+            "codex (session thread-a)",
+            planning.get_work_item(self.conn, reference)["claim_ref"],
+            "a resume runs under the client's own session, so the claim holds as it",
+        )
         self.processes[1].code = 0
         executions.reap_launches(self.conn)
 

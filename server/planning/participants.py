@@ -40,7 +40,7 @@ MOST_HOLDS = 20
 
 #: The tasks named, as one JSON array, each with the session its claim's call proved.
 _TASKS = (
-    "SELECT p.key, i.number, i.checklist,"
+    "SELECT p.key, i.number, i.checklist, i.claim_ref,"
     " CASE WHEN i.claim_ref != '' AND c.identity_state = ? THEN c.session_id END AS session_id,"
     " c.identity_source, c.agent_id"
     " FROM work_items i JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
@@ -191,7 +191,9 @@ def _holdings(conn: sqlite3.Connection, root: str) -> Iterator[tuple[str, str | 
         reference = model.human_id(str(task["key"]), int(task["number"]))
         if task["session_id"]:
             session = str(task["session_id"])
-            label = calls.channel_holder(str(task["identity_source"]), session)
+            label = calls.claim_holder(
+                str(task["identity_source"]), session, str(task["claim_ref"])
+            )
             if label is not None:
                 agent = calls.label_id(task["agent_id"]) if task["agent_id"] else None
                 yield session, agent, label, reference

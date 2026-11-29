@@ -289,7 +289,9 @@ class LaunchCompensationTests(unittest.TestCase):
                 lifecycle.launch_work_item(self.other, self.packet())
             active = planning.get_work_item(self.conn, self.reference)
             self.assertEqual("dev", active["state"]["key"])
-            self.assertEqual("claude:executor", active["claim_ref"])
+            self.assertEqual(
+                f"claude (session {active['claim']['session_id']})", active["claim_ref"]
+            )
         finally:
             finish_spawn.set()
             thread.join(10)

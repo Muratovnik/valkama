@@ -90,7 +90,7 @@ def _launch_reserved(
         deferred_before = planning_service.deferral_of(conn, reference)
         assigned = runner.session_identity(packet, resume_session_id)
         launch_id = runner.new_launch_id()
-        session = _LaunchSession.of(conn, packet, assigned or launch_id)
+        session = _LaunchSession.of(conn, packet, assigned or launch_id, own=bool(assigned))
         # The reservation proves no launch of this item runs here any more, so an
         # earlier launch's claim is this one's to take over, though its end awaits
         # the next reap and its session still reads live.
@@ -519,10 +519,11 @@ def _restore(
     conn.execute("BEGIN IMMEDIATE")
     try:
         current = planning_service.get_work_item(conn, reference)
+        held_as = session.holder(actor)
         owned = (
             current["revision"] == launched["revision"]
             and current["state"]["state_id"] == launched["state"]["state_id"]
-            and current["claim_ref"] == launched["claim_ref"] == actor
+            and current["claim_ref"] == launched["claim_ref"] == held_as
         )
         if owned:
             restored = planning_service.put_back_after_launch(
@@ -538,7 +539,7 @@ def _restore(
             # would requeue it. A move out of work has already let the launch's
             # claim go, and a second release would only write a second, empty
             # `released`.
-            if claim is None and restored["claim_ref"] == actor:
+            if claim is None and restored["claim_ref"] == held_as:
                 with session.proving():
                     planning_service.claim_work_item(
                         conn,
@@ -595,19 +596,31 @@ class _LaunchSession:
     #: Whether the session was not open before the claim: the launch opened it, so a
     #: launch that never started ends it again.
     opens: bool
+    #: Whether the session is the client's own, assigned or resumed, which the client
+    #: runs under and hears through: then the claim holds as it. The launch's own id
+    #: holds by the launch's signature (`calls.holder`).
+    own: bool
 
     @classmethod
     def of(
-        cls, conn: sqlite3.Connection, packet: runner.LaunchPacket, session_id: str
+        cls, conn: sqlite3.Connection, packet: runner.LaunchPacket, session_id: str, *, own: bool
     ) -> _LaunchSession:
         row = conn.execute("SELECT status FROM sessions WHERE id = ?", (session_id,)).fetchone()
         opens = row is None or row[0] != "active"
-        return cls(session_id, packet.client, opens)
+        return cls(session_id, packet.client, opens, own)
 
     def proving(self) -> contextlib.AbstractContextManager[None]:
         """Make the writes inside this block the launch's call for its session."""
 
-        return planning_calls.bind(planning_calls.launch(self.session_id, self.client), _TOOL)
+        proved = planning_calls.launch(self.session_id, self.client, own_session=self.own)
+        return planning_calls.bind(proved, _TOOL)
+
+    def holder(self, actor: str) -> str:
+        """The holder the launch's claim records: the session when it is the client's own,
+        else `actor`, the launch's signature."""
+
+        with self.proving():
+            return planning_calls.holder(actor)
 
     def open(self, conn: sqlite3.Connection) -> None:
         """Open the session in the claim's transaction, so the claim reads `live` from the start.

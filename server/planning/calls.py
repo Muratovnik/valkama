@@ -133,6 +133,9 @@ class Identity:
     #: How the session is open, as the Claude hook read it for this call; never
     #: part of what was proved.
     opened_in: str | None = None
+    #: A launch's: whether the session it proves is the client's own, which the client
+    #: runs under and hears through (`launch`).
+    own_session: bool = False
 
 
 @dataclass
@@ -291,10 +294,21 @@ def valkama() -> Identity:
     return Identity(state=CONFIRMED, source=VALKAMA, client=VALKAMA)
 
 
-def launch(session_id: str, client: str) -> Identity:
-    """A launch's claim, for the session it starts: proved by the launch, not by the client."""
+def launch(session_id: str, client: str, *, own_session: bool) -> Identity:
+    """A launch's claim, for the session it starts: proved by the launch, not by the client.
 
-    return Identity(state=CONFIRMED, source=LAUNCH, session_id=session_id, client=client)
+    `own_session` says whether that session is the client's own, the one the launch
+    assigned or resumed, or the launch's own id for a client that announces its session
+    only once it runs: only the client's own session holds as itself (`holder`).
+    """
+
+    return Identity(
+        state=CONFIRMED,
+        source=LAUNCH,
+        session_id=session_id,
+        client=client,
+        own_session=own_session,
+    )
 
 
 @contextlib.contextmanager
@@ -353,13 +367,19 @@ def by_person() -> bool:
 #: after the channel rather than the handshake's `clientInfo`, so one client
 #: reads the same whether or not it opened with `initialize`.
 _CHANNEL_NAMES = {CODEX_META: "codex", CLAUDE_PAIR: "claude", CLAUDE_HOOK: "claude"}
+#: The names a holder opens with. A launch that starts the client's own session holds as
+#: that session under the client's name, one of these.
+_HOLDER_NAMES = frozenset(_CHANNEL_NAMES.values())
 #: The sources whose confirmed calls name a holder (`channel_holder`).
 CHANNEL_SOURCES = tuple(_CHANNEL_NAMES)
+#: The sources whose confirmed calls may take a claim that names a holder: the channels,
+#: and a launch, whose claim names one only as its claim records it (`claim_holder`).
+CLAIM_SOURCES = (*CHANNEL_SOURCES, LAUNCH)
 _PLAIN_TEXT = r"[A-Za-z0-9._:-]{1,40}"
 #: An identifier a holder carries as it is: what both clients send today.
 _PLAIN_ID = re.compile(f"^{_PLAIN_TEXT}$")
 _HOLDER_LABEL = re.compile(
-    f"(?:{'|'.join(sorted(set(_CHANNEL_NAMES.values())))})"
+    f"(?:{'|'.join(sorted(_HOLDER_NAMES))})"
     f"(?: agent ({_PLAIN_TEXT}))? \\(session ({_PLAIN_TEXT})\\)"
 )
 
@@ -371,9 +391,11 @@ def holder(author: str | None) -> str:
     `author` it signs with: `codex (session 019a…)`, and inside a subagent
     `claude agent a7 (session 5937…)`. Agents used to sign claims as `claude`,
     `claude-code`, `agent` or a name of their own, so two sessions read as one
-    holder and one session as several. Any other call — no identity, an
-    unconfirmed one, the browser, the runner — holds by its `author`, as every
-    claim did before.
+    holder and one session as several. A launch that starts the client's own
+    session, one it assigned or resumed, holds as that session too, under the
+    client it launched: `claude (session 5937…)`. Any other call — no identity,
+    an unconfirmed one, the browser, the runner, a launch under its own id — holds
+    by its `author`, as every claim did before.
 
     The label is text in `claim_ref` and `claimed_by`, so an earlier build reads
     it as the name it always held. `name (session id)` is also the spelling the
@@ -383,7 +405,11 @@ def holder(author: str | None) -> str:
     identity = current()
     if identity is None or identity.state != CONFIRMED or identity.session_id is None:
         return model.actor(author)
-    held = channel_holder(identity.source, identity.session_id, identity.agent_id)
+    if identity.source == LAUNCH:
+        launched = identity.own_session and identity.client in _HOLDER_NAMES
+        held = holder_label(str(identity.client), identity.session_id) if launched else None
+    else:
+        held = channel_holder(identity.source, identity.session_id, identity.agent_id)
     return held if held is not None else model.actor(author)
 
 
@@ -395,6 +421,19 @@ def channel_holder(source: str, session_id: str, agent_id: str | None = None) ->
 
     name = _CHANNEL_NAMES.get(source)
     return holder_label(name, session_id, agent_id) if name is not None else None
+
+
+def claim_holder(source: str, session_id: str, claim_ref: str) -> str | None:
+    """The holder a claim taken through `source` by `session_id` names, as its conversation.
+
+    A channel names it as `channel_holder` does. A launch's call alone does not say
+    whether its session is the client's own, so its claim names that session only when
+    `claim_ref` records it as the holder (`holder`); a launch under its own id names none.
+    """
+
+    if source != LAUNCH:
+        return channel_holder(source, session_id)
+    return claim_ref if holder_ids(claim_ref) == (label_id(session_id), None) else None
 
 
 def holder_label(name: str, session_id: str, agent_id: str | None = None) -> str:
@@ -439,6 +478,35 @@ def label_id(value: str) -> str:
     if _PLAIN_ID.match(value):
         return value
     return hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
+
+
+#: What `label_id` spells as a digest.
+_DIGEST = re.compile("^[0-9a-f]{16}$")
+#: The sessions whose id a label carries as its digest: longer than 40 characters, or
+#: with one a plain id has not. Top-level ones only: a subagent's row, `<session>:<agent>`,
+#: is often that long, but a subagent's label names its session, never that row.
+_DIGESTED_SESSIONS = (
+    "SELECT id FROM sessions WHERE parent_session_id = ''"
+    " AND (length(id) > 40 OR id GLOB '*[^A-Za-z0-9._:-]*')"
+)
+
+
+def labelled_session(conn: sqlite3.Connection, spelled: str) -> str:
+    """The session id a holder label spells as `spelled` (`holder_ids`).
+
+    A plain id is itself. A digest is looked up among the sessions whose id a label
+    carries that way, so a hold of such a session is read against the session it
+    names; a digest no session row has, and any other text, comes back as it is.
+    """
+
+    if not _DIGEST.match(spelled):
+        return spelled
+    if conn.execute("SELECT 1 FROM sessions WHERE id = ?", (spelled,)).fetchone() is not None:
+        return spelled
+    for (session,) in conn.execute(_DIGESTED_SESSIONS):
+        if label_id(str(session)) == spelled:
+            return str(session)
+    return spelled
 
 
 def written(conn: sqlite3.Connection) -> tuple[int, str | None] | None:
