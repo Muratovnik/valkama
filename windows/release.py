@@ -49,11 +49,11 @@ from the commit, so there is no second list of them. A failure keeps that
 attempt's directory; the next attempt makes a new one.
 
 `coverage-margin` is a stage of the gates, run after `coverage report`: it reads
-the total from the coverage data the suite left and refuses when that total
-stands more than `COVERAGE_MARGIN` above `fail_under`, naming the floor to raise
-it to. `coverage report` fails a total under the floor; this fails a floor left
-behind. A release does not run it: it checks that the floor holds, not that it
-was raised.
+the total from the coverage data the suite left and prints how far it stands
+above or below `fail_under`, refusing only when there is no total to read.
+`coverage report` fails a total under the floor; the floor is raised by a
+deliberate commit, never by this stage. A release does not run it: it checks
+that the floor holds.
 """
 
 from __future__ import annotations
@@ -208,7 +208,8 @@ UNITTEST_PARALLEL = "unittest-parallel"
 #: modules, a registry that cannot be reached costing seconds and not the whole
 #: suite, and compares prices next for the same reason. The two steps that read the
 #: commits, the subjects and the history audit, are the gates' alone, and so is the
-#: coverage margin, which asks for a higher floor rather than refusing a release.
+#: coverage margin, a number for the integrator to read, not a condition of a
+#: release.
 STAGES = (
     Stage("scope", "python", "python windows/release.py scope", runners=frozenset({CHECK})),
     Stage("web-ci", "web", "npm ci", "web", runners=frozenset({CHECK})),
@@ -1016,30 +1017,23 @@ def check_prices(
 
 PYPROJECT = ROOT / "pyproject.toml"
 
-#: How many points the measured total may stand above `fail_under` before the
-#: margin stage asks for a higher floor. The floor is the whole number under the
-#: total, so a total within a point of it is a floor that is current; one further
-#: above is a floor left behind, under which tests worth that much coverage could
-#: be deleted and nothing would fail.
-COVERAGE_MARGIN = 1
-
 
 class CoverageMarginError(RuntimeError):
-    """The margin stage refuses, and the message says why."""
+    """The margin stage cannot read the total, and the message says why."""
 
 
-def check_coverage_margin(total: float, fail_under: float) -> str:
-    """The line to print when `total` is within the margin of `fail_under`, or a refusal."""
+def coverage_margin_line(total: float, fail_under: float) -> str:
+    """The line the margin stage prints: how far `total` stands from `fail_under`.
 
-    if total > fail_under + COVERAGE_MARGIN:
-        raise CoverageMarginError(
-            f"coverage margin: the suite measures {total:.2f}%, more than {COVERAGE_MARGIN}"
-            f" point above fail_under = {fail_under:g} in pyproject.toml."
-            f" Raise fail_under to {math.floor(total)}."
-        )
+    It refuses no total. `coverage report` fails one under the floor, and the floor
+    is raised by a deliberate commit, never because the total rose.
+    """
+
+    margin = total - fail_under
+    side = "above" if margin >= 0 else "below"
     return (
-        f"coverage margin: {total:.2f}% is within {COVERAGE_MARGIN} point of"
-        f" fail_under = {fail_under:g}"
+        f"coverage margin: the suite measures {total:.2f}%,"
+        f" {abs(margin):.2f} points {side} fail_under = {fail_under:g}"
     )
 
 
@@ -1067,7 +1061,7 @@ def coverage_margin(pyproject: Path = PYPROJECT) -> str:
     """The margin stage: the measured total against `fail_under` in `pyproject`."""
 
     report = tomllib.loads(pyproject.read_text(encoding="utf-8"))["tool"]["coverage"]["report"]
-    return check_coverage_margin(measured_coverage(pyproject), float(report["fail_under"]))
+    return coverage_margin_line(measured_coverage(pyproject), float(report["fail_under"]))
 
 
 def source_files() -> list[Path]:

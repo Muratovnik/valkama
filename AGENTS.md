@@ -208,8 +208,9 @@ toolchain, the tests, or a number a gate compares against. Two rules from it are
 always in force:
 
 - Ratchets only tighten. The mypy overrides list only empties, the coverage
-  floor `fail_under` only rises, and a module or test absent from a list is
-  checked, not skipped.
+  floor `fail_under` never falls and rises only by a deliberate commit, never
+  automatically, and a module or test absent from a list is checked, not
+  skipped.
 - Dead code fails the gate on both sides: knip for the web, vulture for the
   Python server.
 

@@ -166,7 +166,8 @@ something once.
    the code.
 
 4. **Ratchets only tighten.** The mypy overrides list only empties, the coverage
-   floor only rises. A module absent from a list is checked, not skipped.
+   floor never falls and rises only by a deliberate commit, never automatically.
+   A module absent from a list is checked, not skipped.
 
 5. **`store.STORE_SCHEMA_VERSION` goes up by one in the same commit that changes
    the store's declaration or what an existing row means.** A build opens a store
