@@ -169,6 +169,14 @@ class ChainCase(test_run_record.TreeCase):
     def head(self, tree: Path | None = None) -> str:
         return self.git("-C", str(tree or self.repo), "rev-parse", "HEAD").strip()
 
+    def change(self, path: str) -> str:
+        """Commit a change of `path`, and give the commit the earlier record was made at."""
+
+        made_at = self.head()
+        self.write(path, (self.repo / path).read_text(encoding="utf-8") + "// changed\n")
+        self.commit(f"test(web): change {path}")
+        return made_at
+
 
 class DocumentTests(ChainCase):
     def test_a_document_commit_after_a_record_is_accepted_with_a_record_of_typos_and_subjects(
@@ -341,14 +349,6 @@ class SpecTests(ChainCase):
         self.write("web/tests/cardPage.test.ts", "import { card } from './browser/cardPage.ts'\n")
         self.write("web/tests/fixtures/server/card.json", "{}\n")
         self.commit("test(web): a suite of three specs")
-
-    def change(self, path: str) -> str:
-        """Commit a change of `path`, and give the commit the earlier record was made at."""
-
-        made_at = self.head()
-        self.write(path, (self.repo / path).read_text(encoding="utf-8") + "// changed\n")
-        self.commit(f"test(web): change {path}")
-        return made_at
 
     def targeted(self, run: str, names: Sequence[str], code: int = 0) -> Path:
         """A record of the tree as it is now with a run of the suite's runner over `names`."""
@@ -564,6 +564,114 @@ class SpecTests(ChainCase):
         self.assertIn(f"{THREE}, which changed since", said)
 
 
+FOUR = "server-four.spec.ts"
+#: What the runner's log says of a run of the `server` project: the line reporter's line of
+#: each test names its project.
+SERVED = f"[1/1] [server] \u203a tests\\browser\\{FOUR}:3:1 \u203a four\n"
+NOT_SERVED = f"[1/1] [production] \u203a tests\\browser\\{ONE}:1:1 \u203a one\n"
+STORE_RUN = ["C:/node/npm.CMD", "run", "test:browser:allowed", "--", "--project=server"]
+#: A run with VALKAMA_BROWSER_STORE naming a store, which the runner makes name its project.
+STORE: Step = ("browser-store", STORE_RUN, "web", 0, f"{SERVED}{SUITE_PASSED}")
+#: The suite as the integrator runs it, without a store: no spec of the server project runs.
+SUITE: Step = (WHOLE[0], WHOLE[1], WHOLE[2], 0, f"{NOT_SERVED}{SUITE_PASSED}")
+#: The real server, the files it reads beside it, and one only a production spec reads.
+SERVER_INPUTS = ("server/app.py", "valkama.py", "windows/tray.ps1")
+SPEC_READ = "desktop/startup_page.js"
+
+
+class ServerSpecTests(ChainCase):
+    """The specs of the `server` project run against the real server, and no other spec does,
+    so a change of the server is an input of those specs alone, in a run that ran them."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.write(f"web/tests/browser/{FOUR}", "test('four')\n")
+        for path in (*SERVER_INPUTS, SPEC_READ):
+            self.write(path, "// one\n")
+        self.commit("test(web): a spec of the server project")
+
+    def test_a_server_input_touches_only_the_server_specs_of_a_run_that_ran_them(self) -> None:
+        for path in SERVER_INPUTS:
+            with self.subTest(path=path):
+                run = path.replace("/", "-")
+                store = self.record(f"store-{run}", [TYPOS, SUBJECTS, STORE])
+                made_at = self.change(path)
+
+                code, said = self.judged(self.record(f"small-{run}", [TYPOS, SUBJECTS]), store)
+
+                self.assertEqual(run_record.REFUSED, code, said)
+                self.assertIn(
+                    f"step browser-store ran specs that no record ran untouched since: {FOUR},"
+                    f" which runs on the real server, and {path} changed since {made_at}",
+                    said,
+                )
+                # The control: a run of the server spec alone carries the run of the project.
+                self.specs([FOUR])
+                served: Step = (STORE[0], [*STORE_RUN, SPECS], "web", 0, SERVED)
+                rerun = self.record(f"rerun-{run}", [TYPOS, SUBJECTS, served])
+                code, said = self.judged(rerun, store, required=["typos"])
+                self.assertEqual(run_record.PASSED, code, said)
+                self.assertRegex(said, rf"store-{run}\S* made in .*: browser-store exit=0")
+
+    def test_a_server_input_leaves_a_run_without_the_server_project_as_true_as_it_was(
+        self,
+    ) -> None:
+        for path in SERVER_INPUTS:
+            with self.subTest(path=path):
+                run = path.replace("/", "-")
+                full = self.record(f"full-{run}", [TYPOS, SUBJECTS, SUITE])
+                made_at = self.change(path)
+
+                small = self.record(f"small-{run}", [TYPOS, SUBJECTS])
+                code, said = self.judged(small, full, required=["typos"])
+
+                self.assertEqual(run_record.PASSED, code, said)
+                self.assertRegex(said, rf"full-{run}\S* made in .*: browser-suite exit=0")
+        # The control: a change of the app it serves still needs that run again.
+        self.change("web/src/App.vue")
+        code, said = self.judged(self.record("small-app", [TYPOS, SUBJECTS]), full)
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(
+            f"step browser-suite reads web/src/App.vue, which changed since {made_at}", said
+        )
+
+    def test_a_run_without_the_server_project_does_not_stand_for_a_run_of_it(self) -> None:
+        # The same words with and without a store: Playwright's own command, which no runner
+        # makes name its project.
+        playwright = ["C:/node/npx.CMD", "playwright", "test"]
+        store = self.record(
+            "store", [TYPOS, SUBJECTS, ("playwright", playwright, "web", 0, SERVED)]
+        )
+        made_at = self.change("server/app.py")
+        bare: Step = ("playwright", playwright, "web", 0, NOT_SERVED)
+
+        code, said = self.judged(self.record("bare", [TYPOS, SUBJECTS, bare]), store)
+
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(
+            f"{FOUR}, which runs on the real server, and server/app.py changed since {made_at}",
+            said,
+        )
+        # The control: the same words again on the server carry it.
+        served = self.record(
+            "served", [TYPOS, SUBJECTS, ("playwright", playwright, "web", 0, SERVED)]
+        )
+        self.assertEqual(run_record.PASSED, self.judged(served, store)[0])
+
+    def test_a_file_a_spec_reads_outside_web_still_touches_every_spec_of_each_run(self) -> None:
+        both = self.record("both", [TYPOS, SUBJECTS, SUITE, STORE])
+        made_at = self.change(SPEC_READ)
+
+        code, said = self.judged(self.record("small", [TYPOS, SUBJECTS]), both)
+
+        self.assertEqual(run_record.REFUSED, code, said)
+        for name in ("browser-suite", "browser-store"):
+            self.assertIn(f"step {name} reads {SPEC_READ}, which changed since {made_at}", said)
+        # The control: both runs again complete the chain.
+        again = self.record("again", [TYPOS, SUBJECTS, SUITE, STORE])
+        self.assertEqual(run_record.PASSED, self.judged(again, both)[0])
+
+
 class NpmTestTests(ChainCase):
     def test_a_passed_npm_test_counts_for_the_web_steps_its_test_script_runs(self) -> None:
         # The lint:types step is the one `lint` runs, so it is covered through two scripts.
@@ -718,16 +826,16 @@ class PlacementTests(ChainCase):
         again = self.record("again", [TYPOS, SUBJECTS, AUDIT, UNIT, REPORT, RUFF, MYPY])
         self.assertEqual(run_record.PASSED, self.judged(again, full)[0])
 
-    def test_the_tray_script_the_server_starts_touches_the_browser_suite_and_not_ruff(
+    def test_the_tray_script_the_server_starts_touches_the_tests_and_not_ruff_or_the_mocked_app(
         self,
     ) -> None:
+        # The browser run of a full record runs no spec on the real server (`ServerSpecTests`).
         _, said = self.changed_after_full("windows/tray.ps1", "Write-Output tray\n")
 
-        self.assertIn("step browser-specs reads windows/tray.ps1, which changed since", said)
         self.assert_touches(
             said,
-            ["audit", "unit", "report", "browser-specs"],
-            ["ruff", "mypy", "vulture", "npm-run-lint", "semgrep"],
+            ["audit", "unit", "report"],
+            ["ruff", "mypy", "vulture", "npm-run-lint", "browser-specs", "semgrep"],
         )
 
     def test_a_workflow_touches_the_audit_the_tests_and_the_report_alone(self) -> None:
@@ -1108,18 +1216,33 @@ class ThisCheckoutTests(unittest.TestCase):
         sources = [web / "playwright.config.ts", web / "vite.config.ts"]
         sources += sorted(path for path in (web / "tests" / "browser").rglob("*") if path.is_file())
         names = record_chain.Names(str(ROOT))
-        found: dict[str, str] = {}
+        config = (web / "playwright.config.ts").read_text(encoding="utf-8")
+        # The configuration starts the real server in its first branch, the one with a store,
+        # whose one project runs the `server-` specs; the other branch runs none of them.
+        start, end = config.index("? defineConfig("), config.index(": defineConfig(")
+        project = rf"name: 'server',\s+testMatch: /[^\n]*{re.escape(record_chain._SERVER_SPEC.pattern)}\$/"
+        self.assertRegex(config[start:end], project)
+        self.assertNotIn("server-", config[end:])
+        found: dict[str, set[str]] = {}
         for source in sources:
-            for climb in re.findall(r"(?:\.\./)+[\w.][\w./-]*", source.read_text(encoding="utf-8")):
-                target = (source.parent / climb).resolve()
+            text = source.read_text(encoding="utf-8")
+            for climb in re.finditer(r"(?:\.\./)+[\w.][\w./-]*", text):
+                target = (source.parent / climb[0]).resolve()
                 if target.is_relative_to(web) or not target.is_relative_to(ROOT):
                     continue
-                found[target.relative_to(ROOT).as_posix()] = source.name
-        self.assertIn("valkama.py", found, "the server the configuration starts is among them")
+                path = target.relative_to(ROOT).as_posix()
+                in_store = source.name == "playwright.config.ts" and start < climb.start() < end
+                found.setdefault(path, set()).add("with a store" if in_store else source.name)
+        self.assertEqual({"with a store"}, found.get("valkama.py"), "the configuration starts it")
+        self.assertIn(record_chain.BROWSER_READS[0], found, "a production spec renders it")
         for path, named_by in found.items():
-            with self.subTest(path=path, source=named_by):
+            with self.subTest(path=path, sources=sorted(named_by)):
                 read = record_chain.reads(record_chain.BROWSER, path, names)
                 self.assertTrue(read or not record_chain.placed(path))
+                # What only the server reads is named by nothing but what runs on it.
+                if record_chain.serves(path):
+                    others = {name for name in named_by if name != "with a store"}
+                    self.assertTrue(all(map(record_chain.is_server_spec, others)), others)
 
     def test_every_import_of_a_file_of_web_tests_is_a_name_the_spec_reach_follows(self) -> None:
         # An independent reading of an import: a statement's relative specifier, or a dynamic
@@ -1219,6 +1342,7 @@ class ThisCheckoutTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(record_chain.placed(path))
                 self.assertTrue(record_chain.reads(record_chain.BROWSER, path, names))
+                self.assertTrue(record_chain.serves(path), "only the real server reads it")
 
 
 class PlaceTests(unittest.TestCase):

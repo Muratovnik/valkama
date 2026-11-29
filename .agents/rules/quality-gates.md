@@ -224,11 +224,11 @@ reaches every module; ruff and vulture read the Python files under the paths the
 name, and mypy and lint-imports every Python file, each with `pyproject.toml`;
 a command in `web/` reads `web/` but
 `web/dist` and every file a source there names, as `DESIGN.md` is by the token
-check `npm test` runs; the browser suite reads, spec by spec, each spec and the
-modules of `web/tests` it imports or names, so a change there needs again the
-specs it reaches, and a failed run counts once a newer run passed each spec that
-did not pass, if a change reached it; for every spec it reads the rest of `web/`
-but `web/dist`, `server/`, `valkama.py` and `BROWSER_READS`; the vendored
+check `npm test` runs; a browser spec reads itself, the modules of `web/tests` it
+imports or names, the rest of `web/` but `web/dist`, `BROWSER_READS`, and, for a
+`server-` spec in a run whose log shows its project ran, `SERVER_READS`; a failed
+run counts once a newer run passed each spec that did not pass, if a change
+reached it; the vendored
 `.github/relkit.pyz` touches the release audit,
 the test modules that name it and the coverage report; the other top-level paths,
 which `EVERY_STEP` in `tests/record_chain.py` lists and a test holds every
