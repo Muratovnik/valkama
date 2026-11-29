@@ -337,10 +337,18 @@ describe('stretches a fold holds', () => {
 })
 
 describe('looks', () => {
-  test('every wait for a person is one look; the others are their own', () => {
+  test('every wait for a person is one look, every wait for another agent another', () => {
     assert.equal(lookOf('human.question'), 'human')
-    assert.equal(lookOf('human.parent'), 'human')
+    assert.equal(lookOf('human.notice'), 'human')
+    // A subagent waiting for the main session waits for an agent, not for a person.
+    assert.equal(lookOf('human.parent'), 'agent')
+    assert.equal(lookOf('subagent'), 'agent')
+  })
+
+  test('the states of work, the service and the gap are each their own look', () => {
     assert.equal(lookOf('tool'), 'tool')
+    assert.equal(lookOf('background'), 'background')
+    assert.equal(lookOf('external'), 'external')
     assert.equal(lookOf('gap'), 'gap')
   })
 
@@ -357,7 +365,7 @@ describe('looks', () => {
 
   test('waits are quiet, and the gap is bare', () => {
     assert.deepEqual(paintOf('human'), { slot: 6, tone: 'quiet' })
-    assert.deepEqual(paintOf('subagent'), { slot: 'other', tone: 'quiet' })
+    assert.deepEqual(paintOf('agent'), { slot: 'other', tone: 'quiet' })
     assert.deepEqual(paintOf('external'), { slot: 'apart', tone: 'quiet' })
     assert.deepEqual(paintOf('gap'), { slot: 'apart', tone: 'bare' })
   })

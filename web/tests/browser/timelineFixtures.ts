@@ -1,8 +1,9 @@
 /**
  * A made-up day of one session for the timeline's tracks (`TimelineTracks`): a main track from
  * 09:30 to 23:30 that works until 14:20, waits for a person through seven hours and ten minutes
- * in which no track works, and works again from 21:30; two subagents under it, one with a
- * subagent of its own; calls and a hook under the main track; one stretch on another card. Each
+ * in which no track works, and works again from 21:30; two subagents under it, one waiting for
+ * the main session and one with a background command and a subagent of its own; calls and a hook
+ * under the main track; one stretch on another card. Each
  * case the harness draws (`timelineSurface.ts`) is this day in one of the tracks' states, and the
  * spec reads its expectations from the same numbers.
  */
@@ -175,7 +176,8 @@ export function dayTracks(language: 'en' | 'ru'): TimelineTrack[] {
       name: `${sub} 1`,
       parentId: 'main',
       segments: [
-        stretch('model', [10, 5], [10, 9]),
+        stretch('model', [10, 5], [10, 7]),
+        stretch('human.parent', [10, 7], [10, 9]),
         stretch('tool', [10, 9], [10, 16]),
         stretch('model', [10, 16], [10, 18]),
       ],
@@ -188,7 +190,8 @@ export function dayTracks(language: 'en' | 'ru'): TimelineTrack[] {
       segments: [
         stretch('model', [11, 2], [11, 10]),
         stretch('subagent', [11, 10], [11, 30]),
-        stretch('tool', [11, 30], [11, 38]),
+        stretch('tool', [11, 30], [11, 34]),
+        stretch('background', [11, 34], [11, 38]),
       ],
     },
     {

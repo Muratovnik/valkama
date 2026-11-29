@@ -15,32 +15,38 @@ import { seriesSlots } from '@/shared/lib/seriesColors.ts'
 const WORK_STATES = ['model', 'tool', 'hook', 'compaction', 'background'] as const
 type WorkState = (typeof WORK_STATES)[number]
 
-/** What a person is waited for: a message, an answer, a permission, after a notice, the main session. */
-const HUMAN_STATES = [
-  'human.prompt',
-  'human.question',
-  'human.permission',
-  'human.notice',
-  'human.parent',
-] as const
+/** What a person is waited for: a message, an answer, a permission, or after a notice. */
+const HUMAN_STATES = ['human.prompt', 'human.question', 'human.permission', 'human.notice'] as const
 type HumanState = (typeof HUMAN_STATES)[number]
 
+/**
+ * What another agent is waited for: a subagent the track started, or, on a subagent's own track,
+ * the main session (`human.parent`, so named by the clock that counts it, though no person waits).
+ */
+const AGENT_STATES = ['subagent', 'human.parent'] as const
+type AgentState = (typeof AGENT_STATES)[number]
+
 /** A state a track's time is in: work, a wait, or no observation (`gap`). */
-export type TimelineState = WorkState | HumanState | 'subagent' | 'external' | 'gap'
+export type TimelineState = WorkState | HumanState | AgentState | 'external' | 'gap'
 
 /**
  * How a state looks, which is what the legend names: each state of work by itself, every wait for
- * a person as one look whose kind the hint says, and the other waits and the gap each by itself.
+ * a person as one look and every wait for another agent as another, whose kind the hint says, and
+ * the wait for the model service and the gap each by itself. A subagent's track draws the same
+ * looks as the main one's, its own background command among its work.
  */
-export type StateLook = WorkState | 'human' | 'subagent' | 'external' | 'gap'
+export type StateLook = WorkState | 'human' | 'agent' | 'external' | 'gap'
 
-export const LOOKS: readonly StateLook[] = [...WORK_STATES, 'human', 'subagent', 'external', 'gap']
+export const LOOKS: readonly StateLook[] = [...WORK_STATES, 'human', 'agent', 'external', 'gap']
 
 const isWork = (state: TimelineState): state is WorkState =>
   (WORK_STATES as readonly string[]).includes(state)
 
+const lookOfWait = (state: TimelineState) =>
+  (AGENT_STATES as readonly string[]).includes(state) ? 'agent' : (state as StateLook)
+
 export const lookOf = (state: TimelineState): StateLook =>
-  (HUMAN_STATES as readonly string[]).includes(state) ? 'human' : (state as StateLook)
+  (HUMAN_STATES as readonly string[]).includes(state) ? 'human' : lookOfWait(state)
 
 /**
  * How a look is painted (`seriesFill.css`): a state of work solid in the hue the palette pins to
@@ -56,7 +62,7 @@ const WORK_SLOTS = seriesSlots(WORK_STATES)
 
 const WAIT_PAINTS: Readonly<Record<Exclude<StateLook, WorkState>, LookPaint>> = {
   human: { slot: 6, tone: 'quiet' },
-  subagent: { slot: 'other', tone: 'quiet' },
+  agent: { slot: 'other', tone: 'quiet' },
   external: { slot: 'apart', tone: 'quiet' },
   gap: { slot: 'apart', tone: 'bare' },
 }

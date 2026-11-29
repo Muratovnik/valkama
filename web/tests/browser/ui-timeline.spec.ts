@@ -169,7 +169,7 @@ test.describe('a day of one session', () => {
         'compaction',
         'background',
         'human',
-        'subagent',
+        'agent',
         'external',
         'gap',
       ])
@@ -178,6 +178,27 @@ test.describe('a day of one session', () => {
     await expect(page.locator('[data-series="model"] [data-tone]')).toHaveCount(0)
     // Nothing runs and no card may move on a finished day.
     await expect(page.locator('.timeline-legend [data-mark]')).toHaveCount(0)
+  })
+
+  test('a subagent waiting for the main session waits for an agent, and its background is work', async ({
+    page,
+  }) => {
+    await open(page, 'ready')
+    const { lane: main } = await laneOf(page, 'main')
+    const { lane: first } = await laneOf(page, 'sub-1')
+    const hint = page.getByRole('tooltip')
+    // The main track's wait for its subagent and the subagent's wait for it look alike.
+    await expect(stretch(first, 1)).toHaveAttribute('data-look', 'agent')
+    await expect(stretch(main, 3)).toHaveAttribute('data-look', 'agent')
+    await expect(first.locator('rect[data-look="human"]')).toHaveCount(0)
+    await stretch(first, 1).hover()
+    await expect(hint).toContainText('Ждёт главного')
+    await expect(hint).toContainText('10:07–10:09')
+    const { lane: second } = await laneOf(page, 'sub-2')
+    await expect(stretch(second, 3)).toHaveAttribute('data-look', 'background')
+    await stretch(second, 3).hover()
+    await expect(hint).toContainText('Фоновая команда')
+    await expect(hint).toContainText('11:34–11:38')
   })
 })
 
