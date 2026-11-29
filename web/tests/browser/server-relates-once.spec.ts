@@ -85,7 +85,11 @@ test('a relation linked from both ends is one link on each card, and either end 
   await page.goto('/')
   mkdirSync(ROOT, { recursive: true })
   valkama('projects', 'add', PROJECT, '--name', 'Browser check', '--root', ROOT)
-  await call(page, '/api/planning/spaces', { project_id: PROJECT, name: `Relates check ${stamp}`, key: KEY })
+  await call(page, '/api/planning/spaces', {
+    project_id: PROJECT,
+    name: `Relates check ${stamp}`,
+    key: KEY,
+  })
   await call(page, '/api/planning/work-items', { space: KEY, title: 'Writes the link' })
   await call(page, '/api/planning/work-items', { space: KEY, title: 'Links it back' })
   // A card opens only through a project bound to its space.
