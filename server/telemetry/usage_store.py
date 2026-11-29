@@ -96,8 +96,11 @@ import sqlite3
 #: keeps an advisor's tokens apart from the executor's when both run one model, which 1
 #: counted over again with every record of the request, and fills what a segment ran
 #: under (`organization`, `environment`, `effort`, `advisor`, `advisor_model`) and a
-#: run's `launch_class`.
-READING = 2
+#: run's `launch_class`. 3 stops the clock only at a notice that waits for the person
+#: (`hooks.turns.ASKS`) or has no type, where 2 stopped it at every notice: a run read at 2
+#: left out the work that followed an `idle_prompt` or `auth_success` notice, so it is read
+#: again.
+READING = 3
 
 #: The usage rows with tokens and no cost, by model, the most tokens first. A row's
 #: tokens are its priced kinds; `reasoning_tokens` is part of `output_tokens`.

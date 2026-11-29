@@ -95,6 +95,50 @@ class PersonTests(Case):
         self.assertEqual(20.0, self.seconds())
         self.assertEqual(590, round(self.run_row()["human_seconds"]))
 
+    def _run_with_notice(self, session: str, reason: str | None) -> None:
+        """A tool call that a notice of `reason` lands in the middle of, and the notice itself."""
+
+        run = self.session(session)
+        self.ticks((0, 2 * HOUR))
+        run.prompt(0)
+        run.reply(10, tools=(("t1", "Bash"),))
+        run.result(610, "t1")
+        self.conn.execute(
+            "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
+            " session_id, received_at, reason) VALUES (?, 'attention', 'confirmed', 'hook', ?, ?, ?)",
+            (f"notice-{session}", session, stamp(20), reason),
+        )
+        self.conn.commit()
+
+    def test_a_notice_that_does_not_wait_for_the_person_leaves_the_clock_running(self) -> None:
+        for session, reason in (("idle", "idle_prompt"), ("auth", "auth_success")):
+            self._run_with_notice(session, reason)
+        self.read()
+        for session in ("idle", "auth"):
+            with self.subTest(session=session):
+                row = self.run_row(session)
+                # The same tool call with no notice: 10 s of reply, then 600 s of the call.
+                self.assertEqual(610.0, self.seconds(session))
+                self.assertEqual(0, round(row["human_seconds"]))
+
+    def test_a_notice_that_waits_for_the_person_and_a_notice_with_no_type_stop_the_clock(
+        self,
+    ) -> None:
+        cases = (
+            ("perm", "permission_prompt"),
+            ("elicit", "elicitation_dialog"),
+            ("url", "elicitation_url_dialog"),
+            ("resume", "quota_auto_resume_stale"),
+            ("untyped", None),
+        )
+        for session, reason in cases:
+            self._run_with_notice(session, reason)
+        self.read()
+        for session, _reason in cases:
+            with self.subTest(session=session):
+                self.assertEqual(20.0, self.seconds(session))
+                self.assertEqual(590, round(self.run_row(session)["human_seconds"]))
+
     def test_a_record_long_after_a_turn_ended_does_not_make_the_wait_work(self) -> None:
         run = self.session()
         self.ticks((0, 2 * HOUR))
