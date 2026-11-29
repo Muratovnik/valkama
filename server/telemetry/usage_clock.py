@@ -9,6 +9,12 @@ The gap between neighbouring records counts as work, except:
 | `external` | after `system/api_error` until the next reply, and a model wait over `MODEL_WAIT_LIMIT_SECONDS` |
 | `gap` | what lies in a hole between liveness intervals, and everything between the last record of a run that fell (a prompt arrives with a tool call unanswered) and the next one: nothing is built on a run's end |
 
+A record that keeps the books (`usage_steps.SERVICE`: a stop hook's summary, a hook's
+message, a reminder, a keep-warm wake) is nobody's input. It ends a pause as the turn's
+end would: within `_ENDING_SECONDS` of the last record it is more of the ending, and
+later the pause before it is left out as `human`, the class a keep-warm wake's pause keeps
+until it has a rule of its own. The model's reply after it is work, not a person's turn.
+
 Time with no tick to read has no `gap` of its own but the limit of `liveness`, so a client
 closed while a reply was due reads as `external` there. It stays out of the work either way.
 
@@ -77,7 +83,12 @@ _MOST_BACKGROUND = 64
 _IDLE = "idle"
 _BUSY = "busy"
 _FINISHING = "finishing"
+#: A turn ended and a service record came after it: what comes next may be the model's
+#: answer to what that record handed it.
+_SERVED = "served"
 _FAILED = "failed"
+#: The phases in which nothing is expected of the model.
+_ENDED = (_IDLE, _FINISHING, _SERVED)
 
 
 class Clock:
@@ -283,17 +294,20 @@ class Clock:
         """Whether a turn that said it ended has gone quiet for longer than ending takes."""
 
         return (
-            self.phase == _FINISHING
+            self.phase in (_FINISHING, _SERVED)
             and self.high is not None
             and (at - self.high > _ENDING_SECONDS)
         )
 
     def _on_service(self, step: Step) -> None:
         if self.phase == _IDLE:
+            self.phase = _SERVED
             return
-        if self.phase == _FINISHING:
+        if self.phase in (_FINISHING, _SERVED):
+            # The pause before a service record, a keep-warm wake's among them: the one
+            # place its class is decided (see the module).
             self._to(step.at, HUMAN if self._came_back(step.at) else WORK)
-            self.phase = _IDLE
+            self.phase = _SERVED
             return
         self._to(step.at, self._running_class(step.at))
 
@@ -302,7 +316,7 @@ class Clock:
         if call is None:
             return
         script = self._counts_as_script(self.background[call])
-        if self.phase in (_IDLE, _FINISHING):
+        if self.phase in _ENDED:
             if script:
                 self._script_waited(step.at)
         else:
@@ -345,7 +359,7 @@ class Clock:
     def _on_result(self, step: Step) -> None:
         if self.open:
             self._to(step.at, self._tools_class(step.agents))
-        elif self.phase in (_IDLE, _FINISHING):
+        elif self.phase in _ENDED:
             self._to(step.at, HUMAN)
         else:
             self._to(step.at, self._running_class(step.at))
@@ -359,7 +373,13 @@ class Clock:
         self.asking = False
 
     def _on_reply(self, step: Step) -> None:
-        if self.phase == _IDLE or self._came_back(step.at):
+        if self.phase == _SERVED:
+            # The model answers what the service record handed it: its own turn, which
+            # starts at that record.
+            klass = self._running_class(step.at)
+            self.ledger.new_turn(self.high if self.high is not None else step.at, self.high)
+            self._to(step.at, klass)
+        elif self.phase == _IDLE or self._came_back(step.at):
             self._input(step, HUMAN)
         elif step.synthetic:
             self._to(step.at, EXTERNAL)
@@ -378,7 +398,7 @@ class Clock:
         self.asking = False
 
     def _on_failure(self, step: Step) -> None:
-        if self.phase in (_IDLE, _FINISHING):
+        if self.phase in _ENDED:
             return
         self._to(step.at, self._running_class(step.at))
         if not self.open:

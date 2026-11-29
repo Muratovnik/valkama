@@ -163,6 +163,27 @@ class PersonTests(Case):
         self.assertEqual(32.0, self.seconds())
         self.assertEqual(HOUR - 32, round(self.run_row()["human_seconds"]))
 
+    def test_the_reply_after_a_service_record_is_the_models_work(self) -> None:
+        """A stop hook that sends the model on, and the reply after a hook's message: no
+        person came back, so neither reply starts a person's turn."""
+
+        self.ticks((0, 3 * HOUR))
+        summed = self.session("summed")
+        summed.prompt(0)
+        summed.end_turn(30)
+        summed.system(32, "stop_hook_summary")
+        summed.end_turn(40)
+        told = self.session("told")
+        told.prompt(0)
+        told.end_turn(30)
+        told.prompt(HOUR, "a hook's message", origin=None, isMeta=True)
+        told.end_turn(HOUR + 20)
+        self.read()
+        self.assertEqual(40.0, self.seconds("summed"))
+        self.assertEqual(0, self.run_row("summed")["human_seconds"])
+        self.assertEqual(30 + 20, self.seconds("told"))
+        self.assertEqual(HOUR - 30, self.run_row("told")["human_seconds"])
+
     def test_a_turn_of_bookkeeping_records_adds_nothing(self) -> None:
         run = self.session()
         self.ticks((0, 300))
@@ -424,30 +445,68 @@ class SubagentTests(Case):
         assert step is not None
         self.assertEqual(PEER, step.kind)
 
-    def test_a_subagents_wait_before_its_stop_hook_wakes_it_is_counted_as_a_persons(
+    def test_the_wait_before_a_keep_warm_wake_keeps_its_class_and_the_reply_is_work(
         self,
     ) -> None:
-        """Characterization: where a Claude subagent's time counted as a person's comes from.
+        """A keep-warm wake from a stop hook, an hour after the turn ended, once straight
+        after the end and once after a stop hook's summary that is still the ending.
 
-        A keep-warm wake from a stop hook is bookkeeping to the clock; written over a minute
-        after the turn ended, it says a person came back, and the reply it asks for is read
-        as the start of a person's turn, so the time up to that reply is a person's too.
+        PENDING: the hour before the wake stays `human`, the class it had before a service
+        record stopped starting a person's turn. Its own rule waits for the owner's answer
+        and changes only `Clock._on_service`; this pins the class until then. The summary
+        within the ending's minute must not turn that hour into work. The reply the wake
+        asks for is the model's work either way.
         """
+
+        self.session()
+        self.ticks((0, 3 * HOUR))
+        wake = "Stop hook feedback:\nkeepwarm: still waiting"
+        for agent, summary in (("straight", False), ("summed", True)):
+            worker = self.subagent("sess-1", agent)
+            worker.prompt(0, "go", origin=None)
+            worker.end_turn(100)
+            if summary:
+                worker.system(102, "stop_hook_summary")
+            worker.prompt(HOUR + 100, wake, origin=None, isMeta=True)
+            worker.end_turn(HOUR + 110)
+        self.read()
+        for agent, before in (("straight", HOUR), ("summed", HOUR - 2)):
+            with self.subTest(agent=agent):
+                row = self.run_row("sess-1", agent)
+                self.assertEqual(before, row["human_seconds"])
+                self.assertEqual(0, row["subagent_seconds"])
+                self.assertEqual(HOUR + 110 - before, self.seconds("sess-1", agent))
+
+    def test_a_wake_before_the_commands_notice_gives_nothing_back_twice(self) -> None:
+        """A subagent woken while its background command runs, then the command's notice:
+        the wait before the wake is given back as the command's once, the reply after it
+        stays work, and every second of the run is in one class only."""
 
         self.session()
         self.ticks((0, 3 * HOUR))
         worker = self.subagent("sess-1", "worker")
         worker.prompt(0, "go", origin=None)
-        worker.end_turn(100)
+        worker.reply(10, tools=(("b1", "Bash"),), background=True)
+        worker.background_text_result(12, "b1", "task-1")
+        worker.end_turn(20)
         worker.prompt(
-            HOUR + 100, "Stop hook feedback:\nkeepwarm: still waiting", origin=None, isMeta=True
+            HOUR, "Stop hook feedback:\nkeepwarm: still waiting", origin=None, isMeta=True
         )
-        worker.end_turn(HOUR + 110)
+        worker.end_turn(HOUR + 5)
+        worker.enqueue(2 * HOUR, task="task-1")
+        worker.notice(2 * HOUR + 1, task="task-1")
+        worker.end_turn(2 * HOUR + 11)
         self.read()
         row = self.run_row("sess-1", "worker")
-        self.assertEqual(HOUR + 10, row["human_seconds"])
-        self.assertEqual(0, row["subagent_seconds"])
-        self.assertEqual(100.0, self.seconds("sess-1", "worker"))
+        # The second between the notice's enqueue and its record is no command's.
+        self.assertEqual(2 * HOUR + 10, round(self.seconds("sess-1", "worker"), 6))
+        self.assertEqual(0, round(row["human_seconds"], 6))
+        self.assertEqual(1, round(row["subagent_seconds"], 6))
+        left = sum(row[f"{name}_seconds"] for name in ("human", "subagent", "external", "gap"))
+        self.assertEqual(2 * HOUR + 11, round(self.seconds("sess-1", "worker") + left, 6))
+        spans = sorted((r["started_at"], r["ended_at"]) for r in self.segments("sess-1", "worker"))
+        for (_, ended), (started, _) in itertools.pairwise(spans):
+            self.assertLessEqual(ended, started)
 
 
 class FailureTests(Case):
