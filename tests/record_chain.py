@@ -74,6 +74,12 @@ it names with their content: a path differs since when its content now is not
 the one the run read. One that names none, as a record made before this check
 does, or whose run changed the tree itself, cannot be placed and is refused. The order the records are given in does not
 matter: of two that both carry a step, the newer one's run of it decides.
+
+Besides its verdict, a judged chain says what of the browser suite it needs run
+again (`BrowserRerun`): no spec, when each browser run counts as it is; the
+specs a change reaches that no record ran untouched; or the whole suite, when a
+change touches a run as a whole, a browser run is weighed whole and touched, or
+no record holds a browser run. What failed is the verdict's to say, not this.
 """
 
 from __future__ import annotations
@@ -803,32 +809,53 @@ def _order(links: list[Link]) -> list[Link]:
     return sorted(by_finish, key=lambda link: not link.newest)
 
 
-def check(paths: Sequence[Path], tree: Path, required: Sequence[str] = ()) -> tuple[int, str]:
-    """Whether a chain of records accepts `tree` as it is now, and what to say."""
+@dataclass(frozen=True)
+class BrowserRerun:
+    """What of the browser suite a chain needs run again for its browser runs to count: with
+    `whole` the whole suite, otherwise `specs`, by file name, none when it needs nothing."""
+
+    whole: bool = False
+    specs: frozenset[str] = frozenset()
+
+
+def check(
+    paths: Sequence[Path], tree: Path, required: Sequence[str] = ()
+) -> tuple[int, str, BrowserRerun | None]:
+    """Whether a chain of records accepts `tree` as it is now, what to say, and what of the
+    browser suite it needs run again; None for that when the chain was refused before it was
+    judged step by step."""
 
     links, refusals, current = _links(paths, tree)
     if refusals:
-        return run_record.REFUSED, "refused: " + "; ".join(refusals)
+        return run_record.REFUSED, "refused: " + "; ".join(refusals), None
     if not current["head"]:
-        return run_record.REFUSED, f"refused: {current['worktree']} is not a Git working tree"
+        return (
+            run_record.REFUSED,
+            f"refused: {current['worktree']} is not a Git working tree",
+            None,
+        )
     if not any(link.newest for link in links):
         why = "; ".join(
             f"{link.path}: " + "; ".join(run_record.differences(link.tree, current))
             for link in links
         )
-        return run_record.REFUSED, f"refused: no record describes {tree} as it is now: {why}"
+        return (
+            run_record.REFUSED,
+            f"refused: no record describes {tree} as it is now: {why}",
+            None,
+        )
     for link in links:
         if not link.newest and (unplaced := _place_earlier(link, current)) is not None:
-            return run_record.REFUSED, f"refused: {unplaced}"
+            return run_record.REFUSED, f"refused: {unplaced}", None
     try:
         return _judge(_order(links), current, required)
     except ReachRefusedError as error:
-        return run_record.REFUSED, f"refused: {error}"
+        return run_record.REFUSED, f"refused: {error}", None
 
 
 def _judge(
     links: list[Link], current: Mapping[str, object], required: Sequence[str]
-) -> tuple[int, str]:
+) -> tuple[int, str, BrowserRerun]:
     top = str(current["worktree"])
     web_names = Names(top)
     spec_reach = SpecReach(top)
@@ -864,12 +891,16 @@ def _judge(
     counting: list[tuple[Link, Mapping[str, object]]] = []
     valid = {key for _, _, key, touched in plain if touched is None}
     tested = _tested_by_npm(plain, top)
+    # The whole suite again when no record has a browser run, or when a touched one is weighed
+    # whole, its list unread, so that no spec of it is known to be untouched.
+    browser_whole = not browsed and not any(key[0] == BROWSER for _, _, key, _ in plain)
     for link, entry, key, touched in plain:
         by_npm_test = key[0] == WEB and _npm_script(entry) in tested
         if touched is not None and key not in valid and not by_npm_test:
             problems.append(
                 f"{link.path}: step {entry['name']} {touched}, and no record has it untouched"
             )
+            browser_whole = browser_whole or key[0] == BROWSER
     decided: set[tuple[object, ...]] = set()
     for link in links:
         keys = {key for owner, _, key, touched in plain if owner is link and touched is None}
@@ -894,13 +925,15 @@ def _judge(
             if not _superseded(ran, [other for other in covered if other.program == ran.program]):
                 counting.append((link, entry))
         covered += [ran for _, ran in mine]
-    browser_problems, browser_counting, excused = _judge_browser(browsed, top)
+    browser_problems, browser_counting, excused, rerun = _judge_browser(browsed, top)
     problems += browser_problems
     counting += browser_counting
+    if browser_whole:
+        rerun = BrowserRerun(whole=True)
 
     if problems:
-        return run_record.REFUSED, "refused: " + "; ".join(problems)
-    return _verdict(links, counting, required, excused)
+        return run_record.REFUSED, "refused: " + "; ".join(problems), rerun
+    return (*_verdict(links, counting, required, excused), rerun)
 
 
 def _touched(
@@ -1120,20 +1153,24 @@ def _browsed(
 
 def _judge_browser(
     runs: Sequence[_Browsed], top: str
-) -> tuple[list[str], list[tuple[Link, Mapping[str, object]]], set[int]]:
-    """The problems browser runs leave, the runs that count, and those whose exit is set aside.
+) -> tuple[list[str], list[tuple[Link, Mapping[str, object]]], set[int], BrowserRerun]:
+    """The problems browser runs leave, the runs that count, those whose exit is set aside, and
+    what of the suite the problems need run again.
 
     A run a newer one of all its specs untouched replaces does not count. Every other run needs,
     for each spec of it a change reaches, a run of the same words that ran that spec untouched, a
     newer one when the spec failed in it; a run touched as a whole needs that for all its specs. A
     run that ran a spec untouched and failed it counts with that failure. A run
     counts for the specs it ran untouched, and its failure is set aside when every spec that did
-    not pass in it is one a change since reaches.
+    not pass in it is one a change since reaches. What a problem needs run again is each spec it
+    names, and the whole suite for a run of the whole suite touched as a whole.
     """
 
     problems: list[str] = []
     counting: list[tuple[Link, Mapping[str, object]]] = []
     excused: set[int] = set()
+    again: set[str] = set()
+    whole = False
 
     def exists(spec: str) -> bool:
         return (Path(top) / SUITE / spec).is_file()
@@ -1149,11 +1186,15 @@ def _judge_browser(
                     other.whole is None and other.specs is None and other.ran_all_of(run)
                     for other in same
                 )
+                whole = whole or missing
             else:
-                missing = any(
-                    exists(spec) and not any(other.speaks_for(spec) for other in same)
+                unrun = {
+                    spec
                     for spec in run.specs
-                )
+                    if exists(spec) and not any(other.speaks_for(spec) for other in same)
+                }
+                again |= unrun
+                missing = bool(unrun)
             if missing:
                 problems.append(
                     f"{run.link.path}: step {name} {run.whole}, and no record has it untouched"
@@ -1166,6 +1207,7 @@ def _judge_browser(
             if exists(spec) and not any(
                 other.speaks_for(spec) and (not fell or other.rank < run.rank) for other in same
             ):
+                again.add(spec)
                 unspoken.append(
                     f"{spec}, which {why}" + (" and did not pass in it" if fell else "")
                 )
@@ -1180,7 +1222,8 @@ def _judge_browser(
         counting.append((run.link, run.entry))
         if run.entry.get("exit") != 0 and failed is not None and failed <= run.touched.keys():
             excused.add(id(run.entry))
-    return problems, counting, excused
+    rerun = BrowserRerun(whole=True) if whole else BrowserRerun(specs=frozenset(again))
+    return problems, counting, excused, rerun
 
 
 def _superseded(ran: _Ran, newer: list[_Ran]) -> bool:

@@ -153,8 +153,12 @@ class ChainCase(test_run_record.TreeCase):
         result = 0 if all(step[3] == 0 for step in steps) else 1
         return run_record.write(out, run_record.begin(tree, {}), entries, result)
 
-    def judged(self, *records: Path, required: Sequence[str] = ()) -> tuple[int, str]:
+    def judged(
+        self, *records: Path, required: Sequence[str] = (), specs_out: Path | None = None
+    ) -> tuple[int, str]:
         demands = [word for name in required for word in ("--require", name)]
+        if specs_out is not None:
+            demands += ["--specs-out", str(specs_out)]
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             code = run_record.main(
@@ -314,9 +318,9 @@ def failed_suite(said: str) -> Step:
     return (WHOLE[0], WHOLE[1], WHOLE[2], 1, said)
 
 
-class SpecTests(ChainCase):
-    """A browser run is weighed spec by spec: a change of a spec or of a helper it imports is
-    an input of the specs that reach it, and anything else the run reads of every spec."""
+class SuiteCase(ChainCase):
+    """A suite of three specs, two helpers some of them import, the configuration and a helper
+    it loads, a web unit test and a fixture."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -352,6 +356,11 @@ class SpecTests(ChainCase):
         self.specs(names)
         step: Step = (BROWSER[0], BROWSER[1], BROWSER[2], code, "")
         return self.record(run, [TYPOS, SUBJECTS, step])
+
+
+class SpecTests(SuiteCase):
+    """A browser run is weighed spec by spec: a change of a spec or of a helper it imports is
+    an input of the specs that reach it, and anything else the run reads of every spec."""
 
     def test_a_helper_several_specs_import_needs_again_those_specs_and_no_other(self) -> None:
         full = self.record("full", [TYPOS, SUBJECTS, WHOLE])
@@ -558,6 +567,96 @@ class SpecTests(ChainCase):
         code, said = self.judged(self.record("small", [TYPOS, SUBJECTS]), full)
         self.assertEqual(run_record.REFUSED, code, said)
         self.assertIn(f"{THREE}, which changed since", said)
+
+
+class SpecsOutTests(SuiteCase):
+    """`check --specs-out FILE` writes what of the browser suite a chain needs run again, told
+    apart by the first line, and leaves the verdict as the check gives it without the option."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.out = self.root / "specs-out" / "specs.txt"
+
+    def rerun(self, *records: Path) -> str | None:
+        """What `--specs-out` writes for `records`, None for no file, over a stale one; the verdict,
+        its code and its words, held to the check's without the option."""
+
+        self.out.parent.mkdir(exist_ok=True)
+        self.out.write_text("stale.spec.ts\n", encoding="utf-8")
+        without = self.judged(*records, required=["typos"])
+        self.assertEqual(without, self.judged(*records, required=["typos"], specs_out=self.out))
+        return self.out.read_bytes().decode("utf-8") if self.out.exists() else None
+
+    def test_nothing_when_each_browser_run_counts_as_it_is(self) -> None:
+        full = self.record("full", [TYPOS, SUBJECTS, WHOLE])
+        self.assertEqual("# none\n", self.rerun(full), "one record that ran the suite")
+        self.change("docs/rules.md")
+        self.change("web/tests/cardPage.test.ts")
+
+        self.assertEqual("# none\n", self.rerun(self.record("small", [TYPOS, SUBJECTS]), full))
+
+    def test_the_specs_a_change_reaches_one_a_line_as_the_runner_reads_a_list(self) -> None:
+        full = self.record("full", [TYPOS, SUBJECTS, WHOLE])
+        self.change(f"web/tests/browser/{THREE}")
+        self.assertEqual(f"{THREE}\n", self.rerun(self.record("small", [TYPOS, SUBJECTS]), full))
+
+        full = self.record("again", [TYPOS, SUBJECTS, WHOLE])
+        self.change("web/tests/browser/cardPage.ts")
+        small = self.record("helper", [TYPOS, SUBJECTS])
+        self.assertEqual(f"{ONE}\n{TWO}\n", self.rerun(small, full))
+        # The list follows what the records ran: a run of one leaves the other, of both none.
+        self.assertEqual(f"{TWO}\n", self.rerun(self.targeted("one", [ONE]), full))
+        self.assertEqual("# none\n", self.rerun(self.targeted("both", [ONE, TWO]), full))
+
+    def test_the_whole_suite_when_a_change_touches_a_run_of_it_as_a_whole(self) -> None:
+        for path in (
+            "web/src/App.vue",
+            "web/playwright.config.ts",
+            "web/tests/browser/browserRun.ts",
+            "web/tests/fixtures/server/card.json",
+        ):
+            with self.subTest(path=path):
+                run = path.replace("/", "-")
+                full = self.record(f"full-{run}", [TYPOS, SUBJECTS, WHOLE])
+                self.change(path)
+
+                small = self.record(f"small-{run}", [TYPOS, SUBJECTS])
+                self.assertEqual("# all\n", self.rerun(small, full))
+                # The control: the whole suite again is all the chain needs.
+                again = self.record(f"again-{run}", [TYPOS, SUBJECTS, WHOLE])
+                self.assertEqual("# none\n", self.rerun(again, full))
+        # A run of a list touched as a whole needs that list again, not the suite.
+        listed = self.targeted("listed", [ONE, TWO])
+        self.change("web/src/App.vue")
+        small = self.record("small", [TYPOS, SUBJECTS])
+        self.assertEqual(f"{ONE}\n{TWO}\n", self.rerun(small, listed))
+
+    def test_the_whole_suite_when_no_record_has_a_browser_run_whose_specs_are_known(
+        self,
+    ) -> None:
+        small = self.record("small", [TYPOS, SUBJECTS])
+        self.assertEqual("# all\n", self.rerun(small), "one record with no browser run")
+        earlier = self.record("earlier", [TYPOS, SUBJECTS, LINT])
+        self.change("docs/rules.md")
+        self.assertEqual("# all\n", self.rerun(self.record("later", [TYPOS, SUBJECTS]), earlier))
+        # A run of a list `run` could not read is weighed whole, its specs unknown.
+        unread: Step = (BROWSER[0], [*BROWSER[1][:-1], "--specs=../tmp/gone.txt"], "web", 0, "")
+        full = self.record("unread", [TYPOS, SUBJECTS, unread])
+        self.change("web/src/App.vue")
+        self.assertEqual("# all\n", self.rerun(self.record("app", [TYPOS, SUBJECTS]), full))
+        # The control: untouched, the same run needs nothing again.
+        self.assertEqual("# none\n", self.rerun(self.record("now", [TYPOS, SUBJECTS, unread])))
+
+    def test_no_file_when_the_check_is_refused_before_it_judges_the_steps(self) -> None:
+        full = self.record("full", [TYPOS, SUBJECTS, WHOLE])
+        other = self.record("other", [TYPOS, SUBJECTS])
+        self.change("docs/rules.md")
+
+        self.assertIsNone(self.rerun(full), "one record of an earlier state")
+        self.assertIsNone(self.rerun(full, other), "a chain with no record of the tree as it is")
+        # The control: a record of the tree as it is now beside them is judged.
+        now = self.record("now", [TYPOS, SUBJECTS])
+        self.assertEqual("# none\n", self.rerun(now, full))
 
 
 FOUR = "server-four.spec.ts"
