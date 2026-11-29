@@ -24,6 +24,11 @@ import { openReport, pageAt, record } from './analyticsPage.ts'
 import { NOW, serveLive, settled, watchPage } from './liveDouble.ts'
 import { WORK } from './served/analyticsRunningColumn.ts'
 import { test } from './test.ts'
+
+// Each test opens a page of its own and serves it a live double on a clock of its own, sharing
+// nothing with another test, so they run side by side rather than one after another.
+test.describe.configure({ mode: 'parallel' })
+
 /** The newest record read: three minutes before the moment of the view, so three have no data. */
 const LAST_EVENT = new Date(NOW.getTime() - 3 * 60_000)
 

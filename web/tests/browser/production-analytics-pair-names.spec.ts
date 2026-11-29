@@ -64,6 +64,11 @@ import {
   WORLD,
 } from './served/analyticsPairNames.ts'
 import { test } from './test.ts'
+
+// Each test opens a page of its own and serves it an answer, sharing nothing with another
+// test, so they run side by side rather than one after another in one worker.
+test.describe.configure({ mode: 'parallel' })
+
 const PAIRS = [
   'claude-opus-5-5 · high',
   'claude-opus-5-5 · medium',

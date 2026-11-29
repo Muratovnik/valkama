@@ -63,30 +63,54 @@ describe('the spec files a browser run says did not pass', () => {
   })
 })
 
-/** One test the run ended: its file, its project, how it ended and how long it took. */
-type Ended = { file: string; ms: number; project: string; outcome?: 'expected' | 'unexpected' }
+/**
+ * One test the run ended: its file, its project, how it ended and how long it took, and when it
+ * started, in seconds after `runStart`, in which worker and under which title.
+ */
+type Ended = {
+  file: string
+  ms: number
+  project: string
+  at?: number
+  outcome?: 'expected' | 'unexpected'
+  title?: string
+  worker?: number
+}
 
-function testCase({ file, project, outcome = 'expected' }: Ended): TestCase {
+/** A made-up wall-clock moment the runs below start from. */
+const runStart = Date.UTC(2026, 0, 5, 9, 0, 0)
+
+function testCase({ file, project, outcome = 'expected', title = 'a test' }: Ended): TestCase {
+  const path = join('web', 'tests', 'browser', file)
   return {
     expectedStatus: 'passed',
-    location: { file: join('web', 'tests', 'browser', file), line: 1, column: 1 },
+    location: { file: path, line: 1, column: 1 },
     outcome: () => outcome,
     parent: { project: () => ({ name: project }) },
     results: [{ status: outcome === 'expected' ? 'passed' : 'failed' }],
+    titlePath: () => ['', project, path, 'a describe', title],
   } as unknown as TestCase
 }
 
-/** What the reporter prints for a run that ended these tests, in the environment as it is now. */
-function report(ended: readonly Ended[]): string {
+/**
+ * What the reporter prints for a run on `workers` workers that ended these tests, in the
+ * environment as it is now.
+ */
+function report(ended: readonly Ended[], workers = 2): string {
   const tests = ended.map((one) => testCase(one))
   const projects = [...new Set(ended.map((one) => one.project))]
   const summary = new RunSummary()
   summary.onBegin(
-    { projects: projects.map((name) => ({ name })) } as unknown as FullConfig,
+    { projects: projects.map((name) => ({ name })), workers } as unknown as FullConfig,
     { allTests: () => tests } as unknown as Suite,
   )
   for (const [index, one] of ended.entries()) {
-    summary.onTestEnd(tests[index], { duration: one.ms } as unknown as TestResult)
+    const result = {
+      duration: one.ms,
+      startTime: new Date(runStart + (one.at ?? 0) * 1000),
+      parallelIndex: one.worker ?? 0,
+    }
+    summary.onTestEnd(tests[index], result as unknown as TestResult)
   }
   let printed = ''
   const write = vi
@@ -150,6 +174,7 @@ describe('the files a browser run spent longest on', () => {
         '  5.0 s  2 tests  shared.spec.ts',
         '  3.5 s  2 tests  production-a.spec.ts',
         '  0.5 s  1 tests  production-b.spec.ts',
+        'Tail: 0.0 min with fewer than 1 of 2 workers busy',
         'Specs not passed (0): none',
         '',
       ].join('\n'),
@@ -172,6 +197,7 @@ describe('the files a browser run spent longest on', () => {
         '  5.0 s  2 tests  shared.spec.ts',
         '  3.5 s  2 tests  production-a.spec.ts',
         '  0.5 s  1 tests  production-b.spec.ts',
+        'Tail: 0.0 min with fewer than 1 of 2 workers busy',
         'Specs not passed (1): production-b.spec.ts',
         '',
       ].join('\n'),
@@ -191,7 +217,8 @@ describe('the files a browser run spent longest on', () => {
       (_, index) => `  ${16 - index}.0 s  1 tests  f${String(16 - index).padStart(2, '0')}.spec.ts`,
     )
     expect(lines.slice(start + 1, start + 16)).toEqual(expected)
-    expect(lines[start + 16]).toBe('Specs not passed (0): none')
+    expect(lines[start + 16]).toMatch(/^Tail: /)
+    expect(lines[start + 17]).toBe('Specs not passed (0): none')
     expect(lines.join('\n')).not.toContain('f01.spec.ts')
 
     const tie = report([
@@ -205,8 +232,10 @@ describe('the files a browser run spent longest on', () => {
     ])
   })
 
-  it('prints no block when no test ran', () => {
-    expect(report([])).not.toContain('Longest files')
+  it('prints no block and no tail when no test ran', () => {
+    const printed = report([])
+    expect(printed).not.toContain('Longest files')
+    expect(printed).not.toContain('Tail:')
   })
 
   it('writes the whole table as JSON into the run record the variable names', () => {
@@ -226,9 +255,9 @@ describe('the files a browser run spent longest on', () => {
     writeFileSync(blocker, '')
     process.env.VALKAMA_RUN_RECORD = join(blocker, 'record')
     const lines = report(sample).split('\n')
-    expect(
-      lines.filter((line) => line.startsWith('browser-files.json not written: ')),
-    ).toHaveLength(1)
+    for (const name of ['browser-files.json', 'browser-tests.json']) {
+      expect(lines.filter((line) => line.startsWith(`${name} not written: `))).toHaveLength(1)
+    }
     expect(lines.indexOf('Longest files:')).toBeGreaterThan(-1)
     expect(lines.filter((line) => line.startsWith('Specs not passed'))).toEqual([
       'Specs not passed (0): none',
@@ -237,6 +266,111 @@ describe('the files a browser run spent longest on', () => {
 
   it('writes no file when no run record is named', () => {
     report(sample)
-    expect(existsSync(join(process.cwd(), 'logs', 'browser-files.json'))).toBe(false)
+    for (const name of ['browser-files.json', 'browser-tests.json']) {
+      expect(existsSync(join(process.cwd(), 'logs', name))).toBe(false)
+    }
+  })
+})
+
+/**
+ * A run on 4 workers: four files fill them for the first minute, one of them runs on past it
+ * to 65 s, and then one worker alone runs six short files to 270 s, before the timed project's
+ * one test, which runs alone after the rest by design.
+ */
+const tailed: readonly Ended[] = [
+  { file: 'main-a.spec.ts', project: 'production', ms: 60_000, at: 0, worker: 0 },
+  { file: 'main-b.spec.ts', project: 'production', ms: 60_000, at: 0, worker: 1 },
+  { file: 'main-c.spec.ts', project: 'production', ms: 60_000, at: 0, worker: 2 },
+  { file: 'main-d.spec.ts', project: 'production', ms: 30_000, at: 0, worker: 3 },
+  { file: 'late.spec.ts', project: 'production', ms: 35_000, at: 30, worker: 3 },
+  { file: 't1.spec.ts', project: 'production', ms: 10_000, at: 60, worker: 0 },
+  { file: 't2.spec.ts', project: 'production', ms: 20_000, at: 70, worker: 0 },
+  { file: 't3.spec.ts', project: 'production', ms: 30_000, at: 90, worker: 0 },
+  { file: 't4.spec.ts', project: 'production', ms: 40_000, at: 120, worker: 0 },
+  { file: 't5.spec.ts', project: 'production', ms: 50_000, at: 160, worker: 0 },
+  { file: 't6.spec.ts', project: 'production', ms: 60_000, at: 210, worker: 0 },
+  { file: 'timed.spec.ts', project: 'timed', ms: 120_000, at: 270, worker: 0 },
+]
+
+/** The line of the report that starts with `Tail:`, the one there must be. */
+function tailOf(printed: string): string {
+  const lines = printed.split('\n').filter((line) => line.startsWith('Tail:'))
+  expect(lines).toHaveLength(1)
+  return lines[0]
+}
+
+describe('the tail of a browser run, when fewer than half its workers are busy', () => {
+  it('runs from the last moment half were busy to the end, naming five files, longest there first', () => {
+    // At 65 s the second of the two last busy workers stops: 205 s are left, 3.4 min. t1 ran
+    // 5 s of it and late.spec.ts none, so the five are t6 to t2.
+    expect(tailOf(report(tailed, 4))).toBe(
+      'Tail: 3.4 min with fewer than 2 of 4 workers busy: ' +
+        't6.spec.ts, t5.spec.ts, t4.spec.ts, t3.spec.ts, t2.spec.ts',
+    )
+  })
+
+  it('stands before the specs-not-passed line, which stays the last', () => {
+    const lines = report(tailed, 4).split('\n')
+    expect(lines.at(-2)).toBe('Specs not passed (0): none')
+    expect(lines.at(-3)).toMatch(/^Tail: /)
+  })
+
+  it('is no time, with no file, when half the workers stay busy to the end', () => {
+    const even: Ended[] = [0, 1, 2, 3].map((worker) => ({
+      file: `even-${worker}.spec.ts`,
+      project: 'production',
+      ms: 60_000,
+      at: 0,
+      worker,
+    }))
+    // The control: one of the four ending 10 s later leaves a tail of that one file.
+    const later = even.map((one) => (one.worker === 3 ? { ...one, ms: 70_000 } : one))
+    expect(tailOf(report(even, 4))).toBe('Tail: 0.0 min with fewer than 2 of 4 workers busy')
+    expect(tailOf(report(later, 4))).toBe(
+      'Tail: 0.2 min with fewer than 2 of 4 workers busy: even-3.spec.ts',
+    )
+  })
+
+  it('takes no account of a test that took no time, as one that never ran', () => {
+    const unrun = { file: 'unrun.spec.ts', project: 'production', ms: 0, at: 900, worker: -1 }
+    expect(tailOf(report([...tailed, unrun], 4))).toBe(tailOf(report(tailed, 4)))
+  })
+
+  it('writes every test run as a row of the timeline in the run record the variable names', () => {
+    const dir = caseDir()
+    process.env.VALKAMA_RUN_RECORD = dir
+    const runs: Ended[] = [
+      { file: 'b.spec.ts', project: 'production', ms: 1500, at: 12.25, worker: 1, title: 'two' },
+      { file: 'a.spec.ts', project: 'production', ms: 2250, at: 10, worker: 0, title: 'one' },
+      { file: 'a.spec.ts', project: 'timed', ms: 4000, at: 20, worker: 0, title: 'three' },
+    ]
+    report(runs, 4)
+    const rows: unknown = JSON.parse(readFileSync(join(dir, 'logs', 'browser-tests.json'), 'utf8'))
+    expect(rows).toEqual([
+      {
+        file: 'a.spec.ts',
+        project: 'production',
+        title: 'a describe › one',
+        start: 0,
+        seconds: 2.25,
+        worker: 0,
+      },
+      {
+        file: 'b.spec.ts',
+        project: 'production',
+        title: 'a describe › two',
+        start: 2.25,
+        seconds: 1.5,
+        worker: 1,
+      },
+      {
+        file: 'a.spec.ts',
+        project: 'timed',
+        title: 'a describe › three',
+        start: 10,
+        seconds: 4,
+        worker: 0,
+      },
+    ])
   })
 })
