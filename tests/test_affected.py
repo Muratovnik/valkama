@@ -223,6 +223,20 @@ class DeclaredDirectoriesTest(unittest.TestCase):
             self.assertEqual(0, affected.main(["--list"]))
         self.assertEqual("tests.test_folder\n", listed.getvalue())
 
+    def test_the_list_ends_its_lines_with_a_bare_line_feed(self) -> None:
+        # A console's text stream ends a line as the platform does, `\r\n` on Windows, and
+        # `$(...)` in Git Bash keeps the `\r` in every module name it hands on.
+        console = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", newline=None)
+        with (
+            mock.patch.object(affected, "changed_files", return_value=["docs/x.md"]),
+            mock.patch.object(affected, "build_graph", return_value=self.graph),
+            mock.patch.object(affected, "test_sources", return_value=self.sources),
+            mock.patch.object(sys, "stdout", console),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(0, affected.main(["--list"]))
+        self.assertEqual(b"tests.test_folder\n", console.buffer.getvalue())
+
 
 class SurfacesTest(unittest.TestCase):
     #: The modules that hold every MCP tool, every HTTP path and every web contract
