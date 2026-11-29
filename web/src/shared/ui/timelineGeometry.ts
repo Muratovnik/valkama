@@ -1,0 +1,464 @@
+/**
+ * The arithmetic behind the timeline's tracks (`TimelineTracks`), kept apart from what draws it so
+ * a test can hold every number a reader is shown: which stretches of no work fold into a mark of
+ * one width, where a moment stands on the axis at a zoom, how a zoom keeps the moment under the
+ * pointer where it stood, which moments the axis names, how busy each stretch of the overview is,
+ * and which part of a track the keyboard reaches next.
+ *
+ * Time is in milliseconds since the epoch, a place on the axis in pixels. Nothing here formats a
+ * value or knows a word.
+ */
+import type { SeriesSlot } from '@/shared/lib/seriesColors.ts'
+import { seriesSlots } from '@/shared/lib/seriesColors.ts'
+
+/** The five states of work, in the order the legend names them. */
+export const WORK_STATES = ['model', 'tool', 'hook', 'compaction', 'background'] as const
+export type WorkState = (typeof WORK_STATES)[number]
+
+/** What a person is waited for: a message, an answer, a permission, after a notice, the main session. */
+export const HUMAN_STATES = [
+  'human.prompt',
+  'human.question',
+  'human.permission',
+  'human.notice',
+  'human.parent',
+] as const
+export type HumanState = (typeof HUMAN_STATES)[number]
+
+/** A state a track's time is in: work, a wait, or no observation (`gap`). */
+export type TimelineState = WorkState | HumanState | 'subagent' | 'external' | 'gap'
+
+/**
+ * How a state looks, which is what the legend names: each state of work by itself, every wait for
+ * a person as one look whose kind the hint says, and the other waits and the gap each by itself.
+ */
+export type StateLook = WorkState | 'human' | 'subagent' | 'external' | 'gap'
+
+export const LOOKS: readonly StateLook[] = [...WORK_STATES, 'human', 'subagent', 'external', 'gap']
+
+export const isWork = (state: TimelineState): state is WorkState =>
+  (WORK_STATES as readonly string[]).includes(state)
+
+export const lookOf = (state: TimelineState): StateLook =>
+  (HUMAN_STATES as readonly string[]).includes(state) ? 'human' : (state as StateLook)
+
+/**
+ * How a look is painted (`seriesFill.css`): a state of work solid in the hue the palette pins to
+ * its name among the five, a wait in the quiet step of a hue or a neutral, and the gap bare — the
+ * ground with its outline, since nothing was observed there.
+ */
+export interface LookPaint {
+  slot: SeriesSlot
+  tone?: 'bare' | 'quiet'
+}
+
+const WORK_SLOTS = seriesSlots(WORK_STATES)
+
+const WAIT_PAINTS: Readonly<Record<Exclude<StateLook, WorkState>, LookPaint>> = {
+  human: { slot: 6, tone: 'quiet' },
+  subagent: { slot: 'other', tone: 'quiet' },
+  external: { slot: 'apart', tone: 'quiet' },
+  gap: { slot: 'apart', tone: 'bare' },
+}
+
+export function paintOf(look: StateLook): LookPaint {
+  const work = WORK_SLOTS.get(look)
+  return work === undefined ? WAIT_PAINTS[look as keyof typeof WAIT_PAINTS] : { slot: work }
+}
+
+/** A stretch of time, from its start to its end. */
+export interface Span {
+  end: number
+  start: number
+}
+
+/** A card a stretch of time went to. */
+export interface TimelineCard {
+  reference: string
+  /** Whether it is the card the timeline is about, where it is about one; another is muted. */
+  own?: boolean
+  title?: string
+}
+
+/** One stretch of a track in one state. */
+export interface TimelineSegment {
+  /** Null while it runs: it reaches now, and its figure is not final. */
+  end: number | null
+  start: number
+  state: TimelineState
+  /** The card the ledger gives the stretch. */
+  card?: TimelineCard
+  /** Outside the claim of its card, on a timeline of a session. */
+  outsideClaim?: boolean
+  /** Its card may still move with the next write of its agent. */
+  provisional?: boolean
+}
+
+/** One call of a tool, or one hook run outside a call. */
+export interface TimelineCall {
+  /** Null while it runs. */
+  end: number | null
+  /** How long it held its agent, on the critical path. */
+  held: number
+  id: string
+  kind: 'call' | 'hook'
+  start: number
+  /** The tool, or for a hook the event it ran on. */
+  tool: string
+  /** A shell command's class, from the closed dictionary. */
+  commandClass?: string
+  /** What a hook matched, as the tool it ran for. */
+  matcher?: string
+  /** The program a command or a hook ran; null where no name passed. */
+  program?: string | null
+  /** How long it ran itself, beside other calls; null while it runs. */
+  ran?: number | null
+}
+
+/** A span of a row of a card's strip: who holds it, its state, its question, time with no work. */
+export interface StripSpan extends Span {
+  key: string
+  label: string
+}
+
+/** One track: a session or a subagent, under the track that started it. */
+export interface TimelineTrack {
+  calls: readonly TimelineCall[]
+  id: string
+  name: string
+  parentId: string | null
+  segments: readonly TimelineSegment[]
+}
+
+/** A row of a card's strip over its tracks. */
+export interface StripRow {
+  key: string
+  label: string
+  spans: readonly StripSpan[]
+}
+
+/** A stretch of no work this long or longer folds into one mark. */
+export const FOLD_AFTER = 30 * 60_000
+
+/** How wide a fold's mark stands on the tracks and on the overview, in pixels. */
+export const FOLD_WIDTH = 56
+export const OVERVIEW_FOLD_WIDTH = 16
+
+/** The end of a stretch: its own, or now while it runs. */
+export const endOf = (part: { end: number | null }, now: number) => part.end ?? now
+
+/**
+ * The stretches of the scope where no track works, `least` long or longer, in order: each folds
+ * into one mark, since the hours of a night tell nothing a reader looks for.
+ */
+export function idleFolds(
+  tracks: readonly TimelineTrack[],
+  scope: Span,
+  now: number,
+  least = FOLD_AFTER,
+): Span[] {
+  const work = tracks
+    .flatMap((track) => track.segments)
+    .filter((segment) => isWork(segment.state))
+    .map((segment) => ({
+      start: Math.max(scope.start, segment.start),
+      end: Math.min(scope.end, endOf(segment, now)),
+    }))
+    .filter((span) => span.end > span.start)
+    .sort((left, right) => left.start - right.start)
+  const folds: Span[] = []
+  let reached = scope.start
+  for (const span of [...work, { start: scope.end, end: scope.end }]) {
+    if (span.start - reached >= least) folds.push({ start: reached, end: span.start })
+    reached = Math.max(reached, span.end)
+  }
+  return folds
+}
+
+/** A scope laid along an axis: live time at `perMs` pixels a millisecond, each fold `foldWidth` wide. */
+export interface TimeScale {
+  folds: readonly Span[]
+  foldWidth: number
+  perMs: number
+  scope: Span
+}
+
+/** A field the tracks are drawn in: a scale without its zoom, and how wide the field stands. */
+export interface TimeField extends Omit<TimeScale, 'perMs'> {
+  width: number
+}
+
+/** How long the scope runs outside its folds. */
+export const liveLength = (scope: Span, folds: readonly Span[]) =>
+  scope.end - scope.start - folds.reduce((sum, fold) => sum + fold.end - fold.start, 0)
+
+/** How wide the whole scope stands on its scale. */
+export const scaleWidth = (scale: TimeScale) =>
+  liveLength(scale.scope, scale.folds) * scale.perMs + scale.folds.length * scale.foldWidth
+
+/** Where a moment stands on the scale: inside a fold, along the fold's mark in proportion. */
+export function xAt(scale: TimeScale, at: number): number {
+  const { folds, foldWidth, perMs, scope } = scale
+  let x = 0
+  let from = scope.start
+  for (const fold of folds) {
+    if (at <= fold.start) break
+    x += (fold.start - from) * perMs
+    if (at < fold.end) return x + ((at - fold.start) / (fold.end - fold.start)) * foldWidth
+    x += foldWidth
+    from = fold.end
+  }
+  return x + (Math.min(at, scope.end) - from) * perMs
+}
+
+/** The moment at a place on the scale: the inverse of `xAt`. */
+export function timeAt(scale: TimeScale, x: number): number {
+  const { folds, foldWidth, perMs, scope } = scale
+  let reached = 0
+  let from = scope.start
+  for (const fold of folds) {
+    const live = (fold.start - from) * perMs
+    if (x <= reached + live) break
+    reached += live
+    if (x < reached + foldWidth)
+      return fold.start + ((x - reached) / foldWidth) * (fold.end - fold.start)
+    reached += foldWidth
+    from = fold.end
+  }
+  return Math.min(scope.end, from + (x - reached) / perMs)
+}
+
+/** What a track field shows: the scale's zoom and how far into it the field's start stands. */
+export interface TimeView {
+  offset: number
+  perMs: number
+}
+
+/** The most a view zooms in: a pixel a second. */
+export const MOST_PER_MS = 1 / 1000
+
+/** The width a fold's mark takes in a field: its own, or less where many folds share a narrow one. */
+export const foldRoom = (folds: number, width: number, wanted: number) =>
+  folds ? Math.min(wanted, width / (4 * folds)) : wanted
+
+/** The field's scale at a zoom. */
+export const scaleOf = (field: TimeField, view: { perMs: number }): TimeScale => ({
+  folds: field.folds,
+  foldWidth: field.foldWidth,
+  perMs: view.perMs,
+  scope: field.scope,
+})
+
+/** The zoom that shows the whole scope across the field. */
+export function fitPerMs(field: TimeField) {
+  const live = liveLength(field.scope, field.folds)
+  const room = field.width - field.folds.length * field.foldWidth
+  return live > 0 && room > 0 ? room / live : MOST_PER_MS
+}
+
+/** The view kept inside the scope: no closer than a pixel a second, no farther than the whole. */
+export function clampView(view: TimeView, field: TimeField): TimeView {
+  const perMs = Math.min(MOST_PER_MS, Math.max(fitPerMs(field), view.perMs))
+  const total = scaleWidth(scaleOf(field, { perMs }))
+  const offset = Math.min(Math.max(0, view.offset), Math.max(0, total - field.width))
+  return { offset, perMs }
+}
+
+/**
+ * The view zoomed by `factor` about the place `anchor` pixels into the field: the moment there
+ * stays there, unless the scope's ends hold the view.
+ */
+export function zoomView(view: TimeView, factor: number, anchor: number, field: TimeField) {
+  const moment = timeAt(scaleOf(field, view), view.offset + anchor)
+  const { perMs } = clampView({ offset: 0, perMs: view.perMs * factor }, field)
+  return clampView({ offset: xAt(scaleOf(field, { perMs }), moment) - anchor, perMs }, field)
+}
+
+/** The view that shows a span across the field, as nearly as the zoom's bounds allow. */
+export function viewOfSpan(span: Span, field: TimeField): TimeView {
+  const unit = { ...scaleOf(field, { perMs: 1 }), foldWidth: 0 }
+  const live = xAt(unit, span.end) - xAt(unit, span.start)
+  const folds = field.folds.filter((fold) => fold.start >= span.start && fold.end <= span.end)
+  const room = field.width - folds.length * field.foldWidth
+  const wanted = live > 0 && room > 0 ? room / live : MOST_PER_MS
+  const { perMs } = clampView({ offset: 0, perMs: wanted }, field)
+  return clampView({ offset: xAt(scaleOf(field, { perMs }), span.start), perMs }, field)
+}
+
+/** The moments a view shows across the field. */
+export function shownSpan(view: TimeView, field: TimeField): Span {
+  const scale = scaleOf(field, view)
+  return { start: timeAt(scale, view.offset), end: timeAt(scale, view.offset + field.width) }
+}
+
+/** A part of a stretch drawn in a field, by the index of its stretch: a fold cuts one in two. */
+export interface DrawnPart {
+  index: number
+  width: number
+  x: number
+}
+
+/** The pieces of a stretch outside the folds, in order. */
+function livePieces(start: number, end: number, folds: readonly Span[]): Span[] {
+  const pieces: Span[] = []
+  let from = start
+  for (const fold of [...folds, { start: end, end }]) {
+    if (fold.end <= from) continue
+    const until = Math.min(end, fold.start)
+    if (until > from) pieces.push({ start: from, end: until })
+    from = Math.max(from, fold.end)
+    if (from >= end) break
+  }
+  return pieces
+}
+
+/**
+ * Each stretch's parts the field shows, cut where a fold stands and to the field's ends, in pixels
+ * from the field's start. A part thinner than a pixel stays: it is drawn as thin as it is, and the
+ * keyboard reaches it.
+ */
+export function drawnParts(
+  stretches: readonly { end: number | null; start: number }[],
+  field: TimeField,
+  view: TimeView,
+  now: number,
+): DrawnPart[] {
+  const scale = scaleOf(field, view)
+  return [...stretches.entries()].flatMap(([index, stretch]) =>
+    livePieces(stretch.start, endOf(stretch, now), field.folds).flatMap((piece) => {
+      const x = Math.max(0, xAt(scale, piece.start) - view.offset)
+      const stop = Math.min(field.width, xAt(scale, piece.end) - view.offset)
+      return stop > x ? [{ index, width: stop - x, x }] : []
+    }),
+  )
+}
+
+/** A fold as the field shows it, by its place in the scale's folds. */
+export interface DrawnFold extends Span {
+  index: number
+  width: number
+  x: number
+}
+
+export function drawnFolds(field: TimeField, view: TimeView): DrawnFold[] {
+  const scale = scaleOf(field, view)
+  return field.folds.flatMap((fold, index) => {
+    const x = xAt(scale, fold.start) - view.offset
+    return x + field.foldWidth <= 0 || x >= field.width
+      ? []
+      : [{ ...fold, index, width: field.foldWidth, x }]
+  })
+}
+
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+/** The steps the axis names moments at, the smallest that leaves each name its room. */
+const TICK_STEPS = [
+  MINUTE,
+  2 * MINUTE,
+  5 * MINUTE,
+  10 * MINUTE,
+  15 * MINUTE,
+  30 * MINUTE,
+  HOUR,
+  2 * HOUR,
+  3 * HOUR,
+  6 * HOUR,
+  12 * HOUR,
+  DAY,
+]
+
+/** The room one name of the axis needs, in pixels, as a period chart's (`chartGeometry`). */
+const TICK_ROOM = 72
+
+/** A moment the axis names, and where it stands in the field. */
+export interface AxisTick {
+  at: number
+  x: number
+}
+
+/**
+ * The moments the axis names: round moments of the local day, a step apart that leaves each name
+ * its room, none on a fold's mark or within half a name's room of it, since the fold says its own
+ * length there.
+ */
+export function axisTicks(field: TimeField, view: TimeView): AxisTick[] {
+  const scale = scaleOf(field, view)
+  const step = TICK_STEPS.find((size) => size * view.perMs >= TICK_ROOM) ?? DAY
+  const shown = shownSpan(view, field)
+  const marks = drawnFolds(field, view)
+  const clear = (x: number) =>
+    marks.every((mark) => x + TICK_ROOM / 2 <= mark.x || x - TICK_ROOM / 2 >= mark.x + mark.width)
+  const midnight = new Date(shown.start)
+  midnight.setHours(0, 0, 0, 0)
+  const first = midnight.getTime() + Math.ceil((shown.start - midnight.getTime()) / step) * step
+  const ticks: AxisTick[] = []
+  for (let at = first; at <= shown.end; at += step) {
+    const inFold = field.folds.some((fold) => at > fold.start && at < fold.end)
+    const x = xAt(scale, at) - view.offset
+    if (!inFold && x >= 0 && x <= field.width && clear(x)) ticks.push({ at, x })
+  }
+  return ticks
+}
+
+/** How busy one column of the overview is: its share of the work the busiest column holds. */
+export interface OverviewColumn {
+  share: number
+  width: number
+  x: number
+}
+
+/**
+ * The overview's columns, `step` pixels each across the scale outside its folds: how much of the
+ * column's time the tracks worked, together, against the busiest column's.
+ */
+export function workColumns(
+  tracks: readonly TimelineTrack[],
+  scale: TimeScale,
+  now: number,
+  step = 4,
+): OverviewColumn[] {
+  const work = tracks.flatMap((track) => track.segments.filter((segment) => isWork(segment.state)))
+  const total = scaleWidth(scale)
+  const columns: { amount: number; width: number; x: number }[] = []
+  for (let x = 0; x < total; x += step) {
+    const from = timeAt(scale, x)
+    const to = timeAt(scale, Math.min(total, x + step))
+    const folded = scale.folds.some((fold) => from >= fold.start && to <= fold.end)
+    if (folded) continue
+    const amount = work.reduce(
+      (sum, segment) =>
+        sum + Math.max(0, Math.min(to, endOf(segment, now)) - Math.max(from, segment.start)),
+      0,
+    )
+    columns.push({ amount, width: Math.min(step, total - x), x })
+  }
+  const most = Math.max(0, ...columns.map((column) => column.amount))
+  return columns.map(({ amount, width, x }) => ({ share: most ? amount / most : 0, width, x }))
+}
+
+/**
+ * Where an arrow key takes the keyboard along a track's stretches, by index: the next or the one
+ * before, Home and End to the first and the last. Null for a key that moves nothing, and at an end.
+ */
+export function nextStretch(count: number, at: number, key: string): number | null {
+  const to = { ArrowLeft: at - 1, ArrowRight: at + 1, End: count - 1, Home: 0 }[key]
+  return to === undefined || to < 0 || to >= count || to === at ? null : to
+}
+
+/** The stretch nearest a moment, by index: the one that holds it, else the closest by its ends. */
+export function stretchAt(
+  stretches: readonly { end: number | null; start: number }[],
+  at: number,
+  now: number,
+): number {
+  let best = -1
+  let distance = Infinity
+  for (const [index, stretch] of stretches.entries()) {
+    const end = endOf(stretch, now)
+    const off = at < stretch.start ? stretch.start - at : Math.max(0, at - end)
+    if (off < distance) [best, distance] = [index, off]
+  }
+  return best
+}
