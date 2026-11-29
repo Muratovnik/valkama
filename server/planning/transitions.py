@@ -79,6 +79,7 @@ def placement(
     *,
     reference: str,
     basis: object,
+    undecided: bool = False,
 ) -> list[Finding]:
     """What the work model refuses of an item standing in `target`, coming from `current`.
 
@@ -86,7 +87,10 @@ def placement(
     has or the write gives it. These refusals hold however the item gets there —
     created, moved or started by a claim — and none of them is forced. A new item
     asked to stand in review, blocked or a closed state is refused that alone: the
-    move it is told to make there meets the rest.
+    move it is told to make there meets the rest. `undecided` says the owner's question
+    whether to do the item is open (`acceptance_question`), which refuses the move by
+    itself: the missing basis is then no refusal of its own, since its advice, an
+    assignment, would meet that question again.
     """
 
     found: list[Finding] = []
@@ -134,7 +138,7 @@ def placement(
                 " not completed",
             )
         )
-    if category in model.ACCEPTED_CATEGORIES and not basis:
+    if category in model.ACCEPTED_CATEGORIES and not basis and not undecided:
         found.append(
             (
                 "acceptance",
@@ -200,7 +204,10 @@ def findings(
     entering = (
         current["category"] != target["category"] or current["state_id"] != target["state_id"]
     )
-    refusals += placement(item, current, target, reference=reference, basis=basis)
+    undecided = acceptance_question(conn, item, current, target, reference)
+    refusals += placement(
+        item, current, target, reference=reference, basis=basis, undecided=bool(undecided)
+    )
     if (
         target["category"] == "active"
         and current["category"] != "active"
@@ -285,7 +292,6 @@ def findings(
     asked = owner_question(conn, item, current, target, reference)
     if asked:
         refusals.append(("question", asked))
-    undecided = acceptance_question(conn, item, current, target, reference)
     if undecided:
         refusals.append(("acceptance_question", undecided))
     if closing:
