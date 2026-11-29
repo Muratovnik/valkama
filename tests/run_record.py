@@ -1,7 +1,7 @@
 """The record a run of checks leaves, and the check of one against a tree.
 
     python tests/run_record.py run --out DIR [--name NAME] [--cwd DIR] [--allow-dirty] -- COMMAND ...
-    python tests/run_record.py check RECORD [RECORD ...] [--tree DIR] [--require NAME ...]
+    python tests/run_record.py check RECORD [RECORD ...] [--tree DIR] [--require NAME ...] [--specs-out FILE]
 
 A report that says which checks passed is a claim; a record is what the runner
 wrote while it ran them. Each `gates` run writes `record.json` into its result
@@ -19,6 +19,28 @@ record of a run that passed from one of a run that failed and from a refusal;
 `check --help` lists the codes. Given several records, `check` takes them as a
 chain: one made at the state DIR is in now, and earlier ones whose steps still
 hold because nothing they read changed since, as `tests/record_chain.py` says.
+
+`--specs-out FILE` also writes what of the browser suite the records need run
+again, for a step to act on, and leaves the verdict, its words and its exit code
+as they are. The file is one of three, told apart by its first line:
+
+- `# none`: nothing; each browser run of the records counts as it is;
+- the specs a change reaches that no record ran untouched, one file name a line,
+  sorted, a list `npm run test:browser:allowed -- --specs=FILE` runs;
+- `# all`: the whole suite, `npm run test:browser:allowed`; a change touched a
+  run of it as a whole (an input of the app such as `web/src`, the Playwright
+  configuration, a helper every spec loads), or no record holds a browser run.
+
+The runner skips a line starting with `#`, so a marker handed to `--specs=`
+is refused as a list naming no spec rather than run. A check refused before it
+judged the records step by step (one not of this tree, a worktree defect) writes
+no file and removes the one there, so a step reading it fails loudly:
+
+    case "$(head -n 1 FILE)" in "# none") ;; "# all") npm run test:browser:allowed ;;
+      *) npm run test:browser:allowed -- --specs=FILE ;; esac    # in web/, FILE from there
+
+A `server-` spec runs only in a run with VALKAMA_BROWSER_STORE and `--project=server`, so
+a list that names one beside other specs is two runs, and the runner refuses it as one.
 
 A record lives where the run's results live, so the result directory must be
 outside the tree or ignored by it, as `tmp/` is: one the tree's status sees
@@ -429,6 +451,18 @@ CHECK_CODES = f"""exit codes:
       of parallel work, each defect named; of a chain, also a record at a commit
       HEAD does not descend from, or a step a change since its record touched that no
       record has untouched"""
+#: The first line of a `--specs-out` file that asks for no spec, and the one that asks for the
+#: whole suite; any other file names specs. The browser runner skips a line starting with `#`.
+SPECS_NONE = "# none"
+SPECS_ALL = "# all"
+SPECS_HELP = f"""--specs-out FILE, what of the browser suite the records need run again, by its first line:
+  {SPECS_NONE}  nothing: each browser run of the records counts as it is
+  a spec  the specs a change reaches that no record ran untouched, one a line,
+          for npm run test:browser:allowed -- --specs=FILE
+  {SPECS_ALL}   the whole suite: a change touched a run of it as a whole (an app input such as
+          web/src, the Playwright configuration, a helper every spec loads), or no record
+          holds a browser run
+  no file  a refusal before the records were judged step by step, as said on stdout"""
 
 
 def read(path: Path) -> tuple[dict | None, str]:
@@ -469,25 +503,46 @@ def _describing(
 
 
 def check_records(
-    paths: Sequence[Path], tree: Path, required: Collection[str] = ()
+    paths: Sequence[Path],
+    tree: Path,
+    required: Collection[str] = (),
+    specs_out: Path | None = None,
 ) -> tuple[int, str]:
     """`check` of one record, or of a chain of several, which `tests/record_chain.py` judges.
 
     A worktree `tests/worktree.py`'s `defects` names is refused whatever its records
     say, naming each defect: a record of it attests a tree its integrator cannot take.
+    With `specs_out`, what of the browser suite the records need run again is written
+    there, as `SPECS_HELP` says, for one record what the chain of it alone says.
     """
 
     # Imported here, not at the top, for the reason `tests/isolated.py` gives `_refusal`.
     from tests import worktree
 
+    if specs_out is not None:
+        specs_out.unlink(missing_ok=True)
     if found := worktree.defects(tree):
         return REFUSED, "refused: " + "; ".join(found)
-    if len(paths) == 1:
+    if len(paths) == 1 and specs_out is None:
         return check(paths[0], tree, required)
     # Imported here: the chain reads the import graph, which a single record never needs.
     from tests import record_chain
 
-    return record_chain.check(paths, tree, list(required))
+    code, said, rerun = record_chain.check(paths, tree, list(required))
+    if len(paths) == 1:
+        code, said = check(paths[0], tree, required)
+    if specs_out is not None and rerun is not None:
+        write_specs(specs_out, whole=rerun.whole, specs=rerun.specs)
+    return code, said
+
+
+def write_specs(path: Path, *, whole: bool, specs: Collection[str]) -> None:
+    """Write at `path` the whole suite, the specs named, or, with none, nothing, as `SPECS_HELP`
+    says, in bytes, so that the file is the same on every system."""
+
+    lines = [SPECS_ALL] if whole else sorted(specs) or [SPECS_NONE]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes("".join(f"{line}\n" for line in lines).encode("utf-8"))
 
 
 def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, str]:
@@ -773,7 +828,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     checking = commands.add_parser(
         "check",
         help="accept a record made in this tree as it is now",
-        epilog=CHECK_CODES,
+        epilog=f"{CHECK_CODES}\n\n{SPECS_HELP}",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     checking.add_argument(
@@ -792,6 +847,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         metavar="NAME",
         help="refuse a record with no step of this name; repeat it for each step required",
     )
+    checking.add_argument(
+        "--specs-out",
+        type=Path,
+        metavar="FILE",
+        help="also write what of the browser suite the records need run again; see below",
+    )
     options = parser.parse_args(argv)
     if options.command == "run":
         command = options.argv[1:] if options.argv[:1] == ["--"] else options.argv
@@ -805,7 +866,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             environment=environment,
             allow_dirty=options.allow_dirty,
         )
-    code, said = check_records(options.record, options.tree, options.require)
+    code, said = check_records(options.record, options.tree, options.require, options.specs_out)
     _say(said)
     return code
 
