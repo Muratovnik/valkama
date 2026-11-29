@@ -7,10 +7,13 @@ that imports the changed code red for the next change to find.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import sys
 import unittest
 from collections.abc import Mapping
 from typing import ClassVar
+from unittest import mock
 
 import grimp
 
@@ -130,6 +133,97 @@ class NamedFilesTest(unittest.TestCase):
         self.assertEqual({"tests.test_doc"}, self.selected("valkama.py", sources))
 
 
+class DeclaredDirectoriesTest(unittest.TestCase):
+    """A test that reads a directory whole declares it, and so names every file under it."""
+
+    def setUp(self) -> None:
+        self.graph = graph(
+            {"tests.test_imports_the_reader": ("tests.reader",)},
+            "tests.test_folder",
+            "tests.test_unrelated",
+            "tests.reader",
+            "server.alpha",
+        )
+        self.sources = {
+            "tests/test_folder.py": 'DOCS = ROOT / "docs"\nREADS_DIRECTORIES = ("docs",)\n',
+            "tests/reader.py": 'READS_DIRECTORIES: tuple[str, ...] = ("server",)\n',
+            "tests/test_unrelated.py": 'DOCS = ROOT / "docs"\n',
+        }
+
+    def selected(self, path: str) -> set[str]:
+        return chosen([path], self.graph, self.sources) - set(affected.SURFACES)
+
+    def test_a_file_at_any_depth_of_a_declared_directory_reaches_its_reader(self) -> None:
+        for path in ("docs/guides/new-thing.md", "docs/top.md", "docs/a/b/c.json"):
+            with self.subTest(path=path):
+                self.assertEqual({"tests.test_folder"}, self.selected(path))
+        reasons = affected.select(["docs/guides/new-thing.md"], self.graph, self.sources)
+        self.assertEqual(
+            "reads all of docs, docs/guides/new-thing.md among it", reasons["tests.test_folder"]
+        )
+
+    def test_a_directory_whose_name_begins_with_a_declared_one_is_not_under_it(self) -> None:
+        self.assertEqual(set(), self.selected("docs-old/guide.md"))
+        self.assertEqual(set(), self.selected("web/docs/guide.md"))
+
+    def test_a_helper_that_declares_a_directory_reaches_the_tests_that_import_it(self) -> None:
+        # A module of the graph is reached too: a reader of every server file
+        # reads one that no test imports.
+        self.assertEqual({"tests.test_imports_the_reader"}, self.selected("server/alpha.py"))
+
+    def test_the_declaration_is_read_from_the_text_and_must_be_literal(self) -> None:
+        self.assertEqual((), affected.declared_directories('# READS_DIRECTORIES = ("docs",)\n'))
+        self.assertEqual(
+            ("docs", "web/dist"),
+            affected.declared_directories('READS_DIRECTORIES = ("docs", "web/dist")\n'),
+        )
+        for text in (
+            'READS_DIRECTORIES = ("docs" + "/x",)\n',
+            'READS_DIRECTORIES = "docs"\n',
+            # A literal Python cannot build: a set of lists raises TypeError.
+            'READS_DIRECTORIES = {["docs"]}\n',
+        ):
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, "string literals"):
+                affected.declared_directories(text)
+
+    def test_a_broken_declaration_stops_the_selection_naming_its_file(self) -> None:
+        for text in (
+            'READS_DIRECTORIES = ("docs/",)\n',
+            'READS_DIRECTORIES = ("docs",\n',
+            'READS_DIRECTORIES = {["docs"]}\n',
+        ):
+            sources = {**self.sources, "tests/test_unrelated.py": text}
+            with (
+                self.subTest(text=text),
+                self.assertRaisesRegex(affected.DeclarationError, "^tests/test_unrelated.py: "),
+            ):
+                affected.select(["docs/x.md"], self.graph, sources)
+
+    def test_the_script_exits_2_naming_the_file_of_a_broken_declaration(self) -> None:
+        sources = {**self.sources, "tests/test_unrelated.py": 'READS_DIRECTORIES = ("docs/",)\n'}
+        said = io.StringIO()
+        with (
+            mock.patch.object(affected, "changed_files", return_value=["docs/x.md"]),
+            mock.patch.object(affected, "build_graph", return_value=self.graph),
+            mock.patch.object(affected, "test_sources", return_value=sources),
+            contextlib.redirect_stderr(said),
+            self.assertRaises(SystemExit) as stopped,
+        ):
+            affected.main(["--list"])
+        self.assertEqual(2, stopped.exception.code)
+        self.assertIn("tests/test_unrelated.py: READS_DIRECTORIES names 'docs/'", said.getvalue())
+        # The control: the same run over a sound declaration lists and exits 0.
+        with (
+            mock.patch.object(affected, "changed_files", return_value=["docs/x.md"]),
+            mock.patch.object(affected, "build_graph", return_value=self.graph),
+            mock.patch.object(affected, "test_sources", return_value=self.sources),
+            contextlib.redirect_stdout(io.StringIO()) as listed,
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(0, affected.main(["--list"]))
+        self.assertEqual("tests.test_folder\n", listed.getvalue())
+
+
 class SurfacesTest(unittest.TestCase):
     #: The modules that hold every MCP tool, every HTTP path and every web contract
     #: fixture: a new tool, route or field anywhere in the server turns them red.
@@ -242,6 +336,19 @@ class HistoryTest(unittest.TestCase):
                 self.assertLessEqual(
                     missed, set(affected.select(changed, self.graph, self.sources))
                 )
+
+    def test_a_new_guide_reaches_the_tests_that_read_every_guide(self) -> None:
+        # Both build the directory from parts, `ROOT / "docs"`, and name no guide.
+        chosen = affected.select(["docs/guides/new-thing.md"], self.graph, self.sources)
+        self.assertLessEqual(
+            {"tests.test_docs_lifecycle", "tests.test_docs_retired_words"}, set(chosen)
+        )
+
+    def test_a_new_judged_case_reaches_the_judge_test_that_a_helper_reads_it_for(self) -> None:
+        # `agent_probes.load_cases(JUDGED, None)` reads the directory inside the
+        # helper, where the guard cannot see it, so the judge test declares it by hand.
+        chosen = affected.select(["tests/agent_probes/judged/new.json"], self.graph, self.sources)
+        self.assertIn("tests.test_agent_probes_judge", chosen)
 
     def test_a_change_of_this_script_names_its_own_tests(self) -> None:
         self.assertIn(

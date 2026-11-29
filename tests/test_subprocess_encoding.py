@@ -29,6 +29,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 SERVER = os.path.join(ROOT, "server")
+#: The directories this module reads whole, as tests/affected.py takes them.
+READS_DIRECTORIES = ("server",)
 DECODING_KEYWORDS = ("text", "universal_newlines", "encoding", "errors")
 # The first bytes of taskkill's "process not found" message on a Russian
 # Windows, in CP866. Written by a child this test controls, because pointing a
@@ -135,6 +137,25 @@ class SourceGuardTests(unittest.TestCase):
                     f"{relative}:{call.lineno} decodes taskkill output, which is console OEM text",
                 )
         self.assertGreaterEqual(calls, 1, "the guard found no taskkill call to check")
+
+    def test_every_child_the_server_starts_is_told_not_to_open_a_window(self) -> None:
+        # Under `pythonw.exe` a console child opens a window on the owner's screen
+        # unless its call names `creationflags`, as `processes.NO_WINDOW` is passed.
+        calls, unguarded = 0, []
+        for relative, tree in server_modules():
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr in {"run", "Popen", "check_output", "check_call", "call"}
+                    and isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "subprocess"
+                ):
+                    calls += 1
+                    if not any(keyword.arg == "creationflags" for keyword in node.keywords):
+                        unguarded.append(f"{relative}:{node.lineno}")
+        self.assertGreaterEqual(calls, 1, "the guard found no child process call to check")
+        self.assertEqual([], unguarded)
 
     def test_a_call_that_decodes_names_both_its_codec_and_its_policy(self) -> None:
         calls = 0

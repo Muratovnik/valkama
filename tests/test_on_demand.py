@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast
 import http.client
 import json
 import os
@@ -540,22 +539,12 @@ class FollowReleaseTests(unittest.TestCase):
 
 
 class ChildWindowTests(unittest.TestCase):
-    """Under `pythonw.exe` a console child opens a window on the owner's screen unless told."""
+    """Under `pythonw.exe` a console child opens a window on the owner's screen unless told.
 
-    def test_every_child_the_server_starts_is_told_not_to_open_a_window(self) -> None:
-        unguarded = []
-        for path in sorted((ROOT / "server").rglob("*.py")):
-            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-                if (
-                    isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Attribute)
-                    and node.func.attr in {"run", "Popen", "check_output", "check_call", "call"}
-                    and isinstance(node.func.value, ast.Name)
-                    and node.func.value.id == "subprocess"
-                    and not any(keyword.arg == "creationflags" for keyword in node.keywords)
-                ):
-                    unguarded.append(f"{path.relative_to(ROOT)}:{node.lineno}")
-        self.assertEqual([], unguarded)
+    That every child the server starts is told is a source guard over all of
+    `server/`, in `tests/test_subprocess_encoding.py` beside the other guards of
+    the subprocess boundary.
+    """
 
     def test_the_flag_is_the_one_windows_reads(self) -> None:
         self.assertEqual(0x08000000 if os.name == "nt" else 0, processes.NO_WINDOW)

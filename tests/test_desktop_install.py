@@ -25,6 +25,8 @@ SCRIPT = os.path.join(ROOT, "windows", "install-desktop.ps1")
 DESKTOP_PACKAGE = os.path.join(ROOT, "desktop", "package.json")
 DESKTOP_MAIN = os.path.join(ROOT, "desktop", "main.js")
 RELEASE = os.path.join(ROOT, "desktop", "release")
+#: The directories this module reads whole, as tests/affected.py takes them.
+READS_DIRECTORIES = ("desktop/release",)
 
 
 def script_source() -> str:

@@ -19,9 +19,13 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from unittest import mock
 
-from tests import record_chain, run_record, test_run_record
+import grimp
+
+from tests import affected, record_chain, run_record, test_run_record
 
 ROOT = Path(__file__).resolve().parents[1]
+#: The directories this module reads whole, as tests/affected.py takes them.
+READS_DIRECTORIES = ("web/tests/browser",)
 
 #: A step as the record keeps it: name, command, directory under the tree, exit code, log.
 Step = tuple[str, list[str], str, int, str]
@@ -941,6 +945,49 @@ class UnitTests(ChainCase):
         code, said = self.judged(self.record("unsaid", [TYPOS, SUBJECTS, unsaid]), full)
         self.assertEqual(run_record.REFUSED, code, said)
 
+    def test_a_change_in_a_directory_a_test_reads_whole_touches_that_test(self) -> None:
+        # The reach is `tests/affected.py`'s own selection, on a graph of the two
+        # modules: one of them reads every document, building the path from parts.
+        graph = grimp.ImportGraph()
+        for module in ("tests.test_app", "tests.test_docs"):
+            graph.add_module(module)
+        sources = {"tests/test_docs.py": 'DOCS = ROOT / "docs"\nREADS_DIRECTORIES = ("docs",)\n'}
+        reach = record_chain.Reach(
+            lambda paths: affected.select(paths, graph, sources),
+            {"tests.test_app", "tests.test_docs"},
+        )
+        full = self.record("full", [TYPOS, SUBJECTS, UNIT])
+        self.write("docs/guides/new-thing.md", "a new guide\n")
+        self.commit("docs: a new guide")
+
+        with mock.patch.object(record_chain, "reach_for", return_value=reach):
+            code, said = self.judged(self.record("small", [TYPOS, SUBJECTS]), full)
+            self.assertEqual(run_record.REFUSED, code, said)
+            self.assertIn(
+                "step unit ran tests.test_docs, which reads all of docs,"
+                " docs/guides/new-thing.md among it since",
+                said,
+            )
+            self.assertNotIn("tests.test_app", said)
+            docs = ("docs", [sys.executable, "-m", "unittest", "tests.test_docs"], "", 0, "")
+            code, said = self.judged(self.record("docs", [TYPOS, SUBJECTS, docs]), full)
+            self.assertEqual(run_record.PASSED, code, said)
+
+        # A declaration that cannot be read refuses the chain, naming its file.
+        for text, why in (
+            ('NAME = "docs"\nREADS_DIRECTORIES = (NAME,)\n', "is a tuple of string literals"),
+            ('READS_DIRECTORIES = ("docs/",)\n', "names 'docs/'"),
+        ):
+            sources["tests/test_docs.py"] = text
+            with (
+                self.subTest(text=text),
+                mock.patch.object(record_chain, "reach_for", return_value=reach),
+            ):
+                code, said = self.judged(self.record("broken", [TYPOS, SUBJECTS]), full)
+                self.assertEqual(run_record.REFUSED, code, said)
+                self.assertIn("refused: the test modules a change reaches cannot be read", said)
+                self.assertIn(f"tests/test_docs.py: READS_DIRECTORIES {why}", said)
+
     def test_a_run_on_another_python_neither_sets_aside_nor_hides_a_run_of_the_suite(
         self,
     ) -> None:
@@ -1045,6 +1092,11 @@ class ThisCheckoutTests(unittest.TestCase):
         reach = record_chain.reach_for(str(ROOT))
         # test_docs_lifecycle reads DESIGN.md by name, as every document at the top.
         self.assertIn("tests.test_docs_lifecycle", reach.reached(["DESIGN.md"]))
+        # Both read every guide, by a path built from parts, and name none of them.
+        self.assertLessEqual(
+            {"tests.test_docs_lifecycle", "tests.test_docs_retired_words"},
+            set(reach.reached(["docs/guides/new-thing.md"])),
+        )
         self.assertIn("tests.test_record_chain", reach.modules)
         with self.assertRaisesRegex(record_chain.ReachRefusedError, "that tree's own"):
             record_chain.reach_for(str(ROOT / "tmp"))

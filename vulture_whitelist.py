@@ -75,3 +75,7 @@ _.dropped_hooks  # unused variable (tests\agent_probes.py)
 
 # unittest calls a package's `load_tests` by name when a run reaches the package.
 _.load_tests  # unused function (tests\__init__.py)
+
+# A module under `tests/` declares the directories it reads whole, and
+# `tests/affected.py` reads the declaration from its text without importing it.
+_.READS_DIRECTORIES  # unused variable (tests\test_docs_lifecycle.py)

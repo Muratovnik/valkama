@@ -368,6 +368,8 @@ class RetiredWordTests(unittest.TestCase):
 
 #: Where the skill Valkama ships lives in this checkout.
 SKILL = Path(__file__).resolve().parent.parent.joinpath(*skills.SOURCE_PARTS)
+#: The directories this module reads whole, as tests/affected.py takes them.
+READS_DIRECTORIES = ("server/skill/valkama",)
 #: A retired word as a word of its own: `container_state` is not `container`.
 RETIRED_WORD = re.compile(
     r"\b("

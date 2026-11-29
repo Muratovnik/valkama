@@ -792,6 +792,10 @@ def check(paths: Sequence[Path], tree: Path, required: Sequence[str] = ()) -> tu
         return _judge(_order(links), current, required)
     except ReachRefusedError as error:
         return run_record.REFUSED, f"refused: {error}"
+    except affected.DeclarationError as error:
+        return run_record.REFUSED, (
+            f"refused: the test modules a change reaches cannot be read, since {error}"
+        )
 
 
 def _judge(

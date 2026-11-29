@@ -26,6 +26,9 @@ from tests.test_agent_probes import SAMPLES, RunCase
 PASSED, FAILED = agent_probes_judge.PASSED, agent_probes_judge.FAILED
 
 JUDGED = SAMPLES / "judged"
+#: The directories this module reads whole, as tests/affected.py takes them:
+#: `agent_probes.load_cases` reads every case of `JUDGED`.
+READS_DIRECTORIES = ("tests/agent_probes/judged",)
 #: A word only the session's record carries: the query of its search.
 RECORD_ONLY = "marker-only-in-the-record"
 

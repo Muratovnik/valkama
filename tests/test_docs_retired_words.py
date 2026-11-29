@@ -35,6 +35,9 @@ from typing import NamedTuple
 from server.planning import model
 from tests.test_docs_lifecycle import DOCS, ROOT, frontmatter
 
+#: The directories this module reads whole, as tests/affected.py takes them.
+READS_DIRECTORIES = ("docs",)
+
 #: The documents that describe current behaviour.
 GUARDED = (
     ROOT / "README.md",
