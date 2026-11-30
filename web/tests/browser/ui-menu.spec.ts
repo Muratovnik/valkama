@@ -9,8 +9,8 @@ import type { Page } from '@playwright/test'
 
 import { test } from './test.ts'
 
-async function openSurface(page: Page) {
-  await page.goto('/tests/browser/harness.html?lang=en&surface=menu')
+async function openSurface(page: Page, asked = '') {
+  await page.goto(`/tests/browser/harness.html?lang=en&surface=menu${asked}`)
   const trigger = page.getByRole('button', { name: 'More' })
   await expect(trigger).toBeVisible()
   return trigger
@@ -18,6 +18,33 @@ async function openSurface(page: Page) {
 
 /** The entries in order, as a reader of the menu meets them. */
 const entries = (page: Page) => page.locator('[role="menu"] [role^="menuitem"]')
+
+/** The harness's five entries and twenty more: longer than a 900px window holds. */
+const LONG = 25
+
+/** The open menu's box and how far its entries run, and which entries stand wholly in its box. */
+async function readLong(page: Page) {
+  const menu = await page.getByRole('menu').evaluate((element) => ({
+    ...element.getBoundingClientRect().toJSON(),
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+  }))
+  const shown = await entries(page).evaluateAll(
+    (items, box) =>
+      items.map((item) => {
+        const { top, bottom } = item.getBoundingClientRect()
+        return top >= box.top && bottom <= box.bottom
+      }),
+    menu,
+  )
+  return { menu, shown }
+}
+
+/** Whether the entry at `index` stands wholly in the open menu's box. */
+async function shownAt(page: Page, index: number) {
+  const { shown } = await readLong(page)
+  return shown[index]
+}
 
 test('the trigger names a menu, and Enter opens it on its first entry', async ({ page }) => {
   const trigger = await openSurface(page)
@@ -135,4 +162,50 @@ test('every entry is a row of the control height, and the menu stays in the wind
     for (const height of rows) expect(height).toBe(40)
     await page.keyboard.press('Escape')
   }
+})
+
+test('a menu longer than the window stays in it and scrolls, and the arrows bring the entry they reach into view', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const trigger = await openSurface(page, `&entries=${LONG - 5}`)
+  await trigger.focus()
+  await page.keyboard.press('Enter')
+  await expect(entries(page)).toHaveCount(LONG)
+  await expect(entries(page).first()).toBeFocused()
+  const opened = await readLong(page)
+  expect(opened.menu.top).toBeGreaterThanOrEqual(0)
+  expect(opened.menu.bottom).toBeLessThanOrEqual(900)
+  expect(
+    opened.menu.scrollHeight,
+    'the entries run past the menu, which scrolls them',
+  ).toBeGreaterThan(opened.menu.clientHeight)
+  // The first entry out of the menu's box, reached by the arrows, comes into it.
+  const hidden = opened.shown.indexOf(false)
+  expect(hidden).toBeGreaterThan(0)
+  for (let step = 0; step < hidden; step += 1) await page.keyboard.press('ArrowDown')
+  await expect(entries(page).nth(hidden)).toBeFocused()
+  expect(await shownAt(page, hidden)).toBe(true)
+  // Up from the first wraps to the last, which comes into the box too, and down wraps back.
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowUp')
+  await expect(entries(page).last()).toBeFocused()
+  expect(await shownAt(page, LONG - 1)).toBe(true)
+  await page.keyboard.press('ArrowDown')
+  await expect(entries(page).first()).toBeFocused()
+  expect(await shownAt(page, 0)).toBe(true)
+})
+
+test('near the window’s foot a long menu opens above its trigger, inside the window', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 })
+  const trigger = await openSurface(page, `&entries=${LONG - 5}&place=low`)
+  await trigger.click()
+  await expect(entries(page)).toHaveCount(LONG)
+  const { menu } = await readLong(page)
+  const under = await trigger.evaluate((element) => element.getBoundingClientRect().top)
+  expect(menu.bottom, 'the menu stands above its trigger').toBeLessThanOrEqual(under)
+  expect(menu.top).toBeGreaterThanOrEqual(0)
+  expect(menu.scrollHeight).toBeGreaterThan(menu.clientHeight)
 })

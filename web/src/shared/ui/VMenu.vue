@@ -270,10 +270,17 @@ function closed(event: Event) {
 <style>
 /* The menu floats over what it stands beside, as a choice list does: the surface, its one
    edge and its shadow, never wider than the window. Reka draws the menu's element without
-   this component's scope, so a scoped rule never reached it and the menu had no surface. */
+   this component's scope, so a scoped rule never reached it and the menu had no surface.
+   Nor taller than the room the window leaves on the side it opens to, which Reka measures
+   (`collision-padding` clear of the edge): a longer menu scrolls its entries there, and the
+   keys bring the entry they reach into view. Unheld, a long menu ran past the window's foot,
+   or, opened upwards, past its top, with entries no pointer could reach. */
 .menu-popup {
   min-width: 200px;
   max-width: min(360px, calc(100vw - 24px));
+  max-height: var(--reka-dropdown-menu-content-available-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--space-1);
   border: 1px solid var(--color-rule-strong);
   color: var(--color-text);
