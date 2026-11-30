@@ -2642,6 +2642,7 @@ anywhere. The kinds are a closed list:
 | `panel_open` | an opening of an analytics panel |
 | `mini_open` | an opening of a miniature analytics view |
 | `task_open` | a task opened from any of those |
+| `context_open` | an opening of the page's context composition section |
 
 `POST /api/analytics/uses` counts one use, under the rules of every write from the page
 ([local HTTP security](guides/http-security.md#browser-writes-and-the-installation-token)): an allowed `Origin`
@@ -2675,10 +2676,11 @@ refused as above.
 ```json
 {"interface_version": "valkama-analytics-api",
  "uses": {"from": "2030-03-01", "to": "2030-03-08",
-          "total": {"page_open": 3, "panel_open": 0, "mini_open": 0, "task_open": 1},
+          "total": {"page_open": 3, "panel_open": 0, "mini_open": 0, "task_open": 1,
+                    "context_open": 0},
           "days": [{"day": "2030-03-04",
                     "counts": {"page_open": 3, "panel_open": 0, "mini_open": 0,
-                               "task_open": 1}}]}}
+                               "task_open": 1, "context_open": 0}}]}}
 ```
 
 `total` names every kind, `0` for one not counted in the period; `days` lists each day

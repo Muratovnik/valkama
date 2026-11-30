@@ -87,6 +87,27 @@ time a run waited for its own background work after its turn ended
 (`usage_clock.BACKGROUND`), both declared last so that a column appended to an older store
 stands where a fresh store has it.
 
+Schema 27 added what each segment's tokens were in the model's context
+(`usage_context`), all empty in an upgraded store until its runs are read again:
+
+- `usage_context_parts`: one row per segment, class, subject, part and listing version,
+  whose tokens of each kind, cost, `estimated_tokens`, records (`calls`), characters and
+  `appended_tokens` (what its records added to the context) are that part's share of its
+  segment. The parts of a segment add up to its tokens kind by kind, and their cost to its
+  cost in whole millionths of a dollar. The class and the part come from a closed
+  vocabulary; `listing_version` names the skill listing's version on the listing's part
+  (`skill`, `*`, `listing`) alone.
+- `usage_skill_listing_shares`: one row per run, listing version and skill, the characters
+  of the skill's lines in that version, which a reader divides the listing's part by.
+- `usage_skill_windows`: one row per segment and skill, what the requests made while a
+  skill ran spent (C5 of the context composition fills it). A window overlaps the parts and
+  other windows, so it adds up with neither.
+
+A subject, a skill and an advisor's model are short labels as the client wrote them (a
+skill's, a tool's or an MCP server's name), checked to be a short plain word and NULL
+otherwise: none is a person's or an account's name, so the rule above, that no e-mail,
+name or path is kept, stands. No text, path, command or argument is.
+
 A run is stale while `reading` is below `READING`, and the reader reads it again
 (`usage_reread`); one refused for the current reading waits until it is stale anew.
 """
@@ -94,6 +115,8 @@ A run is stale while `reading` is below `READING`, and the reader reads it again
 from __future__ import annotations
 
 import sqlite3
+
+from .usage_sources import LISTING, PART_CLASSES, PARTS, SKILL
 
 #: The reading the current reader gives. Raise it with any change that makes rows an
 #: earlier reader wrote incomplete or wrong: every run read before is then stale and is
@@ -244,7 +267,57 @@ CREATE INDEX IF NOT EXISTS usage_segments_provisional
 """
 SCHEMA += _REQUESTS_TABLE + "\n" + _REQUESTS_INDEX + "\n" + _YIELDS + "\n"
 
-SCHEMA_TABLES = ("usage_runs", "usage_segments", "usage_requests", "usage_yields")
+
+def _listed(values: frozenset[str]) -> str:
+    return ", ".join(f"'{value}'" for value in sorted(values))
+
+
+#: The token columns of a part and of a window, as a segment has them.
+_TOKENS = """    input_tokens INTEGER,
+    cached_read_tokens INTEGER,
+    cache_write_5m_tokens INTEGER,
+    cache_write_1h_tokens INTEGER,
+    output_tokens INTEGER,
+    reasoning_tokens INTEGER,
+    estimated_api_cost_usd REAL"""
+
+#: Schema 27's tables, which every store gains whole: a fresh one from `SCHEMA`, an upgraded
+#: one from the step that creates them (`store.USAGE_CONTEXT`).
+CONTEXT_SCHEMA = f"""
+CREATE TABLE IF NOT EXISTS usage_context_parts(
+    segment_id INTEGER NOT NULL REFERENCES usage_segments(id) ON DELETE CASCADE,
+    class TEXT NOT NULL CHECK(class IN ({_listed(PART_CLASSES)})),
+    subject TEXT,
+    part TEXT CHECK(part IS NULL OR part IN ({_listed(PARTS)})),
+    listing_version INTEGER,
+    calls INTEGER NOT NULL DEFAULT 0,
+    chars INTEGER NOT NULL DEFAULT 0,
+    appended_tokens INTEGER NOT NULL DEFAULT 0,
+{_TOKENS},
+    estimated_tokens INTEGER NOT NULL DEFAULT 0,
+    CHECK(listing_version IS NULL OR (class = '{SKILL}' AND subject = '*' AND part = '{LISTING}'))
+);
+CREATE INDEX IF NOT EXISTS usage_context_parts_segment ON usage_context_parts(segment_id);
+CREATE TABLE IF NOT EXISTS usage_skill_listing_shares(
+    run_id INTEGER NOT NULL REFERENCES usage_runs(id) ON DELETE CASCADE,
+    version INTEGER NOT NULL,
+    skill TEXT NOT NULL,
+    chars INTEGER NOT NULL,
+    PRIMARY KEY(run_id, version, skill)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS usage_skill_windows(
+    segment_id INTEGER NOT NULL REFERENCES usage_segments(id) ON DELETE CASCADE,
+    skill TEXT,
+    requests INTEGER NOT NULL DEFAULT 0,
+{_TOKENS}
+);
+CREATE INDEX IF NOT EXISTS usage_skill_windows_segment ON usage_skill_windows(segment_id);
+"""
+SCHEMA += CONTEXT_SCHEMA
+
+#: Schema 27's tables, in the order `CONTEXT_SCHEMA` declares them.
+CONTEXT_TABLES = ("usage_context_parts", "usage_skill_listing_shares", "usage_skill_windows")
+SCHEMA_TABLES = ("usage_runs", "usage_segments", "usage_requests", "usage_yields", *CONTEXT_TABLES)
 
 #: The requests one run counts, where several runs counted it before schema 16: the row
 #: of the run `usage_claims.Claimant.key` puts first. A main transcript's run before a
@@ -315,6 +388,30 @@ def migrate(conn: sqlite3.Connection) -> None:
     conn.execute(_REQUESTS_INDEX)
 
 
+def context_tables_missing(conn: sqlite3.Connection) -> list[str]:
+    """Schema 27's tables (`CONTEXT_TABLES`) a store lacks."""
+
+    present = {
+        str(row[0]) for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+    }
+    return [table for table in CONTEXT_TABLES if table not in present]
+
+
+def add_context_tables(conn: sqlite3.Connection) -> list[str]:
+    """Create schema 27's tables and their indexes, empty; the tables it created.
+
+    Inside the caller's transaction: the statements are `CONTEXT_SCHEMA`'s, so a store
+    that gains them declares them as a fresh one does. Their rows come from reading the
+    runs again, which `READING` asks for.
+    """
+
+    missing = context_tables_missing(conn)
+    for statement in CONTEXT_SCHEMA.split(";"):
+        if statement.strip():
+            conn.execute(statement)
+    return missing
+
+
 def assert_current(conn: sqlite3.Connection) -> None:
     """Refuse to stamp a store whose usage tables lack what schemas 16 and 26 added."""
 
@@ -327,13 +424,17 @@ def assert_current(conn: sqlite3.Connection) -> None:
 
 
 __all__ = [
+    "CONTEXT_SCHEMA",
+    "CONTEXT_TABLES",
     "READING",
     "SCHEMA",
     "SCHEMA_TABLES",
     "UNPRICED_BY_MODEL",
     "UNPRICED_RUNS",
     "add_columns",
+    "add_context_tables",
     "assert_current",
     "columns_missing",
+    "context_tables_missing",
     "migrate",
 ]

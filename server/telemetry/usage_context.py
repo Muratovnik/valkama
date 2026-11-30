@@ -56,10 +56,10 @@ from operator import itemgetter
 
 from .usage_prices import kind_prices
 from .usage_sources import (
+    ADVISOR,
     ALL_SKILLS,
     BASE,
     CALL,
-    CLASSES,
     COMPACTION,
     HOOK,
     LISTING,
@@ -76,11 +76,6 @@ from .usage_sources import (
 )
 from .usage_steps import Part, Step
 from .usage_targets import CLAUDE, CODEX
-
-#: The class of an advisor's part, which the transcript's records do not name.
-ADVISOR = "advisor"
-#: Every class a part can have.
-PART_CLASSES = CLASSES | {ADVISOR}
 
 #: Why tokens are unattributed, as the subject of their part.
 NO_RECORDS = "no_records"

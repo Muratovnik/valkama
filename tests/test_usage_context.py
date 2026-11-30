@@ -20,11 +20,9 @@ from hypothesis import strategies as st
 from server.telemetry import liveness, usage_collect
 from server.telemetry.usage_collect import steps_of
 from server.telemetry.usage_context import (
-    ADVISOR,
     INHERITED,
     NO_RECORDS,
     NOT_REREAD,
-    PART_CLASSES,
     PARTIAL_HIT,
     RATES,
     SHRUNK,
@@ -38,6 +36,7 @@ from server.telemetry.usage_context import (
 from server.telemetry.usage_ledger import Ledger, request_key
 from server.telemetry.usage_prices import request_cost
 from server.telemetry.usage_sources import (
+    ADVISOR,
     ALL_SKILLS,
     BASE,
     CLASSES,
@@ -45,6 +44,7 @@ from server.telemetry.usage_sources import (
     LISTING,
     OUTPUT,
     PART_BASE,
+    PART_CLASSES,
     REINSERT,
     RESPONSE,
     RESULT,

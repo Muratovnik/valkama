@@ -89,6 +89,30 @@ TEXT = "text"
 SUMMARY = "summary"
 RESPONSE = "response"
 
+#: The class and part of an advisor's tokens, which no record of the transcript names: its
+#: whole request is one part (`usage_context`).
+ADVISOR = "advisor"
+#: Every class and every part a stored part can have (`usage_store.CONTEXT_PARTS`).
+PART_CLASSES = CLASSES | {ADVISOR}
+PARTS = frozenset(
+    {
+        PART_BASE,
+        FILE,
+        LISTING,
+        CALL,
+        REINSERT,
+        RESULT,
+        CONTEXT,
+        ATTACHMENT,
+        LAUNCH,
+        REPORT,
+        TEXT,
+        SUMMARY,
+        RESPONSE,
+        ADVISOR,
+    }
+)
+
 #: The subject of a skill listing, which names every skill at once.
 ALL_SKILLS = "*"
 #: The reason an attachment of a kind this vocabulary does not know is unattributed.

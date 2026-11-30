@@ -856,14 +856,18 @@ def copy_home_store(source: Path, home: Path, registry: Sequence[Path]) -> None:
 ITEM_PROJECTS = "item-projects.json"
 
 
-def migration_steps(home: Path) -> list[tuple[str, ...]]:
-    """The transition's own commands, in its order, that carry a 2.9 store to the work model.
+def migration_steps(home: Path, generation: str = "2.9") -> list[tuple[str, ...]]:
+    """The transition's own commands, in its order, that carry a store of `generation` to
+    this build.
 
-    The registry first, then the file that gives each work item its projects, read
-    from the store, the registry and the registered repositories, then the migration
-    with that file. `docs/guides/store-upgrades.md` gives the order and each refusal.
+    For a 2.9 store the registry first, then the file that gives each work item its
+    projects, read from the store, the registry and the registered repositories, then
+    the migration with that file; for a 3.0 store its one migration.
+    `docs/guides/store-upgrades.md` gives the order and each refusal.
     """
 
+    if generation == "3.0":
+        return [("migrate", "3.1")]
     item_projects = str(home / ITEM_PROJECTS)
     return [
         ("projects", "upgrade"),
@@ -873,22 +877,25 @@ def migration_steps(home: Path) -> list[tuple[str, ...]]:
 
 
 def migrate_copy(home: Path, logs: Path) -> bool:
-    """Carry a copy Valkama 2.9 left to this build's schema, as the transition does; whether it ran.
+    """Carry a copy Valkama 2.9 or 3.0 left to this build's schema, as the transition does;
+    whether it ran.
 
     A build serves a store only at its own schema, so a copy of a 2.9 store was
-    refused with "run `valkama migrate work-model` once". Each command runs in the
+    refused with "run `valkama migrate work-model` once", and one of a 3.0 store with
+    "run `valkama migrate 3.1` once". Each command runs in the
     profile's environment, on the copy and the copied registry, and a failed one
     stops the start, naming its log. A copy at this build's schema is left as it is,
     and so is one the migration does not carry: the server refuses that itself.
     """
 
     try:
-        if store.store_generation(str(store_path(home))) != "2.9":
-            return False
+        generation = store.store_generation(str(store_path(home)))
     except store.StoreTooOldError, store.StoreTooNewError:
         return False
+    if generation not in ("2.9", "3.0"):
+        return False
     environment = isolated_environment(home)
-    for arguments in migration_steps(home):
+    for arguments in migration_steps(home, generation):
         name = "-".join(arguments[:2])
         log = logs / f"copy-{name}.log"
         run = Run(name, [sys.executable, "valkama.py", *arguments], ROOT)

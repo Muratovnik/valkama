@@ -8,13 +8,43 @@ earlier build.
 
 ## Migrating an older store
 
-This build opens only a store at its own schema, 25, and migrates none as it opens
-it. A store Valkama 2.9 left -- schema 18 with its word index, or 17 with it from a
-2.9 build before schema 18 -- is refused with "run `valkama migrate work-model` once"
-and left as it was. An older store, or one at 17 without the index, is refused with
+This build opens only a store at its own schema, 27, and migrates none as it opens
+it. A store Valkama 3.0 left, at schema 25, is refused with "run `valkama migrate 3.1`
+once" and left as it was. A store Valkama 2.9 left -- schema 18 with its word index, or
+17 with it from a 2.9 build before schema 18 -- is refused with "run `valkama migrate
+work-model` once" and left as it was. An older store, or one at 17 without the index, is refused with
 "open it with Valkama 2.9 first" and left exactly as it was, with no snapshot and no
 write. Open it with Valkama 2.9 once, which carries a store of any earlier schema
 forward under its own snapshots as that release describes, and then come back.
+
+## Migrating a 3.0 store
+
+Stop every process that holds the store -- the listener and every agent client --
+wait three minutes, and run:
+
+```powershell
+valkama migrate 3.1
+```
+
+It migrates the configured store as the work-model migration below does, with what
+that section says of a server still running, the report, `--dry-run` and `--into`.
+Before its first write it takes a verified snapshot labelled `pre3.1` in `backups/`
+beside the store, with the pictures beside it and a copy of the liveness file, which
+reading usage again needs. Then, in one transaction, it counts every table's rows,
+appends schema 26's two columns to the usage runs (`parent_seconds` and
+`background_seconds`, 0 on every run), creates the empty tables of the context
+composition and builds the table of the Analytics open counts again, every count kept,
+so that it takes the context composition section's kind. Its postconditions hold the
+store to the shape of a fresh one, every row to where it was, the keys and pages to
+SQLite's checks, a second run to having nothing to do and the snapshot to holding the
+store as it was. Every usage run is then read again in the background, which fills
+the new tables and the new columns.
+
+To go back to Valkama 3.0, stop every process that holds the store, delete the `-wal`
+and `-shm` files beside it, put the `pre3.1` snapshot in place of the database and its
+`.images` folder in place of `images`, as [Restoring a snapshot](#restoring-a-snapshot)
+describes, and pin the 3.0 release with `launcher install --revision <commit>`.
+Everything written since the migration is lost. A 3.0 build refuses a store at 27.
 
 ## Migrating a 2.9 store
 
@@ -111,7 +141,8 @@ format `projects upgrade` wrote, and the downgrade returns the bytes it replaced
 ([Project registry](configuration.md#project-registry)). Only then pin the 2.9
 release with `launcher install --revision <commit>`; everything written since the
 migration, and every registry change since the upgrade, is lost. A 2.9 build
-refuses a store at 25.
+refuses a store at 27. The work-model migration takes the steps of the 3.0 store's
+migration as well, so a 2.9 store reaches 27 in one run.
 
 The sections below describe the snapshots the earlier upgrades took and how to go
 back from them.
