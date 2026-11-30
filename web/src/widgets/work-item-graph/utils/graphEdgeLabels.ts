@@ -294,13 +294,12 @@ export function edgeLabels<Member>(
 }
 
 /**
- * How wide a label of these words is drawn, at least: its sides' room, its arrow and the gap
- * after it, and the words at 12px, each figure at its tabular width and every other sign at
- * the width of the widest capital, so a label is never wider than its estimate says.
+ * How wide a label of these words is drawn, at most: its sides' room, its arrow and the gap
+ * after it, and the words at 13px (`--font-chip`), each figure at its tabular width and every
+ * other sign at the width of the widest capital, so a label is never wider than its estimate
+ * says. A label's words are a task's number or «+N», one UTF-16 unit a sign.
  */
 export function labelWidth(words: string): number {
-  const figure = 7.6
-  const other = 11.4
-  const sign = [...words].reduce((sum, letter) => sum + (/\d/u.test(letter) ? figure : other), 0)
-  return 2 * 8 + 12 + 4 + sign
+  const figures = words.match(/\d/gu)?.length ?? 0
+  return 2 * 8 + 12 + 4 + figures * 8.2 + (words.length - figures) * 12.4
 }

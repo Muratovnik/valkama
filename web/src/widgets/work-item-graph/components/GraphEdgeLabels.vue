@@ -97,7 +97,7 @@ const SHIFTS: Record<EdgeSide, string> = {
   top: '-50%, 0',
 }
 
-/** How wide a merged label of `count` is drawn, at least. */
+/** How wide a merged label of `count` is drawn, at most. */
 const mergedWidth = (count: number) => labelWidth(t('graph.edgeLabel.more', { count }))
 
 /** The labels for the camera as it stands now. */
@@ -304,8 +304,9 @@ defineExpose({
   pointer-events: auto;
 }
 
-/* A line of content's action: the control's fill, a step lighter under the pointer, and the
-   number in figures of one width, so a label's width is what its estimate says at most. */
+/* A line of content's action: the control's fill, a step lighter under the pointer, the words
+   of the field's own controls, and the number in figures of one width, so a label's width is
+   what its estimate says at most. */
 .graph-edge-label {
   display: inline-flex;
   gap: var(--space-1);
@@ -315,7 +316,7 @@ defineExpose({
   padding: 0 var(--space-2);
   border: 0;
   color: var(--color-text);
-  font: 500 var(--font-size-meta) / 1 var(--font-family-interface);
+  font: var(--font-chip);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   background: var(--color-control-surface);
