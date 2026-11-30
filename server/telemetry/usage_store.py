@@ -352,19 +352,25 @@ WHERE segment.started_at >= :since
 #: version its records named last ('' for none: `usage_collect.CLIENT_VERSION` in the run's
 #: state, a short label of numbers and dots), and how many of them are `unattributed`: the
 #: most first. Parts not read again (`not_reread`) are left out: they say how far reading
-#: again has come, not how well a client's records explain its context.
+#: again has come, not how well a client's records explain its context. Summed by run
+#: first: a run's state is read once, not once for each of its parts.
 UNATTRIBUTED_BY_CLIENT = """
-SELECT run.client, COALESCE(json_extract(run.state, '$.client_version'), ''), SUM(part.tokens),
-    SUM(CASE WHEN part.class = 'unattributed' THEN part.tokens ELSE 0 END)
+SELECT run.client, COALESCE(json_extract(run.state, '$.client_version'), ''), SUM(spent.tokens),
+    SUM(spent.unattributed)
 FROM (
-    SELECT segment_id, class, input_tokens + cached_read_tokens + cache_write_5m_tokens
-        + cache_write_1h_tokens AS tokens
-    FROM usage_context_parts
-    WHERE NOT (class = 'unattributed' AND subject IS 'not_reread')
-) AS part
-JOIN usage_segments AS segment ON segment.id = part.segment_id
-JOIN usage_runs AS run ON run.id = segment.run_id
-WHERE segment.started_at >= :since
+    SELECT segment.run_id,
+        SUM(part.input_tokens + part.cached_read_tokens + part.cache_write_5m_tokens
+            + part.cache_write_1h_tokens) AS tokens,
+        SUM(CASE WHEN part.class = 'unattributed' THEN part.input_tokens
+            + part.cached_read_tokens + part.cache_write_5m_tokens + part.cache_write_1h_tokens
+            ELSE 0 END) AS unattributed
+    FROM usage_segments AS segment
+    JOIN usage_context_parts AS part ON part.segment_id = segment.id
+    WHERE segment.started_at >= :since
+        AND NOT (part.class = 'unattributed' AND part.subject IS 'not_reread')
+    GROUP BY segment.run_id
+) AS spent
+JOIN usage_runs AS run ON run.id = spent.run_id
 GROUP BY 1, 2 ORDER BY 3 DESC
 """
 
