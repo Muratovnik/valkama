@@ -130,6 +130,9 @@ export interface TimelineCall {
 interface StripSpan extends Span {
   key: string
   label: string
+  /** The category of the state a card stood in over the span, on the strip's row of states: the
+      tone of its marker (`STATE_PRESENTATION['work-item-state']`). */
+  category?: string
 }
 
 /** One track: a session or a subagent, under the track that started it. */
@@ -323,6 +326,16 @@ function livePieces(start: number, end: number, folds: readonly Span[]): Span[] 
   return pieces
 }
 
+/** A piece of time as the field shows it, cut to the field's ends, or nothing outside them. */
+function partOn(field: TimeField, view: TimeView) {
+  const scale = scaleOf(field, view)
+  return (index: number, piece: Span): DrawnPart[] => {
+    const x = Math.max(0, xAt(scale, piece.start) - view.offset)
+    const stop = Math.min(field.width, xAt(scale, piece.end) - view.offset)
+    return stop > x ? [{ index, width: stop - x, x }] : []
+  }
+}
+
 /**
  * Each stretch's parts the field shows, cut where a fold stands and to the field's ends, in pixels
  * from the field's start. A part thinner than a pixel stays: it is drawn as thin as it is, and the
@@ -334,14 +347,22 @@ export function drawnParts(
   view: TimeView,
   now: number,
 ): DrawnPart[] {
-  const scale = scaleOf(field, view)
+  const part = partOn(field, view)
   return [...stretches.entries()].flatMap(([index, stretch]) =>
-    livePieces(stretch.start, endOf(stretch, now), field.folds).flatMap((piece) => {
-      const x = Math.max(0, xAt(scale, piece.start) - view.offset)
-      const stop = Math.min(field.width, xAt(scale, piece.end) - view.offset)
-      return stop > x ? [{ index, width: stop - x, x }] : []
-    }),
+    livePieces(stretch.start, endOf(stretch, now), field.folds).flatMap((piece) =>
+      part(index, piece),
+    ),
   )
+}
+
+/**
+ * Each span of a card's strip as the field shows it: whole, through any fold it crosses or lies
+ * in, since a card's state, its claim and its stretches with no work go on while no track works,
+ * and a fold is the one place a stretch with no work stands. Cut only to the field's ends.
+ */
+export function stripParts(spans: readonly Span[], field: TimeField, view: TimeView) {
+  const part = partOn(field, view)
+  return [...spans.entries()].flatMap(([index, span]) => part(index, span))
 }
 
 /** A fold as the field shows it, by its place in the scale's folds. */

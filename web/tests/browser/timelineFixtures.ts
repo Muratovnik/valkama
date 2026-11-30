@@ -253,8 +253,11 @@ export function dayStrip(language: 'en' | 'ru'): StripRow[] {
       key: 'state',
       label: en ? 'State' : 'Состояние',
       spans: [
-        stripSpan('ready', en ? 'Ready' : 'В очереди', [9, 30], [9, 40]),
-        stripSpan('active', en ? 'In progress' : 'В работе', [9, 40], [23, 30]),
+        { ...stripSpan('ready', en ? 'Ready' : 'В очереди', [9, 30], [9, 40]), category: 'ready' },
+        {
+          ...stripSpan('active', en ? 'In progress' : 'В работе', [9, 40], [23, 30]),
+          category: 'active',
+        },
       ],
     },
     {

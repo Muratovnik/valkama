@@ -6,6 +6,12 @@
  * stretch still running reaches now and is hatched, the one sign of a figure not final yet; one
  * whose card may still move is underlined; one on another card is muted.
  *
+ * A row of a card's strip is drawn whole through the folds (`stripParts`), since a card's state
+ * goes on while no track works: a span ends a gap short of the next, so two of one paint stand
+ * apart; a span's words stand inside it where its width holds them, measured in the font they
+ * are drawn in; and a span of a card's state carries along its top a marker in its category's
+ * tone, so the states beside each other read apart before their words do.
+ *
  * A mark is a picture of its stretch, named by its whole sentence and hinted by the one hint
  * system, walked with the arrows: ← and → go to the stretch before and the next, Home and End to
  * the first and the last of the scope, the view moving to show it (`reach`); ← from the first, or
@@ -16,10 +22,18 @@ import { computed, nextTick, ref } from 'vue'
 
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { laidOutWidth } from '@/shared/lib/textWidth.ts'
 import type { TimeField, TimeView } from '@/shared/ui/timelineGeometry.ts'
-import { drawnFolds, drawnParts, nextStretch, withinFold } from '@/shared/ui/timelineGeometry.ts'
+import {
+  drawnFolds,
+  drawnParts,
+  nextStretch,
+  stripParts,
+  withinFold,
+} from '@/shared/ui/timelineGeometry.ts'
 import type { LaneMark } from '@/shared/ui/timelineMarks.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import { useCanvasFont } from '@/shared/ui/useCanvasFont.ts'
 
 const props = defineProps<{
   field: TimeField
@@ -45,14 +59,34 @@ const BANDS = {
   states: { top: 5, size: 14 },
   strip: { top: 3, size: 18 },
 }
-/** The room a strip's words need inside a span before they are drawn there. */
-const WORDS_ROOM = 48
+/** Where a strip's words start inside their span, and the room they keep before its end. */
+const WORDS_INSET = 6
+/** The ground left between a strip's span and the next, in pixels. */
+const STRIP_GAP = 2
+/** How tall a span's marker of its state stands along the top of its band. */
+const MARKER = 3
 const ZOOM_STEP = 2
 
 const band = computed(() => BANDS[props.kind])
+const strip = computed(() => props.kind === 'strip')
+
+const drawing = ref<SVGSVGElement | null>(null)
+const font = useCanvasFont(drawing)
+
+/** A span's words, where its drawn width holds them with their inset on both sides. */
+function wordsOf(mark: LaneMark, width: number) {
+  if (!mark.text || !font.value) return ''
+  return laidOutWidth(mark.text, font.value) + 2 * WORDS_INSET <= width ? mark.text : ''
+}
 
 const drawn = computed(() => {
-  const parts = drawnParts(props.marks, props.field, props.view, props.now)
+  const parts = strip.value
+    ? stripParts(
+        props.marks.map((mark) => ({ end: mark.end ?? props.now, start: mark.start })),
+        props.field,
+        props.view,
+      )
+    : drawnParts(props.marks, props.field, props.view, props.now)
   // A part is keyed by its place in its stretch, so a pan moves it rather than draws it anew.
   let piece = 0
   return parts.flatMap((part, at) => {
@@ -60,11 +94,14 @@ const drawn = computed(() => {
     if (!mark) return []
     const first = at === 0 || parts[at - 1]?.index !== part.index
     piece = first ? 0 : piece + 1
-    return [{ ...part, first, key: `${mark.key}:${piece}`, mark }]
+    const width = strip.value ? part.width - Math.min(STRIP_GAP, part.width / 2) : part.width
+    const words = first ? wordsOf(mark, width) : ''
+    return [{ ...part, first, key: `${mark.key}:${piece}`, mark, width, words }]
   })
 })
 
-const folds = computed(() => drawnFolds(props.field, props.view))
+/** The folds' gaps a lane of tracks draws; a strip is drawn whole through them. */
+const folds = computed(() => (strip.value ? [] : drawnFolds(props.field, props.view)))
 
 type Part = (typeof drawn.value)[number]
 
@@ -90,7 +127,6 @@ function partAttrs({ first, index, mark }: Part) {
 const partClass = (part: Part) => ({ hatched: part.mark.end === null })
 const center = (part: Part) => part.x + part.width / 2
 
-const drawing = ref<SVGSVGElement | null>(null)
 const markOf = (index: number) =>
   drawing.value?.querySelector<SVGElement>(`[data-stretch="${index}"][tabindex]`)
 
@@ -106,6 +142,7 @@ function nextShown(from: number, key: string): number | null {
   let to = nextStretch(props.marks.length, from, key)
   while (
     to !== null &&
+    !strip.value &&
     withinFold(props.marks[to] ?? { end: 0, start: 0 }, props.field.folds, props.now)
   )
     to = nextStretch(props.marks.length, to, onward)
@@ -206,8 +243,19 @@ defineExpose({ enter })
         :y="band.top + band.size + 1"
         :width="part.width"
       />
+      <rect
+        v-if="part.mark.marker"
+        class="lane-marker"
+        aria-hidden="true"
+        data-mark="marker"
+        :data-tone="part.mark.marker"
+        :x="part.x"
+        :y="band.top"
+        :width="part.width"
+        :height="MARKER"
+      />
       <svg
-        v-if="part.mark.text && part.first && part.width >= WORDS_ROOM"
+        v-if="part.words"
         class="lane-words"
         aria-hidden="true"
         :x="part.x"
@@ -217,10 +265,10 @@ defineExpose({ enter })
       >
         <text
           class="lane-word"
-          x="6"
+          :x="WORDS_INSET"
           :y="band.size / 2 + 4"
         >
-          {{ part.mark.text }}
+          {{ part.words }}
         </text>
       </svg>
     </template>
@@ -232,9 +280,11 @@ defineExpose({ enter })
 <style scoped src="@/shared/ui/hatch.css"></style>
 
 <style scoped>
-/* The lane draws at its field's width, its marks at their moments' places. */
+/* The lane draws at its field's width, its marks at their moments' places, its words in the
+   font they are measured in. */
 .timeline-lane {
   display: block;
+  font: var(--font-detail);
   overflow: hidden;
 }
 
@@ -273,10 +323,35 @@ defineExpose({ enter })
   }
 }
 
-/* A strip's words stand inside their span, cut at its end. */
+/* A strip's words stand inside their span, drawn only where they fit it. */
 .lane-word {
-  font: var(--font-detail);
   fill: var(--color-text);
   pointer-events: none;
+}
+
+/* A span's marker of its card's state, in the tone its category reads in everywhere. */
+.lane-marker {
+  fill: var(--color-text-tertiary);
+  pointer-events: none;
+
+  &[data-tone='info'] {
+    fill: var(--color-info);
+  }
+
+  &[data-tone='success'] {
+    fill: var(--color-success);
+  }
+
+  &[data-tone='warning'] {
+    fill: var(--color-warning);
+  }
+
+  &[data-tone='danger'] {
+    fill: var(--color-danger);
+  }
+
+  @media (forced-colors: active) {
+    fill: CanvasText;
+  }
 }
 </style>

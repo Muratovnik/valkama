@@ -271,10 +271,19 @@ export function worstStrip(language: 'en' | 'ru'): StripRow[] {
       key: 'state',
       label: en ? 'State' : 'Состояние',
       spans: [
-        span('ready', en ? 'Ready' : 'В очереди', at(3, 8), at(3, 8, 20)),
-        span('active', en ? 'In progress' : 'В работе', at(3, 8, 20), at(4, 10)),
-        span('review', en ? 'In review' : 'На проверке', at(4, 10), at(4, 11)),
-        span('active2', en ? 'In progress' : 'В работе', at(4, 11), at(5, 22)),
+        { ...span('ready', en ? 'Ready' : 'В очереди', at(3, 8), at(3, 8, 20)), category: 'ready' },
+        {
+          ...span('active', en ? 'In progress' : 'В работе', at(3, 8, 20), at(4, 10)),
+          category: 'active',
+        },
+        {
+          ...span('review', en ? 'In review' : 'На проверке', at(4, 10), at(4, 11)),
+          category: 'review',
+        },
+        {
+          ...span('active2', en ? 'In progress' : 'В работе', at(4, 11), at(5, 22)),
+          category: 'active',
+        },
       ],
     },
     {

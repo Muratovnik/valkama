@@ -10,13 +10,14 @@
  * A reader of the page selects it by `data-region="axis"`, a fold by `data-fold` (its place among
  * the scope's folds) and the words a fold writes by `data-part="fold-words"`.
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 
-import { canvasFont, laidOutWidth } from '@/shared/lib/textWidth.ts'
+import { laidOutWidth } from '@/shared/lib/textWidth.ts'
 import ChartTicks from '@/shared/ui/ChartTicks.vue'
 import type { AxisLabel } from '@/shared/ui/timelineGeometry.ts'
 import { placeLabels } from '@/shared/ui/timelineGeometry.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import { useCanvasFont } from '@/shared/ui/useCanvasFont.ts'
 
 const props = defineProps<{
   /** The folds the field shows: where each starts, how wide its mark is, its words and hint. */
@@ -32,16 +33,7 @@ const FOLD_MARK = '⋯'
 const RANKS = { day: 1, foldInside: 0, foldMark: 4, foldOver: 3, moment: 2 }
 
 const root = ref<HTMLElement | null>(null)
-/** The axis's font as a canvas draws it, read again once the page's fonts arrive. */
-const font = ref('')
-const readFont = () => {
-  if (root.value) font.value = canvasFont(getComputedStyle(root.value))
-}
-onMounted(() => {
-  readFont()
-  document.fonts?.addEventListener('loadingdone', readFont)
-})
-onBeforeUnmount(() => document.fonts?.removeEventListener('loadingdone', readFont))
+const font = useCanvasFont(root)
 
 const measure = (text: string) => (font.value ? laidOutWidth(text, font.value, 'tabular') : 0)
 
