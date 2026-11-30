@@ -65,6 +65,27 @@ What a record says about the conditions work runs under is a step's `settings`: 
 names it speaks of, each a column of `usage_segments`, a value of None saying that the
 record knows there is none. A record that says nothing of a name leaves it as it was.
 
+What a step says for the timeline (`usage_timeline`), and nothing of it is text (K4):
+
+- each call it opens is a `Call` (`tools`, in the order of `calls`): the tool as
+  `usage_sources` names it, and for a Claude `Bash` or `PowerShell` call or a Codex shell
+  call the command's class and program (`usage_commands`);
+- its `marks` are what it and the records before it report with a time of their own.
+  A `Hook` is a hook record. A Claude hook that ran writes an attachment when
+  it ends (`hook_success`, `hook_cancelled`, `hook_non_blocking_error`): its event, the part
+  of its name after `:` (the matcher, usually a tool), the `toolUseID` of the call it ran
+  for, `durationMs`, `timedOut` and its `command`, of which only the program is kept. Its
+  output (`content`, `stdout`, `stderr`) is not read. The parser skips these records
+  unparsed, so `claude_hook` takes the fields from the line, the way `worth_parsing` tells
+  a record's kind. Codex writes no hook's duration;
+- a `Ran` is a Codex turn's `item_completed` record of a command (`CommandExecution`, its
+  argv) or an MCP call (`McpToolCall`), with its own start and end, inside the call that
+  runs it;
+- a `Compaction`: a Claude `compact_boundary` is `[t - compactMetadata.durationMs, t]`, and
+  a Codex `ContextCompaction` runs from `started_at_ms` to `completed_at_ms`.
+
+A record that is no step hands these to the next step, as it does its sources.
+
 A keep-warm wake is a hook's message that starts with the literal `keepwarm:` (`WAKE_PREFIX`),
 and the record that hands it to the model is a step with `wake` set. Each client hands it over
 in its own shape, as measured on Claude Code 2.1.330 and codex-cli 0.171.0:
@@ -80,24 +101,37 @@ in its own shape, as measured on Claude Code 2.1.330 and codex-cli 0.171.0:
 
 from __future__ import annotations
 
+import datetime as _dt
 import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import lru_cache
+from typing import NamedTuple, cast
 
 from ..hooks import place
 from ..hooks.normalize import AGENT_TOOLS
-from .journal_values import _journal_timestamp, _token_delta, claude_request, codex_cumulative
+from . import usage_commands
+from .journal_values import (
+    _journal_timestamp,
+    _token_delta,
+    claude_request,
+    codex_cumulative,
+)
 from .usage_prices import request_cost
 from .usage_sources import (
     Source,
     SourceMemo,
+    _own,
     attachment_sources,
     claude_reply,
     claude_user,
     codex_compacted,
     codex_item,
     codex_meta,
+    codex_tool,
+    subject,
+    tool_subject,
 )
 
 #: What a step is.
@@ -151,7 +185,7 @@ _NOTICE = "<task-notification"
 #: The status of a notice whose task was stopped rather than finished (see the module).
 _LOST = "<status>stopped</status>"
 #: How far into a record its `attachment` key can sit, past its two ids.
-_ATTACHMENT_HEAD = 160
+ATTACHMENT_HEAD = 160
 #: How far into an attachment record the type of a kind read can sit.
 _ATTACHMENT_TYPE_HEAD = 512
 #: The kinds of attachment read (see the module), as their type is written.
@@ -182,6 +216,75 @@ _WAKE = re.compile(
 )
 #: How far into a record's text a wake's message can start.
 _WAKE_HEAD = 4096
+#: The tools whose `input.command` is a shell command.
+_SHELL_TOOLS = frozenset({"Bash", "PowerShell"})
+#: Codex function calls that ran a shell command before `CommandExecution` items said it.
+_CODEX_SHELL_CALLS = frozenset({"shell", "shell_command", "exec_command", "local_shell"})
+#: The tool a Codex `CommandExecution` is, as the client names the tool that runs a command.
+CODEX_COMMAND = "exec_command"
+#: A hook attachment with a duration (see the module), up to the kind's end.
+HOOK_KEY = b'"attachment":{"type":"hook_'
+_HOOK_KINDS = frozenset({b"success", b"cancelled", b"non_blocking_error"})
+_RECORD_END = b',"type":"attachment"'
+_DURATION = re.compile(rb'"durationMs":(\d{1,12})')
+_DURATION_KEY = b'"durationMs":'
+_COMMAND_KEY = b'"command":"'
+_TIMESTAMP_KEY = b'"timestamp":"'
+_STRING_END = re.compile(rb'"[^"\\]{0,256}"')
+#: A hook record's first fields, in the order the client writes them.
+_HOOK_HEAD = re.compile(
+    rb'","hookName":"([^"\\]{0,256})","toolUseID":"([^"\\]{0,128})'
+    rb'","hookEvent":"([^"\\]{0,64})"'
+)
+_CALL_ID = re.compile(rb"[A-Za-z0-9_-]{1,128}")
+_DECODER = json.JSONDecoder()
+#: Each hook command's program by a hash of its bytes (`_hook_program`), and how many are kept.
+_HOOK_PROGRAMS: dict[int, str | None] = {}
+_HOOK_NAMES: dict[tuple[bytes | None, bytes | None], tuple[str | None, str | None]] = {}
+_MOST_HOOK_PROGRAMS = 1024
+
+
+class Call(NamedTuple):
+    """What a tool call is, for the timeline: no word of its input (see the module).
+
+    The timeline's records are named tuples of plain values: a step's are made by the
+    thousand, and the collector does not have to look through them for cycles.
+    """
+
+    tool: str | None
+    command_class: str | None = None
+    program: str | None = None
+
+
+class Ran(NamedTuple):
+    """A call its record reports whole, from its start to its end: a Codex command or MCP call."""
+
+    ident: str
+    call: Call
+    start: float
+    end: float
+
+
+class Compaction(NamedTuple):
+    """The context compacted from `start` to `end`."""
+
+    start: float
+    end: float
+
+
+class Hook(NamedTuple):
+    """One hook that ran, from the record written when it ended (see the module)."""
+
+    #: When it ended, and how long it ran.
+    at: float
+    milliseconds: int
+    event: str | None
+    matcher: str | None
+    program: str | None
+    timed_out: bool
+    #: The id of the call it ran for, as the record names it; a hook of no call names an id
+    #: no call has.
+    call: str | None
 
 
 @dataclass(slots=True)
@@ -244,6 +347,122 @@ class Step:
     #: What this record, and the records before it that are no step, put into the model's
     #: context (see the module).
     sources: tuple[Source, ...] = ()
+    #: What each call this record opens is, one for each of `calls` in its order (see the
+    #: module).
+    tools: tuple[Call, ...] = ()
+    #: The hooks, whole calls and compactions this record and the records before it that
+    #: are no step report, in order (see the module).
+    marks: tuple[Hook | Ran | Compaction, ...] = ()
+
+
+def _take_marks(step: Step, memo: SourceMemo) -> None:
+    """Hand a step what the records before it that are no step said for the timeline."""
+
+    if memo.marks:
+        step.marks = (*cast("list[Hook | Ran | Compaction]", memo.marks), *step.marks)
+        memo.marks = []
+
+
+def claude_hook(line: bytes, own: bytes) -> Hook | None:
+    """A Claude hook record told from its line, or None for any other line (see the module).
+
+    Inside a JSON string a quote is escaped, so a key written plainly is the record's own:
+    the fields are found by their keys, its command decoded alone, and its output never
+    read. `own` is the session the transcript belongs to, as `usage_sources.unparsed` takes it.
+    """
+
+    start = line.find(HOOK_KEY, 0, ATTACHMENT_HEAD)
+    if start < 0:
+        return None
+    kind_at = start + len(HOOK_KEY)
+    kind_end = line.find(b'"', kind_at, kind_at + 24)
+    if line[kind_at:kind_end] not in _HOOK_KINDS:
+        return None
+    end = line.rfind(_RECORD_END)
+    if end < kind_end or not _own(line, own):
+        return None
+    duration_at = line.rfind(_DURATION_KEY, kind_end, end)
+    duration = _DURATION.match(line, duration_at) if duration_at >= 0 else None
+    stamp_at = line.find(_TIMESTAMP_KEY, end)
+    stamp_end = line.find(b'"', stamp_at + len(_TIMESTAMP_KEY), stamp_at + 64)
+    if duration is None or stamp_at < 0 or stamp_end < 0:
+        return None
+    try:
+        moment = _dt.datetime.fromisoformat(
+            line[stamp_at + len(_TIMESTAMP_KEY) : stamp_end].decode("ascii")
+        ).timestamp()
+    except (ValueError, UnicodeDecodeError):
+        return None
+    head = _HOOK_HEAD.match(line, kind_end)
+    if head is not None:
+        names, call = _hook_names(head.group(1), head.group(3)), head.group(2)
+    else:
+        names = _hook_names(
+            _field(line, b'"hookName":"', kind_end, end),
+            _field(line, b'"hookEvent":"', kind_end, end),
+        )
+        call = _field(line, b'"toolUseID":"', kind_end, end)
+    return Hook(
+        moment,
+        int(duration.group(1)),
+        names[0],
+        names[1],
+        _hook_program(line, kind_end, duration_at, end),
+        line.find(b'"timedOut":true', max(duration_at, kind_end), end) >= 0,
+        call.decode("ascii") if call is not None and _CALL_ID.fullmatch(call) else None,
+    )
+
+
+def _hook_names(name: bytes | None, event: bytes | None) -> tuple[str | None, str | None]:
+    """A hook's event and matcher (the part of its name after `:`), as subjects.
+
+    A session's hooks are a few names repeated, so each pair is read once.
+    """
+
+    key = (name, event)
+    found = _HOOK_NAMES.get(key)
+    if found is None:
+        text = name.decode("utf-8", "replace") if name is not None else ""
+        matcher = text.partition(":")[2] if ":" in text else None
+        decoded = event.decode("utf-8", "replace") if event is not None else None
+        if len(_HOOK_NAMES) >= _MOST_HOOK_PROGRAMS:
+            _HOOK_NAMES.clear()
+        found = _HOOK_NAMES[key] = (subject(decoded), subject(matcher))
+    return found
+
+
+def _hook_program(line: bytes, start: int, duration_at: int, end: int) -> str | None:
+    """The program of a hook record's command, decoded and read only the first time.
+
+    A session runs the same few hooks thousands of times, so the program is remembered by a
+    hash of the command's bytes: the cache holds numbers and program names, no text.
+    """
+
+    command_at = line.rfind(_COMMAND_KEY, start, end)
+    if command_at < 0:
+        return None
+    opened = command_at + len(_COMMAND_KEY) - 1
+    key = hash(line[opened : duration_at if duration_at > opened else end])
+    if key in _HOOK_PROGRAMS:
+        return _HOOK_PROGRAMS[key]
+    try:
+        command, _end = _DECODER.raw_decode(line[opened:end].decode("utf-8", "replace"))
+    except (ValueError, RecursionError):
+        command = None
+    if len(_HOOK_PROGRAMS) >= _MOST_HOOK_PROGRAMS:
+        _HOOK_PROGRAMS.clear()
+    found = _HOOK_PROGRAMS[key] = usage_commands.program(command)
+    return found
+
+
+def _field(line: bytes, key: bytes, start: int, end: int) -> bytes | None:
+    """A short string field's bytes with no escape in them, found by its key, or None."""
+
+    at = line.find(key, start, end)
+    if at < 0:
+        return None
+    value = _STRING_END.match(line, at + len(key) - 1)
+    return value.group()[1:-1] if value else None
 
 
 def is_wake(text: str) -> bool:
@@ -262,7 +481,7 @@ def worth_parsing(line: bytes) -> bool:
 
     if line.startswith(b'{"type":"api-request'):
         return False
-    if b'"attachment":{' not in line[:_ATTACHMENT_HEAD]:
+    if b'"attachment":{' not in line[:ATTACHMENT_HEAD]:
         return True
     head = line[:_ATTACHMENT_TYPE_HEAD]
     return any(kind in head for kind in _READ_ATTACHMENTS)
@@ -525,6 +744,7 @@ def claude_step(
         memo.pending += own
         return None
     step.sources = memo.take(own)
+    _take_marks(step, memo)
     entrypoint = row.get("entrypoint")
     if isinstance(entrypoint, str):
         surface = place.classify("claude", {"CLAUDE_CODE_ENTRYPOINT": entrypoint}).opened_in
@@ -577,7 +797,13 @@ def _claude_record(at: float, kind: str, row: Mapping[str, object]) -> Step | No
             return None
         return _notice(at, NOTIFIED, content)
     if kind == "system":
-        return Step(at, FAILURE if row.get("subtype") == "api_error" else SERVICE)
+        step = Step(at, FAILURE if row.get("subtype") == "api_error" else SERVICE)
+        metadata = row.get("compactMetadata")
+        if row.get("subtype") == "compact_boundary" and isinstance(metadata, Mapping):
+            took = metadata.get("durationMs")
+            if isinstance(took, int | float) and not isinstance(took, bool) and took >= 0:
+                step.marks = (Compaction(at - took / 1000.0, at),)
+        return step
     if kind == "user":
         message = row.get("message")
         return _claude_user(
@@ -591,10 +817,14 @@ def _claude_record(at: float, kind: str, row: Mapping[str, object]) -> Step | No
     synthetic = bool(row.get("isApiErrorMessage")) or model == "<synthetic>"
     content = message.get("content")
     calls = {}
+    tools = []
     if isinstance(content, list):
         for block in content:
             if isinstance(block, dict) and block.get("type") == "tool_use":
-                calls[str(block.get("id"))] = _tool_kind(str(block.get("name")))
+                ident, name = str(block.get("id")), block.get("name")
+                if ident not in calls:
+                    tools.append(_claude_call(name, block.get("input")))
+                calls[ident] = _tool_kind(str(name))
     request_id = row.get("requestId")
     return Step(
         at,
@@ -605,7 +835,23 @@ def _claude_record(at: float, kind: str, row: Mapping[str, object]) -> Step | No
         calls=calls,
         ends_turn=message.get("stop_reason") in _ENDS_TURN and not calls,
         synthetic=synthetic,
+        tools=tuple(tools),
     )
+
+
+def _claude_call(name: object, arguments: object) -> Call:
+    """A Claude call as the timeline names it: a shell call's command read for two words."""
+
+    if name in _SHELL_TOOLS and isinstance(arguments, Mapping):
+        return Call(tool_subject(name), *usage_commands.classify(arguments.get("command")))
+    return _named_call(name)
+
+
+@lru_cache(maxsize=1024)
+def _named_call(name: object) -> Call:
+    """A call that is its tool alone: one for each name, shared."""
+
+    return Call(tool_subject(name))
 
 
 def _tool_kind(name: str) -> str:
@@ -701,11 +947,40 @@ def codex_step(
         own = codex_compacted(payload, joins)
     else:
         own = ()
+        if kind == "event_msg" and payload.get("type") == "item_completed":
+            mark = _codex_item(payload)
+            if mark is not None:
+                joins.marks.append(mark)
     if step is None:
         joins.pending += own
     else:
         step.sources = joins.take(own)
+        _take_marks(step, joins)
     return step
+
+
+def _codex_item(payload: Mapping[str, object]) -> Ran | Compaction | None:
+    """What a finished item says for the timeline: a command, an MCP call or a compaction."""
+
+    item = payload.get("item")
+    started = _number(payload.get("started_at_ms"))
+    completed = _number(payload.get("completed_at_ms"))
+    if not isinstance(item, Mapping) or started is None or completed is None:
+        return None
+    if completed < started:
+        return None
+    start, end = started / 1000.0, completed / 1000.0
+    kind = item.get("type")
+    if kind == "ContextCompaction":
+        return Compaction(start, end)
+    ident = str(item.get("id"))
+    if kind == "CommandExecution":
+        script = usage_commands.codex_script(item.get("command"))
+        return Ran(ident, Call(CODEX_COMMAND, *usage_commands.classify(script)), start, end)
+    if kind == "McpToolCall":
+        tool = subject(f"mcp:{item.get('server')}/{item.get('tool')}")
+        return Ran(ident, Call(tool), start, end)
+    return None
 
 
 def _codex_record(
@@ -738,8 +1013,12 @@ def _codex_record(
         return None
     item = payload.get("type")
     if item in ("function_call", "custom_tool_call"):
+        ident = str(payload.get("call_id"))
         return Step(
-            at, REPLY, calls={str(payload.get("call_id")): _tool_kind(str(payload.get("name")))}
+            at,
+            REPLY,
+            calls={ident: _tool_kind(str(payload.get("name")))},
+            tools=(_codex_call(payload),),
         )
     if item in ("function_call_output", "custom_tool_call_output"):
         return Step(at, RESULT, closed=(str(payload.get("call_id")),))
@@ -749,6 +1028,25 @@ def _codex_record(
     if item in ("message", "reasoning", "agent_message"):
         return Step(at, REPLY)
     return None
+
+
+def _codex_call(payload: Mapping[str, object]) -> Call:
+    """A Codex call as the timeline names it; a shell call of an older client with its command.
+
+    A call that runs code (`exec`) has no class: the commands it runs are its `ran` items.
+    """
+
+    tool = codex_tool(payload)
+    if payload.get("name") not in _CODEX_SHELL_CALLS or payload.get("type") != "function_call":
+        return Call(tool)
+    try:
+        arguments = json.loads(str(payload.get("arguments")))
+    except (ValueError, RecursionError):
+        return Call(tool)
+    if not isinstance(arguments, Mapping):
+        return Call(tool)
+    argv = arguments.get("command", arguments.get("cmd"))
+    return Call(tool, *usage_commands.classify(usage_commands.codex_script(argv)))
 
 
 def _codex_text(content: object) -> str:
