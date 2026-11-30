@@ -1595,7 +1595,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   tool, a hook, compaction — fills the lane's band; time observed outside work — a person, the
   model service, another agent, a run's own background command — stands as the band's lower
   half; time nothing observed is bare, an outline round the whole band in its hue's dim tone with
-  the ground showing through, the least mark of a lane. So work, a wait and no observation read
+  the ground showing through, the least mark of a lane; under the pointer or the keys its outline
+  lifts and the ground stays inside it. So work, a wait and no observation read
   apart in grey too. Two looks of one height may stand side by side, so each such pair stays as
   far apart as the palette's neighbours in a stack, the gap measured by the outline it draws:
   work is solid, three states in a hue and compaction in the light neutral; outside work a wait
@@ -1612,7 +1613,7 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   height, and on a tie the look met first; a gap can win it, drawn as the line its outline makes.
   So the same short states read alike wherever they fall on a pixel, and no state shows longer
   than it was. The pixel takes the pointer and its hint lists the stretches in it; the keys still
-  stop on each, its ring drawn round it. A part wider than a pixel draws as before; the calls and
+  stop on each, its ring drawn round it over every mark and pixel of the lane. A part wider than a pixel draws as before; the calls and
   a card's strip draw each part as it is. Hours when no track works, half an hour or more, fold into a mark 56px wide
   that names its length on the axis in its largest unit, «⋯ 7 h ⋯», whole in its hint; a
   stretch the fold holds whole draws nothing, and the keys pass it. The axis writes each of its
@@ -1624,7 +1625,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   more on the bare ground and on a column, and ringed inside that edge when the keys hold it;
   it says the part shown by the clock, with each end's day where that part crosses midnight.
   The overview and the axis stay at the top of the page while the rows scroll under them. A
-  stretch still running reaches now and is hatched, the one sign of a figure not final yet; one
+  stretch still running reaches now and is hatched, the one sign of a figure not final yet, and a
+  pixel it stands in is hatched with it, whichever look won the pixel — a choice that can be
+  reversed, for one hatching only the pixel a running stretch wins; one
   whose card may still move is underlined in the ink; one on another card is muted and its hint
   names that card; the legend names the hatch and the underline while they stand. Each stretch
   is a picture named by its whole sentence and hinted with its state, its two ends, each with its
