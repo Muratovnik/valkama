@@ -12,7 +12,7 @@ const RING_ROOM = 6
  * How many pixels of the keyboard's ring the screen shows on each side of the focused mark: those
  * of the ring's colour above its box, below it, and left and right of it within its height.
  */
-export async function ringSides(page: Page) {
+async function ringSides(page: Page) {
   const box = await page.locator(':focus').evaluate((mark) => {
     const { bottom, left, right, top } = mark.getBoundingClientRect()
     return { bottom, left, right, top }
