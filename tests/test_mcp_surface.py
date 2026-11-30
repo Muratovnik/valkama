@@ -2198,6 +2198,7 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
                 "update",
                 "convert",
                 "checklist",
+                "checklist_add",
                 "checklist_reason",
                 "checklist_ticks",
                 "refs",
