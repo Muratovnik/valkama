@@ -21,7 +21,8 @@
  * every width, for a reader with neither keys nor a wheel at hand.
  *
  * Besides ready, the tracks stand in four states: waiting for their read, the place held by
- * empty lanes under the one loading panel; empty, said in words; read in part, a line over them
+ * empty lanes under the one loading panel, each held row (`data-placeholder="row"`) standing
+ * where a read row will; empty, said in words; read in part, a line over them
  * saying how much has been read again so far; and a session still open, its running stretches
  * drawn to now and hatched, and a stretch whose card may still move underlined.
  */
@@ -446,9 +447,14 @@ const { height: headHeight } = useElementSize(head)
             v-for="place in PLACEHOLDERS"
             :key="place"
             class="timeline-row"
+            data-placeholder="row"
           >
-            <span class="timeline-placeholder timeline-placeholder-name" />
-            <span class="timeline-placeholder timeline-placeholder-lane" />
+            <span class="timeline-placeholder-cell timeline-placeholder-name-cell">
+              <span class="timeline-placeholder timeline-placeholder-name" />
+            </span>
+            <span class="timeline-placeholder-cell timeline-placeholder-lane-cell">
+              <span class="timeline-placeholder timeline-placeholder-lane" />
+            </span>
           </div>
         </div>
         <div class="timeline-loading">

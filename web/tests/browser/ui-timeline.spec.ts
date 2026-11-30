@@ -339,22 +339,31 @@ const toHalf = (value = 0) => Math.round(value * 2) / 2
 /** The parts a read in progress holds the place of, as it stands loading and once read. */
 const HELD = {
   lane: [
-    '.timeline-placeholder-rows .timeline-row >> nth=0 >> .timeline-placeholder-lane',
+    '[data-placeholder="row"] >> nth=0 >> .timeline-placeholder-lane',
     'tbody tr >> nth=0 >> td',
   ],
   overview: ['.timeline-placeholder-overview', '[data-region="overview"]'],
-  row: ['.timeline-placeholder-rows .timeline-row >> nth=0', 'tbody tr >> nth=0'],
+  rows: ['[data-placeholder="row"]', 'tbody tr[data-id]'],
 } as const
 
+/** How many rows a read in progress holds the place of. */
+const HELD_ROWS = 3
+
 /** Where those parts stand, read or not, to half a pixel: the overview's band whole, the axis's
-    and the first row's tops and where its lane starts. */
+    top, where the first row's lane starts and the top of each of the first three rows. */
 async function heldPlaces(page: Page) {
   const read =
     (await page.locator('figure[data-state]').getAttribute('data-state')) === 'loading' ? 0 : 1
-  const [axis, lane, overview, row] = await Promise.all(
-    ['[data-region="axis"]', HELD.lane[read], HELD.overview[read], HELD.row[read]].map((part) =>
+  const rows = page.locator(HELD.rows[read])
+  expect(await rows.count()).toBeGreaterThanOrEqual(HELD_ROWS)
+  const [axis, lane, overview] = await Promise.all(
+    ['[data-region="axis"]', HELD.lane[read], HELD.overview[read]].map((part) =>
       rect(page.locator(part)),
     ),
+  )
+  const tops = await rows.evaluateAll(
+    (all, count) => all.slice(0, count).map((row) => row.getBoundingClientRect().top),
+    HELD_ROWS,
   )
   return {
     axisTop: toHalf(axis?.y),
@@ -362,7 +371,7 @@ async function heldPlaces(page: Page) {
     overview: [overview?.x, overview?.y, overview?.width, overview?.height].map((value) =>
       toHalf(value),
     ),
-    rowTop: toHalf(row?.y),
+    rowTops: tops.map((top) => toHalf(top)),
   }
 }
 
