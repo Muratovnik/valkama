@@ -769,7 +769,7 @@ class ContextCompositionCheckTests(RereadCase):
                     "version": "9.8.7",
                     "tokens": tokens,
                     "unattributed": unattributed,
-                    "share": round(100.0 * unattributed / tokens, 1),
+                    "share": round(100.0 * unattributed / tokens, 2),
                 }
             ],
             parameters["clients"],

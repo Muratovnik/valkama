@@ -808,7 +808,8 @@ def _usage_context_check(path: str) -> dict:
             "version": str(version),
             "tokens": int(tokens or 0),
             "unattributed": int(unattributed or 0),
-            "share": _share(unattributed or 0, tokens or 0),
+            # Two places: a share of a tenth of a percent is what tells one version from another.
+            "share": round(100.0 * (unattributed or 0) / tokens, 2) if tokens else 0.0,
         }
         for client, version, tokens, unattributed in found
     ]
