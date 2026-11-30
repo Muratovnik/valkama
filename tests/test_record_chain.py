@@ -1571,6 +1571,53 @@ class PlaceTests(unittest.TestCase):
                 found = self.placed([python, *words])
                 self.assertEqual((record_chain.UNITS, units), (found.kind, found.units))
 
+    def test_a_heavy_gate_run_is_placed_as_the_command_it_wraps(self) -> None:
+        python = "C:/Python315/python.exe"
+        spec = "ui-x.spec.ts"
+        browser = ["npx", "playwright", "test", spec, "--workers=4"]
+        wrapped = [
+            python,
+            "../tests/heavy_gate.py",
+            "run",
+            "--kind",
+            "browser-targeted",
+            "--want",
+            "4",
+            "--",
+            *browser,
+        ]
+        self.assertEqual(record_chain.BROWSER, self.placed(wrapped, "C:/tree/web").kind)
+        self.assertEqual(self.placed(browser, "C:/tree/web"), self.placed(wrapped, "C:/tree/web"))
+        parallel = [python, "tests/parallel.py", "tests.test_x"]
+        wrapped = [
+            python,
+            "tests/heavy_gate.py",
+            "run",
+            "--kind",
+            "unittest-parallel",
+            "--",
+            *parallel,
+        ]
+        self.assertEqual(self.placed(parallel), self.placed(wrapped))
+        self.assertEqual(frozenset({"tests.test_x"}), self.placed(wrapped).units)
+
+    def test_a_python_step_that_is_not_a_heavy_gate_run_of_a_command_is_still_newest(self) -> None:
+        python = "C:/Python315/python.exe"
+        for argv in (
+            [python, "tools/whatever.py", "--flag"],
+            [python, "tests/heavy_gate.py", "status"],
+            [
+                python,
+                "tests/heavy_gate.py",
+                "run",
+                "--kind",
+                "unittest-parallel",
+                "tests/parallel.py",
+            ],
+        ):
+            with self.subTest(argv=argv):
+                self.assertEqual(record_chain.NEWEST, self.placed(argv).kind)
+
 
 if __name__ == "__main__":
     unittest.main()

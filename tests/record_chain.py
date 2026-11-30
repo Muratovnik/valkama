@@ -344,6 +344,10 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
         units = _unittest(arguments)
     elif tool == "parallel.py":
         units = _parallel(arguments)
+    elif tool == "heavy_gate.py" and arguments[:1] == ["run"] and "--" in arguments:
+        # A heavy-gate run reads what the command after its `--` reads, from the same directory.
+        wrapped = {**entry, "argv": arguments[arguments.index("--") + 1 :]}
+        return place(wrapped, worktree, logs)
     elif tool == "affected.py" and "--list" not in arguments:
         units = _selected(logs / str(entry.get("log", "")))
     elif (tool, *arguments[:1]) in (("coverage", "report"), ("release.py", "coverage-margin")):
