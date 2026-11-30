@@ -174,8 +174,11 @@ No session migrates the store as it opens it: a build refuses a store at any
 schema but its own. Installing a commit that raises the store schema therefore
 stops every session at its next open of the store, and a store Valkama 2.9 left
 needs `valkama migrate work-model` once, run with every session stopped; it takes
-the verified recovery point `pre3.0` first. Treat that install and that command as
-one migration and give them the same backup and rollback. Only the
+the verified recovery point `pre3.0` first. A store Valkama 3.0 left needs
+`valkama migrate 3.1` the same way, after the recovery point `pre3.1`; a later raise
+of the 3.1 line appends its step to `store.LINE_3_1_STEPS`, which both commands take.
+Treat that install and that command as one migration and give them the same backup
+and rollback. Only the
 managed launcher shim records the current release entry point and interpreter.
 The desktop installer and tray may keep their
 own service-owned install records. Moving the repository therefore requires one

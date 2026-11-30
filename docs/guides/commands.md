@@ -42,6 +42,7 @@ python valkama.py <command> [options]
 | `usage pauses [--since WHEN] [--until WHEN] [--client NAME]... [--project ID] [--json]` | how much of the prompt cache model requests read after pauses of each length, per client, role, model and sign-in; reads only; see [`usage pauses`](#usage-pauses) |
 | `quota import --source FILE` | import subscription quota samples from a JSON-lines file, one window a line; importing again keeps nothing twice. The format is in [the connection contract](../connection-contract.md#subscription-quota-samples-and-accounts) |
 | `migrate work-model [--item-projects FILE] [--dry-run [--into DIR]]` | carry a store Valkama 2.9 left to the work model, once, with every session stopped; see [Migrating a 2.9 store](store-upgrades.md#migrating-a-29-store) |
+| `migrate 3.1 [--dry-run [--into DIR]]` | carry a store Valkama 3.0 left to this build, once, with every session stopped; see [Migrating a 3.0 store](store-upgrades.md#migrating-a-30-store) |
 | `attach NAME PATH [--label TEXT]` | attach another database file as a scope |
 | `detach NAME` | drop a scope from every view; the file is untouched |
 | `scopes [--json]` | list attached scopes and their Planning spaces |

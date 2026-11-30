@@ -35,17 +35,26 @@ class RebuildCase(Case):
 
     def counted(self, session: str = "sess-1", agent: str = "") -> tuple:
         """What a run counts: its row but for when it was read and read again, its segments
-        but for their ids, and its requests."""
+        but for their ids, each with its context parts, its requests and its listing's
+        shares."""
 
         run = dict(self.run_row(session, agent))
         run.pop("read_at")
         run.pop("reread_at")
         columns = ("run_id", "session_id", "agent_id", *SEGMENT_COLUMNS)
         segments = sorted(
-            (tuple(row[column] for column in columns) for row in self.segments(session, agent)),
+            (
+                (*(row[column] for column in columns), self.parts(row["id"]))
+                for row in self.segments(session, agent)
+            ),
             key=repr,
         )
-        return run, segments, self.requests(run["id"])
+        shares = self.reader.execute(
+            "SELECT version, skill, chars FROM usage_skill_listing_shares WHERE run_id = ?"
+            " ORDER BY version, skill",
+            (run["id"],),
+        ).fetchall()
+        return run, segments, self.requests(run["id"]), [tuple(row) for row in shares]
 
     def exact(self, session: str = "sess-1", agent: str = "") -> tuple:
         """Every row of a run as it is, ids and times included."""
@@ -91,7 +100,12 @@ class EquivalenceTests(RebuildCase):
     """Code and outside inputs unchanged: the rebuild gives back exactly what was read."""
 
     def assert_rebuilds_to_the_same(self, session: str = "sess-1", agent: str = "") -> None:
+        """Read in small chunks and passes, a row a turn continues in a later chunk among
+        them, the run holds the parts a reading of the whole file gives, and they add up."""
+
         read = self.counted(session, agent)
+        self.assertTrue(any(segment[-1] for segment in read[1]), "the case has no parts")
+        self.assert_parts_add_up()
         self.chunks.stop()
         report = self.rebuild(session=session, agent=agent)
         self.assertFalse(report.failed, usage_rebuild.render(report))
@@ -100,6 +114,7 @@ class EquivalenceTests(RebuildCase):
         self.assertEqual(line.before, line.after)
         self.assertEqual([], [entry for entry in line.items if entry["before"] != entry["after"]])
         self.assertEqual(read, self.counted(session, agent))
+        self.assert_parts_add_up()
 
     def test_a_claude_session_read_in_passes_and_chunks(self) -> None:
         first, first_id = self.item()
@@ -660,13 +675,19 @@ class OpenTurnPlacementTests(RebuildCase):
     def placement(self) -> tuple:
         """The worker's rows as `counted` gives them, but for the ids a fresh reading changes."""
 
-        run, segments, requests = self.counted("sess-1", "worker")
+        run, segments, requests, shares = self.counted("sess-1", "worker")
         run = {key: value for key, value in run.items() if key != "id"}
-        return run, sorted((segment[1:] for segment in segments), key=repr), requests
+        return run, sorted((segment[1:] for segment in segments), key=repr), requests, shares
 
     def forget_the_worker(self) -> None:
         run_id = self.run_row("sess-1", "worker")["id"]
+        self.reader.execute(
+            "DELETE FROM usage_context_parts WHERE segment_id IN"
+            " (SELECT id FROM usage_segments WHERE run_id = ?)",
+            (run_id,),
+        )
         for table, column in (
+            ("usage_skill_listing_shares", "run_id"),
             ("usage_segments", "run_id"),
             ("usage_requests", "run_id"),
             ("usage_runs", "id"),

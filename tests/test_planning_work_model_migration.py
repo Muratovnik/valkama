@@ -56,6 +56,8 @@ PICTURE = b"\x89PNG one picture"
 STEP_NAMES = [
     "quota-names",
     "usage-columns",
+    "usage-context",
+    "analytics-kinds",
     "oracle",
     "states",
     "history",

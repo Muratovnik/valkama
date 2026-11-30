@@ -129,6 +129,7 @@ _ROWS: dict[str, dict[str, object]] = {
     "quota_settings": {"key": "poll", "record_json": "{}", "updated_at": "probe"},
     "session_events": {"session_id": _NEW, "klass": "analytics", "kind": "probe"},
     "sessions": {"id": _NEW, "client": "probe"},
+    "usage_context_parts": {"segment_id": 0, "class": "tool"},
     "usage_runs": {"session_id": _NEW, "client": "probe", "path": "probe"},
     "usage_segments": {
         "run_id": 0,
@@ -227,6 +228,17 @@ _WRITTEN: dict[tuple[str, str], tuple[_Values, _Values]] = {
     ("analytics_surface_uses", "typeof(count) = 'integer' AND count > 0"): (
         ({"count": 0}, {"count": 1.5}),
         (),
+    ),
+    (
+        "usage_context_parts",
+        "listing_version IS NULL OR (class = 'skill' AND subject = '*' AND part = 'listing')",
+    ): (
+        (
+            {"listing_version": 1},
+            {"listing_version": 1, "class": "skill", "subject": "*", "part": "call"},
+            {"listing_version": 1, "class": "skill", "subject": "probe", "part": "listing"},
+        ),
+        ({"listing_version": 1, "class": "skill", "subject": "*", "part": "listing"},),
     ),
     ("commits", "length(hash) BETWEEN 7 AND 64 AND hash NOT GLOB '*[^0-9a-f]*'"): (
         ({"hash": "0" * 6}, {"hash": "0" * 65}, {"hash": "A" * 40}),

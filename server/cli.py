@@ -19,6 +19,8 @@
   migrate work-model       carry a store Valkama 2.9 left to the work model, once
                            (--item-projects names the file `projects map-items`
                            wrote; --dry-run migrates a copy, --into keeps it)
+  migrate 3.1              carry a store Valkama 3.0 left to this build, once
+                           (--dry-run and --into as for work-model)
 
 This is the one module allowed to import more than one surface: choosing
 between them is exactly what it is for.
@@ -112,6 +114,10 @@ def _shown_state(item: dict) -> str:
     return str(state["name"]) if state is not None else str(item["container_state"])
 
 
+#: The migrations `migrate` names: of a store Valkama 2.9 left, and of one Valkama 3.0 left.
+MIGRATIONS = ("work-model", "3.1")
+
+
 def migrate_main(
     target: str,
     *,
@@ -121,9 +127,9 @@ def migrate_main(
 ) -> None:
     """Run the one named migration and print its report as JSON.
 
-    The permission is this command and nothing else: `connect()` refuses a store
-    Valkama 2.9 left, and no environment value or setting a spawned session could
-    inherit lets it through. A dry run copies the store with `VACUUM INTO` and
+    `work-model` carries a store Valkama 2.9 left, `3.1` one Valkama 3.0 left. The
+    permission is this command and nothing else: `connect()` refuses either store, and
+    no environment value or setting a spawned session could inherit lets it through. A dry run copies the store with `VACUUM INTO` and
     migrates the copy, in `into` when it is named and kept there, or in a directory
     that goes when the run ends; the store itself is only read. A SQLite the
     migration refuses is refused before the copy too. A run that fails
@@ -131,21 +137,28 @@ def migrate_main(
     refused before it starts prints its report and exits with the refusal.
     """
 
-    if target != "work-model":
+    if target not in MIGRATIONS:
         raise SystemExit(f"unknown migration target {target!r}")
-    source = db_path()
+    work_model = target == "work-model"
     if item_projects is not None:
+        if not work_model:
+            raise SystemExit("--item-projects is the work-model migration's alone")
         item_projects = os.path.abspath(os.path.expanduser(item_projects))
+
+    def migrate(path: str) -> dict[str, Any]:
+        if work_model:
+            return store.migrate_work_model(path, item_projects=item_projects)
+        return store.migrate_release_3_1(path)
+
+    source = db_path()
     try:
-        if not dry_run:
-            _print_report(store.migrate_work_model(source, item_projects=item_projects))
+        if not dry_run or store.store_generation(source) == "current":
+            _print_report(migrate(source))
             return
-        if store.store_generation(source) == "current":
-            _print_report(store.migrate_work_model(source))
-            return
-        refused = store_steps.new_report("work-model")
+        refused = store_steps.new_report(target)
         refused.update(dry_run=True, source=os.path.abspath(source))
-        store.refuse_an_old_sqlite(refused)
+        if work_model:
+            store.refuse_an_old_sqlite(refused)
         with contextlib.ExitStack() as stack:
             directory = into or stack.enter_context(
                 tempfile.TemporaryDirectory(prefix="valkama-trial-", ignore_cleanup_errors=True)
@@ -153,7 +166,7 @@ def migrate_main(
             started = time.perf_counter()
             copy = store.copy_store(source, directory)
             copied = round(time.perf_counter() - started, 6)
-            report = store.migrate_work_model(copy, item_projects=item_projects)
+            report = migrate(copy)
             report["phases"].insert(0, {"name": "copy", "seconds": copied})
             report.update(dry_run=True, source=os.path.abspath(source), kept=into is not None)
             _print_report(report)
@@ -769,6 +782,7 @@ _STORE_REFUSALS = (
     store.StoreTooNewError,
     store.StoreTooOldError,
     store.WorkModelMigrationRequiredError,
+    store.ReleaseMigrationRequiredError,
 )
 
 
@@ -1036,7 +1050,7 @@ def main(argv: list[str] | None = None) -> None:
     migrate_cmd = commands.add_parser(
         "migrate", help="run one named forward-only data migration, once"
     )
-    migrate_cmd.add_argument("target", choices=("work-model",))
+    migrate_cmd.add_argument("target", choices=MIGRATIONS)
     migrate_cmd.add_argument(
         "--dry-run",
         action="store_true",

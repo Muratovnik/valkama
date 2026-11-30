@@ -713,5 +713,103 @@ class OrganizationShareTests(RereadCase):
         )
 
 
+class ContextCompositionCheckTests(RereadCase):
+    def check(self) -> dict:
+        (found,) = [c for c in doctor._store_checks() if c["id"] == "usage-context"]
+        return found
+
+    def context_tokens(self, *, unattributed: bool) -> int:
+        """The context tokens of every part read, or of the `unattributed` ones alone, but
+        the parts not read again, summed here rather than by the check's query."""
+
+        total = 0
+        for klass, subject, _part, *_rest, read, sent, five, hour, _o, _r, _c, _e in (
+            part for row in self.segments("versioned") for part in self.parts(row["id"])
+        ):
+            if (klass, subject) == ("unattributed", "not_reread"):
+                continue
+            if klass == "unattributed" or not unattributed:
+                total += read + sent + five + hour
+        return total
+
+    def test_the_doctor_says_the_unattributed_share_by_client_version(self) -> None:
+        run = self.session("versioned")
+        run.prompt(0)
+        run.reply(10, tools=(("t1", "Bash"),), version="9.8.6")
+        run.result(20, "t1")
+        run.reply(30, version="9.8.7")
+        # A version that is no short label of numbers names nothing: the one before stands.
+        run.end_turn(40, version="nine; rm -rf")
+        self.read()
+        # One part as a run not read again holds it: left out of the share.
+        self.reader.execute(
+            "UPDATE usage_context_parts SET class = 'unattributed', subject = 'not_reread',"
+            " part = NULL WHERE rowid = (SELECT MIN(rowid) FROM usage_context_parts"
+            " WHERE input_tokens + cached_read_tokens > 0)"
+        )
+        # And one as growth no record explains: counted.
+        self.reader.execute(
+            "UPDATE usage_context_parts SET class = 'unattributed', subject = 'no_records',"
+            " part = NULL WHERE rowid = (SELECT MAX(rowid) FROM usage_context_parts"
+            " WHERE input_tokens + cached_read_tokens > 0 AND class != 'unattributed')"
+        )
+        tokens = self.context_tokens(unattributed=False)
+        unattributed = self.context_tokens(unattributed=True)
+        self.assertGreater(tokens, unattributed)
+        self.assertGreater(unattributed, 0)
+
+        check = self.check()
+
+        self.assertEqual(("ok", "usage-context"), (check["status"], check["presentation"]["code"]))
+        parameters = check["presentation"]["parameters"]
+        self.assertEqual(
+            [
+                {
+                    "client": "claude",
+                    "version": "9.8.7",
+                    "tokens": tokens,
+                    "unattributed": unattributed,
+                    "share": round(100.0 * unattributed / tokens, 2),
+                }
+            ],
+            parameters["clients"],
+        )
+        self.assertEqual((0, 0), (parameters["uneven"], parameters["missing"]))
+        self.assertIn("claude 9.8.7", check["detail"])
+
+    def test_parts_that_do_not_add_up_warn(self) -> None:
+        run = self.session("versioned")
+        run.prompt(0)
+        run.end_turn(10)
+        self.read()
+        # A cost of an odd half millionth: the parts hold it rounded half to even, which
+        # SQLite's `ROUND` takes up. No difference yet.
+        (segment,) = [row["id"] for row in self.segments("versioned") if row["output_tokens"]]
+        self.reader.execute(
+            "UPDATE usage_segments SET estimated_api_cost_usd = 0.0000025 WHERE id = ?",
+            (segment,),
+        )
+        self.reader.execute(
+            "UPDATE usage_context_parts SET estimated_api_cost_usd ="
+            " CASE WHEN rowid = (SELECT MIN(rowid) FROM usage_context_parts WHERE segment_id = ?)"
+            " THEN 0.000002 ELSE 0 END WHERE segment_id = ?",
+            (segment, segment),
+        )
+        self.assertEqual(round(0.0000025 * 1_000_000), 2)
+        self.assertEqual(
+            ("ok", 0),
+            (self.check()["status"], self.check()["presentation"]["parameters"]["uneven"]),
+        )
+        self.reader.execute(
+            "UPDATE usage_context_parts SET output_tokens = output_tokens + 1"
+            " WHERE rowid = (SELECT MIN(rowid) FROM usage_context_parts)"
+        )
+        check = self.check()
+        self.assertEqual(
+            ("warn", "usage-context-uneven"), (check["status"], check["presentation"]["code"])
+        )
+        self.assertEqual(1, check["presentation"]["parameters"]["uneven"])
+
+
 if __name__ == "__main__":
     unittest.main()

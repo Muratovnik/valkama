@@ -3657,10 +3657,19 @@ def _holds_second_run(conn: sqlite3.Connection, context: Context) -> Mapping[str
     return {"steps_needed_again": again}
 
 
+#: The postconditions that read no oracle, which a later migration holds its store to as well
+#: (`store.migrate_release_3_1`): the shape of a fresh store, its keys and pages, and a second
+#: run that would take no step.
+FRESH_SHAPE = Postcondition(
+    "fresh-shape", "the schema and the shape of a fresh store", _holds_fresh_shape
+)
+INTEGRITY = Postcondition("integrity", "foreign keys and integrity", _holds_integrity)
+SECOND_RUN = Postcondition("second-run", "a second run changes nothing", _holds_second_run)
+
 POSTCONDITIONS = (
-    Postcondition("fresh-shape", "the schema and the shape of a fresh store", _holds_fresh_shape),
+    FRESH_SHAPE,
     Postcondition("row-counts", "row counts", _holds_row_counts),
-    Postcondition("integrity", "foreign keys and integrity", _holds_integrity),
+    INTEGRITY,
     Postcondition("no-epic", "no epic; every container accounted for", _holds_no_epic),
     Postcondition(
         "parents", "parents are containers of the same space, with no cycle", _holds_parents
@@ -3761,7 +3770,16 @@ POSTCONDITIONS = (
         BASELINES, "a count at acceptance only where an acceptance was not migrated", _baselines
     ),
     Postcondition(COMPOSED_TEXTS, "no request carries a composed key", _composed_none),
-    Postcondition("second-run", "a second run changes nothing", _holds_second_run),
+    SECOND_RUN,
 )
 
-__all__ = ["AUTHOR", "POSTCONDITIONS", "STEPS", "Oracle", "store_steps"]
+__all__ = [
+    "AUTHOR",
+    "FRESH_SHAPE",
+    "INTEGRITY",
+    "POSTCONDITIONS",
+    "SECOND_RUN",
+    "STEPS",
+    "Oracle",
+    "store_steps",
+]

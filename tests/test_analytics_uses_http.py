@@ -122,7 +122,7 @@ class AnalyticsUsesHttpTests(UsageStore):
 
         status, _, answer = self.read(**{"from": "2030-03-04", "to": "2030-03-06"})
         self.assertEqual(200, status)
-        zero = {"page_open": 0, "panel_open": 0, "mini_open": 0, "task_open": 0}
+        zero = {"page_open": 0, "panel_open": 0, "mini_open": 0, "task_open": 0, "context_open": 0}
         self.assertEqual(
             {
                 "interface_version": "valkama-analytics-api",
@@ -242,7 +242,7 @@ class AnalyticsUsesHttpTests(UsageStore):
         self.assertEqual((200, 200), (browser[0], agent[0]))
         self.assertEqual(browser[2], agent[2])
         self.assertEqual(
-            {"page_open": 1, "panel_open": 1, "mini_open": 0, "task_open": 0},
+            {"page_open": 1, "panel_open": 1, "mini_open": 0, "task_open": 0, "context_open": 0},
             agent[2]["uses"]["total"],
         )
         for refused in (

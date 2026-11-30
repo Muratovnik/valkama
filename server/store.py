@@ -22,6 +22,7 @@ in the server, which is what lets the rest of the package be split up around it.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import datetime
 import math
 import os
@@ -310,9 +311,20 @@ CREATE TABLE IF NOT EXISTS owner_alert_settings(
 # would leave both at 0 on every run it reads while it wrote that time as a person's, a
 # subagent's or work; the ratchet makes it refuse a store at 26. The work-model migration
 # appends both columns in a step of its own (`USAGE_COLUMNS`) and carries a store at 18
-# straight to 26. This build brings no store at 25 here: until a migration from 25 adds
-# the columns, such a store is refused.
-STORE_SCHEMA_VERSION = 26
+# straight to 26.
+#
+# 27 keeps what each segment's tokens were in the model's context: its parts
+# (`usage_context_parts`), each skill's share of a run's listing by version
+# (`usage_skill_listing_shares`) and what the requests spent while a skill ran
+# (`usage_skill_windows`), and lets Analytics count an opening of its context composition
+# section (`context_open` in `analytics_surface_uses`). A build at 26 would write segments
+# with no parts while a reading at 27 marks their runs current, and would refuse to count the
+# section; the ratchet makes it refuse a store at 27. The work-model migration creates the
+# tables and widens the kinds in steps of their own (`USAGE_CONTEXT`, `ANALYTICS_KINDS`) and
+# carries a store at 18 straight to 27. A store Valkama 3.0 left, at 25, is refused with
+# `ReleaseMigrationRequiredError` until `migrate 3.1` carries it to 27 with schema 26's
+# columns and the same steps (`migrate_release_3_1`).
+STORE_SCHEMA_VERSION = 27
 
 
 class StoreTooNewError(RuntimeError):
@@ -372,8 +384,28 @@ class WorkModelMigrationRequiredError(RuntimeError):
         self.stored = stored
 
 
+#: The schema Valkama 3.0 leaves a store at, which `migrate 3.1` carries to this build.
+RELEASE_3_0_SCHEMA_VERSION = 25
+
+
+class ReleaseMigrationRequiredError(RuntimeError):
+    """A store Valkama 3.0 left, which this build opens only after `migrate 3.1`.
+
+    Its runs hold no context parts and miss the columns schema 26 added, so nothing of
+    this build reads or writes it until the one explicit command has carried it forward.
+    """
+
+    def __init__(self, stored: int) -> None:
+        super().__init__(
+            f"this store is at schema {stored}; run `valkama migrate 3.1` once"
+            " with every session stopped; it takes a verified recovery point first"
+        )
+        self.stored = stored
+
+
 class WorkModelPreconditionError(RuntimeError):
-    """A 2.9 store the work-model migration does not start on, and why.
+    """A store a migration does not start on, and why: a 2.9 store the work-model
+    migration refuses, or a store either migration finds a server still holding.
 
     Raised before the recovery point and before any write, so the store is left as
     it was. `report` is the run's report, its status `refused`.
@@ -651,7 +683,8 @@ def _read_stored_version_without_write(path: str) -> int:
 def refuse_another_generation(conn: sqlite3.Connection, *, first_store: bool = False) -> None:
     """Refuse a store of any schema but this build's, naming what brings it here.
 
-    Newer is `StoreTooNewError`. A store Valkama 2.9 left, at one of its schemas
+    Newer is `StoreTooNewError`. A store Valkama 3.0 left (`RELEASE_3_0_SCHEMA_VERSION`)
+    is `ReleaseMigrationRequiredError`. A store Valkama 2.9 left, at one of its schemas
     (`SCHEMAS_2_9`) with the word index, is `WorkModelMigrationRequiredError`; any
     other, a store of 2.8 at 17 included, is `StoreTooOldError`. A file that holds no table
     yet is not a store of an earlier build: it is created as a fresh one, as a
@@ -665,6 +698,8 @@ def refuse_another_generation(conn: sqlite3.Connection, *, first_store: bool = F
         return
     if conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None:
         return
+    if stored_version == RELEASE_3_0_SCHEMA_VERSION:
+        raise ReleaseMigrationRequiredError(stored_version)
     indexed = (
         conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -1007,16 +1042,16 @@ def connect(path: str | None = None) -> sqlite3.Connection:
 
 #: The label of the recovery point `migrate_work_model` takes before its first write.
 WORK_MODEL_LABEL = "pre3.0"
-_ALREADY = "the work-model migration has already run"
 
 
 def store_generation(path: str) -> str:
-    """`current` for a store of this build, `2.9` for one Valkama 2.9 left.
+    """`current` for a store of this build, `2.9` for one Valkama 2.9 left and `3.0` for one
+    Valkama 3.0 left.
 
     Any other store is refused as `refuse_another_generation` refuses it, and a file
-    that holds no table as a store older than 2.9 would be: none of them is one the
-    work-model migration carries. Read through a read-only connection, so a refused
-    store is left as it was.
+    that holds no table as a store older than 2.9 would be: none of them is one a
+    migration carries. Read through a read-only connection, so a refused store is left
+    as it was.
     """
 
     if not os.path.isfile(path):
@@ -1026,6 +1061,8 @@ def store_generation(path: str) -> str:
             refuse_another_generation(probe)
         except WorkModelMigrationRequiredError:
             return "2.9"
+        except ReleaseMigrationRequiredError:
+            return "3.0"
         stored = int(probe.execute("PRAGMA user_version").fetchone()[0])
         if stored != STORE_SCHEMA_VERSION:
             raise StoreTooOldError(stored)
@@ -1256,6 +1293,68 @@ USAGE_COLUMNS = store_steps.Step(
 )
 
 
+def _context_tables_missing(conn: sqlite3.Connection, context: store_steps.Context) -> bool:
+    del context
+    return bool(usage_store.context_tables_missing(conn))
+
+
+def _create_context_tables(
+    conn: sqlite3.Connection, context: store_steps.Context
+) -> Mapping[str, Any]:
+    del context
+    return {"tables": usage_store.add_context_tables(conn)}
+
+
+def _context_tables_present(conn: sqlite3.Connection, context: store_steps.Context) -> None:
+    del context
+    missing = usage_store.context_tables_missing(conn)
+    if missing:
+        raise store_steps.UnmetError(f"the store lacks {', '.join(missing)}")
+
+
+#: Schema 27's tables of the context composition, empty: reading the runs again fills them.
+USAGE_CONTEXT = store_steps.Step(
+    "usage-context",
+    "the tables of the context composition",
+    _create_context_tables,
+    _context_tables_missing,
+    _context_tables_present,
+)
+
+
+def _kinds_refused(conn: sqlite3.Connection, context: store_steps.Context) -> bool:
+    del context
+    return bool(analytics_store.kinds_refused(conn))
+
+
+def _widen_kinds(conn: sqlite3.Connection, context: store_steps.Context) -> Mapping[str, Any]:
+    del context
+    kinds = analytics_store.kinds_refused(conn)
+    return {"kinds": kinds, "counts": analytics_store.widen_kinds(conn)}
+
+
+def _kinds_taken(conn: sqlite3.Connection, context: store_steps.Context) -> None:
+    del context
+    refused = analytics_store.kinds_refused(conn)
+    if refused:
+        raise store_steps.UnmetError(f"the open counts refuse {', '.join(refused)}")
+
+
+#: Schema 27's kind of the open counts, which a store before it refuses by its `CHECK`.
+ANALYTICS_KINDS = store_steps.Step(
+    "analytics-kinds",
+    "the kinds the open counts of Analytics take",
+    _widen_kinds,
+    _kinds_refused,
+    _kinds_taken,
+)
+
+#: The steps every store before schema 27 takes to reach it, after the steps of its own
+#: release: schema 26's columns and schema 27's tables and kinds. A later raise of the 3.1
+#: line appends its step here, and both migrations take it.
+LINE_3_1_STEPS = (USAGE_COLUMNS, USAGE_CONTEXT, ANALYTICS_KINDS)
+
+
 def migrate_work_model(
     path: str | None = None, *, item_projects: str | None = None
 ) -> dict[str, Any]:
@@ -1264,8 +1363,9 @@ def migrate_work_model(
     The only way a store at Valkama 2.9's schema reaches this build: `connect()`
     refuses one with `WorkModelMigrationRequiredError`, which names this. A store of
     this build is left alone and reported `current`; any other is refused as
-    `store_generation` refuses it, untouched. A SQLite older than `WORK_MODEL_SQLITE`
-    is refused next (`refuse_an_old_sqlite`), before the lock and before any write.
+    `store_generation` refuses it, a store Valkama 3.0 left as one this does not carry,
+    untouched. A SQLite older than `WORK_MODEL_SQLITE` is refused next
+    (`refuse_an_old_sqlite`), before the lock and before any write.
 
     Under the store's migration lock the conditions to start are read first: that no
     Valkama server was seen running in the last `liveness.BREAK_SECONDS`
@@ -1277,7 +1377,7 @@ def migrate_work_model(
     beside it. Then, with
     foreign keys off -- set before the transaction, since SQLite ignores the pragma
     inside one -- schema 18's step (`QUOTA_NAMES`), which a store at 17 needs and one
-    at 18 does not, schema 26's usage columns (`USAGE_COLUMNS`), and the steps of
+    at 18 does not, the steps of the 3.1 line (`LINE_3_1_STEPS`), and the steps of
     `planning.work_model_migration` run in one
     transaction, the schema is stamped and every postcondition is checked; a failed
     step or postcondition rolls all of it back and raises `store_steps.RunFailedError`
@@ -1286,16 +1386,182 @@ def migrate_work_model(
     Every phase is timed in the report, which also says what the run ran on.
     """
 
+    def preconditions(conn: sqlite3.Connection, report: dict[str, Any]) -> dict[str, Any]:
+        return _preconditions(conn, item_projects, report)
+
+    def after(conn: sqlite3.Connection) -> None:
+        conn.execute("BEGIN IMMEDIATE")
+        planning_words.bring_current(conn)
+        conn.commit()
+
+    return _migrate(
+        path,
+        _Migration(
+            "work-model",
+            "2.9",
+            WORK_MODEL_LABEL,
+            (QUOTA_NAMES, *LINE_3_1_STEPS, *work_model_migration.STEPS),
+            (*work_model_migration.POSTCONDITIONS, RECOVERY_POINT),
+            preconditions,
+            after,
+            sqlite_floor=True,
+        ),
+    )
+
+
+#: The label of the recovery point `migrate_release_3_1` takes before its first write.
+RELEASE_3_1_LABEL = "pre3.1"
+
+
+def _count_rows(conn: sqlite3.Connection, context: store_steps.Context) -> Mapping[str, Any]:
+    """`rows-before`: what every table holds before the first write, for `rows-kept`."""
+
+    context.memo["rows_before"] = _row_counts(conn)
+    return {"tables": len(context.memo["rows_before"])}
+
+
+def _row_counts(conn: sqlite3.Connection) -> dict[str, int]:
+    tables = [
+        str(row[0])
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+            " AND substr(name, 1, 7) != 'sqlite_' AND sql NOT LIKE 'CREATE VIRTUAL TABLE%'"
+            " ORDER BY name"
+        )
+    ]
+    return {
+        table: int(conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0])
+        for table in tables
+    }
+
+
+def _holds_rows_kept(conn: sqlite3.Connection, context: store_steps.Context) -> Mapping[str, Any]:
+    """`rows-kept`: every table holds the rows it held, and a table the store gained none."""
+
+    before: dict[str, int] = context.memo.get("rows_before", {})
+    after = _row_counts(conn)
+    found = [
+        f"{table} holds {after.get(table)} rows, not {rows}"
+        for table, rows in sorted(before.items())
+        if after.get(table) != rows
+    ]
+    gained = sorted(set(after) - set(before))
+    found += [f"{table} holds {after[table]} rows, not 0" for table in gained if after[table]]
+    if found:
+        raise store_steps.UnmetError(f"rows: {'; '.join(found)}")
+    return {"tables": len(after), "gained": gained, "rows": sum(after.values())}
+
+
+def _rows_uncounted(conn: sqlite3.Connection, context: store_steps.Context) -> bool:
+    del conn
+    return "rows_before" not in context.memo
+
+
+ROWS_BEFORE = store_steps.Step(
+    "rows-before", "count every table's rows", _count_rows, _rows_uncounted
+)
+ROWS_KEPT = store_steps.Postcondition(
+    "rows-kept", "every row kept; the new tables empty", _holds_rows_kept
+)
+
+
+def migrate_release_3_1(path: str | None = None) -> dict[str, Any]:
+    """Carry a store Valkama 3.0 left (`RELEASE_3_0_SCHEMA_VERSION`) to this build, once, and
+    report the run.
+
+    The only way such a store reaches this build: `connect()` refuses it with
+    `ReleaseMigrationRequiredError`, which names this. A store of this build is left alone
+    and reported `current`; any other is refused as `store_generation` refuses it, a store
+    Valkama 2.9 left as one the work-model migration carries, untouched.
+
+    It is the work-model migration's procedure with the 3.1 line's steps: under the
+    store's migration lock, no Valkama server seen running in the last
+    `liveness.BREAK_SECONDS` (`WorkModelPreconditionError` otherwise, before any write), a
+    verified recovery point labelled `RELEASE_3_1_LABEL` with the pictures and the liveness
+    file beside it, then in one transaction with foreign keys off every table's rows
+    counted (`ROWS_BEFORE`), `LINE_3_1_STEPS`, the stamp, and the postconditions: the
+    shape of a fresh store, keys and pages, every row kept, a second run with nothing to
+    do and the recovery point holding the store as it was. A failed step or
+    postcondition rolls all of it back and raises `store_steps.RunFailedError` with the
+    report. Every run is left stale by `usage_store.READING`, so the background reader
+    reads each again and fills the new tables.
+    """
+
+    return _migrate(
+        path,
+        _Migration(
+            "3.1",
+            "3.0",
+            RELEASE_3_1_LABEL,
+            (ROWS_BEFORE, *LINE_3_1_STEPS),
+            (
+                work_model_migration.FRESH_SHAPE,
+                work_model_migration.INTEGRITY,
+                ROWS_KEPT,
+                work_model_migration.SECOND_RUN,
+                RECOVERY_POINT,
+            ),
+            liveness_beside=True,
+        ),
+    )
+
+
+def _no_preconditions(conn: sqlite3.Connection, report: dict[str, Any]) -> dict[str, Any]:
+    del conn, report
+    return {}
+
+
+@dataclasses.dataclass(frozen=True)
+class _Migration:
+    """One explicit migration: the generation it carries, its recovery point, its steps
+    and postconditions, the conditions read before its first write and what follows its
+    commit."""
+
+    name: str
+    generation: str
+    label: str
+    steps: tuple[store_steps.Step, ...]
+    postconditions: tuple[store_steps.Postcondition, ...]
+    preconditions: Callable[[sqlite3.Connection, dict[str, Any]], dict[str, Any]] = (
+        _no_preconditions
+    )
+    after: Callable[[sqlite3.Connection], None] | None = None
+    #: Whether a SQLite older than `WORK_MODEL_SQLITE` is refused (`refuse_an_old_sqlite`).
+    sqlite_floor: bool = False
+    #: Whether the liveness file's verified copy goes beside the recovery point, which a
+    #: migration that leaves every run to be read again needs (see `connect`).
+    liveness_beside: bool = False
+
+
+def _migrate(path: str | None, migration: _Migration) -> dict[str, Any]:
     path = os.path.abspath(path or db_path())
-    report = store_steps.new_report("work-model")
+    report = store_steps.new_report(migration.name)
     report.update(store=path, schema={"from": STORE_SCHEMA_VERSION, "to": STORE_SCHEMA_VERSION})
     with store_steps.phase(report, "total"):
         try:
-            _migrate_work_model(path, report, item_projects)
+            _run_migration(path, report, migration)
         except store_steps.RunFailedError:
             report["status"] = "failed"
             raise
     return report
+
+
+def _carried(path: str, migration: _Migration, report: dict[str, Any]) -> bool:
+    """Whether the store at `path` is one `migration` carries; False, the report saying
+    so, for a store of this build. Another generation is refused before any write."""
+
+    generation = store_generation(path)
+    if generation == "current":
+        report.update(status="current", message=f"the {migration.name} migration has already run")
+        return False
+    if generation != migration.generation:
+        message = (
+            f"this store is one Valkama {generation} left, which `valkama migrate"
+            f" {migration.name}` does not carry; nothing was written"
+        )
+        report.update(status="refused", message=message)
+        raise WorkModelPreconditionError(message, report)
+    return True
 
 
 def _refuse_a_live_server(path: str, report: dict[str, Any]) -> None:
@@ -1342,32 +1608,33 @@ def _preconditions(
             raise WorkModelPreconditionError(str(error), report) from error
 
 
-def _migrate_work_model(path: str, report: dict[str, Any], item_projects: str | None) -> None:
-    if store_generation(path) == "current":
-        report.update(status="current", message=_ALREADY)
+def _run_migration(path: str, report: dict[str, Any], migration: _Migration) -> None:
+    if not _carried(path, migration, report):
         return
     report["environment"] = _environment(path)
     report["schema"]["from"] = _read_stored_version_without_write(path)
-    refuse_an_old_sqlite(report)
+    if migration.sqlite_floor:
+        refuse_an_old_sqlite(report)
     with store_lock.migration_lock(path):
         # Again under the lock: another process may have run it meanwhile.
-        if store_generation(path) == "current":
-            report.update(status="current", message=_ALREADY)
+        if not _carried(path, migration, report):
             return
         report["schema"]["from"] = _read_stored_version_without_write(path)
         _refuse_a_live_server(path, report)
         conn = sqlite3.connect(path, timeout=5)
         conn.row_factory = sqlite3.Row
         try:
-            memo = _preconditions(conn, item_projects, report)
+            memo = migration.preconditions(conn, report)
             timings: dict[str, float] = {}
             with store_steps.phase(report, "recovery_point"):
                 recovery_point, source_identity = store_backups.verified_snapshot(
                     conn,
-                    WORK_MODEL_LABEL,
+                    migration.label,
                     locate=lambda: backup_location(path),
                     timings=timings,
                 )
+                if migration.liveness_beside:
+                    liveness.copy_beside(path, recovery_point, DATA_PREFIX)
             report["phases"] += [
                 {"name": f"recovery_point.{name}", "seconds": seconds}
                 for name, seconds in timings.items()
@@ -1387,16 +1654,15 @@ def _migrate_work_model(path: str, report: dict[str, Any], item_projects: str | 
                 )
                 store_steps.run(
                     conn,
-                    steps=(QUOTA_NAMES, USAGE_COLUMNS, *work_model_migration.STEPS),
-                    postconditions=(*work_model_migration.POSTCONDITIONS, RECOVERY_POINT),
+                    steps=migration.steps,
+                    postconditions=migration.postconditions,
                     context=context,
                     report=report,
                     schema=STORE_SCHEMA_VERSION,
                 )
-            with store_steps.phase(report, "bring_current"):
-                conn.execute("BEGIN IMMEDIATE")
-                planning_words.bring_current(conn)
-                conn.commit()
+            if migration.after is not None:
+                with store_steps.phase(report, "bring_current"):
+                    migration.after(conn)
         finally:
             conn.close()
     report["status"] = "migrated"
