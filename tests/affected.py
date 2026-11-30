@@ -184,7 +184,7 @@ def declared_directories(text: str) -> tuple[str, ...]:
             continue
         try:
             found = ast.literal_eval(value)
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             # TypeError: a literal Python cannot build, such as a set of lists.
             found = None
         if not isinstance(found, tuple) or not all(isinstance(item, str) for item in found):

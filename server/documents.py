@@ -55,8 +55,8 @@ MAX_RESOLVE_PATHS = 64
 # SPDX-License-Identifier: PSF-2.0
 # Copied unmodified, down to `fmt: on`. License: server/licenses/cpython-LICENSE.txt
 # Source: https://github.com/python/cpython/blob/v3.13.0/Lib/ntpath.py
-# `os.path.isreserved` is new in 3.13 and this server targets 3.11. Once it targets
-# 3.13, that function replaces this copy and the notice goes with it.
+# Not `ntpath.isreserved`, which judges a whole path: it splits a drive off first, so
+# it passes the segment `a:b`, a file stream, that the name check below refuses.
 _reserved_chars = frozenset(
     {chr(i) for i in range(32)} |
     {'"', '*', ':', '<', '>', '?', '|', '/', '\\'}
@@ -202,7 +202,7 @@ def _classified(path: str, roots: Sequence[Root]) -> Located | DocumentRefused:
         return DocumentRefused("outside_root")
     try:
         mode = os.stat(real).st_mode
-    except (FileNotFoundError, NotADirectoryError):
+    except FileNotFoundError, NotADirectoryError:
         return DocumentRefused("not_found")
     except OSError:
         return DocumentRefused("unreadable")
@@ -552,7 +552,7 @@ def _listed_by_git(root: str) -> list[str] | None:
         )
     except OSError:
         return None
-    except (subprocess.TimeoutExpired, UnicodeDecodeError):
+    except subprocess.TimeoutExpired, UnicodeDecodeError:
         return []
     if found.returncode != 0:
         return None

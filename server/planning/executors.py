@@ -76,9 +76,9 @@ def _transcript_lost(path: str) -> bool:
         return False
     try:
         os.stat(path)
-    except (FileNotFoundError, NotADirectoryError):
+    except FileNotFoundError, NotADirectoryError:
         return True
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return False
     return False
 

@@ -13,6 +13,12 @@ checkouts are therefore distinguishable even at the same version.
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- Valkama needs Python 3.14 or newer: its standard library reads the history Codex
+  compresses. On an older Python, `valkama.py` names the version it needs and stops.
+  Install a newer Python and run `python valkama.py launcher install` with it.
+
 ## [3.0.0](https://github.com/Muratovnik/valkama/compare/v2.9.0...v3.0.0) (2026-11-27)
 
 ### Highlights

@@ -279,7 +279,7 @@ def _codex_registration(text: str) -> dict[str, object] | None:
 
     try:
         servers = json.loads(text)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if not isinstance(servers, list):
         return None

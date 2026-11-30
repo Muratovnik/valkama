@@ -136,7 +136,7 @@ class LocalJournalUsageProvider:
             return None
         try:
             return str(uuid.UUID(text))
-        except (ValueError, AttributeError):
+        except ValueError, AttributeError:
             return text
 
     @classmethod
@@ -157,7 +157,7 @@ class LocalJournalUsageProvider:
                     consumed += len(line.encode("utf-8", errors="ignore"))
                     try:
                         row = json.loads(line)
-                    except (TypeError, ValueError):
+                    except TypeError, ValueError:
                         continue
                     if not isinstance(row, dict):
                         continue
@@ -274,7 +274,7 @@ class LocalJournalUsageProvider:
                 for sequence, line in enumerate(handle):
                     try:
                         row = json.loads(line)
-                    except (TypeError, ValueError):
+                    except TypeError, ValueError:
                         continue
                     if not isinstance(row, dict):
                         continue
@@ -408,7 +408,7 @@ class LocalJournalUsageProvider:
                 for sequence, line in enumerate(handle):
                     try:
                         row = json.loads(line)
-                    except (TypeError, ValueError):
+                    except TypeError, ValueError:
                         continue
                     if not isinstance(row, dict):
                         continue

@@ -177,7 +177,7 @@ def _last_entrypoint(path: str) -> str:
 def _json_field(line: bytes, name: str) -> str:
     try:
         record = json.loads(line)
-    except (ValueError, RecursionError):
+    except ValueError, RecursionError:
         return ""
     value = record.get(name) if isinstance(record, dict) else None
     return value if isinstance(value, str) else ""
@@ -193,7 +193,7 @@ def _originator(path: str) -> str:
         return ""
     try:
         record = json.loads(first)
-    except (ValueError, RecursionError):
+    except ValueError, RecursionError:
         return ""
     payload = record.get("payload") if isinstance(record, dict) else None
     value = payload.get("originator") if isinstance(payload, dict) else None

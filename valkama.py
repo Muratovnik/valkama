@@ -13,7 +13,20 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+#: The oldest Python the server runs on: the first whose standard library reads a
+#: compressed Codex rollout (`compression.zstd`).
+MINIMUM_PYTHON = (3, 14)
+
 if __name__ == "__main__":
+    # Before anything of the server is imported: on an older interpreter the import
+    # fails with a traceback that names a module rather than the version.
+    if sys.version_info < MINIMUM_PYTHON:
+        major, minor = MINIMUM_PYTHON
+        sys.exit(
+            f"Valkama needs Python {major}.{minor} or newer;"
+            f" {sys.executable} is Python {sys.version.split()[0]}."
+        )
+
     # A client hook runs on every session event and, for Claude, on every
     # Valkama tool call. It is dispatched before the command line is imported,
     # so it never loads the MCP or HTTP surface.

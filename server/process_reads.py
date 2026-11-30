@@ -189,7 +189,7 @@ def arguments(pid: int) -> list[str] | None:
             windows = Windows()
             line = windows.process(pid)["command_line"]
             return windows.split(str(line)) if line else None
-        except (AttributeError, OSError):  # no such library or entry point
+        except AttributeError, OSError:  # no such library or entry point
             return None
     try:
         with open(f"/proc/{pid}/cmdline", "rb") as source:

@@ -522,7 +522,8 @@ def linked_modules(package: Path) -> Path | None:
     A worktree often links its modules to another checkout's. `npm ci` through
     such a link empties the target and then replaces the link with a directory of
     its own, so every checkout sharing the target loses its modules. Paths are
-    compared because `Path.is_symlink` does not see a Windows junction on 3.11.
+    compared because `Path.is_symlink` does not see a Windows junction, and one
+    comparison covers a junction and a symbolic link alike.
     """
 
     target = (package / "node_modules").resolve()

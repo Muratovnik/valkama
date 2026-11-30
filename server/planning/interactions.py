@@ -163,7 +163,7 @@ def search(routing: PlanningRouting, parameters: Mapping[str, list[str]]) -> dic
                         }
                     )
             entry.update(status="searched", reason=None)
-        except (api.PlanningHttpError, ValueError, sqlite3.Error, KeyError, TypeError):
+        except api.PlanningHttpError, ValueError, sqlite3.Error, KeyError, TypeError:
             pass
         coverage.append(entry)
     items = _exact_first(query, items)
@@ -224,7 +224,7 @@ def work_item_location(routing: PlanningRouting, text: str) -> str | None:
             # Only whether it is there: the card's own read says if it cannot be read.
             try:
                 read_model.item_row(conn, reference)
-            except (ValueError, KeyError):
+            except ValueError, KeyError:
                 continue
         entity = planning_work_item_entity({"space_ref": space_ref, "reference": reference})
         return (
@@ -366,7 +366,7 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
             if line is not None:
                 # The source's own ref: two stores may hold a space of one key.
                 due.append({"space_ref": space_ref, **line})
-        except (api.PlanningHttpError, ValueError, sqlite3.Error, KeyError, TypeError):
+        except api.PlanningHttpError, ValueError, sqlite3.Error, KeyError, TypeError:
             if scope_kind != "global":
                 raise
         coverage.append(entry)

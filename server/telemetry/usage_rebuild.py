@@ -346,7 +346,7 @@ def _strands(collector: Collector, yielders: Sequence[sqlite3.Row]) -> bool:
             return True
         try:
             _readable(run, targets.get((str(run["session_id"]), str(run["agent_id"]))))
-        except (_RefusedError, OSError):
+        except _RefusedError, OSError:
             return True
     return False
 

@@ -52,7 +52,7 @@ def _rollout_head(path: str) -> tuple[str, str] | None:
     try:
         with open(path, "rb") as handle:
             row = json.loads(handle.readline(_HEAD_BYTES))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     payload = row.get("payload") if isinstance(row, dict) else None
     if not isinstance(payload, dict) or not payload.get("id"):

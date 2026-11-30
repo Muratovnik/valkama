@@ -189,7 +189,7 @@ def _named_release() -> str | None:
     try:
         with open(os.path.join(directory, _MANIFEST_NAME), encoding="utf-8") as stream:
             named = json.load(stream).get("source_script")
-    except (OSError, ValueError, AttributeError):
+    except OSError, ValueError, AttributeError:
         return None
     return named if isinstance(named, str) else None
 

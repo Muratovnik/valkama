@@ -181,7 +181,7 @@ def _meta_description(transcript: str) -> object:
     try:
         with open(transcript[: -len(_TRANSCRIPT_SUFFIX)] + _META_SUFFIX, "rb") as handle:
             found = json.loads(handle.read(_MOST_META_BYTES))
-    except (OSError, ValueError, RecursionError):
+    except OSError, ValueError, RecursionError:
         return None
     return found.get("description") if isinstance(found, dict) else None
 
@@ -235,7 +235,7 @@ def steps_of(lines: list[bytes], target: Target, memo: dict) -> list[Step]:
             continue
         try:
             row = json.loads(line)
-        except (ValueError, RecursionError):
+        except ValueError, RecursionError:
             continue
         if not isinstance(row, dict):
             continue

@@ -174,7 +174,7 @@ def read_login(path: Path | None = None) -> Login | None:
         return None
     try:
         document = json.loads(raw)
-    except (UnicodeDecodeError, ValueError):
+    except UnicodeDecodeError, ValueError:
         return None
     oauth = document.get("claudeAiOauth") if isinstance(document, dict) else None
     if not isinstance(oauth, dict):
@@ -189,7 +189,7 @@ def read_login(path: Path | None = None) -> Login | None:
     if expires is not None:
         try:
             expires_at = dt.datetime.fromtimestamp(expires / 1000, dt.UTC)
-        except (OverflowError, OSError, ValueError):
+        except OverflowError, OSError, ValueError:
             expires = None
     return Login(token, expires_at, (stat.st_mtime_ns, stat.st_size, expires))
 
@@ -219,7 +219,7 @@ def _retry_after(value: str | None, now: dt.datetime) -> dt.timedelta | None:
         return dt.timedelta(seconds=int(text))
     try:
         moment = parsedate_to_datetime(text)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if moment.tzinfo is None:
         return None
@@ -227,7 +227,7 @@ def _retry_after(value: str | None, now: dt.datetime) -> dt.timedelta | None:
 
 
 def _connect_to_anthropic() -> http.client.HTTPConnection:
-    # Python 3.11's HTTPSConnection, given the default context, verifies the certificate
+    # Python's HTTPSConnection, given the default context, verifies the certificate
     # and the host name, which is what the rule asks to be sure of.
     # nosemgrep: python.lang.security.audit.httpsconnection-detected.httpsconnection-detected
     return http.client.HTTPSConnection(
@@ -283,7 +283,7 @@ class Profile:
 def _json(body: bytes) -> object:
     try:
         return json.loads(body)
-    except (UnicodeDecodeError, ValueError):
+    except UnicodeDecodeError, ValueError:
         return None
 
 
@@ -496,7 +496,7 @@ def read_status(store_path: str) -> Status | None:
         with open(status_path(store_path), encoding="utf-8") as handle:
             document = json.load(handle)
         status = Status(**document)
-    except (OSError, ValueError, TypeError):
+    except OSError, ValueError, TypeError:
         return None
     return status if status.state in STATES else None
 

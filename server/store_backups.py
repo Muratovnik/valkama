@@ -318,7 +318,7 @@ def verified_snapshot(
                     if snapshot_identity(reusable) == source_identity:
                         verify_pictures(reusable, locate().images)
                         return reusable, source_identity
-            except (OSError, sqlite3.Error, RuntimeError):
+            except OSError, sqlite3.Error, RuntimeError:
                 set_aside(reusable)
         backups = locate()
         with clock("vacuum_into"):

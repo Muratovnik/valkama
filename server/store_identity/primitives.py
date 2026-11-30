@@ -92,7 +92,7 @@ def _uuid(value, where):
         raise ContractError(f"{where} must be a canonical lowercase UUID")
     try:
         parsed = UUID(value)
-    except (ValueError, AttributeError):
+    except ValueError, AttributeError:
         raise ContractError(f"{where} must be a canonical UUID") from None
     if str(parsed) != value:
         raise ContractError(f"{where} must use lowercase canonical UUID form")

@@ -756,7 +756,7 @@ def _read_state(out: Path) -> dict | None:
             return json.loads((out / STATE).read_text(encoding="utf-8"))
         except FileNotFoundError:
             return None
-        except (OSError, ValueError):
+        except OSError, ValueError:
             time.sleep(POLL_SECONDS)
     return None
 
@@ -885,7 +885,7 @@ def migrate_copy(home: Path, logs: Path) -> bool:
     try:
         if store.store_generation(str(store_path(home))) != "2.9":
             return False
-    except (store.StoreTooOldError, store.StoreTooNewError):
+    except store.StoreTooOldError, store.StoreTooNewError:
         return False
     environment = isolated_environment(home)
     for arguments in migration_steps(home):
@@ -1324,7 +1324,7 @@ def readdress_statusline_records(caller: Path, home: Path) -> list[tuple[Path, P
         document = json.loads(source.read_text(encoding="utf-8"))
         try:
             relative = Path(document["settings"]).relative_to(caller)
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             continue
         target = home / relative
         settings = target.parent.resolve() / target.name

@@ -1082,7 +1082,7 @@ def _json_object(path: Path) -> dict | None:
 def _plugin_name(folder: Path) -> str | None:
     try:
         manifest = _json_object(folder / ".claude-plugin" / "plugin.json")
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     name = manifest.get("name") if manifest else None
     return name if isinstance(name, str) else None
@@ -1840,7 +1840,7 @@ def _unavailable(code: str, message: str) -> tuple[str, dict]:
 def _execution_health(client: str) -> tuple[str, dict | None]:
     try:
         runner.client_binary(client)
-    except (OSError, runner.LaunchError):
+    except OSError, runner.LaunchError:
         return _unavailable("provider_unavailable", "The configured local provider is unavailable")
     return "ready", None
 

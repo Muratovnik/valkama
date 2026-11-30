@@ -209,7 +209,7 @@ def rules_want(kind: str, rules: Path = RULES) -> int | None:
 
     try:
         document = tomllib.loads(rules.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     for table in document.get("kind", []):
         if isinstance(table, dict) and table.get("name") == kind:
@@ -260,7 +260,7 @@ def _npm_prefix_cli(node: str, prefix_script: str, below: str) -> str | None:
 
     try:
         answer = processes.run_text([node, prefix_script], timeout=PREFIX_SECONDS)
-    except (OSError, subprocess.TimeoutExpired):
+    except OSError, subprocess.TimeoutExpired:
         return None
     # The shim's `FOR /F` keeps the last line that is not empty.
     lines = [line for line in answer.stdout.splitlines() if line.strip()]
@@ -280,7 +280,7 @@ def npm_shim(path: Path) -> list[str] | None:
 
     try:
         text = path.read_bytes().decode("utf-8", "strict")
-    except (OSError, UnicodeDecodeError):
+    except OSError, UnicodeDecodeError:
         return None  # a shim of no shape this knows starts as the batch file it is
     lines = text.strip().splitlines()
     last = lines[-1].strip() if lines else ""
@@ -405,7 +405,7 @@ def lease_cpus(state: Path, lease: str | None) -> int:
         cores = profile.get("cores_total")
         if profile.get("whole_machine") or not isinstance(cores, int | float):
             return machine
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except OSError, ValueError, KeyError, TypeError, AttributeError:
         return machine
     return max(1, min(machine, math.ceil(cores)))
 
@@ -856,7 +856,7 @@ def _gate_leases(found: Gate) -> list[str]:
             f" since {datetime.fromtimestamp(float(lease['since']), tz=UTC).astimezone():%Y-%m-%d %H:%M:%S}"
             for lease in leases
         ]
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+    except OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError:
         return []
 
 

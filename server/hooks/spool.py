@@ -97,7 +97,7 @@ def read(path: str) -> list[tuple[HookEvent | Reading, str]] | None:
             continue
         try:
             line = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError):
+        except UnicodeDecodeError, ValueError:
             return None
         event: tuple[HookEvent | Reading, str] | None = None
         if isinstance(line, dict):
