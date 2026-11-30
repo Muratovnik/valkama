@@ -23,18 +23,27 @@ A Claude transcript, as measured:
 - A tool call's result names a background command it started in `toolUseResult`
   (`backgroundTaskId`, or a monitor's `taskId`). A subagent's transcript writes no
   `toolUseResult` for such a result, and the command's id is only in the result's text,
-  as `with ID: <id>`.
+  as `with ID: <id>` near its start, or, for a command moved to the background while it
+  ran, as `(ID: <id>)` in a line starting `Command` that follows whatever the command
+  printed.
+- A `TaskStop` call's result names the task it stopped as `task_id`, beside `task_type`:
+  in `toolUseResult`, or, where there is none, in the result's text, a JSON object.
 - `queue-operation` with `enqueue` says a notice arrived, which is when a background
   command ended, and the `user` record with its text may come later. Its `<tool-use-id>`
-  or `<task-id>` says which command.
+  or `<task-id>` says which command, a `<status>` that it is the last notice about it, and
+  `<status>stopped</status>` that the command was stopped rather than finished, as a
+  resume reports one its client's exit ended. A subagent's transcript has no
+  `queue-operation`: the notice arrives as an `attachment` of type `queued_command` whose
+  `prompt` is the notice's text. A main transcript writes that attachment too, beside
+  the enqueue and with its timestamp.
 - `system` with `subtype: api_error` is a failed request about to be retried. Other
   subtypes (`stop_hook_summary`, `compact_boundary`) are bookkeeping inside a turn.
 - `api-request*` and `attachment` records take a third of the bytes and carry nothing the
-  clock needs, so `worth_parsing` skips them without parsing, all but one kind of
-  attachment: `credential_org`, whose `organizationUuid` names the organization the
-  requests after it are made for. The client writes one before a request whenever the
-  organization differs from the last one written, so the latest one is the organization
-  from there on, and before the first one it is unknown.
+  clock needs, so `worth_parsing` skips them without parsing, all but two kinds of
+  attachment: `queued_command` (above), and `credential_org`, whose `organizationUuid`
+  names the organization the requests after it are made for. The client writes one
+  before a request whenever the organization differs from the last one written, so the
+  latest one is the organization from there on, and before the first one it is unknown.
 - Every record names the client it was written by in `entrypoint`, and an `assistant`
   record the effort its request ran with: `perTurnEffort` when the turn overrode the
   session's, else `effort` (an override that is no effort word counts as none). It names
@@ -66,6 +75,7 @@ in its own shape, as measured on Claude Code 2.1.330 and codex-cli 0.171.0:
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -109,12 +119,26 @@ _TASK_ID = re.compile(r"<task-id>([^<]{1,128})</task-id>")
 _STARTED_ID = re.compile(r"with ID: ([A-Za-z0-9_-]{1,128})")
 #: How far into a result's text that id can sit.
 _STARTED_HEAD = 512
+#: The id of a command moved to the background as it ran. Its line can sit anywhere in the
+#: text, after what the command printed, so it is told by starting a line: a file or a
+#: search a result shows writes its own prefix or quotes before such words.
+_MOVED_ID = re.compile(
+    r"^Command [^\n]{0,80}?moved to the background \(ID: ([A-Za-z0-9_-]{1,128})\)", re.M
+)
+_MOVED = "moved to the background (ID: "
+#: What a TaskStop result's text starts with, a JSON object, as the client writes it.
+_STOPPED_TEXT = '{"message":'
+#: A task id as kept: a short plain token.
+_TASK_WORD = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _NOTICE = "<task-notification"
+#: The status of a notice whose task was stopped rather than finished (see the module).
+_LOST = "<status>stopped</status>"
 #: How far into a record its `attachment` key can sit, past its two ids.
 _ATTACHMENT_HEAD = 160
-#: How far into an attachment record the type of the one kind read can sit.
-_CREDENTIAL_HEAD = 512
-_CREDENTIAL_ORG = b'"type":"credential_org"'
+#: How far into an attachment record the type of a kind read can sit.
+_ATTACHMENT_TYPE_HEAD = 512
+#: The kinds of attachment read (see the module), as their type is written.
+_READ_ATTACHMENTS = (b'"type":"credential_org"', b'"type":"queued_command"')
 #: An organization or account id, kept as it is: the one account identifier stored.
 _ACCOUNT_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 #: An effort as the clients name one: a short word.
@@ -185,9 +209,12 @@ class Step:
     background: dict[str, dict[str, object]] = field(default_factory=dict)
     #: Subagents a finished call ran, for the question whether they keep a transcript.
     agents: tuple[str, ...] = ()
-    #: The ids a notice names, and whether it is the last one about them.
+    #: The ids a notice names, and whether it is the last one about them. A TaskStop
+    #: call's result names the task it stopped the same way, as the last word about it.
     links: tuple[str, ...] = ()
     final: bool = False
+    #: Whether a notice says its task was stopped rather than finished (see the module).
+    lost: bool = False
     packet: str | None = None
     #: What this record says the work runs under, by column name (see the module).
     settings: dict[str, str | None] = field(default_factory=dict)
@@ -205,14 +232,16 @@ def worth_parsing(line: bytes) -> bool:
     """False for a record the clock never reads, told without parsing it.
 
     Inside a JSON string a quote is escaped, so `"attachment":{` this early can only be
-    the record's own key, and `"type":"credential_org"` in an attachment record its type.
+    the record's own key, and `"type":"credential_org"` or `"type":"queued_command"` in an
+    attachment record its type.
     """
 
     if line.startswith(b'{"type":"api-request'):
         return False
-    return b'"attachment":{' not in line[:_ATTACHMENT_HEAD] or (
-        _CREDENTIAL_ORG in line[:_CREDENTIAL_HEAD]
-    )
+    if b'"attachment":{' not in line[:_ATTACHMENT_HEAD]:
+        return True
+    head = line[:_ATTACHMENT_TYPE_HEAD]
+    return any(kind in head for kind in _READ_ATTACHMENTS)
 
 
 def environment(surface: str | None, transcript: str) -> str | None:
@@ -354,6 +383,44 @@ def _result_text(content: list) -> str:
     return ""
 
 
+def _notice(at: float, kind: str, text: str) -> Step:
+    """A notice's step, whichever record hands it over."""
+
+    return Step(
+        at,
+        kind,
+        links=_links(text),
+        final="<status>" in text,
+        lost=_LOST in text,
+        wake=is_wake(text),
+    )
+
+
+def _text_started(text: str) -> str | None:
+    """The id of a background command a result's text alone names (see the module)."""
+
+    if _MOVED in text:
+        moved = _MOVED_ID.search(text)
+        if moved is not None:
+            return moved.group(1)
+    started = _STARTED_ID.search(text[:_STARTED_HEAD])
+    return started.group(1) if started is not None else None
+
+
+def _stopped(result: object, text: str) -> str | None:
+    """The task a TaskStop call's result says it stopped, or None for any other result."""
+
+    fields = result
+    if not isinstance(fields, Mapping) and text.startswith(_STOPPED_TEXT):
+        try:
+            fields = json.loads(text)
+        except ValueError:
+            return None
+    if not isinstance(fields, Mapping) or "task_type" not in fields:
+        return None
+    return _word(fields.get("task_id"), _TASK_WORD)
+
+
 def _claude_result(at: float, row: Mapping[str, object], content: list) -> Step:
     closed = tuple(
         str(block.get("tool_use_id"))
@@ -362,12 +429,18 @@ def _claude_result(at: float, row: Mapping[str, object], content: list) -> Step:
     )
     step = Step(at, RESULT, closed=closed)
     result = row.get("toolUseResult")
-    if not isinstance(result, Mapping) and closed:
+    if not closed:
+        return step
+    text = "" if isinstance(result, Mapping) else _result_text(content)
+    stopped = _stopped(result, text)
+    if stopped is not None:
+        step.links, step.final = (stopped,), True
+    elif not isinstance(result, Mapping):
         # A subagent's transcript: the id is in the text alone (see the module).
-        started = _STARTED_ID.search(_result_text(content)[:_STARTED_HEAD])
-        if started is not None:
-            step.background[closed[0]] = {"kind": SCRIPT, "task": started.group(1)}
-    elif isinstance(result, Mapping) and closed:
+        task = _text_started(text)
+        if task is not None:
+            step.background[closed[0]] = {"kind": SCRIPT, "task": task}
+    else:
         task = result.get("backgroundTaskId") or (
             result.get("taskId") if "timeoutMs" in result else None
         )
@@ -392,7 +465,7 @@ def _claude_user(at: float, row: Mapping[str, object], content: object) -> Step:
     if row.get("isCompactSummary"):
         return Step(at, SERVICE)
     if kind == "task-notification" or text.startswith(_NOTICE):
-        return Step(at, NOTICE, links=_links(text), final="<status>" in text, wake=is_wake(text))
+        return _notice(at, NOTICE, text)
     if kind == "human":
         return Step(at, PROMPT, packet=text)
     if kind is None:
@@ -437,7 +510,12 @@ def _claude_record(at: float, kind: str, row: Mapping[str, object]) -> Step | No
 
     if kind == "attachment":
         attachment = row.get("attachment")
-        if not isinstance(attachment, Mapping) or attachment.get("type") != "credential_org":
+        if not isinstance(attachment, Mapping):
+            return None
+        if attachment.get("type") == "queued_command":
+            prompt = _claude_text(attachment.get("prompt"))
+            return _notice(at, NOTIFIED, prompt) if prompt.startswith(_NOTICE) else None
+        if attachment.get("type") != "credential_org":
             return None
         organization = _word(attachment.get("organizationUuid"), _ACCOUNT_ID)
         return Step(at, SETTING, settings={ORGANIZATION: organization}) if organization else None
@@ -447,9 +525,7 @@ def _claude_record(at: float, kind: str, row: Mapping[str, object]) -> Step | No
             return None
         if not content.startswith(_NOTICE):
             return None
-        return Step(
-            at, NOTIFIED, links=_links(content), final="<status>" in content, wake=is_wake(content)
-        )
+        return _notice(at, NOTIFIED, content)
     if kind == "system":
         return Step(at, FAILURE if row.get("subtype") == "api_error" else SERVICE)
     if kind == "user":

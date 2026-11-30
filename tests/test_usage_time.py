@@ -11,8 +11,8 @@ import json
 import unittest
 
 from server.telemetry.usage_clock import BACKGROUND_LIMIT_SECONDS, MODEL_WAIT_LIMIT_SECONDS
-from server.telemetry.usage_steps import PEER, claude_step
-from tests.usage_fixtures import HOUR, MINUTE, Case, stamp
+from server.telemetry.usage_steps import NOTICE, NOTIFIED, PEER, Step, claude_step, worth_parsing
+from tests.usage_fixtures import HOUR, MINUTE, Case, ClaudeRun, stamp
 
 
 class PowerCutTests(Case):
@@ -338,6 +338,102 @@ class BackgroundTests(Case):
             call: (entry["kind"], entry["task"])
             for call, entry in state["clock"]["background"].items()
         }
+
+    def test_a_queued_notice_in_a_subagents_transcript_is_heard_as_its_commands(self) -> None:
+        """A subagent's transcript hands a notice over as a `queued_command` attachment. The
+        line is read, as a notice naming its command, and the command is no longer among
+        those running; a person's queued prompt in the same shape is no notice. What the
+        wait to it counts as is the background rule's and is not asserted here."""
+
+        self.session()
+        self.ticks((0, 2 * HOUR))
+        worker = self.subagent("sess-1", "worker")
+        worker.prompt(0, "go", origin=None)
+        worker.reply(10, tools=(("b1", "Bash"),), background=True)
+        worker.background_text_result(12, "b1", "task-1")
+        worker.end_turn(20)
+        worker.queued_notice(HOUR, task="task-1")
+        worker.end_turn(HOUR + 10)
+        self.read()
+        self.assertEqual({}, self.running("worker"))
+        last = worker.path.read_bytes().splitlines()[-2]
+        self.assertTrue(worth_parsing(last))
+        step = claude_step(json.loads(last), "sess-1")
+        assert step is not None
+        self.assertEqual((NOTIFIED, ("task-1",), True), (step.kind, step.links, step.final))
+        queued = json.loads(last)
+        queued["attachment"] |= {"prompt": "and the tests too", "commandMode": "prompt"}
+        self.assertIsNone(claude_step(queued, "sess-1"))
+
+    def test_a_command_moved_to_the_background_is_registered_by_the_id_in_its_line(
+        self,
+    ) -> None:
+        """A command moved to the background as it ran is named in a line of its own,
+        after whatever it printed, however long that was. The same words that a result
+        shows from a file or a search, behind that file's own prefix, start nothing."""
+
+        worker = self.subagent("sess-1", "worker")
+        worker.moved_text_result(10, "b1", "moved-1")
+        worker.moved_text_result(20, "b2", "moved-2", printed="step done\n" * 100)
+        worker.text_result(
+            30, "r1", "12\tCommand was moved to the background (ID: shown-1) after running"
+        )
+        worker.text_result(40, "r2", 'a "Command was moved to the background (ID: shown-2)"')
+        started = [step.background for step in self.steps(worker)]
+        self.assertEqual(
+            [
+                {"b1": {"kind": "script", "task": "moved-1"}},
+                {"b2": {"kind": "script", "task": "moved-2"}},
+                {},
+                {},
+            ],
+            started,
+        )
+
+    def test_a_task_stop_result_names_the_task_it_ended(self) -> None:
+        """A TaskStop result names its task in `toolUseResult`, or in its text alone; either
+        way the step names that task as ended. A text that is some other JSON object names
+        nothing."""
+
+        run = self.session()
+        run.task_stop_result(10, "s1", "task-1", in_text=False)
+        run.task_stop_result(20, "s2", "task-2", in_text=True)
+        run.text_result(30, "r1", '{"message":"ok","task_id":"task-3"}')
+        steps = self.steps(run)
+        self.assertEqual(
+            [
+                (("s1",), ("task-1",), True, {}),
+                (("s2",), ("task-2",), True, {}),
+                (("r1",), (), False, {}),
+            ],
+            [(step.closed, step.links, step.final, step.background) for step in steps],
+        )
+
+    def test_a_stopped_notice_says_its_task_was_lost(self) -> None:
+        """`<status>stopped</status>` marks the task lost in every record a notice comes
+        in; a finished one is final and not lost."""
+
+        run = self.session()
+        for status in ("stopped", "completed"):
+            run.enqueue(10, task="task-1", status=status)
+            run.queued_notice(10, task="task-1", status=status)
+            run.notice(10, task="task-1", status=status)
+        steps = self.steps(run)
+        records = (NOTIFIED, NOTIFIED, NOTICE)
+        self.assertEqual(
+            [(kind, True, lost) for lost in (True, False) for kind in records],
+            [(step.kind, step.final, step.lost) for step in steps],
+        )
+
+    @staticmethod
+    def steps(run: ClaudeRun) -> list[Step]:
+        """The steps the collector reads from a transcript, the lines it skips left out."""
+
+        rows = [
+            json.loads(line) for line in run.path.read_bytes().splitlines() if worth_parsing(line)
+        ]
+        steps = [claude_step(row, run.session) for row in rows]
+        return [step for step in steps if step is not None]
 
     def test_a_results_text_naming_an_id_starts_nothing_beside_a_tool_use_result(self) -> None:
         """Only a result with no `toolUseResult` is read for the id in its text."""
