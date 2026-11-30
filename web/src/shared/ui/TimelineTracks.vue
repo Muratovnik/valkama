@@ -472,9 +472,12 @@ const buttons = computed(() => rootWidth.value > 0 && rootWidth.value < BUTTONS_
         @wheel="wheel"
       >
         <tbody class="timeline-rows-body">
+          <!-- The row holds its name's whole words, so focus on it shows them where they are cut;
+               the pointer raises them only over the name. -->
           <tr
             v-for="line in lines"
             :key="line.id"
+            v-tooltip.clipped="line.name"
             class="timeline-row row-state"
             v-bind="rowAttrs(line)"
           >
@@ -492,8 +495,8 @@ const buttons = computed(() => rootWidth.value > 0 && rootWidth.value < BUTTONS_
                 @toggle="toggle(line)"
               />
               <span
-                v-tooltip.clipped="line.name"
                 class="timeline-name-words one-line"
+                data-tooltip-words
                 >{{ line.name }}</span
               >
             </th>

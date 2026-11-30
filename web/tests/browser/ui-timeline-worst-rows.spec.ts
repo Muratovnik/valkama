@@ -1,0 +1,253 @@
+/**
+ * The rows of the timeline's tracks on the worst case they are drawn for
+ * (`timelineWorstFixtures.ts`), the harness's `case=worst`: a card's strip over three days with
+ * eleven folds, every subagent's row open, names as long as a full id. What holds there:
+ *
+ * - the card's strip draws each of its stretches with no work, all of them inside folds, writes a
+ *   span's words wherever its width holds them and nowhere it does not, and leaves a gap between
+ *   two spans that meet, its states marked in their categories' tones (`TimelineLane`);
+ * - the head of the overview and the axis stays on screen while every row scrolls past under it,
+ *   and a row the keyboard brings into view stops below it (`TimelineTracks`);
+ * - a row's name cut short shows whole when the keyboard comes to the row, and a name that stands
+ *   whole shows nothing over itself (`TimelineTracks`).
+ *
+ * Every part is read by the hook its component documents (`data-region`, `data-id`,
+ * `data-stretch`, `data-mark`, `data-fold`, `data-tooltip-words`).
+ */
+import { expect } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+import { test } from './test.ts'
+import { WORST_FOLDS, worstStrip, worstTracks } from './timelineWorstFixtures.ts'
+import { CELLS, open, WIDTHS } from './timelineWorstPage.ts'
+
+/** A row of the card's strip as the page draws it: each span's band, words and marker. */
+interface StripLane {
+  key: string
+  spans: {
+    end: number
+    index: number
+    marker: string | null
+    room: number
+    start: number
+    words: string | null
+    wordsEnd: number | null
+  }[]
+}
+
+/** The strip's rows, each span by its band's ends on the page, the words it draws and the room
+    its own words would need there, measured in the font the lane draws words in. */
+function stripLanes(page: Page, labels: Record<string, string[]>): Promise<StripLane[]> {
+  return page
+    .locator('tr[data-id^="strip:"] svg[data-kind="strip"]')
+    .evaluateAll((lanes, words) => {
+      const brush = document.createElement('canvas').getContext('2d')
+      return lanes.map((lane) => {
+        const key = lane.closest('tr')?.dataset.id?.replace('strip:', '') ?? ''
+        if (brush) brush.font = getComputedStyle(lane).font
+        const range = document.createRange()
+        const spans = [...lane.querySelectorAll<SVGRectElement>('rect.lane-mark[tabindex]')].map(
+          (band) => {
+            const index = Number(band.dataset.stretch)
+            const box = band.getBoundingClientRect()
+            const inside = (other: Element) => {
+              const at = other.getBoundingClientRect()
+              return at.left >= box.left - 0.5 && at.left < box.right && at.top >= box.top - 0.5
+            }
+            const text = [...lane.querySelectorAll('.lane-word')].find((word) => inside(word))
+            const marker = [...lane.querySelectorAll<SVGElement>('[data-mark="marker"]')].find(
+              (mark) => inside(mark),
+            )
+            if (text) range.selectNodeContents(text)
+            const label = words[key]?.[index] ?? ''
+            return {
+              end: box.right,
+              index,
+              marker: marker?.dataset.tone ?? null,
+              room: (brush?.measureText(label).width ?? 0) + 12,
+              start: box.left,
+              words: text ? (text.textContent ?? '').trim() : null,
+              wordsEnd: text ? range.getBoundingClientRect().right : null,
+            }
+          },
+        )
+        return { key, spans }
+      })
+    }, labels)
+}
+
+/** Two spans of a row that meet with no gap between them. A span narrower than two pixels has
+    no room for a band and a gap both: its marker and its hint tell it from the next. */
+function touchingIn({ key, spans }: StripLane) {
+  return spans.flatMap((span, at) => {
+    const next = spans[at + 1]
+    const room = span.end - span.start >= 2
+    return next && next.index === span.index + 1 && room && next.start - span.end < 1
+      ? [`${key}/${span.index}–${next.index}`]
+      : []
+  })
+}
+
+/** What the strip's spans break: words drawn that are not whole or past their span, spans with
+    room for their words that draw none, and two spans that meet with no gap between them. */
+function stripFaults(lanes: StripLane[], labels: Record<string, string[]>) {
+  const cut: string[] = []
+  const missing: string[] = []
+  for (const { key, spans } of lanes)
+    for (const span of spans) {
+      const whole = span.words === (labels[key]?.[span.index] ?? '')
+      if (span.words !== null && (!whole || (span.wordsEnd ?? 0) > span.end + 0.5))
+        cut.push(`${key}/${span.index}: ${span.words}`)
+      if (span.words === null && span.end - span.start >= span.room + 1)
+        missing.push(`${key}/${span.index}`)
+    }
+  return { cut, missing, touching: lanes.flatMap((lane) => touchingIn(lane)) }
+}
+
+const labelsIn = (lang: 'en' | 'ru') =>
+  Object.fromEntries(worstStrip(lang).map((row) => [row.key, row.spans.map((span) => span.label)]))
+
+test.describe("the card's strip on the worst case", () => {
+  for (const { lang, size } of [CELLS[0], CELLS[4], CELLS[6]]) {
+    test(`at ${size.width} px in ${lang} no work shows in the folds and words stand where they fit`, async ({
+      page,
+    }) => {
+      await open(page, size, lang)
+      const labels = labelsIn(lang)
+      const lanes = await stripLanes(page, labels)
+      expect(lanes.map((lane) => lane.key)).toEqual(['claim', 'state', 'question', 'idle'])
+      // Each stretch with no work lies in a fold of the axis, and each is drawn there.
+      const idle = lanes.find((lane) => lane.key === 'idle')?.spans ?? []
+      expect(idle).toHaveLength(WORST_FOLDS)
+      const folds = await page
+        .locator('[data-region="axis"] [data-fold]')
+        .evaluateAll((all) => all.map((fold) => fold.getBoundingClientRect().toJSON() as DOMRect))
+      expect(folds).toHaveLength(WORST_FOLDS)
+      const inFolds = idle.filter((span) =>
+        folds.some((fold) => span.start >= fold.left - 1 && span.end <= fold.right + 1),
+      )
+      expect(inFolds).toHaveLength(WORST_FOLDS)
+      // The states' markers, in the tones of ready, in progress, in review and in progress.
+      const states = lanes.find((lane) => lane.key === 'state')?.spans ?? []
+      expect(states.map((span) => span.marker)).toEqual(['neutral', 'info', 'warning', 'info'])
+      const faults = stripFaults(lanes, labels)
+      expect(lanes.flatMap((lane) => lane.spans).filter((span) => span.words)).not.toHaveLength(0)
+      expect(faults.cut).toEqual([])
+      expect(faults.missing).toEqual([])
+      expect(faults.touching).toEqual([])
+    })
+  }
+
+  test('the check finds words cut or missing and spans that touch', async ({ page }) => {
+    // The present control of the three absences above: the same reading of a strip with one
+    // span's words cut short, another's taken away and one span widened onto the next.
+    await open(page, WIDTHS[0], 'ru')
+    const labels = labelsIn('ru')
+    await page.locator('svg[data-kind="strip"]').evaluateAll((lanes) => {
+      const [first, second] = lanes.flatMap((lane) => [...lane.querySelectorAll('.lane-word')])
+      if (first) first.textContent = (first.textContent ?? '').slice(0, 3)
+      second?.remove()
+      const state = lanes[1]?.querySelectorAll<SVGRectElement>('rect.lane-mark[tabindex]')[1]
+      const width = Number(state?.getAttribute('width') ?? 0)
+      state?.setAttribute('width', String(width + 4))
+    })
+    const faults = stripFaults(await stripLanes(page, labels), labels)
+    expect(faults.cut).toHaveLength(1)
+    expect(faults.missing).toHaveLength(1)
+    expect(faults.touching).toHaveLength(1)
+  })
+})
+
+/** Where the head of the overview and the axis stands in the box that scrolls the rows, how far
+    that box has scrolled, and where the focused row stands in it. */
+function headPlace(page: Page) {
+  return page.locator('[data-region="head"]').evaluate((head) => {
+    let scroller = head.parentElement
+    while (scroller && !/auto|scroll/u.test(getComputedStyle(scroller).overflowY))
+      scroller = scroller.parentElement
+    const port = scroller?.getBoundingClientRect() ?? { bottom: innerHeight, top: 0 }
+    const box = head.getBoundingClientRect()
+    const row = document.activeElement?.closest('tr')?.getBoundingClientRect()
+    return {
+      bottom: box.bottom - port.top,
+      height: port.bottom - port.top,
+      rowTop: row ? row.top - port.top : null,
+      scrolled: scroller?.scrollTop ?? 0,
+      top: box.top - port.top,
+    }
+  })
+}
+
+/** Open every folded row of the tree, one at a time, as a reader pressing each toggle would. */
+async function openEveryRow(page: Page) {
+  const folded = page.locator('tbody tr[aria-expanded="false"]')
+  while ((await folded.count()) > 0) await folded.first().locator('button').click()
+}
+
+/** How many rows the whole tree draws open: the strip's four, each track and each track's calls. */
+const openRows = (lang: 'en' | 'ru') => {
+  const tracks = worstTracks(lang)
+  return 4 + tracks.length + tracks.filter((track) => track.calls.length > 0).length
+}
+
+test.describe('the head on the worst case', () => {
+  for (const { lang, size } of [CELLS[0], CELLS[4]]) {
+    test(`at ${size.width} px the overview and the axis stay over every row as they scroll`, async ({
+      page,
+    }) => {
+      await open(page, size, lang)
+      await openEveryRow(page)
+      await expect(page.locator('tbody tr[data-id]')).toHaveCount(openRows(lang))
+      await page.locator('tr[data-id="main"]').focus()
+      await page.keyboard.press('End')
+      await expect(page.locator('tbody tr[data-id]').last()).toBeFocused()
+      const end = await headPlace(page)
+      // The page scrolled to the last row, and the head stands whole in view over it.
+      expect(end.scrolled).toBeGreaterThan(0)
+      expect(end.top).toBeGreaterThanOrEqual(-0.5)
+      expect(end.bottom).toBeLessThanOrEqual(end.height)
+      expect(end.rowTop ?? 0).toBeGreaterThanOrEqual(end.bottom)
+    })
+  }
+
+  test('the check finds a head the rows scroll away', async ({ page }) => {
+    // The present control of the place above: the same walk to the last row with the head left
+    // in the flow of the page, so it scrolls away with the rows.
+    await open(page, WIDTHS[0], 'ru')
+    await openEveryRow(page)
+    await page.locator('[data-region="head"]').evaluate((head) => {
+      head.style.position = 'static'
+    })
+    await page.locator('tr[data-id="main"]').focus()
+    await page.keyboard.press('End')
+    const end = await headPlace(page)
+    expect(end.scrolled).toBeGreaterThan(0)
+    expect(end.top).toBeLessThan(0)
+  })
+})
+
+test.describe('the names on the worst case', () => {
+  test('a cut name shows whole when the keys come to its row, a whole one shows none', async ({
+    page,
+  }) => {
+    await open(page, WIDTHS[0], 'ru')
+    const cut = (id: string) =>
+      page
+        .locator(`tr[data-id="${id}"] [data-tooltip-words]`)
+        .evaluate((name) => name.scrollWidth > name.clientWidth)
+    // The main track's name is a session's whole id, wider than the names' column; the row of no
+    // work above it is named whole.
+    expect(await cut('main')).toBe(true)
+    expect(await cut('strip:idle')).toBe(false)
+    const whole = page.locator('.whole-text')
+    await page.locator('tr[data-id="strip:idle"]').focus()
+    await page.keyboard.press('ArrowDown')
+    await expect(page.locator('tr[data-id="main"]')).toBeFocused()
+    await expect(whole).toBeVisible()
+    await expect(whole).toHaveText('claude 5a0b91e2-7c3d-4f1e-9b2a-0123456789ab')
+    // The present control: the name that stands whole lays nothing over itself on the same move.
+    await page.keyboard.press('ArrowUp')
+    await expect(page.locator('tr[data-id="strip:idle"]')).toBeFocused()
+    await expect(whole).toBeHidden()
+  })
+})
