@@ -7,8 +7,9 @@
  * time is; it is no part of that time or of any figure of the page, and the block's «ⓘ» says
  * what it is. None is said as «No background», so the block keeps its rows whatever the answer.
  * Read again when the page's read is. The figures keep their rows while the read waits, with no
- * words yet, and one row says so when it failed. A value that is no session, and work with no
- * executor, have no figures and ask nothing.
+ * words yet, and one row says so when it failed. Its rows' names are said whatever the read
+ * answered (`names`), so the panel's column of names keeps its width when the read fails. A value
+ * that is no session, and work with no executor, have no figures and ask nothing.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -30,10 +31,8 @@ export function useSessionAllTime(options: {
   }
   const read = useSessionUsage(sessions, () => options.readAt().getTime())
 
-  function figures(session: string) {
+  function rows(session: string) {
     const usage = read.answers.value.get(session) ?? null
-    if (!usage && !read.waiting.value.has(session))
-      return [{ key: 'failed', name: t('analytics.detail.allTimeFailed'), text: '' }]
     return [
       {
         key: 'agents',
@@ -56,9 +55,14 @@ export function useSessionAllTime(options: {
   return computed(() => {
     const session = options.session()
     if (session === null) return null
+    const each = rows(session)
+    const failed = !read.answers.value.get(session) && !read.waiting.value.has(session)
     return {
       title: t('analytics.detail.allTime'),
-      figures: figures(session),
+      figures: failed
+        ? [{ key: 'failed', name: t('analytics.detail.allTimeFailed'), text: '' }]
+        : each,
+      names: each.map((row) => row.name),
       about: [t('workItem.usage.backgroundNote')],
     }
   })

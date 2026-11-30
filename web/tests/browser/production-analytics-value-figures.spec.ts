@@ -10,7 +10,7 @@
  * period's figures and share count that wait as work.
  */
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 
 import { task } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
@@ -193,26 +193,46 @@ for (const locale of ['en', 'ru'] as const)
     })
   })
 
-/** How a panel is served and opened: a session's, or a task's, each with its figures of all time. */
+/** How a read of all time is answered: with its figures, or by a failure in their place. */
+type Answer = (route: Route) => Promise<void>
+
+/** A read of all time that fails, as a server that could not answer it does. */
+const fails: Answer = (route) =>
+  route.fulfill({
+    status: 500,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: { code: 'failed', message: 'failed' } }),
+  })
+
+/**
+ * How a panel is served and opened: a session's, or a task's, each with its figures of all time,
+ * read as `answer` says, or answered with its figures where it says nothing.
+ */
 const PANELS = {
-  executor: async (page: Page) => {
+  executor: async (page: Page, answer?: Answer) => {
     await serve(page, SESSION_WORLD)
-    await page.route('**/api/planning/session/usage?*', (route) =>
-      route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify(usageAnswer(sessionUsage({ session_id: SESSION.id }))),
-      }),
+    await page.route(
+      '**/api/planning/session/usage?*',
+      answer ??
+        ((route) =>
+          route.fulfill({
+            contentType: 'application/json',
+            body: JSON.stringify(usageAnswer(sessionUsage({ session_id: SESSION.id }))),
+          })),
     )
     return pageAt({ by: 'executor', detail: JSON.stringify({ by: 'executor', value: SESSION.id }) })
   },
-  task: async (page: Page) => {
+  task: async (page: Page, answer?: Answer) => {
     await serve(page, WORLD)
     await serveTask(page)
-    await page.route('**/api/planning/work-item/usage?*', (route) =>
-      route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify(usageAnswer(richUsage({ estimated_api_cost_usd: ALL_TIME }))),
-      }),
+    await page.route(
+      '**/api/planning/work-item/usage?*',
+      answer ??
+        ((route) =>
+          route.fulfill({
+            contentType: 'application/json',
+            body: JSON.stringify(usageAnswer(richUsage({ estimated_api_cost_usd: ALL_TIME }))),
+          })),
     )
     return pageAt(detail)
   },
@@ -247,6 +267,48 @@ for (const locale of ['en', 'ru'] as const)
         expect(Math.abs(periodFigure - allFigure), `figures at ${width}px`).toBeLessThan(0.5)
       }
       await record(info, `one edge ${kind} ${locale}`, measured)
+    })
+
+/**
+ * The left edge of the first figure of the period's list, from the panel's own: the panel may
+ * still be sliding in when it is first measured.
+ */
+const periodFigureEdge = (panel: Locator) =>
+  panel.evaluate((element) => {
+    const figure = element.querySelector('[data-part="figures"] dd')
+    return (
+      (figure?.getBoundingClientRect().left ?? Number.NaN) - element.getBoundingClientRect().left
+    )
+  })
+
+for (const locale of ['en', 'ru'] as const)
+  for (const kind of ['executor', 'task'] as const)
+    test(`in ${locale} a ${kind}’s figures of the period stay put when the read of all time fails`, async ({
+      page,
+    }, info) => {
+      await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
+      await page.setViewportSize({ width: 1280, height: 900 })
+      // The read of all time waits until the figures of the period are measured, then fails.
+      let answer!: () => void
+      const answered = new Promise<void>((resolve) => (answer = resolve))
+      await page.goto(
+        await PANELS[kind](page, async (route) => {
+          await answered
+          await fails(route)
+        }),
+      )
+      const panel = page.getByRole('dialog')
+      const allTime = panel.locator('[data-part="all-time"]')
+      await expect(panel.locator('[data-part="figures"] dd').first()).not.toBeEmpty()
+      await expect(allTime.locator('[data-figure="failed"]')).toHaveCount(0)
+      await expect(allTime.locator('[data-figure]')).toHaveCount(kind === 'executor' ? 3 : 2)
+      const waiting = await periodFigureEdge(panel)
+      answer()
+      await expect(allTime.locator('[data-figure]')).toHaveCount(1)
+      await expect(allTime.locator('[data-figure="failed"]')).toBeVisible()
+      const failed = await periodFigureEdge(panel)
+      expect(Math.abs(failed - waiting), 'the period’s figures after the failure').toBeLessThan(0.5)
+      await record(info, `failure ${kind} ${locale}`, { waiting, failed })
     })
 
 for (const width of [1440, 1024])

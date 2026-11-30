@@ -239,10 +239,15 @@ const figures = computed(() => {
         ]),
   ]
 })
-/** The names of both lists of figures, which set one column of names for both (`ValueFigures`). */
-const figureNames = computed(() =>
-  [...figures.value, ...(allTime.value?.figures ?? [])].map((figure) => figure.name),
-)
+/**
+ * The names of both lists of figures, which set one column of names for both (`ValueFigures`):
+ * the names of all time's rows whatever its read answered, never the line that says it failed, so
+ * a failure moves no figure of the period.
+ */
+const figureNames = computed(() => [
+  ...figures.value.map((figure) => figure.name),
+  ...(allTime.value?.names ?? []),
+])
 /** The figures' heading, with the period they are of as the page names a period. */
 const figuresTitle = computed(() => {
   const period = steps.value?.period
