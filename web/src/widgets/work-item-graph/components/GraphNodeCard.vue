@@ -512,13 +512,15 @@ const liveStyle = computed(() =>
 /* The ring round work going on (see the script's head): off the card's edge by its gap, in
    the hue of work under way, round the card's border box, which the card's 1px border is
    inside. Its gap and width are the card's to write (`liveStyle`). It comes first in the
-   card, so the block's sign on its corner stands over it. */
+   card, so the block's sign on its corner stands over it.
+   The stroke is an inset shadow, not a border: a border's width is cut down to whole pixels
+   of the field before the zoom scales it, so a width of 2.9 units drew 2 and came to 1.4px
+   on the screen at 0.68 instead of 2. A shadow's spread keeps its fraction. */
 .flow-node-live-ring {
   position: absolute;
   inset: calc(-1px - var(--live-ring-gap) - var(--live-ring-width));
-  border: solid var(--color-info);
-  border-width: var(--live-ring-width);
   border-radius: calc(var(--radius-status) + var(--live-ring-gap) + var(--live-ring-width));
+  box-shadow: inset 0 0 0 var(--live-ring-width) var(--color-info);
   pointer-events: none;
 }
 
@@ -533,7 +535,7 @@ const liveStyle = computed(() =>
    as a live line does, so it stays told from the card's own edge. */
 @media (forced-colors: active) {
   .flow-node-live-ring {
-    border-color: Highlight;
+    box-shadow: inset 0 0 0 var(--live-ring-width) Highlight;
     forced-color-adjust: none;
   }
 }
