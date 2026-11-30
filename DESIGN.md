@@ -3562,6 +3562,17 @@ second beside it; the card's Agents tab names them alike, and a task's side pane
 says the second of all time. Under one name, «Work», a card's 7 h 38 min beside the 11 h 14 min
 Analytics gave the same task read as two answers to one question.
 
+How long a run waited for its own background work after its turn ended is «Background» («Фон»):
+not work, so no figure of work, total or share counts it, and it stands beside work under that
+word wherever a session's work is said whole. A session's row at the head of a card's Agents tab
+has it on a row of its own right under the session's, its figure in the column of the session's
+time and what it is in the figure's hint; an executor's side panel in Analytics says it between
+the session's agent time of all time and its cost, with what it is in that block's «ⓘ», and «No
+background» where there was none, so the block keeps its rows. A session's is the sum of its
+runs', as its agent time is. The store holds it per run with no moment, so the period's figures,
+a task's and a model's have none until their stretches of background are stored with the
+timeline's states.
+
 Words are said once, where they belong. A value carries a short label, never a sentence. A
 caveat common to a section is said once, in an «ⓘ» at the section's heading, never per block:
 that the time of agents working at once adds up, two agents for an hour each making two hours,
@@ -3993,10 +4004,13 @@ item, the panel reads nothing and has no such block. Without either, a week's
 cost in the panel beside the card's larger one read as two answers to one question. What
 qualifies them — that the cost is an
 estimate at API prices, what the tokens count and, read by the minute, that a minute's figures
-are shared out — the section's «ⓘ» says under the panel, so the «ⓘ» «About these figures» that
-ends the figures' heading says it for the value's own read, once and in that «ⓘ» alone,
-never as a line of the panel. Its days are the page's period and step with
-the period before marked, one series in the value's colour, its steps read with the panel's
+are shared out — the section's «ⓘ» says under the panel, so the «ⓘ» «About the period's
+figures» that ends the figures' heading says it for the value's own read, once and in that «ⓘ»
+alone, never as a line of the panel; an executor's «All time» has its own, «About the figures of
+all time», so a reader hears which figures each speaks of. The names of both lists set one column
+for both, so their figures start at one edge: each list sized by its own names, «Share of the
+whole» set the period's figures 41.6px right of those of all time under them. Its days are the
+page's period and step with the period before marked, one series in the value's colour, its steps read with the panel's
 answers; when they could not be read the days draw no mark and the panel says so beside its actions,
 as a read again that failed: said in a note under the days, it moved the lists under them 25px down;
 under them dense ranked bars say the

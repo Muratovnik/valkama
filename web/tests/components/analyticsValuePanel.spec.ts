@@ -116,7 +116,7 @@ describe('what a value’s panel shows', () => {
   it('says what qualifies its figures once, in the «ⓘ» ending their heading, and never as a line', async () => {
     stubAnalyticsReads((query) => serveUsage(WORLD, query))
     const host = await mountPage({ by: 'work_item', detail: detailOf('work_item', task(1, '').id) })
-    const seen = await caveatsOf(host, 'About these figures')
+    const seen = await caveatsOf(host, 'About the period’s figures')
     // A week read by the day: the cost and the tokens are qualified, no minute is shared out.
     expect(seen.inTip).toEqual([...CAVEAT_WORDS.en.spending].sort())
     expect(seen.asLines).toEqual([])
@@ -136,7 +136,7 @@ describe('what a value’s panel shows', () => {
       { period: 'now', by: 'work_item', detail: detailOf('work_item', task(1, '').id) },
       'ru',
     )
-    const seen = await caveatsOf(host, 'Об этих цифрах')
+    const seen = await caveatsOf(host, 'О цифрах за период')
     expect(seen.inTip).toEqual([...CAVEAT_WORDS.ru.spending, CAVEAT_WORDS.ru.minutes].sort())
     expect(seen.asLines).toEqual([])
   })
