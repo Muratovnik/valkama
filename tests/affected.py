@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import io
 import re
 import subprocess
 import sys
@@ -349,6 +350,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except DeclarationError as error:
         parser.exit(2, f"{parser.prog}: {error}\n")
     command = web_command(changed)
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        # The list goes on to another command, and a console stream on Windows ends a line
+        # with `\r\n`, whose `\r` stays in every name a shell's `$(...)` hands on.
+        sys.stdout.reconfigure(newline="\n")
     sys.stdout.writelines(
         f"{module}  # {reason}\n" if options.why else f"{module}\n"
         for module, reason in chosen.items()
