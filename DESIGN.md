@@ -1140,7 +1140,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   and a chart period's, lets the pointer and a press through to what it covers. Where a hint
   stands follows what it is to its element, never a side its place writes: a detail stands
   below its element from the element's start, 6px off and at most 20rem wide, and above it only
-  where the window has no room below; a name stands below its icon, centred. A cut text's
+  where the window has no room below; a name stands below its icon, centred. A hint above its
+  element casts its shadow up, away from it: cast down, at 390px it dimmed the keyboard's ring
+  round the timeline's stop under it. A cut text's
   hint stands nowhere beside it: its whole words are laid over the cut ones, the first letter
   on the cut text's first letter in the type and ink of the line it stands in and on the ground
   under that line, never in the look of a run the text starts with, as code, a link or emphasis
@@ -1587,6 +1589,70 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   arrows. Rows that are no part of
   the whole close it by name and figure under the legend, their figures ending with the
   legend's. Its table twin is `RankedBarsTable`.
+- **Timeline tracks:** `TimelineTracks` draws where the time of a session and of its subagents
+  went, state by state along one time axis that zooms and moves: a tree of rows (`treeRows`),
+  each a name and a lane (`TimelineLane`) drawn as bands of one SVG, the main track open with its
+  calls under it and a subagent folded under the track that started it. A look says first by its
+  height what it is, which needs no colour and holds on a mark a pixel wide: work — the model, a
+  tool, a hook, compaction — fills the lane's band; time observed outside work — a person, the
+  model service, another agent, a run's own background command — stands as the band's lower
+  half; time nothing observed is bare, an outline round the whole band in its hue's dim tone with
+  the ground showing through, the least mark of a lane; under the pointer or the keys its outline
+  lifts and the ground stays inside it. So work, a wait and no observation read
+  apart in grey too. Two looks of one height may stand side by side, so each such pair stays as
+  far apart as the palette's neighbours in a stack, the gap measured by the outline it draws:
+  work is solid, three states in a hue and compaction in the light neutral; outside work a wait
+  for another agent is the darker neutral and one for the model service the sixth hue, both
+  solid, and a wait for a person and the background command the soft tone of their hues, a
+  quarter toward the ground, the background's blue being too near the sixth hue solid. Every
+  filled look stands at 3:1 or more on the ground, as a chart's mark does, so a wait is quiet by
+  its height, not by a faint colour. Within a height a look is told apart by its colour, its
+  hint and the legend, which names each look the lanes draw beside a swatch in its tone and its
+  shape — whole, the lower half, an outline: every wait for a person is one look, and every wait
+  for another agent, a subagent or the main session, is another, the hint saying which. A pixel of
+  a track's lane that a state thinner than a pixel stands in shows one look: the one that took the
+  most of the pixel's time, a part wider than a pixel counting by its share of it, at that look's
+  height, and on a tie the look met first; a gap can win it, drawn as the line its outline makes.
+  So the same short states read alike wherever they fall on a pixel, and no state shows longer
+  than it was. The pixel takes the pointer and its hint lists the stretches in it; the keys still
+  stop on each, its ring drawn round it over every mark and pixel of the lane, a stop's at the
+  field's ends a ring's room inside them, whole, since the lane clips what it draws there (a
+  choice that can be reversed), and in a forced palette in its colour of a selection. A part wider than a pixel draws as before; the calls and
+  a card's strip draw each part as it is. Hours when no track works, half an hour or more, fold into a mark 56px wide
+  that names its length on the axis in its largest unit, «⋯ 7 h ⋯», whole in its hint; a
+  stretch the fold holds whole draws nothing, and the keys pass it. The axis writes each of its
+  words only where it keeps a space from every other and stands inside the axis: a fold's length
+  first, then each day's first moment, then the other moments, and a fold with no room for its
+  length its bare «⋯». Over the axis the whole scope stands as columns of how busy it was
+  against the busiest, with the frame of the part shown, a slider dragged by any pointer and
+  moved by the keys, edged by a line of the ink between two of the ground so it stands at 3:1 or
+  more on the bare ground and on a column, and ringed inside that edge when the keys hold it;
+  it says the part shown by the clock, with each end's day where that part crosses midnight.
+  The overview and the axis stay at the top of the page while the rows scroll under them. A
+  stretch still running reaches now and is hatched, the one sign of a figure not final yet, and a
+  pixel it stands in is hatched with it, whichever look won the pixel — a choice that can be
+  reversed, for one hatching only the pixel a running stretch wins; one
+  whose card may still move is underlined in the ink; one on another card is muted and its hint
+  names that card; the legend names the hatch and the underline while they stand. Each stretch
+  is a picture named by its whole sentence and hinted with its state, its two ends, each with its
+  day where they fall on two, its length and its card, a call with how long it held its agent
+  and how long it ran. A card's strip stands over the tracks, its claim, its state, its
+  questions and its stretches with no work, each span drawn whole through the folds and ending a gap short of the next, its words inside
+  it where they fit, a state marked along its top in its category's tone; no work is a part
+  without a value, filled in the lighter neutral's quiet tone under its row's own name, never
+  the gap's outline, since no work was observed where a gap observed nothing. The words are in
+  the ground's ink, and every row's fill stands at 4.5:1 or more to them, lifted or not, and at
+  3:1 or more on the ground: the claim, the state and no work in that quiet neutral, a question
+  in the hue of a wait for a person, whole; a forced palette writes them in its ground. The names stand
+  beside the lanes while the tracks are 580px wide or more and over them below; a name cut short
+  shows whole in its hint under the pointer and while the keys are on its row. Buttons under
+  the tracks zoom out, in and back to the whole scope at every width. The rows walk as a tree's
+  do; → goes into a lane, ← and → walk its stretches, Home and End go to its ends, + and − zoom
+  about the stretch, and ← from the first goes back to the row; Ctrl with the wheel zooms about
+  the pointer and the wheel sideways moves along. A read in progress holds the places of the
+  overview, the axis and three rows of empty lanes where the read draws them, the one loading
+  panel laid over the rows; a scope with no work says so (`DataEmptyState`), and a reread under
+  way says over the tracks how much of it is done.
 - **Empty and error states:** one shared state component (`DataEmptyState`)
   explains what is absent, why it matters, and the next valid action when one
   exists. It stands in the middle of the space the data would fill when a whole

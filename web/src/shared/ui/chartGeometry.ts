@@ -6,7 +6,7 @@
  * Nothing here formats a value or knows a word. The caller hands both in: a value as the
  * number it is and the text it reads as, and every word as a prop.
  */
-import type { SeriesSlot } from '@/shared/lib/seriesColors.ts'
+import type { SeriesSlot, SeriesTone } from '@/shared/lib/seriesColors.ts'
 import type { TextRun } from '@/shared/ui/textRuns.ts'
 
 /**
@@ -178,10 +178,17 @@ export interface PeriodSeries extends MarkAction {
   key: string
   label: string
   slot: SeriesSlot
+  /**
+   * Where a series is a state of a timeline's lane (`TimelineLane`), one observed outside work:
+   * it stands as the lane's lower band, and its legend's swatch as the swatch's lower half.
+   */
+  height?: 'low'
   /** The end of a pair's `label` that stays whole while the rest gives way (`PairName`). */
   labelEnd?: string
   /** The label as the runs it is drawn in, where it holds a work item's title (`RankedRow`). */
   labelRuns?: readonly TextRun[]
+  /** The tone of its hue, where a series is a state (`SeriesTone`). */
+  tone?: SeriesTone
 }
 
 export interface PeriodColumn {

@@ -125,6 +125,22 @@ export const ANALYTICS_WORDS: Record<string, WordKind> = {
   'analytics.time': 'value',
   'analytics.time.steps': 'label',
   'analytics.time.estimate': 'caveat',
+  'analytics.timeline': 'label',
+  'analytics.timeline.running': 'value',
+  'analytics.timeline.provisional': 'value',
+  'analytics.timeline.span': 'value',
+  'analytics.timeline.spanDays': 'value',
+  'analytics.timeline.untilNow': 'value',
+  'analytics.timeline.card': 'value',
+  'analytics.timeline.otherCard': 'value',
+  'analytics.timeline.outsideClaim': 'value',
+  'analytics.timeline.call.unnamed': 'value',
+  'analytics.timeline.fold': 'value',
+  'analytics.timeline.overview.frame': 'value',
+  'analytics.timeline.loading': 'value',
+  'analytics.timeline.empty': 'value',
+  'analytics.timeline.counted': 'value',
+  'analytics.timeline.strip.inState': 'value',
 }
 
 /**

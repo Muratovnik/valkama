@@ -135,6 +135,18 @@ export const DETAIL_TOOLTIPS = new Map([
     'a small trend draws columns and prints no word: its highest and last period, the last said as running where it is hatched, are its hint, since it has no legend to name the hatch',
   ],
   [
+    'shared/ui/TimelineLane.vue <rect> v-tooltip.detail="part.mark.hint"',
+    'a stretch of a track is a band of hue: its state, when it began and ended, how long, its card, and for a call how long it held its agent and ran, are its hint',
+  ],
+  [
+    'shared/ui/TimelineLane.vue <rect> v-tooltip.detail="column.hint"',
+    'a pixel holding states thinner than itself draws one look: which stretches stand in it, each by its state and how long it stood, is its hint',
+  ],
+  [
+    'shared/ui/TimelineAxis.vue <span> v-tooltip.detail="fold.hint"',
+    'a fold of idle hours prints its length in its largest unit; how long no track worked, whole, is its hint',
+  ],
+  [
     'shared/ui/DonutChart.vue <path> v-tooltip.detail="hintOf(sector)"',
     'a sector is a band of hue: its name, figure and share of the whole, and for the rest its largest parts, are its hint',
   ],
