@@ -1,7 +1,8 @@
 /**
  * Live work on the graph as the browser draws it: only the lines that reach work
  * being done now held wider in the hue of work under way, every sign standing still,
- * and the live line in the forced palette's own colour for what is picked out.
+ * and in a forced palette every line in a colour of the palette's own, the live one in
+ * its colour for what is picked out, each arrowhead with its line.
  *
  * Drawn on the harness's sample layout, where the first card is being worked
  * on and the second has fallen silent; `live=folded` also puts work under way
@@ -10,6 +11,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { ratioOf } from './contrast.ts'
 import { test } from './test.ts'
 
 const surface = (live = '') => {
@@ -102,58 +104,101 @@ test('an item a session holds without working on it stands still, and the key sa
   ).toEqual(drawnSigns.map(() => 0))
 })
 
-test('in a forced palette the live line is drawn in the colour kept for what is picked out', async ({
-  page,
-}) => {
-  await page.emulateMedia({ forcedColors: 'active' })
-  await page.goto(surface())
-  await settled(page)
-  const paint = await page.evaluate(() => {
-    const probe = document.createElement('i')
-    probe.style.color = 'Highlight'
-    document.body.append(probe)
-    const highlight = getComputedStyle(probe).color
-    probe.remove()
-    const stroke = (selector: string) => {
-      const path = document.querySelector(selector)
-      return path ? getComputedStyle(path).stroke : ''
-    }
-    return {
-      highlight,
-      live: stroke('.vue-flow__edge.live .vue-flow__edge-path'),
-      rest: stroke('.vue-flow__edge:not(.live) .vue-flow__edge-path'),
-    }
-  })
-  expect(paint.live).toBe(paint.highlight)
-  expect(paint.rest).not.toBe(paint.highlight)
-})
+/** The colours a forced palette has of its own, by the names CSS gives them. */
+const PALETTE = ['Canvas', 'CanvasText', 'GrayText', 'Highlight', 'LinkText', 'ButtonText'] as const
 
-test('in a forced palette a live context line draws its dashes in that colour too, held wider', async ({
-  page,
-}) => {
-  await page.emulateMedia({ forcedColors: 'active' })
-  await page.goto(surface('folded'))
-  await settled(page)
-  // The line folded onto the largest goal is the sample's one context line, three runs long.
-  const runs = page.locator('[data-dash]')
-  await expect(runs).toHaveCount(3)
-  const paint = await page.evaluate(() => {
-    const probe = document.createElement('i')
-    probe.style.color = 'Highlight'
-    document.body.append(probe)
-    const highlight = getComputedStyle(probe).color
-    probe.remove()
-    const strokes = [...document.querySelectorAll('[data-dash]')].map((run) => {
-      const style = getComputedStyle(run)
-      return { stroke: style.stroke, width: Number.parseFloat(style.strokeWidth) }
+/**
+ * The field's ground, the palette's colours, and each line as drawn: its kind, whether it is
+ * live, its stroke (its dashes' for a context line) with every run's, how wide that is, and the
+ * fill and stroke of its arrowhead.
+ */
+const forcedPaint = (page: Page) =>
+  page.evaluate((names) => {
+    const palette = Object.fromEntries(
+      names.map((name) => {
+        const probe = document.createElement('i')
+        probe.style.color = name
+        document.body.append(probe)
+        const resolved = getComputedStyle(probe).color
+        probe.remove()
+        return [name, resolved]
+      }),
+    )
+    const field = document.querySelector('.graph-flow')
+    if (!field) throw new Error('the field is drawn')
+    const lines = [...document.querySelectorAll('.vue-flow__edge.graph-edge')].map((edge) => {
+      const route = edge.querySelector('.vue-flow__edge-path')
+      if (!route) throw new Error('a line draws its path')
+      const runs = [...edge.querySelectorAll('[data-dash]')]
+      const drawn = runs.length > 0 ? runs : [route]
+      const id = /url\(['"]?#(.+?)['"]?\)$/u.exec(route.getAttribute('marker-end') ?? '')?.[1]
+      const head = id ? document.querySelector(`#${CSS.escape(id)} polyline`) : null
+      if (!head) throw new Error('a line ends in its arrowhead')
+      return {
+        block: edge.classList.contains('blocks'),
+        live: edge.classList.contains('live'),
+        dashed: runs.length > 0,
+        strokes: drawn.map((path) => getComputedStyle(path).stroke),
+        width: Number.parseFloat(getComputedStyle(drawn[0]).strokeWidth),
+        head: { fill: getComputedStyle(head).fill, stroke: getComputedStyle(head).stroke },
+      }
     })
-    return { highlight, strokes }
+    // The key's samples of a line: solid, dashed, or live.
+    const key = [...document.querySelectorAll('.graph-legend .stroke')].map((sample) => ({
+      dashed: sample.classList.contains('dashed'),
+      live: sample.classList.contains('live'),
+      colour: getComputedStyle(sample).borderTopColor,
+    }))
+    return { ground: getComputedStyle(field).backgroundColor, palette, lines, key }
+  }, PALETTE)
+
+for (const colorScheme of ['dark', 'light'] as const)
+  test(`in the ${colorScheme} forced palette every line keeps a colour of the palette's own, a block apart from a context line and a live one picked out, and its arrowhead follows it`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme, forcedColors: 'active' })
+    // Nobody at work: the block between the cards and the context line folded onto a goal rest.
+    await page.goto(surface('none'))
+    await settled(page)
+    const rest = await forcedPaint(page)
+    const colours = Object.values(rest.palette)
+    expect(rest.lines.map(({ block, live, dashed }) => ({ block, live, dashed }))).toEqual([
+      { block: true, live: false, dashed: false },
+      { block: false, live: false, dashed: true },
+    ])
+    for (const line of rest.lines) {
+      expect(new Set(line.strokes).size).toBe(1)
+      expect(colours).toContain(line.strokes[0])
+      // A line on the field is seen against its ground at 3:1 at least, as any drawing must be.
+      expect(ratioOf(line.strokes[0], rest.ground)).toBeGreaterThanOrEqual(3)
+      expect(line.head).toEqual({ fill: line.strokes[0], stroke: line.strokes[0] })
+    }
+    const [block, context] = rest.lines
+    // Both emulated palettes keep a quieter colour apart from the text's.
+    expect(rest.palette.GrayText).not.toBe(rest.palette.CanvasText)
+    expect(block.strokes[0]).not.toBe(context.strokes[0])
+    // The key's samples name each kind in its line's colour.
+    expect(rest.key).toEqual([
+      { dashed: false, live: false, colour: block.strokes[0] },
+      { dashed: true, live: false, colour: context.strokes[0] },
+    ])
+    // Work on both: each line, dashed or not, in the colour kept for what is picked out, wider.
+    await page.goto(surface('folded'))
+    await settled(page)
+    const live = await forcedPaint(page)
+    expect(live.lines.map(({ live: running, dashed }) => ({ running, dashed }))).toEqual([
+      { running: true, dashed: false },
+      { running: true, dashed: true },
+    ])
+    for (const line of live.lines) {
+      expect(line.strokes.every((stroke) => stroke === live.palette.Highlight)).toBe(true)
+      expect(line.width).toBeGreaterThan(1.6)
+      expect(line.head).toEqual({ fill: live.palette.Highlight, stroke: live.palette.Highlight })
+    }
+    expect(live.key.filter((sample) => sample.live).map((sample) => sample.colour)).toEqual([
+      live.palette.Highlight,
+    ])
   })
-  for (const run of paint.strokes) {
-    expect(run.stroke).toBe(paint.highlight)
-    expect(run.width).toBeGreaterThan(1.6)
-  }
-})
 
 for (const colorScheme of ['dark', 'light'] as const)
   test(`in the ${colorScheme} forced palette the sessions' signs stay drawn, on a card and in the key`, async ({

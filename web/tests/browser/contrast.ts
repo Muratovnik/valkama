@@ -103,13 +103,32 @@ export interface DrawnColours {
 }
 
 /**
- * A token's colour in the form a computed style reports it, read through a probe, so a drawn
- * colour can be held to the token a rule names rather than to another element's ink.
+ * The WCAG 2 contrast of two opaque colours as a computed style reports them (`rgb(…)`), such as
+ * a line's stroke and the ground it is drawn on.
+ */
+export function ratioOf(one: string, other: string): number {
+  const [light = 0, dark = 0] = [luminanceOf(one), luminanceOf(other)].toSorted((a, b) => b - a)
+  return (light + 0.05) / (dark + 0.05)
+}
+
+/** The WCAG 2 relative luminance of a colour as a computed style reports it. */
+function luminanceOf(colour: string): number {
+  const [r = 0, g = 0, b = 0] = (colour.match(/[\d.]+/gu) ?? []).slice(0, 3).map((part) => {
+    const unit = Number(part) / 255
+    return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/**
+ * A token's colour (`--name`), or a colour CSS names such as a forced palette's `LinkText`, in
+ * the form a computed style reports it, read through a probe, so a drawn colour can be held to
+ * the colour a rule names rather than to another element's ink.
  */
 export const tokenInk = (page: Page, token: string) =>
   page.evaluate((name) => {
     const probe = document.createElement('span')
-    probe.style.color = `var(${name})`
+    probe.style.color = name.startsWith('--') ? `var(${name})` : name
     document.body.append(probe)
     const ink = getComputedStyle(probe).color
     probe.remove()

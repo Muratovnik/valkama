@@ -40,10 +40,19 @@ interface FlowElementsInput {
 /** Every frame lies below the lines, which Vue Flow draws at zero. */
 const FRAME_FLOOR = -100
 
-/** A lit edge takes the accent; an unlit discovery stays quieter than a block. */
-function edgeMarkerColor(lit: boolean, kind: PlanningEdge['kind']): string {
-  if (lit) return 'var(--color-action-primary)'
-  return kind === 'blocks' ? 'var(--color-graph-line)' : 'var(--color-graph-line-muted)'
+/**
+ * A lit edge's arrow takes the accent; an unlit discovery's stays quieter than a block's. In a
+ * forced palette the field names the colour of each kind of line's arrow, as it does the line's
+ * (`--graph-arrow-*`, `GraphField`), and the arrow of a line live work runs along follows that
+ * line; outside one the properties are unset and the colour is the one written after them.
+ */
+function edgeMarkerColor(lit: boolean, kind: PlanningEdge['kind'], live: boolean): string {
+  let rest = kind === 'blocks' ? 'var(--color-graph-line)' : 'var(--color-graph-line-muted)'
+  if (lit) rest = 'var(--color-action-primary)'
+  let forced = kind === 'blocks' ? '--graph-arrow-block' : '--graph-arrow-context'
+  if (live) forced = '--graph-arrow-live'
+  // No space after the comma: the colour is part of the arrow's id, which a line names in a url.
+  return `var(${forced},${rest})`
 }
 
 /** How many frames a frame stands inside. */
@@ -102,11 +111,11 @@ export function useGraphFlowElements(input: FlowElementsInput) {
     return input.placed.value.edges.map((edge) => {
       const lit = focusedEdges?.has(edge.id) ?? false
       const recessed = focusedEdges != null && !lit
-      const markerColor = edgeMarkerColor(lit, edge.kind)
-      const descriptor = flowEdge(edge, { markerColor, lit, recessed })
       // A line stands for every link drawn into it, folded ones too: it runs
       // when any of them reaches work that moves.
       const live = edge.links.some((link) => moving.has(link.from) || moving.has(link.to))
+      const markerColor = edgeMarkerColor(lit, edge.kind, live)
+      const descriptor = flowEdge(edge, { markerColor, lit, recessed })
       return {
         ...descriptor,
         class: live ? [...descriptor.class, 'live'] : descriptor.class,

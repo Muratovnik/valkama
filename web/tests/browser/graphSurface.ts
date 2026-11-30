@@ -9,9 +9,9 @@
  * card is being worked on and the second has fallen silent, so the line
  * between them runs and the one folded onto the largest goal does not.
  * `?live=folded` also puts an agent to work inside the largest goal, which
- * runs that line too, and `?live=held` has the second card held by a session
- * that is working on something else. Folding a frame here turns its header and
- * nothing else.
+ * runs that line too, `?live=held` has the second card held by a session
+ * that is working on something else, and `?live=none` has nobody at work, so
+ * no line runs. Folding a frame here turns its header and nothing else.
  *
  * `?zoom=read` opens the field from its top-left at reading size and
  * `?zoom=out` far out, past reading.
@@ -43,6 +43,7 @@ const NO_NAMES = Object.fromEntries(
 
 /** Who is at work on the sample, as the server's `live_work` would say it. */
 function liveOn(layout: GraphLayout, kind: string | null): Record<string, LiveWork> {
+  if (kind === 'none') return {}
   const [first, second] = layout.nodes
   const live: Record<string, LiveWork> = {
     [first.work_item_id]: { state: 'working' },

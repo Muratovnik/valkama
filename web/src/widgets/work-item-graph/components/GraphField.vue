@@ -242,13 +242,36 @@ const emit = defineEmits<{
   }
 }
 
-/* In a forced palette a live line takes the colour the palette keeps for what is
-   picked out, a colour of the palette's own, and keeps its width. */
+/* A forced palette does not reach a drawing's stroke, so a line kept the theme's colour on the
+   palette's ground, a block's as faint as 2.2:1 on a light one. Every line takes a colour of
+   the palette's own instead, lit or not: a block the text's, solid; a context line the colour
+   the palette keeps for what is quieter, dashed, so the two differ by their stroke and, where
+   the palette has two such colours, by colour too; and a live line the colour it keeps for
+   what is picked out, at its width. An arrowhead is drawn apart from its line, in the colour
+   its kind names here (`--graph-arrow-*`, read by `useGraphFlowElements`), so it follows its
+   line. */
 @media (forced-colors: active) {
-  :deep(.vue-flow__edge.graph-edge.live) {
-    --graph-line-stroke: Highlight;
+  .graph-flow {
+    --graph-arrow-block: CanvasText;
+    --graph-arrow-context: GrayText;
+    --graph-arrow-live: Highlight;
+  }
 
+  :deep(.vue-flow__edge.graph-edge),
+  :deep(.vue-flow__arrowhead) {
     forced-color-adjust: none;
+  }
+
+  :deep(.vue-flow__edge.graph-edge.blocks) {
+    --graph-line-stroke: var(--graph-arrow-block);
+  }
+
+  :deep(.vue-flow__edge.graph-edge:not(.blocks)) {
+    --graph-line-stroke: var(--graph-arrow-context);
+  }
+
+  :deep(.vue-flow__edge.graph-edge.live) {
+    --graph-line-stroke: var(--graph-arrow-live);
   }
 }
 </style>

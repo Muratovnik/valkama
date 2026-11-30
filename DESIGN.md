@@ -2835,9 +2835,14 @@ card's own glyph at the card's size: «сессия работает над не
 and «молчит больше суток». A sign is a stroke, so a forced palette draws it in its host's
 ink. The loading panel's three dots, the one indicator still drawn as dots, keep their
 fill in the palette's text colour: a palette clears every fill to its ground, and dots
-made of a fill would vanish with it. A forced palette clears the hues, so a live line
-takes the palette's colour for what is picked out (`Highlight`) and a wider stroke; a
-frame, its ground cleared, is outlined; and its edge fills what is finished, dashes what
+made of a fill would vanish with it. A forced palette clears the hues and does not reach a
+drawing's stroke, which kept the theme's on the palette's ground, a block's as faint as
+2.2:1 on a light one; so every line takes a colour of the palette's own, lit or not: a block
+the text's (`CanvasText`), solid; a context line the colour kept for what is quieter
+(`GrayText`), dashed, so the two differ by stroke and, where the palette has both colours, by
+colour; a live line the colour for what is picked out (`Highlight`) and a wider stroke; and
+each arrowhead, and each sample of a line in the key, its line's colour. A frame, its ground
+cleared, is outlined; and its edge fills what is finished, dashes what
 has begun (review and work under way) and leaves the rest an empty outlined track.
 
 Nothing on the field moves: no sign turns and nothing runs along a line. An animation

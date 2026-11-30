@@ -18,6 +18,7 @@ import type { Page } from '@playwright/test'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
+import { drawnColours, tokenInk } from './contrast.ts'
 import { frames } from './frames.ts'
 import { camera, settledCamera } from './graphFieldCamera.ts'
 import {
@@ -285,6 +286,39 @@ test('labels nearer than a finger’s reach merge into «+N», whose list takes 
   await expect(cardOf(page, 'MAIN-1110')).toBeFocused()
   await expect.poll(() => cardInSight(page, id('MAIN-1110'))).toBe(true)
 })
+
+for (const colorScheme of ['dark', 'light'] as const)
+  test(`in the ${colorScheme} forced palette a label reads as a link on the palette's ground, ringed by the keyboard in its colour for what is picked out`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme, forcedColors: 'active' })
+    await openRow(page)
+    await cardOf(page, 'MAIN-1105').focus()
+    await page.keyboard.press('Tab')
+    const label = labelTo(page, 'MAIN-1110')
+    await expect(label).toBeFocused()
+    const [link, ground, highlight] = await Promise.all(
+      ['LinkText', 'Canvas', 'Highlight'].map((name) => tokenInk(page, name)),
+    )
+    const drawn = await label.evaluate((element) => {
+      const style = getComputedStyle(element)
+      const arrow = element.querySelector('svg')
+      return {
+        words: style.color,
+        arrow: arrow ? getComputedStyle(arrow).color : '',
+        fill: style.backgroundColor,
+        ring: { colour: style.outlineColor, style: style.outlineStyle },
+      }
+    })
+    expect(drawn).toEqual({
+      words: link,
+      arrow: link,
+      fill: ground,
+      ring: { colour: highlight, style: 'solid' },
+    })
+    const read = await label.evaluate(drawnColours, 'own' as const)
+    expect(read.contrast).toBeGreaterThanOrEqual(4.5)
+  })
 
 for (const width of [1440, 1024, 390]) {
   test(`at ${width}px the labels stand whole inside the field, clear of its controls`, async ({
