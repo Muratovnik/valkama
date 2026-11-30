@@ -21,7 +21,8 @@
  * ground; and `bare`, the ground with the hue mixed
  * further toward it as its outline, for time nothing was observed in, dimmer than any other mark
  * so that what says nothing is the least of a lane. The lifted paint lifts the toned hue, so a
- * toned mark under the pointer stays apart from a solid one.
+ * toned mark under the pointer stays apart from a solid one; a bare mark lifts its outline, the
+ * one thing it is drawn with, and never fills the ground it leaves.
  *
  * A forced palette clears every fill, so a mark there names the palette's ink itself and keeps
  * the gaps between marks: the legend's order and the table say which series is which. A lifted
@@ -80,6 +81,7 @@
 
   &[data-tone='bare'] {
     --series-bare: color-mix(in srgb, var(--series-hue) 20%, var(--color-canvas));
+    --series-lifted: oklch(from var(--series-bare) calc(l + 0.08) c h);
 
     background: transparent;
     box-shadow: inset 0 0 0 var(--space-hair) var(--series-bare);

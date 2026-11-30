@@ -178,7 +178,15 @@ test.describe("the card's strip on the worst case", () => {
       .first()
       .focus()
     for (let step = 1; step <= 6; step += 1) await zoomIn(page)
-    // Back to the row, so that no gap is read lifted under the keyboard.
+    // Under the keyboard the gap lifts its outline and still lets the ground through.
+    const [focused] = await paintsOf(
+      page,
+      'tr[data-id="main"] rect.lane-mark[data-look="gap"]:focus',
+    )
+    expect(focused).toBeDefined()
+    expect(focused?.fill).toMatch(CLEAR)
+    expect(focused?.stroke).not.toMatch(CLEAR)
+    // Back to the row, so that every gap is read at rest, and the lift is the outline's alone.
     await page.keyboard.press('Escape')
     const gaps = await paintsOf(
       page,
@@ -188,6 +196,7 @@ test.describe("the card's strip on the worst case", () => {
     // No work is filled, with no outline; the gap lets the ground through, an outline round it.
     expect(noWork.filter((paint) => CLEAR.test(paint.fill) || paint.stroke !== 'none')).toEqual([])
     expect(gaps.filter((paint) => !CLEAR.test(paint.fill) || CLEAR.test(paint.stroke))).toEqual([])
+    expect(gaps.map((paint) => paint.stroke)).not.toContain(focused?.stroke)
   })
 
   for (const colorScheme of ['light', 'dark'] as const)

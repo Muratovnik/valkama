@@ -373,6 +373,12 @@ defineExpose({ enter })
     outline-offset: 1px;
   }
 
+  /* The gap lifts the outline it is drawn with and keeps the ground inside it. */
+  &[data-tone='bare']:is(:hover, :focus-visible) {
+    fill: transparent;
+    stroke: var(--series-lifted);
+  }
+
   &[data-muted] {
     opacity: 0.4;
   }
@@ -401,6 +407,10 @@ defineExpose({ enter })
   &[data-tone='bare'] {
     fill: var(--series-bare);
     stroke: none;
+
+    &:hover {
+      fill: var(--series-lifted);
+    }
   }
 
   &[data-muted] {
