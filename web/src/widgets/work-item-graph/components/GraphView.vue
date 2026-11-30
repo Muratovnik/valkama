@@ -254,25 +254,16 @@ const switchCounts = computed(() => {
   const open = props.items.filter((item) => item.open).length
   return { open, done: props.items.length - open }
 })
-const {
-  anyMoving,
-  hasEdges,
-  holds,
-  keepEdges,
-  keptHolds,
-  keptSigns,
-  moving,
-  signs,
-  workingIn,
-} = useGraphKey({
-  drawn: drawnField,
-  edges: () => props.edges,
-  inChain: () => inChain.value,
-  item: (id) => briefById.value.get(id),
-  live,
-  projected,
-  ready: () => readyIdSet.value,
-})
+const { anyMoving, hasEdges, holds, keepEdges, keptHolds, keptSigns, moving, signs, workingIn } =
+  useGraphKey({
+    drawn: drawnField,
+    edges: () => props.edges,
+    inChain: () => inChain.value,
+    item: (id) => briefById.value.get(id),
+    live,
+    projected,
+    ready: () => readyIdSet.value,
+  })
 /** Whether the field has a key to draw: the bar offers it on a narrow workspace. */
 const keyed = computed(
   () =>

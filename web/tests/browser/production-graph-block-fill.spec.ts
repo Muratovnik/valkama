@@ -113,8 +113,9 @@ const mutedBetween = ({
   ) && paint.some((channel, index) => Math.abs(channel - (hue[index] ?? 0)) > 8)
 
 /**
- * The key on the field's strip: where each of its words stands, the strip's height, and the
- * muted fill's word, if the key keeps its place, and whether it is seen.
+ * The key on the field's strip: where each of its words stands, where the key ends, the
+ * strip's height, and the muted fill's word, if the key keeps its place: whether it is seen,
+ * and how wide.
  */
 const keyOf = (page: Page) =>
   page.locator('.graph-legend-place').evaluate((strip) => {
@@ -126,13 +127,23 @@ const keyOf = (page: Page) =>
       const box = word.getBoundingClientRect()
       return { word: word.textContent.trim(), x: box.x, y: box.y, width: box.width }
     })
+    const key = strip.querySelector('.graph-legend-on-field')
     const hold = strip.querySelector<HTMLElement>('.graph-legend-on-field .graph-legend-hold')
     return {
       words,
+      end: key?.getBoundingClientRect().right ?? 0,
       height: strip.getBoundingClientRect().height,
-      hold: hold && { seen: getComputedStyle(hold).visibility === 'visible', text: hold.textContent },
+      hold: hold && {
+        seen: getComputedStyle(hold).visibility === 'visible',
+        text: hold.textContent,
+        width: hold.getBoundingClientRect().width,
+      },
     }
   })
+
+/** Where the last of the key's seen words ends. */
+const lastWordEnd = (words: readonly { width: number; x: number }[]) =>
+  Math.max(...words.map(({ x, width }) => x + width))
 
 test('out past an eighth a block worked on is filled in the hue of work under way, and a held one muted', async ({
   page,
@@ -145,8 +156,14 @@ test('out past an eighth a block worked on is filled in the hue of work under wa
   // Nearer in the fill says nothing: the state's colour stands, and the reference reads on it.
   const near = await fillsOf(page)
   expect(near.fills).toEqual([])
+  // The key is on the strip, its muted fill's word kept unseen, and the unseen place pulls no
+  // word back from the key's end.
   const nearKey = await keyOf(page)
+  expect(nearKey.words.length).toBeGreaterThan(0)
+  for (const { word, width } of nearKey.words) expect(width, word).toBeGreaterThan(0)
   expect(nearKey.hold?.seen).toBe(false)
+  expect(nearKey.hold?.width).toBeGreaterThan(0)
+  expect(Math.abs(lastWordEnd(nearKey.words) - nearKey.end)).toBeLessThan(1)
 
   await fitWhole(page)
   expect(await settledZoom(page)).toBeLessThan(FILL_ZOOM)
@@ -175,8 +192,11 @@ test('out past an eighth a block worked on is filled in the hue of work under wa
 
   // The key names the muted fill now a block draws it, and no other word of it moved.
   const farKey = await keyOf(page)
-  expect(farKey.hold).toEqual({ seen: true, text: 'held, no work going on' })
-  expect(farKey.words.length).toBeGreaterThan(0)
+  expect(farKey.hold).toEqual({
+    seen: true,
+    text: 'held, no work going on',
+    width: nearKey.hold?.width,
+  })
   expect(farKey.words).toEqual(nearKey.words)
   expect(farKey.height).toBe(nearKey.height)
 })

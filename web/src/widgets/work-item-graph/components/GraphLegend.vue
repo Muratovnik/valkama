@@ -30,7 +30,9 @@
  * Out past the zoom where a block's fill says work going on (`useGraphWorkFills`), a held
  * block with none goes muted (`GraphNodeBlock`), and the key names that fill while a block on
  * the field draws it. Nearer in the word's place is kept, unseen, while one would, so a zoom
- * moves no word of the key. Only the key reads that zoom, and changes once, where it crosses.
+ * moves no word of the key: at the key's head, which the key, flush with the strip's end,
+ * leaves empty anyway, so the unseen place pulls no word back from that end. Only the key
+ * reads that zoom, and changes once, where it crosses.
  *
  * A link whose far end lies in a space the read could not read is not drawn, and the key
  * says so, by the space's key where the link names it (`unread`). That entry is a fact
@@ -123,6 +125,13 @@ const holdEntry = computed(() =>
     class="graph-legend"
   >
     <span
+      v-if="holdEntry"
+      class="graph-legend-item graph-legend-hold"
+      aria-hidden="true"
+      :class="{ held: !holdEntry.shown }"
+      ><i class="fill muted" />{{ t('graph.legendHeldFill') }}</span
+    >
+    <span
       v-for="words in unreadWords"
       :key="words"
       class="graph-legend-item graph-legend-unread"
@@ -169,13 +178,6 @@ const holdEntry = computed(() =>
         :sign="entry.sign"
         still
       />{{ t(`graph.legendSign.${entry.sign}`) }}</span
-    >
-    <span
-      v-if="holdEntry"
-      class="graph-legend-item graph-legend-hold"
-      aria-hidden="true"
-      :class="{ held: !holdEntry.shown }"
-      ><i class="fill muted" />{{ t('graph.legendHeldFill') }}</span
     >
   </div>
 </template>
