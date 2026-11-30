@@ -67,3 +67,23 @@ export async function settledZoom(page: Page) {
   const { zoom } = await settledCamera(page)
   return zoom
 }
+
+/** Wheel the camera out round the middle of the field until it stands under `ceiling`. */
+export async function zoomUnder(page: Page, ceiling: number) {
+  const field = await page.locator('.vue-flow').boundingBox()
+  if (!field) throw new Error('no field')
+  await page.mouse.move(field.x + field.width / 2, field.y + field.height / 2)
+  await expect
+    .poll(
+      async () => {
+        if ((await settledZoom(page)) < ceiling) return true
+        await page.keyboard.down('Control')
+        await page.mouse.wheel(0, 120)
+        await page.keyboard.up('Control')
+        return false
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true)
+  return settledZoom(page)
+}

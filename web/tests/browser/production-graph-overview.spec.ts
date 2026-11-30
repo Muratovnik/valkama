@@ -1,7 +1,8 @@
 /**
  * A card zoomed out past reading, as the built app draws it: its reference stands whole
- * inside the block whatever its length, and no unexplained sign stands beside it. What an
- * agent is doing on it stays in its name and its tooltip.
+ * inside the block whatever its length, clear of the sign of live work its card draws, which
+ * stands on the block's lower corner and which the key names. What an agent is doing on it
+ * is said in words in its name and its tooltip.
  *
  * Served the broad synthetic space, with the longest reference a space can give on one
  * working card and one held card.
@@ -37,20 +38,32 @@ async function zoomedOut(page: Page) {
   await expect(page.locator('.flow-node-overview').first()).toBeAttached()
 }
 
-/** How far each reference's text stands past its block, in the field's own units. */
+/**
+ * How far each reference's text stands past its block, in the field's own units, and whether
+ * it meets the block's sign of live work, where the block draws one.
+ */
 const overruns = (page: Page) =>
   page.locator('.flow-node-overview-reference').evaluateAll((references) =>
     references.map((reference) => {
       const range = document.createRange()
       range.selectNodeContents(reference)
       const text = range.getBoundingClientRect()
-      const card = reference.closest('.flow-node-card')?.getBoundingClientRect()
+      const block = reference.closest('.flow-node-card')
+      const card = block?.getBoundingClientRect()
       if (!card) throw new Error('a reference stands on its card')
       const scale = card.width / 264
+      const sign = block?.querySelector('[data-live]')?.getBoundingClientRect()
       return {
         reference: reference.textContent.trim(),
         left: (card.left - text.left) / scale,
         right: (text.right - card.right) / scale,
+        signed: sign !== undefined,
+        underSign:
+          sign !== undefined &&
+          sign.left < text.right &&
+          text.left < sign.right &&
+          sign.top < text.bottom &&
+          text.top < sign.bottom,
       }
     }),
   )
@@ -62,6 +75,11 @@ test('a reference of any length stands whole inside its block when zoomed out', 
   await zoomedOut(page)
   const seen = await overruns(page)
   expect(seen.map((one) => one.reference)).toEqual(expect.arrayContaining(LONGEST))
+  // The two longest stand on the blocks with live work, and clear of their sign.
+  expect(seen.filter((one) => one.signed).map((one) => one.reference)).toEqual(
+    expect.arrayContaining(LONGEST),
+  )
+  expect(seen.filter((one) => one.underSign)).toEqual([])
   expect(seen.filter((one) => one.left > 0.5 || one.right > 0.5)).toEqual([])
 })
 
@@ -85,20 +103,26 @@ test('a short reference keeps the size it has always been drawn at', async ({ pa
   expect(Math.max(...sizes.map((size) => size.scale))).toBe(largest)
 })
 
-test('a block carries no sign of its own, and its name and tooltip say the state', async ({
+test('a block carries the sign its card draws, the key names it, and its name and tooltip say it', async ({
   page,
 }) => {
   await serve(page)
   await zoomedOut(page)
-  // The blocks are drawn, and draw no sign: the sign a card draws is shown present in
-  // ui-graph-live.spec.ts, and its key in production-session-signs.spec.ts.
+  // The working block and the held one draw the sign their cards draw, and no other block
+  // draws one (production-graph-block-live.spec.ts measures it).
   await expect(page.locator('.flow-node-overview').first()).toBeVisible()
-  await expect(page.locator('.flow-node-overview .session-sign')).toHaveCount(0)
-  // The key names no sign, and keeps the places of the two the cards draw close up unseen,
-  // so zooming past reading moves no row of the strip and the field stays under the pointer.
+  const signs = page.locator('.flow-node-overview [data-live]')
+  await expect(signs).toHaveCount(2)
+  expect(
+    await signs.evaluateAll((drawn) =>
+      drawn.map((sign) => (sign as HTMLElement).dataset.live ?? '').toSorted(),
+    ),
+  ).toEqual(['held', 'working'])
+  await expect(signs.locator('.session-sign')).toHaveCount(2)
+  // The key names both, as it does close up, so zooming past reading changes no word of it.
   const keyed = page.locator('.graph-legend-on-field [data-sign]')
   await expect(keyed).toHaveCount(2)
-  await expect(keyed.filter({ visible: true })).toHaveCount(0)
+  await expect(keyed.filter({ visible: true })).toHaveCount(2)
   const working = page.locator('.flow-node-card').filter({ hasText: LONGEST[0] })
   await expect(working).toHaveAccessibleName(/ · working$/u)
   await expect(working).toHaveAttribute('data-tooltip', /working/u)

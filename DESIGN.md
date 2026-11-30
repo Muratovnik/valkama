@@ -2536,8 +2536,9 @@ lines run out of sight (below); a pointer over a node lights nothing and
 dims nothing — the node takes its hover ground and every other node and line stays as
 it was, since a field that dimmed under a passing pointer only got in the way.
 Zoomed out past reading, the graph draws each node as a block of its
-state's colour with its reference, so the whole of a long chain reads as an
-overview. Under the map, one line gives the figures the key does not — the work under the
+state's colour with its reference, and the sign of the live work on it, so the whole
+of a long chain reads as an overview. Under the map, one line gives the figures the key
+does not — the work under the
 root, how much is open, how much can be taken — and a second answers whether and
 when the open part closes, from the last seven days, and says so as a range when
 those days disagree. Where the pace can say nothing that second line is not there.
@@ -2831,6 +2832,23 @@ under it being worked on, so a folded one still shows the work going on inside i
 key names the live line only while something on the field is worked on: a drawn card
 being worked on, or a frame, folded or open, that counts work going on under it. Work
 the filter or the chain leaves off the field draws nothing there.
+A card being worked on is ringed besides in the hue of work under way, 2px off its edge
+and 2px wide, close up and zoomed out past reading alike: as a block, held work is already
+that hue, so the ring is what tells work going on from a session's hold there. Zoomed out
+past reading, a block draws the sign its card draws, on a disc of the sheet's ground 18px
+across, its centre on the block's bottom edge and its end edge on the block's end, so it
+stands under the reference and takes none of its room. The ring and the disc keep their
+size on the screen as the camera goes out, following the zoom in quarters of a halving, so
+it strays under 10% either way, until they reach their most in the field's units. That most
+is the air the layout leaves round a card: 8 units between a frame header's ink and the
+card under it, 16 to the frame's sides and 36 to the next card. So the ring stays at most 6
+units past the card, which it reaches at two thirds, and the disc at most 56 across, at
+about a third, its lower half 28 below the block, short of the next card's ring; farther out
+each shrinks with the field. The marks of two cards then never meet, and none meets a
+header's ink, another frame or another card. Only a
+card with live work on it follows the zoom for this, so the camera moving changes no other
+card. The ring and the sign are the card's own, not its lines', so a task with no links is
+marked as one with links is.
 The key explains each session's sign a card on the field shows, and only those, with the
 card's own glyph at the card's size: «сессия работает над ней»,
 «спрашивает человека посреди хода», «ждёт: ход закончен», «у сессии, сейчас не в работе»
@@ -2843,16 +2861,17 @@ drawing's stroke, which kept the theme's on the palette's ground, a block's as f
 the text's (`CanvasText`), solid; a context line the colour kept for what is quieter
 (`GrayText`), dashed, so the two differ by stroke and, where the palette has both colours, by
 colour; a live line the colour for what is picked out (`Highlight`) and a wider stroke; and
-each arrowhead, and each sample of a line in the key, its line's colour. A frame, its ground
-cleared, is outlined; and its edge fills what is finished, dashes what
+each arrowhead, and each sample of a line in the key, its line's colour. A working card's
+ring takes `Highlight` too, told from the card's own edge. A frame, its ground cleared, is
+outlined; and its edge fills what is finished, dashes what
 has begun (review and work under way) and leaves the rest an empty outlined track.
 
 Nothing on the field moves: no sign turns and nothing runs along a line. An animation
 anywhere on the field makes the browser repaint or re-layer the whole field on every
 frame, so on a large space the field kept a processor busy at rest and made every pan
-dearer. The working sign stands still on a card, in a frame's count and in the key, as
-every other sign does; shape and word tell working, asking, waiting, held and silent
-apart, and the live line says that work goes on by its width and hue alone. Elsewhere the
+dearer. The working sign stands still on a card and a block, in a frame's count and in
+the key, as every other sign does, and so does the ring round work going on; shape and
+word tell working, asking, waiting, held and silent apart, and the live line says that work goes on by its width and hue alone. Elsewhere the
 working sign turns, as on a tile and in the rail, where it stands alone. A frame of the
 stream changes a line's look or a sign at once, with nothing easing in or out: a
 background refresh is never animated. The layout and the camera do not move for live

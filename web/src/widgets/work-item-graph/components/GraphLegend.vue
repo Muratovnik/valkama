@@ -14,8 +14,8 @@
  * the others: the switch never moves a word of the key. A fold hides cards, and with
  * them groups, signs and lines, so the places of those the field would draw were every
  * frame open are kept unseen too (`kept`, `keptSigns`, `keepEdges`), and a fold moves no
- * word of the key and no row of its strip either. Zoomed out past reading the cards draw
- * no sign, and the signs' places are kept the same way, so a zoom moves no row either. Each group's entry is a
+ * word of the key and no row of its strip either. Zoomed out past reading a block draws the
+ * sign its card draws, so a zoom changes no word of the key either. Each group's entry is a
  * `SemanticState` of the `work-item-chain-group` dimension, and says its group in
  * `data-state`.
  *
