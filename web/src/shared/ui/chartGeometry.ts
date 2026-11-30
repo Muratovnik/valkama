@@ -178,15 +178,15 @@ export interface PeriodSeries extends MarkAction {
   key: string
   label: string
   slot: SeriesSlot
-  /** The end of a pair's `label` that stays whole while the rest gives way (`PairName`). */
-  labelEnd?: string
-  /** The label as the runs it is drawn in, where it holds a work item's title (`RankedRow`). */
-  labelRuns?: readonly TextRun[]
   /**
    * Where a series is a state of a timeline's lane (`TimelineLane`), one observed outside work:
    * it stands as the lane's lower band, and its legend's swatch as the swatch's lower half.
    */
   height?: 'low'
+  /** The end of a pair's `label` that stays whole while the rest gives way (`PairName`). */
+  labelEnd?: string
+  /** The label as the runs it is drawn in, where it holds a work item's title (`RankedRow`). */
+  labelRuns?: readonly TextRun[]
   /** The tone of its hue, where a series is a state (`SeriesTone`). */
   tone?: SeriesTone
 }

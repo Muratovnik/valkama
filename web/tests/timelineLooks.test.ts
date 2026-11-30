@@ -132,7 +132,8 @@ describe('looks', () => {
   test('the check finds the pairs a solid background and the paints of 2026-11-29 make too close', () => {
     // The present controls of the empty list above, read the same way. The background's blue,
     // solid, stands too near the sixth hue the service now has, which is why it is soft.
-    const solid = (look: StateLook) => (look === 'background' ? { slot: 1 } : paintOf(look))
+    const solid = (look: StateLook): LookPaint =>
+      look === 'background' ? { slot: 1 } : paintOf(look)
     assert.deepEqual(
       shortPairs(drawnLooks(solid)).map(([pair]) => pair),
       ['background~external'],

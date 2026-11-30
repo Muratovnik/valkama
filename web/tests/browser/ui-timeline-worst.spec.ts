@@ -288,7 +288,7 @@ test.describe('the axis on the worst case', () => {
 const stateBands = (page: Page) =>
   page.locator('svg[data-kind="states"] rect[data-height]').evaluateAll((all) =>
     all.map((mark) => {
-      const lane = mark.ownerSVGElement?.getBoundingClientRect()
+      const lane = mark.closest('svg')?.getBoundingClientRect()
       const box = mark.getBoundingClientRect()
       const height = (mark as SVGElement).dataset.height ?? ''
       // To a hundredth of a pixel, where a lane standing at a fraction leaves its rounding.

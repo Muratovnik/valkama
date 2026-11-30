@@ -59,9 +59,9 @@ export const lookOf = (state: TimelineState): StateLook =>
  */
 export type LookHeight = 'full' | 'low'
 
-const LOW_LOOKS: readonly StateLook[] = ['background', 'human', 'agent', 'external']
+const LOW_LOOKS: ReadonlySet<StateLook> = new Set(['background', 'human', 'agent', 'external'])
 
-export const heightOf = (look: StateLook): LookHeight => (LOW_LOOKS.includes(look) ? 'low' : 'full')
+export const heightOf = (look: StateLook): LookHeight => (LOW_LOOKS.has(look) ? 'low' : 'full')
 
 /**
  * How a look is painted (`seriesFill.css`). Two looks of one height may stand side by side in a
