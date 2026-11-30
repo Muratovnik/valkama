@@ -224,17 +224,22 @@ _CODEX_SHELL_CALLS = frozenset({"shell", "shell_command", "exec_command", "local
 CODEX_COMMAND = "exec_command"
 #: A hook attachment with a duration (see the module), up to the kind's end.
 HOOK_KEY = b'"attachment":{"type":"hook_'
-_HOOK_KINDS = frozenset({b"success", b"cancelled", b"non_blocking_error"})
+#: The kinds of hook record with a duration, after `HOOK_KEY`.
+_HOOK_KIND = re.compile(rb'(?:success|cancelled|non_blocking_error)"')
 _RECORD_END = b',"type":"attachment"'
 _DURATION = re.compile(rb'"durationMs":(\d{1,12})')
 _DURATION_KEY = b'"durationMs":'
 _COMMAND_KEY = b'"command":"'
 _TIMESTAMP_KEY = b'"timestamp":"'
+#: A record's fields after its attachment, in the order the client writes them.
+_RECORD_TAIL = re.compile(
+    rb',"type":"attachment","uuid":"[^"\\]{0,64}","timestamp":"([^"\\]{1,40})"'
+)
 _STRING_END = re.compile(rb'"[^"\\]{0,256}"')
 #: A hook record's first fields, in the order the client writes them.
 _HOOK_HEAD = re.compile(
-    rb'","hookName":"([^"\\]{0,256})","toolUseID":"([^"\\]{0,128})'
-    rb'","hookEvent":"([^"\\]{0,64})"'
+    rb'(success|cancelled|non_blocking_error)","hookName":"([^"\\]{0,256})'
+    rb'","toolUseID":"([A-Za-z0-9_-]{0,128})","hookEvent":"([^"\\]{0,64})"'
 )
 _CALL_ID = re.compile(rb"[A-Za-z0-9_-]{1,128}")
 _DECODER = json.JSONDecoder()
@@ -356,61 +361,77 @@ class Step:
 
 
 def _take_marks(step: Step, memo: SourceMemo) -> None:
-    """Hand a step what the records before it that are no step said for the timeline."""
+    """Hand a step what the records before it that are no step said for the timeline.
 
-    if memo.marks:
-        step.marks = (*cast("list[Hook | Ran | Compaction]", memo.marks), *step.marks)
-        memo.marks = []
+    Called only when there is something to hand: most steps have none.
+    """
+
+    step.marks = (*cast("list[Hook | Ran | Compaction]", memo.marks), *step.marks)
+    memo.marks = []
 
 
-def claude_hook(line: bytes, own: bytes) -> Hook | None:
+def claude_hook(line: bytes, own: bytes, start: int | None = None) -> Hook | None:
     """A Claude hook record told from its line, or None for any other line (see the module).
 
     Inside a JSON string a quote is escaped, so a key written plainly is the record's own:
     the fields are found by their keys, its command decoded alone, and its output never
-    read. `own` is the session the transcript belongs to, as `usage_sources.unparsed` takes it.
+    read. `own` is the session the transcript belongs to, as `usage_sources.unparsed` takes it,
+    and `start` where `HOOK_KEY` is in the line when the caller found it.
     """
 
-    start = line.find(HOOK_KEY, 0, ATTACHMENT_HEAD)
-    if start < 0:
-        return None
+    if start is None:
+        start = line.find(HOOK_KEY, 0, ATTACHMENT_HEAD)
+        if start < 0:
+            return None
     kind_at = start + len(HOOK_KEY)
-    kind_end = line.find(b'"', kind_at, kind_at + 24)
-    if line[kind_at:kind_end] not in _HOOK_KINDS:
-        return None
+    head = _HOOK_HEAD.match(line, kind_at)
+    if head is not None:
+        kind_end = head.end(1)
+    else:
+        kind = _HOOK_KIND.match(line, kind_at)
+        if kind is None:
+            return None
+        kind_end = kind.end() - 1
     end = line.rfind(_RECORD_END)
     if end < kind_end or not _own(line, own):
         return None
     duration_at = line.rfind(_DURATION_KEY, kind_end, end)
     duration = _DURATION.match(line, duration_at) if duration_at >= 0 else None
-    stamp_at = line.find(_TIMESTAMP_KEY, end)
-    stamp_end = line.find(b'"', stamp_at + len(_TIMESTAMP_KEY), stamp_at + 64)
-    if duration is None or stamp_at < 0 or stamp_end < 0:
+    if duration is None:
+        return None
+    tail = _RECORD_TAIL.match(line, end)
+    stamp = tail.group(1) if tail is not None else _field(line, _TIMESTAMP_KEY, end, len(line))
+    if stamp is None:
         return None
     try:
-        moment = _dt.datetime.fromisoformat(
-            line[stamp_at + len(_TIMESTAMP_KEY) : stamp_end].decode("ascii")
-        ).timestamp()
+        moment = _dt.datetime.fromisoformat(stamp.decode("ascii")).timestamp()
     except ValueError, UnicodeDecodeError:
         return None
-    head = _HOOK_HEAD.match(line, kind_end)
     if head is not None:
-        names, call = _hook_names(head.group(1), head.group(3)), head.group(2)
+        pair = cast("tuple[bytes, bytes]", head.group(2, 4))
+        names = _HOOK_NAMES.get(pair) or _hook_names(*pair)
+        ident = head.group(3)
+        call = ident.decode("ascii") if ident else None
     else:
         names = _hook_names(
             _field(line, b'"hookName":"', kind_end, end),
             _field(line, b'"hookEvent":"', kind_end, end),
         )
-        call = _field(line, b'"toolUseID":"', kind_end, end)
+        found = _field(line, b'"toolUseID":"', kind_end, end)
+        call = found.decode("ascii") if found is not None and _CALL_ID.fullmatch(found) else None
     return Hook(
         moment,
         int(duration.group(1)),
         names[0],
         names[1],
         _hook_program(line, kind_end, duration_at, end),
-        line.find(b'"timedOut":true', max(duration_at, kind_end), end) >= 0,
-        call.decode("ascii") if call is not None and _CALL_ID.fullmatch(call) else None,
+        # Only a cancelled hook says it timed out.
+        line[kind_at] == _CANCELLED and line.find(b'"timedOut":true', duration_at, end) >= 0,
+        call,
     )
+
+
+_CANCELLED = ord("c")
 
 
 def _hook_names(name: bytes | None, event: bytes | None) -> tuple[str | None, str | None]:
@@ -744,7 +765,8 @@ def claude_step(
         memo.pending += own
         return None
     step.sources = memo.take(own)
-    _take_marks(step, memo)
+    if memo.marks:
+        _take_marks(step, memo)
     entrypoint = row.get("entrypoint")
     if isinstance(entrypoint, str):
         surface = place.classify("claude", {"CLAUDE_CODE_ENTRYPOINT": entrypoint}).opened_in
@@ -955,7 +977,8 @@ def codex_step(
         joins.pending += own
     else:
         step.sources = joins.take(own)
-        _take_marks(step, joins)
+        if joins.marks:
+            _take_marks(step, joins)
     return step
 
 

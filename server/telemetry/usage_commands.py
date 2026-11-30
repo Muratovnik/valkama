@@ -116,7 +116,9 @@ _EXTENSION = re.compile(r"\.(?:exe|cmd|bat|ps1|sh|py|js|mjs|cjs|ts)$", re.I)
 _PATH_SEPARATOR = re.compile(r"[\\/]")
 #: A link of a command, or something a separator inside it must not split: a quoted string.
 _SEPARATORS = re.compile(r"\"[^\"]*\"?|'[^']*'?|&&|\|\||[;|\n]")
-_TOKEN = re.compile(r"(?:\"[^\"]*\"?|'[^']*'?|[^\s\"'])+")
+#: A word: runs of plain characters and quoted strings with no space between them. A run is
+#: taken whole rather than a character at a time, which is what makes it fast.
+_TOKEN = re.compile(r"(?:[^\s\"']+|\"[^\"]*\"?|'[^']*'?)+")
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 _POWERSHELL_ASSIGNMENT = re.compile(r"\$[A-Za-z_][A-Za-z0-9_:]*\s*=\s*(.*)", re.S)
 #: What a PowerShell assignment's value may start with when it is a value, not a command.

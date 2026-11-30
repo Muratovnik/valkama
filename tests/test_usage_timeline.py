@@ -443,6 +443,28 @@ class StepTest(unittest.TestCase):
             ),
         )
 
+    def test_a_hook_record_in_another_key_order_is_read_by_its_keys(self) -> None:
+        run = Claude()
+        attachment = {
+            "type": "hook_cancelled",
+            "hookEvent": "PreToolUse",
+            "toolUseID": "a",
+            "hookName": "PreToolUse:Bash",
+            "command": "node hooks/check.js",
+            "durationMs": 40,
+            "timedOut": True,
+        }
+        row = {
+            "attachment": attachment,
+            "type": "attachment",
+            "sessionId": SESSION,
+            "timestamp": stamp(2),
+        }
+        run.lines.append(_line(row))
+        run.prompt(3)
+        (step,) = steps_of(run.lines, run.target(), {})
+        self.assertEqual(step.marks, (Hook(at(2), 40, "PreToolUse", "Bash", "check", True, "a"),))
+
     def test_a_hook_record_with_no_duration_is_no_mark(self) -> None:
         run = Claude()
         attachment = {"type": "hook_success", "hookName": "Stop", "toolUseID": "x"}

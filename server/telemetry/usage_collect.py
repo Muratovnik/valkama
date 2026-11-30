@@ -260,8 +260,9 @@ def steps_of(
     for line in lines:
         if not worth_parsing(line):
             if claude:
-                if line.find(HOOK_KEY, 0, ATTACHMENT_HEAD) >= 0:
-                    hook = claude_hook(line, own)
+                hook_at = line.find(HOOK_KEY, 0, ATTACHMENT_HEAD)
+                if hook_at >= 0:
+                    hook = claude_hook(line, own, hook_at)
                     if hook is not None:
                         joins.marks.append(hook)
                 found = unparsed(line, own)
