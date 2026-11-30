@@ -120,22 +120,26 @@ const columns = computed(() =>
         const mark = props.marks[column.winner]
         if (!mark) return []
         const held = column.indexes.flatMap((index) => props.marks[index] ?? [])
-        const attrs = {
-          'data-height': mark.height,
-          'data-look': mark.look,
-          'data-muted': mark.muted ? '' : undefined,
-          'data-parts': column.indexes.join(' '),
-          'data-slot': mark.slot,
-          'data-tone': mark.tone,
-        }
         const { size, top } = bandOf(mark)
         const hint = props.columnHint?.(held) ?? null
-        return [
-          { attrs, hint, key: `column:${column.x}`, size, top, width: column.width, x: column.x },
-        ]
+        return [{ ...column, hint, key: `column:${column.x}`, mark, size, top }]
       })
     : [],
 )
+
+type Column = (typeof columns.value)[number]
+
+/** What a pixel's column says as data: the look that won it, its paint, and the stretches in it. */
+function columnAttrs({ indexes, mark }: Column) {
+  return {
+    'data-height': mark.height,
+    'data-look': mark.look,
+    'data-muted': mark.muted ? '' : undefined,
+    'data-parts': indexes.join(' '),
+    'data-slot': mark.slot,
+    'data-tone': mark.tone,
+  }
+}
 
 const drawn = computed(() => {
   const parts = placed.value
@@ -336,7 +340,7 @@ defineExpose({ enter })
       :width="column.width"
       :height="column.size"
       data-hint-mark
-      v-bind="column.attrs"
+      v-bind="columnAttrs(column)"
     />
   </svg>
 </template>

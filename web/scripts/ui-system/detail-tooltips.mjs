@@ -139,6 +139,10 @@ export const DETAIL_TOOLTIPS = new Map([
     'a stretch of a track is a band of hue: its state, when it began and ended, how long, its card, and for a call how long it held its agent and ran, are its hint',
   ],
   [
+    'shared/ui/TimelineLane.vue <rect> v-tooltip.detail="column.hint"',
+    'a pixel holding states thinner than itself draws one look: which stretches stand in it, each by its state and how long it stood, is its hint',
+  ],
+  [
     'shared/ui/TimelineAxis.vue <span> v-tooltip.detail="fold.hint"',
     'a fold of idle hours prints its length in its largest unit; how long no track worked, whole, is its hint',
   ],
