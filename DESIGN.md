@@ -2744,10 +2744,12 @@ in a zoom.
 A click on a line takes the camera to the line's other end, as yFiles' Smart Click
 Navigation does: of its two ends, the one farther from the middle of the view, a card or a
 frame's header, is brought into sight the way the keyboard brings a target, at the
-operator's zoom, and the camera does not move for an end already in sight. The line is found
-within 14px of its route on each side under a fine pointer and 22px under a finger, half the
-chevron's 28px and 44px targets, at every zoom, so a click beside its thin stroke finds it,
-and the nearest line wins where two are that close. Nothing is drawn for that reach and
+operator's zoom. A click whose far end is already in sight would move nothing, so it is the
+ground's, as if no line were there. The line is found within 6px of its route on each side
+under a fine pointer and 22px under a finger, half the chevron's 44px target, at every zoom, so
+a click beside its thin stroke finds it, and the nearest line wins where two are that close. A
+fine pointer gets less than half its 28px: round a busy card the lines run so close that a
+reach that wide took the clicks meant for the ground between them. Nothing is drawn for that reach and
 nothing changes under a passing pointer: a line takes no pointer, since a field that
 hit-tested its hundreds of lines on every move of the pointer paid for it on every move, and
 the click is matched to a line by its route once it is let go. Only a click on ground that

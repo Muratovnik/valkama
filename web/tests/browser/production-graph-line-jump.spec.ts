@@ -1,14 +1,16 @@
 /**
  * A click on a line takes the camera to the line's other end (DESIGN.md, the graph's lines):
  * the end farther from where the camera looks, brought into sight at the operator's zoom. The
- * line is found within a reach round its route, so a click beside its thin stroke finds it, and
- * a drag that starts on a line pans the field as one anywhere on its ground does.
+ * line is found within a reach round its route, 6px under a mouse, so a click beside its thin
+ * stroke finds it and one a little further out is the ground's. A click on a line whose far end
+ * is in sight already moves nothing, and goes on to the ground as if no line were there. A drag
+ * that starts on a line pans the field as one anywhere on its ground does.
  *
  * The field is the small chain at reading size, with its open work found on the way made a
  * row of blocks, the row's first item blocking its last as well: a line four steps long, far
  * longer than the field is wide. Each test picks a line whose ends are both cards, one of them
- * in sight and the other wholly out of it, and a point on its route in sight that only the
- * field's ground lies under — no card, no header — with no other line near it.
+ * in sight and the other wholly out of it, or both in sight, and a point on its route in sight
+ * that only the field's ground lies under — no card, no header — with no other line near it.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -29,12 +31,14 @@ import {
 import type { Point } from './graphRowField.ts'
 import { test } from './test.ts'
 
-/** How far from the route the click beside the stroke lands: off a 3px stroke, inside the reach. */
-const BESIDE = 9
+/** How far from the route the click beside the stroke lands: off a 2px stroke, inside the reach. */
+const BESIDE = 4
+/** How far from the route a click lands just outside the reach. */
+const OUTSIDE = 8
 /** How far from the press point every other line stands: further than the click beside reaches. */
 const CLEAR = 30
 
-/** Points along a route, every 4px, each with the point `BESIDE` it across its run. */
+/** Points along a route, every 4px, each with the points `BESIDE` and `OUTSIDE` it across its run. */
 function* alongRoute(route: Point[]) {
   for (const [index, end] of route.slice(1).entries()) {
     const start = route[index]
@@ -45,7 +49,8 @@ function* alongRoute(route: Point[]) {
         x: start.x + ((end.x - start.x) * along) / length,
         y: start.y + ((end.y - start.y) * along) / length,
       }
-      yield { point, beside: { x: point.x + across.x * BESIDE, y: point.y + across.y * BESIDE } }
+      const off = (by: number) => ({ x: point.x + across.x * by, y: point.y + across.y * by })
+      yield { point, beside: off(BESIDE), outside: off(OUTSIDE) }
     }
   }
 }
@@ -71,10 +76,50 @@ async function lineFrom(page: Page, near: 'source' | 'target') {
       .map((press) => ({ far, ...press }))
   })
   for (const candidate of candidates)
-    if ((await groundAt(page, candidate.point)) && (await groundAt(page, candidate.beside)))
+    if (await onGround(page, [candidate.point, candidate.beside, candidate.outside]))
       return candidate
   throw new Error(`no line on the field has its ${near} in sight and its other end out of it`)
 }
+
+/** Whether only the field's ground lies under every one of `points`. */
+async function onGround(page: Page, points: Point[]) {
+  for (const point of points) if (!(await groundAt(page, point))) return false
+  return true
+}
+
+/** How far clear of the field's edges a card stands that the camera needs not move for. */
+const SIGHT = 40
+
+/** A line with both its ends cards wholly in sight, `SIGHT` clear of the field's edges, and a point on its route as `lineFrom` picks one. */
+async function lineInSight(page: Page) {
+  const { cards, flow, lines } = await readField(page)
+  const clear = {
+    left: flow.left + SIGHT,
+    top: flow.top + SIGHT,
+    right: flow.right - SIGHT,
+    bottom: flow.bottom - SIGHT,
+  }
+  const candidates = lines.flatMap((line) => {
+    const ends = [cards.get(line.source), cards.get(line.target)]
+    if (!ends.every((box) => box && within(box, clear))) return []
+    const others = lines.filter((other) => other.id !== line.id)
+    return [...alongRoute(line.route)]
+      .filter(({ point }) => inside(point, flow, CLEAR))
+      .filter(({ point }) => others.every((other) => routeDistance(other.route, point) >= CLEAR))
+  })
+  for (const candidate of candidates) if (await onGround(page, [candidate.point])) return candidate
+  throw new Error('no line on the field has both its ends in sight')
+}
+
+/** Count the clicks that reach the page's document, where a click the field let go on ends up. */
+const countClicks = (page: Page) =>
+  page.evaluate(() => {
+    const seen = { clicks: 0 }
+    document.addEventListener('click', () => (seen.clicks += 1))
+    Object.assign(window, { seenClicks: seen })
+  })
+const clicksSeen = (page: Page) =>
+  page.evaluate(() => (window as unknown as { seenClicks: { clicks: number } }).seenClicks.clicks)
 
 test('a click on a line brings its end out of sight into sight, at the same zoom', async ({
   page,
@@ -123,4 +168,32 @@ test('a drag that starts on a line pans the field and goes nowhere else', async 
   expect(after.y - before.y).toBeCloseTo(-40, 0)
   expect(after.zoom).toBe(before.zoom)
   expect(await cardInSight(page, line.far)).toBe(false)
+})
+
+test('a click just outside the reach finds no line, and one inside it does', async ({ page }) => {
+  await openRow(page)
+  const line = await lineFrom(page, 'source')
+  const before = await camera(page)
+  await page.mouse.click(line.outside.x, line.outside.y)
+  expect(await settledCamera(page)).toEqual(before)
+  expect(await cardInSight(page, line.far)).toBe(false)
+  await page.mouse.click(line.beside.x, line.beside.y)
+  await expect.poll(() => cardInSight(page, line.far)).toBe(true)
+})
+
+test('a click on a line whose far end is in sight moves nothing and goes on to the ground', async ({
+  page,
+}) => {
+  await openRow(page)
+  await countClicks(page)
+  const line = await lineInSight(page)
+  const before = await camera(page)
+  await page.mouse.click(line.point.x, line.point.y)
+  expect(await settledCamera(page)).toEqual(before)
+  expect(await clicksSeen(page)).toBe(1)
+  // A click that takes the camera to a far end is the line's, and goes no further.
+  const away = await lineFrom(page, 'source')
+  await page.mouse.click(away.point.x, away.point.y)
+  await expect.poll(() => cardInSight(page, away.far)).toBe(true)
+  expect(await clicksSeen(page)).toBe(1)
 })
