@@ -240,6 +240,50 @@ class WaitTests(PausesCase):
             [(row["wait"], row["bucket"]) for row in self.report()["rows"]],
         )
 
+    def test_a_child_threads_turn_its_parent_may_have_started_is_no_person_wait(self) -> None:
+        """A Codex child thread's next turn, started by its parent or by a client that names
+        nobody, waited on its main agent; one its client says a person started waited on the
+        person, and in a session's own rollout a turn that names nobody is a person's."""
+
+        folder = self.root / "sessions" / "2030" / "03" / "04"
+        main_path = folder / "rollout-thread-1.jsonl"
+        self.session("thread-1", client="codex", path=main_path)
+        main = CodexRun(main_path, "thread-1")
+        main.settings(0)
+        main.started(0, attributed=False)
+        main.usage_record(5, input_tokens=1000, cached=0, output=5)
+        main.complete(6)
+        main.started(65 * MINUTE, attributed=False)
+        main.usage_record(65 * MINUTE + 3, input_tokens=1000, cached=900, output=5)
+        main.complete(65 * MINUTE + 4)
+        starts = {
+            "kid-agent": {"initiator": "/main", "parent_turn": "turn-p"},
+            "kid-old": {"attributed": False},
+            "kid-person": {},
+        }
+        for thread, start in starts.items():
+            kid = CodexRun(folder / f"rollout-{thread}.jsonl", thread, "thread-1")
+            kid.settings(0)
+            kid.started(1, initiator="/main", parent_turn="turn-p")
+            kid.usage_record(5, input_tokens=1000, cached=0, output=5)
+            kid.complete(6)
+            again = 45 * MINUTE if thread == "kid-person" else 10 * MINUTE
+            kid.started(again, **start)  # type: ignore[arg-type]
+            kid.usage_record(again + 3, input_tokens=1000, cached=900, output=5)
+            kid.complete(again + 4)
+        got = {
+            (row["role"], row["wait"], row["bucket"]): row["requests"]
+            for row in self.report()["rows"]
+        }
+        self.assertEqual(
+            {
+                ("subagent", "machine", "6-30m"): 2,
+                ("subagent", "person", "30-60m"): 1,
+                ("main", "person", "60-70m"): 1,
+            },
+            got,
+        )
+
     def test_a_subagent_held_by_its_stop_hook_is_woken(self) -> None:
         self.session(SESSION)
         agent = self.subagent(SESSION, "agent-1")
