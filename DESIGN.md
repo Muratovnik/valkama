@@ -1615,7 +1615,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   and its card, a call with how long it held its agent and how long it ran. A card's strip
   stands over the tracks, its claim, its state, its questions and its stretches with no work,
   each span drawn whole through the folds and ending a gap short of the next, its words inside
-  it where they fit, a state marked along its top in its category's tone. The names stand
+  it where they fit, a state marked along its top in its category's tone; no work is a part
+  without a value, filled in the lighter neutral's quiet tone under its row's own name, never
+  the gap's outline, since no work was observed where a gap observed nothing. The names stand
   beside the lanes while the tracks are 580px wide or more and over them below; a name cut short
   shows whole in its hint under the pointer and while the keys are on its row. Buttons under
   the tracks zoom out, in and back to the whole scope at every width. The rows walk as a tree's

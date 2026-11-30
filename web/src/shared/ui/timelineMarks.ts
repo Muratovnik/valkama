@@ -142,12 +142,17 @@ export function callMarks(track: TimelineTrack, now: number, words: MarkWords): 
   })
 }
 
-/** How each row of a card's strip is painted: who holds the claim, its state, its question, no work. */
+/**
+ * How each row of a card's strip is painted: who holds the claim, its state, its question, no
+ * work. No work is a part without a value of its own, so it is filled in the lighter neutral
+ * under its row's name, as «no task» is on a chart, quiet so the words drawn in it read; it is
+ * never the gap's outline, which says nothing was observed, while no work was observed.
+ */
 const STRIP_PAINTS: Readonly<Record<string, LookPaint>> = {
   claim: { slot: 'other', tone: 'quiet' },
   state: { slot: 'apart', tone: 'quiet' },
   question: paintOf('human'),
-  idle: paintOf('gap'),
+  idle: { slot: 'apart', tone: 'quiet' },
 }
 
 /** A row of a card's strip: each span named inside itself where it fits, and how long it stood. */

@@ -5,7 +5,8 @@
  *
  * - the card's strip draws each of its stretches with no work, all of them inside folds, writes a
  *   span's words wherever its width holds them and nowhere it does not, and leaves a gap between
- *   two spans that meet, its states marked in their categories' tones (`TimelineLane`);
+ *   two spans that meet, its states marked in their categories' tones, and no work filled in a
+ *   neutral where the gap on a track is an outline round the ground (`TimelineLane`);
  * - the head of the overview and the axis stays on screen while every row scrolls past under it,
  *   and a row the keyboard brings into view, walking down or up, stops below it with its whole
  *   ring (`TimelineTracks`);
@@ -157,7 +158,36 @@ test.describe("the card's strip on the worst case", () => {
     expect(faults.missing).toHaveLength(1)
     expect(faults.touching).toHaveLength(1)
   })
+
+  test('no work is a neutral fill under its own name, the gap an outline round the ground', async ({
+    page,
+  }) => {
+    // The owner's choice of 30.11: a muted outline for the gap, a neutral fill for no work.
+    await open(page, WIDTHS[0], 'ru')
+    await expect(page.locator('tr[data-id="strip:idle"] [data-tooltip-words]')).toHaveText(
+      'Без работы',
+    )
+    const noWork = await paintsOf(page, 'tr[data-id="strip:idle"] rect[data-stretch][tabindex]')
+    const gaps = await paintsOf(page, 'tr[data-id="main"] rect[data-look="gap"][tabindex]')
+    expect(noWork).toHaveLength(WORST_FOLDS)
+    expect(gaps.length).toBeGreaterThan(0)
+    // No work is filled, with no outline; the gap lets the ground through, an outline round it.
+    expect(noWork.filter((paint) => CLEAR.test(paint.fill) || paint.stroke !== 'none')).toEqual([])
+    expect(gaps.filter((paint) => !CLEAR.test(paint.fill) || CLEAR.test(paint.stroke))).toEqual([])
+  })
 })
+
+/** A paint that lets the ground show through whole: none, transparent, or no alpha at all. */
+const CLEAR = /^(?:none|transparent|rgba\(0, 0, 0, 0\))$/u
+
+/** How each mark a selector finds is painted, as the page computes it: its fill and outline. */
+const paintsOf = (page: Page, marks: string) =>
+  page.locator(marks).evaluateAll((all) =>
+    all.map((mark) => {
+      const style = getComputedStyle(mark)
+      return { fill: style.fill, stroke: style.stroke }
+    }),
+  )
 
 /** Where the head of the overview and the axis stands in the box that scrolls the rows, how far
     that box has scrolled, and where the focused row stands in it. */
