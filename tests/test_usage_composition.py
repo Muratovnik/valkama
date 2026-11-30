@@ -352,9 +352,11 @@ class ClaudeCompositionTests(unittest.TestCase):
             listed.listing.skills,
             {
                 "alpha": len("- alpha: Reads alpha.") + 1,
-                "kit:beta": len("- kit:beta: Writes\n  beta things.\n") + 1,
+                "kit:beta": len("- kit:beta: Writes\n  beta things.\n"),
             },
         )
+        # Its entries are all of its text, a character each.
+        self.assertEqual(listed.chars, sum(listed.listing.skills.values()))
         self.assertFalse(listed.listing.delta)
         self.assertTrue(by_key[(REMINDER, "file", ATTACHMENT)].estimated)
         self.assertFalse(by_key[(REMINDER, "environment", ATTACHMENT)].estimated)

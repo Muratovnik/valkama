@@ -578,15 +578,15 @@ def _claude_listing(text: str, names: list) -> dict[str, int]:
     listed = {name for name in names if isinstance(name, str)}
     skills: dict[str, int] = {}
     current: str | None = None
-    for line in text.split("\n"):
-        name = _listing_entry(line, listed)
+    for line in text.splitlines(keepends=True):
+        name = _listing_entry(line.rstrip("\r\n"), listed)
         if name is not None and name not in skills:
             current = subject(name)
             if current is None:
                 continue
-            skills[current] = len(line) + 1
+            skills[current] = len(line)
         elif current is not None:
-            skills[current] += len(line) + 1
+            skills[current] += len(line)
     return skills
 
 

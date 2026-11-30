@@ -618,13 +618,8 @@ class ListingVersionTests(unittest.TestCase):
 
         ledger, context = _read(run.lines)
 
-        # The parser counts a record's last entry one character long (`_OVERCOUNT`).
         self.assertEqual(
-            [
-                (1, {"alpha": 100, "beta": 300 + _OVERCOUNT}),
-                (2, {"alpha": 100, "beta": 400 + 2 * _OVERCOUNT}),
-            ],
-            context.versions,
+            [(1, {"alpha": 100, "beta": 300}), (2, {"alpha": 100, "beta": 400})], context.versions
         )
         listed = {key[3] for key in _parts(ledger) if key[:3] == (SKILL, ALL_SKILLS, LISTING)}
         self.assertEqual({1, 2}, listed)
@@ -729,16 +724,7 @@ class ListingVersionTests(unittest.TestCase):
 
         _ledger, context = _read(run.lines)
 
-        sent = _body_listing(run.lines, "q2")
-        # Both records end with beta's entry (`_OVERCOUNT`).
-        sent["beta"] += 2 * _OVERCOUNT
-        self.assertEqual(sent, context.versions[-1][1])
-
-
-#: What the step parser adds to the last entry of a listing record: it counts a newline after
-#: every line, the last one too. A characterization of the parser as it stands, not a rule
-#: of the split; 0 once the parser counts the text's own characters.
-_OVERCOUNT = 1
+        self.assertEqual(_body_listing(run.lines, "q2"), context.versions[-1][1])
 
 
 def _wrapped(content: str) -> str:
