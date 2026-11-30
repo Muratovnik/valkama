@@ -315,10 +315,13 @@ class Context:
         self.versions: list[tuple[int, dict[str, int]]] = []
 
     def state(self) -> dict:
-        """What the next chunk of the run goes on from, as JSON."""
+        """What the next chunk of the run goes on from, as JSON.
+
+        Its numbers are whole: a run read in chunks splits as one read at once does.
+        """
 
         return {
-            "live": [[*key, round(t, 3), round(e, 3)] for key, (t, e) in self.live.items()],
+            "live": [[*key, t, e] for key, (t, e) in self.live.items()],
             "gap": [[*key, *entry] for key, entry in self.gap.items()],
             "compacted": self.compacted,
             "last": self.last,
