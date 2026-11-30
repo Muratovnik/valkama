@@ -1465,7 +1465,9 @@ ROWS_KEPT = store_steps.Postcondition(
 )
 
 
-def migrate_release_3_1(path: str | None = None) -> dict[str, Any]:
+def migrate_release_3_1(
+    path: str | None = None, *, read_again: Callable[[str], Mapping[str, Any]] | None = None
+) -> dict[str, Any]:
     """Carry a store Valkama 3.0 left (`RELEASE_3_0_SCHEMA_VERSION`) to this build, once, and
     report the run.
 
@@ -1483,8 +1485,14 @@ def migrate_release_3_1(path: str | None = None) -> dict[str, Any]:
     shape of a fresh store, keys and pages, every row kept, a second run with nothing to
     do and the recovery point holding the store as it was. A failed step or
     postcondition rolls all of it back and raises `store_steps.RunFailedError` with the
-    report. Every run is left stale by `usage_store.READING`, so the background reader
-    reads each again and fills the new tables.
+    report. Every run is left stale by `usage_store.READING`, to be read again to fill the
+    new tables.
+
+    `read_again`, given the store's path, reads them after the commit, still under the
+    lock, so no server opens the store meanwhile, and its report goes into the run's as
+    `read_again`; the command passes `usage_reread.read_all`, which this module cannot
+    import, since reading imports the store. Without it the server's reader reads them at
+    its own pace.
     """
 
     return _migrate(
@@ -1502,6 +1510,7 @@ def migrate_release_3_1(path: str | None = None) -> dict[str, Any]:
                 RECOVERY_POINT,
             ),
             liveness_beside=True,
+            read_again=read_again,
         ),
     )
 
@@ -1531,6 +1540,9 @@ class _Migration:
     #: Whether the liveness file's verified copy goes beside the recovery point, which a
     #: migration that leaves every run to be read again needs (see `connect`).
     liveness_beside: bool = False
+    #: What reads the runs again after the commit, given the store's path, while the lock
+    #: is still held; its report becomes the run's `read_again`.
+    read_again: Callable[[str], Mapping[str, Any]] | None = None
 
 
 def _migrate(path: str | None, migration: _Migration) -> dict[str, Any]:
@@ -1665,4 +1677,7 @@ def _run_migration(path: str, report: dict[str, Any], migration: _Migration) -> 
                     migration.after(conn)
         finally:
             conn.close()
-    report["status"] = "migrated"
+        report["status"] = "migrated"
+        if migration.read_again is not None:
+            with store_steps.phase(report, "read_again"):
+                report["read_again"] = dict(migration.read_again(path))

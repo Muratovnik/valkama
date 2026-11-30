@@ -16,6 +16,7 @@ import unittest
 from typing import BinaryIO
 from unittest import mock
 
+from server import store, store_backups
 from server.ops import doctor
 from server.telemetry import (
     liveness,
@@ -470,6 +471,135 @@ class RecoveryPointTests(RereadCase):
         self.make_stale()
         drain(self.history)
         self.assertEqual([snapshot], self.snapshots())
+
+
+class ReadAllTests(RereadCase):
+    """`read_all`, as `migrate 3.1` runs it once its recovery point is taken."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.lines: list[str] = []
+
+    def migration_point(self) -> str:
+        """The recovery point as the migration takes it in this process, liveness beside it."""
+
+        point, _identity = store_backups.verified_snapshot(
+            self.reader, "pre3.1", locate=lambda: store.backup_location(self.store_path)
+        )
+        self.assertTrue(liveness.copy_beside(self.store_path, point, store.DATA_PREFIX))
+        return point
+
+    def read_all(self) -> dict:
+        return usage_reread.read_all(self.store_path, self.lines.append, seconds=BUDGET)
+
+    def segments(self) -> list[tuple]:
+        return [
+            tuple(row)
+            for row in self.reader.execute(
+                "SELECT run_id, started_at, seconds, quality FROM usage_segments"
+                " ORDER BY run_id, started_at"
+            )
+        ]
+
+    def test_every_waiting_run_is_read_to_the_end_under_the_migration_s_point(self) -> None:
+        self.sessions(7)
+        self.make_stale()
+        self.migration_point()
+
+        report = self.read_all()
+
+        self.assertEqual(set(), self.stale())
+        self.assertEqual(
+            (True, None, 3, 7, 0),
+            tuple(report[key] for key in ("finished", "stopped", "passes", "rebuilt", "refused")),
+        )
+        # One line a pass; the clock moves a second for each run read.
+        self.assertEqual(
+            [
+                "reading again 7 run(s) that wait, with no pause between passes",
+                "read again 3 run(s), 4 waiting, 0 refused, 3 s",
+                "read again 6 run(s), 1 waiting, 0 refused, 6 s",
+                "read again 7 run(s), 0 waiting, 0 refused, 7 s",
+                self.doctor_check()["detail"],
+            ],
+            self.lines,
+        )
+        self.assertEqual(self.doctor_check()["detail"], report["summary"])
+        # The migration's point is this process's: no second snapshot.
+        self.assertEqual([], self.snapshots())
+        # A server started after it is a process of its own, and finds nothing to read.
+        with mock.patch.dict(liveness._TAKEN, clear=True):
+            reader = usage_reread.Reader(self.reader, self.store_path)
+            self.assertFalse(reader.run_pass(self.said.append, BUDGET))
+        self.assertEqual(7, len(self.attempts))
+        self.assertEqual([], self.snapshots())
+
+    def test_ctrl_c_mid_run_keeps_the_runs_read_and_leaves_the_rest_to_the_server(self) -> None:
+        self.sessions(5)
+        before = self.segments()
+        self.make_stale()
+        self.migration_point()
+        real = usage_rebuild.write_rows
+
+        def fourth_interrupted(conn, run_id, *rest):  # type: ignore[no-untyped-def]
+            # Inside the run's transaction, once its old rows are deleted.
+            if len(self.attempts) == 4:
+                raise KeyboardInterrupt
+            return real(conn, run_id, *rest)
+
+        with mock.patch.object(usage_rebuild, "write_rows", fourth_interrupted):
+            report = self.read_all()
+
+        self.assertEqual(("interrupted", 3), (report["stopped"], report["rebuilt"]))
+        self.assertFalse(report["finished"])
+        self.assertEqual(2, len(self.stale()))
+        # The interrupted run's transaction is gone whole: its rows are the ones it had.
+        self.assertEqual(before, self.segments())
+        self.assertIn("stopped (interrupted)", self.lines[-2])
+        self.assertIn("the server reads the 2 left at its pace", self.lines[-2])
+        # The server's reader takes the rest, still under the same point.
+        drain(usage_reread.Reader(self.reader, self.store_path))
+        self.assertEqual(set(), self.stale())
+        self.assertEqual(before, self.segments())
+        self.assertEqual([], self.snapshots())
+
+    def test_a_failure_between_passes_stops_it_and_says_so(self) -> None:
+        self.sessions(5)
+        self.make_stale()
+        self.migration_point()
+        real = usage_reread.Reader.run_pass
+        passes: list[int] = []
+
+        def locked_second(reader, *arguments, **options):  # type: ignore[no-untyped-def]
+            passes.append(1)
+            if len(passes) == 2:
+                raise sqlite3.OperationalError("database is locked")
+            return real(reader, *arguments, **options)
+
+        with mock.patch.object(usage_reread.Reader, "run_pass", locked_second):
+            report = self.read_all()
+
+        self.assertEqual(
+            ("OperationalError: database is locked", 1, 3),
+            (report["stopped"], report["passes"], report["rebuilt"]),
+        )
+        self.assertEqual(2, len(self.stale()))
+        self.assertEqual(2, report["standing"]["waiting"])
+
+    def test_without_the_liveness_file_it_reads_nothing_and_says_why(self) -> None:
+        self.sessions(2)
+        self.make_stale()
+        os.remove(liveness.path_for(self.store_path))
+
+        report = self.read_all()
+
+        self.assertEqual(("no-liveness", 0), (report["stopped"], report["passes"]))
+        self.assertEqual([], self.attempts)
+        self.assertEqual(
+            "no liveness file beside the store: 2 run(s) wait, and nothing reads them again",
+            self.lines[0],
+        )
+        self.assertEqual(2, len(self.stale()))
 
 
 #: A model the price table did not list when its tokens were read.
