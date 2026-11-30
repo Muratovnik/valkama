@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import unittest
+from unittest import mock
 
+from server.telemetry import usage_collect
 from server.telemetry.usage_steps import PEER, PROMPT, Step, codex_step
 from tests.usage_fixtures import HOUR, Case, CodexRun, stamp
 
@@ -148,6 +151,28 @@ class CodexTests(CodexCase):
         self.assertEqual(30.0, self.seconds("sess-1", "grand"))
         self.assertEqual([], self.segments("sess-1", "other"))
 
+    def test_a_child_thread_days_later_and_compressed_is_found_at_any_depth(self) -> None:
+        run = self.rollout()
+        self.ticks((0, HOUR))
+        run.settings(1)
+        run.started(1)
+        run.complete(10)
+        child = CodexRun(self.root / "codex" / "2030/03/08" / "rollout-kid.jsonl", "kid", "sess-1")
+        child.settings(1)
+        child.started(1)
+        child.usage_record(5, input_tokens=9, cached=0, output=1)
+        child.complete(20)
+        child.compress()
+        grand = CodexRun(self.root / "codex" / "2030/03/11" / "rollout-grand.jsonl", "grand", "kid")
+        grand.settings(1)
+        grand.started(1)
+        grand.complete(31)
+        grand.compress(sized=False)
+        self.read()
+        self.assertEqual(9, self.tokens("input_tokens", "sess-1", "kid"))
+        self.assertEqual(30.0, self.seconds("sess-1", "grand"))
+        self.assertTrue(self.run_row("sess-1", "grand")["path"].endswith(".jsonl.zst"))
+
     def test_a_child_with_a_session_row_of_its_own_is_counted_once(self) -> None:
         run = self.rollout()
         self.ticks((0, HOUR))
@@ -185,6 +210,81 @@ class CodexTests(CodexCase):
         self.assertEqual(HOUR - 10, row["human_seconds"])
         self.assertEqual(HOUR - 10, row["subagent_seconds"])
         self.assertEqual(9 + 10 + 5, self.seconds())
+
+
+class CodexRootTests(CodexCase):
+    """Every thread under the Codex roots is read: one whose session names no rollout,
+    one archived away from where it was reported, and one the store has no session of."""
+
+    def one_turn(self, run: CodexRun, tokens: int) -> None:
+        run.settings(1)
+        run.started(1)
+        run.usage_record(5, input_tokens=tokens, cached=0, output=1)
+        run.complete(20)
+
+    def codex_session(self, session: str, path: str) -> None:
+        self.conn.execute(
+            "INSERT INTO sessions(id, client, transcript_path, status, started_at, last_seen)"
+            " VALUES (?, 'codex', ?, 'ended', ?, ?)",
+            (session, path, stamp(0), stamp(0)),
+        )
+        self.conn.commit()
+
+    def test_a_session_that_names_no_rollout_is_read_by_its_thread_under_the_set_root(
+        self,
+    ) -> None:
+        root = self.root / "codex"
+        self.codex_session("sess-1", "")
+        self.ticks((0, HOUR))
+        self.one_turn(CodexRun(root / "2030/03/04" / "rollout-sess-1.jsonl", "sess-1"), 7)
+        unset = mock.patch.dict(os.environ, {"VALKAMA_CODEX_ROLLOUT_ROOT": ""})
+        with unset:
+            self.read()
+        self.assertIsNone(self.run_row())
+        with mock.patch.dict(os.environ, {"VALKAMA_CODEX_ROLLOUT_ROOT": str(root)}):
+            self.collector = usage_collect.Collector(self.reader, self.store_path)
+            self.read()
+        self.assertEqual(7, self.tokens("input_tokens"))
+
+    def test_an_archived_thread_is_read_beside_the_root_its_session_named(self) -> None:
+        home = self.root / "codex-home"
+        name = "rollout-2030-03-04T09-00-00-sess-1.jsonl"
+        self.codex_session("sess-1", str(home / "sessions" / "2030/03/04" / name))
+        self.ticks((0, HOUR))
+        archived = CodexRun(home / "archived_sessions" / name, "sess-1")
+        self.one_turn(archived, 7)
+        archived.compress()
+        self.read()
+        self.assertEqual(7, self.tokens("input_tokens"))
+
+    def test_a_thread_of_no_session_is_its_own_with_its_folder_from_the_first_day(self) -> None:
+        self.one_turn(self.rollout(), 1)
+        self.ticks((0, HOUR))
+        work = self.root / "work" / "beta"
+        stray = CodexRun(
+            self.root / "codex" / "2030/03/05" / "rollout-stray.jsonl", "stray", cwd=str(work)
+        )
+        self.one_turn(stray, 7)
+        stray.compress()
+        kid = CodexRun(self.root / "codex" / "2030/03/09" / "rollout-kid.jsonl", "kid", "stray")
+        self.one_turn(kid, 9)
+        kid.compress(sized=False)
+        # The day before the first session the store has is the first one walked.
+        edge = CodexRun(self.root / "codex" / "2030/03/03" / "rollout-edge.jsonl", "edge")
+        self.one_turn(edge, 3)
+        old = CodexRun(self.root / "codex" / "2030/03/02" / "rollout-old.jsonl", "old")
+        self.one_turn(old, 11)
+        self.read()
+        self.assertEqual(7, self.tokens("input_tokens", "stray"))
+        self.assertEqual(9, self.tokens("input_tokens", "stray", "kid"))
+        self.assertEqual(3, self.tokens("input_tokens", "edge"))
+        self.assertIsNone(self.run_row("old"))
+        self.assertEqual(
+            {"stray": str(work)}, usage_collect.folders(self.reader, ["stray", "old", "sess-1"])
+        )
+        before = self.tokens("input_tokens", "stray")
+        self.read()
+        self.assertEqual(before, self.tokens("input_tokens", "stray"))
 
 
 class ParentTurnTests(CodexCase):

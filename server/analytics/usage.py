@@ -27,7 +27,7 @@ and its refusals, is the one every read over a period takes (`planning.usage.per
 | Dimension | Value | Read from |
 | --- | --- | --- |
 | `account` | the organization a stretch was billed to | the segment, as stored |
-| `project` | the project the item names, `SEVERAL` when it names more than one and none when it names none; a goal's or stage's are those of the tasks under it. A filter admits an item that names any project it names. With no item, the project of the place the session stands (`sessions.session_place`) | the item's projects (`planning.item_projects`), the session and the projects registry |
+| `project` | the project the item names, `SEVERAL` when it names more than one and none when it names none; a goal's or stage's are those of the tasks under it. A filter admits an item that names any project it names. With no item, the project of the place the session stands (`sessions.session_place`), else of the folder its Codex rollout names | the item's projects (`planning.item_projects`), the session and the projects registry |
 | `work_item` | the item a stretch is counted to, `null` for work on no item | the segment |
 | `executor` | the session a card's holder opens: a subagent's work is its session's | `planning.executors` |
 | `role` | who spent it: `main`, a session's own run; `subagent`; `advisor`, a segment an adviser spent, in either | the run and the segment |
@@ -70,6 +70,8 @@ from ..planning import usage as item_usage
 from ..planning.usage import MAX_STEPS, STEPS, UsageQueryError, Value
 from ..projects import project_registry
 from ..quota import accounts, seats
+from ..store_identity.metadata import read_store_metadata
+from ..telemetry import usage_collect
 from . import space_scope
 
 ACCOUNT = "account"
@@ -479,7 +481,9 @@ class _ProjectReads:
     An item's projects are the ones it names (`planning.item_projects`), read for every
     item of the period in one walk; a goal's or stage's are those of the tasks under it.
     Work on no item is the project of the place its session stands, as every reader of a
-    session's place has it.
+    session's place has it. A Codex thread no session row places, one Valkama found under
+    the Codex root or one whose row names no folder, stands in the folder its rollout
+    names (`usage_collect.folders`), placed the same way.
     """
 
     def __init__(
@@ -491,11 +495,16 @@ class _ProjectReads:
         self._items = item_projects.ids_of_items(
             conn, (str(row[_ITEM]) for row in rows if row[_ITEM_HELD] is not None)
         )
+        cardless = {str(row[_SESSION]) for row in rows if row[_ITEM] is None}
+        places = sessions.session_places(conn, cardless, listing)
+        unplaced = {session for session in cardless if places.get(session) is None}
+        if unplaced:
+            scope = str(read_store_metadata(conn)["data_scope_id"])
+            for session, folder in usage_collect.folders(conn, unplaced).items():
+                places[session] = project_registry.place_of_folder(folder, listing, scope)
         self._places = {
             session: None if place is None else str(place["project_id"])
-            for session, place in sessions.session_places(
-                conn, (row[_SESSION] for row in rows if row[_ITEM] is None), listing
-            ).items()
+            for session, place in places.items()
         }
 
     def of(self, row: Sequence) -> frozenset[str] | None:

@@ -31,6 +31,7 @@ from .hooks.place import Place
 from .ops import url_schemes
 from .ops.url_schemes import Installed
 from .planning import executors, leases
+from .telemetry import rollouts
 
 SURFACES = ("desktop", "browser")
 TARGETS = ("session", "file", "folder")
@@ -184,12 +185,14 @@ def _json_field(line: bytes, name: str) -> str:
 
 
 def _originator(path: str) -> str:
-    """Who created a Codex thread, from the first line of its rollout."""
+    """Who created a Codex thread, from the first line of its rollout, plain or compressed."""
 
+    found = rollouts.located(path)
+    if found is None:
+        return ""
     try:
-        with open(path, "rb") as handle:
-            first = handle.readline(_HEAD_BYTES)
-    except OSError:
+        first = rollouts.first_line(found, _HEAD_BYTES)
+    except (OSError, *rollouts.DAMAGED):
         return ""
     try:
         record = json.loads(first)

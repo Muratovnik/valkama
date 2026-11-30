@@ -52,7 +52,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .. import store, store_backups
-from . import liveness, usage_claims, usage_collect
+from . import liveness, rollouts, usage_claims, usage_collect
 from .usage_clock import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT
 from .usage_collect import Collector, Reading, Rereading
 from .usage_ledger import SEGMENT_COLUMNS, TOKEN_COLUMNS, segment_values, stamp, write_rows
@@ -314,7 +314,7 @@ def _readable(run: sqlite3.Row, target: Target | None) -> tuple[Target, str, int
     if path is None:
         raise _RefusedError("missing")
     end = int(run["read_offset"])
-    if os.path.getsize(path) < end:
+    if rollouts.size(path) < end:
         raise _RefusedError("shorter")
     return target, path, end
 
@@ -363,7 +363,7 @@ def _stands(run: sqlite3.Row, again: Rereading) -> bool:
     if usage_collect.source(again.target) != again.path:
         return False
     try:
-        return os.path.getsize(again.path) >= again.end
+        return rollouts.size(again.path) >= again.end
     except OSError:
         return False
 

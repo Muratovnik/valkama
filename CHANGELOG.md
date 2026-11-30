@@ -19,6 +19,13 @@ checkouts are therefore distinguishable even at the same version.
   compresses. On an older Python, `valkama.py` names the version it needs and stops.
   Install a newer Python and run `python valkama.py launcher install` with it.
 
+### Bug Fixes
+
+- Usage counts every Codex thread: one Codex compressed after a week, a child thread
+  started days after its parent, a session whose client reported no rollout, and a
+  thread Valkama has no session of, which counts to the project of the folder it ran in.
+  A compressed thread no longer shows as gone, so its card offers to open it again.
+
 ## [3.0.0](https://github.com/Muratovnik/valkama/compare/v2.9.0...v3.0.0) (2026-11-27)
 
 ### Highlights

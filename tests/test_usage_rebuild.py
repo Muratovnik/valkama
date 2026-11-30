@@ -211,6 +211,22 @@ class EquivalenceTests(RebuildCase):
         self.assert_rebuilds_to_the_same("sess-1", "worker")
 
     def test_a_codex_rollout_read_in_passes_and_chunks(self) -> None:
+        self.assert_codex_read_in_passes(compress=None)
+
+    def test_a_rollout_compressed_between_passes_goes_on_where_it_stopped(self) -> None:
+        self.assert_codex_read_in_passes(compress=True)
+
+    def test_a_compressed_rollout_that_declares_no_size_is_read_the_same(self) -> None:
+        self.assert_codex_read_in_passes(compress=False)
+
+    def assert_codex_read_in_passes(self, *, compress: bool | None) -> None:
+        """A rollout read in two passes and small chunks, then rebuilt to the same rows.
+
+        With `compress`, Codex compresses it between the passes, with its size in the
+        frame header (True) or without (False): the second pass goes on in the `.zst` at
+        the offset the first reached in the plain file, and the rebuild reads the `.zst`.
+        """
+
         path = self.root / "codex" / "2030/03/04" / "rollout-sess-1.jsonl"
         rollout = CodexRun(path, "sess-1", originator="codex-tui", creator_account_id="acct-0001")
         self.conn.execute(
@@ -227,14 +243,20 @@ class EquivalenceTests(RebuildCase):
         rollout.output(40, "c1")
         rollout.usage_record(50, input_tokens=1000, cached=800, output=30, reasoning=10)
         self.read()
+        self.assertGreater(self.run_row()["read_offset"], 0)
         rollout.complete(60)
         rollout.settings(HOUR + 60, effort="low")
         rollout.started(HOUR + 60)
         rollout.usage_record(HOUR + 65, input_tokens=2000, cached=100, output=60)
         rollout.complete(HOUR + 70)
+        size = path.stat().st_size
+        read_from = path if compress is None else rollout.compress(sized=compress)
         self.read()
+        row = self.run_row()
+        self.assertEqual((str(read_from), size), (row["path"], row["read_offset"]))
         self.assertEqual(90, self.tokens("output_tokens"))
-        self.assertEqual(HOUR, round(self.run_row()["human_seconds"]))
+        self.assertEqual(200 + 1900, self.tokens("input_tokens"))
+        self.assertEqual(HOUR, round(row["human_seconds"]))
         self.assertEqual(
             [("acct-0001", "terminal", "high"), ("acct-0001", "terminal", "low")],
             [(row["organization"], row["environment"], row["effort"]) for row in self.segments()],
