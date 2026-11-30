@@ -422,7 +422,7 @@ export interface AxisLabel {
 }
 
 /** The room kept between two words on the axis, in pixels: a space of the page's grid. */
-export const LABEL_GAP = 8
+const LABEL_GAP = 8
 
 /**
  * Where each word the axis writes starts in the field, by its key: each word in rank order, by
