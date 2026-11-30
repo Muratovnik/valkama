@@ -126,6 +126,7 @@ class Clock:
         keeps_transcript: Callable[[str], bool],
         *,
         child: bool = False,
+        sink: Callable[[float, float, str], None] | None = None,
     ) -> None:
         self.high: float | None = state.get("high")
         self.first: float | None = state.get("first")
@@ -146,6 +147,8 @@ class Clock:
         self.keeps_transcript = keeps_transcript
         #: Whether this is a subagent's or a child thread's run, which has a main agent.
         self.child = child
+        #: Who hears each stretch of time as the clock decides it (`_tell`); nobody by default.
+        self.sink = sink
         self._handlers: dict[str, Callable[[Step], None]] = {
             SERVICE: self._on_service,
             NOTIFIED: self._on_notified,
@@ -229,11 +232,30 @@ class Clock:
             for part_start, part_end, quality in parts:
                 self.ledger.work(part_start, part_end, quality)
             self.left_out[GAP] += dark
+            if self.sink is not None:
+                _tell(self.sink, start, end, WORK, [(part[0], part[1]) for part in parts])
             return
         holes = self.coverage.holes_within(start, end)
         self.left_out[GAP] += holes if klass != GAP else end - start
         if klass != GAP:
             self.left_out[klass] += end - start - holes
+        if self.sink is not None:
+            if klass == GAP:
+                self.sink(start, end, GAP)
+            else:
+                _tell(self.sink, start, end, klass, self._seen(start, end))
+
+    def _seen(self, start: float, end: float) -> list[tuple[float, float]]:
+        """What of `start`..`end` lies outside the holes, as `_span` counts it for a pause."""
+
+        seen, cursor = [], start
+        for hole_start, hole_end in self.coverage.holes(start, end):
+            if hole_start > cursor:
+                seen.append((cursor, hole_start))
+            cursor = hole_end
+        if cursor < end:
+            seen.append((cursor, end))
+        return seen
 
     def _counts_as_script(self, entry: dict) -> bool:
         return entry["kind"] == SCRIPT or not self.keeps_transcript(str(entry.get("task")))
@@ -435,3 +457,28 @@ class Clock:
         self._to(step.at, self._running_class(step.at))
         if not self.open:
             self.phase = _FAILED
+
+
+def _tell(
+    sink: Callable[[float, float, str], None],
+    start: float,
+    end: float,
+    klass: str,
+    kept: list[tuple[float, float]],
+) -> None:
+    """Tell the sink a stretch piece by piece: what counts as `klass`, and the rest as `gap`.
+
+    The pieces are the ones `_span` adds up, so what the sink hears of each class sums to
+    what the clock and the ledger keep: the timeline divides the clock's time, it does not
+    judge it again (L1).
+    """
+
+    cursor = start
+    for kept_start, kept_end in kept:
+        if kept_start > cursor:
+            sink(cursor, kept_start, GAP)
+        if kept_end > kept_start:
+            sink(kept_start, kept_end, klass)
+        cursor = max(cursor, kept_end)
+    if cursor < end:
+        sink(cursor, end, GAP)

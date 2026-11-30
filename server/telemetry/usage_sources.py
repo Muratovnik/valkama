@@ -285,6 +285,11 @@ class SourceMemo:
     #: Whether the transcript held records of another session: a fork's, whose context
     #: starts with what that session held.
     inherited: bool = False
+    #: What records that are no step say for the timeline, in order, until the next step
+    #: takes it (`usage_steps.Hook`, `usage_steps.Ran`, a compaction): no text, as above.
+    #: Not in `saved`: the timeline is built in memory from one read (`usage_timeline`), so
+    #: what a chunk's last records left goes with that chunk.
+    marks: list[object] = field(default_factory=list)
 
     def saved(self) -> dict:
         """This memo as JSON, for the run's state between two chunks (`restored`)."""
@@ -847,18 +852,29 @@ def _path_key(path: str) -> str:
     return hashlib.blake2b(normal.casefold().encode(), digest_size=8).hexdigest()
 
 
+def codex_tool(payload: Mapping[str, object]) -> str | None:
+    """A Codex call's tool as a subject: its name, or `mcp:<server>/<tool>` in an MCP namespace."""
+
+    server = _mcp_server(payload)
+    if server is not None:
+        return subject(f"mcp:{server}/{payload.get('name')}")
+    return tool_subject(payload.get("name"))
+
+
+def _mcp_server(payload: Mapping[str, object]) -> str | None:
+    namespace = payload.get("namespace")
+    if isinstance(namespace, str) and namespace.startswith("mcp__"):
+        return namespace[5:].strip("_")
+    return None
+
+
 def _codex_targets(
     payload: Mapping[str, object], code: str, memo: SourceMemo
 ) -> tuple[Target, ...]:
     """What a Codex call's output will be a source of (see the module's Codex rules)."""
 
-    name = payload.get("name")
-    namespace = payload.get("namespace")
-    if isinstance(namespace, str) and namespace.startswith("mcp__"):
-        server = namespace[5:].strip("_")
-        return ((TOOL, subject(f"mcp:{server}/{name}"), RESULT),)
-    if name != _EXEC:
-        return ((TOOL, tool_subject(name), RESULT),)
+    if payload.get("name") != _EXEC or _mcp_server(payload) is not None:
+        return ((TOOL, codex_tool(payload), RESULT),)
     targets: list[Target] = []
     if "SKILL.md" in code and not _WRITES.search(code):
         for found in _SKILL_PATH.finditer(code):

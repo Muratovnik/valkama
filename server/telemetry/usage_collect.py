@@ -54,8 +54,11 @@ from .usage_ledger import (
 from .usage_prices import PRICE_BOOK
 from .usage_sources import SourceMemo, unparsed
 from .usage_steps import (
+    ATTACHMENT_HEAD,
     ENVIRONMENT,
+    HOOK_KEY,
     Step,
+    claude_hook,
     claude_step,
     codex_step,
     environment,
@@ -285,6 +288,11 @@ def steps_of(
     for line in lines:
         if not worth_parsing(line):
             if claude:
+                hook_at = line.find(HOOK_KEY, 0, ATTACHMENT_HEAD)
+                if hook_at >= 0:
+                    hook = claude_hook(line, own, hook_at)
+                    if hook is not None:
+                        joins.marks.append(hook)
                 found = unparsed(line, own, joins)
                 if found:
                     joins.pending += found
