@@ -286,7 +286,7 @@ class ParentTurnTests(CodexCase):
         self.assertEqual(0, row["human_seconds"])
         self.assertEqual(0, row["subagent_seconds"])
 
-    def test_a_childs_turn_its_client_says_a_person_started_waits_for_the_person(self) -> None:
+    def test_a_child_threads_turn_a_person_started_waits_for_the_person(self) -> None:
         run = self.child()
         self.ticks((0, 2 * HOUR))
         run.started(1, initiator="/main", parent_turn="turn-p1")
