@@ -56,6 +56,7 @@ import type {
 } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type { GraphScope } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 import { endBox } from '@/widgets/work-item-graph/utils/graphLineReach.ts'
+import { workFillsAt } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
 import { foldTarget, frameTarget } from '@/widgets/work-item-graph/utils/graphWalk.ts'
 
 import { waitingOn } from '@/entities/work-item/utils/waiting.ts'
@@ -258,6 +259,7 @@ const { anyMoving, hasEdges, holds, keepEdges, keptHolds, keptSigns, moving, sig
   useGraphKey({
     drawn: drawnField,
     edges: () => props.edges,
+    farReachable: () => workFillsAt(minZoom.value),
     inChain: () => inChain.value,
     item: (id) => briefById.value.get(id),
     live,

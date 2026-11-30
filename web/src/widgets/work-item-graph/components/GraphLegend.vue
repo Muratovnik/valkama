@@ -32,7 +32,8 @@
  * the field draws it. Nearer in the word's place is kept, unseen, while one would, so a zoom
  * moves no word of the key: at the key's head, which the key, flush with the strip's end,
  * leaves empty anyway, so the unseen place pulls no word back from that end. Only the key
- * reads that zoom, and changes once, where it crosses.
+ * reads that zoom, and changes once, where it crosses. A forced palette clears a held block to
+ * its ground as it clears any other, so there the key has no muted fill to name.
  *
  * A link whose far end lies in a space the read could not read is not drawn, and the key
  * says so, by the space's key where the link names it (`unread`). That entry is a fact
@@ -250,6 +251,10 @@ const holdEntry = computed(() =>
    text's, a context line in the one kept for what is quieter, a live line in the one kept for
    what is picked out. The key's samples take the same, so each matches the line it names. */
 @media (forced-colors: active) {
+  .graph-legend-hold {
+    display: none;
+  }
+
   .stroke {
     border-top-color: CanvasText;
     forced-color-adjust: none;

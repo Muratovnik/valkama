@@ -2859,9 +2859,10 @@ would not read on it. Nearer in the state's colour stands, so a held block's ref
 keeps its contrast where it is still read. A chain's colours are places in the chain, not
 holds, and stay. The key names the muted fill, «взята, работа не идёт», while a block on
 the field draws it, and keeps that word's place unseen nearer in while one would, so
-crossing the eighth moves no word of the key. A forced palette clears every block to its
-ground, so there a block with work going on is filled in the colour it keeps for what is
-picked out, as a live line is drawn. Only a card with live work on it follows the zoom's
+crossing the eighth moves no word of the key; where the camera cannot go out past an eighth,
+as on a phone, it keeps no place. A forced palette clears every block to its ground, so
+there a block with work going on is filled in the colour it keeps for what is picked out,
+as a live line is drawn, and the key names no muted fill. Only a card with live work on it follows the zoom's
 scale for its marks, and of the rest only a held block, and the key, read the one zoom
 where the fill changes, so the camera moving changes no other card. The ring and the sign are the card's own, not its
 lines', so a task with no links is marked as one with links is.

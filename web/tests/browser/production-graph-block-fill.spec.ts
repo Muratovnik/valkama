@@ -199,6 +199,20 @@ test('out past an eighth a block worked on is filled in the hue of work under wa
   })
   expect(farKey.words).toEqual(nearKey.words)
   expect(farKey.height).toBe(nearKey.height)
+  // The key a narrow workspace opens from the bar holds the same word, out of sight here.
+  await expect(page.locator('.graph-bar .graph-legend-hold')).toHaveCount(1)
+})
+
+test('where the camera cannot go out past an eighth, the key keeps no place for the muted fill', async ({
+  page,
+}) => {
+  // A phone's field goes no further out than its cards read, far nearer in than an eighth.
+  await openBroadField(page, 390, 844, UNHELD)
+  await page.locator('.graph-options-toggle').click()
+  const key = page.locator('.graph-bar .graph-legend')
+  await expect(key).toBeVisible()
+  await expect(key.locator('.graph-legend-item, .graph-legend-state').first()).toBeVisible()
+  await expect(key.locator('.graph-legend-hold')).toHaveCount(0)
 })
 
 test('in a forced palette a block worked on far out is filled in the colour kept for what is picked out', async ({
@@ -228,4 +242,8 @@ test('in a forced palette a block worked on far out is filled in the colour kept
   expect(painted.kept.fill).not.toBe(painted.kept.ink)
   expect(painted.blocks).toHaveLength(WORKED.length)
   for (const block of painted.blocks) expect(block).toEqual(painted.kept)
+  // The palette clears a held block as it clears any other: the key names no muted fill.
+  const hold = page.locator('.graph-legend-on-field .graph-legend-hold')
+  await expect(hold).toHaveCount(1)
+  await expect(hold).toBeHidden()
 })

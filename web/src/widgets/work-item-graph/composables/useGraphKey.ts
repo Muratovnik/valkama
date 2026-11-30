@@ -26,6 +26,8 @@ interface KeyInput {
   live: Ref<Readonly<Record<string, LiveWork>>>
   projected: Ref<FrameProjection | null>
   edges: () => readonly PlanningEdge[]
+  /** The camera can go out past the zoom where a block's fill says work going on. */
+  farReachable: () => boolean
   /** The field is narrowed to a chain, whose colours are places in it rather than holds. */
   inChain: () => boolean
   /** An item of the field by its id. */
@@ -71,9 +73,12 @@ export function useGraphKey(input: KeyInput) {
   /**
    * Whether one of these cards is a hold with no work going on outside a chain: zoomed out
    * past telling the two apart, its block goes muted (`farFillOf`), and the key names that.
-   * The zoom stays the key's own to read, so the view re-renders at no zoom.
+   * Where the camera cannot go out that far, as on a phone, no block ever goes muted, and the
+   * key keeps no place for the word. The zoom stays the key's own to read, so the view
+   * re-renders at no zoom.
    */
   const holdAmong = (ids: readonly string[]) =>
+    input.farReachable() &&
     !input.inChain() &&
     ids.some((id) => {
       const item = input.item(id)
