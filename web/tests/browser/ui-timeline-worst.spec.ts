@@ -11,6 +11,8 @@
  * - the card's strip draws each of its stretches with no work, all of them inside folds, writes a
  *   span's words wherever its width holds them and nowhere it does not, and leaves a gap between
  *   two spans that meet, its states marked in their categories' tones (`TimelineLane`);
+ * - the head of the overview and the axis stays on screen while every row scrolls past under it,
+ *   and a row the keyboard brings into view stops below it (`TimelineTracks`);
  *
  * Every part is read by the hook its component documents (`data-region`, `data-key`,
  * `data-part`, `data-fold`, `data-id`).
@@ -20,7 +22,7 @@ import type { Page } from '@playwright/test'
 
 import { contrast } from '../paletteColors.ts'
 import { test } from './test.ts'
-import { WORST_FOLDS, worstStrip } from './timelineWorstFixtures.ts'
+import { WORST_FOLDS, worstStrip, worstTracks } from './timelineWorstFixtures.ts'
 
 const WIDTHS = [
   { height: 800, width: 1280 },
@@ -417,5 +419,73 @@ test.describe("the card's strip on the worst case", () => {
     expect(faults.cut).toHaveLength(1)
     expect(faults.missing).toHaveLength(1)
     expect(faults.touching).toHaveLength(1)
+  })
+})
+
+/** Where the head of the overview and the axis stands in the box that scrolls the rows, how far
+    that box has scrolled, and where the focused row stands in it. */
+function headPlace(page: Page) {
+  return page.locator('[data-region="head"]').evaluate((head) => {
+    let scroller = head.parentElement
+    while (scroller && !/auto|scroll/u.test(getComputedStyle(scroller).overflowY))
+      scroller = scroller.parentElement
+    const port = scroller?.getBoundingClientRect() ?? { bottom: innerHeight, top: 0 }
+    const box = head.getBoundingClientRect()
+    const row = document.activeElement?.closest('tr')?.getBoundingClientRect()
+    return {
+      bottom: box.bottom - port.top,
+      height: port.bottom - port.top,
+      rowTop: row ? row.top - port.top : null,
+      scrolled: scroller?.scrollTop ?? 0,
+      top: box.top - port.top,
+    }
+  })
+}
+
+/** Open every folded row of the tree, one at a time, as a reader pressing each toggle would. */
+async function openEveryRow(page: Page) {
+  const folded = page.locator('tbody tr[aria-expanded="false"]')
+  while ((await folded.count()) > 0) await folded.first().locator('button').click()
+}
+
+/** How many rows the whole tree draws open: the strip's four, each track and each track's calls. */
+const openRows = (lang: 'en' | 'ru') => {
+  const tracks = worstTracks(lang)
+  return 4 + tracks.length + tracks.filter((track) => track.calls.length > 0).length
+}
+
+test.describe('the head on the worst case', () => {
+  for (const { lang, size } of [CELLS[0], CELLS[4]]) {
+    test(`at ${size.width} px the overview and the axis stay over every row as they scroll`, async ({
+      page,
+    }) => {
+      await open(page, size, lang)
+      await openEveryRow(page)
+      await expect(page.locator('tbody tr[data-id]')).toHaveCount(openRows(lang))
+      await page.locator('tr[data-id="main"]').focus()
+      await page.keyboard.press('End')
+      await expect(page.locator('tbody tr[data-id]').last()).toBeFocused()
+      const end = await headPlace(page)
+      // The page scrolled to the last row, and the head stands whole in view over it.
+      expect(end.scrolled).toBeGreaterThan(0)
+      expect(end.top).toBeGreaterThanOrEqual(-0.5)
+      expect(end.bottom).toBeLessThanOrEqual(end.height)
+      expect(end.rowTop ?? 0).toBeGreaterThanOrEqual(end.bottom)
+    })
+  }
+
+  test('the check finds a head the rows scroll away', async ({ page }) => {
+    // The present control of the place above: the same walk to the last row with the head left
+    // in the flow of the page, so it scrolls away with the rows.
+    await open(page, WIDTHS[0], 'ru')
+    await openEveryRow(page)
+    await page.locator('[data-region="head"]').evaluate((head) => {
+      head.style.position = 'static'
+    })
+    await page.locator('tr[data-id="main"]').focus()
+    await page.keyboard.press('End')
+    const end = await headPlace(page)
+    expect(end.scrolled).toBeGreaterThan(0)
+    expect(end.top).toBeLessThan(0)
   })
 })

@@ -9,7 +9,8 @@
  * name and its lane (`TimelineLane`), the names beside the lanes while the tracks have room for
  * both and over them where they do not. Hours when no track works fold into a mark of one width,
  * which names its length on the axis. Over the axis stands the whole scope (`TimelineOverview`)
- * with the frame of the part shown, which the frame moves.
+ * with the frame of the part shown, which the frame moves. The two are one head
+ * (`data-region="head"`) that stays at the top of what scrolls the rows while they pass under it.
  *
  * The keyboard walks the rows as every tree does (`useListKeys`): ↑ and ↓ between tracks, → into a
  * track's lane and ← back, and in the lane ← and → between its stretches, Home and End to its
@@ -374,6 +375,10 @@ function rowAttrs(line: Line) {
 const toggle = (line: Line) => keys.toggle(line.id)
 const enter = (line: Line) => lanes.get(line.id)?.enter()
 
+/** The head of the overview and the axis, whose height a row brought into view stops below. */
+const head = ref<HTMLElement | null>(null)
+const { height: headHeight } = useElementSize(head)
+
 /** Tracks this narrow are zoomed by buttons as well, under them. */
 const BUTTONS_BELOW = 480
 const root = ref<HTMLElement | null>(null)
@@ -396,6 +401,7 @@ const buttons = computed(() => rootWidth.value > 0 && rootWidth.value < BUTTONS_
     <div
       v-else
       class="timeline-body"
+      :style="{ '--timeline-head-size': `${headHeight}px` }"
     >
       <p
         v-if="countedWords"
@@ -404,29 +410,35 @@ const buttons = computed(() => rootWidth.value > 0 && rootWidth.value < BUTTONS_
       >
         {{ countedWords }}
       </p>
-      <TimelineOverview
-        v-if="!loading"
-        class="timeline-lanes-column"
-        :field="field"
-        :label="t('analytics.timeline.overview.label')"
-        :now="now"
-        :tracks="tracks"
-        :value-text="shownWords"
-        :view="view"
-        @pan="pan"
-      />
-      <span
-        v-else
-        class="timeline-lanes-column timeline-placeholder timeline-placeholder-overview"
-        aria-hidden="true"
-      />
-      <TimelineAxis
-        ref="axis"
-        class="timeline-lanes-column"
-        :folds="foldMarks"
-        :ticks="ticks"
-        :width="width"
-      />
+      <div
+        ref="head"
+        class="timeline-head"
+        data-region="head"
+      >
+        <TimelineOverview
+          v-if="!loading"
+          class="timeline-lanes-column"
+          :field="field"
+          :label="t('analytics.timeline.overview.label')"
+          :now="now"
+          :tracks="tracks"
+          :value-text="shownWords"
+          :view="view"
+          @pan="pan"
+        />
+        <span
+          v-else
+          class="timeline-lanes-column timeline-placeholder timeline-placeholder-overview"
+          aria-hidden="true"
+        />
+        <TimelineAxis
+          ref="axis"
+          class="timeline-lanes-column"
+          :folds="foldMarks"
+          :ticks="ticks"
+          :width="width"
+        />
+      </div>
       <div
         v-if="loading"
         class="timeline-rows timeline-rows-loading"

@@ -1,8 +1,13 @@
 /*
- * The timeline's tracks (`TimelineTracks`) as a grid of two columns, the names and the lanes: the
- * overview and the axis stand over the lanes, and every row of the tree is a row of the same two
- * columns, so a name, its lane and the axis keep one line each. Where the tracks are narrower
+ * The timeline's tracks (`TimelineTracks`) on two columns, the names and the lanes: the head of
+ * the overview and the axis stands over the lanes, and every row of the tree is a row of the same
+ * two columns, so a name, its lane and the axis keep one line each. Where the tracks are narrower
  * than both need, a row's name stands over its lane and the lanes take the whole width.
+ *
+ * The head stays at the top of what scrolls the page while the rows pass under it, on the ground
+ * the tracks lie on, so a row far down still reads against the axis; it is a box of its own in a
+ * column of boxes rather than a cell of one grid, since a grid's cell holds a sticky box inside
+ * itself. A row the keyboard brings into view stops below the head rather than under it.
  */
 .timeline-tracks {
   min-width: 0;
@@ -11,19 +16,24 @@
 }
 
 .timeline-body {
+  /* The head's height, which the component writes once the head is laid out. */
+  --timeline-head-size: 0px;
   --timeline-names: 11.25rem;
 
-  display: grid;
-  grid-template-columns: var(--timeline-names) minmax(0, 1fr);
-  gap: var(--space-2) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
   min-width: 0;
 }
 
-.timeline-counted,
-.timeline-rows,
-.timeline-zoom,
-.timeline-legend {
-  grid-column: 1 / -1;
+.timeline-head {
+  position: sticky;
+  inset-block-start: var(--size-stuck-top, 0);
+  z-index: 1;
+  display: grid;
+  grid-template-columns: var(--timeline-names) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  background: var(--color-chart-table-ground, var(--color-canvas));
 }
 
 .timeline-lanes-column {
@@ -54,6 +64,9 @@
   column-gap: var(--space-3);
   align-items: center;
   min-block-size: var(--space-6);
+  scroll-margin-block-start: calc(
+    var(--size-stuck-top, 0px) + var(--timeline-head-size, 0px) + var(--space-2)
+  );
 }
 
 .timeline-name {
@@ -121,7 +134,7 @@
 
 /* Narrower than a name's column and a useful lane, a row's name stands over its lane. */
 @container timeline (width < 580px) {
-  .timeline-body {
+  .timeline-head {
     grid-template-columns: minmax(0, 1fr);
   }
 
