@@ -12,8 +12,9 @@
  * it, and each of them keeps its stop for the keyboard, drawn by its ring and lift alone. The
  * keyboard's ring is drawn last in the lane, round the stop it holds, so no mark or column
  * covers a side of it. A
- * stretch still running reaches now and is hatched, the one sign of a figure not final yet; one
- * whose card may still move is underlined; one on another card is muted.
+ * stretch still running reaches now and is hatched, the one sign of a figure not final yet, and so
+ * is the column of a pixel it stands in, whichever look won the pixel; one whose card may still
+ * move is underlined; one on another card is muted.
  *
  * A row of a card's strip is drawn whole through the folds (`stripParts`), since a card's state
  * goes on while no track works: a span ends a gap short of the next, so two of one paint stand
@@ -124,19 +125,25 @@ const columns = computed(() =>
         const held = column.indexes.flatMap((index) => props.marks[index] ?? [])
         const { size, top } = bandOf(mark)
         const hint = props.columnHint?.(held) ?? null
-        return [{ ...column, hint, key: `column:${column.x}`, mark, size, top }]
+        // A pixel that holds a stretch still running is not final either, whichever look won it.
+        const running = held.some((one) => one.end === null)
+        return [{ ...column, hint, key: `column:${column.x}`, mark, running, size, top }]
       })
     : [],
 )
 
 type Column = (typeof columns.value)[number]
 
-/** What a pixel's column says as data: the look that won it, its paint, and the stretches in it. */
-function columnAttrs({ indexes, mark }: Column) {
+/**
+ * What a pixel's column says as data: the look that won it, its paint, the stretches in it, and
+ * whether one of them still runs.
+ */
+function columnAttrs({ indexes, mark, running }: Column) {
   return {
     'data-height': mark.height,
     'data-look': mark.look,
     'data-muted': mark.muted ? '' : undefined,
+    'data-open': running ? '' : undefined,
     'data-parts': indexes.join(' '),
     'data-slot': mark.slot,
     'data-tone': mark.tone,
@@ -356,6 +363,7 @@ defineExpose({ enter })
       class="lane-column series-fill"
       aria-hidden="true"
       data-mark="column"
+      :class="{ hatched: column.running }"
       :x="column.x"
       :y="column.top"
       :width="column.width"
