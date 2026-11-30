@@ -4,19 +4,23 @@ The gap between neighbouring records counts as work, except:
 
 | Left out as | When |
 |---|---|
-| `human` | a turn ended and the next thing is a person's prompt; a question to a person (`AskUserQuestion`, `request_user_input`) from its call to its answer; a notice that waits for the person (`attention` with a type in `hooks.turns.ASKS`, or with none) until the call goes on |
+| `human` | a turn ended and the next thing is a person's prompt, or a service record the model replies to with nothing of the run's own running (below); a question to a person (`AskUserQuestion`, `request_user_input`) from its call to its answer; a notice that waits for the person (`attention` with a type in `hooks.turns.ASKS`, or with none) until the call goes on |
 | `subagent` | a turn ended and the next thing is a subagent's notice or message, or a foreground subagent call. That time is in the subagent's own segments. A subagent with no transcript of its own has nobody else to carry it, so it counts here instead |
 | `parent` | in a subagent's or a child thread's run only (`child`), a turn ended and the next thing starts a turn its main agent started (`Step.by_parent`): a Claude coordinator's message, a Codex turn an agent started, a reviewer thread's, or one whose client names nobody. A run of a session's own keeps `human` and `subagent` for these |
-| `background` | a turn ended and the run's own background work ended the pause: a notice naming one of its background commands, or a keep-warm wake while one of them runs (below) |
+| `background` | a turn ended and the run's own background work ended the pause: a notice naming one of its background commands, or a keep-warm wake or a service record the model replies to while one of them runs (below) |
 | `external` | after `system/api_error` until the next reply, and a model wait over `MODEL_WAIT_LIMIT_SECONDS` |
 | `gap` | what lies in a hole between liveness intervals, and everything between the last record of a run that fell (a prompt arrives with a tool call unanswered) and the next one: nothing is built on a run's end |
 
 A record that keeps the books (`usage_steps.SERVICE`: a stop hook's summary, a hook's
-message, a reminder, a keep-warm wake) is nobody's input. It ends a pause as the turn's
-end would: within `_ENDING_SECONDS` of the last record it is more of the ending, and
-later the pause before it is left out as `human`, unless it is a keep-warm wake the run's
-own background work explains (below). The model's reply after it is work, not a person's
-turn.
+message, a reminder the client writes, a compaction's boundary, a keep-warm wake) is
+nobody's input. Within `_ENDING_SECONDS` of the last record it is more of the ending. Later
+a keep-warm wake ends the pause before it (below), and any other such record ends nothing:
+the step after it decides (`Clock.served`). An input, a person's prompt, a subagent's
+message or a notice, ends the pause by its own rule, as if the record were not there; a
+client writes such a record the moment it hands an input over, such as the reminder of the
+tools used before a compaction that comes just before a subagent's message. The model's
+reply after it means the record itself ended the pause, which then takes the class a wake
+would give it, and the reply is work, not a person's turn.
 
 Time with no tick to read has no `gap` of its own but the limit of `liveness`, so a client
 closed while a reply was due reads as `external` there. It stays out of the work either way.
@@ -29,15 +33,16 @@ run, a session's own and a subagent's, Claude's and Codex's:
 
 - `background` when the step is the run's own background work speaking: a notice naming
   one of the commands the clock holds (its last notice, or a Monitor's event), or a
-  keep-warm wake while the clock holds one of them. A subagent run in the background with
-  no transcript of its own counts as such a command (`_counts_as_script`): nobody else
-  carries its time.
-- `subagent` when a keep-warm wake comes while the clock holds only the run's own
-  background subagents.
+  keep-warm wake, or a service record the model replies to, while the clock holds one of
+  them. A subagent run in the background with no transcript of its own counts as such a
+  command (`_counts_as_script`): nobody else carries its time.
+- `subagent` when such a wake or service record comes while the clock holds only the run's
+  own background subagents.
 - `human` when the step is a notice that its command was lost when its client exited
   (`Step.lost`), as a resume is a person's.
 - Otherwise the class the pause has without background work: a person's prompt is
-  `human`, an own subagent's notice `subagent`, a coordinator's message `parent`.
+  `human`, an own subagent's notice `subagent`, a coordinator's message `parent`, and a
+  service record that ends the pause, a wake's or one the model replies to, `human`.
 
 There is no limit, and nothing is rewritten later: a pause is decided when the step that
 ends it is read, a pause cut by several wakes piece by piece, and a command that never
@@ -128,6 +133,10 @@ class Clock:
         self.asking: bool = state.get("asking", False)
         self.open: dict[str, str] = state.get("open", {})
         self.background: dict[str, dict] = state.get("background", {})
+        #: The moment of the latest service record after the ending's minute while the step
+        #: after it has yet to decide the pause it falls in (see the module); a step that
+        #: moves the clock decides it.
+        self.served: float | None = state.get("served")
         self.left_out: dict[str, float] = {
             **dict.fromkeys(LEFT_OUT, 0.0),
             **state.get("left_out", {}),
@@ -156,6 +165,7 @@ class Clock:
             "asking": self.asking,
             "open": self.open,
             "background": self.background,
+            "served": self.served,
             "left_out": self.left_out,
         }
 
@@ -206,6 +216,7 @@ class Clock:
             self.asking = True
 
     def _to(self, at: float, klass: str) -> None:
+        self.served = None
         start = self.high
         if start is not None and at > start:
             self._span(start, at, klass)
@@ -265,19 +276,21 @@ class Clock:
         if call is not None and final:
             del self.background[call]
 
-    def _paused(self, step: Step, call: str | None) -> str | None:
-        """What the run's own background work makes of the pause `step` ends; None when the
+    def _paused(self, call: str | None, *, lost: bool = False, wake: bool = False) -> str | None:
+        """What the run's own background work makes of the pause a step ends; None when the
         step is not that work speaking and the pause keeps its class (see the module).
 
-        `call` is the background call the step names that the clock holds, if any. The one
-        place a pause's background class is decided, for a notice and for a wake alike.
+        `call` is the background call the step names that the clock holds, if any, `lost`
+        whether it says that call was lost, and `wake` whether the step woke the run: a
+        keep-warm wake, or a service record the model replies to. The one place a pause's
+        background class is decided, for a notice, a wake and a service record alike.
         """
 
-        if step.lost:
+        if lost:
             return HUMAN
         if call is not None:
             return BACKGROUND if self._counts_as_script(self.background[call]) else None
-        if step.wake and self.background:
+        if wake and self.background:
             if any(self._counts_as_script(entry) for entry in self.background.values()):
                 return BACKGROUND
             return SUBAGENT
@@ -297,13 +310,23 @@ class Clock:
             self.phase = _SERVED
             return
         if self.phase in (_FINISHING, _SERVED):
-            # The pause before a service record, a keep-warm wake's among them (see the
-            # module); within the ending's minute it is more of the ending.
-            came_back = self._came_back(step.at)
-            self._to(step.at, (self._paused(step, None) or HUMAN) if came_back else WORK)
+            if not self._came_back(step.at):
+                # Within the ending's minute it is more of the ending.
+                self._to(step.at, WORK)
+            elif step.wake:
+                self._woke(step.at)
+            else:
+                # Nobody's input after the ending: the step after it decides the pause.
+                self.served = step.at
+                return
             self.phase = _SERVED
             return
         self._to(step.at, self._running_class(step.at))
+
+    def _woke(self, at: float) -> None:
+        """Something that is no input woke the run at `at` and ended the pause there."""
+
+        self._to(at, self._paused(None, wake=True) or HUMAN)
 
     def _on_notified(self, step: Step) -> None:
         call = self._linked(step.links)
@@ -314,7 +337,7 @@ class Clock:
         if self.phase not in _ENDED:
             self._to(step.at, self._running_class(step.at))
         else:
-            klass = self._paused(step, call)
+            klass = self._paused(call, lost=step.lost)
             if klass is not None:
                 self._to(step.at, klass)
         self._settle(call, step.final)
@@ -334,7 +357,7 @@ class Clock:
         if self.open:
             self._to(step.at, self._tools_class(()))
         elif self.phase in _ENDED:
-            self._input(step, self._paused(step, call) or SUBAGENT)
+            self._input(step, self._paused(call, lost=step.lost, wake=step.wake) or SUBAGENT)
         else:
             # Inside a turn no pause ends, and a notice keeps the class it had.
             script = call is not None and self._counts_as_script(self.background[call])
@@ -377,6 +400,11 @@ class Clock:
         self.asking = False
 
     def _on_reply(self, step: Step) -> None:
+        if self.served is not None:
+            # The model answers a service record no input followed: that record ended the
+            # pause, as a wake does.
+            self._woke(self.served)
+            self.phase = _SERVED
         if self.phase == _SERVED:
             # The model answers what the service record handed it: its own turn, which
             # starts at that record.

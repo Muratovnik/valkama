@@ -452,6 +452,60 @@ class BackgroundTests(WaitCase):
                 self.assertEqual(1000, sum(left.values()))
                 self.assert_whole(1025, session)
 
+    def test_a_service_record_after_the_ending_leaves_the_pause_to_the_step_after_it(
+        self,
+    ) -> None:
+        """A service record over a minute after a turn ended is nobody's input, such as the
+        reminder a client writes just before it hands a subagent's message over.
+
+        An input after it ends the pause by its own rule: a subagent's message as
+        `subagent`, a person's prompt as `human`, its own command's notice as `background`.
+        The model's reply after it means the record ended the pause, which takes a wake's
+        class up to it: `background` with a command of the run's own running, `subagent`
+        with only its own background subagent, `human` with nothing; the reply is work.
+        The record is the last one of a first read, so the next read decides the pause.
+        """
+
+        self.ticks((0, 3000))
+        inputs = ("peer", "person", "notice")
+        replies = ("command", "agent", "alone")
+        runs = {}
+        for session in inputs + replies:
+            run = runs[session] = self.session(session)
+            run.prompt(0)
+            if session in ("notice", "command"):
+                run.reply(10, tools=(("b1", "Bash"),), background=True)
+                run.background_result(12, "b1", "task-1")
+            elif session == "agent":
+                run.reply(10, tools=(("a1", "Agent"),))
+                run.agent_launched(10, "a1", "helper")
+            run.end_turn(20)
+            run.prompt(1000, "a reminder the client writes", origin=None, isMeta=True)
+        helper = self.subagent("agent", "helper")
+        helper.prompt(13, "go", origin=None)
+        helper.end_turn(900)
+        self.read()
+        runs["peer"].prompt(1000, "a subagent's report", origin="peer", isMeta=True)
+        runs["person"].prompt(1000)
+        runs["notice"].notice(1000, tool="b1", task="task-1")
+        for run in runs.values():
+            run.end_turn(1030)
+        self.read()
+        for session, klass in (
+            ("peer", "subagent"),
+            ("person", "human"),
+            ("notice", "background"),
+            ("command", "background"),
+            ("agent", "subagent"),
+            ("alone", "human"),
+        ):
+            with self.subTest(session=session):
+                left = self.left_out(session)
+                self.assertEqual(980, left[klass])
+                self.assertEqual(980, sum(left.values()))
+                self.assertEqual(20 + 30, self.seconds(session))
+                self.assert_whole(1030, session)
+
     def test_a_main_enqueue_naming_a_subagents_task_changes_nothing(self) -> None:
         """A session's file enqueues its subagents' notices too; one names no command of the
         session's own, and the session's pause keeps its class."""
