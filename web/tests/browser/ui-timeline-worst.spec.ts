@@ -8,8 +8,8 @@
  * - each state of a track stands at its look's height over the whole scope, a mark a pixel wide
  *   too: work fills the band, what is observed outside work its lower half (`TimelineLane`);
  * - a pixel a state thinner than a pixel stands in shows the look that took the most of it, at
- *   that look's height, its hint lists the stretches in it and the keys reach each of them
- *   (`TimelineLane`);
+ *   that look's height, its hint lists the stretches in it and the keys reach each of them, their
+ *   ring showing all four sides over the pixels beside them (`TimelineLane`);
  * - the overview's frame shows the keyboard's ring whole, nothing clipping it, over the whole
  *   scope and at the narrowest the deepest zoom draws it, and its edge stands at 3:1 or more
  *   against the bare ground and a column alike, and its words name the days of a part that
@@ -23,9 +23,10 @@ import type { Page } from '@playwright/test'
 
 import { contrast } from '../paletteColors.ts'
 import { requestedShot } from './keptShots.ts'
+import { ringMissing } from './ringSides.ts'
 import { test } from './test.ts'
 import { WORST_FOLDS } from './timelineWorstFixtures.ts'
-import { CELLS, open, WIDTHS, zoomIn } from './timelineWorstPage.ts'
+import { CELLS, open, THIN_WALKS, thinWalks, WIDTHS, zoomIn } from './timelineWorstPage.ts'
 
 /** The axis's words: the moments it names and the folds' words, each by its drawn letters. */
 const AXIS_WORDS = '[data-region="axis"] :is([data-key], [data-part="fold-words"])'
@@ -469,5 +470,20 @@ test.describe('the pixels of states thinner than a pixel on the worst case', () 
       await page.keyboard.press(key)
       await expect(page.locator(':focus')).toHaveAttribute('data-stretch', String(index))
     }
+  })
+
+  test('the ring round a stretch thinner than a pixel shows its four sides', async ({ page }) => {
+    await open(page, WIDTHS[0], 'ru')
+    const walks = await thinWalks(page)
+    // The worst case holds both heights among its stretches thinner than a pixel.
+    expect(walks).toHaveLength(THIN_WALKS.low + THIN_WALKS.full)
+    const cut: string[] = []
+    for (const { from, to } of walks) {
+      await page.locator(`tr[data-id="main"] rect[data-stretch="${from}"][tabindex]`).focus()
+      await page.keyboard.press('ArrowRight')
+      await expect(page.locator(':focus')).toHaveAttribute('data-stretch', String(to))
+      cut.push(...(await ringMissing(page, String(to))))
+    }
+    expect(cut).toEqual([])
   })
 })

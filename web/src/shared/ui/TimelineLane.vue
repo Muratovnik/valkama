@@ -9,7 +9,9 @@
  * a state thinner than a pixel stands is drawn by a column of the look that took the most of it, at
  * that look's height (`pixelColumns`), over the parts, so the same short states read alike
  * wherever they fall on a pixel; the column takes the pointer and its hint lists the stretches in
- * it, and each of them keeps its stop for the keyboard, drawn by its ring and lift alone. A
+ * it, and each of them keeps its stop for the keyboard, drawn by its ring and lift alone. The
+ * keyboard's ring is drawn last in the lane, round the stop it holds, so no mark or column
+ * covers a side of it. A
  * stretch still running reaches now and is hatched, the one sign of a figure not final yet; one
  * whose card may still move is underlined; one on another card is muted.
  *
@@ -194,6 +196,23 @@ function backToRow(event: KeyboardEvent) {
   placeFocus(drawing.value?.closest<HTMLElement>('tr'))
 }
 
+/**
+ * The stretch whose stop holds focus, whose ring the lane draws over all it draws (`lane-ring`).
+ * The ring stands only while a mark of the lane shows the keyboard's focus, as the styles say, so
+ * focus a press placed shows none.
+ */
+const holding = ref<number | null>(null)
+
+function hold(event: FocusEvent) {
+  const stretch = (event.target as SVGElement | null)?.dataset.stretch
+  holding.value = stretch === undefined ? null : Number(stretch)
+}
+
+const ring = computed(() => {
+  const part = drawn.value.find((one) => one.first && one.index === holding.value)
+  return part ? { ...bandOf(part.mark), width: part.width, x: part.x } : null
+})
+
 /** Where a key goes along the stretches, past any a fold holds whole, which draws nothing of it. */
 function nextShown(from: number, key: string): number | null {
   const onward = { End: 'ArrowLeft', Home: 'ArrowRight' }[key] ?? key
@@ -260,6 +279,8 @@ defineExpose({ enter })
     :width="field.width"
     :height="HEIGHT"
     :viewBox="`0 0 ${field.width} ${HEIGHT}`"
+    @focusin="hold"
+    @focusout="holding = null"
   >
     <text
       v-for="fold in folds"
@@ -342,6 +363,17 @@ defineExpose({ enter })
       data-hint-mark
       v-bind="columnAttrs(column)"
     />
+    <!-- The keyboard's ring round the stop it holds, over every mark and column. -->
+    <rect
+      v-if="ring"
+      class="lane-ring"
+      aria-hidden="true"
+      data-mark="ring"
+      :x="ring.x"
+      :y="ring.top"
+      :width="ring.width"
+      :height="ring.size"
+    />
   </svg>
 </template>
 
@@ -358,19 +390,13 @@ defineExpose({ enter })
   overflow: hidden;
 }
 
-/* A mark lifts under the pointer and the keyboard, as every chart's mark does; it takes the
-   keyboard's ring as its own outline, drawn round its band. */
+/* A mark lifts under the pointer and the keyboard, as every chart's mark does. */
 .lane-mark {
   shape-rendering: crispedges;
 
   &:hover,
   &:focus-visible {
     fill: var(--series-lifted);
-  }
-
-  &:focus-visible {
-    outline: var(--size-focus-ring) solid var(--color-focus-ring);
-    outline-offset: 1px;
   }
 
   /* The gap lifts the outline it is drawn with and keeps the ground inside it. */
@@ -415,6 +441,21 @@ defineExpose({ enter })
 
   &[data-muted] {
     opacity: 0.4;
+  }
+}
+
+/* The keyboard's ring, an outline round the band of the stop it holds, drawn last in the lane: a
+   ring the mark drew itself lay under every neighbour and column drawn after it. It stands while
+   a mark of the lane shows the keyboard's focus. */
+.lane-ring {
+  display: none;
+  outline: var(--size-focus-ring) solid var(--color-focus-ring);
+  outline-offset: 1px;
+  fill: none;
+  pointer-events: none;
+
+  .timeline-lane:has(.lane-mark:focus-visible) & {
+    display: inline;
   }
 }
 
