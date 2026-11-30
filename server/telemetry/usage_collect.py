@@ -16,6 +16,11 @@ Only ids, times, counters and an item id are kept, and for a Codex thread the fo
 rollout names (`FOLDER`), which places the work of a thread no session row places. A
 file that is gone or got shorter marks its run and costs the pass nothing. A Codex
 rollout is read through `rollouts`, plain or compressed alike.
+
+What the step parser needs of earlier records (`usage_sources.SourceMemo`) and the split of
+each request by what its context holds (`usage_context.Context`) go on from one chunk to
+the next in the same row, so a tool's result read in a later chunk than its call keeps the
+tool's name.
 """
 
 from __future__ import annotations
@@ -35,6 +40,7 @@ from ..planning import agents, calls, ladder
 from . import liveness, rollouts, usage_claims
 from .usage_claims import Claimant
 from .usage_clock import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT, Clock
+from .usage_context import Context
 from .usage_ledger import SELECT_PROVISIONAL, Fallback, Ledger, Row, moment, row_from, stamp
 from .usage_prices import PRICE_BOOK
 from .usage_sources import SourceMemo, unparsed
@@ -115,6 +121,9 @@ class Parsed:
     yielded: set[int] = field(default_factory=set)
     #: The class a subagent's launch declared, when anything says it (`launch_class`).
     launch_class: str | None = None
+    #: The context composition of the run as this chunk left it: the parts are on the
+    #: ledger's rows, the listing versions it made in `versions`.
+    context: Context | None = None
 
 
 @dataclass
@@ -257,7 +266,7 @@ def steps_of(
     for line in lines:
         if not worth_parsing(line):
             if claude:
-                found = unparsed(line, own)
+                found = unparsed(line, own, joins)
                 if found:
                     joins.pending += found
             continue
@@ -466,6 +475,11 @@ class Collector:
             state[FOLDER] = target.folder
         packet = {"item": start.packet_item}
         yielded: set[int] = set()
+        joins = SourceMemo.restored(state.get("sources"))
+        # A run read before its context was kept goes on with none of what it held.
+        context = Context(
+            state.get("context"), target.client, cold="clock" in state and "context" not in state
+        )
 
         def claimant() -> Claimant:
             first = stamp(clock.first) if clock.first is not None else None
@@ -485,6 +499,7 @@ class Collector:
             work.coverage,
             counted_before,
             self._fallback(target, packet, work),
+            context,
         )
         clock = Clock(
             state.get("clock", {}),
@@ -493,7 +508,8 @@ class Collector:
             self._keeps(target),
             child=bool(target.agent),
         )
-        steps = self._steps(lines, target, state)
+        steps = self._steps(lines, target, state, joins)
+        context.inherited = context.inherited or joins.inherited
         events = self._events(target, start.events_after)
         cursor, after = 0, start.events_after
         for step in steps:
@@ -505,11 +521,13 @@ class Collector:
                 self._mark_event(clock, events[cursor])
                 after = events[cursor][1]
                 cursor += 1
+            context.see(step)
             clock.feed(step)
         if clock.high is not None:
             # A turn placed by `fallback` is placed again at the latest moment read.
             ledger.place_open_turn(clock.high)
         state["clock"], state["ledger"] = clock.state(), ledger.memo()
+        state["sources"], state["context"] = joins.saved(), context.state()
         return Parsed(
             Progress(state, packet["item"], after, ledger.rows),
             ledger,
@@ -517,6 +535,7 @@ class Collector:
             claimant(),
             yielded,
             self._launch_class(target),
+            context,
         )
 
     def record(self, run_id: int, read_from: object, reached: int, parsed: Parsed) -> bool:
@@ -558,9 +577,11 @@ class Collector:
             == 1
         )
 
-    def _steps(self, lines: list[bytes], target: Target, state: dict) -> list[Step]:
+    def _steps(
+        self, lines: list[bytes], target: Target, state: dict, sources: SourceMemo
+    ) -> list[Step]:
         memo = state.setdefault("codex", {}) if target.client == CODEX else {}
-        return steps_of(lines, target, memo)
+        return steps_of(lines, target, memo, sources)
 
     def _events(
         self, target: Target, after: int

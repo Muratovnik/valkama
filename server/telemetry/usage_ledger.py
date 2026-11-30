@@ -23,6 +23,11 @@ record adds is its difference from the previous one, and the sum is what the las
 says, for each part of it apart (`Part.key`: the executor's, and each advisor's even when
 it runs the executor's model). A request seen before and no longer open is a replay and
 adds nothing.
+
+Given a `usage_context.Context`, each row also holds what its tokens were in the model's
+context: a new request is laid out over the context when its first record comes, and every
+record's tokens and cost go to the row's `split` as they go to the row, made whole by the row
+(`Row.parts`). Rows read back from the store hold none of what earlier chunks gave them.
 """
 
 from __future__ import annotations
@@ -32,11 +37,16 @@ import hashlib
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from ..planning import ladder
 from . import liveness
+from .usage_context import Split
 from .usage_prices import PRICE_BOOK
 from .usage_steps import ADVISOR_MODEL, EFFORT, ENVIRONMENT, ORGANIZATION, Part, Step
+
+if TYPE_CHECKING:
+    from .usage_context import Context, PartKey, Share
 
 #: The columns each kind goes to, which is also the order they are written in.
 TOKEN_COLUMNS = {
@@ -120,6 +130,18 @@ class Row:
     settings: dict[str, str | None] = field(default_factory=dict)
     #: An advisor's tokens, which take no time of their own.
     advisor: bool = False
+    #: What its tokens were in the model's context (`usage_context`), from this reading, in
+    #: fractions of a token until `parts` makes them whole.
+    split: Split = field(default_factory=Split)
+    #: How many of its requests each mark of `usage_context` names.
+    notes: dict[str, int] = field(default_factory=dict)
+
+    @property
+    def parts(self) -> dict[PartKey, Share]:
+        """Its parts in whole tokens and millionths, adding up to its own. Whole once the
+        context that charged it is flushed (`Context.flush`, which `Context.state` does)."""
+
+        return self.split.settled(self.tokens)
 
     def runs_under(self, settings: dict[str, str | None]) -> bool:
         return all(self.settings.get(name) == settings.get(name) for name in SETTINGS)
@@ -135,6 +157,7 @@ class Ledger:
         coverage: liveness.Coverage,
         seen: Callable[[int], bool],
         fallback: Fallback,
+        context: Context | None = None,
     ) -> None:
         self.rows = rows
         self.closed: list[Row] = []
@@ -161,6 +184,7 @@ class Ledger:
         self.coverage = coverage
         self.seen = seen
         self.fallback = fallback
+        self.context = context
 
     def memo(self) -> dict:
         return {
@@ -288,6 +312,7 @@ class Ledger:
             return
         before: dict = {}
         key = step.request
+        new = key is None
         if key is not None:
             known = self.requests.pop(key, None)
             if known is None and key in self.former:
@@ -295,19 +320,24 @@ class Ledger:
             if known is None:
                 number = request_key(key)
                 if number in self.new_requests or self.seen(number):
+                    if self.context is not None:
+                        self.context.replayed()
                     return
                 self.new_requests[number] = (
                     request_key(step.request_id) if step.request_id is not None else None
                 )
+                new = True
             else:
                 before = known
             self.requests[key] = {part.key: [part.tokens, part.cost] for part in step.parts}
             for stale in list(self.requests)[:-_OPEN_REQUESTS]:
                 del self.requests[stale]
+        if new and self.context is not None:
+            self.context.request(key, step.parts, step.edits)
         for part in step.parts:
-            self._add(part, before.get(part.key), step.at)
+            self._add(part, before.get(part.key), step.at, key)
 
-    def _add(self, part: Part, before: list | None, at: float) -> None:
+    def _add(self, part: Part, before: list | None, at: float, request: str | None) -> None:
         tokens = part.tokens
         cost = part.cost
         if before is not None:
@@ -325,6 +355,9 @@ class Ledger:
         if cost is not None:
             row.cost = (row.cost or 0.0) + cost
             row.book = PRICE_BOOK
+        if self.context is not None:
+            prior = before[1] if before is not None else None
+            self.context.charge(row.split, row.notes, request, part, tokens, part.cost, prior)
 
     def _row_for(self, part: Part, at: float) -> Row:
         """The row a part's tokens go to: the last one reaching its moment with its model,
