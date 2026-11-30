@@ -16,6 +16,7 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { contrast } from '../paletteColors.ts'
+import { requestedShot } from './keptShots.ts'
 import { test } from './test.ts'
 import { WORST_FOLDS } from './timelineWorstFixtures.ts'
 import { CELLS, open, WIDTHS, zoomIn } from './timelineWorstPage.ts'
@@ -220,6 +221,7 @@ test.describe('the axis on the worst case', () => {
       page,
     }) => {
       await open(page, size, lang)
+      await requestedShot(page, `worst-${size.width}-${lang}`)
       const whole = await axisWords(page)
       // Over the whole scope all eleven folds stand, and the clock is named.
       await expect(page.locator('[data-region="axis"] [data-fold]')).toHaveCount(WORST_FOLDS)
