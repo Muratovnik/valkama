@@ -38,6 +38,7 @@ import { useGraphFlowElements } from '@/widgets/work-item-graph/composables/useG
 import { useGraphGroundTap } from '@/widgets/work-item-graph/composables/useGraphGroundTap.ts'
 import { useGraphKey } from '@/widgets/work-item-graph/composables/useGraphKey.ts'
 import { useGraphKeyboard } from '@/widgets/work-item-graph/composables/useGraphKeyboard.ts'
+import { provideGraphLiveScale } from '@/widgets/work-item-graph/composables/useGraphLiveScale.ts'
 import { useGraphNodeMarks } from '@/widgets/work-item-graph/composables/useGraphNodeMarks.ts'
 import { useGraphPanCapture } from '@/widgets/work-item-graph/composables/useGraphPanCapture.ts'
 import { useGraphProjection } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
@@ -234,6 +235,7 @@ const {
   narrowings: [() => props.filter, showDone],
 })
 provideGraphFarDash(farDash)
+provideGraphLiveScale(GRAPH_FLOW_ID)
 
 /** The chain has closed members, so the key keeps the place «Done» comes and goes from. */
 const keepDone = computed(() => inChain.value && hiddenDone.value > 0)
@@ -251,7 +253,6 @@ const { anyMoving, hasEdges, keepEdges, keptSigns, moving, signs, workingIn } = 
   drawn: drawnField,
   edges: () => props.edges,
   live,
-  overview: () => overview.value,
   projected,
 })
 /** Whether the field has a key to draw: the bar offers it on a narrow workspace. */

@@ -5,6 +5,7 @@
 import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
 import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
+import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
 
 import { broadSpace, liveWorkFor } from '../../fixtures/graphSpaces.ts'
 import { SPACE_READ, spaceModelWith } from '../servedAnswers.ts'
@@ -50,16 +51,18 @@ export function workingSpace(longest: string) {
   return { workflow: model.workflow, work_items: items, links: model.links, live_work: live }
 }
 
+/** An item of the broad space by its reference. */
+function itemOf(model: PlanningReadModel, reference: string) {
+  const found = model.work_items.find((item) => item.reference === reference)
+  if (!found) throw new Error(`the broad space holds ${reference}`)
+  return found
+}
+
 /** Two cards the field draws at an overview's size, one working and one held, renamed long. */
 export function overviewSpace(longest: readonly string[]) {
   const { model } = broadSpace()
   // Two the field draws as cards at this size, standing in an open frame.
-  const drawn = (reference: string) => {
-    const found = model.work_items.find((item) => item.reference === reference)
-    if (!found) throw new Error(`the broad space holds ${reference}`)
-    return found
-  }
-  const [working, held] = [drawn('MAIN-220'), drawn('MAIN-221')]
+  const [working, held] = [itemOf(model, 'MAIN-220'), itemOf(model, 'MAIN-221')]
   const live: Record<string, LiveWork> = {
     [working.work_item_id]: { state: 'working' },
     [held.work_item_id]: { state: 'held' },
@@ -70,6 +73,35 @@ export function overviewSpace(longest: readonly string[]) {
     return item
   })
   return { workflow: model.workflow, work_items: items, links: model.links, live_work: live }
+}
+
+/**
+ * Two cards of one open frame worked on, the first with its links and the second with every link
+ * of it taken away but its place under its goal; no other item has live work. The read, and
+ * the two items as the broad space holds them.
+ */
+export function blockLiveSpace() {
+  const { model } = broadSpace()
+  // Two the field draws as cards at an overview's size: the first blocks two open items under
+  // no goal, so the field draws its lines.
+  const [linked, unlinked] = [itemOf(model, 'MAIN-232'), itemOf(model, 'MAIN-221')]
+  const live: Record<string, LiveWork> = {
+    [linked.work_item_id]: { state: 'working' },
+    [unlinked.work_item_id]: { state: 'working' },
+  }
+  const links = model.links.filter(
+    (link) =>
+      link.kind === 'parent' ||
+      (link.from !== unlinked.work_item_id && link.to !== unlinked.work_item_id),
+  )
+  const items = model.work_items.map((item) =>
+    item === linked || item === unlinked ? { ...item, claim_ref: 'an-agent' } : item,
+  )
+  return {
+    read: { workflow: model.workflow, work_items: items, links, live_work: live },
+    linked,
+    unlinked,
+  }
 }
 
 /** Only open work under no goal, too much of it to start open. */
@@ -117,5 +149,6 @@ export const served: Served[] = [
   read('liveSpace(holder)', liveSpace('claude (session 3f2a9c1e-5b7d-4e2a-9c1f-0a1b2c3d4e5f)')),
   read('workingSpace()', workingSpace('WWWWWWWW-888888888')),
   read('overviewSpace()', overviewSpace(['WWWWWWWW-888888888', 'ABCDEFGH-123456789'])),
+  read('blockLiveSpace()', blockLiveSpace().read),
   read('looseSpace()', looseSpace()),
 ]

@@ -4,26 +4,39 @@
  * dot, grown to the card — with its reference on it. A chain view colours it
  * by progress, as the card's branch map does, at a zoom where nothing else on
  * the card survives. The root is framed in the text colour, so it is found
- * without its word. It carries no sign of what an agent is doing: a session's sign
- * with no word beside it says little on a block already filled with a colour.
- * That stays on the live lines' hue and width and the frame's count, and in the card's
- * name and tooltip.
+ * without its word.
+ *
+ * A block with live work on it carries the session's sign its card draws (`SessionSign`,
+ * held still), on a disc of the sheet's ground on the block's lower end corner, and says
+ * which in `data-live`. A held block is already the colour of work under way, so the colour
+ * alone cannot tell a task being worked on from one a session only holds: the sign does, at
+ * a zoom where the card's word is gone, and the ring the card draws round work going on
+ * (`GraphNodeCard`) says it besides. The disc keeps one size on the screen, 18px, at any
+ * zoom down to about a quarter (`--graph-live-scale`, which the card sets); farther out it
+ * stays 64 of the field's units and shrinks with the block. Its centre stands on the block's
+ * bottom edge, so it takes none of the reference's room, and at most half of it stands below
+ * the block, inside the 36 units between two cards: the signs of neighbouring blocks never
+ * meet, and none stands over another block.
  *
  * The reference is grown to read at this zoom, and held to what the block has room
  * for, so a long one stands whole at a smaller size rather than running off the edge.
  */
-import { onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 
+import type { LiveWork } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import { NODE_WIDTH } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
+import { signOf } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
 
 import type { ChainGroup } from '@/shared/api/planningChainGroups.ts'
 import { statePresentation } from '@/shared/lib/uiSystem.ts'
 import type { SemanticStatePair } from '@/shared/lib/uiSystem.ts'
+import SessionSign from '@/shared/ui/SessionSign.vue'
 
 const {
   markerState,
   reference,
   chainGroup,
+  live = null,
   root = false,
 } = defineProps<{
   /** The card's marker, which colours the block outside a chain. */
@@ -31,6 +44,8 @@ const {
   reference: string
   /** Where the card stands in the chain the field is scoped to, which colours it there. */
   chainGroup?: ChainGroup
+  /** What an agent's session behind the card is doing now; none when no session is live. */
+  live?: LiveWork | null
   root?: boolean
 }>()
 
@@ -38,6 +53,7 @@ const {
 const REFERENCE_ROOM = NODE_WIDTH - 48
 const REFERENCE_LARGEST = 2.2
 
+const sign = computed(() => (live ? signOf(live) : null))
 const label = useTemplateRef<HTMLElement>('reference-label')
 const scale = ref(REFERENCE_LARGEST)
 
@@ -71,6 +87,18 @@ watch(() => reference, fitReference, { flush: 'post' })
       :style="{ '--overview-reference-scale': scale }"
       >{{ reference }}</span
     >
+    <span
+      v-if="sign"
+      class="flow-node-overview-live"
+      aria-hidden="true"
+      :data-live="sign"
+    >
+      <SessionSign
+        class="flow-node-overview-live-sign"
+        :sign="sign"
+        still
+      />
+    </span>
   </span>
 </template>
 
@@ -119,5 +147,30 @@ watch(() => reference, fitReference, { flush: 'post' })
   white-space: nowrap;
   transform: scale(var(--overview-reference-scale));
   transform-origin: left center;
+}
+
+/* The sign of live work, its centre on the block's bottom edge at its end: 18px on the
+   screen at any zoom down to about a quarter, and no more than 64 of the field's units
+   farther out, so the half below the block keeps within the 36 units to the next card (see
+   the script's head). The scale is the card's to set, and only a card with live work on it
+   sets it. */
+.flow-node-overview-live {
+  --overview-live-size: min(calc(var(--graph-live-scale, 1) * 18px), 64px);
+
+  position: absolute;
+  inset-block-end: calc(var(--overview-live-size) / -2);
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  inline-size: var(--overview-live-size);
+  block-size: var(--overview-live-size);
+  background: var(--color-surface-sheet);
+  border-radius: 50%;
+}
+
+/* The glyph at the card's own 14px in the disc's 18px. */
+.flow-node-overview-live-sign {
+  inline-size: 78%;
+  block-size: 78%;
 }
 </style>

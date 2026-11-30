@@ -25,8 +25,6 @@ interface KeyInput {
   live: Ref<Readonly<Record<string, LiveWork>>>
   projected: Ref<FrameProjection | null>
   edges: () => readonly PlanningEdge[]
-  /** The field is zoomed out past reading, where the cards draw no sign. */
-  overview: () => boolean
 }
 
 export function useGraphKey(input: KeyInput) {
@@ -56,12 +54,11 @@ export function useGraphKey(input: KeyInput) {
       (input.drawn.value?.frames ?? []).some((frame) => workingIn(frame) > 0),
   )
   const signsAmong = (ids: readonly string[]) => signsOf(ids.map((id) => input.live.value[id]))
-  /** The sessions' signs the drawn cards show, and none zoomed out past reading. */
-  const signs = computed(() => (input.overview() ? [] : signsAmong(cards.value)))
+  /** The sessions' signs the drawn cards show, as a card or as a block zoomed out past reading. */
+  const signs = computed(() => signsAmong(cards.value))
   /**
-   * The signs the cards would show were every frame open and the field read close up: their
-   * places are kept, so neither a fold nor a zoom past reading moves a row of the strip, and
-   * the field under a pointer that is zooming stays where it was.
+   * The signs the cards would show were every frame open: their places are kept, so a fold
+   * moves no row of the strip, and the field under the hand that pressed it stays where it was.
    */
   const keptSigns = computed(() => signsAmong(drawable.value.cards))
   const hasEdges = computed(() => Boolean(input.drawn.value?.edges.length))

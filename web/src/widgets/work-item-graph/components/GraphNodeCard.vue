@@ -5,6 +5,16 @@
  * (it was the boldest ink on half the cards), a node an open blocker holds
  * names it wherever it lives, and the glyphs are read, not pressed — the card
  * is one button, and a control inside a button is no control at all.
+ *
+ * A card an agent is working on now is ringed in the hue of work under way, close up and as a
+ * block alike (`data-live-ring`): a held card is already that hue as a block, and the ring
+ * is what tells work going on from a session's hold at a zoom where no word is left. The ring
+ * stands 2px off the card and is 2px wide on the screen at any zoom down to a quarter;
+ * farther out each half stays 8 of the field's units and shrinks with the card, so a ring
+ * keeps within half the 36 units between neighbouring cards and two rings never meet. The
+ * scale that holds it (`useGraphLiveScale`) is read only by a card with live work on it,
+ * which hands it to its block's sign as `--graph-live-scale`: every other card keeps no
+ * value that follows the zoom.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -13,8 +23,10 @@ import { Handle, Position } from '@vue-flow/core'
 
 import GraphLiveMark from '@/widgets/work-item-graph/components/GraphLiveMark.vue'
 import GraphNodeBlock from '@/widgets/work-item-graph/components/GraphNodeBlock.vue'
+import { useGraphLiveScale } from '@/widgets/work-item-graph/composables/useGraphLiveScale.ts'
 import { useLiveWord } from '@/widgets/work-item-graph/composables/useLiveWord.ts'
 import type { LiveWork, PlacedNode } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
+import { workGoesOn } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
 
 import FacetMarks from '@/entities/work-item/components/FacetMarks.vue'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
@@ -125,6 +137,17 @@ const accessibleName = computed(() =>
 
 /** A block has no words of its own, so its tooltip says what the card would. */
 const blockTitle = computed(() => (overview ? accessibleName.value : undefined))
+
+const liveScale = useGraphLiveScale()
+/** An agent is working on it now: the card is ringed in the hue of work under way. */
+const working = computed(() => workGoesOn(live ?? undefined))
+/**
+ * The scale its ring and its block's sign keep their size on the screen by, read only where
+ * one of them is drawn, so a zoom re-renders no other card.
+ */
+const liveStyle = computed(() =>
+  working.value || (overview && live) ? { '--graph-live-scale': liveScale.value } : undefined,
+)
 </script>
 
 <template>
@@ -159,14 +182,22 @@ const blockTitle = computed(() => (overview ? accessibleName.value : undefined))
     :aria-label="accessibleName"
     :data-walk-target="node.work_item_id"
     :tabindex="tabIndex"
+    :style="liveStyle"
     @focus="emit('focus', node.work_item_id)"
     @blur="emit('blur', node.work_item_id)"
   >
+    <span
+      v-if="working"
+      class="flow-node-live-ring"
+      aria-hidden="true"
+      data-live-ring
+    />
     <GraphNodeBlock
       v-if="overview"
       :reference="node.reference"
       :marker-state="markerState"
       :chain-group="chainGroup"
+      :live="live"
       :root="root"
     />
     <template v-else>
@@ -244,6 +275,10 @@ const blockTitle = computed(() => (overview ? accessibleName.value : undefined))
 }
 
 .flow-node-card {
+  /* What a live mark's pixel is in the field's units: written over by a card with live work
+     on it (`liveStyle`), and read by its ring and its block's sign. */
+  --graph-live-scale: 1;
+
   position: relative;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -457,10 +492,34 @@ const blockTitle = computed(() => (overview ? accessibleName.value : undefined))
   }
 }
 
+/* The ring round work going on (see the script's head): off the card's edge by its gap, in
+   the hue of work under way, round the card's border box, which the card's 1px border is
+   inside. It comes first in the card, so the block's sign on its corner stands over it. */
+.flow-node-live-ring {
+  --live-ring-gap: min(calc(var(--graph-live-scale, 1) * 2px), 8px);
+  --live-ring-width: min(calc(var(--graph-live-scale, 1) * 2px), 8px);
+
+  position: absolute;
+  inset: calc(-1px - var(--live-ring-gap) - var(--live-ring-width));
+  border: solid var(--color-info);
+  border-width: var(--live-ring-width);
+  border-radius: calc(var(--radius-status) + var(--live-ring-gap) + var(--live-ring-width));
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .flow-node-card,
   .flow-node-title {
     transition: none;
+  }
+}
+
+/* In a forced palette the ring takes the colour the palette keeps for what is picked out,
+   as a live line does, so it stays told from the card's own edge. */
+@media (forced-colors: active) {
+  .flow-node-live-ring {
+    border-color: Highlight;
+    forced-color-adjust: none;
   }
 }
 </style>
