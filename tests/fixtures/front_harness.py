@@ -24,7 +24,7 @@ PIN_FILE = Path(sys.argv[1])
 def read_pin() -> mcp_front.Pin | None:
     try:
         pin = json.loads(PIN_FILE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     return mcp_front.Pin(pin["python"], pin["script"], pin["revision"])
 

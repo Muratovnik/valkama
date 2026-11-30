@@ -13,6 +13,7 @@ import os
 import shutil
 import sqlite3
 import unittest
+from typing import BinaryIO
 from unittest import mock
 
 from server.ops import doctor
@@ -250,11 +251,11 @@ class SlicedTests(RereadCase):
         real = usage_collect._read_lines
         big = os.path.normcase(os.path.abspath(self.big.path))
 
-        def timed(path: str, offset: int, limit: int) -> tuple[list[bytes], int, bool]:
-            if os.path.normcase(os.path.abspath(path)) == big:
+        def timed(handle: BinaryIO, offset: int, limit: int) -> tuple[list[bytes], int, bool]:
+            if os.path.normcase(os.path.abspath(handle.name)) == big:
                 self.chunks.append(offset)
                 self.clock.now += CHUNK_SECONDS
-            return real(path, offset, limit)
+            return real(handle, offset, limit)
 
         for patch in (
             mock.patch.object(usage_collect, "CHUNK_BYTES", CHUNK),
@@ -327,11 +328,11 @@ class SlicedTests(RereadCase):
         turns = os.path.normcase(os.path.abspath(run.path))
         lines: list[int] = []
 
-        def one_record(path: str, offset: int, limit: int) -> tuple[list[bytes], int, bool]:
-            if os.path.normcase(os.path.abspath(path)) == turns:
+        def one_record(handle: BinaryIO, offset: int, limit: int) -> tuple[list[bytes], int, bool]:
+            if os.path.normcase(os.path.abspath(handle.name)) == turns:
                 lines.append(offset)
                 self.clock.now += CHUNK_SECONDS
-            return timed(path, offset, limit)
+            return timed(handle, offset, limit)
 
         with (
             mock.patch.object(usage_collect, "CHUNK_BYTES", 1),

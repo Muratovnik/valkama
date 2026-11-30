@@ -8,6 +8,7 @@ import pathlib
 import tempfile
 import time
 import unittest
+from compression import zstd
 from unittest import mock
 
 from server.telemetry import journal as analytics
@@ -189,6 +190,21 @@ class JournalTests(unittest.TestCase):
             self.assertEqual({"input_tokens": 11, "output_tokens": 7}, usage["tokens"])
             self.assertEqual("local_journal", usage["source"])
             self.assertEqual("derived/internal", usage["quality"])
+            # Codex compresses a cold rollout beside it and then removes the plain one.
+            with open(rollout, "rb") as handle:
+                packed = zstd.compress(handle.read())
+            with open(rollout + ".zst", "wb") as handle:
+                handle.write(packed)
+            both = analytics.LocalJournalUsageProvider(codex_roots=[directory])
+            self.assertEqual(usage["tokens"], both.usage_for_session(session_id, "codex")["tokens"])
+            os.remove(rollout)
+            for path in (None, rollout):
+                with self.subTest(path=path):
+                    packed_usage = analytics.LocalJournalUsageProvider(
+                        codex_roots=[directory]
+                    ).usage_for_session(session_id, "codex", path)
+                    self.assertTrue(packed_usage["observed"])
+                    self.assertEqual(usage["tokens"], packed_usage["tokens"])
 
     def test_ambiguous_journal_match_stays_unknown(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

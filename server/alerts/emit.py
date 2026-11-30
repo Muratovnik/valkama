@@ -328,7 +328,7 @@ def listener_sees(work_item_id: str, *, question: bool) -> bool:
         connection.request("GET", f"/api/alerts/presence?{urlencode(query)}")
         response = connection.getresponse()
         answer = json.loads(response.read(256)) if response.status == 200 else None
-    except (OSError, http.client.HTTPException, ValueError):
+    except OSError, http.client.HTTPException, ValueError:
         return False
     finally:
         connection.close()

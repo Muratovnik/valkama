@@ -506,7 +506,7 @@ def _remapped(hook: Mapping[str, Any], live: Path, copy: Path) -> dict[str, Any]
     def mapped(word: str) -> str:
         try:
             relative = Path(word).resolve().relative_to(live.resolve())
-        except (ValueError, OSError):
+        except ValueError, OSError:
             return word
         return str(copy / relative)
 
@@ -2201,7 +2201,7 @@ def _home_holder(path: Path) -> str:
             handle.seek(1)
             record = json.loads(handle.read())
         return f"{record['run']} in {record['checkout']}, process {record['pid']}, since {record['since']}"
-    except (OSError, ValueError, KeyError, TypeError):
+    except OSError, ValueError, KeyError, TypeError:
         return "a run that has not recorded itself yet"
 
 
@@ -2253,7 +2253,7 @@ class Logins:
         with self._lock:
             try:
                 login = json.loads((self.home / CLAUDE_LOGIN).read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+            except OSError, ValueError:
                 return None
         oauth = login.get("claudeAiOauth") if isinstance(login, dict) else None
         expires = oauth.get("expiresAt") if isinstance(oauth, dict) else None

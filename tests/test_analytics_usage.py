@@ -13,6 +13,7 @@ from server.analytics import usage
 from server.planning import live_sessions
 from server.planning import usage as item_usage
 from server.projects import project_registry
+from server.telemetry import usage_collect
 from tests.analytics_fixtures import DAY, HOUR, UsageStore, day, stamp, tokens_sum
 
 #: A project value with nothing to name: work on an item that names no project.
@@ -618,6 +619,50 @@ class ProjectTests(UsageStore):
             groups[self.both]["combinations"],
         )
         self.assertIsNone(groups[self.alpha]["combinations"])
+
+    def test_a_codex_thread_no_session_row_places_stands_in_the_folder_its_rollout_names(
+        self,
+    ) -> None:
+        # A thread Valkama found under the Codex root, with no session row.
+        self.segment("crawled", 500, 560)
+        self.rollout_folder("crawled", self.beta_root / "src")
+        # A session row that names no folder: its run's folder places it.
+        self.session("bare", client="codex")
+        self.segment("bare", 560, 570)
+        self.rollout_folder("bare", self.alpha_root)
+        # A folder no project holds places nothing.
+        self.segment("elsewhere", 570, 590)
+        self.rollout_folder("elsewhere", self.root / "outside")
+        self.assertEqual(330.0 + 60, self.read_day(project="beta")["total"]["agent_seconds"])
+        self.assertEqual(300.0 + 10, self.read_day(project="alpha")["total"]["agent_seconds"])
+        read = self.read_day(group_by="project")
+        self.assertEqual(
+            [
+                ("several", 200.0),
+                ("beta", 130.0 + 60),
+                ("alpha", 100.0 + 10),
+                (None, 50.0),
+                ("unknown", 20.0 + 20),
+            ],
+            [
+                (
+                    "several"
+                    if row["group"]["project"]["combinations"]
+                    else "unknown"
+                    if row["group"]["project"]["unknown"]
+                    else row["group"]["project"]["id"],
+                    row["agent_seconds"],
+                )
+                for row in read["rows"]
+            ],
+        )
+
+    def rollout_folder(self, session: str, folder: object) -> None:
+        self.conn.execute(
+            "UPDATE usage_runs SET state = json_object(?, ?) WHERE id = ?",
+            (usage_collect.FOLDER, str(folder), self.runs[session, ""]),
+        )
+        self.conn.commit()
 
 
 class ComparisonTests(UsageStore):

@@ -107,7 +107,7 @@ def parse(path: str) -> tuple[dict[str, Mark], Budget] | None:
             # the file's own size is the read, a damaged giant cut at the bound as before.
             size = os.fstat(handle.fileno()).st_size
             lines = handle.read(min(size, _MAX_BYTES)).decode("ascii").splitlines()
-    except (OSError, UnicodeDecodeError):
+    except OSError, UnicodeDecodeError:
         return None
     fields = {"v1": 5, "v2": 6, "v3": 8, "v4": 9, "v5": 9}.get(lines[0]) if lines else None
     if fields is None:

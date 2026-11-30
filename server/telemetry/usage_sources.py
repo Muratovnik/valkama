@@ -436,7 +436,7 @@ def _object_at(line: bytes, at: int) -> dict | None:
     try:
         text = (line[:end] if end > at else line).decode("utf-8", "replace")
         found, _end = _DECODER.raw_decode(text, at)
-    except (ValueError, RecursionError):
+    except ValueError, RecursionError:
         return None
     return found if isinstance(found, dict) else None
 

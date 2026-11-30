@@ -51,7 +51,7 @@ def _attached_present(primary_db: str, pairs: list[tuple[str, int]]) -> set[str]
                 found |= _present_in(store, pairs)
             finally:
                 store.close()
-        except (sqlite3.Error, scopes.ScopeError, ScopeError):
+        except sqlite3.Error, scopes.ScopeError, ScopeError:
             continue
     return found
 

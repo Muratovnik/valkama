@@ -67,7 +67,7 @@ def _windows_ui_language() -> int | None:
 
     try:
         return int(ctypes.WinDLL("kernel32").GetUserDefaultUILanguage())
-    except (AttributeError, OSError):
+    except AttributeError, OSError:
         return None
 
 
@@ -134,7 +134,7 @@ def read(conn: sqlite3.Connection, *, language: LanguageProbe = system_language)
     if row is not None:
         try:
             return validate(json.loads(str(row[0])), language=language)
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             pass  # a row no longer valid reads as the defaults, as the module says
     return validate({}, language=language)
 

@@ -665,7 +665,7 @@ def _mcp_loop(
             continue
         try:
             message = json.loads(raw)
-        except (json.JSONDecodeError, UnicodeDecodeError):
+        except json.JSONDecodeError, UnicodeDecodeError:
             continue
         if not isinstance(message, dict):
             # A frame that parses but is not a request object is skipped like

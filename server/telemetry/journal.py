@@ -18,7 +18,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from ..ops import configuration
-from . import cache
+from . import cache, rollouts
 from .cache import _canonical_path, _path_identity
 from .journal_values import (
     _cache_time,
@@ -94,8 +94,8 @@ class LocalJournalUsageProvider:
             seen = 0
             for raw in root_key:
                 path = Path(raw)
-                if path.is_file() and path.suffix == ".jsonl":
-                    found[path.stem].append(path.resolve())
+                if path.is_file() and rollouts.is_journal(path.name):
+                    found[rollouts.stem(path.name)].append(path.resolve())
                     continue
                 if not path.is_dir():
                     continue
@@ -111,9 +111,9 @@ class LocalJournalUsageProvider:
                                 candidate
                             )
                             continue
-                        if candidate.suffix != ".jsonl":
+                        if not rollouts.is_journal(candidate.name):
                             continue
-                        found[candidate.stem].append(candidate.resolve())
+                        found[rollouts.stem(candidate.name)].append(candidate.resolve())
                         seen += 1
                         if seen >= self.MAX_INDEX_FILES:
                             break
@@ -121,7 +121,11 @@ class LocalJournalUsageProvider:
                     continue
                 if seen >= self.MAX_INDEX_FILES:
                     break
-            indexed = {key: sorted(set(value)) for key, value in found.items()}
+            # A thread Codex has just taken up again may stand in both forms for a moment.
+            indexed = {
+                key: [Path(one) for one in rollouts.plain_first(sorted({str(p) for p in value}))]
+                for key, value in found.items()
+            }
             directories = tuple(sorted(directory_identities.items()))
             cache.JOURNAL_CACHE.put_index(cache_key, indexed, root_signature, directories)
             return indexed
@@ -136,20 +140,20 @@ class LocalJournalUsageProvider:
             return None
         try:
             return str(uuid.UUID(text))
-        except (ValueError, AttributeError):
+        except ValueError, AttributeError:
             return text
 
     @classmethod
     def _identity_values_uncached(cls, path: Path) -> frozenset[str]:
         values: set[str] = set()
-        stem = cls._normal_session_id(path.stem)
+        stem = cls._normal_session_id(rollouts.stem(path.name))
         if stem:
             values.add(stem)
         # Structured filenames may not use the session as their stem.  Read a
         # bounded prefix once and retain every explicit identity found there.
         try:
             consumed = 0
-            with path.open(encoding="utf-8", errors="replace") as handle:
+            with rollouts.open_text(str(path)) as handle:
                 for _ in range(cls.IDENTITY_LINES):
                     line = handle.readline(cls.IDENTITY_BYTES - consumed)
                     if not line:
@@ -157,7 +161,7 @@ class LocalJournalUsageProvider:
                     consumed += len(line.encode("utf-8", errors="ignore"))
                     try:
                         row = json.loads(line)
-                    except (TypeError, ValueError):
+                    except TypeError, ValueError:
                         continue
                     if not isinstance(row, dict):
                         continue
@@ -177,7 +181,7 @@ class LocalJournalUsageProvider:
                                 values.add(value)
                     if consumed >= cls.IDENTITY_BYTES:
                         break
-        except OSError:
+        except (OSError, *rollouts.DAMAGED):
             return frozenset(values)
         return frozenset(values)
 
@@ -223,15 +227,17 @@ class LocalJournalUsageProvider:
                 candidate == root or (root.is_dir() and root in candidate.parents) for root in roots
             ):
                 return []
-            candidates = [candidate] if candidate.is_file() and candidate.suffix == ".jsonl" else []
-            if candidates and not self._identity_matches(candidate, session_id):
+            located = rollouts.located(str(candidate))
+            named = Path(located) if located is not None else None
+            candidates = [named] if named is not None and rollouts.is_journal(named.name) else []
+            if candidates and not self._identity_matches(candidates[0], session_id):
                 return []
         else:
             candidates = [
                 item
                 for values in self._index(client).values()
                 for item in values
-                if item.stem == session_id
+                if rollouts.stem(item.name) == session_id
             ]
             # A non-stem filename must prove its identity; never use a
             # substring or arbitrary first/last match.
@@ -270,11 +276,11 @@ class LocalJournalUsageProvider:
         model = None
         cost = None
         try:
-            with path.open(encoding="utf-8", errors="replace") as handle:
+            with rollouts.open_text(str(path)) as handle:
                 for sequence, line in enumerate(handle):
                     try:
                         row = json.loads(line)
-                    except (TypeError, ValueError):
+                    except TypeError, ValueError:
                         continue
                     if not isinstance(row, dict):
                         continue
@@ -307,7 +313,7 @@ class LocalJournalUsageProvider:
                         model = payload["model"]
                     if cls._number(payload.get("cost_usd")) is not None:
                         cost = cls._number(payload.get("cost_usd"))
-        except OSError as error:
+        except (OSError, *rollouts.DAMAGED) as error:
             return {"observed": False, "reason": str(error), "daily": [], "daily_unknown": True}
         if not snapshots:
             return {
@@ -404,11 +410,11 @@ class LocalJournalUsageProvider:
         model = None
         unknown_timestamp = False
         try:
-            with path.open(encoding="utf-8", errors="replace") as handle:
+            with rollouts.open_text(str(path)) as handle:
                 for sequence, line in enumerate(handle):
                     try:
                         row = json.loads(line)
-                    except (TypeError, ValueError):
+                    except TypeError, ValueError:
                         continue
                     if not isinstance(row, dict):
                         continue
@@ -441,7 +447,7 @@ class LocalJournalUsageProvider:
                         # one message; report cost as unavailable instead.
                         cost_conflict = True
                     messages[message_id] = (message, cost, stamp, sequence)
-        except OSError as error:
+        except (OSError, *rollouts.DAMAGED) as error:
             return {"observed": False, "reason": str(error), "daily": [], "daily_unknown": True}
         totals: dict[str, int | float] = {}
         costs: list[float] = []

@@ -78,7 +78,7 @@ def is_reparse_point(path: str) -> bool:
         return True
     try:
         attributes = os.lstat(path).st_file_attributes
-    except (AttributeError, OSError):
+    except AttributeError, OSError:
         return False
     return bool(attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
@@ -112,7 +112,7 @@ def contains(path: str, root: str, *, equal: bool = False) -> bool:
 
     try:
         common = canonical(os.path.commonpath([path, root]))
-    except (ValueError, OSError):
+    except ValueError, OSError:
         return False
     return common == canonical(root) and (equal or canonical(path) != canonical(root))
 

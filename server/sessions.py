@@ -9,7 +9,7 @@ import json
 import os
 import re
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 from .hooks import turns
 from .projects import project_registry
@@ -348,18 +348,28 @@ def session_places(
     conn: sqlite3.Connection,
     session_ids: Iterable[str],
     listing: project_registry.RegistryResult,
+    folders: Mapping[str, str] | None = None,
 ) -> dict[str, project_registry.FolderPlace | None]:
-    """`session_place` of each of these sessions that has a row, by id, in one read."""
+    """`session_place` of each of these sessions that has a row, by id, in one read.
+
+    `folders` names a folder for a session that has no row or whose row names none, such
+    as the folder a Codex thread's rollout names; such a session stands there.
+    """
 
     named = sorted(set(session_ids))
     if not named:
         return {}
     data_scope_id = str(read_store_metadata(conn)["data_scope_id"])
+    found = {
+        str(row["id"]): session_folder(row) for row in conn.execute(_PLACED, (json.dumps(named),))
+    }
+    wanted = set(named)
+    for session, folder in (folders or {}).items():
+        if session in wanted and not found.get(session):
+            found[session] = folder
     return {
-        str(row["id"]): project_registry.place_of_folder(
-            session_folder(row), listing, data_scope_id
-        )
-        for row in conn.execute(_PLACED, (json.dumps(named),))
+        session: project_registry.place_of_folder(folder, listing, data_scope_id)
+        for session, folder in found.items()
     }
 
 

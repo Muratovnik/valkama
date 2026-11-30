@@ -167,7 +167,7 @@ def holder(path: Path) -> str:
             f" since {since:%Y-%m-%d %H:%M:%S}"
             f" ({duration((datetime.now().astimezone() - since).total_seconds())} ago)"
         )
-    except (OSError, ValueError, KeyError, TypeError):
+    except OSError, ValueError, KeyError, TypeError:
         # Between taking the lock and writing its record, or a record cut off by a crash.
         return "a run that has not recorded itself yet"
 
@@ -317,7 +317,7 @@ def _read_entry(file: Path) -> Entry | None:
             file,
             str(lease) if lease else None,
         )
-    except (OSError, ValueError, KeyError, TypeError):
+    except OSError, ValueError, KeyError, TypeError:
         return None
 
 

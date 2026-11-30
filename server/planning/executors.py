@@ -43,6 +43,7 @@ from collections.abc import Iterable, Mapping
 
 from .. import sessions
 from ..hooks import place as places
+from ..telemetry import rollouts
 from . import calls, leases
 
 LIVE = "live"
@@ -70,17 +71,23 @@ def _column(row: sqlite3.Row, name: str) -> str:
 
 
 def _transcript_lost(path: str) -> bool:
-    """Whether a recorded transcript path names a file that is not there."""
+    """Whether a recorded transcript path names a file that is not there.
+
+    A Codex rollout Codex compressed is still there, as its `.zst` (`rollouts`), and
+    Codex resumes it.
+    """
 
     if not path:
         return False
-    try:
-        os.stat(path)
-    except (FileNotFoundError, NotADirectoryError):
-        return True
-    except (OSError, ValueError):
+    for one in (path, path + rollouts.ZST) if path.endswith(rollouts.PLAIN) else (path,):
+        try:
+            os.stat(one)
+        except FileNotFoundError, NotADirectoryError:
+            continue
+        except OSError, ValueError:
+            return False
         return False
-    return False
+    return True
 
 
 def _place_of(row: sqlite3.Row, active: bool | None = None) -> dict[str, str]:

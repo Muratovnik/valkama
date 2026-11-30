@@ -17,7 +17,7 @@ directory, and the MCP server only exists while a client is talking to it.
 
 | | Needed for | Version |
 | --- | --- | --- |
-| Python | the server, the MCP tools, the CLI | 3.11 or newer |
+| Python | the server, the MCP tools, the CLI | 3.14 or newer |
 | Git | cloning, and `launcher install` from a clone; not for a release's source archive | any |
 | Node.js | rebuilding the web UI or the desktop app | 22.22.2+ or 24.15+ (only if you build) |
 
