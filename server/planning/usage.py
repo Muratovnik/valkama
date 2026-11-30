@@ -567,7 +567,7 @@ def _excluded(runs: Iterable[sqlite3.Row]) -> dict:
     found = list(runs)
     return {
         name: round(sum(float(run[f"{name}_seconds"]) for run in found), 3)
-        for name in ("human", "subagent", "external", "gap")
+        for name in ("human", "subagent", "parent", "background", "external", "gap")
     }
 
 

@@ -81,6 +81,12 @@ Schema 16 added, all empty or 0 in an upgraded store until its runs are read aga
   `reread_at`, when its rows were last read again whole; and `priced_with`, the price
   table it was last read or checked against.
 
+Schema 26 added to a run `parent_seconds`, the time a subagent's or a child thread's run
+waited for its main agent (`usage_clock.PARENT`), and after it `background_seconds`, the
+time a run waited for its own background work after its turn ended
+(`usage_clock.BACKGROUND`), both declared last so that a column appended to an older store
+stands where a fresh store has it.
+
 A run is stale while `reading` is below `READING`, and the reader reads it again
 (`usage_reread`); one refused for the current reading waits until it is stale anew.
 """
@@ -99,8 +105,20 @@ import sqlite3
 #: run's `launch_class`. 3 stops the clock only at a notice that waits for the person
 #: (`hooks.turns.ASKS`) or has no type, where 2 stopped it at every notice: a run read at 2
 #: left out the work that followed an `idle_prompt` or `auth_success` notice, so it is read
-#: again.
-READING = 3
+#: again. 4 reads the waits of a subagent's and a child thread's run, and a run's wait for
+#: its own background work: the reply after a service record (a stop hook's summary, a
+#: hook's message, a keep-warm wake) is work where 3 started a person's turn with it; the
+#: wait before a turn the main agent started is `parent_seconds`, where 3 put it in
+#: `subagent_seconds` (a Claude coordinator's message, a Codex reviewer thread's turn) or in
+#: `human_seconds` (a Codex turn an agent started, or one whose client names nobody); and a
+#: pause its own background work ends (its notice, a Monitor event, a keep-warm wake while
+#: it runs) is `background_seconds`, with no limit and nothing rewritten later, where 3
+#: counted up to three hours of it as work once its notice came and left the rest as a
+#: person's. The background work is the one a subagent's result's text alone names, a
+#: command moved to the background included, and its notice the one a subagent's
+#: transcript hands over as a `queued_command`; a notice that its task was lost at a resume
+#: and a TaskStop result end it with nothing counted.
+READING = 4
 
 #: The usage rows with tokens and no cost, by model, the most tokens first. A row's
 #: tokens are its priced kinds; `reasoning_tokens` is part of `output_tokens`.
@@ -137,7 +155,9 @@ _YIELDS = """CREATE TABLE IF NOT EXISTS usage_yields(
 );
 CREATE INDEX IF NOT EXISTS usage_yields_request ON usage_yields(request);"""
 
-#: Columns schema 16 appends, in the order the tables above declare them last.
+#: Columns appended to a table an older store already has, in the order the tables above
+#: declare them last: schema 16's, then schema 26's `parent_seconds` and
+#: `background_seconds`.
 _ADDED_COLUMNS = {
     "usage_runs": (
         ("launch_class", "TEXT"),
@@ -146,6 +166,8 @@ _ADDED_COLUMNS = {
         ("refused_reading", "INTEGER"),
         ("reread_at", "TEXT"),
         ("priced_with", "TEXT"),
+        ("parent_seconds", "REAL NOT NULL DEFAULT 0"),
+        ("background_seconds", "REAL NOT NULL DEFAULT 0"),
     ),
     "usage_segments": (
         ("organization", "TEXT"),
@@ -182,6 +204,8 @@ CREATE TABLE IF NOT EXISTS usage_runs(
     refused_reading INTEGER,
     reread_at TEXT,
     priced_with TEXT,
+    parent_seconds REAL NOT NULL DEFAULT 0,
+    background_seconds REAL NOT NULL DEFAULT 0,
     UNIQUE(session_id, agent_id)
 );
 CREATE TABLE IF NOT EXISTS usage_segments(
@@ -243,20 +267,43 @@ def _columns(conn: sqlite3.Connection, table: str) -> list[str]:
     return [str(row[1]) for row in conn.execute(f"PRAGMA table_info({table})")]
 
 
-def migrate(conn: sqlite3.Connection) -> None:
-    """Schema 16, once, inside the caller's transaction and under its recovery point.
+def columns_missing(conn: sqlite3.Connection) -> list[str]:
+    """The appended columns (`_ADDED_COLUMNS`) a store lacks, as `table.column`."""
 
-    The columns are appended, so every former value stays where it was, and every run is
-    stale (`reading` 0). `usage_requests` is rebuilt with the request as its key, keeping
-    one row of each request several runs counted; nothing else is rewritten, since reading
-    the stale runs again settles their tokens.
-    """
-
+    missing = []
     for table, added in _ADDED_COLUMNS.items():
         present = set(_columns(conn, table))
-        for name, declaration in added:
+        missing += [f"{table}.{name}" for name, _ in added if name not in present]
+    return missing
+
+
+def add_columns(conn: sqlite3.Connection) -> list[str]:
+    """Append the columns a store lacks, in their declared order; the ones it appended.
+
+    Appended, every former value stays where it was. Schema 16's migration takes this
+    inside its own, and the work-model migration as a step of its own
+    (`store.USAGE_COLUMNS`).
+    """
+
+    added = columns_missing(conn)
+    for table, columns in _ADDED_COLUMNS.items():
+        present = set(_columns(conn, table))
+        for name, declaration in columns:
             if name not in present:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {declaration}")
+    return added
+
+
+def migrate(conn: sqlite3.Connection) -> None:
+    """Schema 16 and 26, once, inside the caller's transaction and under its recovery point.
+
+    The columns are appended (`add_columns`), and every run is stale (`reading` 0).
+    `usage_requests` is rebuilt with the request as its key, keeping one row of each
+    request several runs counted; nothing else is rewritten, since reading the stale runs
+    again settles their tokens.
+    """
+
+    add_columns(conn)
     if "request_id" in _columns(conn, "usage_requests"):
         return
     # The script made the index on the former table; it goes with it and comes back.
@@ -269,13 +316,11 @@ def migrate(conn: sqlite3.Connection) -> None:
 
 
 def assert_current(conn: sqlite3.Connection) -> None:
-    """Refuse to stamp a store whose usage tables lack what schema 16 added."""
+    """Refuse to stamp a store whose usage tables lack what schemas 16 and 26 added."""
 
-    for table, added in _ADDED_COLUMNS.items():
-        present = set(_columns(conn, table))
-        missing = [name for name, _ in added if name not in present]
-        if missing:
-            raise RuntimeError(f"post-migration {table} lacks {', '.join(missing)}")
+    missing = columns_missing(conn)
+    if missing:
+        raise RuntimeError(f"post-migration usage tables lack {', '.join(missing)}")
     key = [str(row[1]) for row in conn.execute("PRAGMA table_info(usage_requests)") if row[5]]
     if key != ["request"]:
         raise RuntimeError("post-migration usage_requests is not keyed by the request alone")
@@ -287,6 +332,8 @@ __all__ = [
     "SCHEMA_TABLES",
     "UNPRICED_BY_MODEL",
     "UNPRICED_RUNS",
+    "add_columns",
     "assert_current",
+    "columns_missing",
     "migrate",
 ]

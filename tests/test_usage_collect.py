@@ -66,7 +66,10 @@ class ReadingTests(Case):
         run.notice(1001, tool="b1", task="task-1")
         run.end_turn(1010)
         self.read()
-        self.assertEqual(1010 - 1, round(self.seconds()))
+        # The new collector still holds the command the last one read the start of, so its
+        # notice ends the pause as the run's background work.
+        self.assertEqual(20 + 9, round(self.seconds()))
+        self.assertEqual(1000 - 20, round(self.run_row()["background_seconds"]))
 
     def test_two_readers_of_one_store_count_once(self) -> None:
         run = self.session()

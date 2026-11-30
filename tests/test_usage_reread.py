@@ -8,6 +8,7 @@ leaves every run, by its `reading` at 0.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sqlite3
@@ -631,6 +632,46 @@ class SecondReadingTests(RereadCase):
             ],
         )
         self.assertEqual("code", self.run_row("advised", "w1")["launch_class"])
+
+
+class FourthReadingTests(RereadCase):
+    """A run reading 3 wrote kept what its turns left out while a background command ran
+    (`pending`), to give it back as work at the command's notice. Read again, nothing of
+    that is read: the run's totals are those of a fresh read."""
+
+    def test_a_run_read_at_three_reads_again_to_a_fresh_reads_totals(self) -> None:
+        run = self.session("waited")
+        run.prompt(0)
+        run.reply(10, tools=(("b1", "Bash"),), background=True)
+        run.background_result(12, "b1", "task-1")
+        run.end_turn(20)
+        run.enqueue(HOUR, tool="b1", task="task-1")
+        run.notice(HOUR, tool="b1", task="task-1")
+        run.end_turn(HOUR + 10)
+        self.read()
+
+        def totals() -> tuple:
+            row = self.run_row("waited")
+            left = tuple(
+                row[f"{name}_seconds"]
+                for name in ("human", "subagent", "parent", "background", "external", "gap")
+            )
+            return self.seconds("waited"), left
+
+        fresh = totals()
+        self.assertEqual((30.0, (0, 0, 0, HOUR - 20, 0, 0)), fresh)
+        # As reading 3 left it: the wait kept in `pending` and counted as a person's.
+        state = json.loads(self.run_row("waited")["state"])
+        state["clock"]["pending"] = [[20.0, float(HOUR), "human"]]
+        self.reader.execute(
+            "UPDATE usage_runs SET reading = 3, state = ?, human_seconds = ?,"
+            " background_seconds = 0 WHERE session_id = 'waited'",
+            (json.dumps(state), HOUR - 20),
+        )
+        drain(self.history)
+        self.assertEqual(set(), self.stale())
+        self.assertEqual(fresh, totals())
+        self.assertNotIn("pending", json.loads(self.run_row("waited")["state"])["clock"])
 
 
 class OrganizationShareTests(RereadCase):

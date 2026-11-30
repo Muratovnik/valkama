@@ -53,7 +53,7 @@ from typing import Any
 
 from .. import store, store_backups
 from . import liveness, usage_claims, usage_collect
-from .usage_clock import EXTERNAL, GAP, HUMAN, SUBAGENT
+from .usage_clock import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT
 from .usage_collect import Collector, Reading, Rereading
 from .usage_ledger import SEGMENT_COLUMNS, TOKEN_COLUMNS, segment_values, stamp, write_rows
 from .usage_prices import PRICE_BOOK
@@ -93,6 +93,8 @@ REASONS = {
 _RUN_SECONDS = {
     "human_seconds": HUMAN,
     "subagent_seconds": SUBAGENT,
+    "parent_seconds": PARENT,
+    "background_seconds": BACKGROUND,
     "external_seconds": EXTERNAL,
     "gap_seconds": GAP,
 }

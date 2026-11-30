@@ -6,31 +6,54 @@ The gap between neighbouring records counts as work, except:
 |---|---|
 | `human` | a turn ended and the next thing is a person's prompt; a question to a person (`AskUserQuestion`, `request_user_input`) from its call to its answer; a notice that waits for the person (`attention` with a type in `hooks.turns.ASKS`, or with none) until the call goes on |
 | `subagent` | a turn ended and the next thing is a subagent's notice or message, or a foreground subagent call. That time is in the subagent's own segments. A subagent with no transcript of its own has nobody else to carry it, so it counts here instead |
+| `parent` | in a subagent's or a child thread's run only (`child`), a turn ended and the next thing starts a turn its main agent started (`Step.by_parent`): a Claude coordinator's message, a Codex turn an agent started, a reviewer thread's, or one whose client names nobody. A run of a session's own keeps `human` and `subagent` for these |
+| `background` | a turn ended and the run's own background work ended the pause: a notice naming one of its background commands, or a keep-warm wake while one of them runs (below) |
 | `external` | after `system/api_error` until the next reply, and a model wait over `MODEL_WAIT_LIMIT_SECONDS` |
 | `gap` | what lies in a hole between liveness intervals, and everything between the last record of a run that fell (a prompt arrives with a tool call unanswered) and the next one: nothing is built on a run's end |
 
 A record that keeps the books (`usage_steps.SERVICE`: a stop hook's summary, a hook's
 message, a reminder, a keep-warm wake) is nobody's input. It ends a pause as the turn's
 end would: within `_ENDING_SECONDS` of the last record it is more of the ending, and
-later the pause before it is left out as `human`, the class a keep-warm wake's pause keeps
-until it has a rule of its own. The model's reply after it is work, not a person's turn.
+later the pause before it is left out as `human`, unless it is a keep-warm wake the run's
+own background work explains (below). The model's reply after it is work, not a person's
+turn.
 
 Time with no tick to read has no `gap` of its own but the limit of `liveness`, so a client
 closed while a reply was due reads as `external` there. It stays out of the work either way.
 
-A script counts: the gap from a tool call to its result does, and so does a background
-command from its start to its notice, even when the turn ended meanwhile, for at most
-`BACKGROUND_LIMIT_SECONDS` from its own start. That second one is only known at the notice,
-and a command may end without one, as a server killed with its session does. So what a
-command's turn left out is kept in `pending` while one runs, and what its span covers, up
-to its limit, turns into work when its notice arrives. Without a notice it stays left out:
-a background wait never reaches past a run's records. Past every running command's limit
-the wait is left out as it would be with none running: a turn that ended waits on a person.
+A script counts while the turn waits for it: the gap from a tool call to its result does.
+A background command goes on after its result, the clock holds it in `background` from
+its start, and the turn may end meanwhile. A pause, with no call open and the turn over,
+takes the class of the step that ends it (`Clock._paused`), and that is the rule for every
+run, a session's own and a subagent's, Claude's and Codex's:
+
+- `background` when the step is the run's own background work speaking: a notice naming
+  one of the commands the clock holds (its last notice, or a Monitor's event), or a
+  keep-warm wake while the clock holds one of them. A subagent run in the background with
+  no transcript of its own counts as such a command (`_counts_as_script`): nobody else
+  carries its time.
+- `subagent` when a keep-warm wake comes while the clock holds only the run's own
+  background subagents.
+- `human` when the step is a notice that its command was lost when its client exited
+  (`Step.lost`), as a resume is a person's.
+- Otherwise the class the pause has without background work: a person's prompt is
+  `human`, an own subagent's notice `subagent`, a coordinator's message `parent`.
+
+There is no limit, and nothing is rewritten later: a pause is decided when the step that
+ends it is read, a pause cut by several wakes piece by piece, and a command that never
+sends a notice leaves the pause to whatever ends it. A notice, a lost one included, and a
+TaskStop result end the command they name (`Clock._settle`); one naming nothing the clock
+holds, such as the second record a client writes of one notice or a notice about another
+run's task, changes nothing. A Codex rollout says nothing of background work, so there
+every pause keeps its class.
 
 Time only moves forward. A record older than the newest one seen moves nothing, and one
 over `LATE_SECONDS` older changes no state either: a resume writes old records again
 under their old time, and every one of those was over a minute behind. Of 270,000
-assistant records that held for all but 218, which are counted but take no time.
+assistant records that held for all but 218, which are counted but take no time. A late
+notice (`usage_steps.NOTIFIED`) still ends the command it names, and moves no time:
+ending one only takes it out of `background`, so a resume's rewrite of a notice already
+read changes nothing, and one not read yet names a command that did end then.
 """
 
 from __future__ import annotations
@@ -57,27 +80,23 @@ from .usage_steps import (
 WORK = "work"
 HUMAN = "human"
 SUBAGENT = "subagent"
+PARENT = "parent"
+BACKGROUND = "background"
 EXTERNAL = "external"
 GAP = "gap"
-LEFT_OUT = (HUMAN, SUBAGENT, EXTERNAL, GAP)
+LEFT_OUT = (HUMAN, SUBAGENT, PARENT, BACKGROUND, EXTERNAL, GAP)
 
 #: A model wait longer than this is a failure outside the work. Of 272 waits over 100 s,
 #: 255 ended within 600 s with a median of 13,408 output tokens for those under 300 s;
 #: none ended between 600 s and 900 s; the 17 over 900 s had a median of 264 tokens.
 MODEL_WAIT_LIMIT_SECONDS = 600.0
 LATE_SECONDS = 60.0
-#: A background command counts as work for this long from its start and no longer. Of 729
-#: background Bash commands in transcripts, the median ran 354 s and the 99th percentile
-#: 10,601 s (2.9 h); one notice came 73.7 h after its start, from a server left running and
-#: not a script anyone waited for. A foreground call is bounded by the client's tool timeout.
-BACKGROUND_LIMIT_SECONDS = 3 * 3600.0
 #: A turn's end is written over a few records, hooks running between them. Of 2,224 ends
 #: followed by a stop hook's summary, the longest took 20 s, and of 805 followed by another
 #: reply, 3 took over a minute. A record later than this is not more of the ending: a person
 #: came back, and it may be a rollout's next turn, which need not say it started.
 _ENDING_SECONDS = 60.0
 
-_MOST_PENDING = 64
 _MOST_BACKGROUND = 64
 
 _IDLE = "idle"
@@ -100,6 +119,8 @@ class Clock:
         coverage: liveness.Coverage,
         ledger: Ledger,
         keeps_transcript: Callable[[str], bool],
+        *,
+        child: bool = False,
     ) -> None:
         self.high: float | None = state.get("high")
         self.first: float | None = state.get("first")
@@ -107,11 +128,15 @@ class Clock:
         self.asking: bool = state.get("asking", False)
         self.open: dict[str, str] = state.get("open", {})
         self.background: dict[str, dict] = state.get("background", {})
-        self.pending: list[list] = state.get("pending", [])
-        self.left_out: dict[str, float] = state.get("left_out", dict.fromkeys(LEFT_OUT, 0.0))
+        self.left_out: dict[str, float] = {
+            **dict.fromkeys(LEFT_OUT, 0.0),
+            **state.get("left_out", {}),
+        }
         self.coverage = coverage
         self.ledger = ledger
         self.keeps_transcript = keeps_transcript
+        #: Whether this is a subagent's or a child thread's run, which has a main agent.
+        self.child = child
         self._handlers: dict[str, Callable[[Step], None]] = {
             SERVICE: self._on_service,
             NOTIFIED: self._on_notified,
@@ -131,7 +156,6 @@ class Clock:
             "asking": self.asking,
             "open": self.open,
             "background": self.background,
-            "pending": self.pending,
             "left_out": self.left_out,
         }
 
@@ -144,6 +168,8 @@ class Clock:
             self.ledger.new_turn(step.at)
         elif step.at < self.high - LATE_SECONDS:
             self.ledger.count(step)
+            if step.kind == NOTIFIED:
+                self._settle(self._linked(step.links), step.final)
             return
         # What a record says it ran under holds for the time up to it: a reply's effort is
         # the effort its model worked with since the last record.
@@ -197,12 +223,6 @@ class Clock:
         self.left_out[GAP] += holes if klass != GAP else end - start
         if klass != GAP:
             self.left_out[klass] += end - start - holes
-        if klass != GAP and self._script_runs():
-            self.pending.append([start, end, klass])
-            del self.pending[:-_MOST_PENDING]
-
-    def _script_runs(self) -> bool:
-        return any(self._counts_as_script(entry) for entry in self.background.values())
 
     def _counts_as_script(self, entry: dict) -> bool:
         return entry["kind"] == SCRIPT or not self.keeps_transcript(str(entry.get("task")))
@@ -228,24 +248,6 @@ class Clock:
             return WORK if lost else SUBAGENT
         return HUMAN
 
-    def _script_horizon(self) -> float:
-        """Until when a running background script still counts: the latest of their limits."""
-
-        return max(
-            (
-                float(entry["at"]) + BACKGROUND_LIMIT_SECONDS
-                for entry in self.background.values()
-                if self._counts_as_script(entry)
-            ),
-            default=float("-inf"),
-        )
-
-    def _script_waited(self, at: float) -> None:
-        """The wait for a background script, up to `at`: work within its limit, a person's past it."""
-
-        self._to(min(at, self._script_horizon()), WORK)
-        self._to(at, HUMAN)
-
     def _linked(self, links: Iterable[str]) -> str | None:
         """Which background call a notice is about, by either id it may name."""
 
@@ -257,38 +259,29 @@ class Clock:
                     return call
         return None
 
-    def _settle(self, call: str | None, at: float, final: bool) -> bool:
-        """Say a background call was heard from; whether it was a script. Its wait counts now."""
+    def _settle(self, call: str | None, final: bool) -> None:
+        """A background call was heard from: the last word about it ends it."""
 
-        if call is None:
-            return False
-        entry = self.background[call]
-        script = self._counts_as_script(entry)
-        if script:
-            since = float(entry["at"])
-            self._reclaim(since, min(at, since + BACKGROUND_LIMIT_SECONDS))
-        if final:
+        if call is not None and final:
             del self.background[call]
-            if not self._script_runs():
-                self.pending = []
-        return script
 
-    def _reclaim(self, since: float, until: float) -> None:
-        kept: list[list] = []
-        for start, end, klass in self.pending:
-            first, last = max(start, since), min(end, until)
-            if last <= first:
-                kept.append([start, end, klass])
-                continue
-            parts, _dark = self.coverage.split(first, last)
-            for part_start, part_end, quality in parts:
-                self.ledger.work_back(part_start, part_end, quality)
-                self.left_out[klass] -= part_end - part_start
-            if start < first:
-                kept.append([start, first, klass])
-            if last < end:
-                kept.append([last, end, klass])
-        self.pending = kept
+    def _paused(self, step: Step, call: str | None) -> str | None:
+        """What the run's own background work makes of the pause `step` ends; None when the
+        step is not that work speaking and the pause keeps its class (see the module).
+
+        `call` is the background call the step names that the clock holds, if any. The one
+        place a pause's background class is decided, for a notice and for a wake alike.
+        """
+
+        if step.lost:
+            return HUMAN
+        if call is not None:
+            return BACKGROUND if self._counts_as_script(self.background[call]) else None
+        if step.wake and self.background:
+            if any(self._counts_as_script(entry) for entry in self.background.values()):
+                return BACKGROUND
+            return SUBAGENT
+        return None
 
     def _came_back(self, at: float) -> bool:
         """Whether a turn that said it ended has gone quiet for longer than ending takes."""
@@ -304,9 +297,10 @@ class Clock:
             self.phase = _SERVED
             return
         if self.phase in (_FINISHING, _SERVED):
-            # The pause before a service record, a keep-warm wake's among them: the one
-            # place its class is decided (see the module).
-            self._to(step.at, HUMAN if self._came_back(step.at) else WORK)
+            # The pause before a service record, a keep-warm wake's among them (see the
+            # module); within the ending's minute it is more of the ending.
+            came_back = self._came_back(step.at)
+            self._to(step.at, (self._paused(step, None) or HUMAN) if came_back else WORK)
             self.phase = _SERVED
             return
         self._to(step.at, self._running_class(step.at))
@@ -314,14 +308,16 @@ class Clock:
     def _on_notified(self, step: Step) -> None:
         call = self._linked(step.links)
         if call is None:
+            # Nothing the clock holds: the second record of a notice already heard, or
+            # another run's task. The record that starts the turn ends the pause.
             return
-        script = self._counts_as_script(self.background[call])
-        if self.phase in _ENDED:
-            if script:
-                self._script_waited(step.at)
-        else:
+        if self.phase not in _ENDED:
             self._to(step.at, self._running_class(step.at))
-        self._settle(call, step.at, step.final)
+        else:
+            klass = self._paused(step, call)
+            if klass is not None:
+                self._to(step.at, klass)
+        self._settle(call, step.final)
 
     def _input(self, step: Step, klass: str) -> None:
         """Something that starts a turn arrived, and the time before it was `klass`."""
@@ -337,22 +333,28 @@ class Clock:
         call = self._linked(step.links)
         if self.open:
             self._to(step.at, self._tools_class(()))
-            self._settle(call, step.at, step.final)
-            return
-        script = call is not None and self._counts_as_script(self.background[call])
-        if script:
-            self._script_waited(step.at)
-        self._input(step, WORK if script else SUBAGENT)
-        self._settle(call, step.at, step.final)
+        elif self.phase in _ENDED:
+            self._input(step, self._paused(step, call) or SUBAGENT)
+        else:
+            # Inside a turn no pause ends, and a notice keeps the class it had.
+            script = call is not None and self._counts_as_script(self.background[call])
+            self._input(step, WORK if script else SUBAGENT)
+        self._settle(call, step.final)
+
+    def _waited(self, step: Step, otherwise: str) -> str:
+        """What the wait before an input that starts a turn was: its main agent's in a child
+        run when it may have started the turn, `otherwise` else."""
+
+        return PARENT if self.child and step.by_parent else otherwise
 
     def _on_peer(self, step: Step) -> None:
         if self.open:
             self._to(step.at, self._tools_class(()))
         else:
-            self._input(step, SUBAGENT)
+            self._input(step, self._waited(step, SUBAGENT))
 
     def _on_prompt(self, step: Step) -> None:
-        klass = GAP if self.open else HUMAN
+        klass = GAP if self.open else self._waited(step, HUMAN)
         self.open = {}
         self._input(step, klass)
 
@@ -365,6 +367,8 @@ class Clock:
             self._to(step.at, self._running_class(step.at))
         for call in step.closed:
             self.open.pop(call, None)
+        # A TaskStop result ends the task it names, as its last notice would.
+        self._settle(self._linked(step.links), step.final)
         for call, entry in step.background.items():
             self.background[call] = {**entry, "at": step.at}
             while len(self.background) > _MOST_BACKGROUND:

@@ -307,6 +307,29 @@ class ClaudeRun:
     ) -> None:
         self.prompt(at, notification(tool, task, status), origin="task-notification")
 
+    def wake(self, at: float, message: str = "keepwarm: still running") -> None:
+        """A keep-warm wake as each role's transcript hands it over: a subagent's stop hook
+        feedback, and a session's asyncRewake notice with its enqueue."""
+
+        if self.agent:
+            self.prompt(at, f"Stop hook feedback:\n{message}", origin=None, isMeta=True)
+            return
+        text = (
+            "<task-notification>\n<summary>Stop hook feedback</summary>\n</task-notification>\n"
+            f'<system-reminder>\nStop hook blocking error from command "Stop": {message}\n'
+            "</system-reminder>"
+        )
+        self._write(
+            {
+                "type": "queue-operation",
+                "operation": "enqueue",
+                "timestamp": stamp(at),
+                "sessionId": self.session,
+                "content": text,
+            }
+        )
+        self.prompt(at, text, origin="task-notification")
+
     def system(self, at: float, subtype: str) -> None:
         row = self._base(at, "system")
         row["subtype"] = subtype

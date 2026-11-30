@@ -113,6 +113,8 @@ _AGENT_TOOLS = AGENT_TOOLS | {"wait_agent"}
 _ENDS_TURN = frozenset({"end_turn", "stop_sequence", "max_tokens", "refusal"})
 #: A Codex turn started by a person, typed now or queued before.
 _PERSON_TRIGGERS = frozenset({None, "composer", "queue", "resume_interrupted_task"})
+#: A Codex reviewer thread's turn, which a turn of its parent started.
+_REVIEW_TRIGGER = "guardian_review"
 _TOOL_USE_ID = re.compile(r"<tool-use-id>([^<]{1,128})</tool-use-id>")
 _TASK_ID = re.compile(r"<task-id>([^<]{1,128})</task-id>")
 #: The id of a background command in the text of the result that started it.
@@ -220,6 +222,10 @@ class Step:
     settings: dict[str, str | None] = field(default_factory=dict)
     #: Whether this record hands the model a keep-warm wake (see the module).
     wake: bool = False
+    #: Whether this record starts a turn the agent that started the run may have started:
+    #: a Claude coordinator's message, and a Codex turn an agent started, a reviewer
+    #: thread's (`guardian_review`) or one whose client names nobody (see `_codex_event`).
+    by_parent: bool = False
 
 
 def is_wake(text: str) -> bool:
@@ -472,7 +478,7 @@ def _claude_user(at: float, row: Mapping[str, object], content: object) -> Step:
         if row.get("isMeta"):
             return Step(at, SERVICE, packet=text, wake=is_wake(text))
         return Step(at, PROMPT, packet=text)
-    return Step(at, PEER, packet=text)
+    return Step(at, PEER, packet=text, by_parent=kind == "coordinator")
 
 
 def claude_step(row: Mapping[str, object], own_session: str) -> Step | None:
@@ -587,9 +593,22 @@ def _codex_part(usage: Mapping[str, object], memo: Mapping[str, object]) -> Part
 def _codex_event(at: float, payload: Mapping[str, object], memo: dict) -> Step | None:
     kind = payload.get("type")
     if kind == "task_started":
+        # A client that attributes turns names the agent that started one, whatever its
+        # trigger says: a parent's turn in a child thread is triggered as a person's is.
+        # One that writes no attribution (up to 0.162) names nobody, and in a child thread
+        # that is the parent; a reviewer thread's turn belongs to a turn of its parent.
         attribution = payload.get("turn_attribution")
-        trigger = attribution.get("turn_trigger") if isinstance(attribution, Mapping) else None
-        return Step(at, PROMPT if trigger in _PERSON_TRIGGERS else PEER)
+        if not isinstance(attribution, Mapping):
+            return Step(at, PROMPT, by_parent=True)
+        trigger = attribution.get("turn_trigger")
+        by_agent = bool(
+            attribution.get("initiating_agent_path") or attribution.get("parent_turn_id")
+        )
+        return Step(
+            at,
+            PROMPT if trigger in _PERSON_TRIGGERS else PEER,
+            by_parent=by_agent or trigger == _REVIEW_TRIGGER,
+        )
     if kind in ("task_complete", "turn_aborted"):
         return Step(at, REPLY, ends_turn=True)
     if kind == "thread_settings_applied":

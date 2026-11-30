@@ -188,14 +188,15 @@ class CodexTests(CodexCase):
 
 
 class ParentTurnTests(CodexCase):
-    """A child thread's next turn, which its parent started, as the clock reads it today.
+    """A child thread's next turn, which its parent started: the wait before it is the
+    parent's (`parent_seconds`), in a child's run only.
 
-    Characterization, not the rule: these say where the wait before such a turn goes now.
     The record that starts it is `task_started`. A client that attributes turns names the
     agent that started one in `initiating_agent_path` and leaves it null for a person's,
     whatever the trigger says: the parent's turn is triggered as `composer`, `queue` or
     `resume_interrupted_task`, the words a person's turn has. An older client writes no
-    attribution, and a reviewer thread's turn is triggered as `guardian_review`.
+    attribution, which in a child thread is read as the parent's, and a reviewer thread's
+    turn is triggered as `guardian_review`, which belongs to a turn of its parent.
     """
 
     def child(self, thread: str = "kid") -> CodexRun:
@@ -210,30 +211,41 @@ class ParentTurnTests(CodexCase):
         return run
 
     @staticmethod
-    def start_step(**options: object) -> Step | None:
+    def start_step(**options: object) -> Step:
         payload: dict[str, object] = {"type": "task_started"}
         payload.update(options)
-        return codex_step({"timestamp": stamp(0), "type": "event_msg", "payload": payload}, {})
+        step = codex_step({"timestamp": stamp(0), "type": "event_msg", "payload": payload}, {})
+        assert step is not None
+        return step
 
-    def test_a_turn_its_parent_started_is_read_as_a_persons_prompt(self) -> None:
+    def test_a_turn_says_whether_its_parent_may_have_started_it(self) -> None:
         by_parent = {
             "turn_trigger": "composer",
             "initiating_agent_path": "/main",
             "parent_turn_id": "turn-p",
         }
-        by_person = {"turn_trigger": "composer", "initiating_agent_path": None}
-        unattributed = self.start_step()
-        assert unattributed is not None
-        self.assertEqual(PROMPT, unattributed.kind)
-        for attribution in (by_parent, by_person):
-            step = self.start_step(turn_attribution=attribution)
-            assert step is not None
-            self.assertEqual(PROMPT, step.kind, attribution)
-        reviewer = self.start_step(turn_attribution={"turn_trigger": "guardian_review"})
-        assert reviewer is not None
-        self.assertEqual(PEER, reviewer.kind)
+        by_person = {
+            "turn_trigger": "composer",
+            "initiating_agent_path": None,
+            "parent_turn_id": None,
+        }
+        reviewer = {"turn_trigger": "guardian_review", "parent_turn_id": "turn-p"}
+        cases = (
+            ("unattributed", None, PROMPT, True),
+            ("by parent", by_parent, PROMPT, True),
+            ("by person", by_person, PROMPT, False),
+            ("reviewer", reviewer, PEER, True),
+        )
+        for name, attribution, kind, by in cases:
+            with self.subTest(name):
+                step = (
+                    self.start_step()
+                    if attribution is None
+                    else self.start_step(turn_attribution=attribution)
+                )
+                self.assertEqual((kind, by), (step.kind, step.by_parent))
 
-    def test_the_wait_before_a_turn_its_parent_started_is_counted_as_a_persons(self) -> None:
+    def test_the_wait_before_a_turn_its_parent_started_is_the_parents(self) -> None:
         run = self.child()
         self.ticks((0, 2 * HOUR))
         run.started(1, initiator="/main", parent_turn="turn-p1")
@@ -244,11 +256,12 @@ class ParentTurnTests(CodexCase):
         run.complete(HOUR + 40)
         self.read()
         row = self.run_row("sess-1", "kid")
-        self.assertEqual(HOUR, row["human_seconds"])
+        self.assertEqual(HOUR, row["parent_seconds"])
+        self.assertEqual(0, row["human_seconds"])
         self.assertEqual(0, row["subagent_seconds"])
         self.assertEqual(19 + 20, self.seconds("sess-1", "kid"))
 
-    def test_an_unattributed_next_turn_of_a_child_is_counted_as_a_persons_wait(self) -> None:
+    def test_the_wait_before_an_unattributed_next_turn_of_a_child_is_the_parents(self) -> None:
         run = self.child()
         self.ticks((0, 2 * HOUR))
         run.started(1, attributed=False)
@@ -256,9 +269,11 @@ class ParentTurnTests(CodexCase):
         run.started(HOUR + 20, attributed=False)
         run.complete(HOUR + 40)
         self.read()
-        self.assertEqual(HOUR, self.run_row("sess-1", "kid")["human_seconds"])
+        row = self.run_row("sess-1", "kid")
+        self.assertEqual(HOUR, row["parent_seconds"])
+        self.assertEqual(0, row["human_seconds"])
 
-    def test_a_reviewer_threads_next_turn_is_counted_as_a_subagent_wait(self) -> None:
+    def test_the_wait_before_a_reviewer_threads_next_turn_is_the_parents(self) -> None:
         run = self.child("reviewer")
         self.ticks((0, 2 * HOUR))
         run.started(1, "guardian_review", parent_turn="turn-p1")
@@ -267,8 +282,61 @@ class ParentTurnTests(CodexCase):
         run.complete(HOUR + 40)
         self.read()
         row = self.run_row("sess-1", "reviewer")
+        self.assertEqual(HOUR, row["parent_seconds"])
         self.assertEqual(0, row["human_seconds"])
+        self.assertEqual(0, row["subagent_seconds"])
+
+    def test_a_childs_turn_its_client_says_a_person_started_waits_for_the_person(self) -> None:
+        run = self.child()
+        self.ticks((0, 2 * HOUR))
+        run.started(1, initiator="/main", parent_turn="turn-p1")
+        run.complete(20)
+        run.started(HOUR + 20)
+        run.complete(HOUR + 40)
+        self.read()
+        row = self.run_row("sess-1", "kid")
+        self.assertEqual(HOUR, row["human_seconds"])
+        self.assertEqual(0, row["parent_seconds"])
+
+    def test_a_command_that_ends_after_its_turn_gives_no_background(self) -> None:
+        """A rollout says nothing of a command's end but its output, which may come after
+        the turn completed; nothing ends a pause as background there. The output ends the
+        pause as a record after a turn's end does, and the parent's turn the rest of it."""
+
+        run = self.child()
+        self.ticks((0, 2 * HOUR))
+        run.started(1, initiator="/main", parent_turn="turn-p1")
+        run.call(5, "c1")
+        run.complete(10)
+        run.output(600, "c1")
+        run.started(HOUR, initiator="/main", parent_turn="turn-p2")
+        run.complete(HOUR + 20)
+        self.read()
+        row = self.run_row("sess-1", "kid")
+        self.assertEqual(
+            (590, HOUR - 600, 0),
+            (row["human_seconds"], row["parent_seconds"], row["background_seconds"]),
+        )
+        self.assertEqual(9 + 20, self.seconds("sess-1", "kid"))
+
+    def test_a_sessions_own_run_keeps_a_person_and_a_subagent_for_these_turns(self) -> None:
+        """A main rollout has no parent: an older client's turn is a person's there, and a
+        turn of another trigger a subagent's."""
+
+        run = self.rollout()
+        self.ticks((0, 3 * HOUR))
+        run.settings(1)
+        run.started(1, attributed=False)
+        run.complete(20)
+        run.started(HOUR + 20, attributed=False)
+        run.complete(HOUR + 40)
+        run.started(2 * HOUR + 40, "guardian_review", parent_turn="turn-p1")
+        run.complete(2 * HOUR + 50)
+        self.read()
+        row = self.run_row()
+        self.assertEqual(HOUR, row["human_seconds"])
         self.assertEqual(HOUR, row["subagent_seconds"])
+        self.assertEqual(0, row["parent_seconds"])
 
 
 class CodexSettingsTests(CodexCase):

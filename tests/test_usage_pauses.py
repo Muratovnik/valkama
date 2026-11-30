@@ -356,6 +356,38 @@ class BackgroundTests(PausesCase):
             got,
         )
 
+    def test_background_work_runs_until_its_end_however_long_and_a_task_stop_ends_it(
+        self,
+    ) -> None:
+        """No limit: a command started four hours before a request still runs then, with no
+        notice yet; the run's own TaskStop of it ends it."""
+
+        run = self.session(SESSION)
+        run.prompt(0)
+        run.reply(2, tools=(("b1", "Bash"),), background=True)
+        run.background_result(3, "b1", "task-1")
+        run.end_turn(5)
+        run.prompt(4 * HOUR)
+        run.reply(4 * HOUR + 2, tools=(("s1", "TaskStop"),))
+        run.task_stop_result(4 * HOUR + 3, "s1", "task-1", in_text=False)
+        run.end_turn(4 * HOUR + 5)
+        run.prompt(4 * HOUR + 20 * MINUTE)
+        run.end_turn(4 * HOUR + 20 * MINUTE + 2)
+        got = {
+            (row["wait"], row["bucket"]): (row["requests"], row["background_requests"])
+            for row in self.report()["rows"]
+        }
+        self.assertEqual(
+            {
+                # The reply after the start, then the one after the TaskStop: the second
+                # was sent with nothing running.
+                ("machine", "0-4m"): (2, 1),
+                ("person", "3-12h"): (1, 1),
+                ("person", "6-30m"): (1, 0),
+            },
+            got,
+        )
+
     def test_a_codex_rollout_tells_no_background_work(self) -> None:
         path = self.root / "sessions" / "2030" / "03" / "04" / "rollout-1.jsonl"
         self.session("thread-1", client="codex", path=path)

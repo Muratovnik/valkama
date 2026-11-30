@@ -25,10 +25,10 @@ import unittest
 from server import store
 
 #: The schema version the declaration below belongs to.
-PINNED_SCHEMA_VERSION = 25
+PINNED_SCHEMA_VERSION = 26
 
 #: The digest of a fresh store's declaration at that version, `declaration_digest`.
-PINNED_DECLARATION_DIGEST = "88363a402f7502b93d8418fc1c233d4d8b65828037098b6acbfca7af960d1d4f"
+PINNED_DECLARATION_DIGEST = "cf79e38d460d1fedced22aa7bdc55cfd0b852464dd77cce3ee59def8e44abec1"
 
 _TOKEN = re.compile(r"\w+|[^\w\s]")
 

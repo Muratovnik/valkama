@@ -81,6 +81,8 @@ const summary = {
 const excludedSchema = strictObject({
   human: seconds(),
   subagent: seconds(),
+  parent: seconds(),
+  background: seconds(),
   external: seconds(),
   gap: seconds(),
 })
