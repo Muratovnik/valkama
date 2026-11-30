@@ -185,12 +185,14 @@ const edgesHeld = computed(() => !props.hasEdges && Boolean(props.keepEdges))
   white-space: normal;
 }
 
+/* Each sample in its line's colour (`GraphField`): a block's, and a context line's quieter one. */
 .stroke {
   width: 18px;
   border-top: 2px solid var(--color-graph-line);
 
   &.dashed {
     border-top-style: dashed;
+    border-top-color: var(--color-graph-line-muted);
   }
 
   /* A live line as it stands still: wider, in the hue of work under way. */

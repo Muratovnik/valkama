@@ -123,7 +123,7 @@ const PALETTE = ['Canvas', 'CanvasText', 'GrayText', 'Highlight', 'LinkText', 'B
  * live, its stroke (its dashes' for a context line) with every run's, how wide that is, and the
  * fill and stroke of its arrowhead.
  */
-const forcedPaint = (page: Page) =>
+const drawnPaint = (page: Page) =>
   page.evaluate((names) => {
     const palette = Object.fromEntries(
       names.map((name) => {
@@ -163,6 +163,31 @@ const forcedPaint = (page: Page) =>
     return { ground: getComputedStyle(field).backgroundColor, palette, lines, key }
   }, PALETTE)
 
+test("in the app's own palette the key's samples take their lines' colours, a block's, a context line's and a live one's", async ({
+  page,
+}) => {
+  await page.goto(surface('none'))
+  await settled(page)
+  const rest = await drawnPaint(page)
+  expect(rest.lines.map(({ block, live, dashed }) => ({ block, live, dashed }))).toEqual([
+    { block: true, live: false, dashed: false },
+    { block: false, live: false, dashed: true },
+  ])
+  const [block, context] = rest.lines
+  expect(rest.key).toEqual([
+    { dashed: false, live: false, colour: block.strokes[0] },
+    { dashed: true, live: false, colour: context.strokes[0] },
+  ])
+  await page.goto(surface('folded'))
+  await settled(page)
+  const live = await drawnPaint(page)
+  const [running] = live.lines
+  expect(running.live).toBe(true)
+  expect(live.key.filter((sample) => sample.live).map((sample) => sample.colour)).toEqual([
+    running.strokes[0],
+  ])
+})
+
 for (const colorScheme of ['dark', 'light'] as const)
   test(`in the ${colorScheme} forced palette every line keeps a colour of the palette's own, a block apart from a context line and a live one picked out, and its arrowhead follows it`, async ({
     page,
@@ -171,7 +196,7 @@ for (const colorScheme of ['dark', 'light'] as const)
     // Nobody at work: the block between the cards and the context line folded onto a goal rest.
     await page.goto(surface('none'))
     await settled(page)
-    const rest = await forcedPaint(page)
+    const rest = await drawnPaint(page)
     const colours = Object.values(rest.palette)
     expect(rest.lines.map(({ block, live, dashed }) => ({ block, live, dashed }))).toEqual([
       { block: true, live: false, dashed: false },
@@ -198,7 +223,7 @@ for (const colorScheme of ['dark', 'light'] as const)
     // Work on both: each line, dashed or not, in the colour kept for what is picked out, wider.
     await page.goto(surface('folded'))
     await settled(page)
-    const live = await forcedPaint(page)
+    const live = await drawnPaint(page)
     expect(live.lines.map(({ live: running, dashed }) => ({ running, dashed }))).toEqual([
       { running: true, dashed: false },
       { running: true, dashed: true },
