@@ -220,8 +220,9 @@ function key(event: KeyboardEvent) {
 .overview-frame {
   position: absolute;
   inset-block: 0;
+  border: 1px solid currentcolor;
+  color: var(--color-text);
   background: color-mix(in srgb, var(--color-text) 10%, transparent);
-  border: 1px solid var(--color-text);
   border-radius: var(--radius-control);
   box-shadow:
     0 0 0 1px var(--color-surface-recess),
@@ -236,9 +237,9 @@ function key(event: KeyboardEvent) {
   }
 
   @media (forced-colors: active) {
+    color: CanvasText;
     background: Highlight;
     opacity: 0.4;
-    border-color: CanvasText;
     forced-color-adjust: none;
   }
 }

@@ -56,6 +56,8 @@ export const LINE_BUDGET = new Map([
   ['shared/ui/CountBadge.vue', 1],
   ['shared/ui/SmallMultiples.vue', 1], // The floor each small chart stands on, as a baseline.
   ['shared/ui/RankedBars.vue', 1], // The rule a list of free text sets its rows apart under.
+  // The edge of the part the timeline's overview shows, which must stand at 3:1 over its ground.
+  ['shared/ui/TimelineOverview.vue', 1],
   ['shared/ui/DialogFrame.vue', 2],
   ['shared/ui/DrawerFrame.vue', 1],
   ['shared/ui/PlatformStatePanel.vue', 2],
