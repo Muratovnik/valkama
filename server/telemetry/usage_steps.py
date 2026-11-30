@@ -56,6 +56,11 @@ changed. Input there includes the cache, so it is made non-overlapping here. Its
 record, `session_meta`, names the account that created the thread (`creator_account_id`)
 and the client (`originator`); a `turn_context` opens each turn with its `effort`.
 
+What a record puts into the model's context is a step's `sources` (`usage_sources`): its class,
+subject, part and characters. A record that is no step, such as an attachment the clock skips
+unparsed, hands its sources to the next step, so a step carries those of the records before
+it, then its own. They change nothing the clock reads.
+
 What a record says about the conditions work runs under is a step's `settings`: only the
 names it speaks of, each a column of `usage_segments`, a value of None saying that the
 record knows there is none. A record that says nothing of a name leaves it as it was.
@@ -77,13 +82,23 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from ..hooks import place
 from ..hooks.normalize import AGENT_TOOLS
 from .journal_values import _journal_timestamp, _token_delta, claude_request, codex_cumulative
 from .usage_prices import request_cost
+from .usage_sources import (
+    Source,
+    SourceMemo,
+    attachment_sources,
+    claude_reply,
+    claude_user,
+    codex_compacted,
+    codex_item,
+    codex_meta,
+)
 
 #: What a step is.
 PROMPT = "prompt"
@@ -226,6 +241,9 @@ class Step:
     #: a Claude coordinator's message, and a Codex turn an agent started, a reviewer
     #: thread's (`guardian_review`) or one whose client names nobody (see `_codex_event`).
     by_parent: bool = False
+    #: What this record, and the records before it that are no step, put into the model's
+    #: context (see the module).
+    sources: tuple[Source, ...] = ()
 
 
 def is_wake(text: str) -> bool:
@@ -481,11 +499,15 @@ def _claude_user(at: float, row: Mapping[str, object], content: object) -> Step:
     return Step(at, PEER, packet=text, by_parent=kind == "coordinator")
 
 
-def claude_step(row: Mapping[str, object], own_session: str) -> Step | None:
+def claude_step(
+    row: Mapping[str, object], own_session: str, sources: SourceMemo | None = None
+) -> Step | None:
     """One Claude record as a step, or None when the clock has no use for it.
 
     `own_session` is the session the transcript belongs to, a subagent's included: a
-    record naming another one was copied from that session's files.
+    record naming another one was copied from that session's files. `sources` is what the
+    records read before this one left for naming its sources; a record read alone names
+    them without it, and its sources wait there when it is no step.
     """
 
     if row.get("sessionId", own_session) != own_session:
@@ -497,8 +519,12 @@ def claude_step(row: Mapping[str, object], own_session: str) -> Step | None:
     if stamp is None:
         return None
     step = _claude_record(stamp.timestamp(), str(kind), row)
+    memo = SourceMemo() if sources is None else sources
+    own = _claude_sources(str(kind), row, memo, step is not None and step.wake)
     if step is None:
+        memo.pending += own
         return None
+    step.sources = memo.take(own)
     entrypoint = row.get("entrypoint")
     if isinstance(entrypoint, str):
         surface = place.classify("claude", {"CLAUDE_CODE_ENTRYPOINT": entrypoint}).opened_in
@@ -509,6 +535,24 @@ def claude_step(row: Mapping[str, object], own_session: str) -> Step | None:
         )
         step.settings[ADVISOR_MODEL] = _word(row.get("advisorModel"), _MODEL_ID)
     return step
+
+
+def _claude_sources(
+    kind: str, row: Mapping[str, object], memo: SourceMemo, wake: bool
+) -> Sequence[Source]:
+    """What a parsed Claude record puts into the context (`usage_sources`)."""
+
+    if kind == "attachment":
+        attachment = row.get("attachment")
+        return attachment_sources(attachment, wake) if isinstance(attachment, dict) else ()
+    message = row.get("message")
+    if not isinstance(message, dict):
+        return ()
+    if kind == "user":
+        return claude_user(row, message.get("content"), memo, wake)
+    if kind != "assistant" or row.get("isApiErrorMessage") or message.get("model") == "<synthetic>":
+        return ()
+    return claude_reply(message.get("content"), memo)
 
 
 def _claude_record(at: float, kind: str, row: Mapping[str, object]) -> Step | None:
@@ -631,8 +675,14 @@ def _codex_event(at: float, payload: Mapping[str, object], memo: dict) -> Step |
     return Step(at, REPLY, parts=[_codex_part(last, memo)]) if last else None
 
 
-def codex_step(row: Mapping[str, object], memo: dict) -> Step | None:
-    """One Codex record as a step. `memo` holds what later records need of earlier ones."""
+def codex_step(
+    row: Mapping[str, object], memo: dict, sources: SourceMemo | None = None
+) -> Step | None:
+    """One Codex record as a step. `memo` holds what later records need of earlier ones.
+
+    `sources` is what the records read before this one left for naming its sources, as
+    `claude_step` takes it.
+    """
 
     kind = row.get("type")
     payload = row.get("payload")
@@ -641,7 +691,28 @@ def codex_step(row: Mapping[str, object], memo: dict) -> Step | None:
     stamp = _journal_timestamp(row)
     if stamp is None:
         return None
-    at = stamp.timestamp()
+    step = _codex_record(stamp.timestamp(), kind, payload, memo)
+    joins = SourceMemo() if sources is None else sources
+    if kind == "session_meta":
+        own = codex_meta(payload, joins)
+    elif kind == "response_item":
+        own = codex_item(payload, joins)
+    elif kind == "compacted":
+        own = codex_compacted(payload, joins)
+    else:
+        own = ()
+    if step is None:
+        joins.pending += own
+    else:
+        step.sources = joins.take(own)
+    return step
+
+
+def _codex_record(
+    at: float, kind: object, payload: Mapping[str, object], memo: dict
+) -> Step | None:
+    """The step a Codex record is, before what it puts into the context."""
+
     if kind == "session_meta":
         surface = place.codex_place(payload.get("originator")).opened_in
         account = _word(payload.get("creator_account_id"), _ACCOUNT_ID)
