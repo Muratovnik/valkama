@@ -2782,8 +2782,10 @@ reaches shows its own labels. «+N» opens the list of the tasks it holds, by nu
 a choice there brings that task into sight and takes the focus to it, since the list held the
 focus. The labels come after the field's one stop in the order Tab takes, clockwise round the
 edge from the top left corner. The card stays in hand while the focus is on its labels, and they
-go when the focus leaves both. A label is named «Go to MAIN-12», a merged one «+3 out of
-sight:» and the numbers it holds.
+go when the focus leaves both. A drag on the field's ground pans it and leaves the focus where it
+was, so the card in hand keeps its lit lineage and its labels through a pan; a press there let go
+no further than a press may slip takes the focus off the card, as it always did. A label is
+named «Go to MAIN-12», a merged one «+3 out of sight:» and the numbers it holds.
 
 The labels stand over the field, outside the drawing the camera moves, so a move of the camera
 restyles these few and nothing else on the field; the camera is read once a frame at most, and

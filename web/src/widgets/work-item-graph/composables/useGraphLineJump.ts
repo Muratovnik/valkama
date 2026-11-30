@@ -16,7 +16,7 @@
  * the field, where the lines run close. A press that slips further than a press may
  * (`PRESS_SLOP`) is a pan and finds nothing. A press that finds a line is the line's: a finger's
  * tap the browser moved to a card nearby stays the line's. That is why this listens before
- * `useGraphGroundTap`, on the same element: it must be set up first.
+ * `useGraphGroundTap`, on the same element: it must be set up before it.
  *
  * The camera jumps, as every camera move on the field does, so there is nothing to hold still
  * under `prefers-reduced-motion`.

@@ -6,7 +6,7 @@
  * sight and leaves the focus on the card; Enter does that and takes the keyboard there too.
  * Labels nearer each other than a finger's reach merge into «+N», whose list does the same for
  * the task chosen. A pointer over a card brings none, and the labels go when the focus leaves the
- * card and its labels.
+ * card and its labels; a drag that pans the field keeps the focus, and them with it.
  *
  * The field is the row chain at reading size (`graphRowField`). MAIN-1105 has four lines: from
  * MAIN-1005 and MAIN-1103 on its left, and to MAIN-1106 and, along the whole row, MAIN-1110 on
@@ -99,19 +99,23 @@ function crossingAt(route: Point[], x: number) {
   throw new Error(`the route never crosses ${x}`)
 }
 
+/** A point of the field's ground near its top left, with `room` to its right for a drag. */
+async function groundNear(page: Page, flow: Rect, room = 0): Promise<Point> {
+  const y = flow.top + 30
+  for (let x = flow.left + 30; x + room < flow.right - 30; x += 20)
+    if (await groundAt(page, { x, y })) return { x, y }
+  throw new Error('no ground on the field to press')
+}
+
 /** Drag the field's ground by `dx` across, from a point of ground that leaves room for the drag. */
 async function panBy(page: Page, flow: Rect, dx: number) {
-  const y = flow.top + 30
-  for (let x = flow.left + 30; x + dx < flow.right - 30; x += 20) {
-    if (!(await groundAt(page, { x, y }))) continue
-    await page.mouse.move(x, y)
-    await page.mouse.down()
-    await page.mouse.move(x + dx / 2, y, { steps: 6 })
-    await page.mouse.move(x + dx, y, { steps: 6 })
-    await page.mouse.up()
-    return settledCamera(page)
-  }
-  throw new Error('no ground on the field to drag from')
+  const { x, y } = await groundNear(page, flow, dx)
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + dx / 2, y, { steps: 6 })
+  await page.mouse.move(x + dx, y, { steps: 6 })
+  await page.mouse.up()
+  return settledCamera(page)
 }
 
 test('a card open in the side panel labels the line that leaves the field, at the edge it leaves by, with the far task’s number', async ({
@@ -196,6 +200,31 @@ test('the labels go when the focus leaves the card and its labels, and come back
   await page.keyboard.press('Shift+Tab')
   await expect(card).toBeFocused()
   await expect(page.locator(LABEL)).toHaveCount(1)
+})
+
+test('a drag on the ground keeps the keyboard on its card, labels and all, and a plain click there takes it off', async ({
+  page,
+}) => {
+  await openRow(page)
+  const card = cardOf(page, 'MAIN-1105')
+  // The keyboard stands on the card: back to it from its label.
+  await card.focus()
+  await page.keyboard.press('Tab')
+  await expect(labelTo(page, 'MAIN-1110')).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(card).toBeFocused()
+  await expect(page.locator(LABEL)).toHaveCount(1)
+  const { flow } = await readField(page)
+  const before = await camera(page)
+  // Rightwards, so the line's far end goes only further out of sight.
+  const after = await panBy(page, flow, 60)
+  expect(after.x - before.x).toBeCloseTo(60, 0)
+  await expect(card).toBeFocused()
+  await expect(page.locator(LABEL)).toHaveCount(1)
+  const at = await groundNear(page, flow)
+  await page.mouse.click(at.x, at.y)
+  await expect(card).not.toBeFocused()
+  await expect(page.locator(LABEL)).toHaveCount(0)
 })
 
 test('closing a panel the field did not open it from takes the labels with it', async ({

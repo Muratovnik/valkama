@@ -42,6 +42,7 @@ import { useGraphKeyboard } from '@/widgets/work-item-graph/composables/useGraph
 import { useGraphLineJump } from '@/widgets/work-item-graph/composables/useGraphLineJump.ts'
 import { useGraphNodeMarks } from '@/widgets/work-item-graph/composables/useGraphNodeMarks.ts'
 import { useGraphPanCapture } from '@/widgets/work-item-graph/composables/useGraphPanCapture.ts'
+import { useGraphPanFocus } from '@/widgets/work-item-graph/composables/useGraphPanFocus.ts'
 import { useGraphProjection } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
 import type { OtherSpaceEnds } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
 import { useHeldHeight } from '@/widgets/work-item-graph/composables/useHeldHeight.ts'
@@ -275,6 +276,8 @@ const { nodes: flowNodes, edges: flowEdges } = useGraphFlowElements({
 })
 
 const canvas = useTemplateRef<HTMLElement>('canvas')
+// First: a press that stayed one moves the focus before a line or a frame's ground takes it.
+useGraphPanFocus(canvas, GRAPH_FLOW_ID)
 // Before the ground's tap: a press that finds a line is the line's, not the ground's under it.
 useGraphLineJump({ field: canvas, flowId: GRAPH_FLOW_ID, placed, reveal })
 useGraphGroundTap(canvas)
