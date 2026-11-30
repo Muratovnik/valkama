@@ -391,7 +391,7 @@ def claude_hook(line: bytes, own: bytes) -> Hook | None:
         moment = _dt.datetime.fromisoformat(
             line[stamp_at + len(_TIMESTAMP_KEY) : stamp_end].decode("ascii")
         ).timestamp()
-    except (ValueError, UnicodeDecodeError):
+    except ValueError, UnicodeDecodeError:
         return None
     head = _HOOK_HEAD.match(line, kind_end)
     if head is not None:
@@ -447,7 +447,7 @@ def _hook_program(line: bytes, start: int, duration_at: int, end: int) -> str | 
         return _HOOK_PROGRAMS[key]
     try:
         command, _end = _DECODER.raw_decode(line[opened:end].decode("utf-8", "replace"))
-    except (ValueError, RecursionError):
+    except ValueError, RecursionError:
         command = None
     if len(_HOOK_PROGRAMS) >= _MOST_HOOK_PROGRAMS:
         _HOOK_PROGRAMS.clear()
@@ -1041,7 +1041,7 @@ def _codex_call(payload: Mapping[str, object]) -> Call:
         return Call(tool)
     try:
         arguments = json.loads(str(payload.get("arguments")))
-    except (ValueError, RecursionError):
+    except ValueError, RecursionError:
         return Call(tool)
     if not isinstance(arguments, Mapping):
         return Call(tool)
