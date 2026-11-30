@@ -61,7 +61,8 @@ const ON_SCREEN: LiveMarks = { disc: 18, ringGap: 2, ringWidth: 2 }
  * The most of the field's units each mark takes; farther out than these let a mark keep its
  * size, it shrinks with the field. The ring keeps its 4px on the screen down to a quarter,
  * where the camera's far zoom begins, so it reaches 16 units past the card: as far as a
- * frame's side, over the 8 between a frame header's ink and the card under it, and short of
+ * frame's side, over the 8 between a frame header and the card under it onto the header's
+ * progress strip, and short of
  * the ring of a card beside it over the 36 between them. The disc's lower half reaches 28
  * below the block, over the next card's ring by 8 at most. Those overlaps, far out, are the
  * price of the ring's one size (`graphLiveWork.test.ts` holds them to these bounds).

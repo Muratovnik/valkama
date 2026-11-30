@@ -19,12 +19,16 @@
  * card under it by 8 units at most.
  *
  * Out past the zoom where the reference, the ring and the disc are all too small to tell
- * work going on from a hold (`workFillsAt`), the fill tells it outside a chain: a block with
- * work going on is filled in the hue of work under way whatever its state, and a held block
- * with none goes muted, that hue at under half its strength over the card's ground. The
- * block says which in `data-fill`, `working` or `held`, and says nothing nearer in, where
- * its state's colour stands. Only such a block reads that zoom (`useGraphWorkFills`). A
- * chain's colours are its places in the chain, not holds, and stay as they are.
+ * work going on from a hold (`workFillsAt`), the fill tells it outside a chain (`farFillOf`):
+ * a block with work going on is filled in the hue of work under way whatever its state, the
+ * tone of the sign of a session at work, and a held block with none goes muted, that hue at
+ * under half its strength over the card's ground, its reference in the text's light ink,
+ * which the dark one on a muted ground would not read in. The block says which in
+ * `data-fill`, `working` or `held`, and says nothing nearer in, where its state's colour
+ * stands. Only such a block reads that zoom (`useGraphWorkFills`). A chain's colours are its
+ * places in the chain, not holds, and stay as they are. A forced palette clears every block
+ * to its ground, so there the block with work going on is filled in the colour it keeps for
+ * what is picked out, as the live line is (`GraphField`).
  *
  * The reference is grown to read at this zoom, and held to what the block has room
  * for, so a long one stands whole at a smaller size rather than running off the edge.
@@ -34,11 +38,12 @@ import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useGraphWorkFills } from '@/widgets/work-item-graph/composables/useGraphLiveScale.ts'
 import type { LiveWork } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import { NODE_WIDTH } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
-import { signOf, workGoesOn } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
+import { signOf } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
+import { farFillOf } from '@/widgets/work-item-graph/utils/graphNodeMarker.ts'
+import type { NodeMarkerState } from '@/widgets/work-item-graph/utils/graphNodeMarker.ts'
 
 import type { ChainGroup } from '@/shared/api/planningChainGroups.ts'
 import { statePresentation } from '@/shared/lib/uiSystem.ts'
-import type { SemanticStatePair } from '@/shared/lib/uiSystem.ts'
 import SessionSign from '@/shared/ui/SessionSign.vue'
 
 const {
@@ -49,7 +54,7 @@ const {
   root = false,
 } = defineProps<{
   /** The card's marker, which colours the block outside a chain. */
-  markerState: Extract<SemanticStatePair, { dimension: 'work-item-node-marker' }>['state']
+  markerState: NodeMarkerState
   reference: string
   /** Where the card stands in the chain the field is scoped to, which colours it there. */
   chainGroup?: ChainGroup
@@ -69,17 +74,13 @@ const fills = useGraphWorkFills()
  * What the fill says far out (see the script's head), or null where the state's colour
  * stands. The zoom is read last, so a block that is neither held nor worked on never reads it.
  */
-const fill = computed<'working' | 'held' | null>(() => {
+const fill = computed(() => {
   if (chainGroup) return null
-  if (workGoesOn(live ?? undefined)) return fills.value ? 'working' : null
-  return markerState === 'claimed' && fills.value ? 'held' : null
+  const said = farFillOf(markerState, live)
+  return said && fills.value ? said : null
 })
-/** The fill's word, said only where the fill says something: nearer in the attribute is absent. */
-const fillWord = computed(() => fill.value ?? undefined)
-/** The block's colour outside a chain: the hue of work under way where its fill says work, else its state's. */
-const markerTone = computed(() =>
-  fill.value === 'working' ? 'info' : statePresentation('work-item-node-marker', markerState).tone,
-)
+/** A held block's word, said only far out; nearer in the attribute is absent. */
+const heldWord = computed(() => (fill.value === 'held' ? 'held' : undefined))
 const label = useTemplateRef<HTMLElement>('reference-label')
 const scale = ref(REFERENCE_LARGEST)
 
@@ -102,11 +103,18 @@ watch(() => reference, fitReference, { flush: 'post' })
       :data-tone="statePresentation('work-item-chain-group', chainGroup).tone"
     />
     <i
+      v-else-if="fill === 'working'"
+      class="flow-node-dot"
+      data-fill="working"
+      :class="{ root }"
+      :data-tone="statePresentation('session-sign', 'working').tone"
+    />
+    <i
       v-else
       class="flow-node-dot"
       :class="{ root }"
-      :data-fill="fillWord"
-      :data-tone="markerTone"
+      :data-fill="heldWord"
+      :data-tone="statePresentation('work-item-node-marker', markerState).tone"
     />
     <span
       ref="reference-label"
@@ -160,10 +168,28 @@ watch(() => reference, fitReference, { flush: 'post' })
     background: var(--color-danger);
   }
 
-  /* A hold with no work going on, far out: the hue of work under way, muted over the card's
-     ground (see the script's head). */
+  /* A hold with no work going on, far out: its colour, the hue of work under way, muted over
+     the card's ground (see the script's head). */
   &[data-fill='held'] {
-    background: color-mix(in srgb, var(--color-info) 45%, transparent);
+    opacity: 0.45;
+
+    /* The light ink on a muted block: the dark one reads on full colour only. */
+    & + .flow-node-overview-reference {
+      color: var(--color-text);
+    }
+  }
+}
+
+/* A forced palette clears the block to its ground: work going on keeps a fill of its own. */
+@media (forced-colors: active) {
+  .flow-node-dot[data-fill='working'] {
+    background: Highlight;
+    forced-color-adjust: none;
+
+    & + .flow-node-overview-reference {
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
   }
 }
 

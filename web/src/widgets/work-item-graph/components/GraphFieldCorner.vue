@@ -25,10 +25,14 @@ defineProps<{
   readyCount: number
   /** The sessions' signs the cards on the field draw. */
   signs: readonly LiveSign[]
+  /** A drawn card would go muted far out. */
+  holds?: boolean
   /** A link a fold hides: the lines' place is kept. */
   keepEdges?: boolean
   /** The groups whose place the key keeps beside those drawn. */
   kept?: readonly ChainGroup[]
+  /** A card a fold hides would: the key keeps that word's place. */
+  keptHolds?: boolean
   /** The signs whose place the key keeps beside those drawn. */
   keptSigns?: readonly LiveSign[]
   /** The spaces whose links the read could not read, by key. */
@@ -47,6 +51,8 @@ const { t } = useI18n()
     :keep-done="keepDone"
     :keep-edges="keepEdges"
     :kept="kept"
+    :holds="holds"
+    :kept-holds="keptHolds"
     :kept-signs="keptSigns"
     :moving="moving"
     :signs="signs"

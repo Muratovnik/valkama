@@ -12,7 +12,8 @@
  * zoom where no word is left. The ring
  * stands 2px off the card and is 2px wide on the screen down to a quarter; farther out each
  * half stays 8 of the field's units and shrinks with the card (`liveMarksAt`). Zoomed out
- * past a half it crosses the ink of a frame's header 8 units over the card, and past about
+ * past a half it crosses the progress strip, the last row of a frame's header 8 units over
+ * the card, and never the header's words; past about
  * a third meets the disc of the card over it, as the price of its one size. Only a card with live work on it reads the
  * zoom's scale (`useGraphLiveScale`) and writes the marks' sizes on itself, for its ring and
  * its block's sign: every other card keeps no value that follows the zoom, and of them only
@@ -30,6 +31,7 @@ import { useLiveWord } from '@/widgets/work-item-graph/composables/useLiveWord.t
 import type { LiveWork, PlacedNode } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import { liveMarksAt, workGoesOn } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
 import type { LiveMarks } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
+import { nodeMarkerState } from '@/widgets/work-item-graph/utils/graphNodeMarker.ts'
 
 import FacetMarks from '@/entities/work-item/components/FacetMarks.vue'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
@@ -38,7 +40,6 @@ import { holderRef } from '@/entities/work-item/utils/facets.ts'
 import type { ChainGroup } from '@/shared/api/planningChainGroups.ts'
 import { holderName } from '@/shared/lib/actor.ts'
 import { statePresentation } from '@/shared/lib/uiSystem.ts'
-import type { SemanticStatePair } from '@/shared/lib/uiSystem.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
@@ -83,22 +84,8 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const stateName = useStandingName()
 
-type WorkItemNodeMarkerState = Extract<
-  SemanticStatePair,
-  { dimension: 'work-item-node-marker' }
->['state']
-
-/**
- * The marker answers the next operational question in priority order: an item
- * ready to start outranks ownership, ownership outranks its resting workflow
- * category, and the shared UI system owns the resulting tone.
- */
-const markerState = computed<WorkItemNodeMarkerState>(() => {
-  if (ready) return 'workable'
-  if (node.claim_ref && node.open) return 'claimed'
-  // A chain draws its goals and stages as nodes; an accepted open one stands in no category.
-  return node.state?.category ?? 'containers'
-})
+/** The marker's state (`nodeMarkerState`); the shared UI system owns its tone. */
+const markerState = computed(() => nodeMarkerState(node, ready))
 
 /** What the registry needs beyond the node: what it waits on. */
 const facetContext = computed(() => ({ waitingOn }))

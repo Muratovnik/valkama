@@ -27,6 +27,11 @@
  * «спрашивает» and «ждёт» are two waits a reader has to tell apart. Each sign's entry says
  * which sign it names in `data-sign`.
  *
+ * Out past the zoom where a block's fill says work going on (`useGraphWorkFills`), a held
+ * block with none goes muted (`GraphNodeBlock`), and the key names that fill while a block on
+ * the field draws it. Nearer in the word's place is kept, unseen, while one would, so a zoom
+ * moves no word of the key. Only the key reads that zoom, and changes once, where it crosses.
+ *
  * A link whose far end lies in a space the read could not read is not drawn, and the key
  * says so, by the space's key where the link names it (`unread`). That entry is a fact
  * about the field rather than a key to a mark, so a screen reader hears it, as it hears
@@ -34,6 +39,8 @@
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { useGraphWorkFills } from '@/widgets/work-item-graph/composables/useGraphLiveScale.ts'
 
 import type { ChainGroup } from '@/shared/api/planningChainGroups.ts'
 import type { LiveSign } from '@/shared/lib/liveSign.ts'
@@ -51,10 +58,14 @@ const props = defineProps<{
    * card's chain section and the board's column say it; null keeps the group's word.
    */
   names: Readonly<Record<ChainGroup, string | null>>
+  /** A drawn card would go muted far out. */
+  holds?: boolean
   /** A link the field would draw were every frame open: the lines' place is kept. */
   keepEdges?: boolean
   /** The groups whose place is kept beside those drawn, in the order the key runs. */
   kept?: readonly ChainGroup[]
+  /** A card the field would draw were every frame open would: the word's place is kept. */
+  keptHolds?: boolean
   /** The signs whose place is kept beside those drawn, in the order the key names them. */
   keptSigns?: readonly LiveSign[]
   /** Some live work on the field goes on now, so its line is drawn live. */
@@ -65,6 +76,7 @@ const props = defineProps<{
   unread?: readonly string[]
 }>()
 const { t } = useI18n()
+const fills = useGraphWorkFills()
 
 const unreadWords = computed(() =>
   (props.unread ?? []).map((key) =>
@@ -91,12 +103,22 @@ const signEntries = computed(() => {
 })
 /** The lines' place is kept while a fold hides every line the field would draw. */
 const edgesHeld = computed(() => !props.hasEdges && Boolean(props.keepEdges))
+/** The muted fill's word: named while a block draws it, its place kept while one would. */
+const holdEntry = computed(() =>
+  props.holds || props.keptHolds ? { shown: Boolean(props.holds) && fills.value } : null,
+)
 </script>
 
 <template>
   <div
     v-if="
-      entries.length || hasEdges || edgesHeld || moving || signEntries.length || unreadWords.length
+      entries.length ||
+      hasEdges ||
+      edgesHeld ||
+      moving ||
+      signEntries.length ||
+      holdEntry ||
+      unreadWords.length
     "
     class="graph-legend"
   >
@@ -147,6 +169,13 @@ const edgesHeld = computed(() => !props.hasEdges && Boolean(props.keepEdges))
         :sign="entry.sign"
         still
       />{{ t(`graph.legendSign.${entry.sign}`) }}</span
+    >
+    <span
+      v-if="holdEntry"
+      class="graph-legend-item graph-legend-hold"
+      aria-hidden="true"
+      :class="{ held: !holdEntry.shown }"
+      ><i class="fill muted" />{{ t('graph.legendHeldFill') }}</span
     >
   </div>
 </template>
@@ -199,6 +228,19 @@ const edgesHeld = computed(() => !props.hasEdges && Boolean(props.keepEdges))
   &.live {
     border-top-width: 3px;
     border-top-color: var(--color-info);
+  }
+}
+
+/* A block's fill as a hold with no work going on draws it far out (`GraphNodeBlock`): the hue
+   of work under way, muted. */
+.fill {
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: var(--radius-status);
+
+  &.muted {
+    background: var(--color-info);
+    opacity: 0.45;
   }
 }
 

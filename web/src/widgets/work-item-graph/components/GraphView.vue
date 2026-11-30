@@ -254,16 +254,33 @@ const switchCounts = computed(() => {
   const open = props.items.filter((item) => item.open).length
   return { open, done: props.items.length - open }
 })
-const { anyMoving, hasEdges, keepEdges, keptSigns, moving, signs, workingIn } = useGraphKey({
+const {
+  anyMoving,
+  hasEdges,
+  holds,
+  keepEdges,
+  keptHolds,
+  keptSigns,
+  moving,
+  signs,
+  workingIn,
+} = useGraphKey({
   drawn: drawnField,
   edges: () => props.edges,
+  inChain: () => inChain.value,
+  item: (id) => briefById.value.get(id),
   live,
   projected,
+  ready: () => readyIdSet.value,
 })
 /** Whether the field has a key to draw: the bar offers it on a narrow workspace. */
 const keyed = computed(
   () =>
-    legend.value.groups.length > 0 || hasEdges.value || anyMoving.value || signs.value.length > 0,
+    legend.value.groups.length > 0 ||
+    hasEdges.value ||
+    anyMoving.value ||
+    signs.value.length > 0 ||
+    keptHolds.value,
 )
 
 const chainChip = computed(() =>
@@ -389,6 +406,8 @@ function toggleFrame(frameId: string) {
           :has-edges="hasEdges"
           :keep-done="keepDone"
           :keep-edges="keepEdges"
+          :holds="holds"
+          :kept-holds="keptHolds"
           :kept-signs="keptSigns"
           :moving="anyMoving"
           :signs="signs"
@@ -432,6 +451,8 @@ function toggleFrame(frameId: string) {
           :has-edges="hasEdges"
           :keep-done="keepDone"
           :keep-edges="keepEdges"
+          :holds="holds"
+          :kept-holds="keptHolds"
           :kept-signs="keptSigns"
           :ready-count="ready.length"
           :moving="anyMoving"

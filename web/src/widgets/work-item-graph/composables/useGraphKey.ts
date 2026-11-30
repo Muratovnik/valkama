@@ -1,7 +1,7 @@
 /**
  * What the key above the field names beside the chain's groups — the lines, the live
- * line of work going on and the sessions' signs — and the places it keeps for what a fold
- * hides.
+ * line of work going on, the sessions' signs and the muted fill of a hold far out — and the
+ * places it keeps for what a fold hides.
  *
  * The key names only what the field draws. A fold hides cards, and with them the signs
  * and the lines they drew; were the key to drop those words, the strip above the field
@@ -17,14 +17,21 @@ import type { FrameProjection } from '@/widgets/work-item-graph/utils/graphFrame
 import type { LiveWork, PlacedFrame } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type { GraphLayout } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 import { signsOf, workGoesOn } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
+import { farFillOf, nodeMarkerState } from '@/widgets/work-item-graph/utils/graphNodeMarker.ts'
 
-import type { PlanningEdge } from '@/shared/api/planningModel.ts'
+import type { PlanningEdge, WorkItemBrief } from '@/shared/api/planningModel.ts'
 
 interface KeyInput {
   drawn: Ref<GraphLayout | null>
   live: Ref<Readonly<Record<string, LiveWork>>>
   projected: Ref<FrameProjection | null>
   edges: () => readonly PlanningEdge[]
+  /** The field is narrowed to a chain, whose colours are places in it rather than holds. */
+  inChain: () => boolean
+  /** An item of the field by its id. */
+  item: (id: string) => WorkItemBrief | undefined
+  /** The items the space says are ready. */
+  ready: () => ReadonlySet<string>
 }
 
 export function useGraphKey(input: KeyInput) {
@@ -61,6 +68,23 @@ export function useGraphKey(input: KeyInput) {
    * moves no row of the strip, and the field under the hand that pressed it stays where it was.
    */
   const keptSigns = computed(() => signsAmong(drawable.value.cards))
+  /**
+   * Whether one of these cards is a hold with no work going on outside a chain: zoomed out
+   * past telling the two apart, its block goes muted (`farFillOf`), and the key names that.
+   * The zoom stays the key's own to read, so the view re-renders at no zoom.
+   */
+  const holdAmong = (ids: readonly string[]) =>
+    !input.inChain() &&
+    ids.some((id) => {
+      const item = input.item(id)
+      if (!item) return false
+      const marker = nodeMarkerState(item, input.ready().has(id))
+      return farFillOf(marker, input.live.value[id]) === 'held'
+    })
+  /** A drawn card would go muted far out. */
+  const holds = computed(() => holdAmong(cards.value))
+  /** A card the field would draw were every frame open would: the key keeps that word's place. */
+  const keptHolds = computed(() => holdAmong(drawable.value.cards))
   const hasEdges = computed(() => Boolean(input.drawn.value?.edges.length))
   /** A link the field would draw were every frame open: its place is kept. */
   const keepEdges = computed(() => {
@@ -73,7 +97,9 @@ export function useGraphKey(input: KeyInput) {
     anyMoving,
     drawableCards: computed(() => drawable.value.cards),
     hasEdges,
+    holds,
     keepEdges,
+    keptHolds,
     keptSigns,
     moving,
     signs,

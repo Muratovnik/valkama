@@ -6,7 +6,8 @@
  * the screen, within an eighth of a halving either way: the ring its 4px down to a quarter,
  * the disc its 18px down to about a third. Farther out they shrink with the block. The marks
  * of two neighbours side by side never meet; far out the disc of a card stands on the ring of
- * the card under it, and a ring on the ink of the frame's header over it, by 8 of the field's
+ * the card under it, and a ring on the last row of the frame's header over it, its progress
+ * strip, by 8 of the field's
  * units at most. Out past an eighth the fill tells work going on instead
  * (`production-graph-block-fill.spec.ts`). Nothing of them moves, under a preference for reduced motion too, and a forced
  * palette keeps both drawn.
@@ -34,7 +35,7 @@ const DISC = 18
  */
 const RING_UNITS = 16
 const DISC_UNITS = 56
-/** How far, in the field's units, a ring far out may stand over the disc or header ink over it. */
+/** How far, in the field's units, a ring far out may stand over the disc or header row over it. */
 const OVERLAP_MOST = 8
 /** Down to this zoom both keep their size on the screen: the disc reaches its most there. */
 const HELD_DOWN_TO = DISC / DISC_UNITS
@@ -261,7 +262,7 @@ const overOne = (one: Units, other: Units) =>
 
 /**
  * Every ringed card on the field, its box and the box its marks take, the ring's and the
- * sign's, and every frame header with where its ink ends, above its padding: all in the
+ * sign's, and every frame header with where its last row ends, above its padding: all in the
  * field's units at `zoom`, so the screen's rounding at a far zoom does not hide a meeting.
  */
 const liveField = (page: Page, zoom: number) =>
@@ -302,7 +303,7 @@ const liveField = (page: Page, zoom: number) =>
 
 /**
  * The least room between the marks of two cards beside each other and of two one over the
- * other, and between a card's marks and the ink of the header over it.
+ * other, and between a card's marks and the last row of the header over it.
  */
 async function leastRoom(page: Page, zoom: number) {
   const { cards, heads } = await liveField(page, zoom)
@@ -340,7 +341,7 @@ const BLOCK_ZOOMS: ((page: Page) => Promise<number>)[] = [
   },
 ]
 
-test("two working neighbours' marks side by side never meet, and over each other or a header's ink by 8 units at most", async ({
+test("two working neighbours' marks side by side never meet, and over each other or a header's last row by 8 units at most", async ({
   page,
 }) => {
   await serve(page, allWorkingSpace())

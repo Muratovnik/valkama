@@ -237,6 +237,8 @@ export const en = {
     edgeDiscovered: 'context',
     legendAhead: 'Ahead',
     edgeLive: 'work going on',
+    // A held block with no work going on, muted far out, as the key names it.
+    legendHeldFill: 'held, no work going on',
     // What each session's sign a card draws means, as the key names it.
     legendSign: {
       working: 'a session working on it',

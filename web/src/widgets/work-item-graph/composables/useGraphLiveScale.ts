@@ -7,7 +7,8 @@
  * (`useGraphFarDash`): a prop in the flow's node slot re-rendered the library's wrapper of
  * every node at each change. Read here, each re-renders only the cards that read it: the
  * scale only a card with live work on it, the fill only a block in the hue of work under way
- * or one with work going on, and the fill changes once, where the camera crosses its zoom.
+ * or one with work going on, and the key that names the muted fill (`GraphLegend`); the fill
+ * changes once, where the camera crosses its zoom.
  */
 import { computed, inject, provide, shallowRef } from 'vue'
 import type { InjectionKey, Ref } from 'vue'

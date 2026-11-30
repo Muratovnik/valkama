@@ -3,7 +3,10 @@
  * too small to tell work going on from a hold, the block's fill tells it, as the built app
  * draws it (`GraphNodeBlock`): a block worked on is filled in the hue of work under way
  * whatever its state, and a held one with no work going on goes muted, between that hue and
- * the card's ground. Nearer in, the fill says nothing and the state's colour stands.
+ * the card's ground, its reference in the text's light ink. Nearer in, the fill says nothing
+ * and the state's colour stands. The key names the muted fill while a block draws it, and
+ * keeps its place nearer in, so crossing the eighth moves no word of the key. A forced palette
+ * fills a block worked on in the colour it keeps for what is picked out.
  *
  * Served the broad synthetic space with two cards worked on, one of them held by nobody, and
  * the space's own held items, none of them worked on.
@@ -37,8 +40,9 @@ const HELD = space.read.work_items
   .map((item) => item.work_item_id)
 
 /**
- * Every block on the field that says what its fill tells (`data-fill`), with the channels
- * of its fill laid over its card's ground, and those of the hue of work under way laid there.
+ * Every block on the field that says what its fill tells (`data-fill`): the channels of its
+ * fill as drawn over its card's ground, its own opacity taken in, those of the hue of work
+ * under way laid there, and its reference's ink beside the text's.
  */
 const fillsOf = (page: Page) =>
   page.locator('.graph-flow').evaluate((field) => {
@@ -46,19 +50,23 @@ const fillsOf = (page: Page) =>
     canvas.width = 1
     canvas.height = 1
     const pen = canvas.getContext('2d', { willReadFrequently: true })
-    const over = (ground: string, paint: string) => {
+    const over = (ground: string, paint: string, alpha = 1) => {
       if (!pen) return [0, 0, 0]
       pen.clearRect(0, 0, 1, 1)
+      pen.globalAlpha = 1
       pen.fillStyle = ground
       pen.fillRect(0, 0, 1, 1)
+      pen.globalAlpha = alpha
       pen.fillStyle = paint
       pen.fillRect(0, 0, 1, 1)
-      return [...pen.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+      return Array.from(pen.getImageData(0, 0, 1, 1).data.slice(0, 3))
     }
     const probe = document.createElement('i')
     probe.style.color = 'var(--color-info)'
+    probe.style.backgroundColor = 'var(--color-text)'
     field.append(probe)
     const hue = getComputedStyle(probe).color
+    const text = getComputedStyle(probe).backgroundColor
     probe.remove()
     const cards = [
       ...field.querySelectorAll<HTMLElement>(
@@ -67,17 +75,21 @@ const fillsOf = (page: Page) =>
     ]
     return {
       drawn: cards.map((card) => card.dataset.walkTarget ?? ''),
+      text,
       fills: cards.flatMap((card) => {
         const dot = card.querySelector<HTMLElement>('[data-fill]')
         if (!dot) return []
         const ground = getComputedStyle(card).backgroundColor
+        const drawn = getComputedStyle(dot)
+        const reference = card.querySelector('.flow-node-overview-reference')
         return [
           {
             id: card.dataset.walkTarget ?? '',
             fill: dot.dataset.fill ?? '',
             ground: over(ground, 'rgba(0, 0, 0, 0)'),
             hue: over(ground, hue),
-            paint: over(ground, getComputedStyle(dot).backgroundColor),
+            ink: reference ? getComputedStyle(reference).color : '',
+            paint: over(ground, drawn.backgroundColor, Number(drawn.opacity)),
           },
         ]
       }),
@@ -100,6 +112,28 @@ const mutedBetween = ({
       channel <= Math.max(ground[index] ?? 0, hue[index] ?? 0) + 1,
   ) && paint.some((channel, index) => Math.abs(channel - (hue[index] ?? 0)) > 8)
 
+/**
+ * The key on the field's strip: where each of its words stands, the strip's height, and the
+ * muted fill's word, if the key keeps its place, and whether it is seen.
+ */
+const keyOf = (page: Page) =>
+  page.locator('.graph-legend-place').evaluate((strip) => {
+    const words = [
+      ...strip.querySelectorAll<HTMLElement>(
+        '.graph-legend-on-field :is(.graph-legend-item, .graph-legend-state):not(.graph-legend-hold)',
+      ),
+    ].map((word) => {
+      const box = word.getBoundingClientRect()
+      return { word: word.textContent.trim(), x: box.x, y: box.y, width: box.width }
+    })
+    const hold = strip.querySelector<HTMLElement>('.graph-legend-on-field .graph-legend-hold')
+    return {
+      words,
+      height: strip.getBoundingClientRect().height,
+      hold: hold && { seen: getComputedStyle(hold).visibility === 'visible', text: hold.textContent },
+    }
+  })
+
 test('out past an eighth a block worked on is filled in the hue of work under way, and a held one muted', async ({
   page,
 }) => {
@@ -111,10 +145,12 @@ test('out past an eighth a block worked on is filled in the hue of work under wa
   // Nearer in the fill says nothing: the state's colour stands, and the reference reads on it.
   const near = await fillsOf(page)
   expect(near.fills).toEqual([])
+  const nearKey = await keyOf(page)
+  expect(nearKey.hold?.seen).toBe(false)
 
   await fitWhole(page)
   expect(await settledZoom(page)).toBeLessThan(FILL_ZOOM)
-  const { drawn, fills } = await fillsOf(page)
+  const { drawn, fills, text } = await fillsOf(page)
   const heldDrawn = HELD.filter((id) => drawn.includes(id))
   expect(heldDrawn.length).toBeGreaterThan(0)
   const said = (fill: string) =>
@@ -127,11 +163,49 @@ test('out past an eighth a block worked on is filled in the hue of work under wa
   expect(fills).toHaveLength(WORKED.length + heldDrawn.length)
   for (const each of fills.filter(({ fill }) => fill === 'working')) {
     expect(each.paint).toEqual(each.hue)
+    expect(each.ink).not.toBe(text)
   }
   for (const each of fills.filter(({ fill }) => fill === 'held')) {
     expect(
       mutedBetween(each),
-      `${each.id}: ${each.paint} between ${each.ground} and ${each.hue}`,
+      `${each.id}: ${each.paint.join(',')} between ${each.ground.join(',')} and ${each.hue.join(',')}`,
     ).toBe(true)
+    expect(each.ink, each.id).toBe(text)
   }
+
+  // The key names the muted fill now a block draws it, and no other word of it moved.
+  const farKey = await keyOf(page)
+  expect(farKey.hold).toEqual({ seen: true, text: 'held, no work going on' })
+  expect(farKey.words.length).toBeGreaterThan(0)
+  expect(farKey.words).toEqual(nearKey.words)
+  expect(farKey.height).toBe(nearKey.height)
+})
+
+test('in a forced palette a block worked on far out is filled in the colour kept for what is picked out', async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: 'active' })
+  await openBroadField(page, 900, 600, UNHELD)
+  await fitWhole(page)
+  expect(await settledZoom(page)).toBeLessThan(FILL_ZOOM)
+  const painted = await page.locator('.graph-flow').evaluate((field) => {
+    const probe = document.createElement('i')
+    probe.style.forcedColorAdjust = 'none'
+    probe.style.backgroundColor = 'Highlight'
+    probe.style.color = 'HighlightText'
+    field.append(probe)
+    const picked = getComputedStyle(probe)
+    const kept = { fill: picked.backgroundColor, ink: picked.color }
+    probe.remove()
+    return {
+      kept,
+      blocks: [...field.querySelectorAll<HTMLElement>('[data-fill="working"]')].map((dot) => ({
+        fill: getComputedStyle(dot).backgroundColor,
+        ink: getComputedStyle(dot.nextElementSibling ?? dot).color,
+      })),
+    }
+  })
+  expect(painted.kept.fill).not.toBe(painted.kept.ink)
+  expect(painted.blocks).toHaveLength(WORKED.length)
+  for (const block of painted.blocks) expect(block).toEqual(painted.kept)
 })

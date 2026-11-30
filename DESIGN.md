@@ -2844,20 +2844,26 @@ size on the screen as the camera goes out, following the zoom in quarters of a h
 it strays under 10% either way, until they reach their most in the field's units: the ring
 16 units past the card, its 4px at a quarter, and the disc 56 across, at about a third;
 farther out each shrinks with the field. The ring keeps one size rather than the air the
-layout leaves round a card, 8 units between a frame header's ink and the card under it, 16
-to the frame's sides and 36 to the next card: zoomed out past a half it crosses the ink of
-the header over its card, and past about a third the disc's lower half, 28 below its block,
+layout leaves round a card, 8 units between a frame header and the card under it, 16 to
+the frame's sides and 36 to the next card: zoomed out past a half it crosses the header's
+last row over its card, its progress strip, and is drawn over it, never over the header's
+words; past about a third the disc's lower half, 28 below its block,
 stands on the ring of the card under it, each by 8 units at most. Two cards side by side
 never meet, and no mark reaches past its frame's side or into another frame.
 Out past an eighth the reference is under 5px, the ring under 2px and the disc under 7px,
 so none of them tells work going on from a hold any more, and outside a chain the block's
 fill tells it: a block being worked on is filled in the hue of work under way whatever its
 state, and a held block with no work going on goes muted, that hue at under half its
-strength over the card's ground. Nearer in the state's colour stands, so a held block's
-reference keeps its contrast where it is still read. A chain's colours are places in the
-chain, not holds, and stay. Only a card with live work on it follows the zoom's scale for
-its marks, and of the rest only a held block reads the one zoom where its fill changes, so
-the camera moving changes no other card. The ring and the sign are the card's own, not its
+strength over the card's ground, its reference in the text's light ink, as the dark one
+would not read on it. Nearer in the state's colour stands, so a held block's reference
+keeps its contrast where it is still read. A chain's colours are places in the chain, not
+holds, and stay. The key names the muted fill, «взята, работа не идёт», while a block on
+the field draws it, and keeps that word's place unseen nearer in while one would, so
+crossing the eighth moves no word of the key. A forced palette clears every block to its
+ground, so there a block with work going on is filled in the colour it keeps for what is
+picked out, as a live line is drawn. Only a card with live work on it follows the zoom's
+scale for its marks, and of the rest only a held block, and the key, read the one zoom
+where the fill changes, so the camera moving changes no other card. The ring and the sign are the card's own, not its
 lines', so a task with no links is marked as one with links is.
 The key explains each session's sign a card on the field shows, and only those, with the
 card's own glyph at the card's size: «сессия работает над ней»,

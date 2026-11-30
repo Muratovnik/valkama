@@ -131,7 +131,7 @@ function leastAir({ frames, nodes }: GraphLayout) {
 }
 
 /**
- * The air a frame's header leaves under its ink: its own padding (`GraphFrameHead`, the
+ * The air a frame's header leaves under its last row: its own padding (`GraphFrameHead`, the
  * `--space-2` step), inside the room the layout gives the header.
  */
 const HEAD_PADDING = 8
@@ -162,8 +162,8 @@ const laidOut = [
 
 /**
  * How far the ring of one size may stand over what lies round its card, far out: the price
- * the owner took for it, the disc of the card over it on its ring and its ring on the ink of a
- * frame's header, each by at most 8 of the field's units.
+ * the owner took for it, the disc of the card over it on its ring and its ring on the last row
+ * of a frame's header, its progress strip far out, each by at most 8 of the field's units.
  */
 const OVERLAP_MOST = 8
 
@@ -185,7 +185,7 @@ describe.each(laidOut)("a card's live marks in %s", (_, place) => {
     }
   })
 
-  it("cross its header's ink by 8 units at most, and never its frame's sides or another frame", async () => {
+  it("cross its header's last row by 8 units at most, and never its frame's sides or another frame", async () => {
     const air = leastAir(await place())
     const reaches = zooms.map((zoom) => reachAt(zoom))
     expect(reaches).toHaveLength(401)
