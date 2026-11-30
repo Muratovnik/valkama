@@ -7,7 +7,8 @@
  *   names a moment of the clock even over the whole scope (`TimelineAxis`);
  * - the overview's frame shows the keyboard's ring whole, nothing clipping it, over the whole
  *   scope and at the narrowest the deepest zoom draws it, and its edge stands at 3:1 or more
- *   against the bare ground and a column alike (`TimelineOverview`);
+ *   against the bare ground and a column alike, and its words name the days of a part that
+ *   crosses midnight (`TimelineOverview`, `TimelineTracks`);
  *
  * Every part is read by the hook its component documents (`data-region`, `data-key`,
  * `data-part`, `data-fold`, `data-id`).
@@ -213,6 +214,34 @@ test.describe("the overview's frame on the worst case", () => {
     const bare = await frameEdge(page)
     expect(bare.least, bare.pairs.join(' ')).toBeLessThan(3)
   })
+
+  // The scope runs from 08:00 on the 3rd to 22:00 on the 5th; zoomed five times about its first
+  // stretch, the part shown is a little of the 3rd's morning.
+  const FRAME_WORDS = [
+    {
+      days: /^Видно: 03 нояб\., 08:00 – 05 нояб\., 22:00$/u,
+      lang: 'ru',
+      oneDay: /^Видно: 08:\d\d–\d\d:\d\d$/u,
+    },
+    {
+      days: /^Shown: Nov 03, 08:00\sAM – Nov 05, 10:00\sPM$/u,
+      lang: 'en',
+      oneDay: /^Shown: 08:\d\d\sAM–\d\d:\d\d\s[AP]M$/u,
+    },
+  ] as const
+  for (const { days, lang, oneDay } of FRAME_WORDS) {
+    test(`in ${lang} its words name the days of a part that crosses midnight, and only the clock within a day`, async ({
+      page,
+    }) => {
+      await open(page, WIDTHS[0], lang)
+      const slider = page.locator('[data-region="frame"]')
+      await expect(slider).toHaveAttribute('aria-valuetext', days)
+      await page.locator('tr[data-id="main"]').focus()
+      await page.keyboard.press('ArrowRight')
+      for (let step = 1; step <= 5; step += 1) await zoomIn(page)
+      await expect(slider).toHaveAttribute('aria-valuetext', oneDay)
+    })
+  }
 })
 
 test.describe('the axis on the worst case', () => {

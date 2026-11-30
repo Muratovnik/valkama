@@ -1606,15 +1606,16 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   length its bare «⋯». Over the axis the whole scope stands as columns of how busy it was
   against the busiest, with the frame of the part shown, a slider dragged by any pointer and
   moved by the keys, edged by a line of the ink between two of the ground so it stands at 3:1 or
-  more on the bare ground and on a column, and ringed inside that edge when the keys hold it.
+  more on the bare ground and on a column, and ringed inside that edge when the keys hold it;
+  it says the part shown by the clock, with each end's day where that part crosses midnight.
   The overview and the axis stay at the top of the page while the rows scroll under them. A
   stretch still running reaches now and is hatched, the one sign of a figure not final yet; one
   whose card may still move is underlined in the ink; one on another card is muted and its hint
   names that card; the legend names the hatch and the underline while they stand. Each stretch
-  is a picture named by its whole sentence and hinted with its state, its two ends, its length
-  and its card, a call with how long it held its agent and how long it ran. A card's strip
-  stands over the tracks, its claim, its state, its questions and its stretches with no work,
-  each span drawn whole through the folds and ending a gap short of the next, its words inside
+  is a picture named by its whole sentence and hinted with its state, its two ends, each with its
+  day where they fall on two, its length and its card, a call with how long it held its agent
+  and how long it ran. A card's strip stands over the tracks, its claim, its state, its
+  questions and its stretches with no work, each span drawn whole through the folds and ending a gap short of the next, its words inside
   it where they fit, a state marked along its top in its category's tone; no work is a part
   without a value, filled in the lighter neutral's quiet tone under its row's own name, never
   the gap's outline, since no work was observed where a gap observed nothing. The names stand

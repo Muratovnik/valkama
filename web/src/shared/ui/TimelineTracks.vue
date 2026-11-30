@@ -96,10 +96,20 @@ function foldLength(milliseconds: number) {
   if (milliseconds >= HOUR) return t('time.hours', { count: Math.floor(milliseconds / HOUR) })
   return t('time.minutes', { count: Math.floor(milliseconds / MINUTE) })
 }
-const spanOf = (start: number, end: number | null) =>
-  end === null
-    ? t('analytics.timeline.untilNow', { start: clock(start) })
-    : t('analytics.timeline.span', { start: clock(start), end: clock(end) })
+/** Whether two moments fall on one day of the reader's calendar. */
+const oneDay = (from: number, to: number) =>
+  new Date(from).toDateString() === new Date(to).toDateString()
+/** A span's two ends by the clock, or each with its day where the span crosses midnight: by the
+    clock alone a part shown over three days read as one day's «08:00–22:00». */
+function spanOf(start: number, end: number | null) {
+  const crosses = !oneDay(start, end ?? props.now)
+  const at = (moment: number) => (crosses ? d(moment, 'day') : clock(moment))
+  if (end === null) return t('analytics.timeline.untilNow', { start: at(start) })
+  return t(crosses ? 'analytics.timeline.spanDays' : 'analytics.timeline.span', {
+    end: at(end),
+    start: at(start),
+  })
+}
 
 const words = computed<MarkWords>(() => ({
   calls: {
@@ -168,9 +178,7 @@ const shownWords = computed(() =>
 /* The axis: round moments outside the folds, and each fold's length on its mark; which of
    them it writes is the axis's to place (`TimelineAxis`). */
 /** A scope of one day names its moments by the clock; one of several names each day's first. */
-const days = computed(
-  () => new Date(props.scope.start).toDateString() !== new Date(props.scope.end).toDateString(),
-)
+const days = computed(() => !oneDay(props.scope.start, props.scope.end))
 const ticks = computed(() => {
   if (props.loading) return []
   let day = ''
