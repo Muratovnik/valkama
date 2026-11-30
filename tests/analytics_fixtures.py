@@ -143,9 +143,11 @@ class UsageStore(unittest.TestCase):
         environment: str | None = None,
         launch_class: str | None = None,
         advisor: bool = False,
-    ) -> None:
+    ) -> int:
+        """Write one stretch of work; its id, which its context's parts name."""
+
         run = self.add_run(session, agent, launch_class)
-        self.conn.execute(
+        written = self.conn.execute(
             "INSERT INTO usage_segments(run_id, session_id, agent_id, model, started_at, ended_at,"
             " seconds, work_item_id, input_tokens, cached_read_tokens, cache_write_5m_tokens,"
             " cache_write_1h_tokens, output_tokens, reasoning_tokens, estimated_api_cost_usd,"
@@ -172,6 +174,42 @@ class UsageStore(unittest.TestCase):
         )
         self.conn.execute(
             "UPDATE usage_runs SET last_at = MAX(last_at, ?) WHERE id = ?", (stamp(end), run)
+        )
+        self.conn.commit()
+        return int(written.lastrowid or 0)
+
+    def part(
+        self,
+        segment: int,
+        klass: str,
+        subject: str | None,
+        part: str | None,
+        *,
+        tokens: tuple[int, ...] = (0, 0, 0, 0, 0, 0),
+        cost: float | None = None,
+        calls: int = 0,
+        appended: int = 0,
+        estimated: int = 0,
+        version: int | None = None,
+    ) -> None:
+        """One part of a stretch's context, as the reader writes it (`usage_context_parts`)."""
+
+        self.conn.execute(
+            "INSERT INTO usage_context_parts(segment_id, class, subject, part, listing_version,"
+            " calls, chars, appended_tokens, input_tokens, cached_read_tokens,"
+            " cache_write_5m_tokens, cache_write_1h_tokens, output_tokens, reasoning_tokens,"
+            " estimated_api_cost_usd, estimated_tokens) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (segment, klass, subject, part, version, calls, 0, appended, *tokens, cost, estimated),
+        )
+        self.conn.commit()
+
+    def listing_shares(self, session: str, version: int, chars: Mapping[str, int]) -> None:
+        """Each skill's characters in a listing version of the session's own run."""
+
+        run = self.add_run(session)
+        self.conn.executemany(
+            "INSERT INTO usage_skill_listing_shares(run_id, version, skill, chars) VALUES (?,?,?,?)",
+            [(run, version, skill, count) for skill, count in chars.items()],
         )
         self.conn.commit()
 

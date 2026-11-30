@@ -40,6 +40,7 @@ python valkama.py <command> [options]
 | `transcripts purge [--session ID]... [--before DATE] [--dry-run]` | delete archived transcripts now, on request, whatever retention says; prints counts only; see [The transcript archive](client-hooks.md#the-transcript-archive) |
 | `usage rebuild --session ID [--agent ID] \| --all [--dry-run] [--json]` | read a session's usage run again from its transcript; see [`usage rebuild`](#usage-rebuild) |
 | `usage pauses [--since WHEN] [--until WHEN] [--client NAME]... [--project ID] [--json]` | how much of the prompt cache model requests read after pauses of each length, per client, role, model and sign-in; reads only; see [`usage pauses`](#usage-pauses) |
+| `usage context [--since WHEN] [--until WHEN] [--item REF] [--session ID] [--by class\|source\|listing] [--limit N] [--json]` | what the model context of agent work held over a period and what it cost, by class and source; reads only; see [`usage context`](#usage-context) |
 | `quota import --source FILE` | import subscription quota samples from a JSON-lines file, one window a line; importing again keeps nothing twice. The format is in [the connection contract](../connection-contract.md#subscription-quota-samples-and-accounts) |
 | `migrate work-model [--item-projects FILE] [--dry-run [--into DIR]]` | carry a store Valkama 2.9 left to the work model, once, with every session stopped; see [Migrating a 2.9 store](store-upgrades.md#migrating-a-29-store) |
 | `migrate 3.1 [--dry-run [--into DIR]]` | carry a store Valkama 3.0 left to this build, once, with every session stopped, then read every usage run again before letting the store go, with progress on stderr; see [Migrating a 3.0 store](store-upgrades.md#migrating-a-30-store) |
@@ -198,6 +199,40 @@ as `--project` takes it, and `space`, which narrows it to the runs with work a
 planning space holds; the command has no option for a space. The Analytics
 page's «Pauses» section draws it, narrowed to the space and project the page is
 scoped to.
+
+## `usage context`
+
+`usage context [--since WHEN] [--until WHEN] [--item REF] [--session ID] [--by
+class|source|listing] [--limit N] [--json]` reports what the model context of agent
+work held over a period and what it cost: the tokens of each kind, the cost estimate,
+the records the tokens came from and how many of them were estimated, by the class of
+their source (`base`, `instructions`, `skill`, `tool`, `hook`, `reminder`, `subagent`,
+`user`, `compaction`, `output`, `advisor`, `unattributed`) and by source. It reads what
+the background usage reader recorded; it opens the store read-only and changes nothing.
+
+`WHEN` is a date, the start of that day in UTC, or a time with its offset
+(`2030-03-04T10:00+02:00`). `--until` defaults to now and `--since` to 30 days
+before `--until`. A stretch of work that crosses either edge counts the part of it that
+falls inside, by time. `--item` (a reference such as `MAIN-12`, or a `work_item_id`)
+reads only the work on that item, a goal's or a stage's with everything under it.
+`--session` reads only that session's work, with its subagents'. `--by` says what the
+sources are:
+
+- `source`, the default: each class and subject, such as the tool `Bash`, an MCP
+  server's tool `mcp:valkama/get_work_item`, a skill's name, or the skill listing `*`;
+- `listing`: the skills of the skill listing, the listing's tokens shared out among them
+  by the characters of each skill's lines, so they add up to the listing exactly;
+- `class`: none, the classes alone.
+
+`--limit` (1 to 50, 10 by default) is how many sources are listed; the rest are one line.
+
+`--json` prints one object whose `interface_version` is `valkama-usage-context`; its
+fields and how they add up are in
+[the connection contract](../connection-contract.md#what-agent-works-context-held).
+Fields are only ever added to it. `GET /api/analytics/context` answers the same object
+under `context`, with the period as `from` and `to`, and the MCP tool
+`read_context_usage` returns it to an agent, held to 12 000 characters: past them its
+last sources join the rest, and `truncated` says so.
 
 ## `usage rebuild`
 

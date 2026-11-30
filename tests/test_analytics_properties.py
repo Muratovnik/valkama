@@ -40,10 +40,13 @@ use_gate_profile()
 
 KINDS = [kind for kind, _ in item_usage.TOKEN_KINDS]
 PRICED = [kind for kind, column in item_usage.TOKEN_KINDS if column in item_usage.PRICED_COLUMNS]
+#: The dimensions a stretch has one value of. What its context held splits the stretch into
+#: parts, which `test_analytics_context` holds to the totals this file's reference gives.
+STRETCH_DIMENSIONS = [name for name in usage.DIMENSIONS if name not in usage.CONTEXT_DIMENSIONS]
 GROUPINGS = [
     names
     for size in (0, 1, 2)
-    for names in itertools.permutations(usage.DIMENSIONS, size)
+    for names in itertools.permutations(STRETCH_DIMENSIONS, size)
     if size < 2 or names[0] < names[1]
 ]
 #: Each agent's run is launched one way, so a stretch's launch class follows its agent:

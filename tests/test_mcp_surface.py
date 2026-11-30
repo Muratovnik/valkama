@@ -3614,6 +3614,7 @@ KEPT_TOOLS = {
     "list_work_item_requests",
     "answer_work_item_request",
     "expire_work_item_request",
+    "read_context_usage",
 }
 # Each removed tool with the call that now makes its write: the tool, and the
 # group of the batch that takes it where the tool is the batch.

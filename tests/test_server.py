@@ -454,7 +454,8 @@ class StdioTests(unittest.TestCase):
             self.assertNotIn("create_board", names)
             self.assertIn("list_platform_modules", names)
             self.assertFalse(any("improvement" in name for name in names))
-            self.assertEqual(21, len(names))
+            self.assertIn("read_context_usage", names)
+            self.assertEqual(22, len(names))
             self.assertFalse(set(planning_tools.REMOVED_TOOLS) & names)
             self.assertLessEqual(
                 {
