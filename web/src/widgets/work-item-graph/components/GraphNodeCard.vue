@@ -7,8 +7,9 @@
  * is one button, and a control inside a button is no control at all.
  *
  * A card an agent is working on now is ringed in the hue of work under way, close up and as a
- * block alike (`data-live-ring`): a held card is already that hue as a block, and the ring
- * is what tells work going on from a session's hold at a zoom where no word is left. The ring
+ * block alike (`data-live-ring`, its stroke `data-live-ring-stroke`): a held card is already
+ * that hue as a block, and the ring is what tells work going on from a session's hold at a
+ * zoom where no word is left. The ring
  * stands 2px off the card and is 2px wide on the screen while the field leaves it room;
  * farther out each half stays 3 of the field's units and shrinks with the card
  * (`liveMarksAt`), so the ring keeps clear of the ink of a frame's header 8 units over it,
@@ -200,12 +201,17 @@ const liveStyle = computed(() =>
     @focus="emit('focus', node.work_item_id)"
     @blur="(event) => emit('blur', node.work_item_id, event.relatedTarget)"
   >
-    <span
+    <svg
       v-if="working"
       class="flow-node-live-ring"
       aria-hidden="true"
       data-live-ring
-    />
+    >
+      <rect
+        class="flow-node-live-ring-stroke"
+        data-live-ring-stroke
+      />
+    </svg>
     <GraphNodeBlock
       v-if="overview"
       :reference="node.reference"
@@ -513,15 +519,31 @@ const liveStyle = computed(() =>
    the hue of work under way, round the card's border box, which the card's 1px border is
    inside. Its gap and width are the card's to write (`liveStyle`). It comes first in the
    card, so the block's sign on its corner stands over it.
-   The stroke is an inset shadow, not a border: a border's width is cut down to whole pixels
-   of the field before the zoom scales it, so a width of 2.9 units drew 2 and came to 1.4px
-   on the screen at 0.68 instead of 2. A shadow's spread keeps its fraction. */
+   The stroke is drawn, not a border: a border's width is cut down to whole pixels of the
+   field before the zoom scales it, so a width of 2.9 units drew 2 and came to 1.4px on the
+   screen at 0.68 instead of 2. A drawn stroke keeps its fraction. The drawing is the ring's
+   whole box, the stroke centred half its width in from the box's edge; it reaches past the
+   card, so the base rule that holds a drawing inside its container does not hold it. */
 .flow-node-live-ring {
   position: absolute;
-  inset: calc(-1px - var(--live-ring-gap) - var(--live-ring-width));
-  border-radius: calc(var(--radius-status) + var(--live-ring-gap) + var(--live-ring-width));
-  box-shadow: inset 0 0 0 var(--live-ring-width) var(--color-info);
+  inset-block-start: calc(-1px - var(--live-ring-gap) - var(--live-ring-width));
+  inset-inline-start: calc(-1px - var(--live-ring-gap) - var(--live-ring-width));
+  inline-size: calc(100% + 2 * (1px + var(--live-ring-gap) + var(--live-ring-width)));
+  max-inline-size: none;
+  block-size: calc(100% + 2 * (1px + var(--live-ring-gap) + var(--live-ring-width)));
+  overflow: visible;
   pointer-events: none;
+}
+
+.flow-node-live-ring-stroke {
+  x: calc(var(--live-ring-width) / 2);
+  y: calc(var(--live-ring-width) / 2);
+  rx: calc(var(--radius-status) + var(--live-ring-gap) + var(--live-ring-width) / 2);
+  width: calc(100% - var(--live-ring-width));
+  height: calc(100% - var(--live-ring-width));
+  fill: none;
+  stroke: var(--color-info);
+  stroke-width: var(--live-ring-width);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -535,8 +557,11 @@ const liveStyle = computed(() =>
    as a live line does, so it stays told from the card's own edge. */
 @media (forced-colors: active) {
   .flow-node-live-ring {
-    box-shadow: inset 0 0 0 var(--live-ring-width) Highlight;
     forced-color-adjust: none;
+  }
+
+  .flow-node-live-ring-stroke {
+    stroke: Highlight;
   }
 }
 </style>

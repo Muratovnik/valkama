@@ -106,13 +106,12 @@ const markOf = (page: Page, id: string): Promise<Mark> =>
     const block = card.querySelector('.flow-node-overview') !== null
     const disc = block && held ? held.getBoundingClientRect() : null
     const ringBox = ring?.getBoundingClientRect()
-    // The stroke's width in the field's units as the browser keeps it: a border's width, or
-    // the spread of an inset shadow (its fourth length).
-    const drawnUnits = (style: CSSStyleDeclaration) => {
-      const spread = style.boxShadow.includes('inset')
-        ? Number.parseFloat([...style.boxShadow.matchAll(/(-?[\d.]+)px/gu)][3]?.[1] ?? '0')
-        : 0
-      return Number.parseFloat(style.borderTopWidth) + spread
+    // The stroke's width in the field's units as the browser keeps it: the ring's border, and
+    // the width of the stroke it draws (`data-live-ring-stroke`), if it draws one.
+    const drawnUnits = (element: Element) => {
+      const drawn = element.querySelector('[data-live-ring-stroke]')
+      const stroke = drawn ? Number.parseFloat(getComputedStyle(drawn).strokeWidth) : 0
+      return Number.parseFloat(getComputedStyle(element).borderTopWidth) + stroke
     }
     const animated = [ring, held, held?.querySelector('.session-sign')].flatMap((element) =>
       element ? element.getAnimations() : [],
@@ -127,9 +126,7 @@ const markOf = (page: Page, id: string): Promise<Mark> =>
       card: { height: box.height, width: box.width },
       reach: ringBox ? (ringBox.width - box.width) / 2 : null,
       stroke:
-        ring && ringBox
-          ? drawnUnits(getComputedStyle(ring)) * (ringBox.width / ring.offsetWidth)
-          : null,
+        ring && ringBox ? drawnUnits(ring) * (box.width / (card as HTMLElement).offsetWidth) : null,
       strokeWritten: ring
         ? Number.parseFloat(getComputedStyle(card).getPropertyValue('--live-ring-width'))
         : null,
@@ -418,14 +415,11 @@ test('in a forced palette the ring takes the colour kept for what is picked out,
       highlight,
       marks: ids.map((id) => {
         const card = document.querySelector(`[data-walk-target="${id}"]`)
-        const ring = card?.querySelector('[data-live-ring]')
+        const stroke = card?.querySelector('[data-live-ring] [data-live-ring-stroke]')
         const sign = card?.querySelector('[data-live] .session-sign')
         return {
           edge: card ? getComputedStyle(card).borderTopColor : '',
-          // The ring's stroke is an inset shadow, whose colour the browser writes first.
-          ring: ring
-            ? (/^(rgba?\([^)]*\))/u.exec(getComputedStyle(ring).boxShadow)?.[1] ?? '')
-            : '',
+          ring: stroke ? getComputedStyle(stroke).stroke : '',
           sign: sign ? getComputedStyle(sign).color : '',
         }
       }),
