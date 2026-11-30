@@ -34,6 +34,7 @@ from .usage_claims import Claimant
 from .usage_clock import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT, Clock
 from .usage_ledger import SELECT_PROVISIONAL, Fallback, Ledger, Row, moment, row_from, stamp
 from .usage_prices import PRICE_BOOK
+from .usage_sources import SourceMemo, unparsed
 from .usage_steps import (
     ENVIRONMENT,
     Step,
@@ -220,18 +221,28 @@ def chunks(path: str) -> Iterator[list[bytes]]:
         yield lines
 
 
-def steps_of(lines: list[bytes], target: Target, memo: dict) -> list[Step]:
+def steps_of(
+    lines: list[bytes], target: Target, memo: dict, sources: SourceMemo | None = None
+) -> list[Step]:
     """The steps of a transcript's whole lines, in their order, read as `target`'s client.
 
     `memo` is what a Codex rollout's later records need of its earlier ones, carried from
     one chunk to the next by whoever reads the rollout; a Claude transcript needs none.
+    `sources` is what naming a record's sources needs of earlier ones (`usage_sources`),
+    for a caller that carries it on; without it, it lasts as long as these lines.
     """
 
     steps: list[Step] = []
+    joins = SourceMemo() if sources is None else sources
+    own = target.session.encode()
     # The path the client reported, which names a WSL distribution the client ran in.
     reported = target.path or target.parent
     for line in lines:
         if not worth_parsing(line):
+            if target.client == CLAUDE:
+                found = unparsed(line, own)
+                if found:
+                    joins.pending += found
             continue
         try:
             row = json.loads(line)
@@ -240,7 +251,9 @@ def steps_of(lines: list[bytes], target: Target, memo: dict) -> list[Step]:
         if not isinstance(row, dict):
             continue
         step = (
-            claude_step(row, target.session) if target.client == CLAUDE else codex_step(row, memo)
+            claude_step(row, target.session, joins)
+            if target.client == CLAUDE
+            else codex_step(row, memo, joins)
         )
         if step is not None:
             if ENVIRONMENT in step.settings:

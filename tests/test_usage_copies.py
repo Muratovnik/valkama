@@ -88,11 +88,13 @@ class CopiedRowsTests(ForkedCopyCase):
         self.assertEqual(2, self.tokens("output_tokens", FORK))
 
 
-def _older_reading(row: object, own: str) -> usage_steps.Step | None:
+def _older_reading(
+    row: object, own: str, sources: usage_steps.SourceMemo | None = None
+) -> usage_steps.Step | None:
     """How a reading before this one took a subagent file's records: all as its own."""
 
     assert isinstance(row, dict)
-    return usage_steps.claude_step(row, str(row.get("sessionId", own)))
+    return usage_steps.claude_step(row, str(row.get("sessionId", own)), sources)
 
 
 class ReadAgainTests(ForkedCopyCase):
