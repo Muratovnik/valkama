@@ -92,7 +92,7 @@ RESPONSE = "response"
 #: The class and part of an advisor's tokens, which no record of the transcript names: its
 #: whole request is one part (`usage_context`).
 ADVISOR = "advisor"
-#: Every class and every part a stored part can have (`usage_store.CONTEXT_PARTS`).
+#: Every class and every part a stored part can have (`usage_store.CONTEXT_SCHEMA`).
 PART_CLASSES = CLASSES | {ADVISOR}
 PARTS = frozenset(
     {
