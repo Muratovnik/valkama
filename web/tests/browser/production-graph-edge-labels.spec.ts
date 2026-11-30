@@ -211,6 +211,8 @@ test('the labels go when the focus leaves the card and its labels, and come back
   await openRow(page)
   const card = cardOf(page, 'MAIN-1105')
   await card.focus()
+  // The label comes a frame after the focus; a Tab pressed before it passes it by.
+  await expect(page.locator(LABEL)).toHaveCount(1)
   await page.keyboard.press('Tab')
   await expect(labelTo(page, 'MAIN-1110')).toBeFocused()
   await page.keyboard.press('Tab')
@@ -226,8 +228,10 @@ test('a drag on the ground keeps the keyboard on its card, labels and all, and a
 }) => {
   await openRow(page)
   const card = cardOf(page, 'MAIN-1105')
-  // The keyboard stands on the card: back to it from its label.
+  // The keyboard stands on the card: back to it from its label, which comes a frame after the
+  // focus.
   await card.focus()
+  await expect(page.locator(LABEL)).toHaveCount(1)
   await page.keyboard.press('Tab')
   await expect(labelTo(page, 'MAIN-1110')).toBeFocused()
   await page.keyboard.press('Shift+Tab')
@@ -342,6 +346,7 @@ for (const colorScheme of ['dark', 'light'] as const)
     await page.emulateMedia({ colorScheme, forcedColors: 'active' })
     await openRow(page)
     await cardOf(page, 'MAIN-1105').focus()
+    await expect(page.locator(LABEL)).toHaveCount(1)
     await page.keyboard.press('Tab')
     const label = labelTo(page, 'MAIN-1110')
     await expect(label).toBeFocused()
