@@ -57,6 +57,8 @@ export interface Leaving {
 
 /** Where a label stands, and the box it takes. */
 export interface LabelPlace {
+  /** The crossing it was placed for, before it was held inside the field. */
+  at: Leaving
   /** As wide as its words are estimated (`labelWidth`), so never narrower than it is drawn. */
   box: Box
   side: EdgeSide
@@ -229,12 +231,12 @@ export function placeLabel(
     const y = held(at.y, inset + height / 2, size.height - inset - height / 2)
     const x = at.side === 'left' ? inset : size.width - inset
     const left = at.side === 'left' ? x : x - width
-    return { side: at.side, x, y, box: { x: left, y: y - height / 2, width, height } }
+    return { at, side: at.side, x, y, box: { x: left, y: y - height / 2, width, height } }
   }
   const x = held(at.x, inset + width / 2, size.width - inset - width / 2)
   const y = at.side === 'top' ? inset : size.height - inset
   const top = at.side === 'top' ? y : y - height
-  return { side: at.side, x, y, box: { x: x - width / 2, y: top, width, height } }
+  return { at, side: at.side, x, y, box: { x: x - width / 2, y: top, width, height } }
 }
 
 /** How far round the field's edge a label stands, clockwise from the top left corner. */
@@ -295,9 +297,10 @@ export function edgeLabels<Member>(
 
 /**
  * The labels to draw: `now`, those for the camera as it stands, then each of `before` that
- * `kept` names and `now` has not, where it stood along its edge, held inside the field as it
- * is now (`placeLabel`, at the sizes of `EDGE_LABEL`). A label the focus or an open list is on stays while the camera's move
- * or a merge would take it away, and where the field shrinks under it, it stays inside.
+ * `kept` names and `now` has not, placed again for the crossing it stood for, held inside the
+ * field as it is now (`placeLabel`, at the sizes of `EDGE_LABEL`). A label the focus or an open
+ * list is on stays while the camera's move or a merge would take it away; where the field
+ * shrinks under it, it stays inside, and where the field grows back, it stands where it stood.
  */
 export function withKept<Label extends { key: string; place: LabelPlace }>(
   now: readonly Label[],
@@ -310,7 +313,7 @@ export function withKept<Label extends { key: string; place: LabelPlace }>(
     .filter((label) => kept.has(label.key) && !fresh.has(label.key))
     .map((label) => ({
       ...label,
-      place: placeLabel(label.place, size, label.place.box.width, EDGE_LABEL),
+      place: placeLabel(label.place.at, size, label.place.box.width, EDGE_LABEL),
     }))
   return [...now, ...stay]
 }

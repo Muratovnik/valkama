@@ -165,6 +165,7 @@ describe('whether a far end shows', () => {
 describe('where a label stands', () => {
   it('stands against the edge it is on, its middle on the crossing', () => {
     expect(placeLabel(at('left', 4, 300), size, 80, rule)).toEqual({
+      at: at('left', 4, 300),
       side: 'left',
       x: 4,
       y: 300,
@@ -216,11 +217,22 @@ describe('which labels stay', () => {
     const shorter = { width: 1000, height: 300 }
     const narrower = { width: 600, height: 600 }
     const [stayLow] = withKept([], [low], new Set(['low']), shorter)
-    expect(stayLow.place).toEqual(placeLabel(at('bottom', 500, 296), shorter, 80, rule))
+    expect([stayLow.place.side, stayLow.place.x, stayLow.place.y]).toEqual(['bottom', 500, 296])
     expect(stayLow.place.box.y + stayLow.place.box.height).toBeLessThanOrEqual(shorter.height)
     const [staySide] = withKept([], [side], new Set(['side']), narrower)
-    expect(staySide.place).toEqual(placeLabel(at('right', 596, 300), narrower, 80, rule))
+    expect([staySide.place.side, staySide.place.x, staySide.place.y]).toEqual(['right', 596, 300])
     expect(staySide.place.box.x + staySide.place.box.width).toBeLessThanOrEqual(narrower.width)
+  })
+
+  it('gives a kept label its place back when the field grows again under it', () => {
+    // On the top edge near the right corner: a field 400 narrower moves it in along the edge.
+    const corner = label('corner', at('top', 940, 4))
+    const kept = new Set(['corner'])
+    const [narrowed] = withKept([], [corner], kept, { width: 600, height: 600 })
+    expect(narrowed.place.x).toBe(556)
+    const [grown] = withKept([], [narrowed], kept, size)
+    expect([grown.place.side, grown.place.x, grown.place.y]).toEqual(['top', 940, 4])
+    expect(grown.place.box).toEqual(corner.place.box)
   })
 })
 
