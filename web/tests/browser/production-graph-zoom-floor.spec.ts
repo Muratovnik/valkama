@@ -18,6 +18,7 @@ import {
   zoomNow,
   zoomOutButton,
 } from './graphFieldCamera.ts'
+import { blockLiveSpace } from './served/graphs.ts'
 import { test } from './test.ts'
 
 const ZOOM_IN = 'Zoom in'
@@ -241,17 +242,30 @@ test('the limit follows the window, and a camera past it comes up as the window 
   await expect(zoomOutButton(page)).toBeDisabled()
 })
 
-test('a camera held past the limit comes up to it when the field is shown again', async ({
-  page,
-}) => {
-  await openBroadField(page, 1100)
-  await wholeZoom(page)
-  await page.getByRole('radio', { name: 'Kanban', exact: true }).click()
-  await expect(page.locator('.graph-canvas')).toHaveCount(0)
-  // The window grows while the field is away, so the camera it held is now too far out.
-  await page.setViewportSize({ width: 1500, height: 900 })
-  await page.getByRole('radio', { name: 'Graph', exact: true }).click()
-  await expect(page.locator('.graph-canvas.settled')).toBeVisible()
-  const shown = await settledZoom(page)
-  expect(shown).toBe(await wholeZoom(page))
-})
+/**
+ * The windows the field comes back in, and the space it draws there. The key above the field
+ * gains the words its layout brings as the field comes back, and with them a row at each of
+ * these: the camera comes up to the limit of the field it draws in, not of the taller one it
+ * stood in before those words came.
+ */
+const SHOWN_AGAIN = [
+  { width: 1500, read: undefined, space: 'the broad space' },
+  { width: 1280, read: undefined, space: 'the broad space' },
+  { width: 1500, read: blockLiveSpace().read, space: 'the space with work going on' },
+]
+
+for (const { width, read, space } of SHOWN_AGAIN)
+  test(`a camera held past the limit comes up to it when the field is shown again at ${width}px, ${space}`, async ({
+    page,
+  }) => {
+    await openBroadField(page, 1100, 900, read)
+    await wholeZoom(page)
+    await page.getByRole('radio', { name: 'Kanban', exact: true }).click()
+    await expect(page.locator('.graph-canvas')).toHaveCount(0)
+    // The window grows while the field is away, so the camera it held is now too far out.
+    await page.setViewportSize({ width, height: 900 })
+    await page.getByRole('radio', { name: 'Graph', exact: true }).click()
+    await expect(page.locator('.graph-canvas.settled')).toBeVisible()
+    const shown = await settledZoom(page)
+    expect(shown).toBe(await wholeZoom(page))
+  })
