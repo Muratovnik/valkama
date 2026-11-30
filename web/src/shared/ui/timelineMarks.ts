@@ -148,14 +148,18 @@ export function callMarks(track: TimelineTrack, now: number, words: MarkWords): 
 
 /**
  * How each row of a card's strip is painted: who holds the claim, its state, its question, no
- * work. No work is a part without a value of its own, so it is filled in the lighter neutral
- * under its row's name, as «no task» is on a chart, quiet so the words drawn in it read; it is
- * never the gap's outline, which says nothing was observed, while no work was observed.
+ * work. A strip writes its words inside its spans in the ground's ink, so every row is a fill
+ * those words stand on at 4.5:1 or more: the claim, the state and no work in the lighter
+ * neutral's quiet tone, a question in the hue of a wait for a person, whole, since its soft tone
+ * is too dark for that ink. Each row says what it is by its name, so two rows may share a fill.
+ * No work is a part without a value of its own, filled in the neutral under its row's name, as
+ * «no task» is on a chart; it is never the gap's outline, which says nothing was observed, while
+ * no work was observed.
  */
-const STRIP_PAINTS: Readonly<Record<string, LookPaint>> = {
-  claim: { slot: 'other', tone: 'quiet' },
+export const STRIP_PAINTS: Readonly<Record<string, LookPaint>> = {
+  claim: { slot: 'apart', tone: 'quiet' },
   state: { slot: 'apart', tone: 'quiet' },
-  question: paintOf('human'),
+  question: { slot: paintOf('human').slot },
   idle: { slot: 'apart', tone: 'quiet' },
 }
 

@@ -6,7 +6,9 @@
  * - the card's strip draws each of its stretches with no work, all of them inside folds, writes a
  *   span's words wherever its width holds them and nowhere it does not, and leaves a gap between
  *   two spans that meet, its states marked in their categories' tones, and no work filled in a
- *   neutral where the gap on a track is an outline round the ground (`TimelineLane`);
+ *   neutral where the gap on a track is an outline round the ground (`TimelineLane`); every row's
+ *   fill stands at 3:1 on the ground and its words at 4.5:1 on it, at rest and lifted, in the
+ *   light and the dark scheme and in each one's forced palette;
  * - the head of the overview and the axis stays on screen while every row scrolls past under it,
  *   and a row the keyboard brings into view, walking down or up, stops below it with its whole
  *   ring (`TimelineTracks`);
@@ -175,7 +177,70 @@ test.describe("the card's strip on the worst case", () => {
     expect(noWork.filter((paint) => CLEAR.test(paint.fill) || paint.stroke !== 'none')).toEqual([])
     expect(gaps.filter((paint) => !CLEAR.test(paint.fill) || CLEAR.test(paint.stroke))).toEqual([])
   })
+
+  for (const colorScheme of ['light', 'dark'] as const)
+    for (const forced of [false, true])
+      test(`in the ${colorScheme} scheme${forced ? ' and its forced palette' : ''} every fill stands at 3:1 on the ground, the words at 4.5:1 on theirs`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ colorScheme, forcedColors: forced ? 'active' : 'none' })
+        await open(page, WIDTHS[0], 'ru')
+        const rest = await stripRatios(page, forced)
+        expect(rest.map((one) => one.row)).toEqual(['claim', 'state', 'question', 'idle'])
+        expect(rest.filter((one) => one.fill < 3 || (one.words ?? 21) < 4.5)).toEqual([])
+        // The worst case writes words in the state's spans; under the pointer they lift.
+        const state = rest[1]
+        expect(state?.words).not.toBeNull()
+        await page.locator('tr[data-id="strip:state"] rect.lane-mark').first().hover()
+        await expect.poll(() => stateLifted(page, forced)).not.toBe(state?.paint)
+        const lifted = await stripRatios(page, forced)
+        expect(lifted[1]?.words).toBeGreaterThanOrEqual(4.5)
+      })
 })
+
+/**
+ * Each row of the strip by its first span as the page paints it: the span's fill, its contrast on
+ * the ground (a forced palette's own under one) and its words' on that fill, null where the row
+ * draws none. The paints resolve through a canvas, which reads every form a fill computes to: a
+ * mix, a relative colour, a system colour.
+ */
+const stripRatios = (page: Page, forced: boolean) =>
+  page.locator('tr[data-id^="strip:"] svg[data-kind]').evaluateAll((lanes, palette) => {
+    const brush = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+    const luminance = (paint: string) => {
+      if (!brush) return Number.NaN
+      brush.fillStyle = paint
+      brush.fillRect(0, 0, 1, 1)
+      const [red = 0, green = 0, blue = 0] = [...brush.getImageData(0, 0, 1, 1).data].map(
+        (value) =>
+          value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4,
+      )
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    }
+    const ratio = (first: string, second: string) => {
+      const [light = 0, dark = 0] = [luminance(first), luminance(second)].sort((a, b) => b - a)
+      return (light + 0.05) / (dark + 0.05)
+    }
+    const root = getComputedStyle(document.documentElement)
+    const ground = palette ? 'Canvas' : root.getPropertyValue('--color-canvas')
+    return lanes.map((lane) => {
+      const mark = lane.querySelector('rect.lane-mark')
+      const word = lane.querySelector('text.lane-word')
+      const fill = mark ? getComputedStyle(mark).fill : ground
+      return {
+        fill: ratio(fill, ground),
+        paint: fill,
+        row: lane.closest('tr')?.dataset.id?.replace('strip:', ''),
+        words: word ? ratio(getComputedStyle(word).fill, fill) : null,
+      }
+    })
+  }, forced)
+
+/** The paint of the state row's first span, which the pointer lifts. */
+async function stateLifted(page: Page, forced: boolean) {
+  const rows = await stripRatios(page, forced)
+  return rows[1]?.paint
+}
 
 /** A paint that lets the ground show through whole: none, transparent, or no alpha at all. */
 const CLEAR = /^(?:none|transparent|rgba\(0, 0, 0, 0\))$/u

@@ -1626,7 +1626,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   questions and its stretches with no work, each span drawn whole through the folds and ending a gap short of the next, its words inside
   it where they fit, a state marked along its top in its category's tone; no work is a part
   without a value, filled in the lighter neutral's quiet tone under its row's own name, never
-  the gap's outline, since no work was observed where a gap observed nothing. The names stand
+  the gap's outline, since no work was observed where a gap observed nothing. The words are in
+  the ground's ink, and every row's fill stands at 4.5:1 or more to them, lifted or not, and at
+  3:1 or more on the ground: the claim, the state and no work in that quiet neutral, a question
+  in the hue of a wait for a person, whole; a forced palette writes them in its ground. The names stand
   beside the lanes while the tracks are 580px wide or more and over them below; a name cut short
   shows whole in its hint under the pointer and while the keys are on its row. Buttons under
   the tracks zoom out, in and back to the whole scope at every width. The rows walk as a tree's

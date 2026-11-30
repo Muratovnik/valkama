@@ -19,6 +19,7 @@ import { describe, test } from 'vitest'
 import type { SeriesSlot, SeriesTone } from '@/shared/lib/seriesColors.ts'
 import type { LookPaint, StateLook } from '@/shared/ui/timelineGeometry.ts'
 import { heightOf, lookOf, LOOKS, paintOf } from '@/shared/ui/timelineGeometry.ts'
+import { STRIP_PAINTS } from '@/shared/ui/timelineMarks.ts'
 
 import { apart, contrast, token } from './paletteColors.ts'
 
@@ -178,6 +179,46 @@ describe('looks', () => {
     const near = whole
       .map((look) => [look, contrast(drawn(paintOf(look)), outline).toFixed(2)] as const)
       .filter(([, ratio]) => Number(ratio) < 1.5)
+    assert.deepEqual(near, [])
+  })
+})
+
+/** The ink a card's strip writes its words in, as `TimelineLane.vue` names it. */
+function wordInk() {
+  const lane = readFileSync(new URL('../src/shared/ui/TimelineLane.vue', import.meta.url), 'utf8')
+  const found = /\.lane-word \{\s*fill: var\((--[\w-]+)\);/u.exec(lane)
+  assert.ok(found?.[1], 'no ink for .lane-word in TimelineLane.vue')
+  return token(found[1])
+}
+
+describe("the card's strip", () => {
+  test('its words stand at 4.5:1 on every fill, and every fill at 3:1 on the ground', () => {
+    // The product draws one theme whichever scheme the system asks for (DESIGN.md: «The shell is
+    // dark throughout»), so its tokens stand for the light scheme and the dark one alike.
+    const ground = token('--color-canvas')
+    const ink = wordInk()
+    const rows = Object.entries(STRIP_PAINTS)
+    assert.equal(rows.length, 4)
+    const under = rows.flatMap(([row, paint]) => {
+      const fill = drawn(paint)
+      return [
+        ...(contrast(ink, fill) < 4.5 ? [`${row} words ${contrast(ink, fill).toFixed(2)}`] : []),
+        ...(contrast(fill, ground) < 3 ? [`${row} fill ${contrast(fill, ground).toFixed(2)}`] : []),
+      ]
+    })
+    assert.deepEqual(under, [])
+  })
+
+  test('no work stays as far from the background and a wait for a person as neighbours do', () => {
+    // Both stand outside work in the lanes under the strip, so no work keeps the palette's
+    // distance to each: 0.15 to an ordinary eye, 0.08 under protanopia and deuteranopia.
+    assert.ok(STRIP_PAINTS.idle, 'no row of no work in the strip')
+    const idle = drawn(STRIP_PAINTS.idle)
+    const near = (['background', 'human'] as const)
+      .flatMap((look) =>
+        VISIONS.map((vision) => [look, vision, apart(idle, drawn(paintOf(look)), vision)] as const),
+      )
+      .filter(([, vision, distance]) => distance < (vision === 'ordinary' ? 0.15 : 0.08))
     assert.deepEqual(near, [])
   })
 })

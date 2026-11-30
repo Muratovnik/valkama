@@ -15,8 +15,10 @@
  *
  * A mark of a state rather than a series takes a tone of its hue (`data-tone`): `soft`, the hue a
  * quarter of the way toward the ground, which still stands at 3:1 or more on it, so two looks of
- * one hue family keep apart by lightness; `quiet`, the hue mixed past half of the way, for a part
- * of a card's strip whose words are drawn in it; and `bare`, the ground with the hue mixed
+ * one hue family keep apart by lightness; `quiet`, the hue a little under half of the way toward
+ * the ground, for a part of a card's strip whose words are drawn in it in the ground's ink: the
+ * lighter neutral so mixed stands at 4.5:1 or more to those words and at 3:1 or more on the
+ * ground; and `bare`, the ground with the hue mixed
  * further toward it as its outline, for time nothing was observed in, dimmer than any other mark
  * so that what says nothing is the least of a lane. The lifted paint lifts the toned hue, so a
  * toned mark under the pointer stays apart from a solid one.
@@ -69,7 +71,7 @@
   }
 
   &[data-tone='quiet'] {
-    --series-quiet: color-mix(in srgb, var(--series-hue) 45%, var(--color-canvas));
+    --series-quiet: color-mix(in srgb, var(--series-hue) 55%, var(--color-canvas));
     --series-lifted: oklch(from var(--series-quiet) calc(l + 0.08) c h);
 
     background: var(--series-quiet);

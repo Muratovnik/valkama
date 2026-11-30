@@ -12,7 +12,9 @@
  * A row of a card's strip is drawn whole through the folds (`stripParts`), since a card's state
  * goes on while no track works: a span ends a gap short of the next, so two of one paint stand
  * apart; a span's words stand inside it where its width holds them, measured in the font they
- * are drawn in; and a span of a card's state carries along its top a marker in its category's
+ * are drawn in, in the ground's ink, which every row's fill and its lifted paint stand at 4.5:1
+ * or more to (`STRIP_PAINTS`), and in a forced palette's ground, which its ink and its grey do;
+ * and a span of a card's state carries along its top a marker in its category's
  * tone, so the states beside each other read apart before their words do.
  *
  * A mark is a picture of its stretch, named by its whole sentence and hinted by the one hint
@@ -329,9 +331,13 @@ defineExpose({ enter })
   }
 }
 
-/* A strip's words stand inside their span, drawn only where they fit it. */
+/* A strip's words stand inside their span, drawn only where they fit it, in the ground's ink. */
 .lane-word {
-  fill: var(--color-text);
+  fill: var(--color-canvas);
   pointer-events: none;
+
+  @media (forced-colors: active) {
+    fill: Canvas;
+  }
 }
 </style>
