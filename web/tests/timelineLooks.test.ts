@@ -1,25 +1,29 @@
 /**
- * How the timeline's tracks paint what they draw (`paintOf`, `seriesFill.css`) and which look a
- * state is (`lookOf`). Any two looks can stand side by side in a lane, so every pair of the nine
- * is held to what the palette owes neighbours in a stack (`seriesColors.test.ts`): an OKLab
- * distance of 0.15 to an ordinary eye and of 0.08 under protanopia and deuteranopia, measured on
- * the colours the screen paints, a quiet tone mixed toward the ground as the stylesheet mixes it.
- * The gap says nothing was observed, so its outline is the least of a lane and still stands off
- * the ground. The colour science is `paletteColors.ts`, not the product's.
+ * How the timeline's tracks paint what they draw (`paintOf`, `seriesFill.css`), how tall each look
+ * stands (`heightOf`) and which look a state is (`lookOf`), held to the owner's choice of
+ * 2026-11-30: work fills a lane's band, what is observed outside work stands as its lower band,
+ * the gap is a muted outline round the whole band; every filled look stands at 3:1 or more on the
+ * ground, as a chart's mark does (DESIGN.md), and the wait for the model service has a hue of its
+ * own. Two looks of one height can stand side by side in a lane, so each such pair is held to what
+ * the palette owes neighbours in a stack (`seriesColors.test.ts`): an OKLab distance of 0.15 to an
+ * ordinary eye and of 0.08 under protanopia and deuteranopia, measured on the colours the screen
+ * paints — a toned hue mixed toward the ground as the stylesheet mixes it, the gap by the outline
+ * it draws, which is all a gap one pixel wide shows. Two looks of two heights are told apart by
+ * their height. The colour science is `paletteColors.ts`, not the product's.
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 import { describe, test } from 'vitest'
 
-import type { SeriesSlot } from '@/shared/lib/seriesColors.ts'
+import type { SeriesSlot, SeriesTone } from '@/shared/lib/seriesColors.ts'
 import type { LookPaint, StateLook } from '@/shared/ui/timelineGeometry.ts'
-import { lookOf, LOOKS, paintOf } from '@/shared/ui/timelineGeometry.ts'
+import { heightOf, lookOf, LOOKS, paintOf } from '@/shared/ui/timelineGeometry.ts'
 
 import { apart, contrast, token } from './paletteColors.ts'
 
 /** The share of its hue a tone keeps against the ground, as `seriesFill.css` mixes it. */
-function shareOf(tone: 'bare' | 'quiet') {
+function shareOf(tone: SeriesTone) {
   const rules = readFileSync(new URL('../src/shared/ui/seriesFill.css', import.meta.url), 'utf8')
   const found = new RegExp(
     String.raw`--series-${tone}: color-mix\(in srgb, var\(--series-hue\) (\d+)%, var\(--color-canvas\)\)`,
@@ -43,32 +47,38 @@ function toward(hex: string, share: number) {
 
 const hueOf = (slot: SeriesSlot) => token(`--color-series-${slot}`)
 
-/** What a look fills its stretch with: its hue, its quiet tone, or the ground where it is bare. */
-function painted(paint: LookPaint) {
-  if (paint.tone === 'bare') return token('--color-canvas')
-  return paint.tone === 'quiet' ? toward(hueOf(paint.slot), shareOf('quiet')) : hueOf(paint.slot)
-}
-
-const bareOutline = (paint: LookPaint) => toward(hueOf(paint.slot), shareOf('bare'))
+/** What a look draws: its hue, or its tone of it — for a bare look the outline round the ground. */
+const drawn = (paint: LookPaint) =>
+  paint.tone ? toward(hueOf(paint.slot), shareOf(paint.tone)) : hueOf(paint.slot)
 
 const VISIONS = ['ordinary', 'protanopia', 'deuteranopia'] as const
 
-/** Each pair of looks closer than the palette's neighbours may be, with its three distances. */
-function shortPairs(looks: readonly (readonly [StateLook, string])[]) {
-  const short: [string, string][] = []
-  for (const [index, [one, first]] of looks.entries())
-    for (const [other, second] of looks.slice(index + 1)) {
-      const [ordinary = 0, protanopia = 0, deuteranopia = 0] = VISIONS.map((vision) =>
-        apart(first, second, vision),
-      )
-      if (ordinary < 0.15 || protanopia < 0.08 || deuteranopia < 0.08)
-        short.push([
-          `${one}~${other}`,
-          [ordinary, protanopia, deuteranopia].map((value) => value.toFixed(3)).join(' '),
-        ])
-    }
-  return short
+type Drawn = readonly (readonly [StateLook, string])[]
+
+/** Every pair of looks of one height, by what each draws. */
+function pairsOfOneHeight(looks: Drawn) {
+  return looks.flatMap(([one, first], index) =>
+    looks
+      .slice(index + 1)
+      .filter(([other]) => heightOf(other) === heightOf(one))
+      .map(([other, second]) => [`${one}~${other}`, first, second] as const),
+  )
 }
+
+/** Each pair of looks of one height closer than the palette's neighbours may be. */
+function shortPairs(looks: Drawn) {
+  return pairsOfOneHeight(looks).flatMap(([pair, first, second]) => {
+    const [ordinary = 0, protanopia = 0, deuteranopia = 0] = VISIONS.map((vision) =>
+      apart(first, second, vision),
+    )
+    return ordinary < 0.15 || protanopia < 0.08 || deuteranopia < 0.08
+      ? [[pair, [ordinary, protanopia, deuteranopia].map((value) => value.toFixed(3)).join(' ')]]
+      : []
+  })
+}
+
+const drawnLooks = (paints: (look: StateLook) => LookPaint) =>
+  LOOKS.map((look) => [look, drawn(paints(look))] as const)
 
 describe('looks', () => {
   test('every wait for a person is one look, every wait for another agent another', () => {
@@ -86,23 +96,49 @@ describe('looks', () => {
     assert.equal(lookOf('gap'), 'gap')
   })
 
-  test('the states of work are solid, the waits for a person and the service quiet, the gap bare', () => {
-    for (const look of ['background', 'compaction', 'hook', 'model', 'tool', 'agent'] as const)
-      assert.equal(paintOf(look).tone, undefined, look)
-    assert.equal(paintOf('human').tone, 'quiet')
-    assert.equal(paintOf('external').tone, 'quiet')
+  test('work fills the band, what is observed outside work stands low, the gap is the band', () => {
+    // The owner's choice of 2026-11-30: the background command is observed outside work.
+    for (const look of ['model', 'tool', 'hook', 'compaction', 'gap'] as const)
+      assert.equal(heightOf(look), 'full', look)
+    for (const look of ['human', 'external', 'agent', 'background'] as const)
+      assert.equal(heightOf(look), 'low', look)
     assert.equal(paintOf('gap').tone, 'bare')
   })
 
-  test('every pair of the nine looks stays apart for every reader', () => {
-    const looks = LOOKS.map((look) => [look, painted(paintOf(look))] as const)
+  test('every look but the gap stands at 3:1 or more on the ground', () => {
+    const ground = token('--color-canvas')
+    const filled = drawnLooks(paintOf).filter(([look]) => look !== 'gap')
+    assert.equal(filled.length, 8)
+    const under = filled
+      .map(([look, color]) => [look, contrast(color, ground).toFixed(2)] as const)
+      .filter(([, ratio]) => Number(ratio) < 3)
+    assert.deepEqual(under, [])
+  })
+
+  test('the wait for the model service has a hue no other look has', () => {
+    const others = LOOKS.filter((look) => look !== 'external').map((look) => paintOf(look).slot)
+    assert.equal(others.length, 8)
+    assert.ok(!others.includes(paintOf('external').slot), String(paintOf('external').slot))
+  })
+
+  test('every pair of looks of one height stays apart for every reader', () => {
+    const looks = drawnLooks(paintOf)
     assert.equal(looks.length, 9)
+    // Five looks fill or outline the whole band and four stand low: ten pairs and six.
+    assert.equal(pairsOfOneHeight(looks).length, 16)
     assert.deepEqual(shortPairs(looks), [])
   })
 
-  test('the check finds the pairs the paints before 2026-11-30 made too close', () => {
-    // The present control of the empty list above: the same reading of the earlier paints, work
-    // in slots 1 to 5, a person's wait quiet in 6, an agent's and the service's quiet neutrals.
+  test('the check finds the pairs a solid background and the paints of 2026-11-29 make too close', () => {
+    // The present controls of the empty list above, read the same way. The background's blue,
+    // solid, stands too near the sixth hue the service now has, which is why it is soft.
+    const solid = (look: StateLook) => (look === 'background' ? { slot: 1 } : paintOf(look))
+    assert.deepEqual(
+      shortPairs(drawnLooks(solid)).map(([pair]) => pair),
+      ['background~external'],
+    )
+    // Work in slots 1 to 5, a person's wait quiet in 6, an agent's and the service's quiet
+    // neutrals, at the heights of today.
     const before: Record<StateLook, LookPaint> = {
       agent: { slot: 'other', tone: 'quiet' },
       background: { slot: 1 },
@@ -114,23 +150,33 @@ describe('looks', () => {
       model: { slot: 4 },
       tool: { slot: 5 },
     }
-    const looks = LOOKS.map((look) => [look, painted(before[look])] as const)
-    assert.equal(looks.length, 9)
     assert.deepEqual(
-      shortPairs(looks).map(([pair]) => pair),
-      ['tool~compaction', 'hook~external', 'human~agent', 'agent~external'],
+      shortPairs(drawnLooks((look) => before[look])).map(([pair]) => pair),
+      ['tool~compaction', 'human~agent', 'agent~external'],
     )
   })
 
   test("the gap's outline is dimmer than every other look and still stands off the ground", () => {
     const ground = token('--color-canvas')
-    const outline = bareOutline(paintOf('gap'))
+    const outline = drawn(paintOf('gap'))
     const least = Math.min(
       ...LOOKS.filter((look) => look !== 'gap').map((look) =>
-        contrast(painted(paintOf(look)), ground),
+        contrast(drawn(paintOf(look)), ground),
       ),
     )
     assert.ok(contrast(outline, ground) < least, `${contrast(outline, ground)} ≥ ${least}`)
     assert.ok(contrast(outline, ground) >= 1.5, `${contrast(outline, ground)}`)
+  })
+
+  test("in grey the gap's outline reads apart from every look of the band's whole height", () => {
+    // A gap one pixel wide is a line the band's height, as a mark of work that wide is, so in grey
+    // their lightness alone tells them apart: a ratio of 1.5, the review's floor, or more.
+    const outline = drawn(paintOf('gap'))
+    const whole = LOOKS.filter((look) => look !== 'gap' && heightOf(look) === 'full')
+    assert.equal(whole.length, 4)
+    const near = whole
+      .map((look) => [look, contrast(drawn(paintOf(look)), outline).toFixed(2)] as const)
+      .filter(([, ratio]) => Number(ratio) < 1.5)
+    assert.deepEqual(near, [])
   })
 })

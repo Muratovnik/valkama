@@ -1,7 +1,9 @@
 <script setup lang="ts">
 /**
  * Which hue is which series, in words: each series' name beside a swatch of its hue, in the
- * stack's order. A chart of two series or more carries one, so a series is never told apart by
+ * stack's order. A series that is a state draws its swatch in its tone and its shape as its marks
+ * stand: whole, an outline where it is bare, and the swatch's lower half where it stands low in a
+ * timeline's lane (`height`), so the legend says what a mark's height says, not its colour alone. A chart of two series or more carries one, so a series is never told apart by
  * its hue alone; one series needs none, since the chart's title already says what it is, and the
  * legend names no lone series whatever keys it still carries (`named`). A chart
  * that hatches a period still running names the hatch after the series (`hatch`), beside a
@@ -56,7 +58,8 @@
  *
  * What a reader of the page selects it by: the list declares itself (`data-hint-list="legend"`),
  * and each line is an item of it. A series' key carries the series' key (`data-series`), its
- * swatch the slot of its hue (`data-slot`); a mark's key carries its mark (`data-mark`, `hatch`,
+ * swatch the slot of its hue (`data-slot`), its tone (`data-tone`) and, standing low, its height
+ * (`data-height="low"`); a mark's key carries its mark (`data-mark`, `hatch`,
  * `outline` or `change`), and a layer's key, a button, whether its layer shows (`aria-pressed`);
  * the line of a key whose room is held unseen is `data-unseen`.
  * In either, the name is `data-part="name"`, and the figure at a line's end `data-part="figure"`.
@@ -176,6 +179,7 @@ const figureOf = (key: string) => props.figures?.get(key)
         <span
           class="chart-swatch series-fill"
           aria-hidden="true"
+          :data-height="one.height"
           :data-slot="one.slot"
           :data-tone="one.tone"
         />
@@ -421,6 +425,12 @@ const figureOf = (key: string) => props.figures?.get(key)
   inline-size: var(--space-3);
   block-size: var(--space-3);
   border-radius: calc(var(--radius-status) / 2);
+}
+
+/* A state that stands low in its lane: the swatch's lower half, on the foot of a whole one. */
+.chart-swatch[data-height='low'] {
+  block-size: calc(var(--space-3) / 2);
+  margin-block-start: calc(var(--space-3) / 2);
 }
 
 /* The hatch a period still running is drawn with, on no hue of its own: the quiet ink, which a

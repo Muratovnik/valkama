@@ -1590,15 +1590,23 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
 - **Timeline tracks:** `TimelineTracks` draws where the time of a session and of its subagents
   went, state by state along one time axis that zooms and moves: a tree of rows (`treeRows`),
   each a name and a lane (`TimelineLane`) drawn as bands of one SVG, the main track open with its
-  calls under it and a subagent folded under the track that started it. Any two of the nine
-  looks may stand side by side, so every pair stays as far apart as the palette's neighbours in
-  a stack: a state of work is solid, four in a hue and compaction in the light neutral, a
-  subagent's own background command among them; a wait for a person and one for the model
-  service are the quiet tone of a hue, mixed toward the ground, and a wait for another agent the
-  darker neutral; time nothing observed is bare, the ground with its hue's dim outline, the
-  least mark of a lane. The legend names each look the lanes draw: every wait for a person is
-  one look, and every wait for another agent, a subagent or the main session, is another, the
-  hint saying which. Hours when no track works, half an hour or more, fold into a mark 56px wide
+  calls under it and a subagent folded under the track that started it. A look says first by its
+  height what it is, which needs no colour and holds on a mark a pixel wide: work — the model, a
+  tool, a hook, compaction — fills the lane's band; time observed outside work — a person, the
+  model service, another agent, a run's own background command — stands as the band's lower
+  half; time nothing observed is bare, an outline round the whole band in its hue's dim tone with
+  the ground showing through, the least mark of a lane. So work, a wait and no observation read
+  apart in grey too. Two looks of one height may stand side by side, so each such pair stays as
+  far apart as the palette's neighbours in a stack, the gap measured by the outline it draws:
+  work is solid, three states in a hue and compaction in the light neutral; outside work a wait
+  for another agent is the darker neutral and one for the model service the sixth hue, both
+  solid, and a wait for a person and the background command the soft tone of their hues, a
+  quarter toward the ground, the background's blue being too near the sixth hue solid. Every
+  filled look stands at 3:1 or more on the ground, as a chart's mark does, so a wait is quiet by
+  its height, not by a faint colour. Within a height a look is told apart by its colour, its
+  hint and the legend, which names each look the lanes draw beside a swatch in its tone and its
+  shape — whole, the lower half, an outline: every wait for a person is one look, and every wait
+  for another agent, a subagent or the main session, is another, the hint saying which. Hours when no track works, half an hour or more, fold into a mark 56px wide
   that names its length on the axis in its largest unit, «⋯ 7 h ⋯», whole in its hint; a
   stretch the fold holds whole draws nothing, and the keys pass it. The axis writes each of its
   words only where it keeps a space from every other and stands inside the axis: a fold's length

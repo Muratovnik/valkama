@@ -8,9 +8,12 @@
  * Time is in milliseconds since the epoch, a place on the axis in pixels. Nothing here formats a
  * value or knows a word.
  */
-import type { SeriesSlot } from '@/shared/lib/seriesColors.ts'
+import type { SeriesSlot, SeriesTone } from '@/shared/lib/seriesColors.ts'
 
-/** The five states of work, in the order the legend names them. */
+/**
+ * The five states a track is busy in, in the order the legend names them: four of work and the
+ * run's own background command, which is no idle time though it is no work either.
+ */
 const WORK_STATES = ['model', 'tool', 'hook', 'compaction', 'background'] as const
 type WorkState = (typeof WORK_STATES)[number]
 
@@ -48,30 +51,44 @@ export const lookOf = (state: TimelineState): StateLook =>
   (HUMAN_STATES as readonly string[]).includes(state) ? 'human' : lookOfWait(state)
 
 /**
- * How a look is painted (`seriesFill.css`). Any two looks can stand side by side in a lane, so
- * every pair of the nine stays as far apart as the palette's neighbours in a stack must
+ * How tall a look stands in a track's lane (`TimelineLane`), the first sign of what it is, which
+ * needs no colour and holds at any width, a mark one pixel wide too: work fills the lane's band,
+ * time observed outside work — a person, the model service, another agent, the run's own
+ * background command — stands as its lower half, and the gap, where nothing was observed, is an
+ * outline round the whole band.
+ */
+export type LookHeight = 'full' | 'low'
+
+const LOW_LOOKS: readonly StateLook[] = ['background', 'human', 'agent', 'external']
+
+export const heightOf = (look: StateLook): LookHeight => (LOW_LOOKS.includes(look) ? 'low' : 'full')
+
+/**
+ * How a look is painted (`seriesFill.css`). Two looks of one height may stand side by side in a
+ * lane, so each such pair stays as far apart as the palette's neighbours in a stack must
  * (`seriesColors.test.ts`): an OKLab distance of 0.15 to an ordinary eye and of 0.08 under
- * protanopia and deuteranopia. The palette's six hues and two neutrals, solid or quiet, give
- * that for nine looks only as four hues and both neutrals solid and two hues quiet, so a state of
- * work is solid, four of them in a hue and compaction, the rarest, in the light neutral; a wait
- * for a person and one for the model service are the quiet step of a hue no work is painted in
- * or one work is painted in solid; a wait for another agent is the darker neutral, solid; and the
+ * protanopia and deuteranopia; two looks of two heights are told apart by their height first.
+ * Every look but the gap stands at 3:1 or more on the ground, as a chart's mark does. Work is
+ * solid, three states in a hue and compaction, the rarest, in the light neutral. Outside work, a
+ * wait for another agent is the darker neutral and one for the model service the sixth hue, both
+ * solid, while a wait for a person and the background command take the soft tone of their hues,
+ * a quarter toward the ground: the background's blue, solid, stood too near the sixth hue. The
  * gap is bare — the ground with a dim outline, since nothing was observed there.
  */
 export interface LookPaint {
   slot: SeriesSlot
-  tone?: 'bare' | 'quiet'
+  tone?: SeriesTone
 }
 
 const PAINTS: Readonly<Record<StateLook, LookPaint>> = {
-  background: { slot: 1 },
   compaction: { slot: 'apart' },
   hook: { slot: 3 },
   model: { slot: 4 },
   tool: { slot: 5 },
-  human: { slot: 2, tone: 'quiet' },
   agent: { slot: 'other' },
-  external: { slot: 1, tone: 'quiet' },
+  background: { slot: 1, tone: 'soft' },
+  external: { slot: 6 },
+  human: { slot: 2, tone: 'soft' },
   gap: { slot: 'apart', tone: 'bare' },
 }
 

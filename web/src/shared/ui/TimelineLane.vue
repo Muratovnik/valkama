@@ -3,6 +3,9 @@
  * One lane of the timeline's tracks (`TimelineTracks`): a track's states, its calls, or a row of a
  * card's strip, drawn along the time axis every lane shares. A mark is a band from its start to
  * its end; a fold of hours with no work cuts it, and stands in it as a dotted gap of one width. A
+ * track's state of work fills the band, one observed outside work stands as its lower half, and
+ * the gap is an outline round the whole band (`heightOf`), so the three read apart by their shape
+ * at any width and in grey; each mark says which as `data-height`, `full` or `low`. A
  * stretch still running reaches now and is hatched, the one sign of a figure not final yet; one
  * whose card may still move is underlined; one on another card is muted.
  *
@@ -60,6 +63,8 @@ const BANDS = {
   states: { top: 5, size: 14 },
   strip: { top: 3, size: 18 },
 }
+/** A track's state observed outside work: the lower half of the states' band, on its foot. */
+const LOW_BAND = { top: 12, size: 7 }
 /** Where a strip's words start inside their span, and the room they keep before its end. */
 const WORDS_INSET = 6
 /** The ground left between a strip's span and the next, in pixels. */
@@ -70,6 +75,8 @@ const ZOOM_STEP = 2
 
 const band = computed(() => BANDS[props.kind])
 const strip = computed(() => props.kind === 'strip')
+/** Where a mark stands in the lane: its kind's band, or that band's lower half where it is low. */
+const bandOf = (mark: LaneMark) => (mark.height === 'low' ? LOW_BAND : band.value)
 
 const drawing = ref<SVGSVGElement | null>(null)
 const font = useCanvasFont(drawing)
@@ -117,6 +124,7 @@ function partAttrs({ first, index, mark }: Part) {
     : { 'aria-hidden': 'true' as const }
   return {
     ...said,
+    'data-height': mark.height,
     'data-look': mark.look,
     'data-muted': mark.muted ? '' : undefined,
     'data-open': mark.end === null ? '' : undefined,
@@ -227,9 +235,9 @@ defineExpose({ enter })
         class="lane-mark series-fill"
         :class="partClass(part)"
         :x="part.x"
-        :y="band.top"
+        :y="bandOf(part.mark).top"
         :width="part.width"
-        :height="band.size"
+        :height="bandOf(part.mark).size"
         data-hint-mark
         v-bind="partAttrs(part)"
         @keydown="(event: KeyboardEvent) => walk(event, part.index, center(part))"

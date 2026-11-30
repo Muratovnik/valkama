@@ -13,11 +13,13 @@
  * shows on the light greys as on the hues: a share of the way left the lighter grey a step no eye
  * finds.
  *
- * A mark of a state rather than a series takes a tone of its hue (`data-tone`): `quiet`, the hue
- * mixed toward the ground, for time spent waiting beside the solid hues of work, and `bare`, the
- * ground with the hue mixed further toward it as its outline, for time nothing was observed in,
- * dimmer than any quiet mark so that what says nothing is the least of a lane. The lifted paint
- * lifts the quiet hue, so a waiting mark under the pointer stays lighter than a working one.
+ * A mark of a state rather than a series takes a tone of its hue (`data-tone`): `soft`, the hue a
+ * quarter of the way toward the ground, which still stands at 3:1 or more on it, so two looks of
+ * one hue family keep apart by lightness; `quiet`, the hue mixed past half of the way, for a part
+ * of a card's strip whose words are drawn in it; and `bare`, the ground with the hue mixed
+ * further toward it as its outline, for time nothing was observed in, dimmer than any other mark
+ * so that what says nothing is the least of a lane. The lifted paint lifts the toned hue, so a
+ * toned mark under the pointer stays apart from a solid one.
  *
  * A forced palette clears every fill, so a mark there names the palette's ink itself and keeps
  * the gaps between marks: the legend's order and the table say which series is which. A lifted
@@ -58,6 +60,14 @@
     --series-hue: var(--color-series-other);
   }
 
+  &[data-tone='soft'] {
+    --series-soft: color-mix(in srgb, var(--series-hue) 75%, var(--color-canvas));
+    --series-lifted: oklch(from var(--series-soft) calc(l + 0.08) c h);
+
+    background: var(--series-soft);
+    fill: var(--series-soft);
+  }
+
   &[data-tone='quiet'] {
     --series-quiet: color-mix(in srgb, var(--series-hue) 45%, var(--color-canvas));
     --series-lifted: oklch(from var(--series-quiet) calc(l + 0.08) c h);
@@ -92,6 +102,10 @@
 
     &[data-tone='quiet'] {
       --series-quiet: GrayText;
+    }
+
+    &[data-tone='soft'] {
+      --series-soft: GrayText;
     }
   }
 }

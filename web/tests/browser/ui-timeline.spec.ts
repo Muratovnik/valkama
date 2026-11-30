@@ -154,7 +154,7 @@ test.describe('a day of one session', () => {
     await expect(page.getByRole('tooltip')).toContainText('На другой карточке: MAIN-57')
   })
 
-  test('the legend names every look the lanes draw, a person and the service quiet, the gap bare', async ({
+  test('the legend names every look the lanes draw, each swatch in its tone and its shape', async ({
     page,
   }) => {
     await open(page, 'ready')
@@ -162,16 +162,21 @@ test.describe('a day of one session', () => {
     await expect(keys).toHaveCount(9)
     const order = 'model tool hook compaction background human agent external gap'
     await expect.poll(() => named(keys, 'series').then((names) => names.join(' '))).toBe(order)
-    // The waits for a person and for the service are quiet, the gap bare, every other look solid.
-    const tones = await keys.evaluateAll((all) =>
-      all.map((key) => key.querySelector<HTMLElement>('[data-tone]')?.dataset.tone ?? 'solid'),
-    )
-    expect(tones.join(' ')).toBe('solid solid solid solid solid quiet solid quiet bare')
+    // Owner 30.11: soft, bare or solid (no tone); outside work a swatch's lower half on its foot.
+    const swatches = keys.locator('[data-slot]')
+    const said = (key: string) => named(swatches, key).then((all) => all.join(','))
+    expect(await said('tone')).toBe(',,,,soft,soft,,,bare')
+    expect(await said('height')).toBe(',,,,low,low,low,low,')
+    const boxes = await Promise.all(Array.from({ length: 9 }, (_, at) => rect(swatches.nth(at))))
+    const [whole = { height: 0 }] = boxes
+    const heights = boxes.map((one) => one.height / whole.height)
+    expect(heights.join(',')).toBe('1,1,1,1,0.5,0.5,0.5,0.5,1')
+    expect(new Set(boxes.map((one) => Math.round(one.y + one.height))).size).toBe(1)
     // Nothing runs and no card may move on a finished day.
     await expect(page.locator('.timeline-legend [data-mark]')).toHaveCount(0)
   })
 
-  test('a subagent waiting for the main session waits for an agent, and its background is work', async ({
+  test('a subagent waiting for the main session waits for an agent, its background outside work', async ({
     page,
   }) => {
     await open(page, 'ready')
@@ -189,6 +194,8 @@ test.describe('a day of one session', () => {
     await expect(hint).toContainText('10:07–10:09')
     const { lane: second } = await laneOf(page, 'sub-2')
     await expect(stretch(second, 3)).toHaveAttribute('data-look', 'background')
+    // The owner's answer on the clock of 30.11: a run's own background command is outside work.
+    await expect(stretch(second, 3)).toHaveAttribute('data-height', 'low')
     await stretch(second, 3).hover()
     await expect(hint).toContainText('Фоновая команда')
     await expect(hint).toContainText('11:34–11:38')

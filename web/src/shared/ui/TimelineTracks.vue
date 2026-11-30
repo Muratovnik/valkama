@@ -47,6 +47,7 @@ import {
   fitPerMs,
   FOLD_WIDTH,
   foldRoom,
+  heightOf,
   idleFolds,
   LOOKS,
   paintOf,
@@ -313,8 +314,8 @@ function keepLane(id: string, lane: unknown) {
   else lanes.delete(id)
 }
 
-/* The legend: each look the tracks draw, the hatch while a stretch runs, the underline of a
-   card that may still move. */
+/* The legend: each look the tracks draw, its swatch in the look's shape, whole, low or an outline,
+   the hatch while a stretch runs, the underline of a card that may still move. */
 const segments = computed(() => props.tracks.flatMap((track) => track.segments))
 const legend = computed<PeriodSeries[]>(() => {
   const drawnLooks = new Set([...marks.value.values()].flat().map((mark) => mark.look))
@@ -322,6 +323,7 @@ const legend = computed<PeriodSeries[]>(() => {
     key: look,
     label: t(`analytics.timeline.looks.${look}`),
     ...paintOf(look),
+    ...(heightOf(look) === 'low' ? { height: 'low' as const } : {}),
   }))
 })
 const running = computed(

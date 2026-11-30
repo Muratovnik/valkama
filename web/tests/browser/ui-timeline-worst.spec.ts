@@ -5,13 +5,15 @@
  *
  * - the axis writes no word over another and none past its ends, at every zoom and width, and
  *   names a moment of the clock even over the whole scope (`TimelineAxis`);
+ * - each state of a track stands at its look's height over the whole scope, a mark a pixel wide
+ *   too: work fills the band, what is observed outside work its lower half (`TimelineLane`);
  * - the overview's frame shows the keyboard's ring whole, nothing clipping it, over the whole
  *   scope and at the narrowest the deepest zoom draws it, and its edge stands at 3:1 or more
  *   against the bare ground and a column alike, and its words name the days of a part that
  *   crosses midnight (`TimelineOverview`, `TimelineTracks`);
  *
  * Every part is read by the hook its component documents (`data-region`, `data-key`,
- * `data-part`, `data-fold`, `data-id`).
+ * `data-part`, `data-fold`, `data-id`, `data-height`).
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -280,4 +282,39 @@ test.describe('the axis on the worst case', () => {
     expect(stray.over.length).toBeGreaterThanOrEqual(1)
     expect(stray.outside.length).toBeGreaterThanOrEqual(1)
   })
+})
+
+/** Each state a track's lane draws, where it stands in its lane, by the height it says it has. */
+const stateBands = (page: Page) =>
+  page.locator('svg[data-kind="states"] rect[data-height]').evaluateAll((all) =>
+    all.map((mark) => {
+      const lane = mark.ownerSVGElement?.getBoundingClientRect()
+      const box = mark.getBoundingClientRect()
+      const height = (mark as SVGElement).dataset.height ?? ''
+      // To a hundredth of a pixel, where a lane standing at a fraction leaves its rounding.
+      const top = Math.round((box.top - (lane?.top ?? 0)) * 100) / 100
+      return { height, place: `${top}+${Math.round(box.height * 100) / 100}`, width: box.width }
+    }),
+  )
+
+test.describe('the heights of the looks on the worst case', () => {
+  for (const { lang, size } of [CELLS[0], CELLS[4]]) {
+    test(`at ${size.width} px over the whole scope each state stands at its look's height, a mark a pixel wide too`, async ({
+      page,
+    }) => {
+      // The owner's choice of 30.11: work fills the band, what is observed outside work stands as
+      // its lower half on its foot, the gap is the whole band; a height that needs no width.
+      await open(page, size, lang)
+      const marks = await stateBands(page)
+      const whole = marks.filter((mark) => mark.height === 'full')
+      const low = marks.filter((mark) => mark.height === 'low')
+      expect(whole.length).toBeGreaterThan(0)
+      expect(low.filter((mark) => mark.width <= 1.5).length).toBeGreaterThan(0)
+      expect(whole.length + low.length).toBe(marks.length)
+      const [top = 0, band = 0] = (whole[0]?.place ?? '').split('+').map(Number)
+      expect(band).toBeGreaterThan(0)
+      expect([...new Set(whole.map((mark) => mark.place))]).toEqual([`${top}+${band}`])
+      expect([...new Set(low.map((mark) => mark.place))]).toEqual([`${top + band / 2}+${band / 2}`])
+    })
+  }
 })

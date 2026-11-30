@@ -6,6 +6,7 @@
  */
 import type { SeriesSlot } from '@/shared/lib/seriesColors.ts'
 import type {
+  LookHeight,
   LookPaint,
   StripRow,
   TimelineCall,
@@ -13,7 +14,7 @@ import type {
   TimelineState,
   TimelineTrack,
 } from '@/shared/ui/timelineGeometry.ts'
-import { endOf, lookOf, paintOf } from '@/shared/ui/timelineGeometry.ts'
+import { endOf, heightOf, lookOf, paintOf } from '@/shared/ui/timelineGeometry.ts'
 import type { TooltipValue } from '@/shared/ui/tooltipAnchors.ts'
 
 /** One mark of a lane, by the stretch it covers. */
@@ -30,6 +31,8 @@ export interface LaneMark {
   start: number
   /** The category of the card's state a strip's span stood in, which its marker's tone reads. */
   category?: string
+  /** How tall a track's state stands in its lane: work whole, what is observed outside it low. */
+  height?: LookHeight
   /** On another card than the one the timeline is about. */
   muted?: boolean
   /** Its card may still move: an underline marks it. */
@@ -84,6 +87,7 @@ export function stateMarks(track: TimelineTrack, now: number, words: MarkWords):
           notes,
         },
       },
+      height: heightOf(look),
       key: `${track.id}:${index}`,
       look,
       muted: segment.card ? segment.card.own === false : undefined,
