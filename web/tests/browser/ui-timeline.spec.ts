@@ -346,6 +346,38 @@ test.describe('layouts', () => {
   })
 })
 
+const toHalf = (value = 0) => Math.round(value * 2) / 2
+
+/** The parts a read in progress holds the place of, as it stands loading and once read. */
+const HELD = {
+  lane: [
+    '.timeline-placeholder-rows .timeline-row >> nth=0 >> .timeline-placeholder-lane',
+    'tbody tr >> nth=0 >> td',
+  ],
+  overview: ['.timeline-placeholder-overview', '[data-region="overview"]'],
+  row: ['.timeline-placeholder-rows .timeline-row >> nth=0', 'tbody tr >> nth=0'],
+} as const
+
+/** Where those parts stand, read or not, to half a pixel: the overview's band whole, the axis's
+    and the first row's tops and where its lane starts. */
+async function heldPlaces(page: Page) {
+  const read =
+    (await page.locator('figure[data-state]').getAttribute('data-state')) === 'loading' ? 0 : 1
+  const [axis, lane, overview, row] = await Promise.all(
+    ['[data-region="axis"]', HELD.lane[read], HELD.overview[read], HELD.row[read]].map((part) =>
+      rect(page.locator(part)),
+    ),
+  )
+  return {
+    axisTop: toHalf(axis?.y),
+    laneStart: toHalf(lane?.x),
+    overview: [overview?.x, overview?.y, overview?.width, overview?.height].map((value) =>
+      toHalf(value),
+    ),
+    rowTop: toHalf(row?.y),
+  }
+}
+
 test.describe('states', () => {
   test('loading holds the place with empty lanes under the one loading panel', async ({ page }) => {
     const tracks = await open(page, 'loading')
@@ -354,6 +386,30 @@ test.describe('states', () => {
     await expect(page.locator('.timeline-placeholder-lane')).toHaveCount(3)
     await expect(tracks.locator('[aria-busy="true"]')).toBeVisible()
     await requestedShot(page, 'loading-1280-ru')
+  })
+
+  for (const size of WIDTHS)
+    test(`at ${size.width} px the read's end moves nothing the loading held the place of`, async ({
+      page,
+    }) => {
+      await open(page, 'loading', size)
+      const held = await heldPlaces(page)
+      await open(page, 'ready', size)
+      await laneOf(page, 'main')
+      expect(await heldPlaces(page)).toEqual(held)
+    })
+
+  test('the check finds a held place that moves', async ({ page }) => {
+    // The present control of the equality above: the same reading of a loading page whose
+    // overview's place is pushed down by one row tells it from the read page.
+    await open(page, 'loading')
+    await page
+      .locator('.timeline-placeholder-overview')
+      .evaluate((node) => node.style.setProperty('margin-block-start', '24px'))
+    const moved = await heldPlaces(page)
+    await open(page, 'ready')
+    await laneOf(page, 'main')
+    expect(await heldPlaces(page)).not.toEqual(moved)
   })
 
   test('an empty scope says so in words', async ({ page }) => {

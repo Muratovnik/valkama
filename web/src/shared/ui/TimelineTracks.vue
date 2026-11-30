@@ -404,15 +404,6 @@ const buttons = computed(() => rootWidth.value > 0 && rootWidth.value < BUTTONS_
       >
         {{ countedWords }}
       </p>
-      <div
-        v-if="loading"
-        class="timeline-loading"
-      >
-        <PlatformStatePanel
-          :state="uiLoading()"
-          compact
-        />
-      </div>
       <TimelineOverview
         v-if="!loading"
         class="timeline-lanes-column"
@@ -438,16 +429,26 @@ const buttons = computed(() => rootWidth.value > 0 && rootWidth.value < BUTTONS_
       />
       <div
         v-if="loading"
-        class="timeline-rows"
-        aria-hidden="true"
+        class="timeline-rows timeline-rows-loading"
       >
         <div
-          v-for="place in PLACEHOLDERS"
-          :key="place"
-          class="timeline-row"
+          class="timeline-placeholder-rows"
+          aria-hidden="true"
         >
-          <span class="timeline-placeholder timeline-placeholder-name" />
-          <span class="timeline-placeholder timeline-placeholder-lane" />
+          <div
+            v-for="place in PLACEHOLDERS"
+            :key="place"
+            class="timeline-row"
+          >
+            <span class="timeline-placeholder timeline-placeholder-name" />
+            <span class="timeline-placeholder timeline-placeholder-lane" />
+          </div>
+        </div>
+        <div class="timeline-loading">
+          <PlatformStatePanel
+            :state="uiLoading()"
+            compact
+          />
         </div>
       </div>
       <table

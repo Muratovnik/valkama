@@ -20,7 +20,6 @@
 }
 
 .timeline-counted,
-.timeline-loading,
 .timeline-rows,
 .timeline-zoom,
 .timeline-legend {
@@ -80,7 +79,27 @@
   padding: 0;
 }
 
-/* The place a read in progress holds: the overview's band and three rows of lanes, unlit. */
+/* A read in progress holds the place of the overview's band, the axis and three rows of lanes,
+   unlit, each where it stands once read, and lays the one loading panel over the rows, so the
+   read's end moves nothing that was already there. */
+.timeline-rows-loading {
+  grid-template-areas: 'rows';
+}
+
+.timeline-placeholder-rows,
+.timeline-loading {
+  grid-area: rows;
+  min-width: 0;
+}
+
+.timeline-placeholder-rows {
+  display: grid;
+}
+
+.timeline-loading {
+  place-self: center;
+}
+
 .timeline-placeholder {
   display: block;
   background: var(--color-surface-muted);
