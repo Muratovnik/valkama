@@ -247,6 +247,16 @@ describe('which labels stay', () => {
     const [grown] = withKept([], [moved], kept, size)
     expect([grown.place.side, grown.place.x, grown.place.y]).toEqual(['top', 940, 4])
   })
+
+  it('moves a kept label off one held against the same corner, a gap before it', () => {
+    // Both 95.1 wide and held at 948.45: a gap before the other comes out a rounding short.
+    const fresh = { key: 'fresh', place: placeLabel(at('top', 990, 4), size, 95.1, rule) }
+    const corner = { key: 'corner', place: placeLabel(at('top', 980, 4), size, 95.1, rule) }
+    expect(corner.place.box).toEqual(fresh.place.box)
+    const [, moved] = withKept([fresh], [corner], new Set(['corner']), size)
+    const room = fresh.place.box.x - (moved.place.box.x + moved.place.box.width)
+    expect(room).toBeCloseTo(rule.gap, 6)
+  })
 })
 
 describe('which labels merge', () => {

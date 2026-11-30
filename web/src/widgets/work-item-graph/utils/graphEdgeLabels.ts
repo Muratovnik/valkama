@@ -298,7 +298,9 @@ export function edgeLabels<Member>(
 /**
  * `place`, or the place along its edge nearest to it where it stands inside the field and clear
  * of every one of `others` by the gap that keeps labels apart; `place` when there is none. The
- * crossing it was placed for stays its own, so it can go back there.
+ * crossing it was placed for stays its own, so it can go back there. A spot is set the gap from
+ * a label, and its sum can come out a rounding short of the gap (15.999999999999886 for 16), so
+ * clear allows a thousandth of a pixel less.
  */
 function clearOf(
   place: LabelPlace,
@@ -307,7 +309,7 @@ function clearOf(
 ): LabelPlace {
   const { gap } = EDGE_LABEL
   const clear = (candidate: LabelPlace) =>
-    others.every((other) => !near(candidate.box, other.place.box, gap))
+    others.every((other) => !near(candidate.box, other.place.box, gap - 0.001))
   if (clear(place)) return place
   const along = place.side === 'top' || place.side === 'bottom'
   const half = (along ? place.box.width : place.box.height) / 2
