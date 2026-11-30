@@ -23,7 +23,7 @@ import type { Page } from '@playwright/test'
 
 import { test } from './test.ts'
 import { WORST_FOLDS, worstStrip, worstTracks } from './timelineWorstFixtures.ts'
-import { CELLS, open, WIDTHS } from './timelineWorstPage.ts'
+import { CELLS, open, WIDTHS, zoomIn } from './timelineWorstPage.ts'
 
 /** A row of the card's strip as the page draws it: each span's band, words and marker. */
 interface StripLane {
@@ -170,10 +170,20 @@ test.describe("the card's strip on the worst case", () => {
       'Без работы',
     )
     const noWork = await paintsOf(page, 'tr[data-id="strip:idle"] rect[data-stretch][tabindex]')
-    // A gap thinner than a pixel leaves its paint to its pixel's column (`TimelineLane`), and over
-    // the whole scope every gap's stop is that thin; the gaps a pixel wide still draw themselves.
-    const gaps = await paintsOf(page, 'tr[data-id="main"] rect[data-look="gap"]:not([data-folded])')
     expect(noWork).toHaveLength(WORST_FOLDS)
+    // Over the whole scope every gap of the main track is thinner than a pixel, its paint left to
+    // its pixel's column (`TimelineLane`); zoomed in about the first, gaps draw themselves.
+    await page
+      .locator('tr[data-id="main"] rect.lane-mark[data-look="gap"][tabindex]')
+      .first()
+      .focus()
+    for (let step = 1; step <= 6; step += 1) await zoomIn(page)
+    // Back to the row, so that no gap is read lifted under the keyboard.
+    await page.keyboard.press('Escape')
+    const gaps = await paintsOf(
+      page,
+      'tr[data-id="main"] rect.lane-mark[data-look="gap"]:not([data-folded])',
+    )
     expect(gaps.length).toBeGreaterThan(0)
     // No work is filled, with no outline; the gap lets the ground through, an outline round it.
     expect(noWork.filter((paint) => CLEAR.test(paint.fill) || paint.stroke !== 'none')).toEqual([])
