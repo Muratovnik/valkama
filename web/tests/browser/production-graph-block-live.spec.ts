@@ -88,17 +88,31 @@ interface Mark {
   reach: number | null
   /** The sign the card draws, as `data-live` says it. */
   sign: string | null
+  /**
+   * How wide the ring's stroke is drawn on the screen: its width in the field's units, as a
+   * border or as an inset shadow's spread, scaled by the zoom; null with no ring.
+   */
+  stroke: number | null
+  /** The width the card writes for its ring's stroke, in the field's units; null with no ring. */
+  strokeWritten: number | null
 }
 
 /** The live marks of the card of `id`, read by their hooks. */
 const markOf = (page: Page, id: string): Promise<Mark> =>
   page.locator(`[data-walk-target="${id}"]`).evaluate((card, edge) => {
     const box = card.getBoundingClientRect()
-    const ring = card.querySelector('[data-live-ring]')
+    const ring = card.querySelector<HTMLElement>('[data-live-ring]')
     const held = card.querySelector<HTMLElement>('[data-live]')
     const block = card.querySelector('.flow-node-overview') !== null
     const disc = block && held ? held.getBoundingClientRect() : null
     const ringBox = ring?.getBoundingClientRect()
+    // The stroke's width in the field's units as the browser keeps it: the ring's border, and
+    // the width of the stroke it draws (`data-live-ring-stroke`), if it draws one.
+    const drawnUnits = (element: Element) => {
+      const drawn = element.querySelector('[data-live-ring-stroke]')
+      const stroke = drawn ? Number.parseFloat(getComputedStyle(drawn).strokeWidth) : 0
+      return Number.parseFloat(getComputedStyle(element).borderTopWidth) + stroke
+    }
     const animated = [ring, held, held?.querySelector('.session-sign')].flatMap((element) =>
       element ? element.getAnimations() : [],
     )
@@ -111,6 +125,11 @@ const markOf = (page: Page, id: string): Promise<Mark> =>
       block,
       card: { height: box.height, width: box.width },
       reach: ringBox ? (ringBox.width - box.width) / 2 : null,
+      stroke:
+        ring && ringBox ? drawnUnits(ring) * (box.width / (card as HTMLElement).offsetWidth) : null,
+      strokeWritten: ring
+        ? Number.parseFloat(getComputedStyle(card).getPropertyValue('--live-ring-width'))
+        : null,
       sign: held?.dataset.live ?? null,
       disc: disc ? { height: disc.height, width: disc.width } : null,
       discOnEdge:
@@ -149,6 +168,9 @@ const within = (value: number | null | undefined, size: number) => [
 
 /** The ring's reach on the screen at `zoom`: its 4px, or its most in units where that is less. */
 const ringAt = (zoom: number) => Math.min(RING_REACH, RING_UNITS * zoom)
+
+/** The ring's stroke on the screen at `zoom`: half its reach, 2px, or 3 units where that is less. */
+const strokeAt = (zoom: number) => ringAt(zoom) / 2
 
 test('the fixture works on one card with links and one with none, and on nothing else', () => {
   const touching = (id: string) =>
@@ -190,6 +212,25 @@ test('a task being worked on is ringed and signed close up and far out, and no o
     expect(mark.discMeets).toBe(0)
   }
   expect(await marked(page)).toEqual({ rings: 2, signs: 2 })
+})
+
+test("the ring's stroke is drawn as wide as the card writes it, where that is a fraction of the field's unit", async ({
+  page,
+}) => {
+  await serve(page)
+  // Zooms where the stroke's 2px come to 2.4 and 2.8 of the field's units, between whole ones.
+  const samples: { mark: Mark; zoom: number }[] = []
+  for (const ceiling of [0.9, 0.8]) {
+    const zoom = await zoomOutUnder(page, ceiling)
+    for (const mark of await marksOf(page)) samples.push({ mark, zoom })
+  }
+  expect(samples).toHaveLength(4)
+  expect(samples.some(({ mark }) => !Number.isInteger(mark.strokeWritten))).toBe(true)
+  for (const { mark, zoom } of samples) {
+    // Only the zoom's quarter steps stray it: a stroke cut down to whole units drew 1.4 of 2px.
+    expect(mark.stroke ?? 0).toBeGreaterThanOrEqual(strokeAt(zoom) / STRAY - 0.01)
+    expect(mark.stroke ?? Infinity).toBeLessThanOrEqual(strokeAt(zoom) * STRAY + 0.01)
+  }
 })
 
 test('far out the sign keeps its size down to about a third of the zoom, then keeps to its room', async ({
@@ -374,11 +415,11 @@ test('in a forced palette the ring takes the colour kept for what is picked out,
       highlight,
       marks: ids.map((id) => {
         const card = document.querySelector(`[data-walk-target="${id}"]`)
-        const ring = card?.querySelector('[data-live-ring]')
+        const stroke = card?.querySelector('[data-live-ring] [data-live-ring-stroke]')
         const sign = card?.querySelector('[data-live] .session-sign')
         return {
           edge: card ? getComputedStyle(card).borderTopColor : '',
-          ring: ring ? getComputedStyle(ring).borderTopColor : '',
+          ring: stroke ? getComputedStyle(stroke).stroke : '',
           sign: sign ? getComputedStyle(sign).color : '',
         }
       }),

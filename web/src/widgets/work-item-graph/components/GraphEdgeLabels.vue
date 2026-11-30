@@ -22,7 +22,9 @@
  * from the top left corner. The host keeps the card in hand while the focus goes from it into
  * its labels or the list of one (`keeps`), and until the operator leaves them for anywhere but
  * that card (`release`). A label the focus or an open list is on stays where it stood when the
- * camera's move or a merge would take it away, until the operator leaves it.
+ * camera's move or a merge would take it away, until the operator leaves it. Where the field
+ * shrinks under it, it stays at that place along its edge, held inside the field as it is now
+ * (`withKept`), so neither it nor the list it opens is left outside the window.
  *
  * A wheel over a label zooms the field under it, as it would over the field.
  *
@@ -41,6 +43,7 @@ import {
   labelWidth,
   leaving,
   taskEnds,
+  withKept,
 } from '@/widgets/work-item-graph/utils/graphEdgeLabels.ts'
 import type {
   EdgeLabel,
@@ -119,8 +122,7 @@ function update() {
     (label) => ({ ...label, key: keyOf(label.members) }),
   )
   const kept = new Set([focusedKey.value, openKey.value])
-  for (const label of now) kept.delete(label.key)
-  labels.value = [...now, ...labels.value.filter((label) => kept.has(label.key))]
+  labels.value = withKept(now, labels.value, kept, size)
 }
 
 let frame = 0

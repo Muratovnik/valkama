@@ -57,6 +57,8 @@ export interface Leaving {
 
 /** Where a label stands, and the box it takes. */
 export interface LabelPlace {
+  /** The crossing it was placed for, before it was held inside the field. */
+  at: Leaving
   /** As wide as its words are estimated (`labelWidth`), so never narrower than it is drawn. */
   box: Box
   side: EdgeSide
@@ -229,12 +231,12 @@ export function placeLabel(
     const y = held(at.y, inset + height / 2, size.height - inset - height / 2)
     const x = at.side === 'left' ? inset : size.width - inset
     const left = at.side === 'left' ? x : x - width
-    return { side: at.side, x, y, box: { x: left, y: y - height / 2, width, height } }
+    return { at, side: at.side, x, y, box: { x: left, y: y - height / 2, width, height } }
   }
   const x = held(at.x, inset + width / 2, size.width - inset - width / 2)
   const y = at.side === 'top' ? inset : size.height - inset
   const top = at.side === 'top' ? y : y - height
-  return { side: at.side, x, y, box: { x: x - width / 2, y: top, width, height } }
+  return { at, side: at.side, x, y, box: { x: x - width / 2, y: top, width, height } }
 }
 
 /** How far round the field's edge a label stands, clockwise from the top left corner. */
@@ -291,6 +293,69 @@ export function edgeLabels<Member>(
       joined,
     ]
   }
+}
+
+/**
+ * `place`, or the place along its edge nearest to it where it stands inside the field and clear
+ * of every one of `others` by the gap that keeps labels apart; `place` when there is none. The
+ * crossing it was placed for stays its own, so it can go back there. A spot is set the gap from
+ * a label, and its sum can come out a rounding short of the gap (15.999999999999886 for 16), so
+ * clear allows a thousandth of a pixel less.
+ */
+function clearOf(
+  place: LabelPlace,
+  others: readonly { place: LabelPlace }[],
+  size: FieldSize,
+): LabelPlace {
+  const { gap } = EDGE_LABEL
+  const clear = (candidate: LabelPlace) =>
+    others.every((other) => !near(candidate.box, other.place.box, gap - 0.001))
+  if (clear(place)) return place
+  const along = place.side === 'top' || place.side === 'bottom'
+  const half = (along ? place.box.width : place.box.height) / 2
+  const spots = others.flatMap(({ place: { box } }) =>
+    along
+      ? [box.x - gap - half, box.x + box.width + gap + half]
+      : [box.y - gap - half, box.y + box.height + gap + half],
+  )
+  const from = (candidate: LabelPlace) =>
+    Math.abs(along ? candidate.x - place.x : candidate.y - place.y)
+  const found = spots
+    .map((spot) => ({
+      ...placeLabel(
+        { ...place.at, ...(along ? { x: spot } : { y: spot }) },
+        size,
+        place.box.width,
+        EDGE_LABEL,
+      ),
+      at: place.at,
+    }))
+    .filter((candidate) => clear(candidate))
+    .sort((left, right) => from(left) - from(right))
+  return found[0] ?? place
+}
+
+/**
+ * The labels to draw: `now`, those for the camera as it stands, then each of `before` that
+ * `kept` names and `now` has not, placed again for the crossing it stood for, held inside the
+ * field as it is now (`placeLabel`, at the sizes of `EDGE_LABEL`) and clear of the labels
+ * drawn before it (`clearOf`). A label the focus or an open list is on stays while the camera's
+ * move or a merge would take it away; where the field shrinks under it, it moves in only as
+ * far as keeps it inside and clear, and where the field grows back, it stands where it stood.
+ */
+export function withKept<Label extends { key: string; place: LabelPlace }>(
+  now: readonly Label[],
+  before: readonly Label[],
+  kept: ReadonlySet<string | null>,
+  size: FieldSize,
+): Label[] {
+  const fresh = new Set(now.map((label) => label.key))
+  const drawn = [...now]
+  for (const label of before.filter((each) => kept.has(each.key) && !fresh.has(each.key))) {
+    const held = placeLabel(label.place.at, size, label.place.box.width, EDGE_LABEL)
+    drawn.push({ ...label, place: clearOf(held, drawn, size) })
+  }
+  return drawn
 }
 
 /**
