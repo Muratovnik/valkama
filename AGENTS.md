@@ -377,7 +377,12 @@ explicitly authorizes that hook mutation and its rollback:
   records as a chain, the newest made at the tree as it is now, and names each
   step of an earlier one a change since touched, with the path; that step goes
   into the new record. The worker does not run the whole browser suite or the
-  history audit.
+  history audit. The targeted tests, `python tests/affected.py HEAD~1..HEAD`,
+  leave the test modules that take over a minute, which `SLOW` in that script
+  declares with the reason for each, to `integration` unless the commit edits
+  one; the run names each it left out, and `--with-slow` runs them too. A
+  record without them stands for none of them, so at `integration` the chain
+  names the whole-suite step they touch and that step runs them.
 - At `integration`, the integrator accepts a worker's branch only on the
   records its report cites, checked in that worktree with that worktree's `python tests/run_record.py
   check DIR [DIR ...] --tree <the worktree> --require typos`, which refuses a record

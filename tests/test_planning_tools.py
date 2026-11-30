@@ -727,6 +727,7 @@ class PlanningCompactReadTests(unittest.TestCase):
                 # The claim in setUp started it.
                 "state": "dev",
                 "priority": "high",
+                "labels": ["one"],
                 "parent": self.epic["reference"],
                 "claim_ref": "one",
                 # The call carried no identity, so nothing confirms the holder.
@@ -740,6 +741,8 @@ class PlanningCompactReadTests(unittest.TestCase):
         self.assertIsNone(rows[self.epic["reference"]]["parent"])
         self.assertEqual("", rows[self.epic["reference"]]["claim_ref"])
         self.assertIsNone(rows[self.epic["reference"]]["claim_state"])
+        # A row names labels only when the item carries some.
+        self.assertNotIn("labels", rows[self.epic["reference"]])
 
     def test_verbose_answers_exactly_what_the_boundary_answers(self) -> None:
         answer = self.call("list_work_items", space="QA", verbose=True)

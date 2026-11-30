@@ -14,7 +14,7 @@ import type { Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
 import { graphRoute } from './chainFixtures.ts'
-import { settledZoom } from './graphFieldCamera.ts'
+import { zoomUnder } from './graphFieldCamera.ts'
 import { workingSpace } from './served/graphs.ts'
 import { spaceAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
@@ -29,26 +29,6 @@ async function serve(page: Page, width = 1500, height = 900) {
   await page.setViewportSize({ width, height })
   await page.goto(graphRoute({}))
   await expect(page.locator('.graph-canvas.settled')).toBeVisible()
-}
-
-/** Wheel the camera out until it stands under `ceiling`. */
-async function zoomUnder(page: Page, ceiling: number) {
-  const field = await page.locator('.vue-flow').boundingBox()
-  if (!field) throw new Error('no field')
-  await page.mouse.move(field.x + field.width / 2, field.y + field.height / 2)
-  await expect
-    .poll(
-      async () => {
-        if ((await settledZoom(page)) < ceiling) return true
-        await page.keyboard.down('Control')
-        await page.mouse.wheel(0, 120)
-        await page.keyboard.up('Control')
-        return false
-      },
-      { timeout: 30_000 },
-    )
-    .toBe(true)
-  return settledZoom(page)
 }
 
 interface Mark {

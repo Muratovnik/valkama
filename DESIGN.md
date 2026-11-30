@@ -2531,12 +2531,14 @@ branch that reaches the field only after focus has takes focus with it, unless t
 operator has moved focus since. The field is one Tab stop: the arrows
 walk to the nearest node their way, Home and End to the first and last as the
 field is read, and the camera follows. The node the keyboard stands on lights its
-lineage and the rest of the field recedes; a pointer over a node lights nothing and
+lineage and the rest of the field recedes, and labels at the field's edge show where its
+lines run out of sight (below); a pointer over a node lights nothing and
 dims nothing — the node takes its hover ground and every other node and line stays as
 it was, since a field that dimmed under a passing pointer only got in the way.
 Zoomed out past reading, the graph draws each node as a block of its
-state's colour with its reference, so the whole of a long chain reads as an
-overview. Under the map, one line gives the figures the key does not — the work under the
+state's colour with its reference, and the sign of the live work on it, so the whole
+of a long chain reads as an overview. Under the map, one line gives the figures the key
+does not — the work under the
 root, how much is open, how much can be taken — and a second answers whether and
 when the open part closes, from the last seven days, and says so as a range when
 those days disagree. Where the pace can say nothing that second line is not there.
@@ -2732,10 +2734,75 @@ blocks, since a block is the one hard dependency, and dashed as context otherwis
 A dash and the gap after it are 4 of the field's units, so they grow and shrink with
 the field, and the dash carries on round a bend. Zoomed out past an eighth of the field's
 own size, that dash and its gap together are under a pixel, too fine to draw as they are,
-and the dash grows instead: doubled at each halving of the zoom, it stays 2 to 4 pixels on
-the screen, and a context line reads as dashed however far out. Drawn at 4 units so far
-out, the thousands of dashes on each line were drawn at every frame the camera moved, out
-of sight too, and a large space's field fell to a few frames a second.
+and the dash grows instead: four times as long at each quartering of the zoom, it stays 2
+to 8 pixels on the screen, and a context line reads as dashed however far out. Drawn at 4
+units so far out, the thousands of dashes on each line were drawn at every frame the camera
+moved, out of sight too, and a large space's field fell to a few frames a second. Each step
+of the dash restyles every context line in the frame it comes in, a frame of its own on a
+large space, so it grows by fours rather than doubling at each halving: half as many steps
+in a zoom.
+
+A click on a line takes the camera to the line's other end, as yFiles' Smart Click
+Navigation does: of its two ends, the one farther from the middle of the view, a card or a
+frame's header, is brought into sight the way the keyboard brings a target, at the
+operator's zoom. A click whose far end is already in sight would move nothing, so it is the
+ground's, as if no line were there. The line is found within 6px of its route on each side
+under a fine pointer and 22px under a finger, half the chevron's 44px target, at every zoom, so
+a click beside its thin stroke finds it, and the nearest line wins where two are that close. A
+fine pointer gets less than half its 28px: round a busy card the lines run so close that a
+reach that wide took the clicks meant for the ground between them. Nothing is drawn for that reach and
+nothing changes under a passing pointer: a line takes no pointer, since a field that
+hit-tested its hundreds of lines on every move of the pointer paid for it on every move, and
+the click is matched to a line by its route once it is let go. Only a click on ground that
+means nothing else finds a line, the field's or a frame's nearer in: a card and a header are
+drawn over the lines and keep their click, and so does the ground of a frame far out, which
+opens its goal, since there the reach covers a long way of the field where the lines run
+close, and a line's far end is mostly in sight already. A press that slips further than a
+press may is a pan wherever it starts, on a line too. The
+camera jumps, as all its moves do, so reduced motion changes nothing here. A line takes no
+focus: the keyboard walks the cards and headers, and follows a line only by its label at the
+field's edge.
+
+While a card is in hand — the keyboard stands on it, or it is open in the side panel — each
+task it is linked to by a drawn line whose far end lies wholly out of sight gets a label at the
+field's edge, as Frisch and Dachselt's off-screen proxies do: where that line leaves the sight
+for the last time on its way to the task, against the edge it crosses, 4px in from it and kept
+whole inside the field. A label is the task's number beside an arrow that points off the edge,
+on the fill of a line of content's action, 28px tall, its figures of one width; the task's
+title is its hint, with a note that the task stands folded in its frame when it does. A line
+whose far end shows, even in part, or that never crosses the sight gets none, and a pointer
+over a card brings none: the labels come and go with the card in hand. A line to a folded frame
+stands for every link it carries, so each task folded there is labelled on that one line, and
+the camera goes to the frame's header. Labels nearer each other than 16px, along an edge or
+round a corner, merge into one «+N», which stands where the middle one of those it holds would:
+a finger's 44px target round a 28px label reaches 8px past it, so no target covers another.
+
+A press on a label brings its task into sight as a click on its line does, at the operator's
+zoom, and leaves the focus on the card in hand, whose labels follow the camera. Enter or Space
+does the same and takes the focus to the task as an arrow would — to its card, or to the header
+of its frame, the fold button of a folded one — so the keyboard follows the link and the task it
+reaches shows its own labels. «+N» opens the list of the tasks it holds, by number and title;
+a choice there brings that task into sight and takes the focus to it, since the list held the
+focus. The labels come after the field's one stop in the order Tab takes, clockwise round the
+edge from the top left corner. The card stays in hand while the focus is on its labels, and they
+go when the focus leaves both. A drag on the field's ground pans it and leaves the focus where it
+was, so the card in hand keeps its lit lineage and its labels through a pan; a press there let go
+no further than a press may slip takes the focus off the card, as it always did. A label is
+named «Go to MAIN-12», a merged one «+3 out of sight:» and the numbers it holds.
+
+The labels stand over the field, outside the drawing the camera moves, so a move of the camera
+restyles these few and nothing else on the field; the camera is read once a frame at most, and
+only while the card in hand has a drawn line. Nothing moves at rest: a label appears, moves and
+goes at once. A label the focus or an open list is on stays where it stood when the camera or a
+merge would take it away, until the operator leaves it. A wheel over a label zooms the field
+under it. In forced colours a label takes the palette's colour for a link, apart from a card's
+text and a live line's highlight, with an edge in it.
+
+The side panel is a modal dialog over the board, so the labels of a card open in it stand under
+its scrim, told as its lit lineage is and out of reach, and those on the part of the field the
+panel lies over are hidden by it. Closing the panel gives the focus back to the card it was
+opened from, which keeps them, now in reach; a panel opened from elsewhere gives it back
+elsewhere, and its card's labels go with it.
 
 Live work is what the read model's `live_work` says an agent's session is doing on
 an item now. A card says it at its foot as the session's sign (`SessionSign`), the one
@@ -2754,7 +2821,7 @@ a comment, a link from it — whether or not it holds the item, by itself or thr
 a subagent; an item one of its subagents holds a step of; and an item Valkama runs
 an attempt on. Its card draws the working sign, and every line that stands for one
 of its links is a live line: it keeps its stroke as it is drawn, solid or dashed, held
-wider and in the hue of work under way. An item the session holds while it works on
+wider and in the hue of work under way, its arrowhead in that hue with it, lit or not. An item the session holds while it works on
 others says «у сессии» beside its own sign, so a coordinator holding many items does
 not mark them all as worked on at every turn, and the items of a session whose turn
 ended and that waits for a person say «ждёт», and those of one that asks a person in
@@ -2765,23 +2832,46 @@ under it being worked on, so a folded one still shows the work going on inside i
 key names the live line only while something on the field is worked on: a drawn card
 being worked on, or a frame, folded or open, that counts work going on under it. Work
 the filter or the chain leaves off the field draws nothing there.
+A card being worked on is ringed besides in the hue of work under way, 2px off its edge
+and 2px wide, close up and zoomed out past reading alike: as a block, held work is already
+that hue, so the ring is what tells work going on from a session's hold there. Zoomed out
+past reading, a block draws the sign its card draws, on a disc of the sheet's ground 18px
+across, its centre on the block's bottom edge and its end edge on the block's end, so it
+stands under the reference and takes none of its room. The ring and the disc keep their
+size on the screen as the camera goes out, following the zoom in quarters of a halving, so
+it strays under 10% either way, until they reach their most in the field's units. That most
+is the air the layout leaves round a card: 8 units between a frame header's ink and the
+card under it, 16 to the frame's sides and 36 to the next card. So the ring stays at most 6
+units past the card, which it reaches at two thirds, and the disc at most 56 across, at
+about a third, its lower half 28 below the block, short of the next card's ring; farther out
+each shrinks with the field. The marks of two cards then never meet, and none meets a
+header's ink, another frame or another card. Only a
+card with live work on it follows the zoom for this, so the camera moving changes no other
+card. The ring and the sign are the card's own, not its lines', so a task with no links is
+marked as one with links is.
 The key explains each session's sign a card on the field shows, and only those, with the
 card's own glyph at the card's size: «сессия работает над ней»,
 «спрашивает человека посреди хода», «ждёт: ход закончен», «у сессии, сейчас не в работе»
 and «молчит больше суток». A sign is a stroke, so a forced palette draws it in its host's
 ink. The loading panel's three dots, the one indicator still drawn as dots, keep their
 fill in the palette's text colour: a palette clears every fill to its ground, and dots
-made of a fill would vanish with it. A forced palette clears the hues, so a live line
-takes the palette's colour for what is picked out (`Highlight`) and a wider stroke; a
-frame, its ground cleared, is outlined; and its edge fills what is finished, dashes what
+made of a fill would vanish with it. A forced palette clears the hues and does not reach a
+drawing's stroke, which kept the theme's on the palette's ground, a block's as faint as
+2.2:1 on a light one; so every line takes a colour of the palette's own, lit or not: a block
+the text's (`CanvasText`), solid; a context line the colour kept for what is quieter
+(`GrayText`), dashed, so the two differ by stroke and, where the palette has both colours, by
+colour; a live line the colour for what is picked out (`Highlight`) and a wider stroke; and
+each arrowhead, and each sample of a line in the key, its line's colour. A working card's
+ring takes `Highlight` too, told from the card's own edge. A frame, its ground cleared, is
+outlined; and its edge fills what is finished, dashes what
 has begun (review and work under way) and leaves the rest an empty outlined track.
 
 Nothing on the field moves: no sign turns and nothing runs along a line. An animation
 anywhere on the field makes the browser repaint or re-layer the whole field on every
 frame, so on a large space the field kept a processor busy at rest and made every pan
-dearer. The working sign stands still on a card, in a frame's count and in the key, as
-every other sign does; shape and word tell working, asking, waiting, held and silent
-apart, and the live line says that work goes on by its width and hue alone. Elsewhere the
+dearer. The working sign stands still on a card and a block, in a frame's count and in
+the key, as every other sign does, and so does the ring round work going on; shape and
+word tell working, asking, waiting, held and silent apart, and the live line says that work goes on by its width and hue alone. Elsewhere the
 working sign turns, as on a tile and in the rail, where it stands alone. A frame of the
 stream changes a line's look or a sign at once, with nothing easing in or out: a
 background refresh is never animated. The layout and the camera do not move for live

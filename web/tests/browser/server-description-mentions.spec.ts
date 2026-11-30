@@ -73,7 +73,11 @@ test('a task chosen in a description is told once, and saved again tells nobody 
   await page.goto('/')
   mkdirSync(ROOT, { recursive: true })
   valkama('projects', 'add', PROJECT, '--name', 'Browser check', '--root', ROOT)
-  await call(page, '/api/planning/spaces', { project_id: PROJECT, name: 'Browser check', key: KEY })
+  await call(page, '/api/planning/spaces', {
+    project_id: PROJECT,
+    name: `Mentions check ${stamp}`,
+    key: KEY,
+  })
   await call(page, '/api/planning/work-items', { space: KEY, title: 'The source' })
   await call(page, '/api/planning/work-items', { space: KEY, title: 'Drop the old route' })
   valkama('projects', 'bind', PROJECT, '--space', KEY)

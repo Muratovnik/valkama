@@ -126,8 +126,9 @@ export const LINE_BUDGET = new Map([
   // The list's find bar floats over the rows it searches (overlay).
   ['widgets/work-item-views/components/WorkItemListFindBar.vue', 1],
   ['widgets/work-item-graph/components/GraphView.vue', 1],
-  // Graph cards need a neutral boundary where dependency wires meet their edges.
-  ['widgets/work-item-graph/components/GraphNodeCard.vue', 1],
+  // Graph cards need a neutral boundary where dependency wires meet their edges, and a card
+  // an agent works on now is ringed in the hue of work under way (status edge), at any zoom.
+  ['widgets/work-item-graph/components/GraphNodeCard.vue', 2],
   ['widgets/work-item-graph/components/GraphControls.vue', 2],
   // The graph's key draws its two line glyphs; the border is the drawing itself.
   ['widgets/work-item-graph/components/GraphLegend.vue', 1],

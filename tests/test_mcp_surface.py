@@ -2198,6 +2198,7 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
                 "update",
                 "convert",
                 "checklist",
+                "checklist_add",
                 "checklist_reason",
                 "checklist_ticks",
                 "refs",
@@ -2226,6 +2227,246 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
         for single in ("claim_work_item", "create_work_item_request"):
             self.assertIn(single, tools)
         self.assertFalse(set(planning_tools.REMOVED_TOOLS) & set(tools))
+
+
+class ShortIdTests(WireCallTestCase):
+    """A step or a question named by the start of its id, as cards and packets quote it."""
+
+    # Two steps whose ids share their first fourteen characters, and a third apart.
+    TWINS = (
+        "c0ffee00-1111-4aaa-8aaa-000000000001",
+        "c0ffee00-1111-4bbb-8bbb-000000000002",
+    )
+    APART = "d15c0000-2222-4ccc-8ccc-000000000003"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.reference = planning_service.create_work_item(
+            self.conn, space=SPACE_KEY, title="Quoted short"
+        )["reference"]
+        planning_service.set_checklist(
+            self.conn,
+            self.reference,
+            [
+                {"id": self.TWINS[0], "text": "first twin"},
+                {"id": self.TWINS[1], "text": "second twin"},
+                {"id": self.APART, "text": "apart"},
+            ],
+        )
+        self.conn.commit()
+
+    def steps(self) -> dict[str, dict]:
+        item = planning_service.get_work_item(self.conn, self.reference)
+        return {step["id"]: step for step in item["checklist"]}
+
+    def revision(self) -> int:
+        return int(planning_service.get_work_item(self.conn, self.reference)["revision"])
+
+    def test_a_step_is_claimed_and_ticked_by_the_start_of_its_id(self) -> None:
+        claimed = self.answer(
+            "claim_work_item_checklist_item",
+            {"id": self.reference, "item_id": self.APART[:8], "author": "one"},
+        )
+        self.assertEqual(self.APART, claimed["step"]["item_id"])
+        self.assertEqual("one", self.steps()[self.APART]["claimed_by"])
+        ticked = self.answer(
+            "apply_work_item_changes",
+            {"id": self.reference, "author": "one", "checklist_ticks": [{"item_id": "d15c00"}]},
+        )
+        # The answer names the whole id, whatever start the caller sent.
+        self.assertEqual(
+            [{"item_id": self.APART, "done": True}], ticked["applied"]["checklist_ticks"]
+        )
+        self.assertEqual(
+            {self.TWINS[0]: False, self.TWINS[1]: False, self.APART: True},
+            {identity: step["done"] for identity, step in self.steps().items()},
+        )
+
+    def test_a_start_that_begins_two_steps_is_refused_naming_both(self) -> None:
+        before = self.revision()
+        for name, arguments in (
+            ("claim_work_item_checklist_item", {"item_id": "c0ffee00"}),
+            ("apply_work_item_changes", {"checklist_ticks": [{"item_id": "c0ffee00-1111"}]}),
+        ):
+            with self.subTest(tool=name):
+                error = self.refusal(name, {"id": self.reference, **arguments})
+                self.assertEqual("invalid_request", error["code"])
+                self.assertIn(
+                    f"starts 2 ids of {self.reference}: {', '.join(self.TWINS)}; send more of it",
+                    error["message"],
+                )
+        self.assertEqual(before, self.revision())
+        # One character more tells them apart.
+        self.answer(
+            "claim_work_item_checklist_item", {"id": self.reference, "item_id": "c0ffee00-1111-4b"}
+        )
+        self.assertEqual(
+            {self.TWINS[0]: False, self.TWINS[1]: True, self.APART: False},
+            {identity: bool(step["claimed_by"]) for identity, step in self.steps().items()},
+        )
+
+    def test_a_start_too_short_or_naming_nothing_is_refused_unwritten(self) -> None:
+        before = self.revision()
+        missing = "abcdef12-0000-4000-8000-000000000000"
+        for given, wanted in (
+            ("d15c0", "checklist item id must be a UUID, or its first 6 or more characters"),
+            ("D15C0000", "checklist item id must be a UUID, or its first 6 or more characters"),
+            ("abcdef12", f"{self.reference} has no checklist item id starting abcdef12"),
+            (missing, f"{self.reference} has no checklist step {missing}"),
+        ):
+            with self.subTest(given=given):
+                error = self.refusal(
+                    "claim_work_item_checklist_item", {"id": self.reference, "item_id": given}
+                )
+                self.assertEqual(("invalid_request", wanted), (error["code"], error["message"]))
+        self.assertEqual(before, self.revision())
+
+    def test_a_bare_step_id_in_checklist_ticks_is_a_tick_of_that_step(self) -> None:
+        answer = self.answer(
+            "apply_work_item_changes",
+            {"id": self.reference, "author": "one", "checklist_ticks": [self.TWINS[0], "d15c0000"]},
+        )
+        self.assertEqual(
+            [{"item_id": self.TWINS[0], "done": True}, {"item_id": self.APART, "done": True}],
+            answer["applied"]["checklist_ticks"],
+        )
+        self.assertEqual(
+            {self.TWINS[0]: True, self.TWINS[1]: False, self.APART: True},
+            {identity: step["done"] for identity, step in self.steps().items()},
+        )
+        # Anything else that is no object is still refused, naming the form.
+        error = self.refusal(
+            "apply_work_item_changes", {"id": self.reference, "checklist_ticks": [7]}
+        )
+        self.assertEqual("checklist_ticks[0] must be an object", error["message"])
+
+    def test_a_question_is_read_and_withdrawn_by_the_start_of_its_id(self) -> None:
+        planned = ["b0a7e000-3333-4ddd-8ddd-000000000004", "b0a7e000-3333-4eee-8eee-000000000005"]
+        minted = iter(planned)
+        asking = {
+            "id": self.reference,
+            "kind": "question",
+            "prompt": "Keep it?",
+            "fields": [
+                {"id": "keep", "label": "Keep", "type": "boolean", "required": True, "options": []}
+            ],
+        }
+        with mock.patch.object(planning_model, "new_id", side_effect=lambda: next(minted)):
+            asked = [self.answer("create_work_item_request", asking) for _ in planned]
+        self.assertEqual(planned, [entry["request_id"] for entry in asked])
+        error = self.refusal("get_work_item_request", {"id": "b0a7e000"})
+        self.assertEqual(
+            f"request_id b0a7e000 starts 2 ids of this store: {', '.join(planned)};"
+            " send more of it",
+            error["message"],
+        )
+        read = self.answer("get_work_item_request", {"request_id": "b0a7e000-3333-4e"})
+        self.assertEqual(planned[1], read["request_id"])
+        withdrawn = self.answer(
+            "expire_work_item_request",
+            {"id": planned[0][:16], "expected_revision": asked[0]["revision"]},
+        )
+        self.assertEqual((planned[0], "expired"), (withdrawn["request_id"], withdrawn["status"]))
+
+
+class ChecklistAddTests(WireCallTestCase):
+    """checklist_add: new steps alone, the item's steps neither sent nor touched."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.reference = planning_service.create_work_item(
+            self.conn, space=SPACE_KEY, title="Twenty steps"
+        )["reference"]
+        texts = [f"condition {number:02} of the long list" for number in range(1, 21)]
+        steps = planning_service.set_checklist(self.conn, self.reference, texts)["checklist"]
+        self.ids = [step["id"] for step in steps]
+        planning_service.claim_checklist_item(self.conn, self.reference, self.ids[2], author="one")
+        planning_service.tick_checklist_item(self.conn, self.reference, self.ids[4], author="two")
+        self.conn.commit()
+        self.before = planning_service.get_work_item(self.conn, self.reference)
+
+    def steps(self) -> list[dict]:
+        return planning_service.get_work_item(self.conn, self.reference)["checklist"]
+
+    def test_a_short_call_adds_a_step_at_the_end_and_the_old_steps_stay_as_they_were(self) -> None:
+        self.assertEqual(20, len(self.before["checklist"]))
+        arguments = {"id": self.reference, "checklist_add": {"items": ["condition 21, added"]}}
+        self.assertLess(len(json.dumps(arguments).encode("utf-8")), 500)
+        answer = self.answer("apply_work_item_changes", arguments)
+        after = self.steps()
+        self.assertEqual(self.before["checklist"], after[:20])
+        self.assertEqual(
+            [("condition 21, added", False, "", "")],
+            [
+                (step["text"], step["done"], step["claimed_by"], step["done_by"])
+                for step in after[20:]
+            ],
+        )
+        self.assertEqual(
+            [{"item_id": after[20]["id"], "text": "condition 21, added", "done": False}],
+            answer["applied"]["checklist_add"],
+        )
+        # The claim and the tick the old steps carried are where they were.
+        self.assertEqual(("one", False), (after[2]["claimed_by"], after[2]["done"]))
+        self.assertEqual(("two", True), (after[4]["done_by"], after[4]["done"]))
+
+    def test_steps_go_after_the_step_named_by_the_start_of_its_id(self) -> None:
+        answer = self.answer(
+            "apply_work_item_changes",
+            {
+                "id": self.reference,
+                "author": "one",
+                "checklist_add": {
+                    "items": ["between, open", {"text": "between, done", "done": True}],
+                    "after": self.ids[1][:8],
+                },
+            },
+        )
+        after = self.steps()
+        self.assertEqual(
+            [
+                *self.ids[:2],
+                *(entry["item_id"] for entry in answer["applied"]["checklist_add"]),
+                *self.ids[2:],
+            ],
+            [step["id"] for step in after],
+        )
+        self.assertEqual(
+            [("between, open", False, ""), ("between, done", True, "one")],
+            [(step["text"], step["done"], step["done_by"]) for step in after[2:4]],
+        )
+        self.assertEqual(self.before["checklist"][2:], after[4:])
+
+    def test_a_refused_addition_writes_nothing(self) -> None:
+        for group, wanted in (
+            ({"items": ["condition 07 of the long list"]}, "a step reads «condition 07"),
+            ({"items": ["twin", "twin"]}, "a step reads «twin» already"),
+            ({"items": [{"id": self.ids[0], "text": "renamed"}]}, "items[0] takes text and done"),
+            ({"items": []}, "items must be a list of at least one step"),
+            ({"items": ["new"], "after": "abcdef12"}, "has no checklist item id starting abcdef12"),
+            ({"items": ["new"], "before": self.ids[0]}, "unknown field(s) before"),
+        ):
+            with self.subTest(group=group):
+                error = self.refusal(
+                    "apply_work_item_changes", {"id": self.reference, "checklist_add": group}
+                )
+                self.assertEqual("invalid_request", error["code"])
+                self.assertIn(wanted, error["message"])
+                self.assertTrue(error["message"].startswith("checklist_add"), error["message"])
+        after = planning_service.get_work_item(self.conn, self.reference)
+        self.assertEqual(
+            (self.before["revision"], self.before["checklist"]),
+            (after["revision"], after["checklist"]),
+        )
+
+    def test_the_list_alone_is_the_steps(self) -> None:
+        answer = self.answer(
+            "apply_work_item_changes", {"id": self.reference, "checklist_add": ["one more"]}
+        )
+        self.assertEqual(
+            ["one more"], [entry["text"] for entry in answer["applied"]["checklist_add"]]
+        )
+        self.assertEqual(21, len(self.steps()))
 
 
 class CreateWorkItemWithLinksTests(WireCallTestCase):
@@ -2703,8 +2944,9 @@ class CompactWorkItemReadTests(WireCallTestCase):
                     "unresolved": {
                         "type": "boolean",
                         "description": "Read one page of the roots without the resolved mark,"
-                        " each with replies and last_reply; comments_after is where the next"
-                        " page starts. Not together with thread.",
+                        " each with replies and last_reply, cut at 240 characters; thread reads"
+                        " one whole. comments_after is where the next page starts. Not together"
+                        " with thread.",
                     },
                     "thread": {
                         "type": "integer",
@@ -2911,6 +3153,230 @@ class CompactWorkItemReadTests(WireCallTestCase):
         )
         assert handled is not None
         self.assertEqual(self.complete, handled[1]["work_item"])
+
+
+class CommentModeSizeTests(WireCallTestCase):
+    """A comment mode answers with the comments and their counts, and a page fits one answer.
+
+    The item stands for a long digest: 36 open threads of rows near 1500 characters,
+    each answered once, and one thread of five comments.
+    """
+
+    ROW = "Signal: a made-up row about a call refused twice before it went through. " * 20
+    ONLY_COMMENTS = frozenset(
+        {
+            "reference",
+            "revision",
+            "comments",
+            "comments_total",
+            "threads_total",
+            "unresolved_total",
+            "truncated",
+        }
+    )
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.reference = planning_service.create_work_item(
+            self.conn, space=SPACE_KEY, title="Digest"
+        )["reference"]
+        other = planning_service.create_work_item(self.conn, space=SPACE_KEY, title="Linked")
+        planning_service.link_work_items(self.conn, self.reference, other["reference"], "blocks")
+        self.roots = []
+        for number in range(36):
+            root = planning_service.comment_work_item(
+                self.conn, self.reference, f"Row {number}. {self.ROW}"
+            )["comment_id"]
+            planning_service.comment_work_item(
+                self.conn, self.reference, f"Answer {number}. {self.ROW}", reply_to=root
+            )
+            self.roots.append(root)
+        self.thread = planning_service.comment_work_item(
+            self.conn, self.reference, f"Thread root. {self.ROW}"
+        )["comment_id"]
+        for number in range(4):
+            planning_service.comment_work_item(
+                self.conn, self.reference, f"Reply {number}. {self.ROW}", reply_to=self.thread
+            )
+        self.conn.commit()
+
+    def text(self, arguments: dict) -> str:
+        result = self.call("get_work_item", {"id": self.reference, **arguments})
+        self.assertFalse(result["isError"], result)
+        return str(result["content"][0]["text"])
+
+    def test_an_unresolved_page_of_a_long_digest_fits_one_answer(self) -> None:
+        self.assertGreater(len(self.ROW), 1400)
+        text = self.text({"unresolved": True})
+        self.assertLess(len(text), 20_000)
+        answer = json.loads(text)
+        self.assertEqual(self.ONLY_COMMENTS, set(answer))
+        self.assertEqual(
+            (37, 37, True),
+            (answer["unresolved_total"], answer["threads_total"], answer["truncated"]),
+        )
+        self.assertEqual(self.roots[:20], [root["id"] for root in answer["comments"]])
+        for root in answer["comments"]:
+            self.assertEqual(
+                (planning_tools.UNRESOLVED_CLIP, True, 1),
+                (len(root["body"]), root["clipped"], root["replies"]),
+            )
+            self.assertEqual(
+                (planning_tools.UNRESOLVED_CLIP, True),
+                (len(root["last_reply"]["body"]), root["last_reply"]["clipped"]),
+            )
+        # The next page starts after the last root read; the thread reads one whole.
+        rest = json.loads(self.text({"unresolved": True, "comments_after": self.roots[19]}))
+        self.assertEqual([*self.roots[20:], self.thread], [root["id"] for root in rest["comments"]])
+        self.assertFalse(rest["truncated"])
+        whole = json.loads(self.text({"thread": self.roots[0]}))
+        self.assertEqual(f"Row 0. {self.ROW}".strip(), whole["comments"][0]["body"])
+        self.assertNotIn("clipped", whole["comments"][0])
+
+    def test_a_short_root_is_whole_and_says_nothing_of_a_cut(self) -> None:
+        reference = planning_service.create_work_item(self.conn, space=SPACE_KEY, title="Short")[
+            "reference"
+        ]
+        planning_service.comment_work_item(
+            self.conn, reference, "x" * planning_tools.UNRESOLVED_CLIP
+        )
+        self.conn.commit()
+        [root] = self.answer("get_work_item", {"id": reference, "unresolved": True})["comments"]
+        self.assertEqual("x" * planning_tools.UNRESOLVED_CLIP, root["body"])
+        self.assertEqual((None, False), (root["last_reply"], "clipped" in root))
+
+    def test_a_thread_of_five_comments_and_a_page_after_an_id_carry_no_envelope(self) -> None:
+        text = self.text({"thread": self.thread})
+        self.assertLess(len(text), 10_000)
+        answer = json.loads(text)
+        self.assertEqual(self.ONLY_COMMENTS, set(answer))
+        self.assertEqual(5, len(answer["comments"]))
+        self.assertTrue(all(len(comment["body"]) > 1400 for comment in answer["comments"]))
+        after = json.loads(self.text({"comments_after": self.thread}))
+        self.assertEqual(self.ONLY_COMMENTS, set(after))
+        self.assertEqual(4, len(after["comments"]))
+
+
+class LabelFilterTests(WireCallTestCase):
+    """A list and a search keep the items of one label, and each row names its labels."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.both = planning_service.create_work_item(
+            self.conn, space=SPACE_KEY, title="Parser refuses dates", labels=["observation", "mcp"]
+        )["reference"]
+        self.one = planning_service.create_work_item(
+            self.conn, space=SPACE_KEY, title="Parser drops a field", labels=["mcp"]
+        )["reference"]
+        self.none = planning_service.create_work_item(
+            self.conn, space=SPACE_KEY, title="Parser is slow"
+        )["reference"]
+        self.conn.commit()
+
+    def rows(self, name: str, arguments: dict) -> dict[str, dict]:
+        answer = self.answer(name, arguments)
+        return {row["reference"]: row for row in answer["work_items"]}
+
+    def test_a_list_keeps_the_items_of_a_label_and_rows_name_their_labels(self) -> None:
+        every = self.rows("list_work_items", {"space": SPACE_KEY})
+        self.assertEqual({self.both, self.one, self.none}, set(every))
+        self.assertEqual(["observation", "mcp"], every[self.both]["labels"])
+        self.assertEqual(["mcp"], every[self.one]["labels"])
+        # A row of an item without labels says nothing of them.
+        self.assertNotIn("labels", every[self.none])
+        for label, wanted in (("observation", {self.both}), ("mcp", {self.both, self.one})):
+            with self.subTest(label=label):
+                self.assertEqual(
+                    wanted, set(self.rows("list_work_items", {"space": SPACE_KEY, "label": label}))
+                )
+
+    def test_a_search_keeps_the_items_of_a_label_by_words_and_by_reference(self) -> None:
+        found = self.rows("search_work_items", {"query": "parser"})
+        self.assertEqual({self.both, self.one, self.none}, set(found))
+        self.assertEqual(["observation", "mcp"], found[self.both]["labels"])
+        for query, label, wanted in (
+            ("parser", "mcp", {self.both, self.one}),
+            ("parser", "observation", {self.both}),
+            # A reference is read as one phrase, and the label narrows that search too.
+            (self.one, "observation", set()),
+            (self.one, "mcp", {self.one}),
+        ):
+            with self.subTest(query=query, label=label):
+                self.assertEqual(
+                    wanted, set(self.rows("search_work_items", {"query": query, "label": label}))
+                )
+
+    def test_a_label_nothing_carries_keeps_nothing(self) -> None:
+        for name, arguments in (
+            ("list_work_items", {"label": "no-such-label"}),
+            ("search_work_items", {"query": "parser", "label": "no-such-label"}),
+        ):
+            with self.subTest(tool=name):
+                self.assertEqual({}, self.rows(name, arguments))
+
+
+class ExactSearchTests(WireCallTestCase):
+    """The open items that name a path, in one call: before a cleanup removes that tree."""
+
+    PATH = "tmp/worktrees/x22_probe"
+
+    def setUp(self) -> None:
+        super().setUp()
+
+        def item(title: str, description: str) -> str:
+            return planning_service.create_work_item(
+                self.conn, space=SPACE_KEY, title=title, description=description
+            )["reference"]
+
+        self.open_one = item("Keeps evidence", f"The evidence lies in {self.PATH}/logs.")
+        self.closed_one = item("Done with it", "Nothing here.")
+        planning_service.comment_work_item(self.conn, self.closed_one, f"Moved {self.PATH} away.")
+        planning_service.set_summary(self.conn, self.closed_one, {"done": "d", "next": "n"})
+        planning_service.transition_work_item(
+            self.conn, self.closed_one, "done", acceptance="assignment"
+        )
+        # The same words with a dash where the path has an underscore, which a
+        # LIKE pattern reads as any character: a word search finds it as well.
+        self.near_one = item("Near miss", "The evidence lies in tmp/worktrees/x22-probe.")
+        self.conn.commit()
+
+    def found(self, **arguments: object) -> set[str]:
+        answer = self.answer("search_work_items", arguments)
+        self.assertFalse(answer["truncated"])
+        return {row["reference"] for row in answer["work_items"]}
+
+    def test_the_open_items_naming_a_path_come_in_one_call(self) -> None:
+        self.assertEqual({self.open_one}, self.found(query=self.PATH, exact=True, open=True))
+        self.assertEqual({self.open_one, self.closed_one}, self.found(query=self.PATH, exact=True))
+        self.assertEqual({self.closed_one}, self.found(query=self.PATH, exact=True, open=False))
+        # The words of the path find the near miss too; the exact mode does not.
+        self.assertIn(self.near_one, self.found(query=self.PATH))
+        # Letters of ASCII match in either case, as a path on Windows does.
+        self.assertEqual(
+            {self.open_one}, self.found(query=self.PATH.upper(), exact=True, open=True)
+        )
+
+    def test_a_hit_in_a_comment_says_where_it_stands(self) -> None:
+        answer = self.answer(
+            "search_work_items", {"query": self.PATH, "exact": True, "open": False}
+        )
+        [row] = answer["work_items"]
+        self.assertEqual(f"Moved {self.PATH} away.", row["comment_hit"])
+
+    def test_open_narrows_a_word_search_too(self) -> None:
+        self.assertEqual(
+            {self.open_one, self.near_one}, self.found(query="evidence worktrees", open=True)
+        )
+        self.assertEqual(set(), self.found(query="evidence worktrees", open=False))
+
+    def test_the_modes_are_booleans(self) -> None:
+        for name in ("exact", "open"):
+            with self.subTest(argument=name):
+                error = self.refusal("search_work_items", {"query": self.PATH, name: "yes"})
+                self.assertEqual(
+                    ("invalid_request", f"{name} must be a boolean"),
+                    (error["code"], error["message"]),
+                )
 
 
 class ChainToolTests(WireCallTestCase):

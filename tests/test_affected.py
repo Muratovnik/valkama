@@ -9,9 +9,12 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import sys
+import tempfile
 import unittest
 from collections.abc import Mapping
+from pathlib import Path
 from typing import ClassVar
 from unittest import mock
 
@@ -19,7 +22,7 @@ import grimp
 
 import tests
 from server import processes
-from tests import affected
+from tests import affected, record_chain
 
 
 def graph(imports: Mapping[str, tuple[str, ...]], *modules: str) -> grimp.ImportGraph:
@@ -223,6 +226,20 @@ class DeclaredDirectoriesTest(unittest.TestCase):
             self.assertEqual(0, affected.main(["--list"]))
         self.assertEqual("tests.test_folder\n", listed.getvalue())
 
+    def test_the_list_ends_its_lines_with_a_bare_line_feed(self) -> None:
+        # A console's text stream ends a line as the platform does, `\r\n` on Windows, and
+        # `$(...)` in Git Bash keeps the `\r` in every module name it hands on.
+        console = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", newline=None)
+        with (
+            mock.patch.object(affected, "changed_files", return_value=["docs/x.md"]),
+            mock.patch.object(affected, "build_graph", return_value=self.graph),
+            mock.patch.object(affected, "test_sources", return_value=self.sources),
+            mock.patch.object(sys, "stdout", console),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(0, affected.main(["--list"]))
+        self.assertEqual(b"tests.test_folder\n", console.buffer.getvalue())
+
 
 class SurfacesTest(unittest.TestCase):
     #: The modules that hold every MCP tool, every HTTP path and every web contract
@@ -245,12 +262,112 @@ class SurfacesTest(unittest.TestCase):
     def test_a_change_outside_the_server_runs_no_surface_it_does_not_reach(self) -> None:
         self.assertEqual(set(), chosen(["docs/guide.md", "web/src/main.ts"], self.graph))
 
-    def test_each_surface_is_a_test_module_of_the_real_graph(self) -> None:
+    def test_each_surface_and_slow_module_is_a_test_module_of_the_real_graph(self) -> None:
+        # A name that is no module, such as one renamed since, would leave nothing
+        # out, or keep a surface from running, and say nothing.
         real = affected.build_graph()
-        for module in affected.SURFACES:
+        for module in [*affected.SURFACES, *affected.SLOW]:
             with self.subTest(module=module):
                 self.assertIn(module, real.modules)
                 self.assertTrue(affected.is_test_module(module))
+
+
+class SlowTest(unittest.TestCase):
+    """A module of `SLOW` that the change reaches is left to integration and named."""
+
+    SLOW: ClassVar[dict[str, str]] = {"tests.test_slow": "builds a store per case"}
+
+    def setUp(self) -> None:
+        self.graph = graph(
+            {"tests.test_slow": ("tests.helper",), "tests.test_quick": ("tests.helper",)},
+            "tests.helper",
+        )
+        for patch in (
+            mock.patch.object(affected, "SLOW", self.SLOW),
+            mock.patch.object(affected, "build_graph", return_value=self.graph),
+            mock.patch.object(affected, "test_sources", return_value={}),
+            # No timings, so no note: `NotesTest` has its own.
+            mock.patch.object(affected, "DURATIONS", affected.ROOT / "tests" / "no-such.json"),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def listed(self, changed: list[str], *arguments: str) -> tuple[str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(affected, "changed_files", return_value=changed),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            self.assertEqual(0, affected.main(["--list", *arguments]))
+        return out.getvalue(), err.getvalue()
+
+    def test_a_slow_module_the_change_reaches_is_left_out_with_its_reason(self) -> None:
+        out, err = self.listed(["tests/helper.py"], "--why")
+        self.assertEqual("tests.test_quick  # imports tests.helper\n", out)
+        self.assertIn("left to integration: tests.test_slow, which builds a store per case\n", err)
+        self.assertIn("1 test modules for 1 changed files\n", err)
+        # `select` still names it: the record chain reads what a change reaches from it.
+        self.assertIn("tests.test_slow", chosen(["tests/helper.py"], self.graph))
+
+    def test_a_slow_module_the_change_edits_runs(self) -> None:
+        out, err = self.listed(["tests/helper.py", "tests/test_slow.py"])
+        self.assertEqual("tests.test_quick\ntests.test_slow\n", out)
+        self.assertNotIn("left to integration", err)
+
+    def test_with_slow_keeps_the_whole_selection(self) -> None:
+        out, err = self.listed(["tests/helper.py"], "--with-slow")
+        self.assertEqual("tests.test_quick\ntests.test_slow\n", out)
+        self.assertNotIn("left to integration", err)
+
+    def test_the_run_leaves_it_out_and_its_log_does_not_read_as_having_run_it(self) -> None:
+        # Both streams into one log, as `tests/run_record.py run` keeps a step's.
+        said = io.StringIO()
+        with (
+            mock.patch.object(affected, "changed_files", return_value=["tests/helper.py"]),
+            mock.patch.object(affected.subprocess, "run") as ran,
+            contextlib.redirect_stdout(said),
+            contextlib.redirect_stderr(said),
+        ):
+            ran.return_value.returncode = 0
+            self.assertEqual(0, affected.main(["HEAD~1..HEAD"]))
+        command = ran.call_args[0][0]
+        self.assertEqual("tests.test_quick", command[-1])
+        self.assertNotIn("tests.test_slow", command)
+        self.assertIn("left to integration: tests.test_slow", said.getvalue())
+
+        entry = {"argv": [sys.executable, "tests/affected.py", "HEAD~1..HEAD"], "log": "a.log"}
+        with tempfile.TemporaryDirectory() as directory:
+            logs = Path(directory)
+            (logs / "a.log").write_text(said.getvalue(), encoding="utf-8")
+            placed = record_chain.place(entry, directory, logs)
+            self.assertEqual(frozenset({"tests.test_quick"}), placed.units)
+            # The control: the run with `--with-slow` is read as having run both.
+            (logs / "a.log").write_text(
+                self.listed(["tests/helper.py"], "--with-slow")[0]
+                + "2 test modules for 1 changed files\n",
+                encoding="utf-8",
+            )
+            placed = record_chain.place(entry, directory, logs)
+            self.assertEqual(frozenset({"tests.test_quick", "tests.test_slow"}), placed.units)
+
+
+class NotesTest(unittest.TestCase):
+    """A module outside `SLOW` that ran over a minute here is noted, never refused."""
+
+    def test_a_module_over_a_minute_and_not_declared_is_noted(self) -> None:
+        slow = next(iter(affected.SLOW))
+        timings = {"tests.test_long": 61, "tests.test_short": 59.5, slow: 400}
+        with tempfile.TemporaryDirectory() as directory:
+            durations = Path(directory) / "test-durations.json"
+            self.assertEqual({}, affected.over_a_minute(["tests.test_long"], durations))
+            durations.write_text(json.dumps(timings), encoding="utf-8")
+            self.assertEqual(
+                {"tests.test_long": 61.0},
+                affected.over_a_minute(["tests.test_long", "tests.test_short", slow], durations),
+            )
+            durations.write_text("not json", encoding="utf-8")
+            self.assertEqual({}, affected.over_a_minute(["tests.test_long"], durations))
 
 
 class WebTest(unittest.TestCase):

@@ -770,6 +770,7 @@ class OrderTests(BatchCase):
                 "update",
                 "convert",
                 "checklist",
+                "checklist_add",
                 "checklist_ticks",
                 "refs",
                 "commits",
@@ -974,6 +975,7 @@ class PublishedSchemaTests(unittest.TestCase):
         self.assertEqual(
             fields["checklist_ticks"], set(properties["checklist_ticks"]["items"]["properties"])
         )
+        self.assertEqual(fields["checklist_add"], set(properties["checklist_add"]["properties"]))
         for group in ("comments", "questions"):
             self.assertEqual(api.MAX_APPLY_ENTRIES, properties[group]["maxItems"])
 
@@ -988,8 +990,8 @@ class PublishedSchemaTests(unittest.TestCase):
     def test_the_description_states_the_order(self) -> None:
         tool = next(entry for entry in tools.TOOLS if entry["name"] == BATCH)
         self.assertIn(
-            "claim, subscribe, update, convert, checklist, checklist_ticks, refs, commits, links,"
-            " comment or comments, resolutions, questions, summary, triage_seen, then one of"
+            "claim, subscribe, update, convert, checklist, checklist_add, checklist_ticks, refs,"
+            " commits, links, comment or comments, resolutions, questions, summary, triage_seen, then one of"
             " transition, defer or move_out",
             tool["description"],
         )

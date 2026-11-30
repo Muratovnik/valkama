@@ -300,6 +300,7 @@ def _work_items(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -
             parent=_first(parameters, "parent"),
             project=_first(parameters, "project"),
             triage_stack=_first(parameters, "triage_stack"),
+            label=_first(parameters, "label"),
             # The list of a space is a read of it: other spaces' items naming its projects too.
             other_spaces=True,
             limit=_int(_first(parameters, "limit"), "limit", 200),
@@ -530,6 +531,9 @@ def _search(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> di
             conn,
             _required(parameters, "q"),
             space=_first(parameters, "space"),
+            label=_first(parameters, "label"),
+            exact=_switch(parameters, "exact"),
+            open_items=None if _first(parameters, "open") is None else _switch(parameters, "open"),
             limit=_int(_first(parameters, "limit"), "limit", 50),
             offset=_offset(parameters),
         ),
@@ -1428,6 +1432,7 @@ APPLY_GROUPS: tuple[tuple[str, frozenset[str]], ...] = (
     ("update", frozenset({*model.UPDATABLE_FIELDS, "mentions"})),
     ("convert", frozenset({"to", "leftover", "force"})),
     ("checklist", frozenset({"items", "force"})),
+    ("checklist_add", frozenset({"items", "after"})),
     ("checklist_ticks", frozenset({"item_id", "done", "force"})),
     ("refs", frozenset({"kind", "value", "label"})),
     ("commits", frozenset({"repository", "hash", "label", "remove"})),
@@ -1556,8 +1561,8 @@ def _steps(
                 raise PlanningHttpError(400, "invalid_request", "triage_seen must be a boolean")
             steps.append((group, 0, {"seen": value}))
             continue
-        if group == "checklist" and isinstance(value, list):
-            # The steps alone: the object form is needed only to carry `force`.
+        if group in ("checklist", "checklist_add") and isinstance(value, list):
+            # The steps alone: the object form is needed only to carry `force` or `after`.
             value = {"items": value}
         entries = value if group in _APPLY_LISTS else [value]
         if not isinstance(entries, list) or len(entries) > MAX_APPLY_ENTRIES:
@@ -1569,6 +1574,9 @@ def _steps(
         for index, entry in enumerate(entries):
             label = f"{group}[{index}]" if group in _APPLY_LISTS else group
             step = {"step": {"group": group, "index": index}}
+            if group == "checklist_ticks" and isinstance(entry, str):
+                # A step's id alone is a tick of that step: the one thing it can mean.
+                entry = {"item_id": entry}
             if not isinstance(entry, Mapping):
                 raise PlanningHttpError(400, "invalid_request", f"{label} must be an object", step)
             unknown = sorted(set(entry) - fields)
@@ -1632,12 +1640,23 @@ def _apply_step(
             {"item_id": step["id"], "text": step["text"], "done": step["done"]}
             for step in replaced["checklist"]
         ]
+    if group == "checklist_add":
+        _answer, added = service.add_checklist_steps(
+            conn,
+            _text(base, "id"),
+            entry.get("items"),
+            after=entry.get("after"),
+            author=_author(base),
+        )
+        return {}, [
+            {"item_id": step["id"], "text": step["text"], "done": step["done"]} for step in added
+        ]
     if group == "checklist_ticks":
         ticked = _checklist_tick(conn, {**entry, **base})
-        return _forced_findings(ticked), {
-            "item_id": entry.get("item_id"),
-            "done": entry.get("done", True),
-        }
+        # The whole id of the step ticked, which the caller may have named by its start.
+        named = str(entry.get("item_id"))
+        whole = next(step["id"] for step in ticked["checklist"] if step["id"].startswith(named))
+        return _forced_findings(ticked), {"item_id": whole, "done": entry.get("done", True)}
     if group == "refs":
         _ref(conn, {**entry, **base})
         return {}, 1

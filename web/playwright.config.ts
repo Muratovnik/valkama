@@ -67,6 +67,9 @@ export default store
         {
           name: 'server',
           testMatch: /(?:^|[\\/])server-[a-z0-9-]+\.spec\.ts$/,
+          // One at a time: the specs share one store, and its projects registry refuses a
+          // second writer while another holds the lock.
+          workers: 1,
           use: { ...devices['Desktop Chrome'], baseURL: app, locale: 'en-US' },
         },
       ],

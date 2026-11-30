@@ -113,6 +113,11 @@ export type GraphProjection = {
   /** The drawn frames, with today's counts. */
   frames: ComputedRef<PlacedFrame[]>
   hiddenDone: ComputedRef<number>
+  /**
+   * The card in hand, whose lineage the field lights when no branch is pinned: the one the
+   * keyboard stands on, else the one open in the side panel while it is drawn as a card.
+   */
+  inHand: ComputedRef<string | null>
   live: ComputedRef<Readonly<Record<string, LiveWork>>>
   openTotal: ComputedRef<number>
   pending: Ref<boolean>
@@ -394,6 +399,12 @@ export function useGraphProjection(
    * inside it, until it is let go: the keyboard walking it keeps it lit. A
    * pointer resting on a node lights nothing and dims nothing.
    */
+  const inHand = computed(() => {
+    if (!placed.value) return null
+    const selection = selected()
+    const selectedVisible = placed.value.nodes.some((node) => node.work_item_id === selection)
+    return focus.value.focused ?? (selectedVisible ? selection : null)
+  })
   const focusSet = computed(() => {
     if (!placed.value) return null
     const pinned = branch()
@@ -403,10 +414,7 @@ export function useGraphProjection(
       )
       return { ids: new Set(pinned), edges: new Set(edges.map((edge) => edge.id)) }
     }
-    const selection = selected()
-    const selectedVisible = placed.value.nodes.some((node) => node.work_item_id === selection)
-    const active = focus.value.focused ?? (selectedVisible ? selection : null)
-    return active === null ? null : neighborhood(placed.value.edges, active)
+    return inHand.value === null ? null : neighborhood(placed.value.edges, inHand.value)
   })
 
   const emptySpace = computed(
@@ -430,6 +438,7 @@ export function useGraphProjection(
     emptySpace,
     failed,
     focusSet,
+    inHand,
     folded: (frameId) => frameNow(frameId)?.folded ?? false,
     frames,
     hiddenDone,

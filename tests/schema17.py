@@ -34,6 +34,9 @@ def build(path: str, *, data_scope_id: str = "00000000-0000-4000-8000-0000000000
 
     conn = sqlite3.connect(path)
     try:
+        # One transaction: Python's sqlite3 opens none before a CREATE, so each statement
+        # of the catalog would commit, and sync the file, on its own; the store is the same.
+        conn.execute("BEGIN")
         for _, statement in schema8.statements(FIXTURE):
             conn.execute(statement)
         conn.execute(

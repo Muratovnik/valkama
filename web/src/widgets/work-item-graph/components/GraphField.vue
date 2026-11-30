@@ -13,12 +13,20 @@ import type { Edge as FlowEdge, Node as FlowNode } from '@vue-flow/core'
  * the host decides what a card or a frame says and this file how the flow holds
  * them: frames under the lines, cards over them.
  *
+ * A line takes no pointer: Vue Flow lets the pointer find a line only when it listens to its
+ * clicks, and then a press on the line no longer pans. A click on a line is found by its
+ * route instead, round the field (`useGraphLineJump`), so a drag that starts on a line
+ * still pans.
+ *
  * Nothing on the field moves at rest, so there is nothing to stop: an animation anywhere
  * on it repaints or re-layers the whole field on every frame. A line live work runs along
  * says so by its stroke, held wider in the hue of work under way.
  *
  * A line's stroke is declared here, on the line Vue Flow renders, as `--graph-line-*`
  * properties that the line's own paths read (`GraphEdge`).
+ *
+ * What stands over the field and not in its drawing comes in through `overlay`: it is laid
+ * over the field's box, outside what the camera moves, as the ground's dots are.
  */
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
@@ -100,6 +108,7 @@ const emit = defineEmits<{
       :gap="24"
       :size="1"
     />
+    <slot name="overlay" />
   </VueFlow>
 </template>
 
@@ -233,13 +242,36 @@ const emit = defineEmits<{
   }
 }
 
-/* In a forced palette a live line takes the colour the palette keeps for what is
-   picked out, a colour of the palette's own, and keeps its width. */
+/* A forced palette does not reach a drawing's stroke, so a line kept the theme's colour on the
+   palette's ground, a block's as faint as 2.2:1 on a light one. Every line takes a colour of
+   the palette's own instead, lit or not: a block the text's, solid; a context line the colour
+   the palette keeps for what is quieter, dashed, so the two differ by their stroke and, where
+   the palette has two such colours, by colour too; and a live line the colour it keeps for
+   what is picked out, at its width. An arrowhead is drawn apart from its line, in the colour
+   its kind names here (`--graph-arrow-*`, read by `useGraphFlowElements`), so it follows its
+   line. */
 @media (forced-colors: active) {
-  :deep(.vue-flow__edge.graph-edge.live) {
-    --graph-line-stroke: Highlight;
+  .graph-flow {
+    --graph-arrow-block: CanvasText;
+    --graph-arrow-context: GrayText;
+    --graph-arrow-live: Highlight;
+  }
 
+  :deep(.vue-flow__edge.graph-edge),
+  :deep(.vue-flow__arrowhead) {
     forced-color-adjust: none;
+  }
+
+  :deep(.vue-flow__edge.graph-edge.blocks) {
+    --graph-line-stroke: var(--graph-arrow-block);
+  }
+
+  :deep(.vue-flow__edge.graph-edge:not(.blocks)) {
+    --graph-line-stroke: var(--graph-arrow-context);
+  }
+
+  :deep(.vue-flow__edge.graph-edge.live) {
+    --graph-line-stroke: var(--graph-arrow-live);
   }
 }
 </style>

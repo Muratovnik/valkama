@@ -136,8 +136,10 @@ checks), when it names a changed file outside that graph, such as a document,
 a fixture or `valkama.py`, when the changed file is under a directory it reads
 whole and declares in `READS_DIRECTORIES = ("docs",)`, or when it is one of the
 modules that hold a whole surface of the server, which run on every change
-under `server/`. A test that reads a directory of the repository whole declares
-it. `tests/test_affected_readers.py` fails one that does not, for the reads it
+under `server/`. The modules that take over a minute, `SLOW` in the script with
+the reason for each, are left to the whole suite unless the change edits one: the
+run names each it left out, and `--with-slow` runs them too. A test that reads
+a directory of the repository whole declares it. `tests/test_affected_readers.py` fails one that does not, for the reads it
 can see: a call of `rglob`, `glob`, `iterdir` or `walk` on a path, of
 `os.walk`, `os.listdir` or `os.scandir`, or of `glob.glob` or `glob.iglob`, in
 the module's own text, over a path built from `__file__` through names the

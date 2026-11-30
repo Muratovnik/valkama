@@ -18,6 +18,8 @@ import type { Component, VNode } from 'vue'
 import {
   Activity,
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   Asterisk,
   Ban,
@@ -144,8 +146,11 @@ const ICONS: Record<string, Component> = {
   // What a press could not do, beside what it said; `check` is what it did.
   'alert': CircleAlert,
   'analytics': BarChart3,
-  // A way further down or up the same page, which a chevron would read as opening something.
+  // A way further down or up the same page, which a chevron would read as opening something,
+  // and the way past the graph's edge to a task out of sight, a label's sign there.
   'arrow-down': ArrowDown,
+  'arrow-left': ArrowLeft,
+  'arrow-right': ArrowRight,
   'arrow-up': ArrowUp,
   'bell': Bell,
   'board': SquareKanban,
