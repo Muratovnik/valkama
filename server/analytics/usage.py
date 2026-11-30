@@ -70,8 +70,6 @@ from ..planning import usage as item_usage
 from ..planning.usage import MAX_STEPS, STEPS, UsageQueryError, Value
 from ..projects import project_registry
 from ..quota import accounts, seats
-from ..store_identity.metadata import read_store_metadata
-from ..telemetry import usage_collect
 from . import space_scope
 
 ACCOUNT = "account"
@@ -120,8 +118,11 @@ _ORGANIZATION = _FIRST_TOKEN + _TOKENS
 _ITEM, _SESSION, _LAUNCH, _EFFORT, _ENVIRONMENT, _ITEM_HELD, _AGENT, _ADVISOR = range(
     _ORGANIZATION + 1, _ORGANIZATION + 9
 )
+#: The folder a Codex thread's rollout names, kept in its run's state as
+#: `usage_collect.FOLDER`, `folder`.
+_FOLDER = _ADVISOR + 1
 #: Where a row carries its seat's value, added to the read's rows when a seat is needed.
-_SEAT = _ADVISOR + 1
+_SEAT = _FOLDER + 1
 #: The token columns stand in `TOKEN_KINDS` order. `i.work_item_id` says whether the store
 #: still holds the item; its projects are read for the items the period holds, in one walk.
 SEGMENTS = (
@@ -129,7 +130,7 @@ SEGMENTS = (
     " s.input_tokens, s.cached_read_tokens, s.cache_write_5m_tokens, s.cache_write_1h_tokens,"
     " s.output_tokens, s.reasoning_tokens,"
     " s.organization, s.work_item_id, s.session_id, r.launch_class, s.effort, s.environment,"
-    " i.work_item_id, s.agent_id, s.advisor"
+    " i.work_item_id, s.agent_id, s.advisor, json_extract(r.state, '$.folder')"
     " FROM usage_segments s"
     " LEFT JOIN usage_runs r ON r.id = s.run_id"
     " LEFT JOIN work_items i ON i.work_item_id = s.work_item_id"
@@ -481,9 +482,8 @@ class _ProjectReads:
     An item's projects are the ones it names (`planning.item_projects`), read for every
     item of the period in one walk; a goal's or stage's are those of the tasks under it.
     Work on no item is the project of the place its session stands, as every reader of a
-    session's place has it. A Codex thread no session row places, one Valkama found under
-    the Codex root or one whose row names no folder, stands in the folder its rollout
-    names (`usage_collect.folders`), placed the same way.
+    session's place has it. A Codex thread with no session row, or whose row names no
+    folder, stands in the folder its rollout names, which its run keeps.
     """
 
     def __init__(
@@ -495,16 +495,16 @@ class _ProjectReads:
         self._items = item_projects.ids_of_items(
             conn, (str(row[_ITEM]) for row in rows if row[_ITEM_HELD] is not None)
         )
-        cardless = {str(row[_SESSION]) for row in rows if row[_ITEM] is None}
-        places = sessions.session_places(conn, cardless, listing)
-        unplaced = {session for session in cardless if places.get(session) is None}
-        if unplaced:
-            scope = str(read_store_metadata(conn)["data_scope_id"])
-            for session, folder in usage_collect.folders(conn, unplaced).items():
-                places[session] = project_registry.place_of_folder(folder, listing, scope)
+        cardless = [row for row in rows if row[_ITEM] is None]
+        folders: dict[str, str] = {}
+        for row in cardless:
+            if row[_FOLDER]:
+                folders.setdefault(str(row[_SESSION]), str(row[_FOLDER]))
         self._places = {
             session: None if place is None else str(place["project_id"])
-            for session, place in places.items()
+            for session, place in sessions.session_places(
+                conn, (str(row[_SESSION]) for row in cardless), listing, folders
+            ).items()
         }
 
     def of(self, row: Sequence) -> frozenset[str] | None:

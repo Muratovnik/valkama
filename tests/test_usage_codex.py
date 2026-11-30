@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import unittest
 from unittest import mock
@@ -279,8 +280,13 @@ class CodexRootTests(CodexCase):
         self.assertEqual(9, self.tokens("input_tokens", "stray", "kid"))
         self.assertEqual(3, self.tokens("input_tokens", "edge"))
         self.assertIsNone(self.run_row("old"))
+        # The folder its rollout names places its work and its child's (`analytics.usage`).
         self.assertEqual(
-            {"stray": str(work)}, usage_collect.folders(self.reader, ["stray", "old", "sess-1"])
+            [str(work), str(work), None],
+            [
+                json.loads(self.run_row(*run)["state"]).get(usage_collect.FOLDER)
+                for run in (("stray", ""), ("stray", "kid"), ("sess-1", ""))
+            ],
         )
         before = self.tokens("input_tokens", "stray")
         self.read()

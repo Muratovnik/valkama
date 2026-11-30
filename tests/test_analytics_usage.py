@@ -13,6 +13,7 @@ from server.analytics import usage
 from server.planning import live_sessions
 from server.planning import usage as item_usage
 from server.projects import project_registry
+from server.telemetry import usage_collect
 from tests.analytics_fixtures import DAY, HOUR, UsageStore, day, stamp, tokens_sum
 
 #: A project value with nothing to name: work on an item that names no project.
@@ -658,8 +659,8 @@ class ProjectTests(UsageStore):
 
     def rollout_folder(self, session: str, folder: object) -> None:
         self.conn.execute(
-            "UPDATE usage_runs SET state = json_object('folder', ?) WHERE id = ?",
-            (str(folder), self.runs[session, ""]),
+            "UPDATE usage_runs SET state = json_object(?, ?) WHERE id = ?",
+            (usage_collect.FOLDER, str(folder), self.runs[session, ""]),
         )
         self.conn.commit()
 

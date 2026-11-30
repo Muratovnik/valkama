@@ -25,7 +25,7 @@ import math
 import os
 import sqlite3
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import BinaryIO
 
@@ -180,27 +180,6 @@ def source(target: Target) -> str | None:
     if own is not None:
         return own
     return target.archive if target.archive and os.path.isfile(target.archive) else None
-
-
-def folders(conn: sqlite3.Connection, session_ids: Iterable[str]) -> dict[str, str]:
-    """The folder the Codex rollout of each of these sessions names, where a run holds one.
-
-    The session's own run first, else the first of its threads' runs that holds one.
-    """
-
-    named = sorted(set(session_ids))
-    if not named:
-        return {}
-    key = f"$.{FOLDER}"
-    found: dict[str, str] = {}
-    for session, folder in conn.execute(
-        "SELECT session_id, json_extract(state, ?) FROM usage_runs"
-        " WHERE session_id IN (SELECT value FROM json_each(?))"
-        " AND json_extract(state, ?) IS NOT NULL ORDER BY agent_id != '', id",
-        (key, json.dumps(named), key),
-    ):
-        found.setdefault(str(session), str(folder))
-    return found
 
 
 def _meta_description(transcript: str) -> object:
