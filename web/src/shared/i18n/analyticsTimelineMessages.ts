@@ -69,7 +69,7 @@ export const analyticsTimelineMessages = {
     },
     loading: 'Loading the tracks…',
     empty: 'No work in this scope',
-    counted: '{share} of runs read again so far',
+    counted: '{share} of runs read again',
     strip: {
       inState: 'in this state {span}',
     },
