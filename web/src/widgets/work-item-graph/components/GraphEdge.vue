@@ -11,8 +11,11 @@
  * the pattern as the runs before it reach along the route: the browser dashes a straight
  * line only where it is in sight, a bent one along all of it on every frame the camera
  * moves. The whole route is still one path, drawn over the runs so its arrow covers the
- * line's end as before, drawing no stroke of its own; it holds the arrow, the line's
- * length and the area a pointer finds it by.
+ * line's end as before, drawing no stroke of its own; it holds the arrow and the line's
+ * length.
+ *
+ * No path of a line takes the pointer, the library's own wide one included: a click is
+ * matched to a line by its route (`useGraphLineJump`), not by what is drawn for it.
  *
  * Zoomed out past `DASH_UNSEEN_ZOOM` a run's dash and its gap together are under a pixel.
  * There the runs are not drawn and the route itself is dashed, with the dash the view hands
@@ -81,7 +84,7 @@ const runDisplay = computed(() => (far.value ? 'none' : undefined))
   stroke: var(--graph-line-stroke, var(--color-graph-line-muted));
   stroke-width: var(--graph-line-width, 1.6);
 
-  /* The route over the runs is what a pointer finds the line by. */
+  /* A line takes no pointer: a click finds it by its route (`useGraphLineJump`). */
   pointer-events: none;
 }
 </style>

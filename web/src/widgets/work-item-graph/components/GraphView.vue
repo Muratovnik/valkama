@@ -38,6 +38,7 @@ import { useGraphFlowElements } from '@/widgets/work-item-graph/composables/useG
 import { useGraphGroundTap } from '@/widgets/work-item-graph/composables/useGraphGroundTap.ts'
 import { useGraphKey } from '@/widgets/work-item-graph/composables/useGraphKey.ts'
 import { useGraphKeyboard } from '@/widgets/work-item-graph/composables/useGraphKeyboard.ts'
+import { useGraphLineJump } from '@/widgets/work-item-graph/composables/useGraphLineJump.ts'
 import { useGraphNodeMarks } from '@/widgets/work-item-graph/composables/useGraphNodeMarks.ts'
 import { useGraphPanCapture } from '@/widgets/work-item-graph/composables/useGraphPanCapture.ts'
 import { useGraphProjection } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
@@ -271,6 +272,8 @@ const { nodes: flowNodes, edges: flowEdges } = useGraphFlowElements({
 })
 
 const canvas = useTemplateRef<HTMLElement>('canvas')
+// Before the ground's tap: a press that finds a line is the line's, not the ground's under it.
+useGraphLineJump({ field: canvas, flowId: GRAPH_FLOW_ID, placed, reveal })
 useGraphGroundTap(canvas)
 useGraphPanCapture(canvas)
 const strip = useTemplateRef<HTMLElement>('strip')

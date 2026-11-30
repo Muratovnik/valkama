@@ -13,6 +13,11 @@ import type { Edge as FlowEdge, Node as FlowNode } from '@vue-flow/core'
  * the host decides what a card or a frame says and this file how the flow holds
  * them: frames under the lines, cards over them.
  *
+ * A line takes no pointer: Vue Flow lets the pointer find a line only when it listens to its
+ * clicks, and then a press on the line no longer pans. A click on a line is found by its
+ * route instead, round the field (`useGraphLineJump`), so a drag that starts on a line
+ * still pans.
+ *
  * Nothing on the field moves at rest, so there is nothing to stop: an animation anywhere
  * on it repaints or re-layers the whole field on every frame. A line live work runs along
  * says so by its stroke, held wider in the hue of work under way.

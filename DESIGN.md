@@ -2740,6 +2740,22 @@ of the dash restyles every context line in the frame it comes in, a frame of its
 large space, so it grows by fours rather than doubling at each halving: half as many steps
 in a zoom.
 
+A click on a line takes the camera to the line's other end, as yFiles' Smart Click
+Navigation does: of its two ends, the one farther from the middle of the view, a card or a
+frame's header, is brought into sight the way the keyboard brings a target, at the
+operator's zoom, and the camera does not move for an end already in sight. The line is found
+within 14px of its route on each side under a fine pointer and 22px under a finger, half the
+chevron's 28px and 44px targets, at every zoom, so a click beside its thin stroke finds it,
+and the nearest line wins where two are that close. Nothing is drawn for that reach and
+nothing changes under a passing pointer: a line takes no pointer, since a field that
+hit-tested its hundreds of lines on every move of the pointer paid for it on every move, and
+the click is matched to a line by its route once it is let go. Only a click on ground where
+the field pans finds a line, its own or a frame's: a card and a header are drawn over the
+lines and keep their click, and the ground of a far-out frame under a line opens nothing. A
+press that slips further than a press may is a pan wherever it starts, on a line too. The
+camera jumps, as all its moves do, so reduced motion changes nothing here. A line takes no
+focus: the keyboard walks the cards and headers, and follows no line.
+
 Live work is what the read model's `live_work` says an agent's session is doing on
 an item now. A card says it at its foot as the session's sign (`SessionSign`), the one
 the side panel and a tile draw, in one 14px box for every state, and a word: «работает»
