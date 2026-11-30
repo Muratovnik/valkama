@@ -447,7 +447,7 @@ The comments part takes one of these modes:
 | --- | --- |
 | no mode | the roots of the 5 threads with the newest activity, the most recent last; a thread's activity is its newest row, so a new reply lifts an old thread, and `truncated` says older threads are left out |
 | `thread: <id>` | one thread, the root and every reply oldest first; a reply's id reads its root's thread, and a reply to a question is refused |
-| `unresolved: true` | the roots without the resolved mark, oldest first, at most 20, each with `replies` and `last_reply`; while `truncated` is true, read on with `comments_after` set to the last root's id |
+| `unresolved: true` | the roots without the resolved mark, oldest first, at most 20, each with `replies` and `last_reply`, both bodies cut at 240 characters with `clipped: true` (`thread` reads one whole); while `truncated` is true, read on with `comments_after` set to the last root's id |
 | `comments_after: <id>` | at most 50 comments after that id, roots and replies flat, oldest first; `0` starts from the first, and while `truncated` is true the next page starts after the last id read |
 
 Every comment has `id`, `kind` (`comment` or `report`), `report`,
@@ -458,7 +458,8 @@ with no call, `resolution`: a root's resolved mark as `at`, `by`, `by_person`
 and `text`, or null, and always null on a reply, and `mentions`, the items it
 told. With no mode and with `unresolved` each root adds `replies`, how many it
 has, and `last_reply`, its newest reply as `id`, `author`, `by_person`, `at` and
-`body`, the body cut at 500 characters with `clipped: true`, or null.
+`body`, the body cut at 500 characters with `clipped: true`, or null; on an
+`unresolved` page the root's body and this one are cut at 240.
 
 **Sections.** A line that starts with one to six `#` and a space, outside a
 fenced code block, opens a section, which runs to the next heading of its level

@@ -2944,8 +2944,9 @@ class CompactWorkItemReadTests(WireCallTestCase):
                     "unresolved": {
                         "type": "boolean",
                         "description": "Read one page of the roots without the resolved mark,"
-                        " each with replies and last_reply; comments_after is where the next"
-                        " page starts. Not together with thread.",
+                        " each with replies and last_reply, cut at 240 characters; thread reads"
+                        " one whole. comments_after is where the next page starts. Not together"
+                        " with thread.",
                     },
                     "thread": {
                         "type": "integer",
@@ -3152,6 +3153,108 @@ class CompactWorkItemReadTests(WireCallTestCase):
         )
         assert handled is not None
         self.assertEqual(self.complete, handled[1]["work_item"])
+
+
+class CommentModeSizeTests(WireCallTestCase):
+    """A comment mode answers with the comments and their counts, and a page fits one answer.
+
+    The item stands for a long digest: 36 open threads of rows near 1500 characters,
+    each answered once, and one thread of five comments.
+    """
+
+    ROW = "Signal: a made-up row about a call refused twice before it went through. " * 20
+    ONLY_COMMENTS = frozenset(
+        {
+            "reference",
+            "revision",
+            "comments",
+            "comments_total",
+            "threads_total",
+            "unresolved_total",
+            "truncated",
+        }
+    )
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.reference = planning_service.create_work_item(
+            self.conn, space=SPACE_KEY, title="Digest"
+        )["reference"]
+        other = planning_service.create_work_item(self.conn, space=SPACE_KEY, title="Linked")
+        planning_service.link_work_items(self.conn, self.reference, other["reference"], "blocks")
+        self.roots = []
+        for number in range(36):
+            root = planning_service.comment_work_item(
+                self.conn, self.reference, f"Row {number}. {self.ROW}"
+            )["comment_id"]
+            planning_service.comment_work_item(
+                self.conn, self.reference, f"Answer {number}. {self.ROW}", reply_to=root
+            )
+            self.roots.append(root)
+        self.thread = planning_service.comment_work_item(
+            self.conn, self.reference, f"Thread root. {self.ROW}"
+        )["comment_id"]
+        for number in range(4):
+            planning_service.comment_work_item(
+                self.conn, self.reference, f"Reply {number}. {self.ROW}", reply_to=self.thread
+            )
+        self.conn.commit()
+
+    def text(self, arguments: dict) -> str:
+        result = self.call("get_work_item", {"id": self.reference, **arguments})
+        self.assertFalse(result["isError"], result)
+        return str(result["content"][0]["text"])
+
+    def test_an_unresolved_page_of_a_long_digest_fits_one_answer(self) -> None:
+        self.assertGreater(len(self.ROW), 1400)
+        text = self.text({"unresolved": True})
+        self.assertLess(len(text), 20_000)
+        answer = json.loads(text)
+        self.assertEqual(self.ONLY_COMMENTS, set(answer))
+        self.assertEqual(
+            (37, 37, True),
+            (answer["unresolved_total"], answer["threads_total"], answer["truncated"]),
+        )
+        self.assertEqual(self.roots[:20], [root["id"] for root in answer["comments"]])
+        for root in answer["comments"]:
+            self.assertEqual(
+                (planning_tools.UNRESOLVED_CLIP, True, 1),
+                (len(root["body"]), root["clipped"], root["replies"]),
+            )
+            self.assertEqual(
+                (planning_tools.UNRESOLVED_CLIP, True),
+                (len(root["last_reply"]["body"]), root["last_reply"]["clipped"]),
+            )
+        # The next page starts after the last root read; the thread reads one whole.
+        rest = json.loads(self.text({"unresolved": True, "comments_after": self.roots[19]}))
+        self.assertEqual([*self.roots[20:], self.thread], [root["id"] for root in rest["comments"]])
+        self.assertFalse(rest["truncated"])
+        whole = json.loads(self.text({"thread": self.roots[0]}))
+        self.assertEqual(f"Row 0. {self.ROW}".strip(), whole["comments"][0]["body"])
+        self.assertNotIn("clipped", whole["comments"][0])
+
+    def test_a_short_root_is_whole_and_says_nothing_of_a_cut(self) -> None:
+        reference = planning_service.create_work_item(self.conn, space=SPACE_KEY, title="Short")[
+            "reference"
+        ]
+        planning_service.comment_work_item(
+            self.conn, reference, "x" * planning_tools.UNRESOLVED_CLIP
+        )
+        self.conn.commit()
+        [root] = self.answer("get_work_item", {"id": reference, "unresolved": True})["comments"]
+        self.assertEqual("x" * planning_tools.UNRESOLVED_CLIP, root["body"])
+        self.assertEqual((None, False), (root["last_reply"], "clipped" in root))
+
+    def test_a_thread_of_five_comments_and_a_page_after_an_id_carry_no_envelope(self) -> None:
+        text = self.text({"thread": self.thread})
+        self.assertLess(len(text), 10_000)
+        answer = json.loads(text)
+        self.assertEqual(self.ONLY_COMMENTS, set(answer))
+        self.assertEqual(5, len(answer["comments"]))
+        self.assertTrue(all(len(comment["body"]) > 1400 for comment in answer["comments"]))
+        after = json.loads(self.text({"comments_after": self.thread}))
+        self.assertEqual(self.ONLY_COMMENTS, set(after))
+        self.assertEqual(4, len(after["comments"]))
 
 
 class ChainToolTests(WireCallTestCase):

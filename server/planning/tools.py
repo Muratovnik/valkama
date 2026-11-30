@@ -198,6 +198,10 @@ _EDITED_STEPS = {
 }
 #: Rows a list or a search answers with when the caller names no limit.
 COMPACT_LIMIT = 50
+#: How much of a root's text and of its newest reply's an unresolved page carries:
+#: enough to tell which threads to read, which `thread` reads whole. Twenty roots in
+#: full ran past what a client shows of one answer.
+UNRESOLVED_CLIP = 240
 _VERBOSE_ROWS = {
     "type": "boolean",
     "description": "Answer with each item's list record instead of one compact row per item."
@@ -714,7 +718,8 @@ TOOLS = [
         f" beside reference and revision. comments: the {read_model.PART_THREADS} threads"
         " with the newest activity, each root with replies (how many) and last_reply;"
         " thread one thread whole; unresolved the roots without the resolved mark, oldest"
-        f" first, at most {read_model.UNRESOLVED_PAGE}, with truncated, the next page being"
+        f" first, at most {read_model.UNRESOLVED_PAGE}, each body and last_reply cut at"
+        f" {UNRESOLVED_CLIP} characters with clipped, with truncated, the next page being"
         " comments_after the last root read; comments_after alone every comment after that"
         f" id, roots and replies alike, at most {read_model.COMMENTS_PAGE} with truncated, 0"
         f" starting from the first. events: the newest {read_model.PART_EVENTS} history"
@@ -753,8 +758,9 @@ TOOLS = [
             "unresolved": {
                 "type": "boolean",
                 "description": "Read one page of the roots without the resolved mark, each"
-                " with replies and last_reply; comments_after is where the next page starts."
-                " Not together with thread.",
+                f" with replies and last_reply, cut at {UNRESOLVED_CLIP} characters; thread"
+                " reads one whole. comments_after is where the next page starts. Not together"
+                " with thread.",
             },
             "thread": {
                 "type": "integer",
@@ -1904,7 +1910,26 @@ def _work_item(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> dic
     answer = api.handle_get(conn, "/api/planning/work-item", parameters)
     if answer is None:  # pragma: no cover - the path table above is closed
         raise ValueError("no planning work item read")
-    return answer[1]["work_item"]
+    item = answer[1]["work_item"]
+    if modes["unresolved"]:
+        item["comments"] = [_unresolved_root(root) for root in item["comments"]]
+    return item
+
+
+def _clipped(record: dict) -> dict:
+    """A comment with its body cut at `UNRESOLVED_CLIP`, and `clipped: true` when it was."""
+
+    body = str(record["body"])
+    if len(body) <= UNRESOLVED_CLIP:
+        return record
+    return {**record, "body": body[:UNRESOLVED_CLIP], "clipped": True}
+
+
+def _unresolved_root(root: dict) -> dict:
+    """A root of an unresolved page as a model scans it: its start and its newest reply's."""
+
+    reply = root.get("last_reply")
+    return {**_clipped(root), "last_reply": _clipped(reply) if reply else reply}
 
 
 def _section_keys(keys: object) -> list[str] | None:
