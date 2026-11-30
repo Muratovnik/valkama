@@ -296,11 +296,50 @@ export function edgeLabels<Member>(
 }
 
 /**
+ * `place`, or the place along its edge nearest to it where it stands inside the field and clear
+ * of every one of `others` by the gap that keeps labels apart; `place` when there is none. The
+ * crossing it was placed for stays its own, so it can go back there.
+ */
+function clearOf(
+  place: LabelPlace,
+  others: readonly { place: LabelPlace }[],
+  size: FieldSize,
+): LabelPlace {
+  const { gap } = EDGE_LABEL
+  const clear = (candidate: LabelPlace) =>
+    others.every((other) => !near(candidate.box, other.place.box, gap))
+  if (clear(place)) return place
+  const along = place.side === 'top' || place.side === 'bottom'
+  const half = (along ? place.box.width : place.box.height) / 2
+  const spots = others.flatMap(({ place: { box } }) =>
+    along
+      ? [box.x - gap - half, box.x + box.width + gap + half]
+      : [box.y - gap - half, box.y + box.height + gap + half],
+  )
+  const from = (candidate: LabelPlace) =>
+    Math.abs(along ? candidate.x - place.x : candidate.y - place.y)
+  const found = spots
+    .map((spot) => ({
+      ...placeLabel(
+        { ...place.at, ...(along ? { x: spot } : { y: spot }) },
+        size,
+        place.box.width,
+        EDGE_LABEL,
+      ),
+      at: place.at,
+    }))
+    .filter((candidate) => clear(candidate))
+    .sort((left, right) => from(left) - from(right))
+  return found[0] ?? place
+}
+
+/**
  * The labels to draw: `now`, those for the camera as it stands, then each of `before` that
  * `kept` names and `now` has not, placed again for the crossing it stood for, held inside the
- * field as it is now (`placeLabel`, at the sizes of `EDGE_LABEL`). A label the focus or an open
- * list is on stays while the camera's move or a merge would take it away; where the field
- * shrinks under it, it stays inside, and where the field grows back, it stands where it stood.
+ * field as it is now (`placeLabel`, at the sizes of `EDGE_LABEL`) and clear of the labels
+ * drawn before it (`clearOf`). A label the focus or an open list is on stays while the camera's
+ * move or a merge would take it away; where the field shrinks under it, it moves in only as
+ * far as keeps it inside and clear, and where the field grows back, it stands where it stood.
  */
 export function withKept<Label extends { key: string; place: LabelPlace }>(
   now: readonly Label[],
@@ -309,13 +348,12 @@ export function withKept<Label extends { key: string; place: LabelPlace }>(
   size: FieldSize,
 ): Label[] {
   const fresh = new Set(now.map((label) => label.key))
-  const stay = before
-    .filter((label) => kept.has(label.key) && !fresh.has(label.key))
-    .map((label) => ({
-      ...label,
-      place: placeLabel(label.place.at, size, label.place.box.width, EDGE_LABEL),
-    }))
-  return [...now, ...stay]
+  const drawn = [...now]
+  for (const label of before.filter((each) => kept.has(each.key) && !fresh.has(each.key))) {
+    const held = placeLabel(label.place.at, size, label.place.box.width, EDGE_LABEL)
+    drawn.push({ ...label, place: clearOf(held, drawn, size) })
+  }
+  return drawn
 }
 
 /**

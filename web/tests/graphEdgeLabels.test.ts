@@ -234,6 +234,19 @@ describe('which labels stay', () => {
     expect([grown.place.side, grown.place.x, grown.place.y]).toEqual(['top', 940, 4])
     expect(grown.place.box).toEqual(corner.place.box)
   })
+
+  it('moves a kept label in only as far as clears the labels drawn now, and back once the field grows', () => {
+    // Held in at 556 it would cover a label at 500 (box 460 to 540): it stands a gap before it.
+    const fresh = label('fresh', at('top', 500, 4))
+    const corner = label('corner', at('top', 940, 4))
+    const kept = new Set(['corner'])
+    const [drawnFresh, moved] = withKept([fresh], [corner], kept, { width: 600, height: 600 })
+    expect(drawnFresh).toEqual(fresh)
+    expect([moved.place.side, moved.place.x, moved.place.y]).toEqual(['top', 404, 4])
+    expect(moved.place.box.x + moved.place.box.width).toBe(fresh.place.box.x - rule.gap)
+    const [grown] = withKept([], [moved], kept, size)
+    expect([grown.place.side, grown.place.x, grown.place.y]).toEqual(['top', 940, 4])
+  })
 })
 
 describe('which labels merge', () => {
