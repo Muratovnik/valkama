@@ -154,28 +154,19 @@ test.describe('a day of one session', () => {
     await expect(page.getByRole('tooltip')).toContainText('На другой карточке: MAIN-57')
   })
 
-  test('the legend names every look the lanes draw, the waits quiet and the gap bare', async ({
+  test('the legend names every look the lanes draw, a person and the service quiet, the gap bare', async ({
     page,
   }) => {
     await open(page, 'ready')
     const keys = page.locator('.timeline-legend [data-series]')
     await expect(keys).toHaveCount(9)
-    await expect
-      .poll(() => named(keys, 'series'))
-      .toEqual([
-        'model',
-        'tool',
-        'hook',
-        'compaction',
-        'background',
-        'human',
-        'agent',
-        'external',
-        'gap',
-      ])
-    await expect(page.locator('[data-series="human"] [data-tone="quiet"]')).toHaveCount(1)
-    await expect(page.locator('[data-series="gap"] [data-tone="bare"]')).toHaveCount(1)
-    await expect(page.locator('[data-series="model"] [data-tone]')).toHaveCount(0)
+    const order = 'model tool hook compaction background human agent external gap'
+    await expect.poll(() => named(keys, 'series').then((names) => names.join(' '))).toBe(order)
+    // The waits for a person and for the service are quiet, the gap bare, every other look solid.
+    const tones = await keys.evaluateAll((all) =>
+      all.map((key) => key.querySelector<HTMLElement>('[data-tone]')?.dataset.tone ?? 'solid'),
+    )
+    expect(tones.join(' ')).toBe('solid solid solid solid solid quiet solid quiet bare')
     // Nothing runs and no card may move on a finished day.
     await expect(page.locator('.timeline-legend [data-mark]')).toHaveCount(0)
   })

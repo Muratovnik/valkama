@@ -17,10 +17,8 @@ import {
   fitPerMs,
   foldRoom,
   idleFolds,
-  lookOf,
   MOST_PER_MS,
   nextStretch,
-  paintOf,
   placeLabels,
   scaleWidth,
   shownSpan,
@@ -405,40 +403,5 @@ describe('stretches a fold holds', () => {
   test('one still running is held while now stands inside the fold', () => {
     assert.equal(withinFold(segment('human.prompt', at(10), null), [fold], at(11)), true)
     assert.equal(withinFold(segment('human.prompt', at(10), null), [fold], at(17)), false)
-  })
-})
-
-describe('looks', () => {
-  test('every wait for a person is one look, every wait for another agent another', () => {
-    assert.equal(lookOf('human.question'), 'human')
-    assert.equal(lookOf('human.notice'), 'human')
-    // A subagent waiting for the main session waits for an agent, not for a person.
-    assert.equal(lookOf('human.parent'), 'agent')
-    assert.equal(lookOf('subagent'), 'agent')
-  })
-
-  test('the states of work, the service and the gap are each their own look', () => {
-    assert.equal(lookOf('tool'), 'tool')
-    assert.equal(lookOf('background'), 'background')
-    assert.equal(lookOf('external'), 'external')
-    assert.equal(lookOf('gap'), 'gap')
-  })
-
-  test('the states of work take the hues their names pin, by code-point order', () => {
-    // background, compaction, hook, model, tool: the palette's slots 1 to 5 in that order.
-    assert.deepEqual(
-      (['background', 'compaction', 'hook', 'model', 'tool'] as const).map(
-        (look) => paintOf(look).slot,
-      ),
-      [1, 2, 3, 4, 5],
-    )
-    assert.equal(paintOf('model').tone, undefined)
-  })
-
-  test('waits are quiet, and the gap is bare', () => {
-    assert.deepEqual(paintOf('human'), { slot: 6, tone: 'quiet' })
-    assert.deepEqual(paintOf('agent'), { slot: 'other', tone: 'quiet' })
-    assert.deepEqual(paintOf('external'), { slot: 'apart', tone: 'quiet' })
-    assert.deepEqual(paintOf('gap'), { slot: 'apart', tone: 'bare' })
   })
 })

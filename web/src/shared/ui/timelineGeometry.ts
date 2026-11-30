@@ -9,7 +9,6 @@
  * value or knows a word.
  */
 import type { SeriesSlot } from '@/shared/lib/seriesColors.ts'
-import { seriesSlots } from '@/shared/lib/seriesColors.ts'
 
 /** The five states of work, in the order the legend names them. */
 const WORK_STATES = ['model', 'tool', 'hook', 'compaction', 'background'] as const
@@ -49,28 +48,34 @@ export const lookOf = (state: TimelineState): StateLook =>
   (HUMAN_STATES as readonly string[]).includes(state) ? 'human' : lookOfWait(state)
 
 /**
- * How a look is painted (`seriesFill.css`): a state of work solid in the hue the palette pins to
- * its name among the five, a wait in the quiet step of a hue or a neutral, and the gap bare — the
- * ground with its outline, since nothing was observed there.
+ * How a look is painted (`seriesFill.css`). Any two looks can stand side by side in a lane, so
+ * every pair of the nine stays as far apart as the palette's neighbours in a stack must
+ * (`seriesColors.test.ts`): an OKLab distance of 0.15 to an ordinary eye and of 0.08 under
+ * protanopia and deuteranopia. The palette's six hues and two neutrals, solid or quiet, give
+ * that for nine looks only as four hues and both neutrals solid and two hues quiet, so a state of
+ * work is solid, four of them in a hue and compaction, the rarest, in the light neutral; a wait
+ * for a person and one for the model service are the quiet step of a hue no work is painted in
+ * or one work is painted in solid; a wait for another agent is the darker neutral, solid; and the
+ * gap is bare — the ground with a dim outline, since nothing was observed there.
  */
 export interface LookPaint {
   slot: SeriesSlot
   tone?: 'bare' | 'quiet'
 }
 
-const WORK_SLOTS = seriesSlots(WORK_STATES)
-
-const WAIT_PAINTS: Readonly<Record<Exclude<StateLook, WorkState>, LookPaint>> = {
-  human: { slot: 6, tone: 'quiet' },
-  agent: { slot: 'other', tone: 'quiet' },
-  external: { slot: 'apart', tone: 'quiet' },
+const PAINTS: Readonly<Record<StateLook, LookPaint>> = {
+  background: { slot: 1 },
+  compaction: { slot: 'apart' },
+  hook: { slot: 3 },
+  model: { slot: 4 },
+  tool: { slot: 5 },
+  human: { slot: 2, tone: 'quiet' },
+  agent: { slot: 'other' },
+  external: { slot: 1, tone: 'quiet' },
   gap: { slot: 'apart', tone: 'bare' },
 }
 
-export function paintOf(look: StateLook): LookPaint {
-  const work = WORK_SLOTS.get(look)
-  return work === undefined ? WAIT_PAINTS[look as keyof typeof WAIT_PAINTS] : { slot: work }
-}
+export const paintOf = (look: StateLook): LookPaint => PAINTS[look]
 
 /** A stretch of time, from its start to its end. */
 export interface Span {
