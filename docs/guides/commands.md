@@ -226,13 +226,19 @@ sources are:
 
 `--limit` (1 to 50, 10 by default) is how many sources are listed; the rest are one line.
 
+Last, whatever `--by` is, it lists up to `--limit` skills with what the requests made while
+each ran spent: from the record that brings the skill's call into the context to the end of
+that turn, with every subagent launched in that time. These lines are not a split: a
+request counts under every skill running when it was made, so they overlap the classes,
+the sources and one another, and are in no total.
+
 `--json` prints one object whose `interface_version` is `valkama-usage-context`; its
 fields and how they add up are in
 [the connection contract](../connection-contract.md#what-agent-works-context-held).
 Fields are only ever added to it. `GET /api/analytics/context` answers the same object
 under `context`, with the period as `from` and `to`, and the MCP tool
 `read_context_usage` returns it to an agent, held to 12 000 characters: past them its
-last sources join the rest, and `truncated` says so.
+last skill windows go first, then its last sources join the rest, and `truncated` says so.
 
 ## `usage rebuild`
 

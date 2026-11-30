@@ -188,6 +188,8 @@ class Clock:
         # the effort its model worked with since the last record.
         self.ledger.configure(step.settings)
         self._handlers[step.kind](step)
+        # After the record's own handling: one that starts a turn opens its window there.
+        self.ledger.see(step)
 
     def _on_setting(self, step: Step) -> None:
         """A record that says what the work after it runs under, and nothing else.

@@ -857,8 +857,14 @@ The answer has `total`; `classes`, which add up to it; `sources`, the first by
 tokens; `rest`, the others as one line with their `count`; and `unattributed`, the
 tokens no record explains, by `reason`. Each line carries `tokens` by kind,
 `estimated_api_cost_usd`, `unpriced_tokens`, `calls`, `appended_tokens`,
-`estimated_tokens` and `attribution` (`measured`, `estimated` or `mixed`). The
-answer is at most 12 000 characters: past them its last sources join `rest` and
+`estimated_tokens` and `attribution` (`measured`, `estimated` or `mixed`).
+`skill_windows` lists, apart from all of these, what the requests made while each skill
+ran spent, from its call to the end of that turn with the subagents launched meanwhile:
+`skill`, `requests`, `tokens`, `estimated_api_cost_usd`, `unpriced_tokens`, and
+`skill_windows_left` the skills not listed. A request counts under every skill running
+when it was made, so the windows overlap the classes and one another: never add them
+up or read them as a share of `total`. The answer is at most 12 000 characters: past
+them its last skill windows go first, then its last sources join `rest`, and
 `truncated` is true. Refused with `invalid_request`: an unknown argument, `by`
 outside the three, `limit` outside 1 to 50, a period that is not one; with
 `not_found`, an item the store does not hold.

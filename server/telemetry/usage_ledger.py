@@ -35,14 +35,28 @@ fractions as it was, so a row a turn continues in a later chunk carries the part
 its requests: a run read in chunks gives the parts one read at once gives. A row whose
 memo kept no split, written by a reader before parts were kept, holds its tokens so far
 as `unattributed`, the transcript not read again (`Split.unread`).
+
+A skill's window is what the requests made while it ran spent: each request from the record
+that brings its call into the context (`usage_sources.CALL`, `Ledger.see`) to the end of its
+turn, which is where the next one starts (`new_turn`), and every request of a subagent
+launched within it. A request counts in every window open when it is made, so windows
+overlap one another and the parts, and add up with neither. Each row keeps its windows
+(`Row.windows`), written beside its parts (`write_rows`), a row of `usage_skill_windows` per
+skill. A subagent's run is a run of its own, so its whole work goes to the windows its launch
+was made in (`Ledger.inherited`): the main run keeps, by the subagent's id, the windows each
+in-window launch was made in (`Ledger.launched`), the subagent's reading looks itself up there
+(`launched_in`), and a subagent read before its launch's result was keeps none and is read
+again once it is (`mark_inheritors`). A provisional row read back takes its windows from the
+memo, as it takes its split.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import json
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -50,7 +64,8 @@ from ..planning import ladder
 from . import liveness
 from .usage_context import MICROS, Split
 from .usage_prices import PRICE_BOOK
-from .usage_steps import ADVISOR_MODEL, EFFORT, ENVIRONMENT, ORGANIZATION, Part, Step
+from .usage_sources import CALL, SKILL
+from .usage_steps import ADVISOR_MODEL, AGENT, EFFORT, ENVIRONMENT, ORGANIZATION, Part, Step
 
 if TYPE_CHECKING:
     from .usage_context import Context, PartKey, Share
@@ -72,6 +87,9 @@ SETTINGS = (ORGANIZATION, ENVIRONMENT, EFFORT, ADVISOR_MODEL)
 #: Requests kept open for more records of theirs. Records of one request come within
 #: a few of each other even with tool calls in parallel, and each costs a few counters.
 _OPEN_REQUESTS = 16
+#: Subagent calls made within a window and not answered yet, kept for the agent their result
+#: names. A call never answered, of a run that fell, goes once this many are newer.
+_OPEN_LAUNCHES = 64
 #: Times are stored to the millisecond, so a row's end read back may differ by less.
 _SAME_MOMENT = 0.002
 
@@ -118,6 +136,29 @@ def _former(held: dict, parts: list[Part]) -> dict:
 
 
 @dataclass(slots=True)
+class Window:
+    """What one row's requests spent while one skill ran: how many, their tokens and cost."""
+
+    requests: int = 0
+    tokens: dict[str, int] = field(default_factory=dict)
+    cost: float | None = None
+
+    def saved(self) -> list:
+        return [self.requests, self.tokens, self.cost]
+
+    @classmethod
+    def restored(cls, saved: object) -> Window:
+        if not isinstance(saved, list) or len(saved) != 3:
+            return cls()
+        requests, tokens, cost = saved
+        return cls(
+            int(requests),
+            {str(kind): int(count) for kind, count in dict(tokens).items()},
+            None if cost is None else float(cost),
+        )
+
+
+@dataclass(slots=True)
 class Row:
     """One segment, as far as this pass knows it."""
 
@@ -142,6 +183,9 @@ class Row:
     split: Split = field(default_factory=Split)
     #: How many of its requests each mark of `usage_context` names.
     notes: dict[str, int] = field(default_factory=dict)
+    #: What its requests spent in each skill's window open when they were made, by skill
+    #: (`None` for a skill's call that names none); see the module.
+    windows: dict[str | None, Window] = field(default_factory=dict)
 
     @property
     def parts(self) -> dict[PartKey, Share]:
@@ -161,14 +205,17 @@ def micros(cost: float | None) -> int | None:
     return None if cost is None else round(cost * MICROS)
 
 
-def _carry_splits(rows: list[Row], saved: object) -> None:
-    """Give the provisional rows read back from the store the splits the memo kept of
-    them, in the same order; a row it kept none of holds its tokens as not read again.
+def _carry_rows(rows: list[Row], saved: object, windows: object) -> None:
+    """Give the provisional rows read back from the store the splits and the windows the
+    memo kept of them, in the same order; a row it kept no split of holds its tokens as not
+    read again, and one it kept no windows of has none.
 
-    Rows that already hold a split, as a reading kept in memory passes them on, keep it.
+    Rows that already hold a split, as a reading kept in memory passes them on, keep it and
+    their windows.
     """
 
     kept = saved if isinstance(saved, list) and len(saved) == len(rows) else None
+    opened = windows if isinstance(windows, list) and len(windows) == len(rows) else None
     for at, row in enumerate(rows):
         if row.split.index:
             continue
@@ -176,6 +223,16 @@ def _carry_splits(rows: list[Row], saved: object) -> None:
             row.split = Split.restored(kept[at])
         elif any(row.tokens.values()) or row.cost:
             row.split = Split.unread(row.tokens, row.cost)
+        if opened is not None and isinstance(opened[at], list):
+            row.windows = {
+                entry[0]: Window.restored(entry[1:])
+                for entry in opened[at]
+                if isinstance(entry, list) and len(entry) == 4
+            }
+
+
+def _saved_windows(row: Row) -> list[list]:
+    return [[skill, *window.saved()] for skill, window in row.windows.items()]
 
 
 class Ledger:
@@ -190,7 +247,7 @@ class Ledger:
         fallback: Fallback,
         context: Context | None = None,
     ) -> None:
-        _carry_splits(rows, memo.get("splits"))
+        _carry_rows(rows, memo.get("splits"), memo.get("windows"))
         self.rows = rows
         self.closed: list[Row] = []
         self.model: str | None = memo.get("model")
@@ -211,6 +268,17 @@ class Ledger:
         #: until it closes. None for a memo from before this was kept: its turn in flight
         #: goes on as it was read, looked for while it has no item and kept once found.
         self.open_placement: bool | None = memo.get("open_placement")
+        #: The skills whose window this turn opened, in the order their calls came.
+        self.skills: list[str | None] = list(memo.get("skills", []))
+        #: A subagent's run: the windows its launch was made in, open from its first record
+        #: to its last, as its first chunk found them (`usage_collect`); None until then.
+        inherited = memo.get("inherited")
+        self.inherited: list[str | None] | None = None if inherited is None else list(inherited)
+        #: Subagent calls made within a window and not answered yet: the windows of each.
+        self.launches: dict[str, list[str | None]] = memo.get("launches", {})
+        #: The subagents launched within a window, by the id the call's result names: the
+        #: windows of each (see the module).
+        self.launched: dict[str, list[str | None]] = memo.get("launched", {})
         #: What this pass counted, each with the hash of the client's own request id.
         self.new_requests: dict[int, int | None] = {}
         self.coverage = coverage
@@ -233,7 +301,51 @@ class Ledger:
             "settings": self.settings,
             "cuts": self.cuts,
             "splits": [row.split.saved() for row in self.rows],
+            "windows": [_saved_windows(row) for row in self.rows],
+            "skills": self.skills,
+            "inherited": self.inherited,
+            "launches": self.launches,
+            "launched": self.launched,
         }
+
+    @property
+    def open_windows(self) -> list[str | None]:
+        """The windows a request made now counts in: the run's own, then this turn's."""
+
+        found = list(self.inherited or ())
+        found += [skill for skill in self.skills if skill not in found]
+        return found
+
+    def see(self, step: Step) -> None:
+        """What a record says of the windows: a skill's call that opens one, a subagent call
+        made within one, and the agent such a call's result names (see the module).
+
+        Called by the clock after the record's own handling, so a record that starts a turn
+        opens its window in the turn it starts; never for a record a resume writes again. Each
+        record that brings a skill's call is a step of its own in both clients (a result, a
+        message), so the window is open before the next request is counted.
+        """
+
+        for source in step.sources:
+            if source.klass == SKILL and source.part == CALL and source.subject not in self.skills:
+                self.skills.append(source.subject)
+        opened = self.open_windows
+        if opened:
+            for call, waits_for in step.calls.items():
+                if waits_for == AGENT:
+                    self.launches[call] = opened
+            for stale in list(self.launches)[:-_OPEN_LAUNCHES]:
+                del self.launches[stale]
+        if not self.launches:
+            return
+        named = dict(zip(step.closed, step.agents, strict=False))
+        for call, entry in step.background.items():
+            if entry.get("kind") == AGENT:
+                named[call] = str(entry.get("task"))
+        for call, agent in named.items():
+            windows = self.launches.pop(call, None)
+            if windows is not None:
+                self.launched[agent] = windows
 
     def configure(self, settings: dict[str, str | None]) -> None:
         """What a record says the work since the record before it ran under.
@@ -264,6 +376,8 @@ class Ledger:
 
         if last is not None and self.open_placement:
             self.place_open_turn(last)
+        # A skill's window ends with its turn.
+        self.skills = []
         self.closed.extend(self.rows)
         for row in self.rows:
             row.provisional = False
@@ -370,10 +484,13 @@ class Ledger:
                 del self.requests[stale]
         if new and self.context is not None:
             self.context.request(key, step.parts, step.edits)
-        for part in step.parts:
-            self._add(part, before.get(part.key), step.at, key)
+        for index, part in enumerate(step.parts):
+            # A new request counts once in its windows, on the row of its first part.
+            self._add(part, before.get(part.key), step.at, key, new and index == 0)
 
-    def _add(self, part: Part, before: list | None, at: float, request: str | None) -> None:
+    def _add(
+        self, part: Part, before: list | None, at: float, request: str | None, first: bool
+    ) -> None:
         tokens = part.tokens
         cost = part.cost
         if before is not None:
@@ -391,6 +508,13 @@ class Ledger:
         if cost is not None:
             row.cost = (row.cost or 0.0) + cost
             row.book = PRICE_BOOK
+        for skill in self.open_windows:
+            window = row.windows.setdefault(skill, Window())
+            window.requests += int(first)
+            for kind, count in tokens.items():
+                window.tokens[kind] = window.tokens.get(kind, 0) + count
+            if cost is not None:
+                window.cost = (window.cost or 0.0) + cost
         if self.context is not None:
             prior = before[1] if before is not None else None
             self.context.charge(row.split, row.notes, request, part, tokens, part.cost, prior)
@@ -484,8 +608,8 @@ def write_rows(
     agent: str,
     rows: list[Row],
 ) -> None:
-    """Insert the new rows and update the ones read back, each with its parts, inside the
-    caller's transaction. A row read back has its parts written anew."""
+    """Insert the new rows and update the ones read back, each with its parts and its
+    windows, inside the caller's transaction. A row read back has both written anew."""
 
     for row in rows:
         values = segment_values(row)
@@ -495,7 +619,59 @@ def write_rows(
             segment = row.identity
             conn.execute(_UPDATE, (*values, segment))
             conn.execute("DELETE FROM usage_context_parts WHERE segment_id = ?", (segment,))
+            conn.execute("DELETE FROM usage_skill_windows WHERE segment_id = ?", (segment,))
         conn.executemany(_INSERT_PART, part_values(segment, row))
+        conn.executemany(_INSERT_WINDOW, window_values(segment, row))
+
+
+def window_values(segment: int | None, row: Row) -> list[tuple]:
+    """A row's windows as `usage_skill_windows` keeps them: a kind no request reported, and
+    a cost no price gave, are NULL, as on the segment."""
+
+    return [
+        (
+            segment,
+            skill,
+            window.requests,
+            *(window.tokens.get(kind) for kind in TOKEN_COLUMNS),
+            window.cost,
+        )
+        for skill, window in row.windows.items()
+    ]
+
+
+def launched_in(conn: sqlite3.Connection, session: str, agent: str) -> list[str | None]:
+    """The windows a subagent's launch was made in, as its session's main run keeps them
+    (`Ledger.launched`); none when that run knows of none, or has not been read that far."""
+
+    found = conn.execute(
+        "SELECT launched.value FROM usage_runs AS run,"
+        " json_each(run.state, '$.ledger.launched') AS launched"
+        " WHERE run.session_id = ? AND run.agent_id = '' AND launched.key = ?",
+        (session, agent),
+    ).fetchone()
+    windows = json.loads(found[0]) if found is not None and found[0] is not None else []
+    return [None if skill is None else str(skill) for skill in windows]
+
+
+def mark_inheritors(
+    conn: sqlite3.Connection, session: str, launched: Mapping[str, Iterable[str | None]]
+) -> None:
+    """Make stale, inside the caller's transaction, every subagent run of `session` read with
+    other windows than its launch was made in: one read before the result that names it was,
+    whose rows hold no window of it. Reading it again finds them (`launched_in`).
+
+    Asked for every launch the main run knows, at each of its writes, so a subagent whose
+    reading again started before its launch was known is made stale anew at the next one.
+    """
+
+    for agent, windows in launched.items():
+        conn.execute(
+            "UPDATE usage_runs SET reading = 0, reread_refused = NULL, refused_reading = NULL"
+            " WHERE session_id = ? AND agent_id = ? AND read_offset > 0 AND reading != 0"
+            " AND json(COALESCE(json_extract(state, '$.ledger.inherited'), '[]')) != json(?)",
+            (session, agent, json.dumps(list(windows))),
+        )
 
 
 def part_values(segment: int | None, row: Row) -> list[tuple]:
@@ -564,6 +740,11 @@ _INSERT_PART = (
     " chars, appended_tokens, input_tokens, cached_read_tokens, cache_write_5m_tokens,"
     " cache_write_1h_tokens, output_tokens, reasoning_tokens, estimated_api_cost_usd,"
     " estimated_tokens) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+)
+_INSERT_WINDOW = (
+    "INSERT INTO usage_skill_windows(segment_id, skill, requests, input_tokens,"
+    " cached_read_tokens, cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,"
+    " reasoning_tokens, estimated_api_cost_usd) VALUES (?,?,?,?,?,?,?,?,?,?)"
 )
 SELECT_PROVISIONAL = "SELECT * FROM usage_segments WHERE run_id = ? AND provisional = 1 ORDER BY id"
 

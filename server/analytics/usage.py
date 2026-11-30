@@ -53,6 +53,11 @@ beside the figures as `unplaced`, in total and by the same groups, for the perio
 for its comparison, so a reader can tell a rise from the samples starting to name the
 account. It is in no other figure, and an organization the filter admits itself is not
 in it: its work is in the figures already.
+
+Grouped by `context` or `context_source`, and only then, the answer also says what the
+requests made while each skill ran spent (`skill_windows`), cut by time as their stretches
+are and filtered as they are. A request counts in every window open when it was made, so the
+windows overlap the groups and one another, and no total, group or step holds them.
 """
 
 from __future__ import annotations
@@ -64,6 +69,7 @@ import sqlite3
 import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 from .. import sessions
 from ..planning import executors, item_projects, live_sessions
@@ -71,7 +77,7 @@ from ..planning import usage as item_usage
 from ..planning.usage import MAX_STEPS, STEPS, UsageQueryError, Value
 from ..projects import project_registry
 from ..quota import accounts, seats
-from . import context_parts, space_scope
+from . import context_parts, skill_windows, space_scope
 
 ACCOUNT = "account"
 PROJECT = "project"
@@ -430,6 +436,28 @@ def _spent(total: int, moment: int, started: int, ended: int) -> int:
     return (2 * total * (moment - started) + length) // (2 * length)
 
 
+def _cut(
+    totals: Sequence[int | None], started: int, ended: int, bounds: Sequence[int]
+) -> list[tuple[int, list[int | None]]]:
+    """What a stretch's whole counts spend in each interval it falls in, by time: a count
+    `None` stays `None`."""
+
+    found = []
+    for interval in _intervals(started, ended, bounds):
+        low, high = bounds[interval], bounds[interval + 1]
+        if low <= started and ended <= high:
+            share: list[int | None] = list(totals)
+        else:
+            share = [
+                None
+                if total is None
+                else _spent(total, high, started, ended) - _spent(total, low, started, ended)
+                for total in totals
+            ]
+        found.append((interval, share))
+    return found
+
+
 def _parts(row: Sequence, bounds: Sequence[int]) -> list[tuple[int, _Part]]:
     """What a stretch spends in each interval it falls in."""
 
@@ -443,17 +471,7 @@ def _parts(row: Sequence, bounds: Sequence[int]) -> list[tuple[int, _Part]]:
     ]
     totals = [milliseconds, estimated, micro_usd, *tokens]
     parts = []
-    for interval in _intervals(started, ended, bounds):
-        low, high = bounds[interval], bounds[interval + 1]
-        if low <= started and ended <= high:
-            share: list[int | None] = list(totals)
-        else:
-            share = [
-                None
-                if total is None
-                else _spent(total, high, started, ended) - _spent(total, low, started, ended)
-                for total in totals
-            ]
+    for interval, share in _cut(totals, started, ended, bounds):
         spent_tokens = share[3:]
         parts.append(
             (
@@ -626,6 +644,9 @@ class _Window:
     total: Tally = field(default_factory=Tally)
     groups: dict[tuple[Value, ...], Tally] = field(default_factory=dict)
     unpriced_models: set[str] = field(default_factory=set)
+    #: What the requests made while each skill ran spent, read beside the context's parts
+    #: and added to none of the figures above (`skill_windows`).
+    skills: dict[str | None, skill_windows.Window] = field(default_factory=dict)
 
 
 def _with_seats(
@@ -1042,6 +1063,11 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
             listing=request.listing,
         )
     )
+    windows = (
+        None
+        if split is None
+        else skill_windows.stored(conn, _stamp(bounds[-1], up=True), _stamp(bounds[0], up=False))
+    )
     main, earlier = _Window(), _Window()
     loose, loose_earlier = _Window(), _Window()
     steps = [Tally() for _ in range(len(bounds) - 1 - first)]
@@ -1066,6 +1092,8 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
         )
         if several is not None and project_reads is not None and key[several] is item_usage.SEVERAL:
             combinations.setdefault(key, set()).add(project_reads.of(row) or frozenset())
+        if windows is not None and placed:
+            _add_windows(row, windows.get(int(row[_SEGMENT]), ()), bounds, first, main, earlier)
         unpriced_model = (
             row[_MODEL]
             if row[_COST] is None
@@ -1114,15 +1142,33 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
     )
 
 
+def _add_windows(
+    row: Sequence,
+    windows: Iterable[tuple[str | None, skill_windows.Figures]],
+    bounds: Sequence[int],
+    first: int,
+    main: _Window,
+    earlier: _Window,
+) -> None:
+    """A stretch's skill windows, each cut by time as the stretch is, to the period's skills."""
+
+    started, ended = _stored(str(row[_STARTED])), _stored(str(row[_ENDED]))
+    for skill, figures in windows:
+        for interval, share in _cut(figures, started, ended, bounds):
+            into = earlier if interval < first else main
+            into.skills.setdefault(skill, skill_windows.Window()).add(share)
+
+
 def tallies(
     conn: sqlite3.Connection, request: UsageQuery
-) -> tuple[Tally, dict[tuple[Value, ...], Tally]]:
-    """What the period's work added up to, in total and by group, before anything names it:
-    the figures `read` publishes, for a read that writes them its own way (`context`)."""
+) -> tuple[Tally, dict[tuple[Value, ...], Tally], dict[str | None, skill_windows.Window]]:
+    """What the period's work added up to, in total, by group and, grouped by what the context
+    held, in each skill's window, before anything names it: the figures `read` publishes, for a
+    read that writes them its own way (`context`)."""
 
     with _ONE_AT_A_TIME:
         found = _collect(conn, request)
-    return found.main.total, found.main.groups
+    return found.main.total, found.main.groups, found.main.skills
 
 
 def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
@@ -1148,7 +1194,7 @@ def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
         return item_usage.at(moment, zone)
 
     last = conn.execute("SELECT MAX(last_at) FROM usage_runs").fetchone()[0]
-    return {
+    answer: dict[str, Any] = {
         "period": {
             "from": at(request.start),
             "to": at(request.end),
@@ -1185,6 +1231,13 @@ def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
             else None
         ),
     }
+    # Only a read by the context carries the windows: an answer by any other dimension keeps
+    # the keys it had before them, for a reader whose schema admits no other.
+    if any(dimension in CONTEXT_DIMENSIONS for dimension in request.group_by):
+        answer["skill_windows"] = skill_windows.lines(main.skills)
+        if answer["comparison"] is not None:
+            answer["comparison"]["skill_windows"] = skill_windows.lines(earlier.skills)
+    return answer
 
 
 __all__ = [

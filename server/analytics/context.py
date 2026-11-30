@@ -10,11 +10,16 @@ millionth of a dollar, written for a reader who asks what the tokens went to:
   `unattributed`, the tokens no record explains by reason, they add up to `total` too;
 - by `listing`, the sources are the skills of the skill listing instead, each its share of the
   listing by the characters of its lines (`context_parts.split_listing`), and with `rest` they
-  add up to the listing's part exactly; by `class`, there are none.
+  add up to the listing's part exactly; by `class`, there are none;
+- `skill_windows`, the first `limit` skills by tokens, say what the requests made while each
+  skill ran spent (`skill_windows`), and `skill_windows_left` how many more there are. They are
+  not a split: a request counts in every window open when it was made, so they overlap the
+  classes and one another, and nothing adds them up or gives them a share.
 
 The tool's answer is held to `MAX_CHARACTERS` as one line of JSON, the form a tool's answer
-takes: past it the last sources go into `rest` until it fits, and `truncated` says so. The
-command and the HTTP read give every source the limit allows.
+takes: past it the last skill windows go first, then the last sources go into `rest`, until it
+fits, and `truncated` says so. The command and the HTTP read give every source and window the
+limit allows.
 
 A request names a period, by default the `DEFAULT_DAYS` days up to now; with `item` the work on
 that item, a goal's or a stage's with everything under it, as its card counts it; with
@@ -33,7 +38,7 @@ from dataclasses import dataclass
 from ..planning import chain, model, read_model
 from ..planning import usage as item_usage
 from ..telemetry.usage_sources import UNATTRIBUTED
-from . import usage
+from . import skill_windows, usage
 from .usage import UsageQueryError
 
 INTERFACE = "valkama-usage-context"
@@ -55,6 +60,11 @@ ATTRIBUTION_BASIS = (
     "A request splits by its sources: what grew between two requests goes to the records that"
     " came between them, measured when one source added it and shared by characters when"
     " several did; what a request read again goes to each source by its live tokens."
+)
+WINDOW_BASIS = (
+    "A skill's window is what the requests from its call to the end of its turn, and the"
+    " subagents launched meanwhile, spent. A request counts in every window open when it was"
+    " made, so the windows overlap the classes and one another and add up with neither."
 )
 _DAY = 86_400
 
@@ -148,7 +158,7 @@ def read(
         filters[usage.WORK_ITEM] = frozenset(items)
     if request.session is not None:
         filters[usage.EXECUTOR] = frozenset({request.session})
-    _, groups = usage.tallies(
+    _, groups, windows = usage.tallies(
         conn,
         usage.UsageQuery(
             start=request.start,
@@ -182,6 +192,7 @@ def read(
         "limit": request.limit,
         "cost_basis": item_usage.COST_BASIS,
         "attribution_basis": ATTRIBUTION_BASIS,
+        "window_basis": WINDOW_BASIS,
         "total": _measures(total),
         "classes": [
             {"class": klass, **_measures(tally)} for klass, tally in _ranked(classes.items())
@@ -209,18 +220,28 @@ def read(
             ({"skill": skill, "share": _share(tally.priced(), listed)}, tally)
             for skill, tally in _ranked(skills.items())
         ]
+    windowed = skill_windows.lines(windows)
     shown = min(request.limit, len(ranked))
+    opened = min(request.limit, len(windowed))
     while True:
         answer = {
             **head,
             "sources": [{**named, **_measures(tally)} for named, tally in ranked[:shown]],
             "rest": _rest([tally for _, tally in ranked[shown:]]),
             "unattributed": unattributed,
-            "truncated": shown < min(request.limit, len(ranked)),
+            "skill_windows": windowed[:opened],
+            "skill_windows_left": len(windowed) - opened,
+            "truncated": shown < min(request.limit, len(ranked))
+            or opened < min(request.limit, len(windowed)),
         }
-        if max_characters is None or shown == 0 or characters(answer) <= max_characters:
+        if max_characters is None or characters(answer) <= max_characters:
             return answer
-        shown -= 1
+        if opened > 0:
+            opened -= 1
+        elif shown > 0:
+            shown -= 1
+        else:
+            return answer
 
 
 def characters(answer: Mapping) -> int:
@@ -338,13 +359,21 @@ def render(answer: Mapping) -> str:
     if answer["unattributed"]:
         lines += ["", "Unattributed"]
         lines += [_line(row["reason"] or "(no reason)", row) for row in answer["unattributed"]]
+    if answer["skill_windows"]:
+        lines += ["", "While each skill ran (overlapping the above and each other, in no total)"]
+        for row in answer["skill_windows"]:
+            requests = f"{row['requests']} request{'' if row['requests'] == 1 else 's'}"
+            name = f"{row['skill'] or '(no name)'}, {requests}"
+            lines.append(_line(name, row, estimated_share=False))
+        if answer["skill_windows_left"]:
+            lines.append(f"  {answer['skill_windows_left']} more")
     return "\n".join(lines)
 
 
-def _line(name: str, row: Mapping) -> str:
+def _line(name: str, row: Mapping, *, estimated_share: bool = True) -> str:
     tokens = sum(count or 0 for kind, count in row["tokens"].items() if kind != "reasoning")
     cost = row["estimated_api_cost_usd"]
-    estimated = _percent(row["estimated_tokens"], tokens)
+    estimated = _percent(row["estimated_tokens"], tokens) if estimated_share else ""
     shown = "-" if cost is None else f"{cost:.2f}"
     return f"  {name[:42]:<42} {tokens:>14,} {shown:>10} {estimated:>9}"
 
@@ -359,6 +388,7 @@ __all__ = [
     "INTERFACE",
     "MAX_CHARACTERS",
     "MAX_LIMIT",
+    "WINDOW_BASIS",
     "ContextQuery",
     "ItemNotFoundError",
     "characters",
