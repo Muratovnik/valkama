@@ -19,7 +19,8 @@
  * Every control carries `data-walk-target`, the id the keyboard's walk knows it by:
  * `frame:<id>:fold` and `frame:<id>`; a header drawn only to be measured carries none.
  * The header itself is `data-frame-head`, and its padding is the air between its ink and
- * the cards under it, which a card's live marks keep clear of (`liveMarksAt`).
+ * the cards under it, which a card's ring keeps clear of down to a half and crosses farther
+ * out (`liveMarksAt`).
  */
 import { computed, useTemplateRef } from 'vue'
 

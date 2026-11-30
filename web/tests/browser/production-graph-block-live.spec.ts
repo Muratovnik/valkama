@@ -3,24 +3,22 @@
  * (`GraphNodeCard`, `GraphNodeBlock`): close up its card is ringed in the hue of work under
  * way beside its sign and word, and zoomed out past reading its block keeps the ring and
  * carries the sign on a disc centred on its bottom edge at its end. Each keeps one size on
- * the screen, within an eighth of a halving either way, as far out as the air the layout
- * leaves round a card holds it: the ring while it stays 6 units past the card, the disc down
- * to about a third. Farther out they shrink with the block, and the marks of two neighbours
- * never meet, nor the ink of a frame's header. Nothing of them moves, under a preference for
- * reduced motion too, and a forced palette keeps both drawn.
+ * the screen, within an eighth of a halving either way: the ring its 4px down to a quarter,
+ * the disc its 18px down to about a third. Farther out they shrink with the block. The marks
+ * of two neighbours side by side never meet; far out the disc of a card stands on the ring of
+ * the card under it, and a ring on the ink of the frame's header over it, by 8 of the field's
+ * units at most. Out past an eighth the fill tells work going on instead
+ * (`production-graph-block-fill.spec.ts`). Nothing of them moves, under a preference for reduced motion too, and a forced
+ * palette keeps both drawn.
  *
  * Served the broad synthetic space with two cards of one open frame worked on: one with its
- * links, one with every link of it taken away. No other item has live work. The neighbours'
- * case is served the same space with every open task worked on.
+ * links, one with every link of it taken away. No other item has live work. The neighbours' case is served the same space with every open task worked on.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { installBackend } from './backend.ts'
-import { graphRoute } from './chainFixtures.ts'
-import { fitWhole, settledZoom, zoomOutButton } from './graphFieldCamera.ts'
+import { fitWhole, openBroadField, settledZoom, zoomOutUnder } from './graphFieldCamera.ts'
 import { allWorkingSpace, blockLiveSpace } from './served/graphs.ts'
-import { spaceAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
 
 const space = blockLiveSpace()
@@ -31,12 +29,13 @@ const RING_REACH = 4
 const DISC = 18
 /**
  * The most each keeps to in the field's units, farther out than it can keep its size: the
- * ring 6 past the card, under the 8 between a frame header's ink and the card under it, and
- * the disc 56 across, its lower half 28 into the 36 units to the next card and short of the
- * 6 of that card's ring.
+ * ring 16 past the card, its 4px at a quarter, and the disc 56 across, its lower half 28 into
+ * the 36 units to the next card.
  */
-const RING_UNITS = 6
+const RING_UNITS = 16
 const DISC_UNITS = 56
+/** How far, in the field's units, a ring far out may stand over the disc or header ink over it. */
+const OVERLAP_MOST = 8
 /** Down to this zoom both keep their size on the screen: the disc reaches its most there. */
 const HELD_DOWN_TO = DISC / DISC_UNITS
 /** How far the size on the screen may stray: the zoom is followed in quarters of a halving. */
@@ -46,30 +45,7 @@ const EDGE = 0.5
 /** The least gap the layout leaves between two cards, one over the other or side by side. */
 const LEAST_GAP = 36
 
-async function serve(page: Page, read: object = space.read) {
-  await page.setViewportSize({ width: 1500, height: 900 })
-  await installBackend(page)
-  await page.route('**/api/planning?*', (route) =>
-    route.fulfill(spaceAnswer(new URL(route.request().url()).searchParams, read)),
-  )
-  await page.goto(graphRoute({}))
-  await expect(page.locator('.graph-canvas.settled')).toBeVisible()
-}
-
-/** Press «Zoom out» until the camera stands under `ceiling`. */
-async function zoomOutUnder(page: Page, ceiling: number) {
-  await expect
-    .poll(
-      async () => {
-        if ((await settledZoom(page)) < ceiling) return true
-        await zoomOutButton(page).click()
-        return false
-      },
-      { timeout: 30_000 },
-    )
-    .toBe(true)
-  return settledZoom(page)
-}
+const serve = (page: Page, read: object = space.read) => openBroadField(page, 1500, 900, read)
 
 interface Mark {
   /** The card is drawn as a block. */
@@ -169,7 +145,7 @@ const within = (value: number | null | undefined, size: number) => [
 /** The ring's reach on the screen at `zoom`: its 4px, or its most in units where that is less. */
 const ringAt = (zoom: number) => Math.min(RING_REACH, RING_UNITS * zoom)
 
-/** The ring's stroke on the screen at `zoom`: half its reach, 2px, or 3 units where that is less. */
+/** The ring's stroke on the screen at `zoom`: half its reach, 2px, or 8 units where that is less. */
 const strokeAt = (zoom: number) => ringAt(zoom) / 2
 
 test('the fixture works on one card with links and one with none, and on nothing else', () => {
@@ -324,11 +300,15 @@ const liveField = (page: Page, zoom: number) =>
     return { cards, heads }
   }, zoom)
 
-/** The least room between two cards' marks, and between a card's marks and the header over it. */
+/**
+ * The least room between the marks of two cards beside each other and of two one over the
+ * other, and between a card's marks and the ink of the header over it.
+ */
 async function leastRoom(page: Page, zoom: number) {
   const { cards, heads } = await liveField(page, zoom)
   const pairs = cards.flatMap((one, index) => cards.slice(index + 1).map((other) => [one, other]))
   const column = pairs.filter(([one, other]) => overOne(one.card, other.card))
+  const beside = pairs.filter(([one, other]) => !overOne(one.card, other.card))
   const under = cards.flatMap((card) =>
     heads
       .filter((head) => overOne(card.card, head) && Math.abs(card.card.top - head.bottom) < 1)
@@ -338,7 +318,9 @@ async function leastRoom(page: Page, zoom: number) {
     cards: cards.length,
     /** The least gap between two ringed cards one over the other, as the layout set them. */
     columnGap: Math.min(...column.map(([one, other]) => apart(one.card, other.card))),
-    marks: Math.min(...pairs.map(([one, other]) => apart(one.marks, other.marks))),
+    beside: beside.length,
+    marksBeside: Math.min(...beside.map(([one, other]) => apart(one.marks, other.marks))),
+    marksOver: Math.min(...column.map(([one, other]) => apart(one.marks, other.marks))),
     under: under.length,
     head: Math.min(...under),
   }
@@ -358,7 +340,7 @@ const BLOCK_ZOOMS: ((page: Page) => Promise<number>)[] = [
   },
 ]
 
-test("two working neighbours' marks never meet, nor the ink of the header over them", async ({
+test("two working neighbours' marks side by side never meet, and over each other or a header's ink by 8 units at most", async ({
   page,
 }) => {
   await serve(page, allWorkingSpace())
@@ -366,12 +348,14 @@ test("two working neighbours' marks never meet, nor the ink of the header over t
     const zoom = await stop(page)
     const room = await leastRoom(page, zoom)
     expect(room.cards).toBeGreaterThan(1)
+    expect(room.beside).toBeGreaterThan(0)
     // Two of them stand one over the other at the layout's least gap between two cards.
     expect(room.columnGap).toBeCloseTo(LEAST_GAP, 0)
     expect(room.under).toBeGreaterThan(0)
     // Each zoom says whether it holds, whatever an earlier one said.
-    expect.soft(room.marks, `marks apart at ${zoom}`).toBeGreaterThan(0)
-    expect.soft(room.head, `clear of the header at ${zoom}`).toBeGreaterThan(0)
+    expect.soft(room.marksBeside, `marks beside apart at ${zoom}`).toBeGreaterThan(0)
+    expect.soft(room.marksOver, `marks over at ${zoom}`).toBeGreaterThanOrEqual(-OVERLAP_MOST - 0.1)
+    expect.soft(room.head, `over the header at ${zoom}`).toBeGreaterThanOrEqual(-OVERLAP_MOST - 0.1)
   }
 })
 

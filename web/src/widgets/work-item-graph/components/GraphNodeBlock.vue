@@ -8,25 +8,33 @@
  *
  * A block with live work on it carries the session's sign its card draws (`SessionSign`,
  * held still), on a disc of the sheet's ground on the block's lower end corner, and says
- * which in `data-live`. A held block is already the colour of work under way, so the colour
- * alone cannot tell a task being worked on from one a session only holds: the sign does, at
- * a zoom where the card's word is gone, and the ring the card draws round work going on
- * (`GraphNodeCard`) says it besides. The disc keeps one size on the screen, 18px, at any
- * zoom down to about a quarter; farther out it stays 64 of the field's units and shrinks with
- * the block (`liveMarksAt`, whose size the card writes as `--live-disc`), at most 56. Its
- * centre stands on the block's bottom edge and its end edge on the block's end, so it stands
- * under the reference and takes none of its room, and its lower half keeps within the 36
- * units to the next card, short of that card's ring: the signs and rings of neighbouring
- * blocks never meet, and none stands over another block.
+ * which in `data-live`. A held block is the colour of work under way, so the colour alone
+ * cannot tell a task being worked on from one a session only holds: the sign does, at a zoom
+ * where the card's word is gone, and the ring the card draws round work going on
+ * (`GraphNodeCard`) says it besides. The disc keeps one size on the screen, 18px, down to
+ * about a third; farther out it stays 56 of the field's units and shrinks with the block
+ * (`liveMarksAt`, whose size the card writes as `--live-disc`). Its centre stands on the
+ * block's bottom edge and its end edge on the block's end, so it stands under the reference
+ * and takes none of its room; its lower half reaches 28 below the block, over the ring of a
+ * card under it by 8 units at most.
+ *
+ * Out past the zoom where the reference, the ring and the disc are all too small to tell
+ * work going on from a hold (`workFillsAt`), the fill tells it outside a chain: a block with
+ * work going on is filled in the hue of work under way whatever its state, and a held block
+ * with none goes muted, that hue at under half its strength over the card's ground. The
+ * block says which in `data-fill`, `working` or `held`, and says nothing nearer in, where
+ * its state's colour stands. Only such a block reads that zoom (`useGraphWorkFills`). A
+ * chain's colours are its places in the chain, not holds, and stay as they are.
  *
  * The reference is grown to read at this zoom, and held to what the block has room
  * for, so a long one stands whole at a smaller size rather than running off the edge.
  */
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 
+import { useGraphWorkFills } from '@/widgets/work-item-graph/composables/useGraphLiveScale.ts'
 import type { LiveWork } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import { NODE_WIDTH } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
-import { signOf } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
+import { signOf, workGoesOn } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
 
 import type { ChainGroup } from '@/shared/api/planningChainGroups.ts'
 import { statePresentation } from '@/shared/lib/uiSystem.ts'
@@ -55,6 +63,23 @@ const REFERENCE_ROOM = NODE_WIDTH - 48
 const REFERENCE_LARGEST = 2.2
 
 const sign = computed(() => (live ? signOf(live) : null))
+
+const fills = useGraphWorkFills()
+/**
+ * What the fill says far out (see the script's head), or null where the state's colour
+ * stands. The zoom is read last, so a block that is neither held nor worked on never reads it.
+ */
+const fill = computed<'working' | 'held' | null>(() => {
+  if (chainGroup) return null
+  if (workGoesOn(live ?? undefined)) return fills.value ? 'working' : null
+  return markerState === 'claimed' && fills.value ? 'held' : null
+})
+/** The fill's word, said only where the fill says something: nearer in the attribute is absent. */
+const fillWord = computed(() => fill.value ?? undefined)
+/** The block's colour outside a chain: the hue of work under way where its fill says work, else its state's. */
+const markerTone = computed(() =>
+  fill.value === 'working' ? 'info' : statePresentation('work-item-node-marker', markerState).tone,
+)
 const label = useTemplateRef<HTMLElement>('reference-label')
 const scale = ref(REFERENCE_LARGEST)
 
@@ -80,7 +105,8 @@ watch(() => reference, fitReference, { flush: 'post' })
       v-else
       class="flow-node-dot"
       :class="{ root }"
-      :data-tone="statePresentation('work-item-node-marker', markerState).tone"
+      :data-fill="fillWord"
+      :data-tone="markerTone"
     />
     <span
       ref="reference-label"
@@ -132,6 +158,12 @@ watch(() => reference, fitReference, { flush: 'post' })
 
   &[data-tone='danger'] {
     background: var(--color-danger);
+  }
+
+  /* A hold with no work going on, far out: the hue of work under way, muted over the card's
+     ground (see the script's head). */
+  &[data-fill='held'] {
+    background: color-mix(in srgb, var(--color-info) 45%, transparent);
   }
 }
 

@@ -10,12 +10,13 @@
  * block alike (`data-live-ring`, its stroke `data-live-ring-stroke`): a held card is already
  * that hue as a block, and the ring is what tells work going on from a session's hold at a
  * zoom where no word is left. The ring
- * stands 2px off the card and is 2px wide on the screen while the field leaves it room;
- * farther out each half stays 3 of the field's units and shrinks with the card
- * (`liveMarksAt`), so the ring keeps clear of the ink of a frame's header 8 units over it,
- * and of every neighbour's marks. Only a card with live work on it reads the zoom's scale
- * (`useGraphLiveScale`) and writes the marks' sizes on itself, for its ring and its block's
- * sign: every other card keeps no value that follows the zoom.
+ * stands 2px off the card and is 2px wide on the screen down to a quarter; farther out each
+ * half stays 8 of the field's units and shrinks with the card (`liveMarksAt`). Zoomed out
+ * past a half it crosses the ink of a frame's header 8 units over the card, and past about
+ * a third meets the disc of the card over it, as the price of its one size. Only a card with live work on it reads the
+ * zoom's scale (`useGraphLiveScale`) and writes the marks' sizes on itself, for its ring and
+ * its block's sign: every other card keeps no value that follows the zoom, and of them only
+ * a held block reads the one zoom where its fill changes (`GraphNodeBlock`).
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'

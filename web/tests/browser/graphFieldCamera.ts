@@ -14,12 +14,20 @@ import { spaceAnswer } from './servedAnswers.ts'
 
 export const broadModel = broadSpace().model
 
-/** Serve the broad space at this window and open its field, in the open or the whole reading. */
-export async function openBroadField(page: Page, width: number, height = 900) {
+/**
+ * Serve the broad space, or the reading of it `read` gives, at this window and open its
+ * field, in the open or the whole reading.
+ */
+export async function openBroadField(
+  page: Page,
+  width: number,
+  height = 900,
+  read: object = broadRead(),
+) {
   await page.setViewportSize({ width, height })
   await installBackend(page)
   await page.route('**/api/planning?*', (route) =>
-    route.fulfill(spaceAnswer(new URL(route.request().url()).searchParams, broadRead())),
+    route.fulfill(spaceAnswer(new URL(route.request().url()).searchParams, read)),
   )
   await page.goto(graphRoute({}))
   await expect(page.locator('.graph-canvas.settled')).toBeVisible()
@@ -30,6 +38,21 @@ export const fitWhole = (page: Page) =>
 
 export const zoomOutButton = (page: Page) =>
   page.getByRole('button', { name: 'Zoom out', exact: true })
+
+/** Press «Zoom out» until the camera stands under `ceiling`, and say where it stopped. */
+export async function zoomOutUnder(page: Page, ceiling: number) {
+  await expect
+    .poll(
+      async () => {
+        if ((await settledZoom(page)) < ceiling) return true
+        await zoomOutButton(page).click()
+        return false
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true)
+  return settledZoom(page)
+}
 
 /** Where the camera stands now, read from the transform Vue Flow writes. */
 export async function camera(page: Page) {
