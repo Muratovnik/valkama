@@ -30,6 +30,7 @@ export const workItemUsageMessages = {
       ownRun: 'The session itself',
       wholeSession: 'Whole session',
       background: 'Background',
+      noBackground: 'no background',
       backgroundNote:
         'How long the session’s agents waited for their own background work after a turn ended, added up over its agents. It is not work and is in none of its figures.',
       noItem: 'No task',
@@ -89,6 +90,7 @@ export const workItemUsageMessages = {
       ownRun: 'Сама сессия',
       wholeSession: 'Вся сессия',
       background: 'Фон',
+      noBackground: 'нет фона',
       backgroundNote:
         'Сколько агенты сессии ждали собственную фоновую работу после конца хода, в сумме по агентам. Это не работа, и ни в одну её цифру фон не входит.',
       noItem: 'Без задачи',

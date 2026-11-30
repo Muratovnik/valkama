@@ -193,6 +193,62 @@ for (const locale of ['en', 'ru'] as const)
     })
   })
 
+/** How a panel is served and opened: a session's, or a task's, each with its figures of all time. */
+const PANELS = {
+  executor: async (page: Page) => {
+    await serve(page, SESSION_WORLD)
+    await page.route('**/api/planning/session/usage?*', (route) =>
+      route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify(usageAnswer(sessionUsage({ session_id: SESSION.id }))),
+      }),
+    )
+    return pageAt({ by: 'executor', detail: JSON.stringify({ by: 'executor', value: SESSION.id }) })
+  },
+  task: async (page: Page) => {
+    await serve(page, WORLD)
+    await serveTask(page)
+    await page.route('**/api/planning/work-item/usage?*', (route) =>
+      route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify(usageAnswer(richUsage({ estimated_api_cost_usd: ALL_TIME }))),
+      }),
+    )
+    return pageAt(detail)
+  },
+} as const
+
+for (const locale of ['en', 'ru'] as const)
+  for (const kind of ['executor', 'task'] as const)
+    test(`in ${locale} a ${kind}’s panel starts the figures of the period and of all time at one edge at every width`, async ({
+      page,
+    }, info) => {
+      await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
+      await page.setViewportSize({ width: 1280, height: 900 })
+      await page.goto(await PANELS[kind](page))
+      const panel = page.getByRole('dialog')
+      const allTime = panel.locator('[data-part="all-time"]')
+      await expect(allTime.locator('dd').first()).not.toBeEmpty()
+      const measured: Record<number, number[]> = {}
+      for (const width of [1280, 1024, 760, 620, 390]) {
+        await page.setViewportSize({ width, height: 900 })
+        // The left edge of each list's figures and of its names, in the panel's own terms.
+        const edges = await panel.evaluate((element) =>
+          ['figures', 'all-time'].flatMap((part) => {
+            const list = element.querySelector(`[data-part="${part}"]`)
+            const name = list?.querySelector('dt')?.getBoundingClientRect().left ?? Number.NaN
+            const figure = list?.querySelector('dd')?.getBoundingClientRect().left ?? Number.NaN
+            return [name, figure]
+          }),
+        )
+        measured[width] = edges
+        const [periodName, periodFigure, allName, allFigure] = edges
+        expect(Math.abs(periodName - allName), `names at ${width}px`).toBeLessThan(0.5)
+        expect(Math.abs(periodFigure - allFigure), `figures at ${width}px`).toBeLessThan(0.5)
+      }
+      await record(info, `one edge ${kind} ${locale}`, measured)
+    })
+
 for (const width of [1440, 1024])
   test(`at ${width}px the figures of all time stand whole inside the panel`, async ({
     page,

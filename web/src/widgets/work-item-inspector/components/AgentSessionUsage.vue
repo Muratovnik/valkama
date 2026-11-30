@@ -4,11 +4,14 @@
  * under it, in the column of its time and under its own word, how long its agents waited for
  * their own background work after a turn ended, which is not work and is in none of its figures;
  * and of the work what bound to no item at all, which has no card to be read on and stands only
- * here. What the background is stands in its figure's hint.
+ * here. What the background is, its figure says when pointed at, focused or pressed, as the
+ * tab's figures above it do (`WhyWords`).
  *
  * Its three rows hold their room while the read runs, so that the agents under them do not move
- * when it answers. A session with no read has no rows, and no zeros: one that waited for no
- * background work has no row for it.
+ * when it answers: a session that worked says its background even where there was none, «no
+ * background», so the background's row is there whatever the answer. A session with no read has
+ * no rows, and no zeros. Only a session with no work on no item answers with fewer rows than
+ * that room, and its agents move up by the row it does not have.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -50,7 +53,7 @@ const rows = computed(() => {
           },
         ]
       : []),
-    ...(background(session)
+    ...(saysAnything(total) || background(session)
       ? [
           {
             key: 'background',
@@ -58,8 +61,8 @@ const rows = computed(() => {
             facts: [
               {
                 key: 'background',
-                text: background(session),
-                title: t('workItem.usage.backgroundNote'),
+                text: background(session) || t('workItem.usage.noBackground'),
+                why: t('workItem.usage.backgroundNote'),
               },
             ],
           },

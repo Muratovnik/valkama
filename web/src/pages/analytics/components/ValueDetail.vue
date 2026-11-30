@@ -13,8 +13,10 @@
  *   page's measure, with what qualifies them — the time of agents at once added up, the cost an estimate at API
  *   prices, what the tokens count and, read by the minute, that a minute's figures are shared out
  *   (`useSectionCaveats`, of the value's own read) — said once in the «ⓘ» that ends their
- *   heading's line, «About these figures», never as a line of the panel: the section's «ⓘ» that
- *   says them on the page stands under the panel;
+ *   heading's line, «About the period's figures», never as a line of the panel: the section's «ⓘ»
+ *   that says them on the page stands under the panel. Each «ⓘ» of the panel names the figures it
+ *   speaks of, since a reader hears two of them; and the figures of every list start at one edge
+ *   (`ValueFigures`'s `room`);
  * - for a task, its figures of all time, the agents' time and the cost, as its card reads and
  *   says them and by the card's names for them (`useTaskAllTime`): a goal's or a stage's of its whole tree,
  *   the agents' time the card's «Agent time», never its «Work on the clock»; for an executor, its
@@ -237,6 +239,10 @@ const figures = computed(() => {
         ]),
   ]
 })
+/** The names of both lists of figures, which set one column of names for both (`ValueFigures`). */
+const figureNames = computed(() =>
+  [...figures.value, ...(allTime.value?.figures ?? [])].map((figure) => figure.name),
+)
 /** The figures' heading, with the period they are of as the page names a period. */
 const figuresTitle = computed(() => {
   const period = steps.value?.period
@@ -401,9 +407,12 @@ const lists = computed(() =>
           data-part="figures"
           :title="figuresTitle"
           :about="about"
-          :about-label="t('analytics.detail.about')"
+          :about-label="t('analytics.detail.aboutPeriod')"
         >
-          <ValueFigures :figures="figures" />
+          <ValueFigures
+            :figures="figures"
+            :room="figureNames"
+          />
         </PanelLevel>
         <PanelLevel
           v-if="allTime"
@@ -411,9 +420,12 @@ const lists = computed(() =>
           data-part="all-time"
           :title="allTime.title"
           :about="allTime.about"
-          :about-label="t('analytics.detail.about')"
+          :about-label="t('analytics.detail.aboutAllTime')"
         >
-          <ValueFigures :figures="allTime.figures" />
+          <ValueFigures
+            :figures="allTime.figures"
+            :room="figureNames"
+          />
         </PanelLevel>
         <ValueDays
           v-if="steps"
