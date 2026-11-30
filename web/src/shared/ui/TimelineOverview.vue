@@ -71,11 +71,17 @@ const folds = computed(() =>
   own.value.folds.map((fold, index) => ({ index, x: xAt(own.value, fold.start) })),
 )
 
-/** The frame's two ends on the overview, in pixels. */
+/** The narrowest the frame is drawn, in pixels: room for its ring on each side and a gap
+    between them, so a deep zoom still shows a ring and not a filled bar (four `--space-half`). */
+const FRAME_LEAST = 8
+
+/** The frame's two ends on the overview, in pixels; one narrower than `FRAME_LEAST` is drawn
+    that wide about its start, kept inside the overview. */
 const frame = computed(() => {
   const shown = shownSpan(props.view, props.field)
   const start = xAt(own.value, shown.start)
-  return { size: Math.max(xAt(own.value, shown.end) - start, 2), start }
+  const size = Math.max(xAt(own.value, shown.end) - start, FRAME_LEAST)
+  return { size, start: Math.max(0, Math.min(start, measured.value - size)) }
 })
 
 /** How far into the scope the tracks stand, as a share for the slider. */
@@ -207,17 +213,32 @@ function key(event: KeyboardEvent) {
   font: var(--font-count);
 }
 
-/* The part the tracks show: a tint of the ink over the columns, which the keyboard rings. */
+/* The part the tracks show: a tint of the ink over the columns, edged by a line of the ink
+   between two lines of the ground, so the edge stands out of the bare ground and of a column
+   alike. The band clips what passes its ends, so the keyboard's ring is drawn inside the edge,
+   over the line of the ink, with a wider line of the ground inside it. */
 .overview-frame {
   position: absolute;
   inset-block: 0;
   background: color-mix(in srgb, var(--color-text) 10%, transparent);
+  border: 1px solid var(--color-text);
   border-radius: var(--radius-control);
+  box-shadow:
+    0 0 0 1px var(--color-surface-recess),
+    inset 0 0 0 1px var(--color-surface-recess);
   cursor: grab;
+
+  &:focus-visible {
+    outline-offset: calc(-1 * var(--size-focus-ring));
+    box-shadow:
+      0 0 0 1px var(--color-surface-recess),
+      inset 0 0 0 calc(var(--size-focus-ring) + 1px) var(--color-surface-recess);
+  }
 
   @media (forced-colors: active) {
     background: Highlight;
     opacity: 0.4;
+    border-color: CanvasText;
     forced-color-adjust: none;
   }
 }

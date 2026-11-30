@@ -5,6 +5,9 @@
  *
  * - the axis writes no word over another and none past its ends, at every zoom and width, and
  *   names a moment of the clock even over the whole scope (`TimelineAxis`);
+ * - the overview's frame shows the keyboard's ring whole, nothing clipping it, over the whole
+ *   scope and at the narrowest the deepest zoom draws it, and its edge stands at 3:1 or more
+ *   against the bare ground and a column alike (`TimelineOverview`);
  *
  * Every part is read by the hook its component documents (`data-region`, `data-key`,
  * `data-part`, `data-fold`, `data-id`).
@@ -12,6 +15,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { contrast } from '../paletteColors.ts'
 import { test } from './test.ts'
 import { WORST_FOLDS } from './timelineWorstFixtures.ts'
 
@@ -106,6 +110,138 @@ async function zoomIn(page: Page) {
   // The zoom is drawn once the overview's frame says the narrower part it shows.
   await expect(slider).not.toHaveAttribute('aria-valuetext', before)
 }
+
+/** The keyboard's ring about the focused frame, and each box around it that clips it. */
+function frameRing(page: Page) {
+  return page.locator('[data-region="frame"]').evaluate((frame) => {
+    const style = getComputedStyle(frame)
+    const width = style.outlineStyle === 'none' ? 0 : Number.parseFloat(style.outlineWidth)
+    const offset = Number.parseFloat(style.outlineOffset)
+    const box = frame.getBoundingClientRect()
+    const grow = (by: number) => ({
+      bottom: box.bottom + by,
+      left: box.left - by,
+      right: box.right + by,
+      top: box.top - by,
+    })
+    const outer = grow(offset + width)
+    const inner = grow(offset)
+    const clips: string[] = []
+    let cut: string[] = []
+    for (let up = frame.parentElement; up; up = up.parentElement) {
+      const { overflowX, overflowY } = getComputedStyle(up)
+      if (overflowX === 'visible' && overflowY === 'visible') continue
+      const name = up.dataset.region ?? up.tagName.toLowerCase()
+      clips.push(name)
+      const edge = up.getBoundingClientRect()
+      const inside =
+        outer.left >= edge.left - 0.5 &&
+        outer.right <= edge.right + 0.5 &&
+        outer.top >= edge.top - 0.5 &&
+        outer.bottom <= edge.bottom + 0.5
+      if (!inside) cut = [...cut, name]
+    }
+    return { clips, cut, hole: inner.right - inner.left, width }
+  })
+}
+
+/**
+ * The frame's edge as the screen paints it, each colour laid over the overview's ground on a
+ * canvas of one pixel: the ground, a column, the line the edge draws (its border, or its tint
+ * where it has none) and the line just outside it (its outer shadow), as hex.
+ */
+function frameColours(page: Page) {
+  return page.locator('[data-region="frame"]').evaluate((frame) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1
+    canvas.height = 1
+    const brush = canvas.getContext('2d', { willReadFrequently: true })
+    const style = getComputedStyle(frame)
+    const overview = frame.closest('[data-region="overview"]')
+    const column = overview?.querySelector('.overview-column')
+    const ground = overview ? getComputedStyle(overview).backgroundColor : 'black'
+    const paint = (top: string) => {
+      if (!brush) return ''
+      for (const layer of [ground, top]) {
+        brush.fillStyle = layer
+        brush.fillRect(0, 0, 1, 1)
+      }
+      const [red = 0, green = 0, blue = 0] = brush.getImageData(0, 0, 1, 1).data
+      return `#${[red, green, blue].map((value) => value.toString(16).padStart(2, '0')).join('')}`
+    }
+    const bordered = Number.parseFloat(style.borderTopWidth) > 0
+    const outer = /(?:rgba?|color)\([^)]+\)/u.exec(style.boxShadow)?.[0]
+    return {
+      bar: paint(column ? getComputedStyle(column).backgroundColor : ground),
+      ground: paint(ground),
+      line: paint(bordered ? style.borderTopColor : style.backgroundColor),
+      outer: outer ? paint(outer) : null,
+    }
+  })
+}
+
+/**
+ * The frame's edge against what stands beside it: the line it draws against the line outside
+ * it, or, with none, against the ground and a column; and its outer line against a column it
+ * crosses, since it parts the edge from the column there.
+ */
+async function frameEdge(page: Page) {
+  const { bar, ground, line, outer } = await frameColours(page)
+  const beside = outer ? [outer] : [ground, bar]
+  const pairs = beside.map((next) => contrast(line, next))
+  if (outer) pairs.push(contrast(outer, bar))
+  return { least: Math.min(...pairs), pairs: pairs.map((pair) => pair.toFixed(2)) }
+}
+
+test.describe("the overview's frame on the worst case", () => {
+  test('the ring stands whole, over the whole scope and at the deepest zoom at 390 px', async ({
+    page,
+  }) => {
+    await open(page, WIDTHS[0], 'ru')
+    await page.locator('[data-region="frame"]').focus()
+    const whole = await frameRing(page)
+    expect(whole.width).toBeGreaterThan(0)
+    // The overview clips what passes its ends: the ring must stay inside it.
+    expect(whole.clips).toContain('overview')
+    expect(whole.cut).toEqual([])
+    expect(whole.hole).toBeGreaterThan(0)
+    await open(page, WIDTHS[4], 'ru')
+    await page.locator('tr[data-id="main"]').focus()
+    await page.keyboard.press('ArrowRight')
+    for (let step = 1; step <= 6; step += 1) await zoomIn(page)
+    await page.locator('[data-region="frame"]').focus()
+    const deepest = await frameRing(page)
+    expect(deepest.width).toBeGreaterThan(0)
+    expect(deepest.clips).toContain('overview')
+    expect(deepest.cut).toEqual([])
+    // A gap stands between the ring's two sides, so it reads as a ring and not a bar.
+    expect(deepest.hole).toBeGreaterThan(0)
+  })
+
+  test('the check finds a ring the overview clips', async ({ page }) => {
+    // The present control of the absence above: the ring drawn outside the frame, as the page's
+    // rule draws it elsewhere, passes the overview's ends over the whole scope.
+    await open(page, WIDTHS[0], 'ru')
+    const slider = page.locator('[data-region="frame"]')
+    await slider.evaluate((node) => node.style.setProperty('outline-offset', '2px'))
+    await slider.focus()
+    const clipped = await frameRing(page)
+    expect(clipped.cut).toContain('overview')
+  })
+
+  test('the edge stands at 3:1 or more against the ground and a column', async ({ page }) => {
+    await open(page, WIDTHS[0], 'ru')
+    const edge = await frameEdge(page)
+    expect(edge.least, edge.pairs.join(' ')).toBeGreaterThanOrEqual(3)
+    // The control: the same reading of a frame with no edge of its own, only its tint.
+    await page.locator('[data-region="frame"]').evaluate((node) => {
+      node.style.setProperty('border', 'none')
+      node.style.setProperty('box-shadow', 'none')
+    })
+    const bare = await frameEdge(page)
+    expect(bare.least, bare.pairs.join(' ')).toBeLessThan(3)
+  })
+})
 
 test.describe('the axis on the worst case', () => {
   for (const { lang, size } of CELLS) {
