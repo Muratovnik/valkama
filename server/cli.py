@@ -67,7 +67,7 @@ from .projects import project_registry, registry_owner, scopes, space_binding
 from .quota import history as quota_history
 from .static_assets import DIST_DIR, SOURCE_ROOT
 from .store import connect, data_root, db_path, open_read_only
-from .telemetry import journal, usage_rebuild
+from .telemetry import journal, usage_rebuild, usage_reread
 
 # --- session-probe summary and routa import ---------------------------------
 
@@ -135,6 +135,10 @@ def migrate_main(
     migration refuses is refused before the copy too. A run that fails
     prints its report too, naming the step or the postconditions, and exits 1; one
     refused before it starts prints its report and exits with the refusal.
+
+    `3.1` then reads every run again to the end before it lets the store go
+    (`usage_reread.read_all`), a line of progress on stderr after each pass; a dry run
+    does not, since its copy has no liveness file to read them with.
     """
 
     if target not in MIGRATIONS:
@@ -145,15 +149,15 @@ def migrate_main(
             raise SystemExit("--item-projects is the work-model migration's alone")
         item_projects = os.path.abspath(os.path.expanduser(item_projects))
 
-    def migrate(path: str) -> dict[str, Any]:
+    def migrate(path: str, *, read_again: bool = False) -> dict[str, Any]:
         if work_model:
             return store.migrate_work_model(path, item_projects=item_projects)
-        return store.migrate_release_3_1(path)
+        return store.migrate_release_3_1(path, read_again=_read_all_saying if read_again else None)
 
     source = db_path()
     try:
         if not dry_run or store.store_generation(source) == "current":
-            _print_report(migrate(source))
+            _print_report(migrate(source, read_again=True))
             return
         refused = store_steps.new_report(target)
         refused.update(dry_run=True, source=os.path.abspath(source))
@@ -178,6 +182,12 @@ def migrate_main(
         raise SystemExit(str(refused)) from refused
     except (OSError, RuntimeError) as error:
         raise SystemExit(str(error)) from error
+
+
+def _read_all_saying(path: str) -> dict[str, Any]:
+    """`migrate 3.1`'s reading again, its progress on stderr: stdout carries the report."""
+
+    return usage_reread.read_all(path, lambda line: print(line, file=sys.stderr, flush=True))
 
 
 def _print_report(report: dict[str, Any]) -> None:

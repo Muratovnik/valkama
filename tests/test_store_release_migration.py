@@ -10,17 +10,21 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import hashlib
+import io
+import json
 import os
 import shutil
 import sqlite3
 import tempfile
+import time
 import unittest
 from unittest import mock
 
-from server import store, store_steps
+from server import cli, store, store_steps
 from server.analytics import store as analytics_store
 from server.analytics import uses
-from server.telemetry import usage_store
+from server.hooks import light
+from server.telemetry import liveness, usage_reread, usage_store
 from tests import schema17, schema25
 
 DAY = "2030-03-04"
@@ -167,6 +171,65 @@ class ReleaseMigrationTests(unittest.TestCase):
         self.assertIn("one Valkama 2.9 left", str(refused.exception))
         self.assertEqual(before, self.digest())
         self.assertFalse(os.path.exists(os.path.join(self.home, "backups")))
+
+    def command(self, *arguments: str) -> tuple[dict, list[str]]:
+        """`valkama migrate 3.1` as a new process runs it: its report, and what it said."""
+
+        output, said = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.dict(liveness._TAKEN, clear=True),
+            contextlib.redirect_stdout(output),
+            contextlib.redirect_stderr(said),
+        ):
+            cli.main(["migrate", "3.1", *arguments])
+        return json.loads(output.getvalue()), said.getvalue().splitlines()
+
+    def snapshots(self) -> list[str]:
+        backups = os.path.join(self.home, "backups")
+        return sorted(name for name in os.listdir(backups) if name.endswith(".sqlite3"))
+
+    def test_the_command_reads_every_run_again_before_it_lets_the_store_go(self) -> None:
+        # Seen running long enough ago that no server may still hold the store.
+        liveness.tick(self.path, time.time() - 10 * liveness.BREAK_SECONDS)
+
+        report, said = self.command()
+
+        self.assertEqual("migrated", report["status"])
+        again = report["read_again"]
+        self.assertEqual(
+            (True, None, 0, 1),
+            tuple(again[key] for key in ("finished", "stopped", "rebuilt", "refused")),
+        )
+        # The one run's transcript is not there: refused, so nothing is left waiting.
+        self.assertEqual(
+            {"current": 0, "waiting": 0, "reread": 0, "refused": {"no-transcript": 1}},
+            again["standing"],
+        )
+        self.assertIn("read_again", [phase["name"] for phase in report["phases"]])
+        self.assertEqual(
+            "reading what is new, then again 1 run(s) that wait, with no pause between passes",
+            said[0],
+        )
+        self.assertEqual(again["summary"], said[-1])
+        # The migration's point is the only snapshot, and a server started after it, a
+        # process of its own, finds no run to read again and takes none.
+        self.assertEqual([os.path.basename(report["recovery_point"])], self.snapshots())
+        with (
+            mock.patch.dict(liveness._TAKEN, clear=True),
+            contextlib.closing(light.open_light(self.path, store.STORE_SCHEMA_VERSION)) as conn,
+        ):
+            self.assertFalse(usage_reread.Reader(conn, self.path).run_pass(said.append))
+        self.assertEqual([os.path.basename(report["recovery_point"])], self.snapshots())
+
+    def test_a_dry_run_reads_nothing_again(self) -> None:
+        liveness.tick(self.path, time.time() - 10 * liveness.BREAK_SECONDS)
+
+        report, said = self.command("--dry-run")
+
+        self.assertEqual("migrated", report["status"])
+        self.assertNotIn("read_again", report)
+        self.assertEqual([], said)
+        self.assertEqual([(1, 4)], self.read("SELECT id, reading FROM usage_runs"))
 
     def test_a_step_left_out_fails_the_run_and_the_store_stays_at_25(self) -> None:
         """Without widening the open counts' kinds the store keeps 3.0's `CHECK`: the probes

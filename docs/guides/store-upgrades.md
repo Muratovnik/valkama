@@ -37,8 +37,30 @@ composition and builds the table of the Analytics open counts again, every count
 so that it takes the context composition section's kind. Its postconditions hold the
 store to the shape of a fresh one, every row to where it was, the keys and pages to
 SQLite's checks, a second run to having nothing to do and the snapshot to holding the
-store as it was. Every usage run is then read again in the background, which fills
-the new tables and the new columns.
+store as it was.
+
+Every usage run is then read again from its transcript, which fills the new tables and
+the new columns. The command does that itself before it lets the store go, pass after
+pass with no pause, and the `pre3.1` snapshot is the recovery point for it, so no
+`usagerebuild` snapshot is taken. Like the server's reader, it first reads what no build
+has read yet, such as the Codex threads this build reads and 3.0 did not; its lines
+then show no run read again and the same number waiting, which is expected. After each
+pass of about ten seconds it prints a line
+to stderr with the runs read again, those still waiting, those refused and the time so
+far, and at the end the summary `valkama doctor` gives: how many runs are current, how
+many wait, how many were read again and how many were refused, by reason. The report on
+stdout holds the same as `read_again`. A listener or a session started meanwhile waits
+up to a minute for the store and then gives up, so start them once the command has
+ended. A server started after a reading that ran to the end finds no run waiting and
+takes no snapshot.
+
+Each run is read again in a transaction of its own. Ctrl+C or a failure part way stops
+the reading and not the migration: the store stays at 27 and consistent, the runs read
+so far stay current, the one being read keeps the rows it had, the command says how
+many are left, and the server's background reader reads those at its own pace, about a
+second of work in six, after a `usagerebuild` snapshot of its own. Without the liveness file beside the store no run is read again,
+by the command or by the server, and the command says so. `--dry-run` reads nothing
+again, since its copy has no liveness file.
 
 To go back to Valkama 3.0, stop every process that holds the store, delete the `-wal`
 and `-shm` files beside it, put the `pre3.1` snapshot in place of the database and its

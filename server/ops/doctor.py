@@ -47,7 +47,7 @@ from ..projects import project_registry, scopes
 from ..quota import poll as quota_poll
 from ..quota import settings as quota_settings
 from ..telemetry import journal as telemetry_journal
-from ..telemetry import usage_store
+from ..telemetry import usage_reread, usage_store
 from ..telemetry.projections import JOURNAL_ADAPTERS
 from . import configuration, desktop_app, git_hook, skills, toast
 
@@ -850,23 +850,12 @@ def _usage_context_check(path: str) -> dict:
     )
 
 
-#: The usage runs by where their reading stands: current, waiting to be read again, or
-#: refused for the current reading by reason, each with how many were read again.
-_READING_BY_CLASS = (
-    "SELECT CASE WHEN reading >= :reading THEN 'current'"
-    " WHEN reread_refused IS NOT NULL AND refused_reading >= :reading"
-    " THEN 'refused:' || reread_refused ELSE 'waiting' END AS class,"
-    " COUNT(*), COALESCE(SUM(reread_at IS NOT NULL), 0)"
-    " FROM usage_runs GROUP BY class ORDER BY class"
-)
-
-
 def _usage_reading_check(path: str) -> dict:
     """Where reading the usage runs again stands, from what the runs say. One query."""
 
     try:
         with store.read_only(path) as conn:
-            found = conn.execute(_READING_BY_CLASS, {"reading": usage_store.READING}).fetchall()
+            found = usage_reread.standing(conn)
     except sqlite3.Error as failure:
         return _check(
             "usage-reading",
@@ -876,18 +865,14 @@ def _usage_reading_check(path: str) -> dict:
             "Open the store once with the current build; it adds the columns.",
             presentation_code="usage-reading-unreadable",
         )
-    counts = {str(name): int(count) for name, count, _again in found}
-    current = counts.pop("current", 0)
-    waiting = counts.pop("waiting", 0)
-    reread = sum(int(again) for _name, _count, again in found)
-    refused = {name.removeprefix("refused:"): count for name, count in counts.items()}
-    listed = ", ".join(f"{reason} {count}" for reason, count in refused.items())
-    detail = (
-        f"{current} usage run(s) current, {waiting} stale and waiting to be read again,"
-        f" {reread} read again; " + (f"not readable again: {listed}" if refused else "none refused")
-    )
-    parameters = {"current": current, "waiting": waiting, "reread": reread, "refused": listed}
-    if "failed" in refused:
+    detail = found.describe()
+    parameters = {
+        "current": found.current,
+        "waiting": found.waiting,
+        "reread": found.reread,
+        "refused": found.listed(),
+    }
+    if "failed" in found.refused:
         return _check(
             "usage-reading",
             "Usage read again",
