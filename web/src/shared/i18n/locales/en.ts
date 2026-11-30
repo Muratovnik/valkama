@@ -17,6 +17,7 @@ import { doctorLoginMessages } from '@/shared/i18n/doctorLoginMessages.ts'
 import { doctorProjectMessages } from '@/shared/i18n/doctorProjectMessages.ts'
 import { doctorQuotaMessages } from '@/shared/i18n/doctorQuotaMessages.ts'
 import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
+import { graphEdgeLabelMessages } from '@/shared/i18n/graphEdgeLabelMessages.ts'
 import { graphFrameMessages } from '@/shared/i18n/graphFrameMessages.ts'
 import { inputRequestMessages } from '@/shared/i18n/inputRequestMessages.ts'
 import { listFindMessages } from '@/shared/i18n/listFindMessages.ts'
@@ -270,6 +271,7 @@ export const en = {
     closed: 'Closed · {count}',
     closedToggle: 'Draw the closed members of the chain',
     frame: graphFrameMessages.en.frame,
+    edgeLabel: graphEdgeLabelMessages.en.edgeLabel,
     live: {
       working: 'working',
       asks: 'asking',

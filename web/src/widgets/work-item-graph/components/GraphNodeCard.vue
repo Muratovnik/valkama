@@ -60,7 +60,11 @@ const {
   /** The reference of an open item that blocks this one, wherever it lives. */
   waitingOn?: string | null
 }>()
-const emit = defineEmits<{ blur: [id: string]; focus: [id: string] }>()
+const emit = defineEmits<{
+  /** The card lost focus, to `to`: what takes it, null for nothing on the page. */
+  blur: [id: string, to: EventTarget | null]
+  focus: [id: string]
+}>()
 const { t } = useI18n()
 const stateName = useStandingName()
 
@@ -160,7 +164,7 @@ const blockTitle = computed(() => (overview ? accessibleName.value : undefined))
     :data-walk-target="node.work_item_id"
     :tabindex="tabIndex"
     @focus="emit('focus', node.work_item_id)"
-    @blur="emit('blur', node.work_item_id)"
+    @blur="(event) => emit('blur', node.work_item_id, event.relatedTarget)"
   >
     <GraphNodeBlock
       v-if="overview"

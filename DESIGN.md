@@ -2531,7 +2531,8 @@ branch that reaches the field only after focus has takes focus with it, unless t
 operator has moved focus since. The field is one Tab stop: the arrows
 walk to the nearest node their way, Home and End to the first and last as the
 field is read, and the camera follows. The node the keyboard stands on lights its
-lineage and the rest of the field recedes; a pointer over a node lights nothing and
+lineage and the rest of the field recedes, and labels at the field's edge show where its
+lines run out of sight (below); a pointer over a node lights nothing and
 dims nothing — the node takes its hover ground and every other node and line stays as
 it was, since a field that dimmed under a passing pointer only got in the way.
 Zoomed out past reading, the graph draws each node as a block of its
@@ -2756,7 +2757,47 @@ opens its goal, since there the reach covers a long way of the field where the l
 close, and a line's far end is mostly in sight already. A press that slips further than a
 press may is a pan wherever it starts, on a line too. The
 camera jumps, as all its moves do, so reduced motion changes nothing here. A line takes no
-focus: the keyboard walks the cards and headers, and follows no line.
+focus: the keyboard walks the cards and headers, and follows a line only by its label at the
+field's edge.
+
+While a card is in hand — the keyboard stands on it, or it is open in the side panel — each
+task it is linked to by a drawn line whose far end lies wholly out of sight gets a label at the
+field's edge, as Frisch and Dachselt's off-screen proxies do: where that line leaves the sight
+for the last time on its way to the task, against the edge it crosses, 4px in from it and kept
+whole inside the field. A label is the task's number beside an arrow that points off the edge,
+on the fill of a line of content's action, 28px tall, its figures of one width; the task's
+title is its hint, with a note that the task stands folded in its frame when it does. A line
+whose far end shows, even in part, or that never crosses the sight gets none, and a pointer
+over a card brings none: the labels come and go with the card in hand. A line to a folded frame
+stands for every link it carries, so each task folded there is labelled on that one line, and
+the camera goes to the frame's header. Labels nearer each other than 16px, along an edge or
+round a corner, merge into one «+N», which stands where the middle one of those it holds would:
+a finger's 44px target round a 28px label reaches 8px past it, so no target covers another.
+
+A press on a label brings its task into sight as a click on its line does, at the operator's
+zoom, and leaves the focus on the card in hand, whose labels follow the camera. Enter or Space
+does the same and takes the focus to the task as an arrow would — to its card, or to the header
+of its frame, the fold button of a folded one — so the keyboard follows the link and the task it
+reaches shows its own labels. «+N» opens the list of the tasks it holds, by number and title;
+a choice there brings that task into sight and takes the focus to it, since the list held the
+focus. The labels come after the field's one stop in the order Tab takes, clockwise round the
+edge from the top left corner. The card stays in hand while the focus is on its labels, and they
+go when the focus leaves both. A label is named «Go to MAIN-12», a merged one «+3 out of
+sight:» and the numbers it holds.
+
+The labels stand over the field, outside the drawing the camera moves, so a move of the camera
+restyles these few and nothing else on the field; the camera is read once a frame at most, and
+only while the card in hand has a drawn line. Nothing moves at rest: a label appears, moves and
+goes at once. A label the focus or an open list is on stays where it stood when the camera or a
+merge would take it away, until the operator leaves it. A wheel over a label zooms the field
+under it. In forced colours a label takes the palette's colour for a link, apart from a card's
+text and a live line's highlight, with an edge in it.
+
+The side panel is a modal dialog over the board, so the labels of a card open in it stand under
+its scrim, told as its lit lineage is and out of reach, and those on the part of the field the
+panel lies over are hidden by it. Closing the panel gives the focus back to the card it was
+opened from, which keeps them, now in reach; a panel opened from elsewhere gives it back
+elsewhere, and its card's labels go with it.
 
 Live work is what the read model's `live_work` says an agent's session is doing on
 an item now. A card says it at its foot as the session's sign (`SessionSign`), the one

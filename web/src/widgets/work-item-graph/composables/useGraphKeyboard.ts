@@ -160,6 +160,21 @@ export function useGraphKeyboard(input: KeyboardInput) {
     return button !== null && document.activeElement === button
   }
 
+  /**
+   * Move the keyboard to a drawn end, as a walk to it would: a card, or a frame's header —
+   * its fold button first when the frame is folded, so the next key opens what the frame
+   * hides, else the goal's. False when no target of it is drawn.
+   */
+  function walkTo(end: string): boolean {
+    const frame = input.placed.value?.frames.find((each) => each.id === end)
+    let order = [end]
+    if (frame?.folded) order = [foldTarget(end), frameTarget(end)]
+    else if (frame) order = [frameTarget(end), foldTarget(end)]
+    const id = order.find((each) => placedNode(each))
+    if (id !== undefined) void focusNode(id)
+    return id !== undefined
+  }
+
   function onKeydown(event: KeyboardEvent) {
     if (!isGraphWalkKey(event.key) || event.altKey || event.ctrlKey || event.metaKey) return
     const target = event.target instanceof HTMLElement ? event.target : null
@@ -265,5 +280,6 @@ export function useGraphKeyboard(input: KeyboardInput) {
     isTabStop: (id: string) => id === tabStop.value,
     onKeydown,
     onFocus,
+    walkTo,
   }
 }

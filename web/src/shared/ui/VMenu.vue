@@ -20,10 +20,15 @@
  * or its sign and its words where the host says so. A press that was meant for something that
  * stood here before reaches neither the trigger nor an entry (`strayPress`).
  *
+ * A host that draws its own trigger hands it in as the `trigger` slot: one button, which takes
+ * the trigger's props as the ghost one does, and whose name, hint and look are then the host's.
+ * A host that must keep its trigger drawn while its menu is open reads `open`, which the menu
+ * sets as it opens and closes.
+ *
  * A choice's options stand in one radio group, which carries the entry's `key` as
  * `data-choice`: the hook a test reads one choice's options by, whatever others the menu holds.
  */
-import { computed, ref, useId, useTemplateRef, watch } from 'vue'
+import { computed, useId, useTemplateRef, watch } from 'vue'
 
 import {
   DropdownMenuCheckboxItem,
@@ -66,7 +71,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const open = ref(false)
+const open = defineModel<boolean>('open', { default: false })
 watch(open, (now) => {
   if (!now) emit('close')
 })
@@ -124,7 +129,7 @@ function closed(event: Event) {
   opening = null
   if (!run) return
   event.preventDefault()
-  placeFocus(trigger.value?.querySelector<HTMLElement>('.menu-trigger'))
+  placeFocus(trigger.value?.querySelector<HTMLElement>('[aria-haspopup]'))
   run()
 }
 </script>
@@ -139,20 +144,22 @@ function closed(event: Event) {
       class="menu-trigger-box"
     >
       <DropdownMenuTrigger as-child>
-        <VButton
-          v-tooltip.name="hint"
-          class="menu-trigger"
-          variant="ghost"
-          :size="size"
-          :icon="!words"
-          :aria-label="hint"
-        >
-          <VIcon
-            :name="icon"
-            :size="glyphSize"
-          />
-          <template v-if="words">{{ label }}</template>
-        </VButton>
+        <slot name="trigger">
+          <VButton
+            v-tooltip.name="hint"
+            class="menu-trigger"
+            variant="ghost"
+            :size="size"
+            :icon="!words"
+            :aria-label="hint"
+          >
+            <VIcon
+              :name="icon"
+              :size="glyphSize"
+            />
+            <template v-if="words">{{ label }}</template>
+          </VButton>
+        </slot>
       </DropdownMenuTrigger>
     </span>
     <DropdownMenuPortal>

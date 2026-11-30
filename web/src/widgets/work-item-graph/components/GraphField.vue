@@ -24,6 +24,9 @@ import type { Edge as FlowEdge, Node as FlowNode } from '@vue-flow/core'
  *
  * A line's stroke is declared here, on the line Vue Flow renders, as `--graph-line-*`
  * properties that the line's own paths read (`GraphEdge`).
+ *
+ * What stands over the field and not in its drawing comes in through `overlay`: it is laid
+ * over the field's box, outside what the camera moves, as the ground's dots are.
  */
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
@@ -105,6 +108,7 @@ const emit = defineEmits<{
       :gap="24"
       :size="1"
     />
+    <slot name="overlay" />
   </VueFlow>
 </template>
 

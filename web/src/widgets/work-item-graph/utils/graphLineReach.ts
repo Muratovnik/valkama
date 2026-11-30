@@ -58,7 +58,7 @@ export function lineAt(
 }
 
 /** What the camera brings into sight for a drawn end: the card, or the frame's header. */
-function endBox(layout: GraphLayout, id: string): Box | null {
+export function endBox(layout: GraphLayout, id: string): Box | null {
   const card = layout.nodes.find((node) => node.work_item_id === id)
   if (card) return { x: card.x, y: card.y, width: card.width, height: card.height }
   const frame = layout.frames.find((each) => each.id === id)
