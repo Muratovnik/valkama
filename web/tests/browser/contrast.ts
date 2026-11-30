@@ -103,15 +103,19 @@ export interface DrawnColours {
 }
 
 /**
- * A token's colour in the form a computed style reports it, read through a probe, so a drawn
- * colour can be held to the token a rule names rather than to another element's ink.
+ * A colour in the form a computed style reports it, read through a probe: a token (`var(--…)`)
+ * or a forced palette's system colour (`Highlight`), so a drawn colour can be held to the one a
+ * rule names rather than to another element's ink.
  */
-export const tokenInk = (page: Page, token: string) =>
-  page.evaluate((name) => {
+export const cssInk = (page: Page, colour: string) =>
+  page.evaluate((named) => {
     const probe = document.createElement('span')
-    probe.style.color = `var(${name})`
+    probe.style.color = named
     document.body.append(probe)
     const ink = getComputedStyle(probe).color
     probe.remove()
     return ink
-  }, token)
+  }, colour)
+
+/** A token's colour in the form a computed style reports it (`cssInk`). */
+export const tokenInk = (page: Page, token: string) => cssInk(page, `var(${token})`)

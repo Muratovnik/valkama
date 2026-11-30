@@ -215,9 +215,29 @@ function hold(event: FocusEvent) {
   holding.value = stretch === undefined ? null : Number(stretch)
 }
 
+/**
+ * How far the ring stands outside the box it rings: its width and its gap (`--size-focus-ring`
+ * and the offset `.lane-ring` gives it). The lane clips what it draws at its field's ends, so the
+ * columns never pass them, and a ring there keeps this much room inside the field.
+ */
+const RING_ROOM = 3
+
+/**
+ * The box the ring goes round: the stop's own, kept a ring's room inside the field. A stop at an
+ * end is ringed that much in from it, whole, rather than cut by the lane's edge; a stop thinner
+ * than the room left keeps its width and moves in.
+ */
+function ringBox(x: number, width: number) {
+  const left = Math.max(x, RING_ROOM)
+  const right = Math.min(x + width, props.field.width - RING_ROOM)
+  return right > left
+    ? { width: right - left, x: left }
+    : { width, x: Math.min(left, props.field.width - RING_ROOM - width) }
+}
+
 const ring = computed(() => {
   const part = drawn.value.find((one) => one.first && one.index === holding.value)
-  return part ? { ...bandOf(part.mark), width: part.width, x: part.x } : null
+  return part ? { ...bandOf(part.mark), ...ringBox(part.x, part.width) } : null
 })
 
 /**
@@ -465,7 +485,8 @@ defineExpose({ enter })
 
 /* The keyboard's ring, an outline round the band of the stop it holds, drawn last in the lane: a
    ring the mark drew itself lay under every neighbour and column drawn after it. It stands while
-   a mark of the lane shows the keyboard's focus. */
+   a mark of the lane shows the keyboard's focus; a forced palette draws it in its colour of a
+   selection, as every chart's ring. */
 .lane-ring {
   display: none;
   outline: var(--size-focus-ring) solid var(--color-focus-ring);
@@ -476,6 +497,10 @@ defineExpose({ enter })
   /* A sibling and not the lane's `:has()`: that restyled every mark of the lane at each key. */
   .lane-mark:focus-visible ~ & {
     display: inline;
+  }
+
+  @media (forced-colors: active) {
+    outline-color: Highlight;
   }
 }
 

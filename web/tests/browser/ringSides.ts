@@ -1,21 +1,22 @@
 /**
- * The keyboard's ring as the screen shows it round the focused element: how many pixels of the
- * ring's colour stand on each side of it, read off a picture of the page, so that whatever is
- * drawn over the ring, a neighbour, a mask or a clip, takes those pixels away.
+ * The keyboard's ring as the screen shows it round the element that draws it: how many pixels of
+ * the ring's colour stand on each side of it, read off a picture of the page, so that whatever is
+ * drawn over the ring, a neighbour, a mask, a clip or a hint, takes those pixels away.
  */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
-/** Around the focused mark, by a few pixels each way: room for its ring, drawn outside it. */
+/** Around the ringed box, by a few pixels each way: room for its ring, drawn outside it. */
 const RING_ROOM = 6
 
 /**
- * How many pixels of the keyboard's ring the screen shows on each side of the focused mark: those
- * of the ring's colour above its box, below it, and left and right of it within its height.
+ * How many pixels of the keyboard's ring the screen shows on each side of the box it rings: those
+ * of the ring's colour, as the element computes it, above the box, below it, and left and right
+ * of it within its height.
  */
-async function ringSides(page: Page) {
-  const box = await page.locator(':focus').evaluate((mark) => {
+async function ringSides(page: Page, ringed: Locator) {
+  const { box, color } = await ringed.evaluate((mark) => {
     const { bottom, left, right, top } = mark.getBoundingClientRect()
-    return { bottom, left, right, top }
+    return { box: { bottom, left, right, top }, color: getComputedStyle(mark).outlineColor }
   })
   const area = {
     height: Math.ceil(box.bottom - box.top) + 2 * RING_ROOM,
@@ -26,7 +27,7 @@ async function ringSides(page: Page) {
   const picture = await page.screenshot({ clip: area })
   const shot = picture.toString('base64')
   return page.evaluate(
-    async ({ at, mark, source }) => {
+    async ({ at, color, mark, source }) => {
       const image = new Image()
       image.src = `data:image/png;base64,${source}`
       await image.decode()
@@ -35,10 +36,8 @@ async function ringSides(page: Page) {
       canvas.height = image.height
       const brush = canvas.getContext('2d', { willReadFrequently: true })
       if (!brush) return null
-      // The ring's colour as the screen paints it, whatever form the token computes to.
-      brush.fillStyle = getComputedStyle(document.documentElement)
-        .getPropertyValue('--color-focus-ring')
-        .trim()
+      // The ring's colour as the screen paints it, whatever form it computes to.
+      brush.fillStyle = color
       brush.fillRect(0, 0, 1, 1)
       const ring = [...brush.getImageData(0, 0, 1, 1).data]
       brush.drawImage(image, 0, 0)
@@ -60,13 +59,16 @@ async function ringSides(page: Page) {
         }
       return sides
     },
-    { at: area, mark: box, source: shot },
+    { at: area, color, mark: box, source: shot },
   )
 }
 
-/** The sides of the focused element's ring the screen shows none of, each after the element's name. */
-export async function ringMissing(page: Page, name: string) {
-  const sides = await ringSides(page)
+/**
+ * The sides of a ring the screen shows none of, each after the ringed stop's name: the ring of the
+ * focused element itself, or the one an element drawn for it shows (`ringed`).
+ */
+export async function ringMissing(page: Page, name: string, ringed = page.locator(':focus')) {
+  const sides = await ringSides(page, ringed)
   return sides
     ? Object.entries(sides).flatMap(([side, count]) => (count > 0 ? [] : [`${name} ${side}`]))
     : [`${name} unread`]
