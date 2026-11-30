@@ -25,33 +25,42 @@ async function settled(page: Page) {
   await expect(page.locator('.graph-frame')).toHaveCount(3)
 }
 
-/** Each line, by whether it is live and whether it is drawn wider than a resting line. */
+/**
+ * Each line, by whether it is live, whether it is drawn wider than a resting line, and whether
+ * its arrowhead is drawn in its stroke's colour: a context line's in its dashes', since the
+ * route under them draws no stroke of its own.
+ */
 const lines = (page: Page) =>
   page.locator('.vue-flow__edge').evaluateAll((edges) =>
     edges.map((edge) => {
       const path = edge.querySelector('.vue-flow__edge-path')
       if (!path) throw new Error('a line draws its path')
+      const drawn = edge.querySelector('[data-dash]') ?? path
+      const id = /url\(['"]?#(.+?)['"]?\)$/u.exec(path.getAttribute('marker-end') ?? '')?.[1]
+      const head = id ? document.querySelector(`#${CSS.escape(id)} polyline`) : null
+      if (!head) throw new Error('a line ends in its arrowhead')
       return {
         live: edge.classList.contains('live'),
         wide: Number.parseFloat(getComputedStyle(path).strokeWidth) > 1.6,
+        headFollows: getComputedStyle(head).fill === getComputedStyle(drawn).stroke,
       }
     }),
   )
 
-test('only a line that reaches work being done now is held wider', async ({ page }) => {
+test('only a line that reaches work being done now is held wider, its arrowhead in its colour', async ({ page }) => {
   await page.goto(surface())
   await settled(page)
   // The line between the two cards reaches the one being worked on; the line
   // folded onto the largest goal reaches only the silent one.
   expect(await lines(page)).toEqual([
-    { live: true, wide: true },
-    { live: false, wide: false },
+    { live: true, wide: true, headFollows: true },
+    { live: false, wide: false, headFollows: true },
   ])
   await page.goto(surface('folded'))
   await settled(page)
   expect(await lines(page)).toEqual([
-    { live: true, wide: true },
-    { live: true, wide: true },
+    { live: true, wide: true, headFollows: true },
+    { live: true, wide: true, headFollows: true },
   ])
   await expect(page.locator('.graph-frame.folded .graph-frame-working').first()).toContainText('1')
 })
@@ -76,8 +85,8 @@ test('an item a session holds without working on it stands still, and the key sa
   expect(await turns('working')).toBe(0)
   // The line it reaches is not live, and the key names each sign the cards draw.
   expect(await lines(page)).toEqual([
-    { live: true, wide: true },
-    { live: false, wide: false },
+    { live: true, wide: true, headFollows: true },
+    { live: false, wide: false, headFollows: true },
   ])
   // The key's entries by the sign each names (`data-sign`): one for each sign a card draws,
   // and none for a sign no card draws. Whatever else the key holds is not a sign's entry.
@@ -169,6 +178,8 @@ for (const colorScheme of ['dark', 'light'] as const)
     for (const line of rest.lines) {
       expect(new Set(line.strokes).size).toBe(1)
       expect(colours).toContain(line.strokes[0])
+      // The colour kept for what is picked out says work goes on, so a resting line never takes it.
+      expect(line.strokes[0]).not.toBe(rest.palette.Highlight)
       // A line on the field is seen against its ground at 3:1 at least, as any drawing must be.
       expect(ratioOf(line.strokes[0], rest.ground)).toBeGreaterThanOrEqual(3)
       expect(line.head).toEqual({ fill: line.strokes[0], stroke: line.strokes[0] })

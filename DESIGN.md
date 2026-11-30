@@ -2818,7 +2818,7 @@ a comment, a link from it — whether or not it holds the item, by itself or thr
 a subagent; an item one of its subagents holds a step of; and an item Valkama runs
 an attempt on. Its card draws the working sign, and every line that stands for one
 of its links is a live line: it keeps its stroke as it is drawn, solid or dashed, held
-wider and in the hue of work under way. An item the session holds while it works on
+wider and in the hue of work under way, its arrowhead in that hue with it, lit or not. An item the session holds while it works on
 others says «у сессии» beside its own sign, so a coordinator holding many items does
 not mark them all as worked on at every turn, and the items of a session whose turn
 ended and that waits for a person say «ждёт», and those of one that asks a person in

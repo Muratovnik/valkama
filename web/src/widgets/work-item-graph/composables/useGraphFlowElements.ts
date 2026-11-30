@@ -41,14 +41,17 @@ interface FlowElementsInput {
 const FRAME_FLOOR = -100
 
 /**
- * A lit edge's arrow takes the accent; an unlit discovery's stays quieter than a block's. In a
- * forced palette the field names the colour of each kind of line's arrow, as it does the line's
- * (`--graph-arrow-*`, `GraphField`), and the arrow of a line live work runs along follows that
- * line; outside one the properties are unset and the colour is the one written after them.
+ * An arrow is drawn in its line's colour: a lit edge's takes the accent, an unlit discovery's
+ * stays quieter than a block's, and a line live work runs along, lit or not, gives its arrow the
+ * hue of work under way it is drawn in (`GraphField`). In a forced palette the field names the
+ * colour of each kind of line's arrow, as it does the line's (`--graph-arrow-*`), and the arrow of
+ * a live line follows that line; outside one the properties are unset and the colour is the one
+ * written after them.
  */
 function edgeMarkerColor(lit: boolean, kind: PlanningEdge['kind'], live: boolean): string {
   let rest = kind === 'blocks' ? 'var(--color-graph-line)' : 'var(--color-graph-line-muted)'
   if (lit) rest = 'var(--color-action-primary)'
+  if (live) rest = 'var(--color-info)'
   let forced = kind === 'blocks' ? '--graph-arrow-block' : '--graph-arrow-context'
   if (live) forced = '--graph-arrow-live'
   // No space after the comma: the colour is part of the arrow's id, which a line names in a url.
