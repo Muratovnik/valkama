@@ -4428,6 +4428,55 @@ def set_checklist(
     return answer
 
 
+#: What a step added beside the item's may say: its text and whether it is done.
+_ADDED_STEP_FIELDS = frozenset({"text", "done"})
+
+
+def add_checklist_steps(
+    conn: sqlite3.Connection,
+    reference: str,
+    items: object,
+    *,
+    after: object = None,
+    author: str | None = None,
+) -> tuple[dict, list[dict]]:
+    """Add steps without the caller sending the item's: at the end, or after `after`.
+
+    The item's steps are read under the write lock and sent back by their ids, the
+    new ones among them, through `set_checklist`, so each keeps its claim and tick
+    and a step written in between is kept as well. A new step is text or
+    `{text, done}`. One whose text a step of the item has, or another new one, is
+    refused: `set_checklist` reads a repeated text as the step that has it. `after`
+    names a step by its id or the start of it (`_step`). Answers with the item and
+    the new steps.
+    """
+
+    row = _row_for_write(conn, reference, None)
+    existing = model.checklist(row["checklist"])
+    if not isinstance(items, list) or not items:
+        raise model.PlanningError("items must be a list of at least one step")
+    for index, raw in enumerate(items):
+        if isinstance(raw, dict) and set(raw) - _ADDED_STEP_FIELDS:
+            raise model.PlanningError(
+                f"items[{index}] takes text and done; a step of the item is changed by checklist"
+            )
+    added = model.checklist(items)
+    texts = [str(step["text"]) for step in existing]
+    for step in added:
+        if str(step["text"]) in texts:
+            raise model.PlanningError(f"a step reads «{str(step['text'])[:80]}» already")
+        texts.append(str(step["text"]))
+    place = len(existing)
+    if after is not None:
+        place = existing.index(_step(existing, after, conn, row)) + 1
+    kept: list[object] = [{"id": step["id"], "text": step["text"]} for step in existing]
+    answer = set_checklist(
+        conn, reference, [*kept[:place], *items, *kept[place:]], author=author, gated=True
+    )
+    known = {str(step["id"]) for step in existing}
+    return answer, [step for step in answer["checklist"] if str(step["id"]) not in known]
+
+
 @dataclasses.dataclass(frozen=True)
 class _Reworded:
     """A step repeated by its id with a new text, and whether it only clarifies it."""

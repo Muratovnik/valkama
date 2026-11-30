@@ -1063,8 +1063,8 @@ TOOLS = [
         "Apply several changes to a work item",
         "Several writes to one item in one call, all or nothing. The groups apply"
         " in this order: claim,"
-        " subscribe, update, convert, checklist, checklist_ticks, refs, commits, links, comment"
-        " or comments,"
+        " subscribe, update, convert, checklist, checklist_add, checklist_ticks, refs, commits,"
+        " links, comment or comments,"
         " resolutions, questions, summary, triage_seen, then one of transition, defer or"
         " move_out — so a claim and"
         " its steps take one call, and a closing"
@@ -1172,14 +1172,31 @@ TOOLS = [
                 " off, and entering review or completing names it in conditions_changed;"
                 " read the item first to keep its steps. A step sent with the text of"
                 " one the item has keeps that"
-                " step's item_id, claim, tick and by_previous_holder, so appending is"
-                " sending the old steps"
-                " and then the new ones; a new step gets a new item_id, which"
+                " step's item_id, claim, tick and by_previous_holder; checklist_add"
+                " appends without the old steps. A new step gets a new item_id, which"
                 " checklist_ticks in the same call cannot name: send it done=true"
                 " instead. Leaving out a claimed or completed step is refused, naming"
                 " it; force discards it explicitly. applied.checklist lists every"
                 " item_id.",
                 "properties": {"items": _EDITED_STEPS, "force": _FORCE},
+                "required": ["items"],
+            },
+            "checklist_add": {
+                "type": "object",
+                "description": "Add steps without sending the item's:"
+                ' {"items": ["…", {"text": "…", "done": true}], "after": "<item_id>"},'
+                " at the end without after. The item's steps keep their claims and ticks;"
+                " a text one of them has is refused. applied.checklist_add lists each new"
+                " step's item_id.",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": model.MAX_CHECKLIST,
+                        "items": _STEP,
+                    },
+                    "after": _text(model.UUID_LENGTH),
+                },
                 "required": ["items"],
             },
             "checklist_reason": {

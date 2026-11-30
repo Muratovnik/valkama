@@ -2368,6 +2368,106 @@ class ShortIdTests(WireCallTestCase):
         self.assertEqual((planned[0], "expired"), (withdrawn["request_id"], withdrawn["status"]))
 
 
+class ChecklistAddTests(WireCallTestCase):
+    """checklist_add: new steps alone, the item's steps neither sent nor touched."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.reference = planning_service.create_work_item(
+            self.conn, space=SPACE_KEY, title="Twenty steps"
+        )["reference"]
+        texts = [f"condition {number:02} of the long list" for number in range(1, 21)]
+        steps = planning_service.set_checklist(self.conn, self.reference, texts)["checklist"]
+        self.ids = [step["id"] for step in steps]
+        planning_service.claim_checklist_item(self.conn, self.reference, self.ids[2], author="one")
+        planning_service.tick_checklist_item(self.conn, self.reference, self.ids[4], author="two")
+        self.conn.commit()
+        self.before = planning_service.get_work_item(self.conn, self.reference)
+
+    def steps(self) -> list[dict]:
+        return planning_service.get_work_item(self.conn, self.reference)["checklist"]
+
+    def test_a_short_call_adds_a_step_at_the_end_and_the_old_steps_stay_as_they_were(self) -> None:
+        self.assertEqual(20, len(self.before["checklist"]))
+        arguments = {"id": self.reference, "checklist_add": {"items": ["condition 21, added"]}}
+        self.assertLess(len(json.dumps(arguments).encode("utf-8")), 500)
+        answer = self.answer("apply_work_item_changes", arguments)
+        after = self.steps()
+        self.assertEqual(self.before["checklist"], after[:20])
+        self.assertEqual(
+            [("condition 21, added", False, "", "")],
+            [
+                (step["text"], step["done"], step["claimed_by"], step["done_by"])
+                for step in after[20:]
+            ],
+        )
+        self.assertEqual(
+            [{"item_id": after[20]["id"], "text": "condition 21, added", "done": False}],
+            answer["applied"]["checklist_add"],
+        )
+        # The claim and the tick the old steps carried are where they were.
+        self.assertEqual(("one", False), (after[2]["claimed_by"], after[2]["done"]))
+        self.assertEqual(("two", True), (after[4]["done_by"], after[4]["done"]))
+
+    def test_steps_go_after_the_step_named_by_the_start_of_its_id(self) -> None:
+        answer = self.answer(
+            "apply_work_item_changes",
+            {
+                "id": self.reference,
+                "author": "one",
+                "checklist_add": {
+                    "items": ["between, open", {"text": "between, done", "done": True}],
+                    "after": self.ids[1][:8],
+                },
+            },
+        )
+        after = self.steps()
+        self.assertEqual(
+            [
+                *self.ids[:2],
+                *(entry["item_id"] for entry in answer["applied"]["checklist_add"]),
+                *self.ids[2:],
+            ],
+            [step["id"] for step in after],
+        )
+        self.assertEqual(
+            [("between, open", False, ""), ("between, done", True, "one")],
+            [(step["text"], step["done"], step["done_by"]) for step in after[2:4]],
+        )
+        self.assertEqual(self.before["checklist"][2:], after[4:])
+
+    def test_a_refused_addition_writes_nothing(self) -> None:
+        for group, wanted in (
+            ({"items": ["condition 07 of the long list"]}, "a step reads «condition 07"),
+            ({"items": ["twin", "twin"]}, "a step reads «twin» already"),
+            ({"items": [{"id": self.ids[0], "text": "renamed"}]}, "items[0] takes text and done"),
+            ({"items": []}, "items must be a list of at least one step"),
+            ({"items": ["new"], "after": "abcdef12"}, "has no checklist item id starting abcdef12"),
+            ({"items": ["new"], "before": self.ids[0]}, "unknown field(s) before"),
+        ):
+            with self.subTest(group=group):
+                error = self.refusal(
+                    "apply_work_item_changes", {"id": self.reference, "checklist_add": group}
+                )
+                self.assertEqual("invalid_request", error["code"])
+                self.assertIn(wanted, error["message"])
+                self.assertTrue(error["message"].startswith("checklist_add"), error["message"])
+        after = planning_service.get_work_item(self.conn, self.reference)
+        self.assertEqual(
+            (self.before["revision"], self.before["checklist"]),
+            (after["revision"], after["checklist"]),
+        )
+
+    def test_the_list_alone_is_the_steps(self) -> None:
+        answer = self.answer(
+            "apply_work_item_changes", {"id": self.reference, "checklist_add": ["one more"]}
+        )
+        self.assertEqual(
+            ["one more"], [entry["text"] for entry in answer["applied"]["checklist_add"]]
+        )
+        self.assertEqual(21, len(self.steps()))
+
+
 class CreateWorkItemWithLinksTests(WireCallTestCase):
     """create_work_item takes its claim and its links: one call, all or nothing."""
 

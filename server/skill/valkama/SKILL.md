@@ -171,9 +171,9 @@ Send your steps with the claim in one call: `apply_work_item_changes` with
 `claim: true` and `checklist: ["first condition", {"text": "…", "done": true}]`,
 a step already done sent as that object. `{"items": [...], "force": true}` sends
 the same steps when `force` must carry a refusal through. A step sent with the
-text of one the item has keeps its id, claim and tick, so add steps by sending
-the existing ones first and the new ones after; the acknowledgement lists every
-step's `item_id`. Tick a step by its `item_id` in the batch's `checklist_ticks`,
+text of one the item has keeps its id, claim and tick. Add steps with
+`checklist_add: {"items": ["…"], "after": "<item_id>"}` (the end without `after`),
+sending none of the item's; the acknowledgement lists each step's `item_id`. Tick a step by its `item_id` in the batch's `checklist_ticks`,
 and `done: false` reopens it. Leaving out a claimed or completed step is refused
 unless `force`, which discards its state.
 

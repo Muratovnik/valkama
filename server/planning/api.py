@@ -1428,6 +1428,7 @@ APPLY_GROUPS: tuple[tuple[str, frozenset[str]], ...] = (
     ("update", frozenset({*model.UPDATABLE_FIELDS, "mentions"})),
     ("convert", frozenset({"to", "leftover", "force"})),
     ("checklist", frozenset({"items", "force"})),
+    ("checklist_add", frozenset({"items", "after"})),
     ("checklist_ticks", frozenset({"item_id", "done", "force"})),
     ("refs", frozenset({"kind", "value", "label"})),
     ("commits", frozenset({"repository", "hash", "label", "remove"})),
@@ -1556,8 +1557,8 @@ def _steps(
                 raise PlanningHttpError(400, "invalid_request", "triage_seen must be a boolean")
             steps.append((group, 0, {"seen": value}))
             continue
-        if group == "checklist" and isinstance(value, list):
-            # The steps alone: the object form is needed only to carry `force`.
+        if group in ("checklist", "checklist_add") and isinstance(value, list):
+            # The steps alone: the object form is needed only to carry `force` or `after`.
             value = {"items": value}
         entries = value if group in _APPLY_LISTS else [value]
         if not isinstance(entries, list) or len(entries) > MAX_APPLY_ENTRIES:
@@ -1634,6 +1635,17 @@ def _apply_step(
         return {**_forced_findings(replaced), **waits}, [
             {"item_id": step["id"], "text": step["text"], "done": step["done"]}
             for step in replaced["checklist"]
+        ]
+    if group == "checklist_add":
+        _answer, added = service.add_checklist_steps(
+            conn,
+            _text(base, "id"),
+            entry.get("items"),
+            after=entry.get("after"),
+            author=_author(base),
+        )
+        return {}, [
+            {"item_id": step["id"], "text": step["text"], "done": step["done"]} for step in added
         ]
     if group == "checklist_ticks":
         ticked = _checklist_tick(conn, {**entry, **base})
