@@ -47,7 +47,9 @@ const lines = (page: Page) =>
     }),
   )
 
-test('only a line that reaches work being done now is held wider, its arrowhead in its colour', async ({ page }) => {
+test('only a line that reaches work being done now is held wider, its arrowhead in its colour', async ({
+  page,
+}) => {
   await page.goto(surface())
   await settled(page)
   // The line between the two cards reaches the one being worked on; the line
