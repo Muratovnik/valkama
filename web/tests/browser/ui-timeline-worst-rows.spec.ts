@@ -202,9 +202,10 @@ test.describe('the head on the worst case', () => {
       await page.keyboard.press('End')
       await expect(page.locator('tbody tr[data-id]').last()).toBeFocused()
       const end = await headPlace(page)
-      // The page scrolled to the last row, and the head stands whole in view over it.
+      // The page scrolled to the last row, and the head stands whole in view over it, at the
+      // scroller's edge, so no row shows above it.
       expect(end.scrolled).toBeGreaterThan(0)
-      expect(end.top).toBeGreaterThanOrEqual(-0.5)
+      expect(Math.abs(end.top)).toBeLessThanOrEqual(0.5)
       expect(end.bottom).toBeLessThanOrEqual(end.height)
       expect(end.rowTop ?? 0).toBeGreaterThanOrEqual(end.bottom)
     })

@@ -313,6 +313,9 @@
 }
 
 .timeline-stage-panel {
+  /* What sticks stands at the very edge, over the padding the rows would show through. */
+  --size-stuck-top: calc(-1 * var(--space-3));
+
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);

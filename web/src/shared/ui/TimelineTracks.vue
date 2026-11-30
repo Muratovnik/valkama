@@ -10,7 +10,9 @@
  * both and over them where they do not. Hours when no track works fold into a mark of one width,
  * which names its length on the axis. Over the axis stands the whole scope (`TimelineOverview`)
  * with the frame of the part shown, which the frame moves. The two are one head
- * (`data-region="head"`) that stays at the top of what scrolls the rows while they pass under it.
+ * (`data-region="head"`) that stays at the top of what scrolls the rows while they pass under it,
+ * at `--size-stuck-top`: a scroller with padding at its top sets that to minus the padding, so no
+ * row shows above the head.
  *
  * The keyboard walks the rows as every tree does (`useListKeys`): ↑ and ↓ between tracks, → into a
  * track's lane and ← back, and in the lane ← and → between its stretches, Home and End to its
