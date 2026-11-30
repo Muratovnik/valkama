@@ -671,7 +671,8 @@ def space_read(
 
 
 def naming_like(conn: sqlite3.Connection, like: str) -> list[str]:
-    """The items that name a project whose id matches a `LIKE` pattern, by work item id.
+    """The items that name a project whose id matches a `LIKE` pattern escaped with `!`
+    (`model.like_pattern`), by work item id.
 
     An attached store an earlier build wrote is read as it is: it has no such
     table, and none of its items names a project.
@@ -681,7 +682,8 @@ def naming_like(conn: sqlite3.Connection, like: str) -> list[str]:
         return [
             str(row[0])
             for row in conn.execute(
-                "SELECT DISTINCT work_item_id FROM work_item_projects WHERE project_id LIKE ?",
+                "SELECT DISTINCT work_item_id FROM work_item_projects"
+                " WHERE project_id LIKE ? ESCAPE '!'",
                 (like,),
             )
         ]

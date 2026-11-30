@@ -431,13 +431,13 @@ def list_work_items_page(
 #: empty: a search is no place to refuse a stored row.
 _QUESTION_HITS = (
     "SELECT q.work_item_id, q.prompt FROM work_item_requests q"
-    " WHERE q.prompt LIKE ?"
+    " WHERE q.prompt LIKE ? ESCAPE '!'"
     " OR EXISTS (SELECT 1 FROM json_tree("
     "CASE WHEN json_valid(q.fields_json) THEN q.fields_json END) f"
-    " WHERE f.key IN ('label','description','why') AND f.atom LIKE ?)"
+    " WHERE f.key IN ('label','description','why') AND f.atom LIKE ? ESCAPE '!')"
     " OR EXISTS (SELECT 1 FROM json_tree("
     "CASE WHEN json_valid(q.answers_json) THEN q.answers_json END) a"
-    " WHERE a.type = 'text' AND a.atom LIKE ?)"
+    " WHERE a.type = 'text' AND a.atom LIKE ? ESCAPE '!')"
     " ORDER BY q.created_at"
 )
 
@@ -476,7 +476,7 @@ def _decision_hits(conn: sqlite3.Connection, like: str) -> dict[str, str]:
         str(row[0]): str(row[1])
         for row in conn.execute(
             "SELECT work_item_id, resolution FROM work_item_comments"
-            " WHERE resolution LIKE ? ORDER BY id",
+            " WHERE resolution LIKE ? ESCAPE '!' ORDER BY id",
             (like,),
         )
     }
@@ -490,6 +490,8 @@ def search_work_items(
     limit: int = 50,
     offset: int = 0,
     label: str | None = None,
+    exact: bool = False,
+    open_items: bool | None = None,
 ) -> list[dict]:
     """Items whose text, labels, source, projects, summary, comments or questions carry the query.
 
@@ -511,8 +513,11 @@ def search_work_items(
     order is decided before the page is cut, so the item a person typed the
     number of never falls off the page behind the items that only mention it.
     Where the index cannot be read -- a SQLite without FTS5, or an attached store
-    an earlier build wrote -- every query is read as a phrase. `label` keeps the
-    items that carry it themselves, as the list's does.
+    an earlier build wrote -- every query is read as a phrase. `exact` reads it as
+    one in any case: one substring, `%` and `_` as themselves, ASCII letters in
+    either case, such as a path a cleanup must find the open items naming. `label`
+    keeps the items that carry it themselves, as the list's does, and `open_items`
+    the open items, or with False the closed ones.
     """
 
     text = model.text_field(query, "query", limit=MAX_QUERY)
@@ -520,7 +525,8 @@ def search_work_items(
         str(read_model.space_row(conn, space)["planning_space_id"]) if space is not None else None
     )
     wanted = _label(label) if label is not None else None
-    found = words.stems(text)
+    closed = None if open_items is None else not open_items
+    found = [] if exact else words.stems(text)
     if found and model.exact_reference(text) is None and model.exact_number(text) is None:
         rows = words.search_rows(
             conn,
@@ -529,6 +535,7 @@ def search_work_items(
             limit=max(1, int(limit)),
             offset=model.count_field(offset, "offset"),
             label=wanted,
+            closed=closed,
         )
         if rows is not None:
             tree = _page_tree(conn, rows)
@@ -536,7 +543,15 @@ def search_work_items(
             settings = participation.load(conn)
             stack = read_model.triage_stacks(conn, rows)
             return [_word_hit(conn, row, found, tree, projects, settings, stack) for row in rows]
-    return _phrase_search(conn, text, space_id=space_id, limit=limit, offset=offset, label=wanted)
+    return _phrase_search(
+        conn,
+        text,
+        space_id=space_id,
+        limit=limit,
+        offset=offset,
+        label=wanted,
+        closed=closed,
+    )
 
 
 def _word_hit(
@@ -566,20 +581,21 @@ def _phrase_search(
     limit: int,
     offset: int,
     label: str | None = None,
+    closed: bool | None = None,
 ) -> list[dict]:
     """The search before the word index: the whole query as one substring."""
 
-    like = f"%{text}%"
+    like = model.like_pattern(text)
     questions = _question_hits(conn, like)
     decisions = _decision_hits(conn, like)
     projects_found = item_projects.naming_like(conn, like)
     parameters: list[object] = [like, like]
     clauses = [
-        "(i.title LIKE ? OR i.description LIKE ? OR i.labels LIKE ? OR i.source LIKE ?"
-        " OR i.summary LIKE ?"
-        " OR (p.key || '-' || CAST(i.number AS TEXT)) LIKE ?"
+        "(i.title LIKE ? ESCAPE '!' OR i.description LIKE ? ESCAPE '!' OR i.labels LIKE ? ESCAPE '!' OR i.source LIKE ? ESCAPE '!'"
+        " OR i.summary LIKE ? ESCAPE '!'"
+        " OR (p.key || '-' || CAST(i.number AS TEXT)) LIKE ? ESCAPE '!'"
         " OR EXISTS (SELECT 1 FROM work_item_comments m"
-        "  WHERE m.work_item_id = i.work_item_id AND (m.body LIKE ? OR m.report LIKE ?))"
+        "  WHERE m.work_item_id = i.work_item_id AND (m.body LIKE ? ESCAPE '!' OR m.report LIKE ? ESCAPE '!'))"
         " OR i.work_item_id IN (SELECT value FROM json_each(?)))"
     ]
     parameters.extend([like] * 8)
@@ -590,11 +606,14 @@ def _phrase_search(
     if label is not None:
         clauses.append(_CARRIES_LABEL)
         parameters.append(label)
+    if closed is not None:
+        clauses.append("s.is_terminal = ?")
+        parameters.append(int(closed))
     query = with_clauses(
         "SELECT i.*, ("
         "  SELECT CASE WHEN m.report != '' THEN m.report ELSE m.body END"
         "  FROM work_item_comments m"
-        "  WHERE m.work_item_id = i.work_item_id AND (m.body LIKE ? OR m.report LIKE ?)"
+        "  WHERE m.work_item_id = i.work_item_id AND (m.body LIKE ? ESCAPE '!' OR m.report LIKE ? ESCAPE '!')"
         "  ORDER BY m.id DESC LIMIT 1"
         " ) AS comment_hit"
         " FROM work_items i JOIN workflow_states s ON s.state_id = i.state_id"
@@ -644,11 +663,22 @@ def search_work_items_page(
     limit: int = 50,
     offset: int = 0,
     label: str | None = None,
+    exact: bool = False,
+    open_items: bool | None = None,
 ) -> dict:
     """One page of `search_work_items`, saying whether more follow and from where."""
 
     size = max(1, min(int(limit), MAX_SEARCH_PAGE))
-    found = search_work_items(conn, query, space=space, limit=size + 1, offset=offset, label=label)
+    found = search_work_items(
+        conn,
+        query,
+        space=space,
+        limit=size + 1,
+        offset=offset,
+        label=label,
+        exact=exact,
+        open_items=open_items,
+    )
     return _page(found, size, offset)
 
 

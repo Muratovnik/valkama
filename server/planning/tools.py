@@ -913,6 +913,15 @@ TOOLS = [
             "query": _text(service.MAX_QUERY),
             "space": _SPACE,
             "label": _LABEL_FILTER,
+            "exact": {
+                "type": "boolean",
+                "description": "Match the query as one substring, as written but for the"
+                " case of ASCII letters, not by words: a path such as tmp/worktrees/name.",
+            },
+            "open": {
+                "type": "boolean",
+                "description": "true keeps the open items, false the closed ones.",
+            },
             "limit": _INT,
             "offset": _OFFSET,
             "verbose": _VERBOSE_ROWS,
@@ -1982,6 +1991,9 @@ def _search(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> object
     for name in ("space", "label", "limit", "offset"):
         if arguments.get(name) is not None:
             parameters[name] = [str(arguments[name])]
+    for name in ("exact", "open"):
+        if arguments.get(name) is not None:
+            parameters[name] = ["true" if _is_verbose(arguments, name) else "false"]
     answer = api.handle_get(conn, "/api/planning/search", parameters)
     if answer is None:  # pragma: no cover - the path table above is closed
         raise ValueError("no planning search boundary")

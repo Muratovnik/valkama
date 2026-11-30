@@ -3315,6 +3315,70 @@ class LabelFilterTests(WireCallTestCase):
                 self.assertEqual({}, self.rows(name, arguments))
 
 
+class ExactSearchTests(WireCallTestCase):
+    """The open items that name a path, in one call: before a cleanup removes that tree."""
+
+    PATH = "tmp/worktrees/x22_probe"
+
+    def setUp(self) -> None:
+        super().setUp()
+
+        def item(title: str, description: str) -> str:
+            return planning_service.create_work_item(
+                self.conn, space=SPACE_KEY, title=title, description=description
+            )["reference"]
+
+        self.open_one = item("Keeps evidence", f"The evidence lies in {self.PATH}/logs.")
+        self.closed_one = item("Done with it", "Nothing here.")
+        planning_service.comment_work_item(self.conn, self.closed_one, f"Moved {self.PATH} away.")
+        planning_service.set_summary(self.conn, self.closed_one, {"done": "d", "next": "n"})
+        planning_service.transition_work_item(
+            self.conn, self.closed_one, "done", acceptance="assignment"
+        )
+        # The same words with a dash where the path has an underscore, which a
+        # LIKE pattern reads as any character: a word search finds it as well.
+        self.near_one = item("Near miss", "The evidence lies in tmp/worktrees/x22-probe.")
+        self.conn.commit()
+
+    def found(self, **arguments: object) -> set[str]:
+        answer = self.answer("search_work_items", arguments)
+        self.assertFalse(answer["truncated"])
+        return {row["reference"] for row in answer["work_items"]}
+
+    def test_the_open_items_naming_a_path_come_in_one_call(self) -> None:
+        self.assertEqual({self.open_one}, self.found(query=self.PATH, exact=True, open=True))
+        self.assertEqual({self.open_one, self.closed_one}, self.found(query=self.PATH, exact=True))
+        self.assertEqual({self.closed_one}, self.found(query=self.PATH, exact=True, open=False))
+        # The words of the path find the near miss too; the exact mode does not.
+        self.assertIn(self.near_one, self.found(query=self.PATH))
+        # Letters of ASCII match in either case, as a path on Windows does.
+        self.assertEqual(
+            {self.open_one}, self.found(query=self.PATH.upper(), exact=True, open=True)
+        )
+
+    def test_a_hit_in_a_comment_says_where_it_stands(self) -> None:
+        answer = self.answer(
+            "search_work_items", {"query": self.PATH, "exact": True, "open": False}
+        )
+        [row] = answer["work_items"]
+        self.assertEqual(f"Moved {self.PATH} away.", row["comment_hit"])
+
+    def test_open_narrows_a_word_search_too(self) -> None:
+        self.assertEqual(
+            {self.open_one, self.near_one}, self.found(query="evidence worktrees", open=True)
+        )
+        self.assertEqual(set(), self.found(query="evidence worktrees", open=False))
+
+    def test_the_modes_are_booleans(self) -> None:
+        for name in ("exact", "open"):
+            with self.subTest(argument=name):
+                error = self.refusal("search_work_items", {"query": self.PATH, name: "yes"})
+                self.assertEqual(
+                    ("invalid_request", f"{name} must be a boolean"),
+                    (error["code"], error["message"]),
+                )
+
+
 class ChainToolTests(WireCallTestCase):
     """get_work_item_chain: the shared chain read, cut down for a model, open members paged."""
 

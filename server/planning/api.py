@@ -532,6 +532,8 @@ def _search(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> di
             _required(parameters, "q"),
             space=_first(parameters, "space"),
             label=_first(parameters, "label"),
+            exact=_switch(parameters, "exact"),
+            open_items=None if _first(parameters, "open") is None else _switch(parameters, "open"),
             limit=_int(_first(parameters, "limit"), "limit", 50),
             offset=_offset(parameters),
         ),

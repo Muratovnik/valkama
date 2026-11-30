@@ -728,6 +728,13 @@ def parse_human_id(value: object) -> tuple[str, int]:
     return match.group(1), int(match.group(2))
 
 
+def like_pattern(text: str) -> str:
+    """`LIKE ? ESCAPE '!'` matching `text` anywhere, its `%` and `_` as themselves."""
+
+    escaped = text.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+    return f"%{escaped}%"
+
+
 def exact_reference(query: str) -> str | None:
     """The reference a search query names exactly, such as `MAIN-12`, or None.
 
