@@ -264,29 +264,29 @@ test.describe('the keyboard', () => {
   })
 })
 
-test.describe('layouts', () => {
-  /** What the page gives the tracks at a width, measured, attached to the test. */
-  async function measured(page: Page, size: { height: number; width: number }) {
-    await open(page, 'ready', size)
-    const { width } = await laneOf(page, 'main')
-    const [name, lane, tracks, section] = await Promise.all([
-      rect(page.locator('tr[data-id="main"] th')),
-      rect(page.locator('tr[data-id="main"] td')),
-      rect(page.locator('figure[data-state]')),
-      rect(page.locator('[data-region="section"]')),
-    ])
-    await test.info().attach('widths.json', {
-      body: JSON.stringify({
-        lane: width,
-        section: section.width,
-        tracks: tracks.width,
-        window: size.width,
-      }),
-      contentType: 'application/json',
-    })
-    return { lane, name, tracks }
-  }
+/** What the page gives the tracks at a width, measured, attached to the test. */
+async function measured(page: Page, size: { height: number; width: number }) {
+  await open(page, 'ready', size)
+  const { width } = await laneOf(page, 'main')
+  const [name, lane, tracks, section] = await Promise.all([
+    rect(page.locator('tr[data-id="main"] th')),
+    rect(page.locator('tr[data-id="main"] td')),
+    rect(page.locator('figure[data-state]')),
+    rect(page.locator('[data-region="section"]')),
+  ])
+  await test.info().attach('widths.json', {
+    body: JSON.stringify({
+      lane: width,
+      section: section.width,
+      tracks: tracks.width,
+      window: size.width,
+    }),
+    contentType: 'application/json',
+  })
+  return { lane, name, tracks }
+}
 
+test.describe('layouts', () => {
   for (const size of WIDTHS.slice(0, 3)) {
     test(`at ${size.width} px the names stand beside the lanes`, async ({ page }) => {
       const { lane, name, tracks } = await measured(page, size)
@@ -294,7 +294,8 @@ test.describe('layouts', () => {
       expect(lane.x).toBeGreaterThanOrEqual(name.x + name.width)
       expect(Math.abs(lane.y + lane.height / 2 - (name.y + name.height / 2))).toBeLessThan(2)
       expect(lane.x + lane.width).toBeLessThanOrEqual(tracks.x + tracks.width + 1)
-      await expect(page.locator('[data-zoom="whole"]')).toHaveCount(0)
+      // The buttons zoom at every width, as under the narrow layout.
+      await expect(page.locator('[data-zoom]')).toHaveCount(3)
       await requestedShot(page, `ready-${size.width}-ru`)
     })
   }
@@ -310,31 +311,27 @@ test.describe('layouts', () => {
     })
   }
 
-  test('buttons zoom only tracks narrower than 480 px', async ({ page }) => {
-    const { tracks } = await measured(page, WIDTHS[3] ?? { height: 800, width: 620 })
-    expect(tracks.width).toBeGreaterThanOrEqual(480)
-    await expect(page.locator('[data-zoom="whole"]')).toHaveCount(0)
-    const narrow = await measured(page, WIDTHS[4] ?? { height: 844, width: 390 })
-    expect(narrow.tracks.width).toBeLessThan(480)
-    await expect(page.locator('[data-zoom="whole"]')).toHaveCount(1)
-  })
-
-  test('at 390 px the buttons zoom in and back to the whole scope', async ({ page }) => {
-    await open(page, 'ready', WIDTHS[4], 'en')
-    const { lane } = await laneOf(page, 'main')
-    // The last work before the night stands near the field's middle, which the buttons zoom about.
-    const whole = await box(stretch(lane, 13))
-    const back = page.locator('[data-zoom="whole"]')
-    await expect(back).toBeDisabled()
-    await page.locator('[data-zoom="in"]').click()
-    await expect.poll(() => markWidth(stretch(lane, 13))).toBeCloseTo(whole.width * 2, 0)
-    await expect(back).toBeEnabled()
-    await requestedShot(page, 'zoomed-390-en')
-    await back.click()
-    await expect.poll(() => markWidth(stretch(lane, 13))).toBeCloseTo(whole.width, 0)
-    await expect(back).toBeDisabled()
-    await requestedShot(page, 'ready-390-en')
-  })
+  for (const size of [WIDTHS[0], WIDTHS[4]]) {
+    test(`at ${size.width} px the buttons zoom in and back to the whole scope`, async ({
+      page,
+    }) => {
+      await open(page, 'ready', size, 'en')
+      const { lane } = await laneOf(page, 'main')
+      // The last work before the night stands near the field's middle, which the buttons zoom about.
+      const whole = await box(stretch(lane, 13))
+      const back = page.locator('[data-zoom="whole"]')
+      await expect(page.locator('[data-zoom]')).toHaveCount(3)
+      await expect(back).toBeDisabled()
+      await page.locator('[data-zoom="in"]').click()
+      await expect.poll(() => markWidth(stretch(lane, 13))).toBeCloseTo(whole.width * 2, 0)
+      await expect(back).toBeEnabled()
+      await requestedShot(page, `zoomed-${size.width}-en`)
+      await back.click()
+      await expect.poll(() => markWidth(stretch(lane, 13))).toBeCloseTo(whole.width, 0)
+      await expect(back).toBeDisabled()
+      await requestedShot(page, `ready-${size.width}-en`)
+    })
+  }
 })
 
 const toHalf = (value = 0) => Math.round(value * 2) / 2

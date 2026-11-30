@@ -1590,28 +1590,41 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
 - **Timeline tracks:** `TimelineTracks` draws where the time of a session and of its subagents
   went, state by state along one time axis that zooms and moves: a tree of rows (`treeRows`),
   each a name and a lane (`TimelineLane`) drawn as bands of one SVG, the main track open with its
-  calls under it and a subagent folded under the track that started it. A state of work is solid
-  in the hue its name pins among the five (`seriesSlots`), a subagent's own background command
-  among them; a wait is the quiet tone of a hue or a neutral, its hue mixed toward the ground;
-  time nothing observed is bare, the ground with its hue as an outline. The legend names each
-  look the lanes draw: every wait for a person is one look, and every wait for another agent, a
-  subagent or the main session, is another, the hint saying which. Hours when no track works,
-  half an hour or more, fold into a mark 56px wide that names its length on the axis in its
-  largest unit, «⋯ 7 h ⋯», whole in its hint; a stretch the fold holds whole draws nothing, and
-  the keys pass it. Over the axis the whole scope stands as columns of how busy it was against
-  the busiest, with the frame of the part shown, a slider dragged by any pointer and moved by
-  the keys. A stretch still running reaches now and is hatched, the one sign of a figure not
-  final yet; one whose card may still move is underlined in the ink; one on another card is
-  muted and its hint names that card; the legend names the hatch and the underline while they
-  stand. Each stretch is a picture named by its whole sentence and hinted with its state, its two
-  ends, its length and its card, a call with how long it held its agent and how long it ran. The
-  names stand beside the lanes while the tracks are 580px wide or more and over them below, and
-  tracks narrower than 480px have buttons under them to zoom out, in and back to the whole scope.
-  The rows walk as a tree's do; → goes into a lane, ← and → walk its stretches, Home and End go
-  to its ends, + and − zoom about the stretch, and ← from the first goes back to the row; Ctrl
-  with the wheel zooms about the pointer and the wheel sideways moves along. A read in progress
-  holds the place with empty lanes under the one loading panel, a scope with no work says so
-  (`DataEmptyState`), and a reread under way says over the tracks how much of it is done.
+  calls under it and a subagent folded under the track that started it. Any two of the nine
+  looks may stand side by side, so every pair stays as far apart as the palette's neighbours in
+  a stack: a state of work is solid, four in a hue and compaction in the light neutral, a
+  subagent's own background command among them; a wait for a person and one for the model
+  service are the quiet tone of a hue, mixed toward the ground, and a wait for another agent the
+  darker neutral; time nothing observed is bare, the ground with its hue's dim outline, the
+  least mark of a lane. The legend names each look the lanes draw: every wait for a person is
+  one look, and every wait for another agent, a subagent or the main session, is another, the
+  hint saying which. Hours when no track works, half an hour or more, fold into a mark 56px wide
+  that names its length on the axis in its largest unit, «⋯ 7 h ⋯», whole in its hint; a
+  stretch the fold holds whole draws nothing, and the keys pass it. The axis writes each of its
+  words only where it keeps a space from every other and stands inside the axis: a fold's length
+  first, then each day's first moment, then the other moments, and a fold with no room for its
+  length its bare «⋯». Over the axis the whole scope stands as columns of how busy it was
+  against the busiest, with the frame of the part shown, a slider dragged by any pointer and
+  moved by the keys, edged by a line of the ink between two of the ground so it stands at 3:1 or
+  more on the bare ground and on a column, and ringed inside that edge when the keys hold it.
+  The overview and the axis stay at the top of the page while the rows scroll under them. A
+  stretch still running reaches now and is hatched, the one sign of a figure not final yet; one
+  whose card may still move is underlined in the ink; one on another card is muted and its hint
+  names that card; the legend names the hatch and the underline while they stand. Each stretch
+  is a picture named by its whole sentence and hinted with its state, its two ends, its length
+  and its card, a call with how long it held its agent and how long it ran. A card's strip
+  stands over the tracks, its claim, its state, its questions and its stretches with no work,
+  each span drawn whole through the folds and ending a gap short of the next, its words inside
+  it where they fit, a state marked along its top in its category's tone. The names stand
+  beside the lanes while the tracks are 580px wide or more and over them below; a name cut short
+  shows whole in its hint under the pointer and while the keys are on its row. Buttons under
+  the tracks zoom out, in and back to the whole scope at every width. The rows walk as a tree's
+  do; → goes into a lane, ← and → walk its stretches, Home and End go to its ends, + and − zoom
+  about the stretch, and ← from the first goes back to the row; Ctrl with the wheel zooms about
+  the pointer and the wheel sideways moves along. A read in progress holds the places of the
+  overview, the axis and three rows of empty lanes where the read draws them, the one loading
+  panel laid over the rows; a scope with no work says so (`DataEmptyState`), and a reread under
+  way says over the tracks how much of it is done.
 - **Empty and error states:** one shared state component (`DataEmptyState`)
   explains what is absent, why it matters, and the next valid action when one
   exists. It stands in the middle of the space the data would fill when a whole

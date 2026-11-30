@@ -15,8 +15,8 @@
  * The keyboard walks the rows as every tree does (`useListKeys`): ↑ and ↓ between tracks, → into a
  * track's lane and ← back, and in the lane ← and → between its stretches, Home and End to its
  * ends, + and − zoom. Ctrl with the wheel, or a pinch, zooms about the pointer; the wheel sideways
- * or with Shift moves along. Where the tracks are narrow, buttons zoom out, in and back to the
- * whole scope.
+ * or with Shift moves along. Buttons under the tracks zoom out, in and back to the whole scope at
+ * every width, for a reader with neither keys nor a wheel at hand.
  *
  * Besides ready, the tracks stand in four states: waiting for their read, the place held by
  * empty lanes under the one loading panel; empty, said in words; read in part, a line over them
@@ -378,17 +378,10 @@ const enter = (line: Line) => lanes.get(line.id)?.enter()
 /** The head of the overview and the axis, whose height a row brought into view stops below. */
 const head = ref<HTMLElement | null>(null)
 const { height: headHeight } = useElementSize(head)
-
-/** Tracks this narrow are zoomed by buttons as well, under them. */
-const BUTTONS_BELOW = 480
-const root = ref<HTMLElement | null>(null)
-const { width: rootWidth } = useElementSize(root)
-const buttons = computed(() => rootWidth.value > 0 && rootWidth.value < BUTTONS_BELOW)
 </script>
 
 <template>
   <figure
-    ref="root"
     class="timeline-tracks"
     :aria-label="label"
     :data-state="shownState"
@@ -522,7 +515,7 @@ const buttons = computed(() => rootWidth.value > 0 && rootWidth.value < BUTTONS_
         </tbody>
       </table>
       <TimelineZoom
-        v-if="!loading && buttons"
+        v-if="!loading"
         class="timeline-zoom"
         :whole="whole"
         @zoom="zoom"
