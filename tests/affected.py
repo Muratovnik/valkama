@@ -98,9 +98,6 @@ SURFACES: Mapping[str, str] = {
 #: threshold read from the timings `tests/parallel.py` keeps: those are untracked and
 #: differ by machine, and the selection is the same everywhere.
 SLOW: Mapping[str, str] = {
-    "tests.test_planning_work_model_migration": (
-        "builds and migrates a store of the 2.9 schema for each case, about 400 s"
-    ),
     "tests.test_record_chain": (
         "makes a repository with a second worktree for each chain it judges, about 190 s"
     ),

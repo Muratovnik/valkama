@@ -756,6 +756,12 @@ class CheckLevelTests(unittest.TestCase):
                 kind = rules_kind(command)
                 self.assertNotIn(None if kind is None else kind.get("level"), WHOLE_SUITE_LEVELS)
 
+    def test_the_rules_declare_the_record_runner_as_a_wrapper(self) -> None:
+        # Without it the hook cannot see a whole run a worker starts inside the runner,
+        # which is how every recorded check is started.
+        wrappers = tomllib.loads(heavy_gate.RULES.read_text(encoding="utf-8"))["wrapper"]
+        self.assertIn({"commands": ["python tests/run_record.py run"], "cwd": "--cwd"}, wrappers)
+
     def test_a_kind_a_runner_takes_for_a_targeted_run_too_carries_no_level(self) -> None:
         # The gate writes a kind's level into the history line of every run of it, and
         # these leases are taken for a selection as well as for the whole suite.
