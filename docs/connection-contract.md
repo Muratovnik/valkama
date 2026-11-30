@@ -2076,8 +2076,10 @@ high: a week's percent holds work no stretch here records, such as another clien
 chat in a browser, while the share counts only the recorded stretches.
 
 A session's adds
-`session_id`, `first_at`, `last_at`, `excluded` (`human`, `subagent`, `external` and
-`gap` in seconds) and `runs`, one per transcript: `agent_id`, `client`, `status`
+`session_id`, `first_at`, `last_at`, `excluded` (`human`, `subagent`, `parent`,
+`background`, `external` and `gap` in seconds; `parent` is the time a subagent's run waited
+for its main agent, and `background` the time a run waited for its own background work
+after its turn ended) and `runs`, one per transcript: `agent_id`, `client`, `status`
 (`reading`, or `missing`, `truncated` or `unreadable` for one that cannot be read now),
 `first_at`, `last_at`, `read_at` and its own `excluded`. For any run, work and
 `excluded` add up to its span. A session not read yet reads empty rather than unknown.

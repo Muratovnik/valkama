@@ -83,6 +83,19 @@ def advised(adviser: str) -> dict:
     )
 
 
+def notification(tool: str, task: str, status: str | None, more: str = "") -> str:
+    """A notice's text: the ids it names, its status when it has one, then `more`."""
+
+    text = "<task-notification>"
+    if task:
+        text += f"<task-id>{task}</task-id>"
+    if tool:
+        text += f"<tool-use-id>{tool}</tool-use-id>"
+    if status:
+        text += f"<status>{status}</status>"
+    return text + more + "</task-notification>"
+
+
 class ClaudeRun:
     """One transcript being written, a session's or a subagent's."""
 
@@ -203,20 +216,109 @@ class ClaudeRun:
     def background_result(self, at: float, ident: str, task: str) -> None:
         self.result(at, ident, backgroundTaskId=task, stdout="", stderr="")
 
+    def text_result(self, at: float, ident: str, text: str) -> None:
+        """A tool call's result as a subagent's transcript writes it: its text and no
+        `toolUseResult`."""
+
+        row = self._base(at, "user")
+        row["message"] = {
+            "role": "user",
+            "content": [{"type": "tool_result", "tool_use_id": ident, "content": text}],
+        }
+        self._write(row)
+
+    def background_text_result(self, at: float, ident: str, task: str) -> None:
+        """A background command's start as a subagent's transcript writes it: no
+        `toolUseResult`, and the command's id only in the result's text."""
+
+        self.text_result(
+            at,
+            ident,
+            f"Command running in background with ID: {task}. Output is being written to: out",
+        )
+
+    def moved_text_result(self, at: float, ident: str, task: str, printed: str = "") -> None:
+        """A command moved to the background as it ran, as a subagent's transcript writes
+        it: what the command printed, then the client's line naming its id."""
+
+        self.text_result(
+            at,
+            ident,
+            f"{printed}Command was moved to the background (ID: {task}) after running for "
+            "180s. Output is being written to: out",
+        )
+
+    def task_stop_result(self, at: float, ident: str, task: str, *, in_text: bool) -> None:
+        """A TaskStop call's result: in `toolUseResult`, or in the text alone as a
+        subagent's transcript writes it."""
+
+        stopped = {
+            "message": f"Successfully stopped task: {task} (sleep 600)",
+            "task_id": task,
+            "task_type": "local_bash",
+            "command": "sleep 600",
+        }
+        if in_text:
+            self.text_result(at, ident, json.dumps(stopped, separators=(",", ":")))
+            return
+        self.result(at, ident, **stopped)
+
     def agent_launched(self, at: float, ident: str, agent: str) -> None:
         self.result(at, ident, status="async_launched", agentId=agent, isAsync=True)
 
     def enqueue(
         self, at: float, *, tool: str = "", task: str = "", status: str | None = "completed"
     ) -> None:
-        text = "<task-notification>"
-        if task:
-            text += f"<task-id>{task}</task-id>"
-        if tool:
-            text += f"<tool-use-id>{tool}</tool-use-id>"
-        if status:
-            text += f"<status>{status}</status>"
-        text += "<summary>finished</summary></task-notification>"
+        self._write(
+            {
+                "type": "queue-operation",
+                "operation": "enqueue",
+                "timestamp": stamp(at),
+                "sessionId": self.session,
+                "content": notification(tool, task, status, "<summary>finished</summary>"),
+            }
+        )
+
+    def queued_notice(
+        self, at: float, *, tool: str = "", task: str = "", status: str | None = "completed"
+    ) -> None:
+        """A notice as a subagent's transcript hands it over: a `queued_command` attachment,
+        its keys in the client's order, so its type sits as far into the line as it does."""
+
+        row: dict[str, object] = {"parentUuid": str(uuid.uuid4()), "isSidechain": bool(self.agent)}
+        if self.agent:
+            row["agentId"] = self.agent
+        row |= {
+            "attachment": {
+                "type": "queued_command",
+                "prompt": notification(tool, task, status, "<summary>finished</summary>"),
+                "commandMode": "task-notification",
+                "origin": {"kind": "task-notification"},
+            },
+            "type": "attachment",
+            "uuid": str(uuid.uuid4()),
+            "timestamp": stamp(at),
+            "sessionId": self.session,
+        }
+        self._write(row)
+
+    def notice(
+        self, at: float, *, tool: str = "", task: str = "", status: str | None = "completed"
+    ) -> None:
+        self.prompt(at, notification(tool, task, status), origin="task-notification")
+
+    def wake(self, at: float, message: str = "keepwarm: still running") -> None:
+        """A keep-warm wake as each role's transcript hands it over: a subagent's stop hook
+        feedback, and a session's asyncRewake notice with its enqueue."""
+
+        if self.agent:
+            self.prompt(at, f"Stop hook feedback:\n{message}", origin=None, isMeta=True)
+            return
+        text = (
+            "<task-notification>\n<summary>Stop hook feedback</summary>\n</task-notification>\n"
+            f'<system-reminder>\nStop hook blocking error from command "Stop": {message}\n'
+            "</system-reminder>"
+        )
         self._write(
             {
                 "type": "queue-operation",
@@ -226,18 +328,6 @@ class ClaudeRun:
                 "content": text,
             }
         )
-
-    def notice(
-        self, at: float, *, tool: str = "", task: str = "", status: str | None = "completed"
-    ) -> None:
-        text = "<task-notification>"
-        if task:
-            text += f"<task-id>{task}</task-id>"
-        if tool:
-            text += f"<tool-use-id>{tool}</tool-use-id>"
-        if status:
-            text += f"<status>{status}</status>"
-        text += "</task-notification>"
         self.prompt(at, text, origin="task-notification")
 
     def system(self, at: float, subtype: str) -> None:
@@ -310,12 +400,27 @@ class CodexRun:
             },
         )
 
-    def started(self, at: float, trigger: str = "composer") -> None:
-        self._row(
-            at,
-            "event_msg",
-            {"type": "task_started", "turn_attribution": {"turn_trigger": trigger}},
-        )
+    def started(
+        self,
+        at: float,
+        trigger: str = "composer",
+        *,
+        initiator: str | None = None,
+        parent_turn: str | None = None,
+        attributed: bool = True,
+    ) -> None:
+        """A turn's start. `initiator` is the path of the agent that started it, which a
+        client writes in a child thread whose parent started the turn and leaves null for a
+        person's; an older client writes no attribution at all (`attributed=False`)."""
+
+        payload: dict[str, object] = {"type": "task_started"}
+        if attributed:
+            payload["turn_attribution"] = {
+                "turn_trigger": trigger,
+                "initiating_agent_path": initiator,
+                "parent_turn_id": parent_turn,
+            }
+        self._row(at, "event_msg", payload)
 
     def complete(self, at: float) -> None:
         self._row(at, "event_msg", {"type": "task_complete", "duration_ms": 1})

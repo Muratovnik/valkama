@@ -55,6 +55,7 @@ PICTURE = b"\x89PNG one picture"
 #: The steps a migration of a 2.9 store reports, in the order it takes them.
 STEP_NAMES = [
     "quota-names",
+    "usage-columns",
     "oracle",
     "states",
     "history",
@@ -737,6 +738,17 @@ class MigratedStoreTests(StoreCase):
             return text.replace(" IF NOT EXISTS ", " ")
 
         self.assertEqual(definition(fresh), definition(self.path))
+
+    def test_the_usage_columns_since_2_9_are_appended_last_in_their_order(self) -> None:
+        """A 2.9 store's runs have no `parent_seconds` and no `background_seconds`: the step
+        appends exactly those two, after every column the store had, as a fresh store
+        declares them, and `fresh-shape` holds the table to that declaration."""
+
+        [step] = [step for step in self.report["steps"] if step["name"] == "usage-columns"]
+        appended = ["usage_runs.parent_seconds", "usage_runs.background_seconds"]
+        self.assertEqual((True, {"columns": appended}), (step["needed"], step["result"]))
+        columns = [str(row[1]) for row in self.read("PRAGMA table_info(usage_runs)")]
+        self.assertEqual(["priced_with", "parent_seconds", "background_seconds"], columns[-3:])
 
     def test_states_gives_the_default_workflow_the_eight_categories_and_the_service_state(
         self,

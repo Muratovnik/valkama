@@ -238,7 +238,7 @@ export function sessionUsage(overrides: Partial<SessionUsage> = {}): SessionUsag
     session_id: PARENT_SESSION,
     first_at: '2026-08-13T08:00:00Z',
     last_at: '2026-08-13T18:00:00Z',
-    excluded: { human: 10, subagent: 20, external: 30, gap: 40 },
+    excluded: { human: 10, subagent: 20, parent: 25, background: 27, external: 30, gap: 40 },
     runs: [
       {
         agent_id: null,
@@ -247,7 +247,7 @@ export function sessionUsage(overrides: Partial<SessionUsage> = {}): SessionUsag
         first_at: '2026-08-13T08:00:00Z',
         last_at: '2026-08-13T18:00:00Z',
         read_at: '2026-08-13T18:00:00Z',
-        excluded: { human: 10, subagent: 20, external: 30, gap: 40 },
+        excluded: { human: 10, subagent: 20, parent: 25, background: 27, external: 30, gap: 40 },
       },
     ],
     by_item: [

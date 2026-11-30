@@ -303,7 +303,16 @@ CREATE TABLE IF NOT EXISTS owner_alert_settings(
 # item, so it would take a count alone for an item it cannot name and never bring that
 # work back; the ratchet makes it refuse a store at 25. The work-model migration creates
 # the table empty from the fresh declaration, and carries a store at 18 straight to 25.
-STORE_SCHEMA_VERSION = 25
+#
+# 26 keeps two waits apart on a run: the time a subagent's or a child thread's run waited
+# for its main agent (`usage_runs.parent_seconds`), and the time a run waited for its own
+# background work after its turn ended (`usage_runs.background_seconds`). A build at 25
+# would leave both at 0 on every run it reads while it wrote that time as a person's, a
+# subagent's or work; the ratchet makes it refuse a store at 26. The work-model migration
+# appends both columns in a step of its own (`USAGE_COLUMNS`) and carries a store at 18
+# straight to 26. This build brings no store at 25 here: until a migration from 25 adds
+# the columns, such a store is refused.
+STORE_SCHEMA_VERSION = 26
 
 
 class StoreTooNewError(RuntimeError):
@@ -1217,6 +1226,36 @@ QUOTA_NAMES = store_steps.Step(
 )
 
 
+def _usage_columns_missing(conn: sqlite3.Connection, context: store_steps.Context) -> bool:
+    del context
+    return bool(usage_store.columns_missing(conn))
+
+
+def _append_usage_columns(
+    conn: sqlite3.Connection, context: store_steps.Context
+) -> Mapping[str, Any]:
+    del context
+    return {"columns": usage_store.add_columns(conn)}
+
+
+def _usage_columns_present(conn: sqlite3.Connection, context: store_steps.Context) -> None:
+    del context
+    usage_store.assert_current(conn)
+
+
+#: The usage columns appended after Valkama 2.9's schema, schema 26's `parent_seconds` and
+#: `background_seconds`, in the order a fresh store declares them, so that `fresh-shape`
+#: holds. Each later column a usage table gains is appended here too, from the one list
+#: `usage_store` keeps. Beside `QUOTA_NAMES` for the same reason: Planning reads no usage.
+USAGE_COLUMNS = store_steps.Step(
+    "usage-columns",
+    "the usage columns added since Valkama 2.9",
+    _append_usage_columns,
+    _usage_columns_missing,
+    _usage_columns_present,
+)
+
+
 def migrate_work_model(
     path: str | None = None, *, item_projects: str | None = None
 ) -> dict[str, Any]:
@@ -1238,7 +1277,8 @@ def migrate_work_model(
     beside it. Then, with
     foreign keys off -- set before the transaction, since SQLite ignores the pragma
     inside one -- schema 18's step (`QUOTA_NAMES`), which a store at 17 needs and one
-    at 18 does not, and the steps of `planning.work_model_migration` run in one
+    at 18 does not, schema 26's usage columns (`USAGE_COLUMNS`), and the steps of
+    `planning.work_model_migration` run in one
     transaction, the schema is stamped and every postcondition is checked; a failed
     step or postcondition rolls all of it back and raises `store_steps.RunFailedError`
     carrying the report. After the commit the word index is brought current.
@@ -1347,7 +1387,7 @@ def _migrate_work_model(path: str, report: dict[str, Any], item_projects: str | 
                 )
                 store_steps.run(
                     conn,
-                    steps=(QUOTA_NAMES, *work_model_migration.STEPS),
+                    steps=(QUOTA_NAMES, USAGE_COLUMNS, *work_model_migration.STEPS),
                     postconditions=(*work_model_migration.POSTCONDITIONS, RECOVERY_POINT),
                     context=context,
                     report=report,

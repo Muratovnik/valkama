@@ -281,11 +281,6 @@ class Ledger:
         else:
             self.rows.append(self._new_row(start, end, quality))
 
-    def work_back(self, start: float, end: float, quality: str) -> None:
-        """Work found later than it happened, placed behind the row time is still growing."""
-
-        self.rows.insert(max(0, len(self.rows) - 1), self._new_row(start, end, quality))
-
     def count(self, step: Step) -> None:
         """What one record says its request has spent, as the difference from the last one."""
 

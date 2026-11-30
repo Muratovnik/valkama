@@ -104,6 +104,8 @@
     "excluded": {
       "human": 0.0,
       "subagent": 0.0,
+      "parent": 0.0,
+      "background": 0.0,
       "external": 0.0,
       "gap": 0.0
     },
@@ -154,6 +156,8 @@
         "excluded": {
           "human": 0.0,
           "subagent": 0.0,
+          "parent": 0.0,
+          "background": 0.0,
           "external": 0.0,
           "gap": 0.0
         }
@@ -168,6 +172,8 @@
         "excluded": {
           "human": 0.0,
           "subagent": 0.0,
+          "parent": 0.0,
+          "background": 0.0,
           "external": 0.0,
           "gap": 0.0
         }

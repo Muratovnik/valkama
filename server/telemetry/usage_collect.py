@@ -31,7 +31,7 @@ from ..hooks.turns import ASKS
 from ..planning import agents, calls, ladder
 from . import liveness, usage_claims
 from .usage_claims import Claimant
-from .usage_clock import EXTERNAL, GAP, HUMAN, SUBAGENT, Clock
+from .usage_clock import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT, Clock
 from .usage_ledger import SELECT_PROVISIONAL, Fallback, Ledger, Row, moment, row_from, stamp
 from .usage_prices import PRICE_BOOK
 from .usage_steps import (
@@ -454,7 +454,13 @@ class Collector:
             counted_before,
             self._fallback(target, packet, work),
         )
-        clock = Clock(state.get("clock", {}), work.coverage, ledger, self._keeps(target))
+        clock = Clock(
+            state.get("clock", {}),
+            work.coverage,
+            ledger,
+            self._keeps(target),
+            child=bool(target.agent),
+        )
         steps = self._steps(lines, target, state)
         events = self._events(target, start.events_after)
         cursor, after = 0, start.events_after
@@ -494,7 +500,8 @@ class Collector:
                 "UPDATE usage_runs SET read_offset = ?, events_after = ?, state = ?, status = ?,"
                 " packet_item = COALESCE(?, packet_item),"
                 " launch_class = COALESCE(launch_class, ?), human_seconds = ?,"
-                " subagent_seconds = ?, external_seconds = ?, gap_seconds = ?, first_at = ?,"
+                " subagent_seconds = ?, parent_seconds = ?, background_seconds = ?,"
+                " external_seconds = ?, gap_seconds = ?, first_at = ?,"
                 " last_at = ?, read_at = ? WHERE id = ? AND read_offset = ?",
                 (
                     reached,
@@ -505,6 +512,8 @@ class Collector:
                     parsed.launch_class,
                     clock.left_out[HUMAN],
                     clock.left_out[SUBAGENT],
+                    clock.left_out[PARENT],
+                    clock.left_out[BACKGROUND],
                     clock.left_out[EXTERNAL],
                     clock.left_out[GAP],
                     stamp(clock.first) if clock.first is not None else None,
