@@ -294,6 +294,28 @@ export function edgeLabels<Member>(
 }
 
 /**
+ * The labels to draw: `now`, those for the camera as it stands, then each of `before` that
+ * `kept` names and `now` has not, where it stood along its edge, held inside the field as it
+ * is now (`placeLabel`, at the sizes of `EDGE_LABEL`). A label the focus or an open list is on stays while the camera's move
+ * or a merge would take it away, and where the field shrinks under it, it stays inside.
+ */
+export function withKept<Label extends { key: string; place: LabelPlace }>(
+  now: readonly Label[],
+  before: readonly Label[],
+  kept: ReadonlySet<string | null>,
+  size: FieldSize,
+): Label[] {
+  const fresh = new Set(now.map((label) => label.key))
+  const stay = before
+    .filter((label) => kept.has(label.key) && !fresh.has(label.key))
+    .map((label) => ({
+      ...label,
+      place: placeLabel(label.place, size, label.place.box.width, EDGE_LABEL),
+    }))
+  return [...now, ...stay]
+}
+
+/**
  * How wide a label of these words is drawn, at most: its sides' room, its arrow and the gap
  * after it, and the words at 13px (`--font-chip`), each figure at its tabular width and every
  * other sign at the width of the widest capital, so a label is never wider than its estimate

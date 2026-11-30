@@ -66,6 +66,24 @@ function readLabels(page: Page) {
   )
 }
 
+/** The words of every label on the field. */
+async function labelWords(page: Page) {
+  const labels = await readLabels(page)
+  return labels.map((label) => label.text)
+}
+
+/** Whether the open list stands inside the window: its left, top, right and bottom. */
+async function insideWindow(page: Page, window: { height: number; width: number }) {
+  const held = await page.getByRole('menu').boundingBox()
+  if (!held) return null
+  return [
+    held.x >= 0,
+    held.y >= 0,
+    held.x + held.width <= window.width,
+    held.y + held.height <= window.height,
+  ]
+}
+
 /** The lines of the card `reference` as drawn now, each with its far card, whether that is wholly out of the field, and its route. */
 async function linesOf(page: Page, reference: string) {
   const { cards, flow, lines } = await readField(page)
@@ -285,6 +303,36 @@ test('labels nearer than a finger’s reach merge into «+N», whose list takes 
   await entries.filter({ hasText: 'MAIN-1110' }).click()
   await expect(cardOf(page, 'MAIN-1110')).toBeFocused()
   await expect.poll(() => cardInSight(page, id('MAIN-1110'))).toBe(true)
+})
+
+test('a label whose list is open stays inside the field when the window narrows under it, and its list inside the window', async ({
+  page,
+}) => {
+  await openRow(page)
+  const arrived = await readField(page)
+  const box = arrived.cards.get(id('MAIN-1105')) ?? arrived.flow
+  await panBy(page, arrived.flow, arrived.flow.right - 10 - box.right)
+  await cardOf(page, 'MAIN-1105').focus()
+  await page
+    .getByRole('button', { name: '+2 out of sight: MAIN-1106, MAIN-1110', exact: true })
+    .click()
+  const list = page.getByRole('menu')
+  await expect(list.getByRole('menuitem')).toHaveCount(2)
+  // 300px off the window's width: the card and both far ends leave the field, so no line
+  // of the card crosses it any more and only the open list keeps its label.
+  const window = { width: 1140, height: 900 }
+  await page.setViewportSize(window)
+  await expect(list.getByRole('menuitem')).toHaveCount(2)
+  const { flow } = await readField(page)
+  expect(flow.right).toBeLessThan(arrived.flow.right - 250)
+  await expect.poll(() => labelWords(page)).toEqual(['+2'])
+  await expect
+    .poll(async () => {
+      const [label] = await readLabels(page)
+      return [label.box.left >= flow.left, label.box.right <= flow.right - EDGE_ROOM + 1]
+    })
+    .toEqual([true, true])
+  await expect.poll(() => insideWindow(page, window)).toEqual([true, true, true, true])
 })
 
 for (const colorScheme of ['dark', 'light'] as const)

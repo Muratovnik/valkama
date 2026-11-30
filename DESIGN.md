@@ -2794,7 +2794,9 @@ The labels stand over the field, outside the drawing the camera moves, so a move
 restyles these few and nothing else on the field; the camera is read once a frame at most, and
 only while the card in hand has a drawn line. Nothing moves at rest: a label appears, moves and
 goes at once. A label the focus or an open list is on stays where it stood when the camera or a
-merge would take it away, until the operator leaves it. A wheel over a label zooms the field
+merge would take it away, until the operator leaves it; where the window shrinks the field under
+it, it keeps its place along its edge inside the field, and its list stays in the window. A wheel
+over a label zooms the field
 under it. In forced colours a label takes the palette's colour for a link, apart from a card's
 text and a live line's highlight, with an edge in it.
 

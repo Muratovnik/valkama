@@ -16,6 +16,7 @@ import {
   leaving,
   placeLabel,
   taskEnds,
+  withKept,
 } from '@/widgets/work-item-graph/utils/graphEdgeLabels.ts'
 import type { Leaving, LeavingEnd } from '@/widgets/work-item-graph/utils/graphEdgeLabels.ts'
 import { NO_PARENT_FRAME } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
@@ -32,6 +33,12 @@ const rule = { height: 28, inset: 4, gap: 16, merged: () => 60 }
 
 /** A far end's box, 100 by 50, at a point of the field. */
 const box = (x: number, y: number) => ({ x, y, width: 100, height: 50 })
+
+/** A label with its key, 80 wide, standing where its line crosses an edge of the field. */
+const label = (key: string, crossing: Leaving) => ({
+  key,
+  place: placeLabel(crossing, size, 80, rule),
+})
 
 /** A crossing at a point of an edge. */
 const at = (side: Leaving['side'], x: number, y: number): Leaving => ({ side, x, y })
@@ -188,6 +195,32 @@ describe('where a label stands', () => {
     expect(placeLabel(at('left', 4, 599), size, 80, rule).y).toBe(582)
     expect(placeLabel(at('top', 990, 4), size, 80, rule).x).toBe(956)
     expect(placeLabel(at('bottom', 10, 596), size, 80, rule).x).toBe(44)
+  })
+})
+
+describe('which labels stay', () => {
+  const low = label('low', at('bottom', 500, 596))
+  const side = label('side', at('right', 996, 300))
+
+  it('keeps a label the camera took away while it is kept, where it stood, after the new ones', () => {
+    const fresh = label('fresh', at('left', 4, 100))
+    expect(withKept([fresh], [low, side], new Set(['low']), size)).toEqual([fresh, low])
+  })
+
+  it('draws a kept label the camera still has where the camera puts it, once', () => {
+    const moved = label('low', at('bottom', 300, 596))
+    expect(withKept([moved], [low], new Set(['low']), size)).toEqual([moved])
+  })
+
+  it('holds a kept label inside a field that shrank under it, along the same edge', () => {
+    const shorter = { width: 1000, height: 300 }
+    const narrower = { width: 600, height: 600 }
+    const [stayLow] = withKept([], [low], new Set(['low']), shorter)
+    expect(stayLow.place).toEqual(placeLabel(at('bottom', 500, 296), shorter, 80, rule))
+    expect(stayLow.place.box.y + stayLow.place.box.height).toBeLessThanOrEqual(shorter.height)
+    const [staySide] = withKept([], [side], new Set(['side']), narrower)
+    expect(staySide.place).toEqual(placeLabel(at('right', 596, 300), narrower, 80, rule))
+    expect(staySide.place.box.x + staySide.place.box.width).toBeLessThanOrEqual(narrower.width)
   })
 })
 
