@@ -79,6 +79,9 @@ _META_SUFFIX = ".meta.json"
 _MOST_META_BYTES = 64 * 1024
 #: The key of a run's state that holds the folder a Codex thread's rollout names.
 FOLDER = "folder"
+#: The key of a run's state that holds the last client version its records named, which
+#: `valkama doctor` reads by (`usage_store.UNATTRIBUTED_BY_CLIENT`).
+CLIENT_VERSION = "client_version"
 
 
 @dataclass
@@ -541,6 +544,8 @@ class Collector:
                 self._mark_event(clock, events[cursor])
                 after = events[cursor][1]
                 cursor += 1
+            if step.version is not None:
+                state[CLIENT_VERSION] = step.version
             context.see(step)
             clock.feed(step)
         if clock.high is not None:

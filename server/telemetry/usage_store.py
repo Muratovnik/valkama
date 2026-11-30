@@ -319,6 +319,9 @@ SCHEMA += CONTEXT_SCHEMA
 
 #: The segments from `:since` on whose parts do not add up to them, kind by kind or in
 #: whole millionths of their cost; each `(id, run_id)`. None, while the reader writes them.
+#: The parts hold the cost rounded to millionths half to even (`usage_ledger.micros`), so
+#: they differ from it by half a millionth at most: a cost of an odd half rounds down
+#: there and up in SQLite's `ROUND`, and only a larger difference is one.
 PARTS_UNEVEN = """
 SELECT segment.id, segment.run_id FROM usage_segments AS segment
 JOIN usage_context_parts AS part ON part.segment_id = segment.id
@@ -330,8 +333,8 @@ HAVING COALESCE(segment.input_tokens, 0) != SUM(part.input_tokens)
     OR COALESCE(segment.cache_write_1h_tokens, 0) != SUM(part.cache_write_1h_tokens)
     OR COALESCE(segment.output_tokens, 0) != SUM(part.output_tokens)
     OR COALESCE(segment.reasoning_tokens, 0) != SUM(part.reasoning_tokens)
-    OR ROUND(COALESCE(segment.estimated_api_cost_usd, 0) * 1000000)
-        != ROUND(COALESCE(SUM(part.estimated_api_cost_usd), 0) * 1000000)
+    OR ABS(COALESCE(segment.estimated_api_cost_usd, 0) - COALESCE(SUM(part.estimated_api_cost_usd), 0))
+        > 0.00000051
 """
 
 #: How many segments from `:since` on have tokens and no parts: of runs a reader before
@@ -346,11 +349,12 @@ WHERE segment.started_at >= :since
 """
 
 #: The context tokens of the segments from `:since` on, by the run's client and the client
-#: version its session names ('' for none), and how many of them are `unattributed`: the
+#: version its records named last ('' for none: `usage_collect.CLIENT_VERSION` in the run's
+#: state, a short label of numbers and dots), and how many of them are `unattributed`: the
 #: most first. Parts not read again (`not_reread`) are left out: they say how far reading
 #: again has come, not how well a client's records explain its context.
 UNATTRIBUTED_BY_CLIENT = """
-SELECT run.client, COALESCE(session.client_version, ''), SUM(part.tokens),
+SELECT run.client, COALESCE(json_extract(run.state, '$.client_version'), ''), SUM(part.tokens),
     SUM(CASE WHEN part.class = 'unattributed' THEN part.tokens ELSE 0 END)
 FROM (
     SELECT segment_id, class, input_tokens + cached_read_tokens + cache_write_5m_tokens
@@ -360,7 +364,6 @@ FROM (
 ) AS part
 JOIN usage_segments AS segment ON segment.id = part.segment_id
 JOIN usage_runs AS run ON run.id = segment.run_id
-LEFT JOIN sessions AS session ON session.id = run.session_id
 WHERE segment.started_at >= :since
 GROUP BY 1, 2 ORDER BY 3 DESC
 """

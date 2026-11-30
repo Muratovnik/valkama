@@ -450,7 +450,9 @@ class CodexSettingsTests(CodexCase):
     effort of each turn."""
 
     def test_the_thread_names_its_account_and_client_and_each_turn_its_effort(self) -> None:
-        run = self.rollout(originator="Codex Desktop", creator_account_id="acct-0001")
+        run = self.rollout(
+            originator="Codex Desktop", creator_account_id="acct-0001", cli_version="0.99.1-alpha.2"
+        )
         self.ticks((0, 2 * HOUR))
         run.settings(1, effort="high")
         run.started(1)
@@ -471,6 +473,7 @@ class CodexSettingsTests(CodexCase):
             ],
         )
         self.assertIsNone(self.run_row()["launch_class"])
+        self.assertEqual("0.99.1-alpha.2", json.loads(self.run_row()["state"])["client_version"])
 
     def test_a_turn_context_in_a_running_turn_ends_the_row_at_its_record(self) -> None:
         run = self.rollout(originator="codex_vscode")

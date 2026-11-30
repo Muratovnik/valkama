@@ -168,6 +168,8 @@ _WSL_SHARE = re.compile(r"[\\/]{2}wsl(?:\.localhost|\$)[\\/]([^\\/]*)", re.I)
 _DISTRIBUTION = re.compile(r"[A-Za-z0-9._-]{1,64}")
 #: A model id as kept: a short plain token.
 _MODEL_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
+#: A client's version as a record names it: numbers with dots and an optional tag.
+_VERSION = re.compile(r"[0-9]{1,6}(?:\.[0-9]{1,6}){1,3}(?:[-+][A-Za-z0-9.]{1,32})?")
 #: The class a launch description declares in front of a colon.
 _LAUNCH_CLASS = re.compile(r"([A-Za-z][A-Za-z0-9_-]{0,31}):")
 #: What a keep-warm wake's message starts with, as the hooks that send one write it.
@@ -252,6 +254,9 @@ class Step:
     #: The kinds of context edit the request a reply answers asked for, as its
     #: `context_management.edits` name them without their date (`clear_thinking`).
     edits: tuple[str, ...] = ()
+    #: The version of the client that wrote this record, where it names one: a Claude
+    #: record's `version`, a Codex thread's `cli_version`. A short label, None otherwise.
+    version: str | None = None
 
 
 def is_wake(text: str) -> bool:
@@ -539,6 +544,7 @@ def claude_step(
     step.sources = memo.take(own)
     if memo.edits and step.parts:
         step.edits, memo.edits = tuple(memo.edits), []
+    step.version = _word(row.get("version"), _VERSION)
     entrypoint = row.get("entrypoint")
     if isinstance(entrypoint, str):
         surface = place.classify("claude", {"CLAUDE_CODE_ENTRYPOINT": entrypoint}).opened_in
@@ -730,7 +736,12 @@ def _codex_record(
     if kind == "session_meta":
         surface = place.codex_place(payload.get("originator")).opened_in
         account = _word(payload.get("creator_account_id"), _ACCOUNT_ID)
-        return Step(at, SETTING, settings={ORGANIZATION: account, ENVIRONMENT: surface or None})
+        return Step(
+            at,
+            SETTING,
+            settings={ORGANIZATION: account, ENVIRONMENT: surface or None},
+            version=_word(payload.get("cli_version"), _VERSION),
+        )
     if kind == "turn_context":
         memo["model"] = payload.get("model") or memo.get("model")
         return Step(at, SETTING, settings={EFFORT: _word(payload.get("effort"), _EFFORT)})
