@@ -297,7 +297,37 @@ const stateBands = (page: Page) =>
     }),
   )
 
+/** Each swatch of the legend's looks: its height, and its foot under the middle of its key's line. */
+const legendSwatches = (page: Page) =>
+  page.locator('.timeline-legend [data-series] [data-slot]').evaluateAll((all) =>
+    all.map((swatch) => {
+      const box = swatch.getBoundingClientRect()
+      const key = swatch.closest('[data-series]')?.getBoundingClientRect() ?? box
+      const foot = Math.round(box.bottom - key.top - key.height / 2)
+      return {
+        foot,
+        height: box.height,
+        look: (swatch.closest('[data-series]') as HTMLElement).dataset.series,
+      }
+    }),
+  )
+
 test.describe('the heights of the looks on the worst case', () => {
+  test("the legend draws each look's swatch in its shape: whole, or its lower half on its foot", async ({
+    page,
+  }) => {
+    await open(page, WIDTHS[0], 'ru')
+    const swatches = await legendSwatches(page)
+    expect(swatches.map((swatch) => swatch.look).join(' ')).toBe(
+      'model tool hook compaction background human agent external gap',
+    )
+    const [whole = { height: 0 }] = swatches
+    expect(whole.height).toBeGreaterThan(0)
+    const heights = swatches.map((swatch) => swatch.height / whole.height)
+    expect(heights.join(',')).toBe('1,1,1,1,0.5,0.5,0.5,0.5,1')
+    expect(new Set(swatches.map((swatch) => swatch.foot)).size).toBe(1)
+  })
+
   for (const { lang, size } of [CELLS[0], CELLS[4]]) {
     test(`at ${size.width} px over the whole scope each state stands at its look's height, a mark a pixel wide too`, async ({
       page,

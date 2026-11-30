@@ -162,16 +162,12 @@ test.describe('a day of one session', () => {
     await expect(keys).toHaveCount(9)
     const order = 'model tool hook compaction background human agent external gap'
     await expect.poll(() => named(keys, 'series').then((names) => names.join(' '))).toBe(order)
-    // Owner 30.11: soft, bare or solid (no tone); outside work a swatch's lower half on its foot.
+    // Owner 30.11: soft, bare or solid (no tone); outside work low, whole otherwise (no height).
+    // How each swatch's shape is drawn: `ui-timeline-worst.spec.ts`, the heights of the looks.
     const swatches = keys.locator('[data-slot]')
     const said = (key: string) => named(swatches, key).then((all) => all.join(','))
     expect(await said('tone')).toBe(',,,,soft,soft,,,bare')
     expect(await said('height')).toBe(',,,,low,low,low,low,')
-    const boxes = await Promise.all(Array.from({ length: 9 }, (_, at) => rect(swatches.nth(at))))
-    const [whole = { height: 0 }] = boxes
-    const heights = boxes.map((one) => one.height / whole.height)
-    expect(heights.join(',')).toBe('1,1,1,1,0.5,0.5,0.5,0.5,1')
-    expect(new Set(boxes.map((one) => Math.round(one.y + one.height))).size).toBe(1)
     // Nothing runs and no card may move on a finished day.
     await expect(page.locator('.timeline-legend [data-mark]')).toHaveCount(0)
   })
