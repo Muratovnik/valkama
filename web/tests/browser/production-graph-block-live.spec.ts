@@ -92,7 +92,7 @@ interface Mark {
 
 /** The live marks of the card of `id`, read by their hooks. */
 const markOf = (page: Page, id: string): Promise<Mark> =>
-  page.locator(`[data-walk-target="${id}"]`).evaluate((card) => {
+  page.locator(`[data-walk-target="${id}"]`).evaluate((card, edge) => {
     const box = card.getBoundingClientRect()
     const ring = card.querySelector('[data-live-ring]')
     const held = card.querySelector<HTMLElement>('[data-live]')
@@ -115,7 +115,7 @@ const markOf = (page: Page, id: string): Promise<Mark> =>
       disc: disc ? { height: disc.height, width: disc.width } : null,
       discOnEdge:
         disc !== null &&
-        Math.abs((disc.top + disc.bottom) / 2 - box.bottom) <= EDGE &&
+        Math.abs((disc.top + disc.bottom) / 2 - box.bottom) <= edge &&
         Math.abs(disc.right - box.right) <= 1 &&
         disc.left >= box.left,
       discMeets: disc
@@ -131,7 +131,7 @@ const markOf = (page: Page, id: string): Promise<Mark> =>
         : -1,
       moving: animated.length,
     }
-  })
+  }, EDGE)
 
 const marksOf = (page: Page) => Promise.all(WORKED.map((id) => markOf(page, id)))
 
