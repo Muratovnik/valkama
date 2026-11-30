@@ -180,6 +180,8 @@ JOIN work_items i ON i.work_item_id = d.work_item_id
 JOIN workflow_states s ON s.state_id = i.state_id
 JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id
 WHERE work_item_search MATCH ? AND (? IS NULL OR i.planning_space_id = ?)
+  AND (? IS NULL OR EXISTS (SELECT 1 FROM json_each(i.labels) WHERE value = ?))
+  AND (? IS NULL OR s.is_terminal = ?)
 ORDER BY bm25(work_item_search, 3.0, 1.0, 1.0), i.updated_at DESC, i.work_item_id
 LIMIT ? OFFSET ?
 """
@@ -479,12 +481,28 @@ def search_rows(
     space_id: str | None,
     limit: int,
     offset: int,
+    label: str | None = None,
+    closed: bool | None = None,
 ) -> list[sqlite3.Row] | None:
-    """The items holding every stem, best first, or None when the index cannot be read."""
+    """The items holding every stem, best first, or None when the index cannot be read.
+
+    `label` keeps the items that carry it themselves, and `closed` the closed items,
+    or with False the open ones."""
 
     try:
         return conn.execute(
-            _SEARCH, (_expression(found, " "), space_id, space_id, limit, offset)
+            _SEARCH,
+            (
+                _expression(found, " "),
+                space_id,
+                space_id,
+                label,
+                label,
+                closed,
+                closed,
+                limit,
+                offset,
+            ),
         ).fetchall()
     except sqlite3.OperationalError as error:
         if not _unreachable(error):

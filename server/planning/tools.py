@@ -55,6 +55,12 @@ def _text(limit: int, **rest: object) -> dict:
 _INT = {"type": "integer"}
 _BOOL = {"type": "boolean"}
 _LABELS = {"type": "array", "items": _text(model.MAX_LABEL_LENGTH)}
+#: The label a list or a search keeps the items of.
+_LABEL_FILTER = {
+    "type": "string",
+    "maxLength": model.MAX_LABEL_LENGTH,
+    "description": "Only the items that carry this label themselves.",
+}
 #: The three ways an edit names labels: the whole set, or a change of the set the item has.
 _EDITED_LABELS = {
     "labels": _LABELS
@@ -198,6 +204,10 @@ _EDITED_STEPS = {
 }
 #: Rows a list or a search answers with when the caller names no limit.
 COMPACT_LIMIT = 50
+#: How much of a root's text and of its newest reply's an unresolved page carries:
+#: enough to tell which threads to read, which `thread` reads whole. Twenty roots in
+#: full ran past what a client shows of one answer.
+UNRESOLVED_CLIP = 240
 _VERBOSE_ROWS = {
     "type": "boolean",
     "description": "Answer with each item's list record instead of one compact row per item."
@@ -714,7 +724,8 @@ TOOLS = [
         f" beside reference and revision. comments: the {read_model.PART_THREADS} threads"
         " with the newest activity, each root with replies (how many) and last_reply;"
         " thread one thread whole; unresolved the roots without the resolved mark, oldest"
-        f" first, at most {read_model.UNRESOLVED_PAGE}, with truncated, the next page being"
+        f" first, at most {read_model.UNRESOLVED_PAGE}, each body and last_reply cut at"
+        f" {UNRESOLVED_CLIP} characters with clipped, with truncated, the next page being"
         " comments_after the last root read; comments_after alone every comment after that"
         f" id, roots and replies alike, at most {read_model.COMMENTS_PAGE} with truncated, 0"
         f" starting from the first. events: the newest {read_model.PART_EVENTS} history"
@@ -753,8 +764,9 @@ TOOLS = [
             "unresolved": {
                 "type": "boolean",
                 "description": "Read one page of the roots without the resolved mark, each"
-                " with replies and last_reply; comments_after is where the next page starts."
-                " Not together with thread.",
+                f" with replies and last_reply, cut at {UNRESOLVED_CLIP} characters; thread"
+                " reads one whole. comments_after is where the next page starts. Not together"
+                " with thread.",
             },
             "thread": {
                 "type": "integer",
@@ -806,8 +818,9 @@ TOOLS = [
         "list_work_items",
         "List work items",
         "Items in state order, and inside a state in the order of work (see"
-        " claim_ready_work_item), filtered by state, category, kind, holder or parent. One"
-        " compact row per item: reference, title, kind, state, priority, parent and holder;"
+        " claim_ready_work_item), filtered by state, category, kind, holder, parent or label. One"
+        " compact row per item: reference, title, kind, state, priority, parent, holder and"
+        " labels when it has some;"
         " an accepted open goal or stage has state null and adds its container_state. A row"
         " the queue gives adds queue_order, its place in its space's queue; any other row"
         " adds withheld, why the queue does not give it. With space, the list holds that"
@@ -844,6 +857,7 @@ TOOLS = [
                 " project registry.",
             },
             "triage_stack": {"type": "string", "enum": [triage.UNSEEN, triage.SEEN]},
+            "label": _LABEL_FILTER,
             "limit": _INT,
             "offset": _OFFSET,
             "verbose": _VERBOSE_ROWS,
@@ -890,13 +904,24 @@ TOOLS = [
         " exactly a reference, such as MAIN-12 in any case, is read as one phrase and"
         " answers that item first; a number alone, such as 12, answers the item of that"
         " number first in each space."
-        " One compact row per item, with the comment line or question holding the words"
+        " One compact row per item, as list_work_items gives it, with the comment line or"
+        " question holding the words"
         " when that is where they are."
         f" A page holds at most {service.MAX_SEARCH_PAGE} items." + _PAGING,
         READ_ONLY,
         {
             "query": _text(service.MAX_QUERY),
             "space": _SPACE,
+            "label": _LABEL_FILTER,
+            "exact": {
+                "type": "boolean",
+                "description": "Match the query as one substring, as written but for the"
+                " case of ASCII letters, not by words: a path such as tmp/worktrees/name.",
+            },
+            "open": {
+                "type": "boolean",
+                "description": "true keeps the open items, false the closed ones.",
+            },
             "limit": _INT,
             "offset": _OFFSET,
             "verbose": _VERBOSE_ROWS,
@@ -1063,8 +1088,8 @@ TOOLS = [
         "Apply several changes to a work item",
         "Several writes to one item in one call, all or nothing. The groups apply"
         " in this order: claim,"
-        " subscribe, update, convert, checklist, checklist_ticks, refs, commits, links, comment"
-        " or comments,"
+        " subscribe, update, convert, checklist, checklist_add, checklist_ticks, refs, commits,"
+        " links, comment or comments,"
         " resolutions, questions, summary, triage_seen, then one of transition, defer or"
         " move_out — so a claim and"
         " its steps take one call, and a closing"
@@ -1172,14 +1197,31 @@ TOOLS = [
                 " off, and entering review or completing names it in conditions_changed;"
                 " read the item first to keep its steps. A step sent with the text of"
                 " one the item has keeps that"
-                " step's item_id, claim, tick and by_previous_holder, so appending is"
-                " sending the old steps"
-                " and then the new ones; a new step gets a new item_id, which"
+                " step's item_id, claim, tick and by_previous_holder; checklist_add"
+                " appends without the old steps. A new step gets a new item_id, which"
                 " checklist_ticks in the same call cannot name: send it done=true"
                 " instead. Leaving out a claimed or completed step is refused, naming"
                 " it; force discards it explicitly. applied.checklist lists every"
                 " item_id.",
                 "properties": {"items": _EDITED_STEPS, "force": _FORCE},
+                "required": ["items"],
+            },
+            "checklist_add": {
+                "type": "object",
+                "description": "Add steps without sending the item's:"
+                ' {"items": ["…", {"text": "…", "done": true}], "after": "<item_id>"},'
+                " at the end without after. The item's steps keep their claims and ticks;"
+                " a text one of them has is refused. applied.checklist_add lists each new"
+                " step's item_id.",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": model.MAX_CHECKLIST,
+                        "items": _STEP,
+                    },
+                    "after": _text(model.UUID_LENGTH),
+                },
                 "required": ["items"],
             },
             "checklist_reason": {
@@ -1887,7 +1929,26 @@ def _work_item(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> dic
     answer = api.handle_get(conn, "/api/planning/work-item", parameters)
     if answer is None:  # pragma: no cover - the path table above is closed
         raise ValueError("no planning work item read")
-    return answer[1]["work_item"]
+    item = answer[1]["work_item"]
+    if modes["unresolved"]:
+        item["comments"] = [_unresolved_root(root) for root in item["comments"]]
+    return item
+
+
+def _clipped(record: dict) -> dict:
+    """A comment with its body cut at `UNRESOLVED_CLIP`, and `clipped: true` when it was."""
+
+    body = str(record["body"])
+    if len(body) <= UNRESOLVED_CLIP:
+        return record
+    return {**record, "body": body[:UNRESOLVED_CLIP], "clipped": True}
+
+
+def _unresolved_root(root: dict) -> dict:
+    """A root of an unresolved page as a model scans it: its start and its newest reply's."""
+
+    reply = root.get("last_reply")
+    return {**_clipped(root), "last_reply": _clipped(reply) if reply else reply}
 
 
 def _section_keys(keys: object) -> list[str] | None:
@@ -1927,9 +1988,12 @@ def _search(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> object
     """`query` reads better than `q` in a tool call; the boundary keeps `q`."""
 
     parameters = {"q": [str(arguments["query"])]}
-    for name in ("space", "limit", "offset"):
+    for name in ("space", "label", "limit", "offset"):
         if arguments.get(name) is not None:
             parameters[name] = [str(arguments[name])]
+    for name in ("exact", "open"):
+        if arguments.get(name) is not None:
+            parameters[name] = ["true" if _is_verbose(arguments, name) else "false"]
     answer = api.handle_get(conn, "/api/planning/search", parameters)
     if answer is None:  # pragma: no cover - the path table above is closed
         raise ValueError("no planning search boundary")
@@ -1952,6 +2016,9 @@ def _compact_row(conn: sqlite3.Connection, item: dict) -> dict:
         "claim_ref": item["claim_ref"],
         "claim_state": item["claim_state"],
     }
+    # What a reader narrows a list by, and an empty set says nothing.
+    if item["labels"]:
+        row["labels"] = item["labels"]
     # What an accepted open goal or stage derives, where it stands in no state.
     if item["container_state"] is not None:
         row["container_state"] = item["container_state"]
@@ -2131,6 +2198,7 @@ OPS: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], object]] = {
             "parent",
             "project",
             "triage_stack",
+            "label",
             "limit",
             "offset",
         )

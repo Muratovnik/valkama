@@ -221,13 +221,16 @@ def list_work_items(
     other_spaces: bool = False,
     limit: int | None = 200,
     offset: int = 0,
+    label: str | None = None,
 ) -> list[dict]:
     """Exactly `limit` items from `offset` on, or every one of them when limit is None.
 
     `parent` keeps only the children of that item, named as any item is named.
     `project` keeps the items that name that project (`item_projects.naming`: a goal
     or stage names what a task under it names), in every space unless `space` is
-    given; a project no item names lists none.
+    given; a project no item names lists none. `label` keeps the items that carry
+    it themselves, as the queue's does (`_queue_scope`): one nothing carries lists
+    none.
 
     `other_spaces` makes `space` a read of that space, by the one rule of what a read
     of a space holds (`item_projects.space_read`): its items, and the items of
@@ -301,6 +304,9 @@ def list_work_items(
     if parent is not None:
         clauses.append("i.parent_id = ?")
         parameters.append(str(read_model.item_row(conn, parent)["work_item_id"]))
+    if label is not None:
+        clauses.append(_CARRIES_LABEL)
+        parameters.append(_label(label))
     if seen is not None:
         # The stack stands in triage; what else it asks is `triage.waiting`'s, below.
         clauses.append("s.category = 'triage'")
@@ -365,6 +371,16 @@ def list_work_items(
     return found
 
 
+#: An item that carries a label itself, as `work_items i`.
+_CARRIES_LABEL = "EXISTS (SELECT 1 FROM json_each(i.labels) WHERE value = ?)"
+
+
+def _label(label: object) -> str:
+    """A label a read narrows by, as an item's labels are written."""
+
+    return model.text_field(label, "label", limit=model.MAX_LABEL_LENGTH)
+
+
 def _page_tree(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row]) -> item_tree.Tree:
     """What every container of a page derives, read for the spaces it touches in one pass."""
 
@@ -385,6 +401,7 @@ def list_work_items_page(
     other_spaces: bool = False,
     limit: int = 200,
     offset: int = 0,
+    label: str | None = None,
 ) -> dict:
     """One page of `list_work_items`, saying whether more follow and from where."""
 
@@ -402,6 +419,7 @@ def list_work_items_page(
         other_spaces=other_spaces,
         limit=size + 1,
         offset=offset,
+        label=label,
     )
     return _page(found, size, offset)
 
@@ -413,13 +431,13 @@ def list_work_items_page(
 #: empty: a search is no place to refuse a stored row.
 _QUESTION_HITS = (
     "SELECT q.work_item_id, q.prompt FROM work_item_requests q"
-    " WHERE q.prompt LIKE ?"
+    " WHERE q.prompt LIKE ? ESCAPE '!'"
     " OR EXISTS (SELECT 1 FROM json_tree("
     "CASE WHEN json_valid(q.fields_json) THEN q.fields_json END) f"
-    " WHERE f.key IN ('label','description','why') AND f.atom LIKE ?)"
+    " WHERE f.key IN ('label','description','why') AND f.atom LIKE ? ESCAPE '!')"
     " OR EXISTS (SELECT 1 FROM json_tree("
     "CASE WHEN json_valid(q.answers_json) THEN q.answers_json END) a"
-    " WHERE a.type = 'text' AND a.atom LIKE ?)"
+    " WHERE a.type = 'text' AND a.atom LIKE ? ESCAPE '!')"
     " ORDER BY q.created_at"
 )
 
@@ -458,7 +476,7 @@ def _decision_hits(conn: sqlite3.Connection, like: str) -> dict[str, str]:
         str(row[0]): str(row[1])
         for row in conn.execute(
             "SELECT work_item_id, resolution FROM work_item_comments"
-            " WHERE resolution LIKE ? ORDER BY id",
+            " WHERE resolution LIKE ? ESCAPE '!' ORDER BY id",
             (like,),
         )
     }
@@ -471,6 +489,9 @@ def search_work_items(
     space: str | None = None,
     limit: int = 50,
     offset: int = 0,
+    label: str | None = None,
+    exact: bool = False,
+    open_items: bool | None = None,
 ) -> list[dict]:
     """Items whose text, labels, source, projects, summary, comments or questions carry the query.
 
@@ -492,14 +513,20 @@ def search_work_items(
     order is decided before the page is cut, so the item a person typed the
     number of never falls off the page behind the items that only mention it.
     Where the index cannot be read -- a SQLite without FTS5, or an attached store
-    an earlier build wrote -- every query is read as a phrase.
+    an earlier build wrote -- every query is read as a phrase. `exact` reads it as
+    one in any case: one substring, `%` and `_` as themselves, ASCII letters in
+    either case, such as a path a cleanup must find the open items naming. `label`
+    keeps the items that carry it themselves, as the list's does, and `open_items`
+    the open items, or with False the closed ones.
     """
 
     text = model.text_field(query, "query", limit=MAX_QUERY)
     space_id = (
         str(read_model.space_row(conn, space)["planning_space_id"]) if space is not None else None
     )
-    found = words.stems(text)
+    wanted = _label(label) if label is not None else None
+    closed = None if open_items is None else not open_items
+    found = [] if exact else words.stems(text)
     if found and model.exact_reference(text) is None and model.exact_number(text) is None:
         rows = words.search_rows(
             conn,
@@ -507,6 +534,8 @@ def search_work_items(
             space_id=space_id,
             limit=max(1, int(limit)),
             offset=model.count_field(offset, "offset"),
+            label=wanted,
+            closed=closed,
         )
         if rows is not None:
             tree = _page_tree(conn, rows)
@@ -514,7 +543,15 @@ def search_work_items(
             settings = participation.load(conn)
             stack = read_model.triage_stacks(conn, rows)
             return [_word_hit(conn, row, found, tree, projects, settings, stack) for row in rows]
-    return _phrase_search(conn, text, space_id=space_id, limit=limit, offset=offset)
+    return _phrase_search(
+        conn,
+        text,
+        space_id=space_id,
+        limit=limit,
+        offset=offset,
+        label=wanted,
+        closed=closed,
+    )
 
 
 def _word_hit(
@@ -543,20 +580,22 @@ def _phrase_search(
     space_id: str | None,
     limit: int,
     offset: int,
+    label: str | None = None,
+    closed: bool | None = None,
 ) -> list[dict]:
     """The search before the word index: the whole query as one substring."""
 
-    like = f"%{text}%"
+    like = model.like_pattern(text)
     questions = _question_hits(conn, like)
     decisions = _decision_hits(conn, like)
     projects_found = item_projects.naming_like(conn, like)
     parameters: list[object] = [like, like]
     clauses = [
-        "(i.title LIKE ? OR i.description LIKE ? OR i.labels LIKE ? OR i.source LIKE ?"
-        " OR i.summary LIKE ?"
-        " OR (p.key || '-' || CAST(i.number AS TEXT)) LIKE ?"
+        "(i.title LIKE ? ESCAPE '!' OR i.description LIKE ? ESCAPE '!' OR i.labels LIKE ? ESCAPE '!' OR i.source LIKE ? ESCAPE '!'"
+        " OR i.summary LIKE ? ESCAPE '!'"
+        " OR (p.key || '-' || CAST(i.number AS TEXT)) LIKE ? ESCAPE '!'"
         " OR EXISTS (SELECT 1 FROM work_item_comments m"
-        "  WHERE m.work_item_id = i.work_item_id AND (m.body LIKE ? OR m.report LIKE ?))"
+        "  WHERE m.work_item_id = i.work_item_id AND (m.body LIKE ? ESCAPE '!' OR m.report LIKE ? ESCAPE '!'))"
         " OR i.work_item_id IN (SELECT value FROM json_each(?)))"
     ]
     parameters.extend([like] * 8)
@@ -564,11 +603,17 @@ def _phrase_search(
     if space_id is not None:
         clauses.append("i.planning_space_id = ?")
         parameters.append(space_id)
+    if label is not None:
+        clauses.append(_CARRIES_LABEL)
+        parameters.append(label)
+    if closed is not None:
+        clauses.append("s.is_terminal = ?")
+        parameters.append(int(closed))
     query = with_clauses(
         "SELECT i.*, ("
         "  SELECT CASE WHEN m.report != '' THEN m.report ELSE m.body END"
         "  FROM work_item_comments m"
-        "  WHERE m.work_item_id = i.work_item_id AND (m.body LIKE ? OR m.report LIKE ?)"
+        "  WHERE m.work_item_id = i.work_item_id AND (m.body LIKE ? ESCAPE '!' OR m.report LIKE ? ESCAPE '!')"
         "  ORDER BY m.id DESC LIMIT 1"
         " ) AS comment_hit"
         " FROM work_items i JOIN workflow_states s ON s.state_id = i.state_id"
@@ -617,11 +662,23 @@ def search_work_items_page(
     space: str | None = None,
     limit: int = 50,
     offset: int = 0,
+    label: str | None = None,
+    exact: bool = False,
+    open_items: bool | None = None,
 ) -> dict:
     """One page of `search_work_items`, saying whether more follow and from where."""
 
     size = max(1, min(int(limit), MAX_SEARCH_PAGE))
-    found = search_work_items(conn, query, space=space, limit=size + 1, offset=offset)
+    found = search_work_items(
+        conn,
+        query,
+        space=space,
+        limit=size + 1,
+        offset=offset,
+        label=label,
+        exact=exact,
+        open_items=open_items,
+    )
     return _page(found, size, offset)
 
 
@@ -4428,6 +4485,55 @@ def set_checklist(
     return answer
 
 
+#: What a step added beside the item's may say: its text and whether it is done.
+_ADDED_STEP_FIELDS = frozenset({"text", "done"})
+
+
+def add_checklist_steps(
+    conn: sqlite3.Connection,
+    reference: str,
+    items: object,
+    *,
+    after: object = None,
+    author: str | None = None,
+) -> tuple[dict, list[dict]]:
+    """Add steps without the caller sending the item's: at the end, or after `after`.
+
+    The item's steps are read under the write lock and sent back by their ids, the
+    new ones among them, through `set_checklist`, so each keeps its claim and tick
+    and a step written in between is kept as well. A new step is text or
+    `{text, done}`. One whose text a step of the item has, or another new one, is
+    refused: `set_checklist` reads a repeated text as the step that has it. `after`
+    names a step by its id or the start of it (`_step`). Answers with the item and
+    the new steps.
+    """
+
+    row = _row_for_write(conn, reference, None)
+    existing = model.checklist(row["checklist"])
+    if not isinstance(items, list) or not items:
+        raise model.PlanningError("items must be a list of at least one step")
+    for index, raw in enumerate(items):
+        if isinstance(raw, dict) and set(raw) - _ADDED_STEP_FIELDS:
+            raise model.PlanningError(
+                f"items[{index}] takes text and done; a step of the item is changed by checklist"
+            )
+    added = model.checklist(items)
+    texts = [str(step["text"]) for step in existing]
+    for step in added:
+        if str(step["text"]) in texts:
+            raise model.PlanningError(f"a step reads «{str(step['text'])[:80]}» already")
+        texts.append(str(step["text"]))
+    place = len(existing)
+    if after is not None:
+        place = existing.index(_step(existing, after, conn, row)) + 1
+    kept: list[object] = [{"id": step["id"], "text": step["text"]} for step in existing]
+    answer = set_checklist(
+        conn, reference, [*kept[:place], *items, *kept[place:]], author=author, gated=True
+    )
+    known = {str(step["id"]) for step in existing}
+    return answer, [step for step in answer["checklist"] if str(step["id"]) not in known]
+
+
 @dataclasses.dataclass(frozen=True)
 class _Reworded:
     """A step repeated by its id with a new text, and whether it only clarifies it."""
@@ -5906,7 +6012,14 @@ def _asked(detail: str, asker: str, *, keyed: bool) -> str:
 
 
 def _step(steps: list[dict], item_id: object, conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
-    wanted = model.identifier(item_id, "checklist item id")
+    """The step `item_id` names, by its whole id or the start of it unique in the item."""
+
+    wanted = model.short_identifier(
+        item_id,
+        "checklist item id",
+        (str(step["id"]) for step in steps),
+        read_model.reference(conn, row),
+    )
     for step in steps:
         if step["id"] == wanted:
             return step

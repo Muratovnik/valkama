@@ -136,10 +136,11 @@ def claimed(item: dict, _arguments: Mapping[str, object]) -> dict:
 
 
 def step_changed(item: dict, arguments: Mapping[str, object]) -> dict:
-    """The one step a claim or tick touched, by the id the caller named."""
+    """The one step a claim or tick touched, by the id the caller named or its start,
+    which the write found unique in the item."""
 
-    wanted = arguments["item_id"]
-    step = next(entry for entry in item["checklist"] if entry["id"] == wanted)
+    wanted = str(arguments["item_id"])
+    step = next(entry for entry in item["checklist"] if str(entry["id"]).startswith(wanted))
     return {
         **_base(item),
         "step": {

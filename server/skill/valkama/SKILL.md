@@ -37,12 +37,12 @@ splitting one or a part off it, or handing items to other agents.
    directory name. Without `valkama` on PATH, run
    `%LOCALAPPDATA%\Valkama\bin\valkama.cmd`.
 2. **Find the item before filing one.** `search_work_items` with two or three
-   telling words of the change, not a sentence: an item matches when it holds
-   every word, in any field, each by its first five letters (`searching` finds
-   `search`), best match first. A query that is exactly a reference
-   (`MAIN-12`), or a number alone (`12`) with `space`, answers that item
-   first. `list_work_items` filters by `state`, `category`, `kind`, `parent`,
-   `owner` and `project`. Claim the item that already covers the work.
+   telling words, not a sentence: an item matches when it holds every word, in any
+   field, each by its first five letters (`searching` finds `search`), best match
+   first; a reference (`MAIN-12`), or a number (`12`) with `space`, comes first.
+   `exact: true` matches one substring, so with `open: true` it finds the open items
+   naming a path. `list_work_items` filters by `state`, `category`, `kind`, `parent`,
+   `owner`, `project` and `label` (a search too). Claim the item that covers the work.
 3. **File it only when none does.** `create_work_item` with a `title` and a
    `description` that is the brief: goal, context, constraints, the "done when" and
    its verify command. Name the projects the change touches (`projects`). A part of
@@ -171,9 +171,9 @@ Send your steps with the claim in one call: `apply_work_item_changes` with
 `claim: true` and `checklist: ["first condition", {"text": "…", "done": true}]`,
 a step already done sent as that object. `{"items": [...], "force": true}` sends
 the same steps when `force` must carry a refusal through. A step sent with the
-text of one the item has keeps its id, claim and tick, so add steps by sending
-the existing ones first and the new ones after; the acknowledgement lists every
-step's `item_id`. Tick a step by its `item_id` in the batch's `checklist_ticks`,
+text of one the item has keeps its id, claim and tick. Add steps with
+`checklist_add: {"items": ["…"], "after": "<item_id>"}` (the end without `after`),
+sending none of the item's; the acknowledgement lists each step's `item_id`. Tick a step by its `item_id` in the batch's `checklist_ticks`,
 and `done: false` reopens it. Leaving out a claimed or completed step is refused
 unless `force`, which discards its state.
 

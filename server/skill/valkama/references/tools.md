@@ -7,6 +7,9 @@ says what they mean together.
 ## Naming things
 
 - **An item** is named by its reference (`MAIN-12`) or its `work_item_id`.
+- **A step or a question** is named by its id (`item_id`, `request_id`) or its
+  first 6 or more characters, when no other step of the item, or question of the
+  store, begins with them; one that begins several is refused with each id.
 - **A space** is named by its key (`MAIN`), its name or its id.
 - **A state** is named by its key, its id, or a category that exactly one state
   of the workflow has: `triage`, `deferred`, `ready`, `active`, `review`,
@@ -116,7 +119,7 @@ await confirmation: check each and complete it, as the skill's Close section say
 | `create_work_item` | `title`, `kind`, `priority`; `applied` when it took `claim`, `checklist`, `links` or `group`; `started`; `split_from` and `moved_steps`, the ids of the steps it took, for a part split off a task, and `overridden` when `force` split it off another session's task; `waits_for_owner` (`action`, `point`, `question`, `what`) when the owner decides on it and it waits in `triage` for their answer |
 | `claim_work_item` | `started` when the claim moved the item to its active state; `requeued` when a release moved it back; `warnings`; `overridden` when `force` took over or released another session's claim |
 | `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`; `overridden` when `force` carried another holder's claim through |
-| `apply_work_item_changes` | `applied`, what each group changed, and the findings of its claim, steps and transition: `waits_for_owner` (as `create_work_item` gives it) when the owner decides on one of its writes, `waits_for_sessions` (`action`, `point`, `sessions`, `until`) when a cancel waits for the sessions whose work it ends, `warnings`, and `overridden` with each step's guards when `force` carried one (`person_spoke` among them); `applied.update` the fields sent; `applied.commits` the `attached` and `removed` commits, each `repository` and `hash`, and how many were `unchanged`; `applied.checklist` each step's `item_id`, `text`, `done`; `applied.checklist_ticks` each `item_id` and `done`; `applied.comment`, and each entry of `applied.comments`, the comment as below; `applied.resolutions` each root's `comment_id` and `resolution`; `applied.questions` each `request_id` and `revision`, or for an entry with `addressees` its `requests`, each `request_id` with its `addressee`; `applied.summary` its `summary_comment_id`; `applied.triage_seen` `{seen_at}`, or `{cleared: true}` when it took the mark away; `applied.transition` the `state`, `released` when the close ended a claim, and, entering review or completing, `conditions_changed` when steps were taken off, reworded or moved to another item |
+| `apply_work_item_changes` | `applied`, what each group changed, and the findings of its claim, steps and transition: `waits_for_owner` (as `create_work_item` gives it) when the owner decides on one of its writes, `waits_for_sessions` (`action`, `point`, `sessions`, `until`) when a cancel waits for the sessions whose work it ends, `warnings`, and `overridden` with each step's guards when `force` carried one (`person_spoke` among them); `applied.update` the fields sent; `applied.commits` the `attached` and `removed` commits, each `repository` and `hash`, and how many were `unchanged`; `applied.checklist` each step's `item_id`, `text`, `done`; `applied.checklist_add` the same of each step added; `applied.checklist_ticks` each `item_id` and `done`; `applied.comment`, and each entry of `applied.comments`, the comment as below; `applied.resolutions` each root's `comment_id` and `resolution`; `applied.questions` each `request_id` and `revision`, or for an entry with `addressees` its `requests`, each `request_id` with its `addressee`; `applied.summary` its `summary_comment_id`; `applied.triage_seen` `{seen_at}`, or `{cleared: true}` when it took the mark away; `applied.transition` the `state`, `released` when the close ended a claim, and, entering review or completing, `conditions_changed` when steps were taken off, reworded or moved to another item |
 | `merge_work_items` | `merged`: for each item, its `reference`, `state` and what it `moved` (`steps`, `comments`, `refs`, `commits`, `links`, `projects`) |
 
 A comment in `applied` has `comment_id`, and `reply_to` and
@@ -287,7 +290,8 @@ A step is text, or `{"text": "…", "done": true}` for one already done, which i
 recorded done by you with the event a tick writes. A checklist holds at most
 100 steps of at most 1000 characters each. A step sent with the text of one the
 item has is that step and keeps its `item_id`, claim and tick; a new text is a
-new step. Leaving out a claimed or completed step needs `force`. A step sent as
+new step. `checklist_add` adds steps at the end, or after the step `after`
+names, without the item's being sent. Leaving out a claimed or completed step needs `force`. A step sent as
 `{"id": "…", "text": "…"}` with its `item_id` and another text is that step
 reworded, keeping its tick and claim. Each step left out, and the former text of
 each one reworded, is recorded as a `checklist_removed` event, and entering
@@ -308,8 +312,9 @@ resolves its discussion, records its summary and moves its state:
 | `update` | `{"title": "…", "priority": "high", "parent": "MAIN-3", "labels_add": ["…"]}` | edits the fields a transition does not own |
 | `convert` | `{"to": "stage", "leftover": {"title": "…", "steps": ["…"]}, "force": false}`, not with `transition`, `defer` or `move_out` | turns a task into a goal or stage, or one with nothing under it into a task ([work model](work-model.md#goals-and-stages)) |
 | `checklist` | `["…", {"text": "…", "done": true}]`, or `{"items": [...], "force": true}` to carry a refusal through | sets the steps |
+| `checklist_add` | `{"items": ["…", {"text": "…", "done": true}], "after": "<item_id>"}`, or the list alone for the end | adds steps without sending the item's; a text a step has is refused |
 | `checklist_reason` | `"…"`, at most 500 characters, only with `checklist` | says why a goal's or stage's step is removed or rewritten ([Writes that wait for the owner](#writes-that-wait-for-the-owner)) |
-| `checklist_ticks` | `[{"item_id": "…", "done": true, "force": false}]` | completes or reopens steps |
+| `checklist_ticks` | `[{"item_id": "…", "done": true, "force": false}]`; a bare `"item_id"` ticks that step | completes or reopens steps |
 | `refs` | `[{"kind": "memory", "value": "…", "label": "…"}]` | attaches pointers: a `memory` record id or a `url` |
 | `commits` | `[{"repository": "alpha", "hash": "3f2a9c1", "label": "…", "remove": false}]` | attaches commits by hand, or detaches them |
 | `links` | `[{"other": "MAIN-20", "kind": "blocks", "remove": false}]` | adds or removes links |
@@ -442,7 +447,7 @@ The comments part takes one of these modes:
 | --- | --- |
 | no mode | the roots of the 5 threads with the newest activity, the most recent last; a thread's activity is its newest row, so a new reply lifts an old thread, and `truncated` says older threads are left out |
 | `thread: <id>` | one thread, the root and every reply oldest first; a reply's id reads its root's thread, and a reply to a question is refused |
-| `unresolved: true` | the roots without the resolved mark, oldest first, at most 20, each with `replies` and `last_reply`; while `truncated` is true, read on with `comments_after` set to the last root's id |
+| `unresolved: true` | the roots without the resolved mark, oldest first, at most 20, each with `replies` and `last_reply`, both bodies cut at 240 characters with `clipped: true` (`thread` reads one whole); while `truncated` is true, read on with `comments_after` set to the last root's id |
 | `comments_after: <id>` | at most 50 comments after that id, roots and replies flat, oldest first; `0` starts from the first, and while `truncated` is true the next page starts after the last id read |
 
 Every comment has `id`, `kind` (`comment` or `report`), `report`,
@@ -453,7 +458,8 @@ with no call, `resolution`: a root's resolved mark as `at`, `by`, `by_person`
 and `text`, or null, and always null on a reply, and `mentions`, the items it
 told. With no mode and with `unresolved` each root adds `replies`, how many it
 has, and `last_reply`, its newest reply as `id`, `author`, `by_person`, `at` and
-`body`, the body cut at 500 characters with `clipped: true`, or null.
+`body`, the body cut at 500 characters with `clipped: true`, or null; on an
+`unresolved` page the root's body and this one are cut at 240.
 
 **Sections.** A line that starts with one to six `#` and a space, outside a
 fenced code block, opens a section, which runs to the next heading of its level
