@@ -42,6 +42,7 @@ import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 #: The classes (see the module).
 BASE = "base"
@@ -137,6 +138,10 @@ _PARSED_KINDS = frozenset(
 )
 _HOOK_KINDS = frozenset({b"hook_additional_context", b"hook_blocking_error"})
 _NOT_READ = frozenset(kind.encode() for kind in NOT_READ)
+#: A reminder's kind as its line names it: the subject, and whether its size is estimated.
+_REMINDER_KINDS = {kind.encode(): (kind, False) for kind in REACHING} | {
+    kind.encode(): (kind, True) for kind in HALF_REACHING
+}
 _NOTHING: tuple[Source, ...] = ()
 _DECODER = json.JSONDecoder()
 #: A tool's object in a request shape, opening with its name and description.
@@ -256,16 +261,27 @@ class SourceMemo:
 def subject(value: object) -> str | None:
     """A subject as kept: the value when it is a short plain word, else None."""
 
-    return value if isinstance(value, str) and _SUBJECT.fullmatch(value) else None
+    return _plain(value) if isinstance(value, str) else None
 
 
 def tool_subject(name: object) -> str | None:
     """A tool's subject: its name, or `mcp:<server>/<tool>` for an MCP server's tool."""
 
-    if isinstance(name, str) and name.startswith("mcp__"):
+    return _tool(name) if isinstance(name, str) else None
+
+
+# A transcript names the same few tools and kinds thousands of times: each is checked once.
+@lru_cache(maxsize=4096)
+def _plain(value: str) -> str | None:
+    return value if _SUBJECT.fullmatch(value) else None
+
+
+@lru_cache(maxsize=4096)
+def _tool(name: str) -> str | None:
+    if name.startswith("mcp__"):
         server, _, tool = name[5:].partition("__")
-        return subject(f"mcp:{server}/{tool}") if server and tool else None
-    return subject(name)
+        return _plain(f"mcp:{server}/{tool}") if server and tool else None
+    return _plain(name)
 
 
 def _text_chars(content: object) -> int:
@@ -319,13 +335,11 @@ def unparsed(line: bytes, own: bytes) -> Sequence[Source]:
         return attachment_sources(attachment) if attachment is not None else _NOTHING
     end = line.rfind(_ATTACHMENT_END)
     chars = end - opened if end > name_at else len(line)
-    name = kind.decode("ascii", "replace")
+    reminder = _REMINDER_KINDS.get(kind)
+    if reminder is not None:
+        return (Source(REMINDER, reminder[0], ATTACHMENT, chars, reminder[1]),)
     if kind in _HOOK_KINDS:
         return (Source(HOOK, _hook_event(line, name_end), CONTEXT, chars),)
-    if name in REACHING:
-        return (Source(REMINDER, subject(name), ATTACHMENT, chars),)
-    if name in HALF_REACHING:
-        return (Source(REMINDER, subject(name), ATTACHMENT, chars, estimated=True),)
     return (Source(UNATTRIBUTED, UNKNOWN_KIND, None, chars),)
 
 

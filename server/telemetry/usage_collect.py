@@ -235,11 +235,12 @@ def steps_of(
     steps: list[Step] = []
     joins = SourceMemo() if sources is None else sources
     own = target.session.encode()
+    claude = target.client == CLAUDE
     # The path the client reported, which names a WSL distribution the client ran in.
     reported = target.path or target.parent
     for line in lines:
         if not worth_parsing(line):
-            if target.client == CLAUDE:
+            if claude:
                 found = unparsed(line, own)
                 if found:
                     joins.pending += found
@@ -250,11 +251,7 @@ def steps_of(
             continue
         if not isinstance(row, dict):
             continue
-        step = (
-            claude_step(row, target.session, joins)
-            if target.client == CLAUDE
-            else codex_step(row, memo, joins)
-        )
+        step = claude_step(row, target.session, joins) if claude else codex_step(row, memo, joins)
         if step is not None:
             if ENVIRONMENT in step.settings:
                 step.settings[ENVIRONMENT] = environment(step.settings[ENVIRONMENT], reported)
