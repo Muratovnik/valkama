@@ -1140,7 +1140,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   and a chart period's, lets the pointer and a press through to what it covers. Where a hint
   stands follows what it is to its element, never a side its place writes: a detail stands
   below its element from the element's start, 6px off and at most 20rem wide, and above it only
-  where the window has no room below; a name stands below its icon, centred. A cut text's
+  where the window has no room below; a name stands below its icon, centred. A hint above its
+  element casts its shadow up, away from it: cast down, at 390px it dimmed the keyboard's ring
+  round the timeline's stop under it. A cut text's
   hint stands nowhere beside it: its whole words are laid over the cut ones, the first letter
   on the cut text's first letter in the type and ink of the line it stands in and on the ground
   under that line, never in the look of a run the text starts with, as code, a link or emphasis
@@ -1613,7 +1615,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   height, and on a tie the look met first; a gap can win it, drawn as the line its outline makes.
   So the same short states read alike wherever they fall on a pixel, and no state shows longer
   than it was. The pixel takes the pointer and its hint lists the stretches in it; the keys still
-  stop on each, its ring drawn round it over every mark and pixel of the lane. A part wider than a pixel draws as before; the calls and
+  stop on each, its ring drawn round it over every mark and pixel of the lane, a stop's at the
+  field's ends a ring's room inside them, whole, since the lane clips what it draws there (a
+  choice that can be reversed), and in a forced palette in its colour of a selection. A part wider than a pixel draws as before; the calls and
   a card's strip draw each part as it is. Hours when no track works, half an hour or more, fold into a mark 56px wide
   that names its length on the axis in its largest unit, «⋯ 7 h ⋯», whole in its hint; a
   stretch the fold holds whole draws nothing, and the keys pass it. The axis writes each of its
