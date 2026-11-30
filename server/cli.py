@@ -51,6 +51,7 @@ from . import (
     store_steps,
     transcripts,
 )
+from .analytics import context as usage_context
 from .analytics import pauses as usage_pauses
 from .federation import federated_spaces
 from .hooks import ingest
@@ -764,9 +765,35 @@ def _usage_pauses_main(options: argparse.Namespace) -> None:
     )
 
 
+def _usage_context_main(options: argparse.Namespace) -> None:
+    """Print what agent work's context held over a period; the store is only read."""
+
+    try:
+        request = usage_context.query(
+            since=options.since,
+            until=options.until,
+            item=options.item,
+            session=options.session,
+            by=options.by,
+            limit=options.limit,
+        )
+        with contextlib.closing(open_read_only()) as conn:
+            conn.row_factory = sqlite3.Row
+            answer = usage_context.read(conn, request)
+    except (OSError, ValueError, sqlite3.Error) as error:
+        raise SystemExit(f"usage context: {error}") from error
+    print(
+        json.dumps(answer, ensure_ascii=False, indent=1)
+        if options.json
+        else usage_context.render(answer)
+    )
+
+
 def _usage_main(parser: argparse.ArgumentParser, options: argparse.Namespace) -> None:
     if options.usage_command == "pauses":
         _usage_pauses_main(options)
+    elif options.usage_command == "context":
+        _usage_context_main(options)
     else:
         _usage_rebuild_main(parser, options)
 
@@ -1137,6 +1164,44 @@ def main(argv: list[str] | None = None) -> None:
         help="only the runs with work in this project, as the usage read places work",
     )
     pauses_cmd.add_argument("--json", action="store_true")
+    context_cmd = usage_sub.add_parser(
+        "context",
+        help="what agent work's model context held over a period and what it cost, by class"
+        " and source; reads the store, changes nothing",
+    )
+    context_cmd.add_argument(
+        "--since",
+        metavar="WHEN",
+        help=f"a date (UTC) or a time with its offset; {usage_context.DEFAULT_DAYS} days before"
+        " --until if not given",
+    )
+    context_cmd.add_argument(
+        "--until", metavar="WHEN", help="a date (UTC) or a time with its offset; now if not given"
+    )
+    context_cmd.add_argument(
+        "--item",
+        metavar="REF",
+        help="only the work on this item; a goal's or a stage's with everything under it",
+    )
+    context_cmd.add_argument(
+        "--session", metavar="ID", help="only this session's work, with its subagents'"
+    )
+    context_cmd.add_argument(
+        "--by",
+        choices=usage_context.BY,
+        default=usage_context.DEFAULT_BY,
+        help="what the sources are: none (class), each class and subject (source), or the"
+        " skills of the skill listing (listing); source if not given",
+    )
+    context_cmd.add_argument(
+        "--limit",
+        type=int,
+        default=usage_context.DEFAULT_LIMIT,
+        metavar="N",
+        help=f"how many sources, 1 to {usage_context.MAX_LIMIT};"
+        f" {usage_context.DEFAULT_LIMIT} if not given",
+    )
+    context_cmd.add_argument("--json", action="store_true")
     quota_cmd = commands.add_parser("quota", help="act on the subscription quota samples")
     quota_sub = quota_cmd.add_subparsers(dest="quota_command", required=True)
     quota_import_cmd = quota_sub.add_parser(

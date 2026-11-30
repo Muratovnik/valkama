@@ -17,6 +17,9 @@ from typing import NamedTuple
 
 from . import housekeeping, launcher, static_assets, store_lock
 from .alerts import emit as alert_emit
+from .analytics import api as analytics_api
+from .analytics import tools as analytics_tools
+from .analytics import usage as analytics_usage
 from .hooks import pairs as call_pairs
 from .ops import configuration, tray
 from .planning import acknowledgements
@@ -68,6 +71,9 @@ _OPS: dict[str, Callable[[sqlite3.Connection, dict], object]] = {
     # uses. A name shared with a Board tool would shadow one silently, so the
     # assertion below refuses that rather than trusting the two lists to differ.
     **planning_tools.OPS,
+    # Analytics publishes one read, of what an agent's context held, and no more
+    # (`analytics.tools`): its numbers cost an agent context.
+    **analytics_tools.OPS,
 }
 
 # Planning publishes one vocabulary, and it is the module's own.
@@ -151,7 +157,7 @@ def catalogue() -> list[dict]:
     change. One domain means one list.
     """
 
-    return [*platform_tools.TOOLS, *planning_tools.TOOLS]
+    return [*platform_tools.TOOLS, *planning_tools.TOOLS, *analytics_tools.TOOLS]
 
 
 # The published input schemas are the contract and they name one spelling per
@@ -774,6 +780,15 @@ def _mcp_loop(
                 # and code the HTTP boundary sends.
                 conn.rollback()
                 payload = planning_api.error_response(error)[1]
+                result = {
+                    "content": [{"type": "text", "text": _compact(payload)}],
+                    "structuredContent": payload,
+                    "isError": True,
+                }
+            except analytics_usage.UsageQueryError as error:
+                # Analytics refuses a request in the body its HTTP read refuses with.
+                conn.rollback()
+                payload = analytics_api.error_response(error)[1]
                 result = {
                     "content": [{"type": "text", "text": _compact(payload)}],
                     "structuredContent": payload,

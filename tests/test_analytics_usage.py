@@ -1023,10 +1023,10 @@ class RefusalTests(UsageStore):
                 self.assertEqual("invalid_request", body["error"]["code"])
                 self.assertTrue(body["error"]["message"])
 
-    def test_a_refusal_for_a_dimension_names_all_ten(self) -> None:
+    def test_a_refusal_for_a_dimension_names_all_twelve(self) -> None:
         _, body = self.answer(**{"from": day(0), "to": day(1), "group_by": "colour"})
         message = body["error"]["message"]
-        self.assertEqual(10, len(usage.DIMENSIONS))
+        self.assertEqual(12, len(usage.DIMENSIONS))
         for name in usage.DIMENSIONS:
             self.assertIn(name, message)
 
