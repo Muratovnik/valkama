@@ -170,7 +170,7 @@ class PlanningRouting:
                     present[data_scope_id] = _space_names(store)
                 finally:
                     store.close()
-            except (sqlite3.Error, scopes.ScopeError, ScopeError):
+            except sqlite3.Error, scopes.ScopeError, ScopeError:
                 self.unopened_attached += 1
                 continue
         return present
@@ -374,7 +374,7 @@ class PlanningRouting:
             for space_ref in first.values():
                 try:
                     opened.append(held.enter_context(self.store_connection(space_ref)))
-                except (PlatformHttpError, scopes.ScopeError, ScopeError, sqlite3.Error):
+                except PlatformHttpError, scopes.ScopeError, ScopeError, sqlite3.Error:
                     continue
             yield tuple(opened)
 

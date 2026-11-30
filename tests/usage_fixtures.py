@@ -15,6 +15,7 @@ import sqlite3
 import tempfile
 import unittest
 import uuid
+from compression import zstd
 from pathlib import Path
 from unittest import mock
 
@@ -374,6 +375,20 @@ class CodexRun:
         self._row(0, "session_meta", meta)
         self._responses = 0
         self._thread = thread
+
+    def compress(self, *, sized: bool = True) -> Path:
+        """Compress the rollout in place as Codex does a cold one: `<name>.zst` beside it,
+        the plain file gone. `sized=False` writes a stream that declares no size."""
+
+        data = self.path.read_bytes()
+        packed = self.path.with_name(self.path.name + ".zst")
+        if sized:
+            packed.write_bytes(zstd.compress(data))
+        else:
+            with zstd.ZstdFile(packed, "wb") as out:
+                out.write(data)
+        self.path.unlink()
+        return packed
 
     def _row(self, at: float, kind: str, payload: dict) -> None:
         row = {"timestamp": stamp(at), "ordinal": 0, "type": kind, "payload": payload}

@@ -158,8 +158,10 @@ and a bare `python` is then the system one, which has no ruff or coverage
 (`python -c "import sys; print(sys.prefix)"` names the one that runs).
 `tests/isolated.py gates` and `windows/release.py check` start no step under an
 interpreter that lacks the pinned tools; a command of the list run alone has no
-such check. The minimum the code supports stays
-Python 3.11 (`target-version` and `python_version` in `pyproject.toml`). A
+such check. The minimum the code supports is
+Python 3.14 (`target-version` and `python_version` in `pyproject.toml`), the
+first whose standard library reads a compressed Codex rollout (`compression.zstd`);
+`valkama.py` refuses an older interpreter before it imports the server. A
 shared interpreter drifts: an unpinned semgrep and mcp 2.x there broke the gate,
 because semgrep imports `mcp.server.fastmcp` at start and mcp 2 removed it.
 

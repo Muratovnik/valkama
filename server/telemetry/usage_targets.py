@@ -1,36 +1,65 @@
 """Which transcripts there are to read, sessions still open first.
 
-The sessions the store knows, by the transcript path their client reported. A subagent's
-file sits in a folder beside its parent's, and a Codex child thread's rollout in the same
-or a following day's folder, naming its parent in its first line. Nothing else is
-crawled. A transcript the client has since deleted is read from Valkama's archive of it,
-at the same offset, since the archive holds the same bytes.
+The sessions the store knows, by the transcript path their client reported, and every
+Codex thread under the Codex roots. A Claude subagent's file sits in a folder beside its
+parent's. A Codex rollout names in its first line its thread, the thread that spawned it
+and the folder it ran in, so the Codex roots are walked and their rollouts read by thread:
+
+- The roots are the folders `codex_rollout_root` names and the root each Codex session's
+  reported rollout stands under (`<root>/YYYY/MM/DD/<rollout>`), each with the
+  `archived_sessions` beside a `sessions` root, where Codex moves an archived thread. A
+  walk stands for `WALK_SECONDS`, and `transcript_roots` bounds it as it bounds every
+  read.
+- The walk reaches back to the day before the first Codex session the store knows: an
+  older thread ran before this store heard of Codex, and none is read. With no Codex
+  session known, nothing is walked.
+- A thread is read under the topmost thread above it that the store has a session of,
+  else under the topmost thread above it. So a child thread is found at any depth and
+  on any day after its parent, and one that reports as a session of its own while a
+  thread above it does too is read once, under that one.
+- A Codex session whose reported path names nothing, or that has no path, is read from
+  its thread's rollout in the walk, plain or compressed (`rollouts`). A thread the store
+  has no session of is read as a session of its own, with the folder its rollout names
+  (`Target.folder`) to place its work.
+
+A transcript the client has since deleted is read from Valkama's archive of it, at the
+same offset, since the archive holds the same bytes.
 
 A session that ended and had nothing new in a pass that reached all its files is settled:
-until it is heard from again, nothing of it is even looked at. That is kept in memory,
-so the first whole pass after a start looks at everything once. A pass that ran out of
-time in the middle of a session has settled nothing, whatever it had read of it.
+until it is heard from again, nothing of it is even looked at. A thread of no session is
+settled the same way until a file of it changes. That is kept in memory, so the first
+whole pass after a start looks at everything once. A pass that ran out of time in the
+middle of a session has settled nothing, whatever it had read of it.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import json
+import math
 import os
 import sqlite3
-from collections.abc import Iterator
-from dataclasses import dataclass
+import time
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import sessions, transcript_roots, transcripts
 from ..hooks.normalize import normalize_path
+from ..ops import configuration
 from ..planning import agents
+from . import rollouts
 
 CODEX = "codex"
 CLAUDE = "claude"
 #: How much of a rollout's first line is read for who its parent is.
 _HEAD_BYTES = 256 * 1024
-_ROLLOUT_DAYS_AHEAD = 1
+#: How long one walk of the Codex roots stands before a pass walks them again.
+WALK_SECONDS = 60.0
+#: The setting that names Codex roots beyond the ones its sessions report.
+ROOT_SETTING = "codex_rollout_root"
+_SESSIONS = "sessions"
+_ARCHIVED = "archived_sessions"
 
 
 @dataclass
@@ -44,37 +73,183 @@ class Target:
     archive: str = ""
     #: The session's own transcript, which a subagent's file sits beside.
     parent: str = ""
+    #: The folder a Codex thread's rollout names, which places a thread no session row does.
+    folder: str = ""
 
 
-def _rollout_head(path: str) -> tuple[str, str] | None:
-    """A rollout's thread and the thread it was spawned by, from its first line."""
+@dataclass(frozen=True)
+class _Head:
+    """What a rollout's first line says: its thread, the thread that spawned it, its folder."""
 
+    thread: str
+    parent: str
+    folder: str
+
+
+#: The heads read, by path. A compressed rollout never changes, and a plain one's first
+#: line is written before anything else, so a head once read stands; a plain file whose
+#: first line said no thread yet is read again. A walk drops the heads of files it no
+#: longer found.
+_HEADS: dict[str, _Head | None] = {}
+
+
+def _rollout_head(path: str) -> _Head | None:
+    """What a rollout's first line says, or None when it says no thread."""
+
+    if path in _HEADS:
+        return _HEADS[path]
     try:
-        with open(path, "rb") as handle:
-            row = json.loads(handle.readline(_HEAD_BYTES))
-    except (OSError, ValueError):
-        return None
+        row = json.loads(rollouts.first_line(path, _HEAD_BYTES))
+    except (OSError, ValueError, RecursionError, *rollouts.DAMAGED):
+        row = None
     payload = row.get("payload") if isinstance(row, dict) else None
-    if not isinstance(payload, dict) or not payload.get("id"):
-        return None
-    return str(payload["id"]), str(payload.get("parent_thread_id") or "")
+    head = None
+    if isinstance(payload, dict) and payload.get("id"):
+        folder = payload.get("cwd")
+        head = _Head(
+            str(payload["id"]),
+            str(payload.get("parent_thread_id") or ""),
+            folder if isinstance(folder, str) else "",
+        )
+    if head is not None or rollouts.is_compressed(path):
+        _HEADS[path] = head
+    return head
 
 
-def _rollout_folders(path: str) -> list[Path]:
-    """The folder of a rollout and of the day after it: threads outlive midnight."""
+def _day_folder(path: str) -> dt.date | None:
+    """The day of the `YYYY/MM/DD` folder a rollout stands in, if it stands in one."""
 
     folder = Path(path).parent
-    found = [folder]
     try:
-        day = dt.date(int(folder.parent.parent.name), int(folder.parent.name), int(folder.name))
+        return dt.date(int(folder.parent.parent.name), int(folder.parent.name), int(folder.name))
     except ValueError:
-        return found
-    for ahead in range(1, _ROLLOUT_DAYS_AHEAD + 1):
-        later = day + dt.timedelta(days=ahead)
-        found.append(
-            folder.parents[2] / f"{later.year:04}" / f"{later.month:02}" / f"{later.day:02}"
+        return None
+
+
+def _reported_root(path: str) -> str:
+    """The root a reported rollout stands under, `<root>/YYYY/MM/DD/<rollout>`, or ""."""
+
+    if not rollouts.is_rollout(os.path.basename(path)) or _day_folder(path) is None:
+        return ""
+    return str(Path(path).parents[3])
+
+
+def _configured_roots() -> list[str]:
+    try:
+        raw = configuration.configured(ROOT_SETTING) or ""
+    except configuration.ConfigurationError:
+        # A configuration file it cannot read is the doctor's to report; the variable
+        # still names roots.
+        variable = next(
+            item["environment"] for item in configuration.SETTINGS if item["key"] == ROOT_SETTING
         )
+        raw = os.environ.get(variable, "")
+    return [os.path.expanduser(part.strip()) for part in raw.split(os.pathsep) if part.strip()]
+
+
+def codex_roots(reported: Iterable[str]) -> tuple[str, ...]:
+    """The folders to walk for rollouts: the configured ones and those `reported` stand under."""
+
+    roots = {
+        os.path.normpath(root)
+        for root in (*_configured_roots(), *(_reported_root(path) for path in reported))
+        if root
+    }
+    for root in list(roots):
+        if os.path.basename(root) == _SESSIONS:
+            roots.add(os.path.join(os.path.dirname(root), _ARCHIVED))
+    return tuple(sorted(roots))
+
+
+def _day(path: str) -> str:
+    """The day a rollout started: its name's, else its folder's, else "" when neither says."""
+
+    named = rollouts.day_of(os.path.basename(path))
+    if named:
+        return named
+    folder = _day_folder(path)
+    return folder.isoformat() if folder is not None else ""
+
+
+@dataclass
+class _Walk:
+    """The rollouts under the Codex roots from one day on, by thread, as one walk found them."""
+
+    roots: tuple[str, ...] = ()
+    since: str = ""
+    at: float = -math.inf
+    files: dict[str, str] = field(default_factory=dict)
+    heads: dict[str, _Head] = field(default_factory=dict)
+    #: Each file's size and time when walked, which says whether a thread changed.
+    stamps: dict[str, tuple[int, int]] = field(default_factory=dict)
+
+
+def _walk(roots: Sequence[str], since: str, bounds: tuple[str, ...]) -> _Walk:
+    """Every rollout under `roots` from the day `since` on, the plain one of a thread first."""
+
+    found = _Walk(tuple(roots), since, time.monotonic())
+    seen: set[str] = set()
+    folders = list(roots)
+    while folders:
+        folder = folders.pop()
+        try:
+            with os.scandir(folder) as entries:
+                listed = list(entries)
+        except OSError:
+            continue
+        for entry in listed:
+            try:
+                if entry.is_dir(follow_symlinks=False):
+                    folders.append(entry.path)
+                    continue
+                if not rollouts.is_rollout(entry.name):
+                    continue
+                stat = entry.stat()
+            except OSError:
+                continue
+            day = _day(entry.path)
+            if (day and day < since) or not transcript_roots.readable(entry.path, bounds):
+                continue
+            seen.add(entry.path)
+            head = _rollout_head(entry.path)
+            if head is None:
+                continue
+            kept = found.files.get(head.thread)
+            if kept is not None and not (
+                rollouts.is_compressed(kept) and not rollouts.is_compressed(entry.path)
+            ):
+                continue
+            found.files[head.thread] = entry.path
+            found.heads[head.thread] = head
+            found.stamps[entry.path] = (stat.st_size, stat.st_mtime_ns)
+    for gone in _HEADS.keys() - seen:
+        del _HEADS[gone]
     return found
+
+
+def _since(rows: Iterable[sqlite3.Row]) -> str:
+    """The day before the first Codex session these rows start, or "" with none."""
+
+    first = min((str(row["started_at"] or "")[:10] for row in rows), default="")
+    try:
+        return (dt.date.fromisoformat(first) - dt.timedelta(days=1)).isoformat()
+    except ValueError:
+        return ""
+
+
+def _owner(thread: str, parents: dict[str, str], known: set[str]) -> str:
+    """The thread `thread` is read under: the topmost one above it, itself included, that
+    the store has a session of, else the topmost one above it."""
+
+    top, owner = thread, thread if thread in known else ""
+    for _hop in range(len(parents)):
+        above = parents.get(top, "")
+        if not above or above == thread:
+            break
+        top = above
+        if top in known:
+            owner = top
+    return owner or top
 
 
 class Finder:
@@ -83,8 +258,8 @@ class Finder:
     def __init__(self, conn: sqlite3.Connection, archive_root: str) -> None:
         self.conn = conn
         self.archive_root = archive_root
-        self._rollouts: dict[str, tuple[str, str] | None] = {}
-        self._settled: dict[str, str] = {}
+        self._settled: dict[str, object] = {}
+        self._walked = _Walk()
         #: The archived copies found by the last `targets`, by session and then agent.
         self.archives: dict[str, dict[str, str]] = {}
 
@@ -93,33 +268,94 @@ class Finder:
 
         archives = self.archives = self._archives()
         rows = self.conn.execute(
-            "SELECT id, client, transcript_path, status, last_seen FROM sessions"
+            "SELECT id, client, transcript_path, status, last_seen, started_at FROM sessions"
             " WHERE parent_session_id = '' ORDER BY status != 'active', last_seen DESC"
         ).fetchall()
         known = {str(row["id"]) for row in rows}
-        roots = transcript_roots.read_roots()
+        bounds = transcript_roots.read_roots()
+        codex = [row for row in rows if sessions.client_family(row["client"]) == CODEX]
+        walk = self._walk(codex, bounds)
+        parents = {thread: head.parent for thread, head in walk.heads.items()}
+        for row in codex:
+            if str(row["id"]) not in parents:
+                head = self._own_head(row, bounds)
+                parents[str(row["id"])] = head.parent if head is not None else ""
+        owners = {thread: _owner(thread, parents, known) for thread in parents}
+        children: dict[str, list[str]] = {}
+        for thread in sorted(walk.files):
+            owner = owners[thread]
+            children.setdefault(owner, [])
+            if owner != thread:
+                children[owner].append(thread)
         for row in rows:
             session, client = str(row["id"]), sessions.client_family(row["client"])
             seen = str(row["last_seen"] or "")
             if self._settled.get(session) == seen:
                 continue
             path = normalize_path(str(row["transcript_path"] or ""))
-            if path and not transcript_roots.readable(path, roots):
+            if path and not transcript_roots.readable(path, bounds):
                 # Its subagents' and child threads' files are found beside it, so
                 # nothing of the session but its archived copies is read.
                 path = ""
             kept = archives.get(session, {})
-            if client not in (CLAUDE, CODEX) or not (path or kept):
-                continue
-            if client == CODEX and self._parent_is_read(path, known):
-                continue
-            yield Target(session, "", client, path, kept.get("", ""), path)
             if client == CODEX:
-                yield from self._codex_children(session, path)
-            else:
+                if owners[session] != session:
+                    continue
+                if rollouts.located(path) is None:
+                    path = walk.files.get(session, path)
+                yield from self._codex(session, path, kept.get("", ""), children, walk)
+            elif client == CLAUDE and (path or kept):
+                yield Target(session, "", client, path, kept.get("", ""), path)
                 yield from self._claude_agents(session, path, kept)
+            else:
+                continue
             if row["status"] != "active" and session not in moved:
                 self._settled[session] = seen
+        for owner, threads in sorted(children.items()):
+            if owner in known:
+                continue
+            stamps = tuple(
+                walk.stamps[walk.files[one]] for one in (owner, *threads) if one in walk.files
+            )
+            if self._settled.get(owner) == stamps:
+                continue
+            yield from self._codex(owner, walk.files.get(owner, ""), "", children, walk)
+            if owner not in moved:
+                self._settled[owner] = stamps
+
+    def _walk(self, codex: Sequence[sqlite3.Row], bounds: tuple[str, ...]) -> _Walk:
+        """The last walk while it stands, else a new one."""
+
+        roots = codex_roots(normalize_path(str(row["transcript_path"] or "")) for row in codex)
+        since = _since(codex)
+        last = self._walked
+        if last.roots != roots or last.since != since or time.monotonic() - last.at >= WALK_SECONDS:
+            self._walked = _walk(roots, since, bounds) if since else _Walk(roots, since)
+        return self._walked
+
+    @staticmethod
+    def _own_head(row: sqlite3.Row, bounds: tuple[str, ...]) -> _Head | None:
+        path = rollouts.located(normalize_path(str(row["transcript_path"] or "")))
+        if path is None or not transcript_roots.readable(path, bounds):
+            return None
+        return _rollout_head(path)
+
+    @staticmethod
+    def _codex(
+        session: str, path: str, archive: str, children: dict[str, list[str]], walk: _Walk
+    ) -> Iterator[Target]:
+        """A Codex session's own rollout, where there is one, and every thread read under it."""
+
+        own = rollouts.located(path)
+        head = _rollout_head(own) if own is not None else None
+        threads = children.get(session, [])
+        folder = head.folder if head is not None else ""
+        if not folder and threads:
+            folder = walk.heads[threads[0]].folder
+        if path or archive:
+            yield Target(session, "", CODEX, path, archive, path, folder)
+        for thread in threads:
+            yield Target(session, thread, CODEX, walk.files[thread], "", path, folder)
 
     def _archives(self) -> dict[str, dict[str, str]]:
         found: dict[str, dict[str, str]] = {}
@@ -133,21 +369,6 @@ class Finder:
                 self.archive_root, *str(row["archive_path"]).split("/")
             )
         return found
-
-    def _head(self, path: str) -> tuple[str, str] | None:
-        if path not in self._rollouts:
-            self._rollouts[path] = _rollout_head(path)
-        return self._rollouts[path]
-
-    def _parent_is_read(self, path: str, known: set[str]) -> bool:
-        """Whether this thread is another session's child, and so is read under that session.
-
-        A child thread may report as a session of its own. Reading it there as well would
-        count it twice.
-        """
-
-        head = self._head(path) if path else None
-        return head is not None and head[1] in known
 
     def _claude_agents(self, session: str, path: str, kept: dict[str, str]) -> Iterator[Target]:
         found = {agent for agent in kept if agent}
@@ -170,30 +391,3 @@ class Finder:
                 kept.get(agent, ""),
                 path,
             )
-
-    def _codex_children(self, session: str, path: str) -> Iterator[Target]:
-        """Threads spawned from this session, directly or through another child."""
-
-        if not path:
-            return
-        files: dict[str, str] = {}
-        parents: dict[str, str] = {}
-        for folder in _rollout_folders(path):
-            try:
-                names = os.listdir(folder)
-            except OSError:
-                continue
-            for name in names:
-                if not (name.startswith("rollout-") and name.endswith(".jsonl")):
-                    continue
-                full = str(folder / name)
-                head = self._head(full)
-                if head is not None:
-                    files[head[0]] = full
-                    parents[head[0]] = head[1]
-        for thread, full in sorted(files.items()):
-            walk, hops = parents.get(thread, ""), 0
-            while walk and walk != session and hops < len(parents):
-                walk, hops = parents.get(walk, ""), hops + 1
-            if walk == session:
-                yield Target(session, thread, CODEX, full, "", path)

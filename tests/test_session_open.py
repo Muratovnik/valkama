@@ -17,6 +17,7 @@ import os
 import tempfile
 import threading
 import unittest
+from compression import zstd
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -596,6 +597,10 @@ class RowsOlderThanTheRecordTests(PlanCase):
                     + "\n",
                     encoding="utf-8",
                 )
+                if number % 2:
+                    # Codex compressed it, and the reported path names nothing now.
+                    path.with_name(path.name + ".zst").write_bytes(zstd.compress(path.read_bytes()))
+                    path.unlink()
                 session_id = f"{UID[:-1]}{number}"
                 self.session(
                     session_id, client="codex", opened_folder="", transcript_path=str(path)

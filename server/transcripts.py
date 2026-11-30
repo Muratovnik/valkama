@@ -321,7 +321,7 @@ def archive_event(
             max_bytes=HOOK_MAX_BYTES,
             deadline=deadline,
         )
-    except (DeferredError, SourceMissingError, OutsideRootsError, OSError):
+    except DeferredError, SourceMissingError, OutsideRootsError, OSError:
         return "pending"
     _record_copy(
         conn,

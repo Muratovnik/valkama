@@ -62,7 +62,6 @@ import datetime as dt
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import TypeAlias
 
 from ..planning import usage
 from ..quota import accounts, forecast, names, samples, seats
@@ -104,7 +103,7 @@ _LATEST_SEAT_OF = (
     " AND seat IS NOT NULL ORDER BY at DESC LIMIT 1"
 )
 
-_Series: TypeAlias = tuple[str, str | None]
+type _Series = tuple[str, str | None]
 
 
 def _millis(text: str) -> int:

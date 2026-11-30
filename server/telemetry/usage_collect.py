@@ -12,8 +12,10 @@ nothing, and a second listener on the same store loses the race and writes nothi
 Reading and parsing happen outside the transaction, so it holds the write lock only for
 its few rows, and a hook waiting on it gives up after a second.
 
-Only ids, times, counters and an item id are kept. A file that is gone or got shorter
-marks its run and costs the pass nothing.
+Only ids, times, counters and an item id are kept, and for a Codex thread the folder its
+rollout names (`FOLDER`), which places the work of a thread no session row places. A
+file that is gone or got shorter marks its run and costs the pass nothing. A Codex
+rollout is read through `rollouts`, plain or compressed alike.
 """
 
 from __future__ import annotations
@@ -25,11 +27,12 @@ import sqlite3
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from typing import BinaryIO
 
 from .. import transcripts
 from ..hooks.turns import ASKS
 from ..planning import agents, calls, ladder
-from . import liveness, usage_claims
+from . import liveness, rollouts, usage_claims
 from .usage_claims import Claimant
 from .usage_clock import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT, Clock
 from .usage_ledger import SELECT_PROVISIONAL, Fallback, Ledger, Row, moment, row_from, stamp
@@ -59,6 +62,8 @@ _MOST_LINE_BYTES = 64 * 1024 * 1024
 _TRANSCRIPT_SUFFIX = ".jsonl"
 _META_SUFFIX = ".meta.json"
 _MOST_META_BYTES = 64 * 1024
+#: The key of a run's state that holds the folder a Codex thread's rollout names.
+FOLDER = "folder"
 
 
 @dataclass
@@ -167,10 +172,15 @@ class Rereading:
 
 
 def source(target: Target) -> str | None:
-    """The file a run is read from: its own path while it is there, else Valkama's archive."""
+    """The file a run is read from: its own path while it is there, else Valkama's archive.
 
-    path = target.path if target.path and os.path.isfile(target.path) else target.archive
-    return path if path and os.path.isfile(path) else None
+    A Codex rollout's own path is there compressed as well (`rollouts.located`).
+    """
+
+    own = rollouts.located(target.path)
+    if own is not None:
+        return own
+    return target.archive if target.archive and os.path.isfile(target.archive) else None
 
 
 def _meta_description(transcript: str) -> object:
@@ -182,33 +192,38 @@ def _meta_description(transcript: str) -> object:
     try:
         with open(transcript[: -len(_TRANSCRIPT_SUFFIX)] + _META_SUFFIX, "rb") as handle:
             found = json.loads(handle.read(_MOST_META_BYTES))
-    except (OSError, ValueError, RecursionError):
+    except OSError, ValueError, RecursionError:
         return None
     return found.get("description") if isinstance(found, dict) else None
 
 
-def _read_lines(path: str, offset: int, limit: int) -> tuple[list[bytes], int, bool]:
-    """Whole lines from `offset`, about `limit` bytes of them; where they end; whether more."""
+def _read_lines(handle: BinaryIO, offset: int, limit: int) -> tuple[list[bytes], int, bool]:
+    """Whole lines from `offset`, about `limit` bytes of them; where they end; whether more.
+
+    `handle` is the file as `rollouts.open_bytes` opens it. It is moved only when it does
+    not stand at `offset`, since moving in a compressed rollout reads it again from its
+    start.
+    """
 
     lines: list[bytes] = []
-    with open(path, "rb") as handle:
+    if handle.tell() != offset:
         handle.seek(offset)
-        position = offset
-        while position - offset < limit:
-            line = handle.readline(_MOST_LINE_BYTES)
-            if not line:
-                return lines, position, False
-            if line.endswith(b"\n"):
-                lines.append(line)
+    position = offset
+    while position - offset < limit:
+        line = handle.readline(_MOST_LINE_BYTES)
+        if not line:
+            return lines, position, False
+        if line.endswith(b"\n"):
+            lines.append(line)
+            position += len(line)
+        elif len(line) == _MOST_LINE_BYTES:
+            while line and not line.endswith(b"\n"):
                 position += len(line)
-            elif len(line) == _MOST_LINE_BYTES:
-                while line and not line.endswith(b"\n"):
-                    position += len(line)
-                    line = handle.readline(_MOST_LINE_BYTES)
-                position += len(line)
-            else:
-                # The client is still writing this one, or it fell writing it.
-                return lines, position, False
+                line = handle.readline(_MOST_LINE_BYTES)
+            position += len(line)
+        else:
+            # The client is still writing this one, or it fell writing it.
+            return lines, position, False
     return lines, position, True
 
 
@@ -216,9 +231,10 @@ def chunks(path: str) -> Iterator[list[bytes]]:
     """A whole file's lines, a chunk at a time, as `_read_lines` gives them."""
 
     offset, more = 0, True
-    while more:
-        lines, offset, more = _read_lines(path, offset, CHUNK_BYTES)
-        yield lines
+    with rollouts.open_bytes(path) as handle:
+        while more:
+            lines, offset, more = _read_lines(handle, offset, CHUNK_BYTES)
+            yield lines
 
 
 def steps_of(
@@ -247,7 +263,7 @@ def steps_of(
             continue
         try:
             row = json.loads(line)
-        except (ValueError, RecursionError):
+        except ValueError, RecursionError:
             continue
         if not isinstance(row, dict):
             continue
@@ -279,7 +295,7 @@ class Collector:
                 return True
             try:
                 self._read(target, work)
-            except OSError:
+            except (OSError, *rollouts.DAMAGED):
                 self._mark(target, "unreadable")
             except Exception as error:  # noqa: BLE001 -- one run must not cost the others
                 report(f"usage reader skipped a run: {type(error).__name__}")
@@ -319,7 +335,7 @@ class Collector:
         if path is None:
             self._mark(target, "missing")
             return
-        size = os.path.getsize(path)
+        size = rollouts.size(path)
         run = self._run(target, path)
         offset = int(run["read_offset"])
         if size < offset:
@@ -330,21 +346,22 @@ class Collector:
                 self._mark(target, "reading")
             return
         work.moved.add(target.session)
-        while True:
-            if time.monotonic() >= work.deadline:
-                work.backlog = True
-                return
-            lines, reached, more = _read_lines(path, offset, CHUNK_BYTES)
-            if reached == offset:
-                return
-            run = self._run(target, path)
-            if int(run["read_offset"]) != offset or not self._apply(
-                run, target, lines, reached, work
-            ):
-                return
-            offset = reached
-            if not more:
-                return
+        with rollouts.open_bytes(path) as handle:
+            while True:
+                if time.monotonic() >= work.deadline:
+                    work.backlog = True
+                    return
+                lines, reached, more = _read_lines(handle, offset, CHUNK_BYTES)
+                if reached == offset:
+                    return
+                run = self._run(target, path)
+                if int(run["read_offset"]) != offset or not self._apply(
+                    run, target, lines, reached, work
+                ):
+                    return
+                offset = reached
+                if not more:
+                    return
 
     def _apply(
         self, run: sqlite3.Row, target: Target, lines: list[bytes], reached: int, work: _Pass
@@ -401,25 +418,28 @@ class Collector:
         use.
         """
 
-        while not again.done:
-            offset, end = again.offset, again.end
-            lines, reached, _more = _read_lines(again.path, offset, min(CHUNK_BYTES, end - offset))
-            if reached == offset or reached > end:
-                return False
-            last = self.parse(
-                again.target,
-                again.progress,
-                lines,
-                again.work,
-                again.counted.__contains__,
-                again.run_id,
-            )
-            again.rows.extend(last.ledger.closed)
-            again.counted |= last.ledger.new_requests
-            again.yielded |= last.yielded
-            again.progress, again.last, again.offset = last.progress, last, reached
-            if time.monotonic() >= deadline:
-                break
+        if again.done:
+            return True
+        with rollouts.open_bytes(again.path) as handle:
+            while not again.done:
+                offset, end = again.offset, again.end
+                lines, reached, _more = _read_lines(handle, offset, min(CHUNK_BYTES, end - offset))
+                if reached == offset or reached > end:
+                    return False
+                last = self.parse(
+                    again.target,
+                    again.progress,
+                    lines,
+                    again.work,
+                    again.counted.__contains__,
+                    again.run_id,
+                )
+                again.rows.extend(last.ledger.closed)
+                again.counted |= last.ledger.new_requests
+                again.yielded |= last.yielded
+                again.progress, again.last, again.offset = last.progress, last, reached
+                if time.monotonic() >= deadline:
+                    break
         return True
 
     def parse(
@@ -442,6 +462,8 @@ class Collector:
         """
 
         state = start.state
+        if target.folder:
+            state[FOLDER] = target.folder
         packet = {"item": start.packet_item}
         yielded: set[int] = set()
 

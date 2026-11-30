@@ -150,7 +150,7 @@ def ordered(modules: Iterable[str], seconds: Mapping[str, float], root: Path = R
 def read_durations(path: Path) -> dict[str, float]:
     try:
         recorded = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {}
     if not isinstance(recorded, dict):
         return {}
@@ -230,7 +230,7 @@ def outcome(module: str, code: int, seconds: float, report: Path, output: str) -
     found = Outcome(module, code, seconds, output=output)
     try:
         record = json.loads(report.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         found.errors.append(
             (
                 f"{module} (its process)",

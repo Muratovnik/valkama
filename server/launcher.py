@@ -250,7 +250,7 @@ def _pinned_source(
 def _read_release_record(root: Path) -> dict | None:
     try:
         document = json.loads((root / RELEASE_RECORD).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+    except OSError, UnicodeDecodeError, json.JSONDecodeError:
         return None
     return document if isinstance(document, dict) else None
 
@@ -620,7 +620,7 @@ def _environment_base(python: Path) -> tuple[bool, Path | None]:
             continue
         try:
             lines = config.read_text(encoding="utf-8").splitlines()
-        except (OSError, ValueError):
+        except OSError, ValueError:
             return True, None
         for line in lines:
             key, separator, value = line.partition("=")

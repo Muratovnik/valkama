@@ -117,7 +117,7 @@ def take(store_path: str, tool_use_id: str, *, now: float, monotonic: float) -> 
 
     try:
         return json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except UnicodeDecodeError, ValueError:
         return None
 
 
