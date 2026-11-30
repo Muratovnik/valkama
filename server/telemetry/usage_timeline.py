@@ -74,6 +74,8 @@ HOOK = "hook"
 #: The hook events that run before their call's tool does; the others run after it.
 _BEFORE = frozenset({"PreToolUse", "PermissionRequest"})
 _NEVER = float("inf")
+#: The states compaction is cut out of.
+_WORK_STATES = frozenset({MODEL, TOOL})
 
 
 class StateRow(NamedTuple):
@@ -111,14 +113,6 @@ class CallRow:
     background_end: float | None = None
 
 
-class _Piece(NamedTuple):
-    start: float
-    end: float
-    state: str
-    #: The calls that may hold it: open ones for `tool`, running background ones else.
-    holders: tuple[str, ...]
-
-
 class Timeline:
     """The timeline of one run read by `clock` (see the module).
 
@@ -130,7 +124,14 @@ class Timeline:
     def __init__(self, clock: Clock) -> None:
         self._clock = clock
         clock.sink = self.span
-        self._pieces: list[_Piece] = []
+        #: Each stretch the clock told, as four lists of plain values rather than a record
+        #: each: what a run of tens of thousands of stretches adds for the collector to
+        #: track. `_holders` are the calls that may hold a stretch: the open ones for
+        #: `tool`, the running background ones for `background`.
+        self._starts: list[float] = []
+        self._ends: list[float] = []
+        self._states: list[str] = []
+        self._holders: list[tuple[str, ...]] = []
         #: Background pieces heard since the last step, which that step's links decide.
         self._waiting: list[int] = []
         #: The background call each background piece goes to, by the piece's index.
@@ -166,8 +167,11 @@ class Timeline:
             state = klass
             if klass == BACKGROUND:
                 holders = tuple(clock.background)
-                self._waiting.append(len(self._pieces))
-        self._pieces.append(_Piece(start, end, state, holders))
+                self._waiting.append(len(self._states))
+        self._starts.append(start)
+        self._ends.append(end)
+        self._states.append(state)
+        self._holders.append(holders)
 
     def _human(self) -> str:
         clock = self._clock
@@ -178,7 +182,10 @@ class Timeline:
         return HUMAN_QUESTION if clock.open else HUMAN_PROMPT
 
     def step(self, step: Step) -> None:
-        """A step the clock has just read."""
+        """A step the clock has just read.
+
+        Most steps carry no mark, link or call: each part is looked at only when there is one.
+        """
 
         for mark in step.marks:
             if isinstance(mark, Hook):
@@ -187,19 +194,21 @@ class Timeline:
                 self._ran(mark)
             elif isinstance(mark, Compaction):
                 self._compactions.append((mark.start, mark.end))
-        linked = self._linked(step.links)
-        if linked is not None:
-            for index in self._waiting:
-                self._background_holder[index] = linked
-            if step.final:
-                self._calls[linked].background_end = step.at
-        self._waiting = []
+        if step.links:
+            linked = self._linked(step.links)
+            if linked is not None:
+                for index in self._waiting:
+                    self._background_holder[index] = linked
+                if step.final:
+                    self._calls[linked].background_end = step.at
+        if self._waiting:
+            self._waiting = []
         held = self._clock.open
-        for ident, row in list(self._open.items()):
-            if ident not in held:
+        if self._open:
+            for ident in [ident for ident in self._open if ident not in held]:
+                row = self._open.pop(ident)
                 row.end = step.at
                 row.ran_seconds = step.at - row.start
-                del self._open[ident]
         for ident, call in zip(step.calls, step.tools, strict=False):
             if ident in held and ident not in self._open:
                 self._open[ident] = self._add(CALL, ident, step.at, call)
@@ -268,12 +277,17 @@ class Timeline:
         compactions = sorted(self._compactions)
         ends = [end for _start, end in compactions]
         rows: list[StateRow] = []
-        for index, piece in enumerate(self._pieces):
-            for start, end, state in _cut(piece, compactions, ends):
+        pieces = zip(self._starts, self._ends, self._states, self._holders, strict=True)
+        for index, (piece_start, piece_end, piece_state, holders) in enumerate(pieces):
+            if compactions and piece_state in _WORK_STATES:
+                parts = _cut(piece_start, piece_end, piece_state, compactions, ends)
+            else:
+                parts = [(piece_start, piece_end, piece_state)]
+            for start, end, state in parts:
                 if state == TOOL:
-                    self._hold(start, end, piece.holders, starts)
+                    self._hold(start, end, holders, starts)
                 elif state == BACKGROUND:
-                    self._hold_background(index, end - start, piece.holders)
+                    self._hold_background(index, end - start, holders)
                 if rows and rows[-1].state == state and rows[-1].end == start:
                     rows[-1] = StateRow(rows[-1].start, end, state)
                 else:
@@ -286,8 +300,22 @@ class Timeline:
         """Give `start`..`end` of `tool` to the calls that held it (see the module)."""
 
         rows = [self._calls[ident] for ident in holders if ident in self._calls]
-        stop = bisect.bisect_left(starts, end)
-        nested = [row for row in self._nested[:stop] if row.end is not None and row.end > start]
+        nested = []
+        if self._nested:
+            stop = bisect.bisect_left(starts, end)
+            nested = [
+                row
+                for row in itertools.islice(self._nested, stop)
+                if row.end is not None and row.end > start
+            ]
+        if not nested:
+            # The calls open across the whole stretch, as the clock held them.
+            if rows:
+                holder = max(rows, key=lambda row: (_end(row), -row.start))
+                holder.held_seconds += end - start
+            else:
+                self.unheld[TOOL] += end - start
+            return
         cuts = {start, end}
         for row in nested:
             cuts.update(moment for moment in (row.start, _end(row)) if start < moment < end)
@@ -324,27 +352,31 @@ def _end(row: CallRow) -> float:
 
 
 def _cut(
-    piece: _Piece, compactions: list[tuple[float, float]], ends: list[float]
+    piece_start: float,
+    piece_end: float,
+    state: str,
+    compactions: list[tuple[float, float]],
+    ends: list[float],
 ) -> list[tuple[float, float, str]]:
-    """A piece, with the work in it while the context compacted cut out as `compaction`.
+    """A stretch of work, with what of it the context compacted in cut out as `compaction`.
 
     `compactions` are in order and apart, and `ends` are their ends.
     """
 
-    first = bisect.bisect_right(ends, piece.start)
-    if piece.state not in (MODEL, TOOL) or first == len(compactions):
-        return [(piece.start, piece.end, piece.state)]
+    first = bisect.bisect_right(ends, piece_start)
+    if first == len(compactions):
+        return [(piece_start, piece_end, state)]
     parts: list[tuple[float, float, str]] = []
-    cursor = piece.start
+    cursor = piece_start
     for start, end in compactions[first:]:
         if end <= cursor:
             continue
-        if start >= piece.end:
+        if start >= piece_end:
             break
         if start > cursor:
-            parts.append((cursor, start, piece.state))
-        parts.append((max(start, cursor), min(end, piece.end), COMPACTION))
-        cursor = min(end, piece.end)
-    if cursor < piece.end:
-        parts.append((cursor, piece.end, piece.state))
+            parts.append((cursor, start, state))
+        parts.append((max(start, cursor), min(end, piece_end), COMPACTION))
+        cursor = min(end, piece_end)
+    if cursor < piece_end:
+        parts.append((cursor, piece_end, state))
     return parts
