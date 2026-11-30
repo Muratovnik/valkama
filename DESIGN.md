@@ -2749,10 +2749,12 @@ chevron's 28px and 44px targets, at every zoom, so a click beside its thin strok
 and the nearest line wins where two are that close. Nothing is drawn for that reach and
 nothing changes under a passing pointer: a line takes no pointer, since a field that
 hit-tested its hundreds of lines on every move of the pointer paid for it on every move, and
-the click is matched to a line by its route once it is let go. Only a click on ground where
-the field pans finds a line, its own or a frame's: a card and a header are drawn over the
-lines and keep their click, and the ground of a far-out frame under a line opens nothing. A
-press that slips further than a press may is a pan wherever it starts, on a line too. The
+the click is matched to a line by its route once it is let go. Only a click on ground that
+means nothing else finds a line, the field's or a frame's nearer in: a card and a header are
+drawn over the lines and keep their click, and so does the ground of a frame far out, which
+opens its goal, since there the reach covers a long way of the field where the lines run
+close, and a line's far end is mostly in sight already. A press that slips further than a
+press may is a pan wherever it starts, on a line too. The
 camera jumps, as all its moves do, so reduced motion changes nothing here. A line takes no
 focus: the keyboard walks the cards and headers, and follows no line.
 

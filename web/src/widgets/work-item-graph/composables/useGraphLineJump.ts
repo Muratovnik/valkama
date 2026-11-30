@@ -9,12 +9,14 @@
  * fine pointer gets on the field, half the 44px a finger gets — whatever the zoom, so a press
  * beside a thin stroke finds it, and nothing is drawn for that reach.
  *
- * Only a press where the field pans can find a line: on its ground or a frame's, never on a
- * card or a header (`nopan`), which are drawn over the lines and keep their press. A press that
- * slips further than a press may (`PRESS_SLOP`) is a pan and finds nothing. A press that finds
- * a line is the line's: the frame under it opens nothing, and a finger's tap the browser moved
- * to a card nearby stays the line's. That is why this listens before `useGraphGroundTap`, on
- * the same element: it must be set up first.
+ * Only a press on ground that means nothing else can find a line: the field's, or a frame's
+ * nearer in. A card and a header (`nopan`) are drawn over the lines and keep their press, and so
+ * does the ground of a frame far out, which opens its goal (`GraphFrame`): there a header is a
+ * few pixels, the frame is what the hand finds, and a reach of a few pixels covers a long way of
+ * the field, where the lines run close. A press that slips further than a press may
+ * (`PRESS_SLOP`) is a pan and finds nothing. A press that finds a line is the line's: a finger's
+ * tap the browser moved to a card nearby stays the line's. That is why this listens before
+ * `useGraphGroundTap`, on the same element: it must be set up first.
  *
  * The camera jumps, as every camera move on the field does, so there is nothing to hold still
  * under `prefers-reduced-motion`.
@@ -32,9 +34,11 @@ import type { Box } from '@/widgets/work-item-graph/utils/graphWalk.ts'
 /** How far from its route a press finds a line, in pixels on the screen, by the pointer. */
 const LINE_REACH = { fine: 14, touch: 22 } as const
 
-/** Where the field pans: Vue Flow's pane, but not a card or a header drawn on it. */
+/** The field's ground: Vue Flow's pane, but not a card or a header drawn on it. */
 const PANE = '.vue-flow__pane'
 const NO_PAN = '.nopan'
+/** The ground of a frame far out, which opens its goal (`GraphFrame`). */
+const GROUND_OPENS = '.graph-frame.ground-opens'
 
 interface LineJumpInput {
   /** The element round the field: its presses reach here first. */
@@ -45,9 +49,14 @@ interface LineJumpInput {
   reveal: (box: Box) => void
 }
 
-/** Whether a press on `target` would pan: on the field's ground or a frame's. */
+/** Whether a press on `target` is on ground that means nothing else: the field's, or a frame's nearer in. */
 function onGround(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest(PANE)) && !target.closest(NO_PAN)
+  return (
+    target instanceof Element &&
+    Boolean(target.closest(PANE)) &&
+    !target.closest(NO_PAN) &&
+    !target.closest(GROUND_OPENS)
+  )
 }
 
 export function useGraphLineJump(input: LineJumpInput) {
