@@ -59,7 +59,9 @@ and the client (`originator`); a `turn_context` opens each turn with its `effort
 What a record puts into the model's context is a step's `sources` (`usage_sources`): its class,
 subject, part and characters. A record that is no step, such as an attachment the clock skips
 unparsed, hands its sources to the next step, so a step carries those of the records before
-it, then its own. They change nothing the clock reads.
+it, then its own. They change nothing the clock reads. So does a reply's `edits`, what the
+request it answers asked the API to drop from its context, which the `api-request` record
+before it names.
 
 What a record says about the conditions work runs under is a step's `settings`: only the
 names it speaks of, each a column of `usage_segments`, a value of None saying that the
@@ -88,7 +90,7 @@ from dataclasses import dataclass, field
 from ..hooks import place
 from ..hooks.normalize import AGENT_TOOLS
 from .journal_values import _journal_timestamp, _token_delta, claude_request, codex_cumulative
-from .usage_prices import request_cost
+from .usage_prices import prompt_tokens, request_cost
 from .usage_sources import (
     Source,
     SourceMemo,
@@ -193,6 +195,9 @@ class Part:
     cost: float | None
     #: A sub-inference on the side, which does not change the agent's own model.
     advisor: bool = False
+    #: The context its model last read, where `tokens` adds up several iterations of one
+    #: request, each reading the context again; None where `tokens` says it.
+    context: int | None = None
 
     @property
     def key(self) -> str:
@@ -244,6 +249,9 @@ class Step:
     #: What this record, and the records before it that are no step, put into the model's
     #: context (see the module).
     sources: tuple[Source, ...] = ()
+    #: The kinds of context edit the request a reply answers asked for, as its
+    #: `context_management.edits` name them without their date (`clear_thinking`).
+    edits: tuple[str, ...] = ()
 
 
 def is_wake(text: str) -> bool:
@@ -355,7 +363,9 @@ def _claude_parts(model: str, usage: Mapping[str, object]) -> list[Part]:
     )
     own = [item for item in iterations if item.get("type") == "message"]
     cost: float | None
+    context: int | None = None
     if len(own) > 1:
+        context = prompt_tokens(_claude_tokens(own[-1]))
         for kind in ("cache_write_5m", "cache_write_1h"):
             tokens[kind] = sum(_claude_tokens(item).get(kind, 0) for item in own)
         costs = [
@@ -380,7 +390,7 @@ def _claude_parts(model: str, usage: Mapping[str, object]) -> list[Part]:
             for kind, count in spent.items():
                 known.tokens[kind] = known.tokens.get(kind, 0) + count
             known.cost = None if known.cost is None or price is None else known.cost + price
-    return [Part(model, tokens, cost), *advisers.values()]
+    return [Part(model, tokens, cost, context=context), *advisers.values()]
 
 
 def _links(text: str) -> tuple[str, ...]:
@@ -511,6 +521,8 @@ def claude_step(
     """
 
     if row.get("sessionId", own_session) != own_session:
+        if sources is not None:
+            sources.inherited = True
         return None
     kind = row.get("type")
     if kind not in ("user", "assistant", "system", "queue-operation", "attachment"):
@@ -525,6 +537,8 @@ def claude_step(
         memo.pending += own
         return None
     step.sources = memo.take(own)
+    if memo.edits and step.parts:
+        step.edits, memo.edits = tuple(memo.edits), []
     entrypoint = row.get("entrypoint")
     if isinstance(entrypoint, str):
         surface = place.classify("claude", {"CLAUDE_CODE_ENTRYPOINT": entrypoint}).opened_in

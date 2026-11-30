@@ -203,6 +203,22 @@ def _speed_factor(model: str, anthropic: bool, speed: str | None) -> float | Non
     return _FAST if speed in ("priority", "fast") else None
 
 
+def kind_prices(model: str, tokens: Mapping[str, int]) -> dict[str, float] | None:
+    """What a token of each kind costs in a request of `tokens`, in USD per million.
+
+    The prices of the tier the request's prompt length selects, before what its speed,
+    region and searches add: those multiply every kind alike or stand apart from the
+    tokens, so the prices say how a request's cost divides between its kinds. None when no
+    price is known; a kind the page lists no price for is left out.
+    """
+
+    found = _rates(model, prompt_tokens(tokens))
+    if found is None:
+        return None
+    rates = found[0]
+    return {kind: price for kind in PRICED_KINDS if (price := getattr(rates, kind)) is not None}
+
+
 def request_cost(
     model: str,
     tokens: Mapping[str, int],
