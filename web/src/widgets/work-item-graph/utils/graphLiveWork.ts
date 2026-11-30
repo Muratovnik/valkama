@@ -44,46 +44,35 @@ export function liveMarkScaleAt(zoom: number): number {
 
 /**
  * A card's live marks, in the field's units: the ring round work going on, its gap off the
- * card's edge and its width, and the block's disc of the sign, its size and how far its lower
- * and end edges stand past the block's.
+ * card's edge and its width, and the size of the block's disc of the sign, whose centre
+ * stands on the block's bottom edge and whose end edge on the block's end.
  */
 export interface LiveMarks {
   disc: number
-  discOut: number
   ringGap: number
   ringWidth: number
 }
 
 /** What each mark measures on the screen, in pixels, where the field leaves it room. */
-const ON_SCREEN = { disc: 18, ringGap: 2, ringWidth: 2 } as const
+const ON_SCREEN: LiveMarks = { disc: 18, ringGap: 2, ringWidth: 2 }
 
 /**
- * The most of the field's units each mark takes. They are held to the air the layout leaves
- * round a card, so the marks of neighbouring cards never meet at any zoom: 8 units between a
- * card and the ink of the frame header over it (the header's own padding), 16 to its frame's
- * edge and 36 to the next card (the layout's least gaps, which `graphLiveWork.test.ts`
- * measures). The ring keeps under the header's 8 and the disc under the frame's 16, so two
- * cards' marks leave at least 36 − 12 − 6 = 18 units between them. Farther out than these
- * let a mark keep its size, it shrinks with the field.
+ * The most of the field's units each mark takes, held to the air the layout leaves round a
+ * card (`graphLiveWork.test.ts` measures it), so the marks of neighbouring cards never meet
+ * at any zoom. The ring stays 6 past the card, under the 8 between a frame header's ink and
+ * the card under it. The disc's lower half reaches 28 below the block, so over the 36 units
+ * to the next card it leaves 2 to that card's ring, and stays clear of the reference above it.
+ * Farther out than these let a mark keep its size, it shrinks with the field.
  */
-const LIVE_MARKS_MOST: LiveMarks = { disc: 64, discOut: 12, ringGap: 3, ringWidth: 3 }
+const LIVE_MARKS_MOST: LiveMarks = { disc: 56, ringGap: 3, ringWidth: 3 }
 
 /**
  * A card's live marks at the scale `liveMarkScaleAt` gives: their size on the screen where
- * the field's air holds it, and their most in the field's units beyond that. The disc's lower
- * and end edges stand past the block's by as much as its most allows, never by more than half
- * of it, so it reaches out of the block's corner rather than into the reference.
+ * the field's air holds it, and their most in the field's units beyond that.
  */
 export function liveMarksAt(scale: number): LiveMarks {
-  const held = (mark: keyof typeof ON_SCREEN) =>
-    Math.min(ON_SCREEN[mark] * scale, LIVE_MARKS_MOST[mark])
-  const disc = held('disc')
-  return {
-    disc,
-    discOut: Math.min(disc / 2, LIVE_MARKS_MOST.discOut),
-    ringGap: held('ringGap'),
-    ringWidth: held('ringWidth'),
-  }
+  const held = (mark: keyof LiveMarks) => Math.min(ON_SCREEN[mark] * scale, LIVE_MARKS_MOST[mark])
+  return { disc: held('disc'), ringGap: held('ringGap'), ringWidth: held('ringWidth') }
 }
 
 /** The order the key names the signs in: from work going on to a session fallen silent. */

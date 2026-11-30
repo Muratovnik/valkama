@@ -2773,15 +2773,16 @@ A card being worked on is ringed besides in the hue of work under way, 2px off i
 and 2px wide, close up and zoomed out past reading alike: as a block, held work is already
 that hue, so the ring is what tells work going on from a session's hold there. Zoomed out
 past reading, a block draws the sign its card draws, on a disc of the sheet's ground 18px
-across in the block's lower end corner, its lower and end edges 12 of the field's units past
-the block's, so it keeps clear of the reference's end. The ring and the disc keep their size
-on the screen as the camera goes out, following the zoom in quarters of a halving, so it
-strays under 10% either way, until they reach their most in the field's units. That most is
-the air the layout leaves round a card: 8 units between a frame header's ink and the card
-under it, 16 to the frame's edge and 36 to the next card. So the ring stays at most 6 units
-past the card, which it reaches at two thirds, and the disc at most 64 across, at about a
-quarter; farther out each shrinks with the field. Two cards' marks then leave at least 18
-units between them, and none meets a header's ink, another frame or another card. Only a
+across, its centre on the block's bottom edge and its end edge on the block's end, so it
+stands under the reference and takes none of its room. The ring and the disc keep their
+size on the screen as the camera goes out, following the zoom in quarters of a halving, so
+it strays under 10% either way, until they reach their most in the field's units. That most
+is the air the layout leaves round a card: 8 units between a frame header's ink and the
+card under it, 16 to the frame's sides and 36 to the next card. So the ring stays at most 6
+units past the card, which it reaches at two thirds, and the disc at most 56 across, at
+about a third, its lower half 28 below the block, short of the next card's ring; farther out
+each shrinks with the field. The marks of two cards then never meet, and none meets a
+header's ink, another frame or another card. Only a
 card with live work on it follows the zoom for this, so the camera moving changes no other
 card. The ring and the sign are the card's own, not its lines', so a task with no links is
 marked as one with links is.

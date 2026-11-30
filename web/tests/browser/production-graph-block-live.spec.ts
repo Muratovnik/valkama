@@ -2,11 +2,11 @@
  * A task an agent is working on now is marked at every zoom, as the built app draws it
  * (`GraphNodeCard`, `GraphNodeBlock`): close up its card is ringed in the hue of work under
  * way beside its sign and word, and zoomed out past reading its block keeps the ring and
- * carries the sign on a disc in its lower end corner. Each keeps one size on the screen,
- * within an eighth of a halving either way, as far out as the air the layout leaves round a
- * card holds it: the ring while it stays 6 units past the card, the disc down to about a
- * quarter zoom. Farther out they shrink with the block, and the marks of two neighbours never
- * meet, nor the ink of a frame's header. Nothing of them moves, under a preference for
+ * carries the sign on a disc centred on its bottom edge at its end. Each keeps one size on
+ * the screen, within an eighth of a halving either way, as far out as the air the layout
+ * leaves round a card holds it: the ring while it stays 6 units past the card, the disc down
+ * to about a third. Farther out they shrink with the block, and the marks of two neighbours
+ * never meet, nor the ink of a frame's header. Nothing of them moves, under a preference for
  * reduced motion too, and a forced palette keeps both drawn.
  *
  * Served the broad synthetic space with two cards of one open frame worked on: one with its
@@ -32,12 +32,11 @@ const DISC = 18
 /**
  * The most each keeps to in the field's units, farther out than it can keep its size: the
  * ring 6 past the card, under the 8 between a frame header's ink and the card under it, and
- * the disc 64 across, its lower and end edges 12 past the block's, under the 16 to its frame's
- * edge.
+ * the disc 56 across, its lower half 28 into the 36 units to the next card and short of the
+ * 6 of that card's ring.
  */
 const RING_UNITS = 6
-const DISC_UNITS = 64
-const DISC_OUT_UNITS = 12
+const DISC_UNITS = 56
 /** Down to this zoom both keep their size on the screen: the disc reaches its most there. */
 const HELD_DOWN_TO = DISC / DISC_UNITS
 /** How far the size on the screen may stray: the zoom is followed in quarters of a halving. */
@@ -81,11 +80,8 @@ interface Mark {
   disc: { height: number; width: number } | null
   /** How many other cards and other discs the disc meets. */
   discMeets: number
-  /**
-   * How far the disc's lower and its end edge stand past the block's, on the screen; its
-   * centre stands inside the block, so it is in the corner rather than over it.
-   */
-  discOut: { block: number; centreInside: boolean; end: number } | null
+  /** The disc's centre stands on the block's bottom edge, and its end edge on the block's end. */
+  discOnEdge: boolean
   /** Animations on the ring and the sign. */
   moving: number
   /** How far the ring reaches past the card on the screen, each side; null with no ring. */
@@ -117,14 +113,11 @@ const markOf = (page: Page, id: string): Promise<Mark> =>
       reach: ringBox ? (ringBox.width - box.width) / 2 : null,
       sign: held?.dataset.live ?? null,
       disc: disc ? { height: disc.height, width: disc.width } : null,
-      discOut: disc
-        ? {
-            block: disc.bottom - box.bottom,
-            end: disc.right - box.right,
-            centreInside:
-              (disc.left + disc.right) / 2 < box.right && (disc.top + disc.bottom) / 2 < box.bottom,
-          }
-        : null,
+      discOnEdge:
+        disc !== null &&
+        Math.abs((disc.top + disc.bottom) / 2 - box.bottom) <= EDGE &&
+        Math.abs(disc.right - box.right) <= 1 &&
+        disc.left >= box.left,
       discMeets: disc
         ? others.filter((other) => {
             const near = other.getBoundingClientRect()
@@ -156,13 +149,6 @@ const within = (value: number | null | undefined, size: number) => [
 
 /** The ring's reach on the screen at `zoom`: its 4px, or its most in units where that is less. */
 const ringAt = (zoom: number) => Math.min(RING_REACH, RING_UNITS * zoom)
-
-/** The disc stands in the block's lower end corner, its edges 12 units past the block's. */
-const inCorner = (mark: Mark, zoom: number) => [
-  Math.abs((mark.discOut?.block ?? Infinity) - DISC_OUT_UNITS * zoom) <= EDGE,
-  Math.abs((mark.discOut?.end ?? Infinity) - DISC_OUT_UNITS * zoom) <= EDGE,
-  mark.discOut?.centreInside ?? false,
-]
 
 test('the fixture works on one card with links and one with none, and on nothing else', () => {
   const touching = (id: string) =>
@@ -200,21 +186,21 @@ test('a task being worked on is ringed and signed close up and far out, and no o
     expect(mark.sign).toBe('working')
     expect(within(mark.reach, ringAt(far))).toEqual([true, true])
     expect(within(mark.disc?.width, DISC)).toEqual([true, true])
-    expect(inCorner(mark, far)).toEqual([true, true, true])
+    expect(mark.discOnEdge).toBe(true)
     expect(mark.discMeets).toBe(0)
   }
   expect(await marked(page)).toEqual({ rings: 2, signs: 2 })
 })
 
-test('far out the sign keeps its size down to about a quarter zoom, then keeps to its room', async ({
+test('far out the sign keeps its size down to about a third of the zoom, then keeps to its room', async ({
   page,
 }) => {
   await serve(page)
   const first = await zoomOutUnder(page, 0.5)
   const atFirst = await marksOf(page)
-  const second = await zoomOutUnder(page, 0.32)
+  const second = await zoomOutUnder(page, 0.4)
   expect(second).toBeGreaterThanOrEqual(HELD_DOWN_TO)
-  expect(first / second).toBeGreaterThan(1.3)
+  expect(first / second).toBeGreaterThan(1.15)
   const discs = [...atFirst, ...(await marksOf(page))]
   expect(discs).toHaveLength(4)
   for (const mark of discs) expect(within(mark.disc?.width, DISC)).toEqual([true, true])
@@ -228,7 +214,7 @@ test('far out the sign keeps its size down to about a quarter zoom, then keeps t
     expect(mark.sign).toBe('working')
     expect(mark.disc?.width ?? 0).toBeGreaterThan(0)
     expect(mark.disc?.width ?? Infinity).toBeLessThanOrEqual(DISC_UNITS * whole + EDGE)
-    expect(inCorner(mark, whole)).toEqual([true, true, true])
+    expect(mark.discOnEdge).toBe(true)
     expect(mark.discMeets).toBe(0)
     expect(mark.reach ?? 0).toBeGreaterThan(0)
     expect(mark.reach ?? Infinity).toBeLessThanOrEqual(RING_UNITS * whole + EDGE)

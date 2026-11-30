@@ -182,9 +182,8 @@ describe('a card with live work', () => {
 
   it("follows the zoom only on a card that draws a ring or a block's sign", () => {
     // Outside a view nothing hands the scale down, so the marks take their size at zoom 1:
-    // the ring 2px off the card and 2px wide, the disc 18px across, 9px out of its corner.
-    const atOne =
-      '--live-ring-gap: 2px; --live-ring-width: 2px; --live-disc: 18px; --live-disc-out: 9px;'
+    // the ring 2px off the card and 2px wide, the disc 18px across.
+    const atOne = '--live-ring-gap: 2px; --live-ring-width: 2px; --live-disc: 18px;'
     expect(style({ state: 'working' })).toBe(atOne)
     expect(style({ state: 'held' }, true)).toBe(atOne)
     expect(style({ state: 'held' })).toBeUndefined()

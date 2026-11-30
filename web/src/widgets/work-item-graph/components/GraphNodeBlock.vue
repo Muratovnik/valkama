@@ -13,11 +13,11 @@
  * a zoom where the card's word is gone, and the ring the card draws round work going on
  * (`GraphNodeCard`) says it besides. The disc keeps one size on the screen, 18px, at any
  * zoom down to about a quarter; farther out it stays 64 of the field's units and shrinks with
- * the block. It stands in the block's lower end corner and reaches out of it, its lower and
- * end edges 12 units past the block's (`liveMarksAt`, whose sizes the card writes as
- * `--live-disc` and `--live-disc-out`), so it keeps clear of the reference's end and within
- * the 16 units to the frame's edge: the signs and rings of neighbouring blocks never meet,
- * and none stands over another block.
+ * the block (`liveMarksAt`, whose size the card writes as `--live-disc`), at most 56. Its
+ * centre stands on the block's bottom edge and its end edge on the block's end, so it stands
+ * under the reference and takes none of its room, and its lower half keeps within the 36
+ * units to the next card, short of that card's ring: the signs and rings of neighbouring
+ * blocks never meet, and none stands over another block.
  *
  * The reference is grown to read at this zoom, and held to what the block has room
  * for, so a long one stands whole at a smaller size rather than running off the edge.
@@ -150,17 +150,15 @@ watch(() => reference, fitReference, { flush: 'post' })
   transform-origin: left center;
 }
 
-/* The sign of live work in the block's lower end corner, its lower and end edges past the
-   block's border box (the card's 1px border is outside this box) by `--live-disc-out` (see
-   the script's head). Its sizes are the card's to write, and only a card with live work on
-   it writes them. */
+/* The sign of live work, its centre on the block's bottom edge and its end edge on the
+   block's end (see the script's head). Its size is the card's to write, and only a card with
+   live work on it writes it. */
 .flow-node-overview-live {
   --overview-live-size: var(--live-disc, 18px);
-  --overview-live-out: calc(-1px - var(--live-disc-out, 9px));
 
   position: absolute;
-  inset-block-end: var(--overview-live-out);
-  inset-inline-end: var(--overview-live-out);
+  inset-block-end: calc(var(--overview-live-size) / -2);
+  inset-inline-end: 0;
   display: grid;
   place-items: center;
   inline-size: var(--overview-live-size);

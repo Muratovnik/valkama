@@ -146,11 +146,10 @@ const working = computed(() => workGoesOn(live ?? undefined))
  * The sizes its ring and its block's sign take, in the field's units, for the ring here and
  * the disc in `GraphNodeBlock` to read.
  */
-const marksStyle = ({ disc, discOut, ringGap, ringWidth }: LiveMarks) => ({
+const marksStyle = ({ disc, ringGap, ringWidth }: LiveMarks) => ({
   '--live-ring-gap': `${ringGap}px`,
   '--live-ring-width': `${ringWidth}px`,
   '--live-disc': `${disc}px`,
-  '--live-disc-out': `${discOut}px`,
 })
 /**
  * Its marks' sizes at this zoom, read only where its ring or its block's sign is drawn, so a
@@ -292,7 +291,6 @@ const liveStyle = computed(() =>
   --live-ring-gap: 2px;
   --live-ring-width: 2px;
   --live-disc: 18px;
-  --live-disc-out: 9px;
 
   position: relative;
   display: grid;

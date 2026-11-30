@@ -121,9 +121,9 @@ const HEAD_PADDING = 8
 function reachAt(zoom: number) {
   const marks = liveMarksAt(liveMarkScaleAt(zoom))
   const ring = marks.ringGap + marks.ringWidth
-  // The ring goes round all four sides; the disc stands out of the lower end corner.
-  const corner = Math.max(ring, marks.discOut)
-  return { top: ring, start: ring, end: corner, bottom: corner }
+  // The ring goes round all four sides; the disc's lower half stands below the block, and its
+  // end edge on the block's end.
+  return { top: ring, start: ring, end: ring, bottom: Math.max(ring, marks.disc / 2) }
 }
 
 const sourceOf = ({ model }: ReturnType<typeof broadSpace>) => ({
@@ -153,18 +153,18 @@ describe.each(laidOut)("a card's live marks in %s", (_, place) => {
       const reach = reachAt(zoom)
       expect(reach.bottom + reach.top, `one over the other at ${zoom}`).toBeLessThan(air.card)
       expect(reach.end + reach.start, `side by side at ${zoom}`).toBeLessThan(air.card)
-      expect(2 * Math.max(...Object.values(reach)), `at ${zoom}`).toBeLessThan(air.card)
     }
   })
 
-  it("keep within a card's frame, clear of its header's ink and of every other frame", async () => {
+  it("keep clear of its header's ink, of its frame's sides and of every other frame", async () => {
     const air = leastAir(await place())
     const reaches = zooms.map((zoom) => reachAt(zoom))
     expect(reaches).toHaveLength(401)
     for (const reach of reaches) {
       expect(Math.max(...Object.values(reach))).toBeLessThan(air.otherFrame)
-      // Where no card stands in a frame these hold of nothing, and Math.min() is Infinity.
-      expect(Math.max(reach.start, reach.end, reach.bottom)).toBeLessThan(air.edge)
+      // Where no card stands in a frame these hold of nothing, and Math.min() is Infinity. The
+      // disc may stand over its own frame's bottom edge, on that frame's ground.
+      expect(Math.max(reach.start, reach.end)).toBeLessThan(air.edge)
       expect(reach.top).toBeLessThan(air.underHead + HEAD_PADDING)
     }
   })
@@ -181,22 +181,17 @@ describe('a framed layout', () => {
 
 describe('the size a live mark keeps on the screen where the layout leaves it room', () => {
   it('rings a card 2px off and 2px wide, and draws an 18px disc, where the field is near', () => {
-    expect(liveMarksAt(liveMarkScaleAt(1))).toEqual({
-      disc: 18,
-      discOut: 9,
-      ringGap: 2,
-      ringWidth: 2,
-    })
+    expect(liveMarksAt(liveMarkScaleAt(1))).toEqual({ disc: 18, ringGap: 2, ringWidth: 2 })
   })
 
-  it('keeps the disc 18px across down to about a quarter zoom, then 64 units', () => {
-    const zooms = zoomsBetween(0.5, 0.3)
+  it('keeps the disc 18px across down to about a third of the zoom, then 56 units', () => {
+    const zooms = zoomsBetween(0.5, 0.34)
     expect(zooms).toHaveLength(401)
     for (const zoom of zooms) {
       const disc = liveMarksAt(liveMarkScaleAt(zoom)).disc * zoom
       expect(disc).toBeGreaterThanOrEqual(18 * 2 ** (-1 / 8) - 1e-9)
       expect(disc).toBeLessThanOrEqual(18 * 2 ** (1 / 8) + 1e-9)
     }
-    expect(liveMarksAt(liveMarkScaleAt(0.1)).disc).toBe(64)
+    expect(liveMarksAt(liveMarkScaleAt(0.1)).disc).toBe(56)
   })
 })
