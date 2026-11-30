@@ -338,7 +338,7 @@ def over_a_minute(chosen: Iterable[str], durations: Path) -> dict[str, float]:
 
     try:
         recorded = json.loads(durations.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {}
     if not isinstance(recorded, dict):
         return {}
