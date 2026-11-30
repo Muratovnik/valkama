@@ -516,7 +516,7 @@ class ReadAllTests(RereadCase):
         # One line a pass; the clock moves a second for each run read.
         self.assertEqual(
             [
-                "reading again 7 run(s) that wait, with no pause between passes",
+                "reading what is new, then again 7 run(s) that wait, with no pause between passes",
                 "read again 3 run(s), 4 waiting, 0 refused, 3 s",
                 "read again 6 run(s), 1 waiting, 0 refused, 6 s",
                 "read again 7 run(s), 0 waiting, 0 refused, 7 s",

@@ -283,7 +283,10 @@ def read_all(
                 " reads them again"
             )
         else:
-            say(f"reading again {before.waiting} run(s) that wait, with no pause between passes")
+            say(
+                f"reading what is new, then again {before.waiting} run(s) that wait,"
+                " with no pause between passes"
+            )
             try:
                 more = True
                 while more:

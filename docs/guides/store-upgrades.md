@@ -42,7 +42,10 @@ store as it was.
 Every usage run is then read again from its transcript, which fills the new tables and
 the new columns. The command does that itself before it lets the store go, pass after
 pass with no pause, and the `pre3.1` snapshot is the recovery point for it, so no
-`usagerebuild` snapshot is taken. After each pass of about ten seconds it prints a line
+`usagerebuild` snapshot is taken. Like the server's reader, it first reads what no build
+has read yet, such as the Codex threads this build reads and 3.0 did not; its lines
+then show no run read again and the same number waiting, which is expected. After each
+pass of about ten seconds it prints a line
 to stderr with the runs read again, those still waiting, those refused and the time so
 far, and at the end the summary `valkama doctor` gives: how many runs are current, how
 many wait, how many were read again and how many were refused, by reason. The report on

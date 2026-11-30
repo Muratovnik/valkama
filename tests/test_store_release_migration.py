@@ -206,7 +206,10 @@ class ReleaseMigrationTests(unittest.TestCase):
             again["standing"],
         )
         self.assertIn("read_again", [phase["name"] for phase in report["phases"]])
-        self.assertEqual("reading again 1 run(s) that wait, with no pause between passes", said[0])
+        self.assertEqual(
+            "reading what is new, then again 1 run(s) that wait, with no pause between passes",
+            said[0],
+        )
         self.assertEqual(again["summary"], said[-1])
         # The migration's point is the only snapshot, and a server started after it, a
         # process of its own, finds no run to read again and takes none.
