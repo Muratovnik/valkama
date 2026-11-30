@@ -14,12 +14,9 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from typing import TypeVar
-
-T = TypeVar("T")
 
 
-def processor_seconds(work: Callable[[], T]) -> tuple[T, float]:
+def processor_seconds[T](work: Callable[[], T]) -> tuple[T, float]:
     """What `work` returns, and the seconds of processor time this thread spent on it."""
 
     began = time.thread_time()

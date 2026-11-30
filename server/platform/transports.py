@@ -599,7 +599,7 @@ def _mcp_result(message: dict, name: str) -> dict:
                 break
         try:
             payload = json.loads(text)
-        except (TypeError, json.JSONDecodeError):
+        except TypeError, json.JSONDecodeError:
             payload = {"error": text or f"{name} returned nothing readable"}
     if not isinstance(payload, dict):
         raise TransportError("mcp_result_unexpected", f"{name} did not return an object")

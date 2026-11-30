@@ -461,7 +461,7 @@ def _test_expansion(top: str) -> frozenset[str]:
 
     try:
         package = json.loads((Path(top) / "web" / "package.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return frozenset()
     scripts = package.get("scripts") if isinstance(package, dict) else None
     if not isinstance(scripts, dict) or not isinstance(scripts.get("test"), str):

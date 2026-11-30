@@ -27,7 +27,7 @@ and its refusals, is the one every read over a period takes (`planning.usage.per
 | Dimension | Value | Read from |
 | --- | --- | --- |
 | `account` | the organization a stretch was billed to | the segment, as stored |
-| `project` | the project the item names, `SEVERAL` when it names more than one and none when it names none; a goal's or stage's are those of the tasks under it. A filter admits an item that names any project it names. With no item, the project of the place the session stands (`sessions.session_place`) | the item's projects (`planning.item_projects`), the session and the projects registry |
+| `project` | the project the item names, `SEVERAL` when it names more than one and none when it names none; a goal's or stage's are those of the tasks under it. A filter admits an item that names any project it names. With no item, the project of the place the session stands (`sessions.session_place`), else of the folder its Codex rollout names | the item's projects (`planning.item_projects`), the session and the projects registry |
 | `work_item` | the item a stretch is counted to, `null` for work on no item | the segment |
 | `executor` | the session a card's holder opens: a subagent's work is its session's | `planning.executors` |
 | `role` | who spent it: `main`, a session's own run; `subagent`; `advisor`, a segment an adviser spent, in either | the run and the segment |
@@ -118,8 +118,11 @@ _ORGANIZATION = _FIRST_TOKEN + _TOKENS
 _ITEM, _SESSION, _LAUNCH, _EFFORT, _ENVIRONMENT, _ITEM_HELD, _AGENT, _ADVISOR = range(
     _ORGANIZATION + 1, _ORGANIZATION + 9
 )
+#: The folder a Codex thread's rollout names, kept in its run's state as
+#: `usage_collect.FOLDER`, `folder`.
+_FOLDER = _ADVISOR + 1
 #: Where a row carries its seat's value, added to the read's rows when a seat is needed.
-_SEAT = _ADVISOR + 1
+_SEAT = _FOLDER + 1
 #: The token columns stand in `TOKEN_KINDS` order. `i.work_item_id` says whether the store
 #: still holds the item; its projects are read for the items the period holds, in one walk.
 SEGMENTS = (
@@ -127,7 +130,7 @@ SEGMENTS = (
     " s.input_tokens, s.cached_read_tokens, s.cache_write_5m_tokens, s.cache_write_1h_tokens,"
     " s.output_tokens, s.reasoning_tokens,"
     " s.organization, s.work_item_id, s.session_id, r.launch_class, s.effort, s.environment,"
-    " i.work_item_id, s.agent_id, s.advisor"
+    " i.work_item_id, s.agent_id, s.advisor, json_extract(r.state, '$.folder')"
     " FROM usage_segments s"
     " LEFT JOIN usage_runs r ON r.id = s.run_id"
     " LEFT JOIN work_items i ON i.work_item_id = s.work_item_id"
@@ -479,7 +482,8 @@ class _ProjectReads:
     An item's projects are the ones it names (`planning.item_projects`), read for every
     item of the period in one walk; a goal's or stage's are those of the tasks under it.
     Work on no item is the project of the place its session stands, as every reader of a
-    session's place has it.
+    session's place has it. A Codex thread with no session row, or whose row names no
+    folder, stands in the folder its rollout names, which its run keeps.
     """
 
     def __init__(
@@ -491,10 +495,15 @@ class _ProjectReads:
         self._items = item_projects.ids_of_items(
             conn, (str(row[_ITEM]) for row in rows if row[_ITEM_HELD] is not None)
         )
+        cardless = [row for row in rows if row[_ITEM] is None]
+        folders: dict[str, str] = {}
+        for row in cardless:
+            if row[_FOLDER]:
+                folders.setdefault(str(row[_SESSION]), str(row[_FOLDER]))
         self._places = {
             session: None if place is None else str(place["project_id"])
             for session, place in sessions.session_places(
-                conn, (row[_SESSION] for row in rows if row[_ITEM] is None), listing
+                conn, (str(row[_SESSION]) for row in cardless), listing, folders
             ).items()
         }
 

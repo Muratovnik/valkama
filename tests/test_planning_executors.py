@@ -217,12 +217,17 @@ class StateTests(ExecutorCase):
 
     def test_an_ended_session_whose_transcript_is_there_is_not_gone(self) -> None:
         self.held_by()
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
-            path = os.path.join(directory, "kept.jsonl")
-            with open(path, "w", encoding="utf-8"):
-                pass
-            self.session(status="ended", transcript_path=path)
-            self.assertEqual("ended", self.read()["claim"]["executor"]["state"])
+        # A Codex rollout Codex compressed is there as its `.zst`, and Codex resumes it.
+        for kept in ("kept.jsonl", "kept.jsonl.zst"):
+            with (
+                self.subTest(kept=kept),
+                tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory,
+            ):
+                with open(os.path.join(directory, kept), "w", encoding="utf-8"):
+                    pass
+                path = os.path.join(directory, "kept.jsonl")
+                self.session(status="ended", transcript_path=path)
+                self.assertEqual("ended", self.read()["claim"]["executor"]["state"])
 
     def test_an_ended_session_with_no_transcript_path_is_not_gone(self) -> None:
         self.held_by()

@@ -517,7 +517,7 @@ def _drain_output(stream, capture: OutputCapture) -> None:
     try:
         for line in iter(stream.readline, b""):
             capture.append(line)
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return
     finally:
         with contextlib.suppress(OSError, ValueError):

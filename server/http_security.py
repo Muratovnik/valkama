@@ -292,7 +292,7 @@ def drain_rejected_body(headers: Headers, stream: ByteStream, connection: Connec
             if not chunk:
                 break
             remaining -= len(chunk)
-    except (OSError, TimeoutError):
+    except OSError, TimeoutError:
         pass
     finally:
         connection.settimeout(previous_timeout)

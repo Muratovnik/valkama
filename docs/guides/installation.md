@@ -96,7 +96,7 @@ app was built from the release the launcher pins; see
 ## The desktop app (Windows)
 
 The release's `Valkama-Setup-<version>.exe` installs the desktop window. It
-requires the source service, Python 3.11+, and the managed launcher from step 2
+requires the source service, Python 3.14+, and the managed launcher from step 2
 of [Install](../../README.md#install); the installer does not bundle a Python
 backend. For a fresh installation, run the installer after installing the
 launcher. If an older Agent Kanban or Agent Hub desktop app is installed, use the

@@ -1696,7 +1696,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not send_live() and (view == "live" or not pushed):
                         self.wfile.write(b": keep-alive\n\n")
                         self.wfile.flush()
-            except (ui_state.PlatformHttpError, planning_model.StoreSchemaError):
+            except ui_state.PlatformHttpError, planning_model.StoreSchemaError:
                 self.close_connection = True
             except CLIENT_DISCONNECT_ERRORS:
                 pass

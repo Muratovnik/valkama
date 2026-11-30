@@ -195,7 +195,7 @@ def data_scope_ids(primary_db: str) -> tuple[frozenset[str], int]:
                 known.add(store_metadata.read_store_metadata(connection)["data_scope_id"])
             finally:
                 connection.close()
-        except (sqlite3.Error, ScopeError, ContractError):
+        except sqlite3.Error, ScopeError, ContractError:
             unreadable += 1
     return frozenset(known), unreadable
 

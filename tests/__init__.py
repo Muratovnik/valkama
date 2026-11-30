@@ -109,7 +109,7 @@ def _carried_git_settings() -> str:
             timeout=30,
             check=False,
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except OSError, subprocess.TimeoutExpired:
         return ""
     sections: dict[str, list[str]] = {}
     for item in found.stdout.decode("utf-8", "replace").split("\0"):

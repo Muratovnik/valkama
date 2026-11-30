@@ -162,7 +162,7 @@ def _frame(raw: bytes) -> dict | None:
         return None
     try:
         message = json.loads(raw)
-    except (json.JSONDecodeError, UnicodeDecodeError):
+    except json.JSONDecodeError, UnicodeDecodeError:
         return None
     return message if isinstance(message, dict) else None
 
@@ -385,7 +385,7 @@ class ManifestPins:
     def _current(self) -> Pin | None:
         try:
             current = launcher.status(self._directory)
-        except (launcher.LauncherError, OSError):
+        except launcher.LauncherError, OSError:
             return None
         python, script = current.get("python"), current.get("source_script")
         if (
@@ -843,7 +843,7 @@ class Front:
             params = {"_meta": {PROTOCOL_VERSION_KEY: version}}
         try:
             result = self._ask(backend, "tools/list", params).get("result")
-        except (BackendExitedError, TimeoutError):
+        except BackendExitedError, TimeoutError:
             return  # the next request finds the backend gone and says so
         tools = result.get("tools") if isinstance(result, dict) else None
         if not isinstance(tools, list) or _canonical(tools) == self._client_tools:

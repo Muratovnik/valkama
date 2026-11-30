@@ -62,7 +62,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass
-from typing import ClassVar, Literal, Protocol, TypeAlias, TypeVar
+from typing import ClassVar, Literal, Protocol
 
 MIN = 60_000
 HOUR = 60 * MIN
@@ -195,7 +195,7 @@ class Spent:
     resets_at: int
 
 
-Forecast: TypeAlias = Enough | Short | Spent
+type Forecast = Enough | Short | Spent
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,7 +227,7 @@ class WeekRange:
     alert_eligible: ClassVar[bool] = False
 
 
-Outlook: TypeAlias = FiveHourOutlook | WeekRange
+type Outlook = FiveHourOutlook | WeekRange
 
 
 @dataclass(frozen=True, slots=True)
@@ -279,7 +279,7 @@ class SpendShort:
     span: int
 
 
-SpendForecast: TypeAlias = SpendIdle | SpendUnknown | SpendEnough | SpendShort
+type SpendForecast = SpendIdle | SpendUnknown | SpendEnough | SpendShort
 
 
 @dataclass(frozen=True, slots=True)
@@ -315,16 +315,13 @@ class _Timed(Protocol):
     def at(self) -> int: ...
 
 
-_T = TypeVar("_T", bound=_Timed)
-
-
 def same_window(a: int | None, b: int | None) -> bool:
     """Whether two resets name one window, an unknown reset matching any."""
 
     return a is None or b is None or abs(a - b) <= RESET_SLACK
 
 
-def _rising(points: Iterable[_T], value: Callable[[_T], float]) -> list[_T]:
+def _rising[T: _Timed](points: Iterable[T], value: Callable[[T], float]) -> list[T]:
     """Oldest first, without a point that reads lower than an earlier one or repeats it.
 
     The credits spent in a month are read here as one series that never falls, a lower
@@ -332,7 +329,7 @@ def _rising(points: Iterable[_T], value: Callable[[_T], float]) -> list[_T]:
     from another feed's stale value, as `count` tells them apart for a window.
     """
 
-    kept: list[_T] = []
+    kept: list[T] = []
     for one in sorted(points, key=lambda point: point.at):
         if kept:
             last = kept[-1]
@@ -405,7 +402,7 @@ def settle(readings: Iterable[Reading], window_length: int, resets_at: int | Non
     return count(readings, window_length, resets_at).readings
 
 
-def _last_by(points: Sequence[_T], moment: float) -> _T | None:
+def _last_by[T: _Timed](points: Sequence[T], moment: float) -> T | None:
     """The latest of time-ordered points read at or before `moment`."""
 
     for one in reversed(points):

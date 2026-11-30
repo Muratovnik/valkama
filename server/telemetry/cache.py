@@ -64,7 +64,7 @@ def _canonical_path(path: str | Path) -> str:
 
     try:
         return str(Path(path).expanduser().resolve(strict=False))
-    except (OSError, RuntimeError, TypeError, ValueError):
+    except OSError, RuntimeError, TypeError, ValueError:
         return os.path.abspath(os.fspath(path))
 
 

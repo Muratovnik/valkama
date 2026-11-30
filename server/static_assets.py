@@ -93,7 +93,7 @@ def _source_entries(source_root: str | os.PathLike[str]) -> list[dict[str, str]]
         try:
             body = path.read_bytes()
             relative = path.relative_to(relative_root).as_posix()
-        except (OSError, ValueError):
+        except OSError, ValueError:
             continue
         entries.append({"path": relative, "sha256": hashlib.sha256(body).hexdigest()})
     return entries
@@ -119,7 +119,7 @@ def _static_entries(
             body = path.read_bytes()
             file_stat = path.stat()
             relative = path.relative_to(root).as_posix()
-        except (OSError, ValueError):
+        except OSError, ValueError:
             continue
         digest = hashlib.sha256(body).hexdigest()
         entries.append({"path": relative, "sha256": digest})
@@ -198,7 +198,7 @@ def source_stamp(source_root: str | os.PathLike[str]) -> str:
         try:
             info = path.stat()
             relative = path.relative_to(relative_root).as_posix()
-        except (OSError, ValueError):
+        except OSError, ValueError:
             continue
         entries.append({"path": relative, "stat": f"{info.st_mtime_ns}:{info.st_size}"})
     return _digest_entries(entries)
