@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import unittest
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from unittest import mock
 
 from hypothesis import HealthCheck, given, settings
@@ -31,6 +32,7 @@ from server.telemetry.usage_context import (
     Context,
     PartKey,
     Share,
+    Split,
     apportion,
 )
 from server.telemetry.usage_ledger import Ledger, request_key
@@ -229,6 +231,7 @@ def _read(
     for step in steps:
         context.see(step)
         ledger.count(step)
+    context.flush()
     return ledger, context
 
 
@@ -499,16 +502,11 @@ class RequestSplitTests(unittest.TestCase):
         context = Context(None, CLAUDE, cold=True)
         context.see(Step(0.0, REPLY, sources=(Source(USER, TEXT, TEXT, 1000),)))
         context.request("msg_9", [Part(MODEL, {"cached_read": 9000, "cache_write_5m": 1000}, None)])
-        parts: dict[PartKey, Share] = {}
-        context.charge(
-            parts,
-            {},
-            "msg_9",
-            Part(MODEL, {}, None),
-            {"cached_read": 9000, "cache_write_5m": 1000},
-            None,
-            None,
-        )
+        split = Split()
+        spent = {"cached_read": 9000, "cache_write_5m": 1000}
+        context.charge(split, {}, "msg_9", Part(MODEL, {}, None), spent, None, None)
+        context.flush()
+        parts = split.settled(spent)
 
         self.assertEqual(
             10000 - 377, sum(parts[(UNATTRIBUTED, NOT_REREAD, None, None)].tokens.values())
@@ -839,6 +837,8 @@ _request = st.fixed_dictionaries(
         "edits": st.lists(st.sampled_from(["clear_thinking", "clear_tool_uses"]), max_size=2),
         "anonymous": st.booleans(),
         "iterations": st.booleans(),
+        "new_row": st.booleans(),
+        "check": st.booleans(),
     }
 )
 _event = st.one_of(
@@ -865,13 +865,17 @@ def _records(request: dict) -> list[dict[str, int]]:
 
 
 class SplitPropertyTests(unittest.TestCase):
-    """For any sequence of requests, the parts of each request add up to it, kind by kind and
-    in cost, through compactions, shrinks, replays, advisors and chunk boundaries."""
+    """For any sequence of requests, through compactions, shrinks, replays, advisors and
+    chunk boundaries: each row's whole parts add up to the row, kind by kind and in cost, and
+    each request's parts, in fractions of a token, add up to the request."""
 
     @settings(max_examples=200, suppress_health_check=[HealthCheck.too_slow])
     @given(st.sampled_from([CLAUDE, CODEX]), st.lists(_event, max_size=30))
-    def test_the_parts_of_every_request_add_up_to_it(self, client: str, events: list) -> None:
+    def test_the_parts_of_every_row_and_request_add_up_to_it(
+        self, client: str, events: list
+    ) -> None:
         context = Context(None, client)
+        rows: list[_Row] = []
         number = 0
         last: str | None = None
         for kind, value in events:
@@ -888,17 +892,44 @@ class SplitPropertyTests(unittest.TestCase):
             elif kind == "request":
                 number += 1
                 last = None if value["anonymous"] else f"req_{number}"
-                self._check_request(context, last, value)
+                if not rows or value["new_row"]:
+                    rows.append(_Row())
+                self._charge_request(context, rows[-1], last, value)
             for tokens, _estimated in context.live.values():
                 self.assertGreaterEqual(tokens, -1e-6)
+        context.flush()
+        for row in rows:
+            parts = row.split.settled(row.totals)
+            for kind in KINDS:
+                self.assertEqual(
+                    row.totals.get(kind, 0),
+                    sum(share.tokens.get(kind, 0) for share in parts.values()),
+                    kind,
+                )
+            micros = [share.micros for share in parts.values() if share.micros is not None]
+            if row.micros is None:
+                self.assertEqual([], micros)
+            else:
+                self.assertEqual(row.micros, sum(micros))
+            self.assertLessEqual({key[0] for key in parts}, PART_CLASSES)
+            for share in parts.values():
+                self.assertLessEqual(share.estimated, sum(share.tokens.values()) + 1)
 
-    def _check_request(self, context: Context, request: str | None, value: dict) -> None:
+    def _charge_request(
+        self, context: Context, row: _Row, request: str | None, value: dict
+    ) -> None:
+        """One request's records into `row`; with `check`, the request's own fractions of a
+        token, read by flushing before and after it, add up to it."""
+
         model = value["model"]
         records = _records(value)
-        parts: dict[PartKey, Share] = {}
         before: dict[str, int] = {}
         before_cost: float | None = None
         adviser = {"input": 300, "output": 20}
+        advised = Split()
+        if value["check"]:
+            context.flush()
+        held = _float_totals(row.split)
         for index, tokens in enumerate(records):
             sent = (
                 tokens["input"]
@@ -915,42 +946,47 @@ class SplitPropertyTests(unittest.TestCase):
             if index == 0:
                 context.request(request, spent, value["edits"])
             delta = {kind: count - before.get(kind, 0) for kind, count in tokens.items()}
-            context.charge(parts, {}, request, executor, delta, executor.cost, before_cost)
+            context.charge(row.split, {}, request, executor, delta, executor.cost, before_cost)
             if value["advisor"] and index == 0:
-                context.charge(parts, {}, request, advisor, adviser, advisor.cost, None)
+                context.charge(advised, {}, request, advisor, adviser, advisor.cost, None)
             before, before_cost = tokens, executor.cost
-        own = {key: share for key, share in parts.items() if key[0] != ADVISOR}
         final = records[-1]
-        for kind in KINDS:
-            self.assertEqual(
-                final[kind], sum(share.tokens.get(kind, 0) for share in own.values()), kind
-            )
+        for kind, count in final.items():
+            row.totals[kind] = row.totals.get(kind, 0) + count
         cost = request_cost(model, final)
-        micros = [share.micros for share in own.values() if share.micros is not None]
-        if cost is None:
-            self.assertEqual([], micros)
-        else:
-            self.assertEqual(round(cost * 1_000_000), sum(micros))
-        self.assertLessEqual({key[0] for key in parts}, PART_CLASSES)
-        for share in parts.values():
-            self.assertLessEqual(share.estimated, sum(share.tokens.values()) + len(share.tokens))
+        if cost is not None:
+            row.micros = (row.micros or 0) + round(cost * 1_000_000)
+        if value["check"]:
+            context.flush()
+            grown = _float_totals(row.split)
+            for kind in KINDS:
+                self.assertAlmostEqual(
+                    final[kind],
+                    grown.get(kind, 0.0) - held.get(kind, 0.0),
+                    delta=1e-6 * max(1, final[kind]) + 1e-6,
+                    msg=kind,
+                )
         if value["advisor"]:
-            advised = parts[(ADVISOR, "claude-fable-5-2", ADVISOR, None)]
-            self.assertEqual(adviser, advised.tokens)
+            self.assertEqual(
+                {(ADVISOR, "claude-fable-5-2", ADVISOR, None): adviser},
+                {key: share.tokens for key, share in advised.settled(adviser).items()},
+            )
 
     @settings(max_examples=60, suppress_health_check=[HealthCheck.too_slow])
     @given(st.lists(st.tuples(_sources, _request, st.booleans()), min_size=1, max_size=12))
     def test_every_rows_parts_add_up_to_its_tokens_through_the_ledger(self, requests: list) -> None:
         """A request's records may land on two rows, when what the work runs under changes
-        between them: each row's parts are its own tokens."""
+        between them: each row's parts are its own tokens, and their cost the requests'."""
 
         context = Context(None, CLAUDE)
         ledger = Ledger(
             [], {}, liveness.Coverage([]), lambda _n: False, lambda _at: (None, None), context
         )
+        whole_micros = 0
         for index, (sources, value, cut) in enumerate(requests):
             context.see(Step(0.0, REPLY, sources=tuple(sources)))
-            for record, tokens in enumerate(_records(value)):
+            records = _records(value)
+            for record, tokens in enumerate(records):
                 if cut and record == 1:
                     ledger.configure({"effort": f"e{index}"})
                 step = Step(
@@ -961,14 +997,39 @@ class SplitPropertyTests(unittest.TestCase):
                     edits=tuple(value["edits"]),
                 )
                 ledger.count(step)
+            cost = request_cost(value["model"], records[-1])
+            whole_micros += round(cost * 1_000_000) if cost is not None else 0
+        context.flush()
         rows = [*ledger.closed, *ledger.rows]
         self.assertTrue(rows)
         for row in rows:
+            parts = row.parts
             for kind in KINDS:
                 self.assertEqual(
                     row.tokens.get(kind, 0),
-                    sum(share.tokens.get(kind, 0) for share in row.parts.values()),
+                    sum(share.tokens.get(kind, 0) for share in parts.values()),
                 )
+        self.assertEqual(
+            whole_micros,
+            sum(share.micros or 0 for row in rows for share in row.parts.values()),
+        )
+
+
+@dataclass
+class _Row:
+    """A row as the property check keeps it: its split and what its requests added up to."""
+
+    split: Split = field(default_factory=Split)
+    totals: dict[str, int] = field(default_factory=dict)
+    micros: int | None = None
+
+
+def _float_totals(split: Split) -> dict[str, float]:
+    totals: dict[str, float] = {}
+    for spent in split.amounts().values():
+        for kind, amount in spent.items():
+            totals[kind] = totals.get(kind, 0.0) + amount
+    return totals
 
 
 class ChunkBoundaryTests(Case):

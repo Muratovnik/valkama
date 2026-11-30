@@ -26,8 +26,8 @@ adds nothing.
 
 Given a `usage_context.Context`, each row also holds what its tokens were in the model's
 context: a new request is laid out over the context when its first record comes, and every
-record's tokens and cost go to the row's `parts` as they go to the row. Rows read back from
-the store hold none of what earlier chunks gave them.
+record's tokens and cost go to the row's `split` as they go to the row, made whole by the row
+(`Row.parts`). Rows read back from the store hold none of what earlier chunks gave them.
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ from typing import TYPE_CHECKING
 
 from ..planning import ladder
 from . import liveness
+from .usage_context import Split
 from .usage_prices import PRICE_BOOK
 from .usage_steps import ADVISOR_MODEL, EFFORT, ENVIRONMENT, ORGANIZATION, Part, Step
 
@@ -129,10 +130,18 @@ class Row:
     settings: dict[str, str | None] = field(default_factory=dict)
     #: An advisor's tokens, which take no time of their own.
     advisor: bool = False
-    #: What its tokens were in the model's context (`usage_context`), from this reading.
-    parts: dict[PartKey, Share] = field(default_factory=dict)
+    #: What its tokens were in the model's context (`usage_context`), from this reading, in
+    #: fractions of a token until `parts` makes them whole.
+    split: Split = field(default_factory=Split)
     #: How many of its requests each mark of `usage_context` names.
     notes: dict[str, int] = field(default_factory=dict)
+
+    @property
+    def parts(self) -> dict[PartKey, Share]:
+        """Its parts in whole tokens and millionths, adding up to its own. Whole once the
+        context that charged it is flushed (`Context.flush`, which `Context.state` does)."""
+
+        return self.split.settled(self.tokens)
 
     def runs_under(self, settings: dict[str, str | None]) -> bool:
         return all(self.settings.get(name) == settings.get(name) for name in SETTINGS)
@@ -348,7 +357,7 @@ class Ledger:
             row.book = PRICE_BOOK
         if self.context is not None:
             prior = before[1] if before is not None else None
-            self.context.charge(row.parts, row.notes, request, part, tokens, part.cost, prior)
+            self.context.charge(row.split, row.notes, request, part, tokens, part.cost, prior)
 
     def _row_for(self, part: Part, at: float) -> Row:
         """The row a part's tokens go to: the last one reaching its moment with its model,
