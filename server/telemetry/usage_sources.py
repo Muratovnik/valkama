@@ -29,10 +29,12 @@ A `file` or `output_style` attachment reaches the model about half the time, so 
 is `estimated`, as is an equal share of a Codex call's output that names several sources.
 
 What a record means can depend on an earlier one: a tool result on the call it answers, a
-Codex skill read on the listing that names the file. `SourceMemo` holds that, and the sources
-of records that are no step until the next step takes them. It is the parser's working
-memory only: it holds no path (a listed `SKILL.md` is kept as a digest of its path) and no
-text, and the reader does not store it.
+Codex skill read on the listing that names the file. `SourceMemo` holds that, the sources
+of records that are no step until the next step takes them, and the context edits an
+`api-request` record names until the reply to that request. The reader keeps it in the
+run's state between two chunks of a transcript (`SourceMemo.saved`), so a join holds across
+them: it holds call ids, short subjects and numbers, no path (a listed `SKILL.md` is kept as
+a digest of its path) and no text.
 """
 
 from __future__ import annotations
@@ -86,6 +88,30 @@ REPORT = "report"
 TEXT = "text"
 SUMMARY = "summary"
 RESPONSE = "response"
+
+#: The class and part of an advisor's tokens, which no record of the transcript names: its
+#: whole request is one part (`usage_context`).
+ADVISOR = "advisor"
+#: Every class and every part a stored part can have (`usage_store.CONTEXT_SCHEMA`).
+PART_CLASSES = CLASSES | {ADVISOR}
+PARTS = frozenset(
+    {
+        PART_BASE,
+        FILE,
+        LISTING,
+        CALL,
+        REINSERT,
+        RESULT,
+        CONTEXT,
+        ATTACHMENT,
+        LAUNCH,
+        REPORT,
+        TEXT,
+        SUMMARY,
+        RESPONSE,
+        ADVISOR,
+    }
+)
 
 #: The subject of a skill listing, which names every skill at once.
 ALL_SKILLS = "*"
@@ -169,6 +195,15 @@ _HOOK_EVENT = b'"hookEvent":"'
 _ATTACHMENT_END = b',"type":"attachment"'
 _SESSION_KEY = b'"sessionId":"'
 _SHAPE = b'{"type":"api-request-shape"'
+_REQUEST = b'{"type":"api-request",'
+#: Where a request's context edits stand in its record, and how far in, as measured: under
+#: `params`, before its body's hashes, within the first two kilobytes.
+_EDITS_KEY = b'"context_management":{"edits":['
+_EDITS_HEAD = 8192
+#: How far past their key the edits can reach.
+_EDITS_SPAN = 2048
+#: An edit's type, named without its date: `clear_thinking_20251015` is `clear_thinking`.
+_EDIT_TYPE = re.compile(rb'"type":"(clear_[a-z_]{1,48}?)_\d{8}"')
 _SKILL_BODY = "Base directory for this skill"
 _STOP_FEEDBACK = "Stop hook feedback:"
 #: The tag a Codex message block opens with.
@@ -179,6 +214,8 @@ _LISTING_ROOT = re.compile(r"^- `(r\d+)` = `([^`\n]+)`", re.M)
 _LISTING_LINE = re.compile(r"^- ([^\s:][^\s]*?): .*?\(file: (r\d+)/([^)\n]*?SKILL\.md)\)\s*$", re.M)
 #: A Claude listing's skill line: `- <name>: <description>`.
 _CLAUDE_LISTING_LINE = re.compile(r"- (\S+?):(?: |$)")
+#: The source a Claude listing's entry may name after the skill: `- <name> (<source>): `.
+_LISTING_SOURCE = re.compile(r" \([^)]*\)$")
 #: A path to a `SKILL.md` in a command's code, from a drive or a Git Bash drive root.
 _SKILL_PATH = re.compile(r"(?:[A-Za-z]:|/[A-Za-z](?=/))[^\"'`\n\r;|<>]*?SKILL\.md")
 _DRIVE = re.compile(r"[A-Za-z]:[\\/]|/[A-Za-z]/")
@@ -203,8 +240,9 @@ class Listing:
     """A skill listing's lines: each skill's characters in it."""
 
     skills: dict[str, int]
-    #: A Claude delta (`isInitial` false) adds its lines to the listing in context; any
-    #: other listing replaces it.
+    #: A Claude delta (`isInitial` false), whose lines add to the listing in context. A full
+    #: listing adds to it too, but for the first one after a compaction, which replaces it
+    #: (`usage_context`).
     delta: bool = False
 
 
@@ -242,9 +280,48 @@ class SourceMemo:
     #: The characters of a Codex thread's base instructions, which its first developer
     #: message repeats.
     base: int = -1
+    #: The context edits the last `api-request` record named, until a reply takes them.
+    edits: list[str] = field(default_factory=list)
+    #: Whether the transcript held records of another session: a fork's, whose context
+    #: starts with what that session held.
+    inherited: bool = False
     #: What records that are no step say for the timeline, in order, until the next step
     #: takes it (`usage_steps.Hook`, `usage_steps.Ran`, a compaction): no text, as above.
+    #: Not in `saved`: the timeline is built in memory from one read (`usage_timeline`), so
+    #: what a chunk's last records left goes with that chunk.
     marks: list[object] = field(default_factory=list)
+
+    def saved(self) -> dict:
+        """This memo as JSON, for the run's state between two chunks (`restored`)."""
+
+        return {
+            "calls": {
+                ident: [list(target) for target in targets] for ident, targets in self.calls.items()
+            },
+            "pending": [_saved_source(source) for source in self.pending],
+            "skills": self.skills,
+            "base": self.base,
+            "edits": self.edits,
+            "inherited": self.inherited,
+        }
+
+    @classmethod
+    def restored(cls, saved: object) -> SourceMemo:
+        """The memo `saved` gave, or a new one when there is none."""
+
+        if not isinstance(saved, dict):
+            return cls()
+        return cls(
+            {
+                ident: tuple((str(klass), subject, str(part)) for klass, subject, part in targets)
+                for ident, targets in saved.get("calls", {}).items()
+            },
+            [_restored_source(row) for row in saved.get("pending", [])],
+            dict(saved.get("skills", {})),
+            int(saved.get("base", -1)),
+            list(saved.get("edits", [])),
+            bool(saved.get("inherited", False)),
+        )
 
     def take(self, own: Sequence[Source]) -> tuple[Source, ...]:
         """The sources a step carries: those waiting for one, then its record's own."""
@@ -259,6 +336,30 @@ class SourceMemo:
         if len(self.calls) >= _MOST_CALLS:
             del self.calls[next(iter(self.calls))]
         self.calls[ident] = targets
+
+
+def _saved_source(source: Source) -> list:
+    listing = source.listing
+    return [
+        source.klass,
+        source.subject,
+        source.part,
+        source.chars,
+        source.estimated,
+        None if listing is None else [listing.skills, listing.delta],
+    ]
+
+
+def _restored_source(row: list) -> Source:
+    klass, named, part, chars, estimated, listing = row
+    return Source(
+        klass,
+        named,
+        part,
+        int(chars),
+        bool(estimated),
+        None if listing is None else Listing(dict(listing[0]), bool(listing[1])),
+    )
 
 
 def subject(value: object) -> str | None:
@@ -310,15 +411,21 @@ def _json_chars(value: object) -> int:
 # Claude Code: the records the parser skips unparsed.
 
 
-def unparsed(line: bytes, own: bytes) -> Sequence[Source]:
+def unparsed(line: bytes, own: bytes, memo: SourceMemo | None = None) -> Sequence[Source]:
     """The sources of a Claude record the step parser skips: an attachment or a request shape.
 
     `own` is the session the transcript belongs to: a record naming another one was copied
-    from that session's files and puts nothing into this run's context.
+    from that session's files and puts nothing into this run's context. An `api-request`
+    record puts nothing there either; the context edits it names wait in `memo` for the
+    reply to its request.
     """
 
     if line.startswith(b'{"type":"api-request'):
-        return _shape(line, own) if line.startswith(_SHAPE) else _NOTHING
+        if line.startswith(_SHAPE):
+            return _shape(line, own)
+        if memo is not None and line.startswith(_REQUEST):
+            memo.edits = _edits(line, own)
+        return _NOTHING
     start = line.find(_ATTACHMENT_KEY, 0, _ATTACHMENT_HEAD)
     if start < 0:
         return _NOTHING
@@ -373,6 +480,13 @@ def _own(line: bytes, own: bytes) -> bool:
     return line[value : value + len(own) + 1] == own + b'"'
 
 
+def _own_head(line: bytes, own: bytes) -> bool:
+    """Whether a request's record names `own` as its session near its start, or names none."""
+
+    session = line.find(_SESSION_KEY, 0, _ATTACHMENT_HEAD)
+    return session < 0 or _own(line[: session + len(_SESSION_KEY) + len(own) + 1], own)
+
+
 def _hook_event(line: bytes, after: int) -> str | None:
     at = line.find(_HOOK_EVENT, after)
     if at < 0:
@@ -390,8 +504,7 @@ def _shape(line: bytes, own: bytes) -> Sequence[Source]:
     opening, `{"name":"<name>","description":`, to the next one's.
     """
 
-    session = line.find(_SESSION_KEY, 0, _ATTACHMENT_HEAD)
-    if session >= 0 and not _own(line[: session + len(_SESSION_KEY) + len(own) + 1], own):
+    if not _own_head(line, own):
         return _NOTHING
     system = line.find(b'"system":[')
     tools = line.find(b'"tools":[', max(system, 0))
@@ -407,6 +520,19 @@ def _shape(line: bytes, own: bytes) -> Sequence[Source]:
             for index, found in enumerate(openings)
         )
     return sources
+
+
+def _edits(line: bytes, own: bytes) -> list[str]:
+    """The kinds of context edit a request asked for, told from its record's line."""
+
+    if not _own_head(line, own):
+        return []
+    at = line.find(_EDITS_KEY, 0, _EDITS_HEAD)
+    if at < 0:
+        return []
+    return [
+        found.group(1).decode("ascii") for found in _EDIT_TYPE.finditer(line, at, at + _EDITS_SPAN)
+    ]
 
 
 def _tool_schemas(tools: Iterable[tuple[object, int]]) -> Sequence[Source]:
@@ -481,16 +607,35 @@ def _claude_listing(text: str, names: list) -> dict[str, int]:
     listed = {name for name in names if isinstance(name, str)}
     skills: dict[str, int] = {}
     current: str | None = None
-    for line in text.split("\n"):
-        start = _CLAUDE_LISTING_LINE.match(line)
-        if start is not None and (not listed or start.group(1) in listed):
-            current = subject(start.group(1))
+    for line in text.splitlines(keepends=True):
+        name = _listing_entry(line.rstrip("\r\n"), listed)
+        if name is not None and name not in skills:
+            current = subject(name)
             if current is None:
                 continue
-            skills[current] = skills.get(current, 0) + len(line) + 1
+            skills[current] = len(line)
         elif current is not None:
-            skills[current] += len(line) + 1
+            skills[current] += len(line)
     return skills
+
+
+def _listing_entry(line: str, listed: set[str]) -> str | None:
+    """The skill a Claude listing's line starts the entry of, or None for a line that goes on.
+
+    An entry starts `- <name>: `, `- <name> (<source>): ` or `- <name>`, its name one the
+    record lists; a record that lists no names is read by the first form alone.
+    """
+
+    if not line.startswith("- "):
+        return None
+    if not listed:
+        found = _CLAUDE_LISTING_LINE.match(line)
+        return found.group(1) if found else None
+    head = line[2:]
+    name = head.split(": ", 1)[0] if ": " in head else head.rstrip(":").strip()
+    if name not in listed:
+        name = _LISTING_SOURCE.sub("", name)
+    return name if name in listed else None
 
 
 def _queued(chars: int, wake: bool) -> Source:

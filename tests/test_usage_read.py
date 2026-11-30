@@ -409,6 +409,36 @@ class SessionReadTests(Case):
         self.assertEqual(90.0, read["runs"][0]["excluded"]["human"])
         self.assertLess(read["first_at"], read["last_at"])
 
+    def test_each_runs_wait_for_its_own_background_work_is_read_beside_its_work(self) -> None:
+        """A pause the run's own background work ends is `background`: the session's and each
+        run's read say it, the session's as the sum of its runs', and none of it is work."""
+
+        run = self.session()
+        self.ticks((0, 2 * HOUR))
+        run.prompt(0)
+        run.reply(1, tools=(("b1", "Bash"),), background=True)
+        run.background_result(2, "b1", "task-1")
+        run.end_turn(60)
+        run.enqueue(3660, tool="b1", task="task-1")
+        run.notice(3660, tool="b1", task="task-1")
+        run.end_turn(3670)
+        worker = self.subagent("sess-1", "worker")
+        worker.prompt(0, "go", origin=None)
+        worker.reply(10, tools=(("b2", "Bash"),), background=True)
+        worker.background_text_result(12, "b2", "task-2")
+        worker.end_turn(20)
+        worker.queued_notice(1820, task="task-2")
+        worker.end_turn(1830)
+        self.read()
+        read = get(self.reader, SESSION, session_id="sess-1")
+        self.assertEqual(
+            {None: 3600.0, "worker": 1800.0},
+            {line["agent_id"]: line["excluded"]["background"] for line in read["runs"]},
+        )
+        self.assertEqual(5400.0, read["excluded"]["background"])
+        # The work is the turns alone: 60 + 10 of the session's own run, 20 + 10 of the worker's.
+        self.assertEqual(100.0, read["agent_seconds"])
+
     def test_a_session_not_read_yet_reads_empty(self) -> None:
         read = get(self.reader, SESSION, session_id="nobody")
         self.assertEqual([], read["by_item"])

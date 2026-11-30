@@ -13,11 +13,16 @@
  *   page's measure, with what qualifies them — the time of agents at once added up, the cost an estimate at API
  *   prices, what the tokens count and, read by the minute, that a minute's figures are shared out
  *   (`useSectionCaveats`, of the value's own read) — said once in the «ⓘ» that ends their
- *   heading's line, «About these figures», never as a line of the panel: the section's «ⓘ» that
- *   says them on the page stands under the panel;
+ *   heading's line, «About the period's figures», never as a line of the panel: the section's «ⓘ»
+ *   that says them on the page stands under the panel. Each «ⓘ» of the panel names the figures it
+ *   speaks of, since a reader hears two of them; and the figures of every list start at one edge
+ *   (`ValueFigures`'s `room`);
  * - for a task, its figures of all time, the agents' time and the cost, as its card reads and
  *   says them and by the card's names for them (`useTaskAllTime`): a goal's or a stage's of its whole tree,
- *   the agents' time the card's «Agent time», never its «Work on the clock»;
+ *   the agents' time the card's «Agent time», never its «Work on the clock»; for an executor, its
+ *   session's, as the card's Agents tab reads them, with the time its agents waited for their own
+ *   background work beside the agents' time under its own word, «Background», in none of the
+ *   figures and with what it is in the block's «ⓘ» (`useSessionAllTime`);
  * - its period step by step, with the period before marked (`ValueDays`);
  * - the models and the accounts it ran on, ranked in the page's measure, each in its hue of the
  *   page with its share of the value's own figure after its amount (`RankedBars`, dense); a value
@@ -34,7 +39,8 @@
  *
  * What a reader of the panel selects it by: the content is `data-detail="value"`, each part of it
  * `data-part` (`actions`, `figures`, `all-time`, `days`, `model`, `account`) and each figure
- * `data-figure` (`time`, `tokens`, `cost`, `share`; of all time `agents`, `cost` or `failed`).
+ * `data-figure` (`time`, `tokens`, `cost`, `share`; of all time `agents`, `background`, `cost` or
+ * `failed`).
  */
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -48,6 +54,7 @@ import { useLineActions } from '@/pages/analytics/composables/useLineActions.ts'
 import { usePageFilter } from '@/pages/analytics/composables/usePageFilter.ts'
 import { useReadWaitReport } from '@/pages/analytics/composables/useReadWaits.ts'
 import { useSectionCaveats } from '@/pages/analytics/composables/useSectionCaveats.ts'
+import { useSessionAllTime } from '@/pages/analytics/composables/useSessionAllTime.ts'
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 import { useTaskAllTime } from '@/pages/analytics/composables/useTaskAllTime.ts'
 import {
@@ -178,13 +185,24 @@ const shows = computed(() => {
 })
 
 /** A task's figures of all time, as its card says them (`useTaskAllTime`). */
-const allTime = useTaskAllTime({
+const taskAllTime = useTaskAllTime({
   item: () => {
     const reference = card.value ? named.value.reference : null
     const kind = named.value.kind
     return reference ? { reference, container: kind === 'goal' || kind === 'stage' } : null
   },
   readAt: () => props.readAt,
+})
+/** An executor's figures of all time, as its card's Agents tab says them (`useSessionAllTime`). */
+const sessionAllTime = useSessionAllTime({
+  session: () => (props.by === 'executor' ? props.value : null),
+  readAt: () => props.readAt,
+})
+const allTime = computed(() => {
+  const session = sessionAllTime.value
+  if (session) return session
+  const task = taskAllTime.value
+  return task ? { ...task, about: [] } : null
 })
 
 const spent = computed(() => (steps.value ? spentOf(steps.value.total) : null))
@@ -221,6 +239,15 @@ const figures = computed(() => {
         ]),
   ]
 })
+/**
+ * The names of both lists of figures, which set one column of names for both (`ValueFigures`):
+ * the names of all time's rows whatever its read answered, never the line that says it failed, so
+ * a failure moves no figure of the period.
+ */
+const figureNames = computed(() => [
+  ...figures.value.map((figure) => figure.name),
+  ...(allTime.value?.names ?? []),
+])
 /** The figures' heading, with the period they are of as the page names a period. */
 const figuresTitle = computed(() => {
   const period = steps.value?.period
@@ -385,17 +412,25 @@ const lists = computed(() =>
           data-part="figures"
           :title="figuresTitle"
           :about="about"
-          :about-label="t('analytics.detail.about')"
+          :about-label="t('analytics.detail.aboutPeriod')"
         >
-          <ValueFigures :figures="figures" />
+          <ValueFigures
+            :figures="figures"
+            :room="figureNames"
+          />
         </PanelLevel>
         <PanelLevel
           v-if="allTime"
           level="block"
           data-part="all-time"
           :title="allTime.title"
+          :about="allTime.about"
+          :about-label="t('analytics.detail.aboutAllTime')"
         >
-          <ValueFigures :figures="allTime.figures" />
+          <ValueFigures
+            :figures="allTime.figures"
+            :room="figureNames"
+          />
         </PanelLevel>
         <ValueDays
           v-if="steps"

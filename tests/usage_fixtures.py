@@ -23,7 +23,7 @@ from server import store
 from server.hooks import ingest
 from server.planning import calls
 from server.planning import service as planning
-from server.telemetry import liveness, usage_collect
+from server.telemetry import liveness, usage_collect, usage_store
 
 START = dt.datetime(2030, 3, 4, 9, 0, 0, tzinfo=dt.UTC)
 SPACE = "MAIN"
@@ -590,6 +590,30 @@ class Case(unittest.TestCase):
             "SELECT * FROM usage_segments WHERE session_id = ? AND agent_id = ? ORDER BY started_at, id",
             (session, agent),
         ).fetchall()
+
+    def parts(self, segment: int) -> list[tuple]:
+        """A segment's context parts, each its columns but the segment's id, in order."""
+
+        return sorted(
+            (
+                tuple(row)[1:]
+                for row in self.reader.execute(
+                    "SELECT * FROM usage_context_parts WHERE segment_id = ?", (segment,)
+                )
+            ),
+            key=repr,
+        )
+
+    def assert_parts_add_up(self) -> None:
+        """Every segment with tokens has parts, and they add up to it kind by kind and in
+        whole millionths of its cost: the store's own check (`usage_store.PARTS_UNEVEN`)."""
+
+        self.assertEqual(
+            [], self.reader.execute(usage_store.PARTS_UNEVEN, {"since": ""}).fetchall()
+        )
+        self.assertEqual(
+            (0,), tuple(self.reader.execute(usage_store.PARTS_MISSING, {"since": ""}).fetchone())
+        )
 
     def run_row(self, session: str = "sess-1", agent: str = "") -> sqlite3.Row:
         return self.reader.execute(

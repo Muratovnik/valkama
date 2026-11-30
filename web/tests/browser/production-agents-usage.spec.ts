@@ -6,9 +6,11 @@
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect } from '@playwright/test'
+import type { Locator } from '@playwright/test'
 
-import { noUsage, richUsage, usageAnswer } from '../fixtures/usage.ts'
+import { noUsage, richUsage, sessionUsage, usageAnswer } from '../fixtures/usage.ts'
 import { CARD, openAgents, serve, serveGoal } from './agentsUsagePage.ts'
+import { record } from './analyticsPage.ts'
 import { shot } from './boardPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import {
@@ -76,19 +78,97 @@ test('a cost that leaves models out says which, and is marked incomplete', async
   )
 })
 
-test('the session’s head says its whole and what bound to no item', async ({ page }) => {
-  await serve(page, richUsage())
+/** What the session's agents left out of work, two hours and three minutes of it background. */
+const LEFT_OUT = { human: 10, subagent: 20, parent: 25, background: 7380, external: 30, gap: 40 }
+
+test('the session’s head says its whole, its background beside its work and what bound to no item', async ({
+  page,
+}) => {
+  await serve(page, richUsage(), sessionUsage({ excluded: LEFT_OUT }))
   await page.goto(CARD)
   const section = await openAgents(page)
   const totals = section.locator('.session-usage-row')
-  await expect(totals).toHaveCount(2)
+  await expect(totals).toHaveCount(3)
   await expect(totals.nth(0)).toContainText('Whole session')
-  await expect(totals.nth(0)).toContainText('≈\u{A0}3\u{A0}d\u{A0}23\u{A0}h')
+  // The work on the clock is the session's alone: the background adds nothing to it.
+  const time = totals.nth(0).locator('[data-fact="time"]')
+  await expect(time).toHaveText('≈\u{A0}3\u{A0}d\u{A0}23\u{A0}h')
   await expect(totals.nth(0)).toContainText('≈\u{A0}$4,888.76')
-  await expect(totals.nth(1)).toContainText('No task')
-  await expect(totals.nth(1)).toContainText('≈\u{A0}1\u{A0}d\u{A0}17\u{A0}h')
-  await expect(totals.nth(1)).toContainText('≈\u{A0}$1,634.49')
+  // Right under it, under its own word and in the column of the session's time.
+  await expect(totals.nth(1).locator('.session-usage-label')).toHaveText('Background')
+  const background = totals.nth(1).locator('[data-fact="background"]')
+  // What it is, the figure says to the keyboard and a finger as to the pointer.
+  const figure = background.getByRole('button', { name: '2\u{A0}h\u{A0}3\u{A0}min' })
+  await expect(figure).toHaveAccessibleDescription(/It is not work/u)
+  const [work, beside] = await Promise.all([time.boundingBox(), background.boundingBox()])
+  expect(
+    work && beside ? Math.abs(work.x + work.width - (beside.x + beside.width)) : null,
+  ).toBeLessThan(1)
+  await figure.focus()
+  const why = page.locator('.info-tip-panel')
+  await expect(why).toContainText('It is not work')
+  await page.keyboard.press('Escape')
+  await expect(why).toHaveCount(0)
+  await figure.click()
+  await expect(why).toContainText('It is not work')
+  await expect(totals.nth(2)).toContainText('No task')
+  await expect(totals.nth(2)).toContainText('≈\u{A0}1\u{A0}d\u{A0}17\u{A0}h')
+  await expect(totals.nth(2)).toContainText('≈\u{A0}$1,634.49')
 })
+
+test('a session that waited for no background work says so in the background’s row', async ({
+  page,
+}) => {
+  await serve(page, richUsage(), sessionUsage({ excluded: { ...LEFT_OUT, background: 0 } }))
+  await page.goto(CARD)
+  const section = await openAgents(page)
+  const totals = section.locator('.session-usage-row')
+  await expect(totals).toHaveCount(3)
+  await expect(totals.nth(0)).toContainText('Whole session')
+  await expect(totals.nth(1).locator('.session-usage-label')).toHaveText('Background')
+  await expect(totals.nth(1).getByRole('button')).toHaveText('no background')
+  await expect(totals.nth(2)).toContainText('No task')
+})
+
+/** What the session's read waits on until a test answers it. */
+const UNANSWERED = () => {}
+
+/** Where the first agent's row stands, from the top of the drawer's scrolled content. */
+const firstAgentTop = (section: Locator) =>
+  section
+    .locator('.agent')
+    .first()
+    .evaluate((row) => Math.round(row.getBoundingClientRect().top * 10) / 10)
+
+for (const width of [620, 760, 1024, 1280])
+  for (const [name, left] of [
+    ['with background', LEFT_OUT],
+    ['without background', { ...LEFT_OUT, background: 0 }],
+  ] as const)
+    test(`at ${width}px the agents do not move when the session’s read answers, ${name}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height: 900 })
+      await serve(page, richUsage())
+      let answer: () => void = UNANSWERED
+      const held = new Promise<void>((resolve) => (answer = resolve))
+      await page.route('**/api/planning/session/usage?*', async (route) => {
+        await held
+        await route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify(usageAnswer(sessionUsage({ excluded: left }))),
+        })
+      })
+      await page.goto(CARD)
+      const section = await openAgents(page)
+      await expect(section.locator('.session-usage.is-waiting')).toBeVisible()
+      const waiting = await firstAgentTop(section)
+      answer()
+      await expect(section.locator('.session-usage-row')).toHaveCount(3)
+      const answered = await firstAgentTop(section)
+      await record(info, `agents shift ${width} ${name}`, { waiting, answered })
+      expect(answered).toBe(waiting)
+    })
 
 test('a session nothing was read for has no totals and no zeros', async ({ page }) => {
   await serve(page, richUsage(), emptySession())

@@ -23,6 +23,18 @@ record adds is its difference from the previous one, and the sum is what the las
 says, for each part of it apart (`Part.key`: the executor's, and each advisor's even when
 it runs the executor's model). A request seen before and no longer open is a replay and
 adds nothing.
+
+Given a `usage_context.Context`, each row also holds what its tokens were in the model's
+context: a new request is laid out over the context when its first record comes, and every
+record's tokens and cost go to the row's `split` as they go to the row, made whole by the row
+(`Row.parts`). The store keeps them whole, a row of `usage_context_parts` per part, written
+with the segment in the same transaction (`write_rows`), and each skill's share of the
+listing by version (`write_listing_shares`). A provisional row read back from the store
+for the next chunk takes its split from the memo the chunk before left (`Ledger.memo`), in
+fractions as it was, so a row a turn continues in a later chunk carries the parts of all
+its requests: a run read in chunks gives the parts one read at once gives. A row whose
+memo kept no split, written by a reader before parts were kept, holds its tokens so far
+as `unattributed`, the transcript not read again (`Split.unread`).
 """
 
 from __future__ import annotations
@@ -32,11 +44,16 @@ import hashlib
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from ..planning import ladder
 from . import liveness
+from .usage_context import MICROS, Split
 from .usage_prices import PRICE_BOOK
 from .usage_steps import ADVISOR_MODEL, EFFORT, ENVIRONMENT, ORGANIZATION, Part, Step
+
+if TYPE_CHECKING:
+    from .usage_context import Context, PartKey, Share
 
 #: The columns each kind goes to, which is also the order they are written in.
 TOKEN_COLUMNS = {
@@ -120,9 +137,45 @@ class Row:
     settings: dict[str, str | None] = field(default_factory=dict)
     #: An advisor's tokens, which take no time of their own.
     advisor: bool = False
+    #: What its tokens were in the model's context (`usage_context`), from this reading, in
+    #: fractions of a token until `parts` makes them whole.
+    split: Split = field(default_factory=Split)
+    #: How many of its requests each mark of `usage_context` names.
+    notes: dict[str, int] = field(default_factory=dict)
+
+    @property
+    def parts(self) -> dict[PartKey, Share]:
+        """Its parts in whole tokens and millionths, adding up to its own tokens kind by kind
+        and to its own cost in millionths, as the store keeps it. Whole once the context
+        that charged it is flushed (`Context.flush`, which `Context.state` does)."""
+
+        return self.split.settled(self.tokens, micros(self.cost))
 
     def runs_under(self, settings: dict[str, str | None]) -> bool:
         return all(self.settings.get(name) == settings.get(name) for name in SETTINGS)
+
+
+def micros(cost: float | None) -> int | None:
+    """A cost in whole millionths of a dollar, as a part's cost adds up to its row's."""
+
+    return None if cost is None else round(cost * MICROS)
+
+
+def _carry_splits(rows: list[Row], saved: object) -> None:
+    """Give the provisional rows read back from the store the splits the memo kept of
+    them, in the same order; a row it kept none of holds its tokens as not read again.
+
+    Rows that already hold a split, as a reading kept in memory passes them on, keep it.
+    """
+
+    kept = saved if isinstance(saved, list) and len(saved) == len(rows) else None
+    for at, row in enumerate(rows):
+        if row.split.index:
+            continue
+        if kept is not None:
+            row.split = Split.restored(kept[at])
+        elif any(row.tokens.values()) or row.cost:
+            row.split = Split.unread(row.tokens, row.cost)
 
 
 class Ledger:
@@ -135,7 +188,9 @@ class Ledger:
         coverage: liveness.Coverage,
         seen: Callable[[int], bool],
         fallback: Fallback,
+        context: Context | None = None,
     ) -> None:
+        _carry_splits(rows, memo.get("splits"))
         self.rows = rows
         self.closed: list[Row] = []
         self.model: str | None = memo.get("model")
@@ -161,8 +216,12 @@ class Ledger:
         self.coverage = coverage
         self.seen = seen
         self.fallback = fallback
+        self.context = context
 
     def memo(self) -> dict:
+        """What the next chunk goes on from, the provisional rows' splits among it: taken
+        after the context is flushed (`Context.state`), so they hold every charge so far."""
+
         return {
             "model": self.model,
             "last_write": self.last_write,
@@ -173,6 +232,7 @@ class Ledger:
             "open_placement": self.open_placement,
             "settings": self.settings,
             "cuts": self.cuts,
+            "splits": [row.split.saved() for row in self.rows],
         }
 
     def configure(self, settings: dict[str, str | None]) -> None:
@@ -288,6 +348,7 @@ class Ledger:
             return
         before: dict = {}
         key = step.request
+        new = key is None
         if key is not None:
             known = self.requests.pop(key, None)
             if known is None and key in self.former:
@@ -295,19 +356,24 @@ class Ledger:
             if known is None:
                 number = request_key(key)
                 if number in self.new_requests or self.seen(number):
+                    if self.context is not None:
+                        self.context.replayed()
                     return
                 self.new_requests[number] = (
                     request_key(step.request_id) if step.request_id is not None else None
                 )
+                new = True
             else:
                 before = known
             self.requests[key] = {part.key: [part.tokens, part.cost] for part in step.parts}
             for stale in list(self.requests)[:-_OPEN_REQUESTS]:
                 del self.requests[stale]
+        if new and self.context is not None:
+            self.context.request(key, step.parts, step.edits)
         for part in step.parts:
-            self._add(part, before.get(part.key), step.at)
+            self._add(part, before.get(part.key), step.at, key)
 
-    def _add(self, part: Part, before: list | None, at: float) -> None:
+    def _add(self, part: Part, before: list | None, at: float, request: str | None) -> None:
         tokens = part.tokens
         cost = part.cost
         if before is not None:
@@ -325,6 +391,9 @@ class Ledger:
         if cost is not None:
             row.cost = (row.cost or 0.0) + cost
             row.book = PRICE_BOOK
+        if self.context is not None:
+            prior = before[1] if before is not None else None
+            self.context.charge(row.split, row.notes, request, part, tokens, part.cost, prior)
 
     def _row_for(self, part: Part, at: float) -> Row:
         """The row a part's tokens go to: the last one reaching its moment with its model,
@@ -415,14 +484,64 @@ def write_rows(
     agent: str,
     rows: list[Row],
 ) -> None:
-    """Insert the new rows and update the ones read back, inside the caller's transaction."""
+    """Insert the new rows and update the ones read back, each with its parts, inside the
+    caller's transaction. A row read back has its parts written anew."""
 
     for row in rows:
         values = segment_values(row)
         if row.identity is None:
-            conn.execute(_INSERT, (run_id, session, agent, *values))
+            segment = conn.execute(_INSERT, (run_id, session, agent, *values)).lastrowid
         else:
-            conn.execute(_UPDATE, (*values, row.identity))
+            segment = row.identity
+            conn.execute(_UPDATE, (*values, segment))
+            conn.execute("DELETE FROM usage_context_parts WHERE segment_id = ?", (segment,))
+        conn.executemany(_INSERT_PART, part_values(segment, row))
+
+
+def part_values(segment: int | None, row: Row) -> list[tuple]:
+    """A row's parts as `usage_context_parts` keeps them, those with nothing to say left out."""
+
+    found = []
+    for (klass, subject, part, version), share in row.parts.items():
+        tokens = share.tokens
+        if not (
+            any(tokens.values()) or share.micros or share.calls or share.chars or share.appended
+        ):
+            continue
+        found.append(
+            (
+                segment,
+                klass,
+                subject,
+                part,
+                version,
+                share.calls,
+                share.chars,
+                share.appended,
+                *(tokens.get(kind, 0) for kind in TOKEN_COLUMNS),
+                None if share.micros is None else share.micros / MICROS,
+                share.estimated,
+            )
+        )
+    return found
+
+
+def write_listing_shares(
+    conn: sqlite3.Connection, run_id: int, versions: list[tuple[int, dict[str, int]]]
+) -> None:
+    """Each skill's characters in each listing version a reading made, inside the caller's
+    transaction (`usage_context.Context.versions`). A version is written once its shares
+    are known, and a later reading of the same bytes makes the same version again."""
+
+    conn.executemany(
+        "INSERT OR REPLACE INTO usage_skill_listing_shares(run_id, version, skill, chars)"
+        " VALUES (?, ?, ?, ?)",
+        [
+            (run_id, version, skill, chars)
+            for version, skills in versions
+            for skill, chars in skills.items()
+        ],
+    )
 
 
 _INSERT = (
@@ -439,6 +558,12 @@ _UPDATE = (
     " reasoning_tokens = ?, estimated_api_cost_usd = ?, price_book = ?, quality = ?,"
     " provisional = ?, organization = ?, environment = ?, effort = ?, advisor_model = ?,"
     " advisor = ? WHERE id = ?"
+)
+_INSERT_PART = (
+    "INSERT INTO usage_context_parts(segment_id, class, subject, part, listing_version, calls,"
+    " chars, appended_tokens, input_tokens, cached_read_tokens, cache_write_5m_tokens,"
+    " cache_write_1h_tokens, output_tokens, reasoning_tokens, estimated_api_cost_usd,"
+    " estimated_tokens) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
 )
 SELECT_PROVISIONAL = "SELECT * FROM usage_segments WHERE run_id = ? AND provisional = 1 ORDER BY id"
 

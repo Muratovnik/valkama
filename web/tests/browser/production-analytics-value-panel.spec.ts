@@ -250,7 +250,10 @@ for (const locale of ['en', 'ru'] as const)
       for (const part of Object.values(taskParts)) await expect(part).toBeVisible()
       const taskPlaced = await placed(page, task, taskParts)
       expectPlaced(taskPlaced, parts.length + 1)
-      const figuresAbout = await expectAboutEnds(taskParts.figures, said.detail)
+      const figuresAbout = await expectAboutEnds(taskParts.figures, {
+        about: said.detail.aboutPeriod,
+        figures: said.detail.figures,
+      })
       await expectWhole(
         page,
         `a task's panel at ${width}px in ${locale}`,

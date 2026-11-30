@@ -328,6 +328,7 @@ def _store_checks() -> list[dict]:
     checks.append(_usage_copies_check(path))
     checks.append(_usage_reading_check(path))
     checks.append(_usage_organization_check(path))
+    checks.append(_usage_context_check(path))
     return checks
 
 
@@ -766,6 +767,85 @@ def _usage_organization_check(path: str) -> dict:
         "ok",
         detail,
         presentation_code="usage-organization",
+        parameters=parameters,
+    )
+
+
+#: How many client versions the context check names in its line; its parameters hold all.
+_CONTEXT_VERSIONS_SHOWN = 6
+
+
+def _usage_context_check(path: str) -> dict:
+    """The context composition of the segments of the last `EVENT_WINDOW_DAYS` days: the
+    share of `unattributed` context tokens by client and client version, and the segments
+    whose parts do not add up to them. Three queries, each from the segments of the window.
+
+    A client version whose share is larger than the others' says its records explain less
+    of its context, as a new format the reader does not know would. Parts that do not add
+    up are a defect of the reader, and so warn.
+    """
+
+    since = (datetime.now(UTC) - timedelta(days=EVENT_WINDOW_DAYS)).strftime(
+        "%Y-%m-%dT%H:%M:%S.000Z"
+    )
+    try:
+        with store.read_only(path) as conn:
+            uneven = conn.execute(usage_store.PARTS_UNEVEN, {"since": since}).fetchall()
+            (missing,) = conn.execute(usage_store.PARTS_MISSING, {"since": since}).fetchone()
+            found = conn.execute(usage_store.UNATTRIBUTED_BY_CLIENT, {"since": since}).fetchall()
+    except sqlite3.Error as failure:
+        return _check(
+            "usage-context",
+            "Context composition",
+            "unknown",
+            f"the context parts could not be read: {failure}",
+            "Open the store once with the current build; it adds the tables.",
+            presentation_code="usage-context-unreadable",
+        )
+    clients = [
+        {
+            "client": str(client),
+            "version": str(version),
+            "tokens": int(tokens or 0),
+            "unattributed": int(unattributed or 0),
+            # Two places: a share of a tenth of a percent is what tells one version from another.
+            "share": round(100.0 * (unattributed or 0) / tokens, 2) if tokens else 0.0,
+        }
+        for client, version, tokens, unattributed in found
+    ]
+    shown = "; ".join(
+        f"{entry['client']} {entry['version'] or '(no version)'} {entry['share']}%"
+        for entry in clients[:_CONTEXT_VERSIONS_SHOWN]
+    )
+    detail = (
+        f"unattributed context tokens of the last {EVENT_WINDOW_DAYS} days by client version:"
+        f" {shown or 'no parts yet'}; {len(uneven)} segment(s) whose parts do not add up,"
+        f" {int(missing)} with no parts yet"
+    )
+    parameters = {
+        "days": EVENT_WINDOW_DAYS,
+        "clients": clients,
+        "uneven": len(uneven),
+        "missing": int(missing),
+    }
+    if uneven:
+        return _check(
+            "usage-context",
+            "Context composition",
+            "warn",
+            detail,
+            "A segment's parts are written with it and add up to its tokens and cost; ones"
+            " that do not are a defect of the reader. `valkama usage rebuild --session <id>`"
+            " writes a run's parts again.",
+            presentation_code="usage-context-uneven",
+            parameters=parameters,
+        )
+    return _check(
+        "usage-context",
+        "Context composition",
+        "ok",
+        detail,
+        presentation_code="usage-context",
         parameters=parameters,
     )
 

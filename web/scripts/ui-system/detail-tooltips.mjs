@@ -248,10 +248,6 @@ export const DETAIL_TOOLTIPS = new Map([
     'the whole organization id, of which the row prints the start',
   ],
   [
-    'widgets/work-item-inspector/components/UsageFacts.vue <span> v-tooltip.detail="fact.title"',
-    'how a figure is counted, which the figure does not say',
-  ],
-  [
     'widgets/work-item-inspector/components/UsageQuota.vue <span> v-tooltip.detail="week.ids"',
     'the whole seat of a quota week, of which the line prints the starts of its ids',
   ],
