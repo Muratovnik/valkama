@@ -7,6 +7,9 @@ says what they mean together.
 ## Naming things
 
 - **An item** is named by its reference (`MAIN-12`) or its `work_item_id`.
+- **A step or a question** is named by its id (`item_id`, `request_id`) or its
+  first 6 or more characters, when no other step of the item, or question of the
+  store, begins with them; one that begins several is refused with each id.
 - **A space** is named by its key (`MAIN`), its name or its id.
 - **A state** is named by its key, its id, or a category that exactly one state
   of the workflow has: `triage`, `deferred`, `ready`, `active`, `review`,
@@ -309,7 +312,7 @@ resolves its discussion, records its summary and moves its state:
 | `convert` | `{"to": "stage", "leftover": {"title": "…", "steps": ["…"]}, "force": false}`, not with `transition`, `defer` or `move_out` | turns a task into a goal or stage, or one with nothing under it into a task ([work model](work-model.md#goals-and-stages)) |
 | `checklist` | `["…", {"text": "…", "done": true}]`, or `{"items": [...], "force": true}` to carry a refusal through | sets the steps |
 | `checklist_reason` | `"…"`, at most 500 characters, only with `checklist` | says why a goal's or stage's step is removed or rewritten ([Writes that wait for the owner](#writes-that-wait-for-the-owner)) |
-| `checklist_ticks` | `[{"item_id": "…", "done": true, "force": false}]` | completes or reopens steps |
+| `checklist_ticks` | `[{"item_id": "…", "done": true, "force": false}]`; a bare `"item_id"` ticks that step | completes or reopens steps |
 | `refs` | `[{"kind": "memory", "value": "…", "label": "…"}]` | attaches pointers: a `memory` record id or a `url` |
 | `commits` | `[{"repository": "alpha", "hash": "3f2a9c1", "label": "…", "remove": false}]` | attaches commits by hand, or detaches them |
 | `links` | `[{"other": "MAIN-20", "kind": "blocks", "remove": false}]` | adds or removes links |

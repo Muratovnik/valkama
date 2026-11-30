@@ -431,6 +431,40 @@ def identifier(value: object, field: str) -> str:
     return text
 
 
+#: The fewest characters a short id may give of the UUID it stands for.
+SHORT_ID_LEAST = 6
+_SHORT_ID = re.compile(r"[0-9a-f-]+")
+
+
+def short_identifier(value: object, field: str, known: Iterable[str], where: str) -> str:
+    """The id of `known` that `value` names: a whole UUID, or the start of exactly one.
+
+    Cards, comments and packets quote an id by its first characters, and a caller
+    copies what it read. A start of at least `SHORT_ID_LEAST` characters names the
+    one id of `known` it begins; one that begins several is refused with each of
+    them, so the caller picks rather than this guessing. A whole UUID is held to
+    `identifier`, so it is refused as before when it is malformed, and returned
+    whether `known` holds it or not: the caller's own refusal names what is missing.
+    """
+
+    text = text_field(value, field, limit=UUID_LENGTH)
+    if len(text) == UUID_LENGTH:
+        return identifier(text, field)
+    if len(text) < SHORT_ID_LEAST or not _SHORT_ID.fullmatch(text):
+        raise PlanningError(
+            f"{field} must be a UUID, or its first {SHORT_ID_LEAST} or more characters"
+        )
+    matches = sorted({candidate for candidate in known if candidate.startswith(text)})
+    if not matches:
+        raise PlanningError(f"{where} has no {field} starting {text}")
+    if len(matches) > 1:
+        raise PlanningError(
+            f"{field} {text} starts {len(matches)} ids of {where}: {', '.join(matches)};"
+            " send more of it"
+        )
+    return matches[0]
+
+
 def text_field(value: object, field: str, *, limit: int = MAX_TITLE, required: bool = True) -> str:
     if not isinstance(value, str):
         raise PlanningError(f"{field} must be a string")

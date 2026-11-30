@@ -2228,6 +2228,146 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
         self.assertFalse(set(planning_tools.REMOVED_TOOLS) & set(tools))
 
 
+class ShortIdTests(WireCallTestCase):
+    """A step or a question named by the start of its id, as cards and packets quote it."""
+
+    # Two steps whose ids share their first fourteen characters, and a third apart.
+    TWINS = (
+        "c0ffee00-1111-4aaa-8aaa-000000000001",
+        "c0ffee00-1111-4bbb-8bbb-000000000002",
+    )
+    APART = "d15c0000-2222-4ccc-8ccc-000000000003"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.reference = planning_service.create_work_item(
+            self.conn, space=SPACE_KEY, title="Quoted short"
+        )["reference"]
+        planning_service.set_checklist(
+            self.conn,
+            self.reference,
+            [
+                {"id": self.TWINS[0], "text": "first twin"},
+                {"id": self.TWINS[1], "text": "second twin"},
+                {"id": self.APART, "text": "apart"},
+            ],
+        )
+        self.conn.commit()
+
+    def steps(self) -> dict[str, dict]:
+        item = planning_service.get_work_item(self.conn, self.reference)
+        return {step["id"]: step for step in item["checklist"]}
+
+    def revision(self) -> int:
+        return int(planning_service.get_work_item(self.conn, self.reference)["revision"])
+
+    def test_a_step_is_claimed_and_ticked_by_the_start_of_its_id(self) -> None:
+        claimed = self.answer(
+            "claim_work_item_checklist_item",
+            {"id": self.reference, "item_id": self.APART[:8], "author": "one"},
+        )
+        self.assertEqual(self.APART, claimed["step"]["item_id"])
+        self.assertEqual("one", self.steps()[self.APART]["claimed_by"])
+        ticked = self.answer(
+            "apply_work_item_changes",
+            {"id": self.reference, "author": "one", "checklist_ticks": [{"item_id": "d15c00"}]},
+        )
+        # The answer names the whole id, whatever start the caller sent.
+        self.assertEqual(
+            [{"item_id": self.APART, "done": True}], ticked["applied"]["checklist_ticks"]
+        )
+        self.assertEqual(
+            {self.TWINS[0]: False, self.TWINS[1]: False, self.APART: True},
+            {identity: step["done"] for identity, step in self.steps().items()},
+        )
+
+    def test_a_start_that_begins_two_steps_is_refused_naming_both(self) -> None:
+        before = self.revision()
+        for name, arguments in (
+            ("claim_work_item_checklist_item", {"item_id": "c0ffee00"}),
+            ("apply_work_item_changes", {"checklist_ticks": [{"item_id": "c0ffee00-1111"}]}),
+        ):
+            with self.subTest(tool=name):
+                error = self.refusal(name, {"id": self.reference, **arguments})
+                self.assertEqual("invalid_request", error["code"])
+                self.assertIn(
+                    f"starts 2 ids of {self.reference}: {', '.join(self.TWINS)}; send more of it",
+                    error["message"],
+                )
+        self.assertEqual(before, self.revision())
+        # One character more tells them apart.
+        self.answer(
+            "claim_work_item_checklist_item", {"id": self.reference, "item_id": "c0ffee00-1111-4b"}
+        )
+        self.assertEqual(
+            {self.TWINS[0]: False, self.TWINS[1]: True, self.APART: False},
+            {identity: bool(step["claimed_by"]) for identity, step in self.steps().items()},
+        )
+
+    def test_a_start_too_short_or_naming_nothing_is_refused_unwritten(self) -> None:
+        before = self.revision()
+        missing = "abcdef12-0000-4000-8000-000000000000"
+        for given, wanted in (
+            ("d15c0", "checklist item id must be a UUID, or its first 6 or more characters"),
+            ("D15C0000", "checklist item id must be a UUID, or its first 6 or more characters"),
+            ("abcdef12", f"{self.reference} has no checklist item id starting abcdef12"),
+            (missing, f"{self.reference} has no checklist step {missing}"),
+        ):
+            with self.subTest(given=given):
+                error = self.refusal(
+                    "claim_work_item_checklist_item", {"id": self.reference, "item_id": given}
+                )
+                self.assertEqual(("invalid_request", wanted), (error["code"], error["message"]))
+        self.assertEqual(before, self.revision())
+
+    def test_a_bare_step_id_in_checklist_ticks_is_a_tick_of_that_step(self) -> None:
+        answer = self.answer(
+            "apply_work_item_changes",
+            {"id": self.reference, "author": "one", "checklist_ticks": [self.TWINS[0], "d15c0000"]},
+        )
+        self.assertEqual(
+            [{"item_id": self.TWINS[0], "done": True}, {"item_id": self.APART, "done": True}],
+            answer["applied"]["checklist_ticks"],
+        )
+        self.assertEqual(
+            {self.TWINS[0]: True, self.TWINS[1]: False, self.APART: True},
+            {identity: step["done"] for identity, step in self.steps().items()},
+        )
+        # Anything else that is no object is still refused, naming the form.
+        error = self.refusal(
+            "apply_work_item_changes", {"id": self.reference, "checklist_ticks": [7]}
+        )
+        self.assertEqual("checklist_ticks[0] must be an object", error["message"])
+
+    def test_a_question_is_read_and_withdrawn_by_the_start_of_its_id(self) -> None:
+        planned = ["b0a7e000-3333-4ddd-8ddd-000000000004", "b0a7e000-3333-4eee-8eee-000000000005"]
+        minted = iter(planned)
+        asking = {
+            "id": self.reference,
+            "kind": "question",
+            "prompt": "Keep it?",
+            "fields": [
+                {"id": "keep", "label": "Keep", "type": "boolean", "required": True, "options": []}
+            ],
+        }
+        with mock.patch.object(planning_model, "new_id", side_effect=lambda: next(minted)):
+            asked = [self.answer("create_work_item_request", asking) for _ in planned]
+        self.assertEqual(planned, [entry["request_id"] for entry in asked])
+        error = self.refusal("get_work_item_request", {"id": "b0a7e000"})
+        self.assertEqual(
+            f"request_id b0a7e000 starts 2 ids of this store: {', '.join(planned)};"
+            " send more of it",
+            error["message"],
+        )
+        read = self.answer("get_work_item_request", {"request_id": "b0a7e000-3333-4e"})
+        self.assertEqual(planned[1], read["request_id"])
+        withdrawn = self.answer(
+            "expire_work_item_request",
+            {"id": planned[0][:16], "expected_revision": asked[0]["revision"]},
+        )
+        self.assertEqual((planned[0], "expired"), (withdrawn["request_id"], withdrawn["status"]))
+
+
 class CreateWorkItemWithLinksTests(WireCallTestCase):
     """create_work_item takes its claim and its links: one call, all or nothing."""
 

@@ -5906,7 +5906,14 @@ def _asked(detail: str, asker: str, *, keyed: bool) -> str:
 
 
 def _step(steps: list[dict], item_id: object, conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
-    wanted = model.identifier(item_id, "checklist item id")
+    """The step `item_id` names, by its whole id or the start of it unique in the item."""
+
+    wanted = model.short_identifier(
+        item_id,
+        "checklist item id",
+        (str(step["id"]) for step in steps),
+        read_model.reference(conn, row),
+    )
     for step in steps:
         if step["id"] == wanted:
             return step

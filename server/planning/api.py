@@ -1569,6 +1569,9 @@ def _steps(
         for index, entry in enumerate(entries):
             label = f"{group}[{index}]" if group in _APPLY_LISTS else group
             step = {"step": {"group": group, "index": index}}
+            if group == "checklist_ticks" and isinstance(entry, str):
+                # A step's id alone is a tick of that step: the one thing it can mean.
+                entry = {"item_id": entry}
             if not isinstance(entry, Mapping):
                 raise PlanningHttpError(400, "invalid_request", f"{label} must be an object", step)
             unknown = sorted(set(entry) - fields)
@@ -1634,10 +1637,10 @@ def _apply_step(
         ]
     if group == "checklist_ticks":
         ticked = _checklist_tick(conn, {**entry, **base})
-        return _forced_findings(ticked), {
-            "item_id": entry.get("item_id"),
-            "done": entry.get("done", True),
-        }
+        # The whole id of the step ticked, which the caller may have named by its start.
+        named = str(entry.get("item_id"))
+        whole = next(step["id"] for step in ticked["checklist"] if step["id"].startswith(named))
+        return _forced_findings(ticked), {"item_id": whole, "done": entry.get("done", True)}
     if group == "refs":
         _ref(conn, {**entry, **base})
         return {}, 1
