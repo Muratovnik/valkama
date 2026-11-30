@@ -279,12 +279,12 @@ function closed(event: Event) {
   min-width: 200px;
   max-width: min(360px, calc(100vw - 24px));
   max-height: var(--reka-dropdown-menu-content-available-height);
-  overflow-y: auto;
-  overscroll-behavior: contain;
   padding: var(--space-1);
   border: 1px solid var(--color-rule-strong);
   color: var(--color-text);
   background: var(--color-surface);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border-radius: var(--radius-control);
   box-shadow: 0 14px 34px var(--color-shadow);
 }

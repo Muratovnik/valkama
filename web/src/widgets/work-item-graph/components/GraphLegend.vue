@@ -191,8 +191,8 @@ const edgesHeld = computed(() => !props.hasEdges && Boolean(props.keepEdges))
   border-top: 2px solid var(--color-graph-line);
 
   &.dashed {
-    border-top-style: dashed;
     border-top-color: var(--color-graph-line-muted);
+    border-top-style: dashed;
   }
 
   /* A live line as it stands still: wider, in the hue of work under way. */
