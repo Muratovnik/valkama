@@ -1,6 +1,6 @@
 import { useI18n } from 'vue-i18n'
 
-import type { ItemUsage, UsageTokens } from '@/shared/api/planningUsageApi.ts'
+import type { ItemUsage, SessionUsage, UsageTokens } from '@/shared/api/planningUsageApi.ts'
 import { spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { tokensAnew } from '@/shared/lib/tokensAnew.ts'
 
@@ -131,6 +131,12 @@ export function useUsageWords() {
   }
 
   /**
+   * How long a session's agents waited for their own background work after a turn ended, added
+   * up over its runs: beside its work and never in it. Empty where there was none.
+   */
+  const background = (session: Pick<SessionUsage, 'excluded'>) => time(session.excluded.background)
+
+  /**
    * An item's cost as its card's line says it: the estimate, marked incomplete when models are
    * left out of it, «no price» where none had one, and nothing where nothing was priced or asked.
    */
@@ -142,6 +148,7 @@ export function useUsageWords() {
 
   return {
     agentTime,
+    background,
     cost,
     explanations,
     figures,

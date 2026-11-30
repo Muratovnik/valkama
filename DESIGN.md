@@ -3562,6 +3562,17 @@ second beside it; the card's Agents tab names them alike, and a task's side pane
 says the second of all time. Under one name, «Work», a card's 7 h 38 min beside the 11 h 14 min
 Analytics gave the same task read as two answers to one question.
 
+How long a run waited for its own background work after its turn ended is «Background» («Фон»):
+not work, so no figure of work, total or share counts it, and it stands beside work under that
+word wherever a session's work is said whole. A session's row at the head of a card's Agents tab
+has it on a row of its own right under the session's, its figure in the column of the session's
+time and what it is in the figure's hint; an executor's side panel in Analytics says it between
+the session's agent time of all time and its cost, with what it is in that block's «ⓘ», and «No
+background» where there was none, so the block keeps its rows. A session's is the sum of its
+runs', as its agent time is. The store holds it per run with no moment, so the period's figures,
+a task's and a model's have none until their stretches of background are stored with the
+timeline's states.
+
 Words are said once, where they belong. A value carries a short label, never a sentence. A
 caveat common to a section is said once, in an «ⓘ» at the section's heading, never per block:
 that the time of agents working at once adds up, two agents for an hour each making two hours,

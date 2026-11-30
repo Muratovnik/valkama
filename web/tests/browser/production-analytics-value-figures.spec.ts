@@ -4,7 +4,10 @@
  * of the page as the page names a period, and another period chosen is named instead; under them
  * the task's figures of all time, its agents' time and its cost, are the very figures the task's
  * card says in its line, by the same names, since both are one read said one way: the agents'
- * time is the card's «Agent time», never its «Work on the clock».
+ * time is the card's «Agent time», never its «Work on the clock». A session's panel says its
+ * figures of all time as the card's Agents tab reads them, with how long its agents waited for
+ * their own background work beside the agents' time under its own word, and neither those nor the
+ * period's figures and share count that wait as work.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -12,7 +15,7 @@ import type { Page } from '@playwright/test'
 import { task } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { WORK_GROUP as WORK } from '../fixtures/quotaSpent.ts'
-import { richUsage, usageAnswer } from '../fixtures/usage.ts'
+import { richUsage, sessionUsage, usageAnswer } from '../fixtures/usage.ts'
 import { pageAt, record, serve, serveTask } from './analyticsPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { workItem } from './planningFixtures.ts'
@@ -103,6 +106,92 @@ test('a task’s panel names the period of its figures and says the figures of a
   expect(new Set(asked)).toEqual(new Set(['?id=MAIN-264&scope=item']))
   await record(info, 'value figures', { said, asked })
 })
+
+/** A session's work over the week, seven hours of it on Monday, beside another session's. */
+const SESSION = {
+  id: '11111111-0000-4000-8000-000000000001',
+  unknown: false,
+  family: 'claude',
+  opened_in: '',
+  opened_host: '',
+  title: 'Session 1',
+}
+const SESSION_WORLD: TimedStretch[] = [
+  {
+    at: new Date(2026, 10, 9, 10),
+    group: { executor: SESSION, ...WORK },
+    spend: { seconds: 7 * 3600, tokens: 700_000, cost: 7 },
+  },
+  {
+    at: new Date(2026, 10, 10, 10),
+    group: {
+      executor: { ...SESSION, id: SESSION.id.replace('1', '2'), title: 'Session 2' },
+      ...WORK,
+    },
+    spend: { seconds: 3 * 3600, tokens: 300_000, cost: 3 },
+  },
+]
+
+/** The words of the figures of all time, then the background, the agents' and the period's time. */
+const WORDS = {
+  en: {
+    figures: ['Agent time', 'Background', 'Cost'],
+    background: '2\u{A0}h\u{A0}3\u{A0}min',
+    agents: '≈\u{A0}11\u{A0}h\u{A0}6\u{A0}min',
+    period: '7\u{A0}h',
+  },
+  ru: {
+    figures: ['Время агентов', 'Фон', 'Стоимость'],
+    background: '2\u{A0}ч\u{A0}3\u{A0}мин',
+    agents: '≈\u{A0}11\u{A0}ч\u{A0}6\u{A0}мин',
+    period: '7\u{A0}ч',
+  },
+} as const
+
+for (const locale of ['en', 'ru'] as const)
+  test(`in ${locale} a session’s panel says its background beside its agents’ time of all time, and no figure of work counts it`, async ({
+    page,
+  }, info) => {
+    await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await serve(page, SESSION_WORLD)
+    const asked: string[] = []
+    await page.route('**/api/planning/session/usage?*', async (route) => {
+      asked.push(new URL(route.request().url()).search)
+      await route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify(
+          usageAnswer(
+            sessionUsage({
+              session_id: SESSION.id,
+              agent_seconds: 40_000,
+              estimated_api_cost_usd: ALL_TIME,
+              excluded: { human: 1, subagent: 2, parent: 3, background: 7380, external: 4, gap: 5 },
+            }),
+          ),
+        ),
+      })
+    })
+    await page.goto(
+      pageAt({ by: 'executor', detail: JSON.stringify({ by: 'executor', value: SESSION.id }) }),
+    )
+    const panel = page.getByRole('dialog')
+    const allTime = panel.locator('[data-part="all-time"]')
+    await expect(allTime.locator('[data-figure="background"] dd')).toHaveText(
+      WORDS[locale].background,
+    )
+    // Beside the agents' time, under its own word, before the cost.
+    await expect(allTime.locator('dt')).toHaveText([...WORDS[locale].figures])
+    await expect(allTime.locator('[data-figure="agents"] dd')).toHaveText(WORDS[locale].agents)
+    // The period's figures are the session's work alone: seven hours, 70% of the page's ten.
+    const figures = panel.locator('[data-part="figures"]')
+    await expect(figures.locator('[data-figure="time"] dd')).toHaveText(WORDS[locale].period)
+    await expect(figures.locator('[data-figure="share"] dd')).toContainText('70')
+    expect(new Set(asked)).toEqual(new Set([`?session_id=${SESSION.id}`]))
+    await record(info, `session all time ${locale}`, {
+      figures: await allTime.locator('dt, dd').allTextContents(),
+    })
+  })
 
 for (const width of [1440, 1024])
   test(`at ${width}px the figures of all time stand whole inside the panel`, async ({

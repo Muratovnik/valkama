@@ -1,10 +1,14 @@
 <script setup lang="ts">
 /**
- * What the session at the head of a group took: all of it, on this item and elsewhere, and of
- * that what bound to no item at all, which has no card to be read on and stands only here.
+ * What the session at the head of a group took: all of it, on this item and elsewhere; right
+ * under it, in the column of its time and under its own word, how long its agents waited for
+ * their own background work after a turn ended, which is not work and is in none of its figures;
+ * and of the work what bound to no item at all, which has no card to be read on and stands only
+ * here. What the background is stands in its figure's hint.
  *
- * Its two rows hold their room while the read runs, so that the agents under them do not move
- * when it answers. A session with no read has no rows, and no zeros.
+ * Its three rows hold their room while the read runs, so that the agents under them do not move
+ * when it answers. A session with no read has no rows, and no zeros: one that waited for no
+ * background work has no row for it.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -25,7 +29,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const { figures } = useUsageWords()
+const { background, figures } = useUsageWords()
 
 const figuresOf = (line: UsageLine, estimated: boolean) =>
   figures({ ...line, seconds: line.elapsed_seconds }, estimated)
@@ -43,6 +47,21 @@ const rows = computed(() => {
             key: 'session',
             label: t('workItem.usage.wholeSession'),
             facts: figures(total, estimated),
+          },
+        ]
+      : []),
+    ...(background(session)
+      ? [
+          {
+            key: 'background',
+            label: t('workItem.usage.background'),
+            facts: [
+              {
+                key: 'background',
+                text: background(session),
+                title: t('workItem.usage.backgroundNote'),
+              },
+            ],
           },
         ]
       : []),
@@ -85,7 +104,7 @@ const rows = computed(() => {
   font: var(--font-detail);
 
   &.is-waiting {
-    min-height: calc(2lh + var(--space-half));
+    min-height: calc(3lh + 2 * var(--space-half));
   }
 }
 

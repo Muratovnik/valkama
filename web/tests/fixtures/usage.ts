@@ -266,9 +266,20 @@ export function sessionUsage(overrides: Partial<SessionUsage> = {}): SessionUsag
   }
 }
 
+/** What a session with no run read left out of work: nothing, in every class. */
+export const NOTHING_LEFT_OUT: SessionUsage['excluded'] = {
+  human: 0,
+  subagent: 0,
+  parent: 0,
+  background: 0,
+  external: 0,
+  gap: 0,
+}
+
 /** What the read says of a session it has not read yet: empty rather than unknown. */
 export function noSessionUsage(): SessionUsage {
   return sessionUsage({
+    excluded: NOTHING_LEFT_OUT,
     elapsed_seconds: 0,
     agent_seconds: 0,
     tokens: NO_TOKENS,

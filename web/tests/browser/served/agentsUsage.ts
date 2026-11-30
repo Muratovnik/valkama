@@ -8,6 +8,7 @@ import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
 import { usageAnswer as analyticsAnswer } from '../../fixtures/analytics.ts'
 import {
   NO_TOKENS,
+  NOTHING_LEFT_OUT,
   noUsage,
   PARENT_SESSION,
   richUsage,
@@ -32,6 +33,8 @@ export const emptySession = () =>
     agent_seconds: 0,
     tokens: NO_TOKENS,
     estimated_api_cost_usd: null,
+    excluded: NOTHING_LEFT_OUT,
+    runs: [],
     by_item: [],
   })
 
