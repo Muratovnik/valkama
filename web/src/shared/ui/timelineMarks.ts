@@ -15,7 +15,7 @@ import type {
   TimelineTrack,
 } from '@/shared/ui/timelineGeometry.ts'
 import { endOf, heightOf, lookOf, paintOf } from '@/shared/ui/timelineGeometry.ts'
-import type { TooltipValue } from '@/shared/ui/tooltipAnchors.ts'
+import type { TooltipRow, TooltipValue } from '@/shared/ui/tooltipAnchors.ts'
 
 /** One mark of a lane, by the stretch it covers. */
 export interface LaneMark {
@@ -45,6 +45,8 @@ export interface LaneMark {
 /** The catalogue's words the marks are told with. */
 export interface MarkWords {
   calls: { held: string; ran: string; unnamed: string; hook: (event: string) => string }
+  /** What a pixel that shows one look for several stretches says over them, and under them. */
+  column: { head: string; note: string }
   outsideClaim: string
   provisional: string
   running: string
@@ -187,4 +189,20 @@ export function stripMarks(row: StripRow, words: MarkWords): LaneMark[] {
       ...(span.category === undefined ? {} : { category: span.category }),
     }
   })
+}
+
+/**
+ * The hint of a pixel that shows one look for the stretches standing in it (`pixelColumns`): each
+ * of them as its own hint heads it, its state and how long it stood, in the order they come, and
+ * a note that the pixel shows the one that took most of it.
+ */
+export function columnHint(marks: readonly LaneMark[], words: MarkWords): TooltipValue {
+  const rows = marks.map((mark): TooltipRow => {
+    const hint = mark.hint
+    return typeof hint === 'object' && hint?.body ? hint.body.head : { name: mark.name }
+  })
+  return {
+    text: sentence([words.column.head, ...marks.map((mark) => mark.name)]),
+    body: { head: { name: words.column.head }, rows, notes: [words.column.note] },
+  }
 }

@@ -1606,7 +1606,14 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   its height, not by a faint colour. Within a height a look is told apart by its colour, its
   hint and the legend, which names each look the lanes draw beside a swatch in its tone and its
   shape — whole, the lower half, an outline: every wait for a person is one look, and every wait
-  for another agent, a subagent or the main session, is another, the hint saying which. Hours when no track works, half an hour or more, fold into a mark 56px wide
+  for another agent, a subagent or the main session, is another, the hint saying which. A pixel of
+  a track's lane that a state thinner than a pixel stands in shows one look: the one that took the
+  most of the pixel's time, a part wider than a pixel counting by its share of it, at that look's
+  height, and on a tie the look met first; a gap can win it, drawn as the line its outline makes.
+  So the same short states read alike wherever they fall on a pixel, and no state shows longer
+  than it was. The pixel takes the pointer and its hint lists the stretches in it; the keys still
+  stop on each, its ring drawn round it. A part wider than a pixel draws as before; the calls and
+  a card's strip draw each part as it is. Hours when no track works, half an hour or more, fold into a mark 56px wide
   that names its length on the axis in its largest unit, «⋯ 7 h ⋯», whole in its hint; a
   stretch the fold holds whole draws nothing, and the keys pass it. The axis writes each of its
   words only where it keeps a space from every other and stands inside the axis: a fold's length

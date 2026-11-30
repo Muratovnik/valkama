@@ -19,6 +19,7 @@ import {
   idleFolds,
   MOST_PER_MS,
   nextStretch,
+  pixelColumns,
   placeLabels,
   scaleWidth,
   shownSpan,
@@ -248,6 +249,67 @@ describe('what a field draws', () => {
     assert.ok(part)
     near(part.x, 316, 'x')
     near(part.width, 30, 'width')
+  })
+
+  test('a pixel where parts thinner than a pixel stand shows the look that took most of it', () => {
+    // The owner's choice of 30.11: «(в) Свёртка по столбцу пикселя». In the pixel from 10 to 11
+    // the model takes 0.3 and 0.3, a tool 0.2 and a hook's wide part 0.2: the model's first part.
+    const parts = [
+      { index: 0, x: 10, width: 0.3 },
+      { index: 1, x: 10.3, width: 0.2 },
+      { index: 2, x: 10.5, width: 0.3 },
+      { index: 3, x: 10.8, width: 19.2 },
+    ]
+    const looks = ['model', 'tool', 'model', 'hook']
+    const columns = pixelColumns(parts, (index) => looks[index] ?? '', 100)
+    assert.deepEqual(columns, [{ indexes: [0, 1, 2, 3], winner: 0, width: 1, x: 10 }])
+  })
+
+  test("a wide part's share of a pixel counts, and a thin part across two can lose both", () => {
+    const parts = [
+      { index: 0, x: 5, width: 5.8 },
+      { index: 1, x: 10.8, width: 0.4 },
+      { index: 2, x: 11.2, width: 18.8 },
+    ]
+    const looks = ['tool', 'human', 'model']
+    const columns = pixelColumns(parts, (index) => looks[index] ?? '', 100)
+    // 0.8 of the tool against 0.2 of the wait, then 0.2 of the wait against 0.8 of the model.
+    assert.deepEqual(
+      columns.map((column) => [column.x, column.winner, column.indexes.join(' ')]),
+      [
+        [10, 0, '0 1'],
+        [11, 2, '1 2'],
+      ],
+    )
+  })
+
+  test('on a tie the look whose part comes first wins, whatever order the looks come in', () => {
+    const parts = [
+      { index: 0, x: 30, width: 0.5 },
+      { index: 1, x: 30.5, width: 0.5 },
+    ]
+    for (const looks of [
+      ['agent', 'gap'],
+      ['gap', 'agent'],
+    ]) {
+      const [column] = pixelColumns(parts, (index) => looks[index] ?? '', 100)
+      assert.equal(column?.winner, 0, looks.join(' '))
+    }
+  })
+
+  test("the field's end cuts its last pixel, and a lane with no thin part has no column", () => {
+    const parts = [
+      { index: 0, x: 40, width: 9.5 },
+      { index: 1, x: 49.5, width: 0.1 },
+    ]
+    const looks = ['model', 'tool']
+    const [column] = pixelColumns(parts, (index) => looks[index] ?? '', 49.6)
+    near(column?.width ?? 0, 0.6, 'width')
+    assert.equal(column?.winner, 0)
+    assert.deepEqual(
+      pixelColumns(drawnParts(main.segments, field, whole, now), () => '', 376),
+      [],
+    )
   })
 
   test('a fold is drawn where it starts, and not once the view passed it', () => {

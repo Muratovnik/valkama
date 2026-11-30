@@ -355,8 +355,8 @@ function partOn(field: TimeField, view: TimeView) {
 
 /**
  * Each stretch's parts the field shows, cut where a fold stands and to the field's ends, in pixels
- * from the field's start. A part thinner than a pixel stays: it is drawn as thin as it is, and the
- * keyboard reaches it.
+ * from the field's start. A part thinner than a pixel stays, and the keyboard reaches it; a lane
+ * of states draws its pixel as a column of the look that took the most of it (`pixelColumns`).
  */
 export function drawnParts(
   stretches: readonly { end: number | null; start: number }[],
@@ -370,6 +370,58 @@ export function drawnParts(
       part(index, piece),
     ),
   )
+}
+
+/** One whole pixel of a lane that a part thinner than a pixel stands in, drawn as one look. */
+export interface PixelColumn {
+  /** The stretches with time in the column, by index, in the order they come. */
+  indexes: number[]
+  width: number
+  /** The stretch whose look took the most of the column's time; on a tie, the earliest one's. */
+  winner: number
+  x: number
+}
+
+/** Time a column holds below this, in pixels, is none: what a sum of floating widths leaves. */
+const NO_TIME = 1e-9
+
+/**
+ * The pixels of a field where a part thinner than a pixel stands, each shown as the look that took
+ * the most of its time (`look` names a stretch's look). A thin part alone leaves which part gets
+ * the pixel to where the parts happen to fall on it; a column says the same thing wherever they
+ * fall. Time is read as width, which is time outside the folds, and a fold stands in no part, so a
+ * column at a fold's edge or the field's weighs only the parts it holds. Every part with time in
+ * the column counts, a part wider than a pixel by its share of it too; on a tie the look whose part
+ * comes first wins, so a column never depends on the order looks are listed in.
+ */
+export function pixelColumns(
+  parts: readonly DrawnPart[],
+  look: (index: number) => string,
+  width: number,
+): PixelColumn[] {
+  const thin = new Set<number>()
+  for (const part of parts.filter((one) => one.width < 1))
+    for (let x = Math.floor(part.x); x < part.x + part.width; x += 1) thin.add(x)
+  const ordered = [...parts].sort((left, right) => left.x - right.x)
+  return [...thin]
+    .sort((left, right) => left - right)
+    .flatMap((x) => {
+      const end = Math.min(width, x + 1)
+      const takes = new Map<string, { time: number; winner: number }>()
+      const indexes: number[] = []
+      for (const part of ordered) {
+        const time = Math.min(end, part.x + part.width) - Math.max(x, part.x)
+        if (time <= NO_TIME) continue
+        if (!indexes.includes(part.index)) indexes.push(part.index)
+        const had = takes.get(look(part.index))
+        if (had) had.time += time
+        else takes.set(look(part.index), { time, winner: part.index })
+      }
+      // Looks are met in the order their parts come, so on a tie the one met first stays.
+      let best: { time: number; winner: number } | undefined
+      for (const take of takes.values()) if (!best || take.time > best.time + NO_TIME) best = take
+      return best ? [{ indexes, winner: best.winner, width: end - x, x }] : []
+    })
 }
 
 /**

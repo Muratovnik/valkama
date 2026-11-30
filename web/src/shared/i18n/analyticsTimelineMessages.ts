@@ -73,6 +73,10 @@ export const analyticsTimelineMessages = {
     strip: {
       inState: 'in this state {span}',
     },
+    column: {
+      head: 'Several stretches in one pixel',
+      note: 'The pixel shows the one that took most of it; zoom in to see each',
+    },
   },
   ru: {
     label: 'Дорожки времени агентов',
@@ -139,6 +143,10 @@ export const analyticsTimelineMessages = {
     counted: 'Перечитано {share} прогонов',
     strip: {
       inState: 'в состоянии {span}',
+    },
+    column: {
+      head: 'Несколько отрезков в одном пикселе',
+      note: 'Пиксель показывает тот, что занял его больше всех; приблизьте, чтобы увидеть каждый',
     },
   },
 } as const

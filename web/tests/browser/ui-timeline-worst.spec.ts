@@ -7,13 +7,16 @@
  *   names a moment of the clock even over the whole scope (`TimelineAxis`);
  * - each state of a track stands at its look's height over the whole scope, a mark a pixel wide
  *   too: work fills the band, what is observed outside work its lower half (`TimelineLane`);
+ * - a pixel a state thinner than a pixel stands in shows the look that took the most of it, at
+ *   that look's height, its hint lists the stretches in it and the keys reach each of them
+ *   (`TimelineLane`);
  * - the overview's frame shows the keyboard's ring whole, nothing clipping it, over the whole
  *   scope and at the narrowest the deepest zoom draws it, and its edge stands at 3:1 or more
  *   against the bare ground and a column alike, and its words name the days of a part that
  *   crosses midnight (`TimelineOverview`, `TimelineTracks`);
  *
  * Every part is read by the hook its component documents (`data-region`, `data-key`,
- * `data-part`, `data-fold`, `data-id`, `data-height`).
+ * `data-part`, `data-fold`, `data-id`, `data-height`, `data-mark`, `data-parts`, `data-folded`).
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -347,4 +350,124 @@ test.describe('the heights of the looks on the worst case', () => {
       expect([...new Set(low.map((mark) => mark.place))]).toEqual([`${top + band / 2}+${band / 2}`])
     })
   }
+})
+
+/** A lane of states as it stands: each part by its place in the field, and each pixel's column. */
+const stateLanes = (page: Page) =>
+  page.locator('svg[data-kind="states"]').evaluateAll((lanes) =>
+    lanes.map((lane) => {
+      // This body runs in the page, so a helper of the module's scope would not be in it.
+      // eslint-disable-next-line unicorn/consistent-function-scoping -- see above
+      const number = (mark: Element, name: string) => Number(mark.getAttribute(name))
+      const parts = [...lane.querySelectorAll<SVGRectElement>('rect.lane-mark')].map((mark) => ({
+        folded: mark.dataset.folded !== undefined,
+        height: mark.dataset.height ?? '',
+        index: Number(mark.dataset.stretch),
+        look: mark.dataset.look ?? '',
+        paint: getComputedStyle(mark).fill,
+        pointer: getComputedStyle(mark).pointerEvents,
+        width: number(mark, 'width'),
+        x: number(mark, 'x'),
+      }))
+      const columns = [...lane.querySelectorAll<SVGRectElement>('rect[data-mark="column"]')].map(
+        (column) => ({
+          height: column.dataset.height ?? '',
+          look: column.dataset.look ?? '',
+          parts: column.dataset.parts ?? '',
+          x: number(column, 'x'),
+        }),
+      )
+      return { columns, parts }
+    }),
+  )
+
+type StateLane = Awaited<ReturnType<typeof stateLanes>>[number]
+
+/**
+ * What the owner's rule makes of a lane, worked out from its parts alone: each pixel a part thinner
+ * than a pixel stands in, with the look that took the most of its time, the one met first on a tie.
+ */
+function expectedColumns({ parts }: StateLane) {
+  const pixels = new Set<number>()
+  for (const part of parts.filter((one) => one.width < 1))
+    for (let x = Math.floor(part.x); x < part.x + part.width; x += 1) pixels.add(x)
+  return [...pixels]
+    .sort((left, right) => left - right)
+    .map((x) => {
+      const time = new Map<string, number>()
+      const held = new Set<number>()
+      for (const part of [...parts].sort((left, right) => left.x - right.x)) {
+        const share = Math.min(x + 1, part.x + part.width) - Math.max(x, part.x)
+        if (share <= 1e-9) continue
+        held.add(part.index)
+        time.set(part.look, (time.get(part.look) ?? 0) + share)
+      }
+      let best = { look: '', time: 0 }
+      for (const [look, taken] of time) if (taken > best.time + 1e-9) best = { look, time: taken }
+      return { look: best.look, parts: [...held].join(' '), x }
+    })
+}
+
+test.describe('the pixels of states thinner than a pixel on the worst case', () => {
+  for (const { lang, size } of [CELLS[0], CELLS[4]]) {
+    test(`at ${size.width} px over the whole scope each such pixel shows the look that took most of it`, async ({
+      page,
+    }) => {
+      // The owner's choice of 30.11: «(в) Свёртка по столбцу пикселя».
+      await open(page, size, lang)
+      const lanes = await stateLanes(page)
+      const heights = new Map(
+        lanes.flatMap((lane) => lane.parts.map((part) => [part.look, part.height])),
+      )
+      let pixels = 0
+      for (const lane of lanes) {
+        const drawn = lane.columns.map(({ look, parts, x }) => ({ look, parts, x }))
+        expect(drawn).toEqual(expectedColumns(lane))
+        // A column stands at its look's height, and the thin parts under it draw nothing of their
+        // own and leave the pointer to it.
+        expect(lane.columns.filter((column) => column.height !== heights.get(column.look))).toEqual(
+          [],
+        )
+        const folded = lane.parts.filter((part) => part.folded)
+        expect(folded.map((part) => part.width < 1)).not.toContain(false)
+        expect(
+          folded.filter((part) => part.paint !== 'rgba(0, 0, 0, 0)' || part.pointer !== 'none'),
+        ).toEqual([])
+        pixels += drawn.length
+      }
+      expect(pixels).toBeGreaterThan(0)
+    })
+  }
+
+  test("a pixel's hint lists the stretches in it, and the keys reach each of them", async ({
+    page,
+  }) => {
+    await open(page, WIDTHS[0], 'ru')
+    // The first pixel of the main track that holds three stretches or more.
+    const columns = page.locator('tr[data-id="main"] rect[data-mark="column"]')
+    const held = await columns.evaluateAll((all) =>
+      all.map((one) => ((one as SVGElement).dataset.parts ?? '').split(' ').map(Number)),
+    )
+    const at = held.findIndex((parts) => parts.length >= 3)
+    const parts = held[at] ?? []
+    expect(parts.length).toBeGreaterThanOrEqual(3)
+    await columns.nth(at).hover()
+    const hint = page.getByRole('tooltip')
+    await expect(hint).toContainText('Несколько отрезков в одном пикселе')
+    await expect(page.locator('.tooltip-hint .tooltip-body-main')).toHaveCount(parts.length)
+    // From the last stretch in it, ← walks back through each of them, and → forth again.
+    const lane = page.locator('tr[data-id="main"] svg[data-kind="states"]')
+    await lane.locator(`rect[data-stretch="${parts.at(-1)}"][tabindex]`).focus()
+    const steps = [
+      ...parts
+        .slice(0, -1)
+        .toReversed()
+        .map((index) => ['ArrowLeft', index] as const),
+      ...parts.slice(1).map((index) => ['ArrowRight', index] as const),
+    ]
+    for (const [key, index] of steps) {
+      await page.keyboard.press(key)
+      await expect(page.locator(':focus')).toHaveAttribute('data-stretch', String(index))
+    }
+  })
 })

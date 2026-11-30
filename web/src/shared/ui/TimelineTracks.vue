@@ -58,7 +58,7 @@ import {
 } from '@/shared/ui/timelineGeometry.ts'
 import TimelineLane from '@/shared/ui/TimelineLane.vue'
 import type { LaneMark, MarkWords } from '@/shared/ui/timelineMarks.ts'
-import { callMarks, stateMarks, stripMarks } from '@/shared/ui/timelineMarks.ts'
+import { callMarks, columnHint, stateMarks, stripMarks } from '@/shared/ui/timelineMarks.ts'
 import TimelineOverview from '@/shared/ui/TimelineOverview.vue'
 import TimelineZoom from '@/shared/ui/TimelineZoom.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -119,6 +119,10 @@ const words = computed<MarkWords>(() => ({
     ran: t('analytics.timeline.call.ran'),
     unnamed: t('analytics.timeline.call.unnamed'),
   },
+  column: {
+    head: t('analytics.timeline.column.head'),
+    note: t('analytics.timeline.column.note'),
+  },
   card: (card) =>
     t(card.own === false ? 'analytics.timeline.otherCard' : 'analytics.timeline.card', {
       reference: card.reference,
@@ -131,6 +135,9 @@ const words = computed<MarkWords>(() => ({
   span: spanOf,
   state: (state) => t(`analytics.timeline.states.${state}`),
 }))
+
+/** What a pixel of a lane that shows one look for several stretches says of them. */
+const hintOfColumn = (held: readonly LaneMark[]) => columnHint(held, words.value)
 
 /* The field: the width the lanes draw in, the scope's folds and the part of it shown. */
 const axis = ref<InstanceType<typeof TimelineAxis> | null>(null)
@@ -519,6 +526,7 @@ const { height: headHeight } = useElementSize(head)
             >
               <TimelineLane
                 :ref="(lane) => keepLane(line.id, lane)"
+                :column-hint="hintOfColumn"
                 :field="field"
                 :kind="line.lane"
                 :label="line.laneLabel"

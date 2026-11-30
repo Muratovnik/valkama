@@ -5,7 +5,11 @@
  * its end; a fold of hours with no work cuts it, and stands in it as a dotted gap of one width. A
  * track's state of work fills the band, one observed outside work stands as its lower half, and
  * the gap is an outline round the whole band (`heightOf`), so the three read apart by their shape
- * at any width and in grey; each mark says which as `data-height`, `full` or `low`. A
+ * at any width and in grey; each mark says which as `data-height`, `full` or `low`. A pixel where
+ * a state thinner than a pixel stands is drawn by a column of the look that took the most of it, at
+ * that look's height (`pixelColumns`), over the parts, so the same short states read alike
+ * wherever they fall on a pixel; the column takes the pointer and its hint lists the stretches in
+ * it, and each of them keeps its stop for the keyboard, drawn by its ring and lift alone. A
  * stretch still running reaches now and is hatched, the one sign of a figure not final yet; one
  * whose card may still move is underlined; one on another card is muted.
  *
@@ -33,11 +37,13 @@ import {
   drawnFolds,
   drawnParts,
   nextStretch,
+  pixelColumns,
   stripParts,
   withinFold,
 } from '@/shared/ui/timelineGeometry.ts'
 import type { LaneMark } from '@/shared/ui/timelineMarks.ts'
 import TimelineStateMarker from '@/shared/ui/TimelineStateMarker.vue'
+import type { TooltipValue } from '@/shared/ui/tooltipAnchors.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { useCanvasFont } from '@/shared/ui/useCanvasFont.ts'
 
@@ -49,6 +55,8 @@ const props = defineProps<{
   marks: readonly LaneMark[]
   now: number
   view: TimeView
+  /** What a pixel that shows one look for several stretches says of them; none by default. */
+  columnHint?: (marks: readonly LaneMark[]) => TooltipValue
 }>()
 
 const emit = defineEmits<{
@@ -89,14 +97,48 @@ function wordsOf(mark: LaneMark, width: number) {
   return laidOutWidth(mark.text, font.value) + 2 * WORDS_INSET <= width ? mark.text : ''
 }
 
-const drawn = computed(() => {
-  const parts = strip.value
+const placed = computed(() =>
+  strip.value
     ? stripParts(
         props.marks.map((mark) => ({ end: mark.end ?? props.now, start: mark.start })),
         props.field,
         props.view,
       )
-    : drawnParts(props.marks, props.field, props.view, props.now)
+    : drawnParts(props.marks, props.field, props.view, props.now),
+)
+
+/** A lane of states draws each pixel a part thinner than a pixel stands in as one look. */
+const states = computed(() => props.kind === 'states')
+
+const columns = computed(() =>
+  states.value
+    ? pixelColumns(
+        placed.value,
+        (index) => props.marks[index]?.look ?? '',
+        props.field.width,
+      ).flatMap((column) => {
+        const mark = props.marks[column.winner]
+        if (!mark) return []
+        const held = column.indexes.flatMap((index) => props.marks[index] ?? [])
+        const attrs = {
+          'data-height': mark.height,
+          'data-look': mark.look,
+          'data-muted': mark.muted ? '' : undefined,
+          'data-parts': column.indexes.join(' '),
+          'data-slot': mark.slot,
+          'data-tone': mark.tone,
+        }
+        const { size, top } = bandOf(mark)
+        const hint = props.columnHint?.(held) ?? null
+        return [
+          { attrs, hint, key: `column:${column.x}`, size, top, width: column.width, x: column.x },
+        ]
+      })
+    : [],
+)
+
+const drawn = computed(() => {
+  const parts = placed.value
   // A part is keyed by its place in its stretch, so a pan moves it rather than draws it anew.
   let piece = 0
   return parts.flatMap((part, at) => {
@@ -120,12 +162,13 @@ type Part = (typeof drawn.value)[number]
  * stretch is its stop; the rest are pictures of it, hidden. A mark that is not muted, or not
  * running, carries no attribute for it at all, which is what the styles read.
  */
-function partAttrs({ first, index, mark }: Part) {
+function partAttrs({ first, index, mark, width }: Part) {
   const said = first
     ? { 'role': 'img', 'aria-label': mark.name, 'tabindex': -1 }
     : { 'aria-hidden': 'true' as const }
   return {
     ...said,
+    'data-folded': states.value && width < 1 ? '' : undefined,
     'data-height': mark.height,
     'data-look': mark.look,
     'data-muted': mark.muted ? '' : undefined,
@@ -280,6 +323,21 @@ defineExpose({ enter })
         </text>
       </svg>
     </template>
+    <!-- A pixel of thin states, one look over the parts; the keyboard walks the parts under it. -->
+    <rect
+      v-for="column in columns"
+      :key="column.key"
+      v-tooltip.detail="column.hint"
+      class="lane-column series-fill"
+      aria-hidden="true"
+      data-mark="column"
+      :x="column.x"
+      :y="column.top"
+      :width="column.width"
+      :height="column.size"
+      data-hint-mark
+      v-bind="column.attrs"
+    />
   </svg>
 </template>
 
@@ -309,6 +367,36 @@ defineExpose({ enter })
   &:focus-visible {
     outline: var(--size-focus-ring) solid var(--color-focus-ring);
     outline-offset: 1px;
+  }
+
+  &[data-muted] {
+    opacity: 0.4;
+  }
+
+  /* A part a pixel's column draws keeps its stop, its paint left to the column over it, which
+     takes the pointer; the keyboard's ring and lift still show where it stands. */
+  &[data-folded] {
+    pointer-events: none;
+
+    &:not(:focus-visible) {
+      fill: transparent;
+      stroke: transparent;
+    }
+  }
+}
+
+/* A pixel's column, crisp as the marks and lifting as they do. A gap that wins a pixel is the
+   line its outline draws there, the whole band tall. */
+.lane-column {
+  shape-rendering: crispedges;
+
+  &:hover {
+    fill: var(--series-lifted);
+  }
+
+  &[data-tone='bare'] {
+    fill: var(--series-bare);
+    stroke: none;
   }
 
   &[data-muted] {
