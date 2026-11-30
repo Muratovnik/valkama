@@ -1,11 +1,16 @@
 """Name the test modules a change reaches, and run them.
 
-    python tests/affected.py [RANGE | --staged] [--list] [--why] [--jobs N]
+    python tests/affected.py [RANGE | --staged] [--list] [--why] [--with-slow] [--jobs N]
 
 RANGE is what `git diff` takes, such as `HEAD~1..HEAD` after a commit; `--staged`
 reads the index; with neither, the working tree against `HEAD`, untracked files
 included. Without `--list` the modules run from the repository root and the exit
-code is the run's. A selection of a quarter of the test modules or fewer runs in
+code is the run's. A module of `SLOW`, which takes over a minute, is left to the
+whole suite that integration runs unless the change edits that module's own file:
+the run names each one it leaves out, with its reason, on a line of its own that
+starts `left to integration:`, and `--with-slow` keeps them in the selection.
+The selection is what runs, the modules left out not counted. A selection of a
+quarter of the test modules or fewer runs in
 one `python -m unittest` and takes no lease, as any targeted run. A larger one is
 a heavy run: it runs through `tests/parallel.py`, which takes a lease at the
 machine's heavy-process gate wanting `--jobs` processes at once and runs the share
@@ -49,6 +54,7 @@ from __future__ import annotations
 import argparse
 import ast
 import io
+import json
 import re
 import subprocess
 import sys
@@ -85,6 +91,27 @@ SURFACES: Mapping[str, str] = {
         "holds every history action the server writes to the list the web's card reads"
     ),
 }
+
+#: Modules that take over a minute each, with what makes them long. A targeted run
+#: leaves one to integration, whose whole suite runs it, unless the change edits its
+#: own file; a worker then learns of a break in it from the integrator. A list, not a
+#: threshold read from the timings `tests/parallel.py` keeps: those are untracked and
+#: differ by machine, and the selection is the same everywhere.
+SLOW: Mapping[str, str] = {
+    "tests.test_record_chain": (
+        "makes a repository with a second worktree for each chain it judges, about 190 s"
+    ),
+    "tests.test_agent_probes": (
+        "runs the probe runner against a built profile and a fake client, about 160 s"
+    ),
+    "tests.test_usage_reread": "reads stale usage runs again pass by pass, about 70 s",
+}
+#: The seconds past which a module not in `SLOW` earns a note, never a failure.
+SLOW_SECONDS = 60.0
+#: Each module's seconds in the last run of `tests/parallel.py` here, which that runner
+#: keeps. Read here rather than through `tests.parallel`, whose import runs the `tests`
+#: package and so moves the environment the run started here inherits.
+DURATIONS = ROOT / ".cache" / "test-durations.json"
 
 #: Past this share of the test modules a selection is no longer a targeted run:
 #: two such runs at once fail timing-sensitive tests that pass alone, which is
@@ -292,6 +319,38 @@ def select(
     return dict(sorted(chosen.items()))
 
 
+def left_to_integration(chosen: Iterable[str], changed: Iterable[str]) -> dict[str, str]:
+    """The modules of `chosen` that `SLOW` declares and `changed` does not edit, with the reason.
+
+    `select` keeps them, since the record chain reads from it what a change reaches;
+    only the run leaves them out.
+    """
+
+    edited = {module_of(path) for path in changed}
+    return {module: SLOW[module] for module in chosen if module in SLOW and module not in edited}
+
+
+def over_a_minute(chosen: Iterable[str], durations: Path) -> dict[str, float]:
+    """The modules of `chosen` outside `SLOW` that last ran longer than `SLOW_SECONDS` here.
+
+    Empty when no run here left its timings, or they cannot be read.
+    """
+
+    try:
+        recorded = json.loads(durations.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(recorded, dict):
+        return {}
+    return {
+        module: float(seconds)
+        for module in chosen
+        if module not in SLOW
+        and isinstance(seconds := recorded.get(module), int | float)
+        and seconds > SLOW_SECONDS
+    }
+
+
 def web_command(changed: Iterable[str]) -> list[str]:
     """The web's own command for the changed web sources, run from `web/`; empty when none."""
 
@@ -335,6 +394,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--list", action="store_true", help="name the modules, run nothing")
     parser.add_argument("--why", action="store_true", help="give each module its reason")
     parser.add_argument(
+        "--with-slow",
+        action="store_true",
+        help="keep the modules SLOW leaves to integration, as the whole selection",
+    )
+    parser.add_argument(
         "--jobs",
         type=int,
         help="processes a heavy selection runs in at once; 1 is one unittest process",
@@ -349,6 +413,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         chosen = select(changed, graph, test_sources())
     except DeclarationError as error:
         parser.exit(2, f"{parser.prog}: {error}\n")
+    left = {} if options.with_slow else left_to_integration(chosen, changed)
+    chosen = {module: reason for module, reason in chosen.items() if module not in left}
     command = web_command(changed)
     if isinstance(sys.stdout, io.TextIOWrapper):
         # The list goes on to another command, and a console stream on Windows ends a line
@@ -358,10 +424,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"{module}  # {reason}\n" if options.why else f"{module}\n"
         for module, reason in chosen.items()
     )
+    # Out before the lines below, so that in a log taking both streams no line of
+    # theirs falls inside a module's name that a full buffer had cut.
+    sys.stdout.flush()
     if command:
         sys.stderr.write(f"web: from web/ run {' '.join(command)}\n")
+    # The record chain reads the modules a run ran from its log: the lines that are a
+    # module's name alone, and their number from the count line. A line below starts
+    # with other words, so a module left out is never read as one the run ran.
+    for module, reason in left.items():
+        sys.stderr.write(f"left to integration: {module}, which {reason}\n")
+    for module, seconds in over_a_minute(chosen, DURATIONS).items():
+        sys.stderr.write(
+            f"note: {module} took {seconds:.0f} s in the last run here and SLOW does not"
+            " declare it\n"
+        )
     sys.stderr.write(f"{len(chosen)} test modules for {len(changed)} changed files\n")
-    sys.stdout.flush()
+    if left:
+        sys.stderr.write(f"{len(left)} more left to integration: --with-slow runs them too\n")
     if options.list or not chosen:
         return 0
     test_modules = sum(1 for module in graph.modules if is_test_module(module))

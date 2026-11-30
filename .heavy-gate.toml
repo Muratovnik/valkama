@@ -19,6 +19,13 @@
 schema = 1
 project = "valkama"
 
+# The record runner starts the command after its `--`, in the directory `--cwd` names.
+# Declared, the hook reads that command as if it stood alone: a whole run inside the
+# runner is the whole run, and a heavy command inside it still goes through the gate.
+[[wrapper]]
+commands = ["python tests/run_record.py run"]
+cwd = "--cwd"
+
 # Hook-only: `npm run test:browser:allowed` with no `--specs`, `--project` or `--list`,
 # the whole browser suite. Its lease is `browser-suite`'s.
 [[kind]]

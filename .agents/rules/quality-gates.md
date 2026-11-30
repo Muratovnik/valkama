@@ -230,7 +230,11 @@ the test modules that name it and the coverage report; the other top-level paths
 which `EVERY_STEP` in `tests/record_chain.py` lists and a test holds every
 tracked path to, touch every step. A touched step
 counts from a record where it is untouched, and is refused, naming it and the
-path, when none is. A passed `npm test` in `web/` counts for the web steps its `test`
+path, when none is. A run of `tests/affected.py` leaves out the modules its `SLOW`
+declares unless the change edits one, and names each on a line the chain does not
+read as a module it ran, so its record stands for none of them, and a whole-suite
+step a change touched through one stays refused until a record runs that module.
+A passed `npm test` in `web/` counts for the web steps its `test`
 script runs, including those the scripts it runs reach, so a touched one of them
 needs no run of its own. The same step is the same words in the same directory, for
 the browser runner but its list file, whose specs `run` keeps. The chain's Python reach is this
@@ -271,9 +275,12 @@ gates` without `--only`, `windows/release.py check` and `release prepare`. Those
 are the kinds with a `level`; the ones the file marks hook-only take no lease,
 and come first because a runner leases the kind that shares their command for a
 selection too. `npm run test:unit` given files is refused with them, and
-`npm run test:unit:files` is the targeted run. The hook reads only the command
-line it is given, so a whole run inside `tests/run_record.py run`, or spelled
-another way, such as `python tests/parallel.py` with no module, is not refused.
+`npm run test:unit:files` is the targeted run. The hook reads the command inside
+`tests/run_record.py run` as well, which the rules file declares as a `[[wrapper]]`,
+so a whole run there is refused like the same run alone. It refuses on what it can
+read: a whole run spelled another way, such as `python tests/parallel.py` with no
+module, or behind a word of the runner's it cannot know, such as a shell variable
+before the `--`, is not refused.
 `tests/test_heavy_gate.py` holds the whole runs and the targeted ones to the kinds.
 The gate reads the kinds from the repository it starts in, so in a copy of the
 sources outside every repository it knows none and refuses a command naming
