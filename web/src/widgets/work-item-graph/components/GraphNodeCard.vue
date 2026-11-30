@@ -9,12 +9,12 @@
  * A card an agent is working on now is ringed in the hue of work under way, close up and as a
  * block alike (`data-live-ring`): a held card is already that hue as a block, and the ring
  * is what tells work going on from a session's hold at a zoom where no word is left. The ring
- * stands 2px off the card and is 2px wide on the screen at any zoom down to a quarter;
- * farther out each half stays 8 of the field's units and shrinks with the card, so a ring
- * keeps within half the 36 units between neighbouring cards and two rings never meet. The
- * scale that holds it (`useGraphLiveScale`) is read only by a card with live work on it,
- * which hands it to its block's sign as `--graph-live-scale`: every other card keeps no
- * value that follows the zoom.
+ * stands 2px off the card and is 2px wide on the screen while the field leaves it room;
+ * farther out each half stays 3 of the field's units and shrinks with the card
+ * (`liveMarksAt`), so the ring keeps clear of the ink of a frame's header 8 units over it,
+ * and of every neighbour's marks. Only a card with live work on it reads the zoom's scale
+ * (`useGraphLiveScale`) and writes the marks' sizes on itself, for its ring and its block's
+ * sign: every other card keeps no value that follows the zoom.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -26,7 +26,8 @@ import GraphNodeBlock from '@/widgets/work-item-graph/components/GraphNodeBlock.
 import { useGraphLiveScale } from '@/widgets/work-item-graph/composables/useGraphLiveScale.ts'
 import { useLiveWord } from '@/widgets/work-item-graph/composables/useLiveWord.ts'
 import type { LiveWork, PlacedNode } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
-import { workGoesOn } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
+import { liveMarksAt, workGoesOn } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
+import type { LiveMarks } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
 
 import FacetMarks from '@/entities/work-item/components/FacetMarks.vue'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
@@ -142,11 +143,21 @@ const liveScale = useGraphLiveScale()
 /** An agent is working on it now: the card is ringed in the hue of work under way. */
 const working = computed(() => workGoesOn(live ?? undefined))
 /**
- * The scale its ring and its block's sign keep their size on the screen by, read only where
- * one of them is drawn, so a zoom re-renders no other card.
+ * The sizes its ring and its block's sign take, in the field's units, for the ring here and
+ * the disc in `GraphNodeBlock` to read.
+ */
+const marksStyle = ({ disc, discOut, ringGap, ringWidth }: LiveMarks) => ({
+  '--live-ring-gap': `${ringGap}px`,
+  '--live-ring-width': `${ringWidth}px`,
+  '--live-disc': `${disc}px`,
+  '--live-disc-out': `${discOut}px`,
+})
+/**
+ * Its marks' sizes at this zoom, read only where its ring or its block's sign is drawn, so a
+ * zoom re-renders no other card.
  */
 const liveStyle = computed(() =>
-  working.value || (overview && live) ? { '--graph-live-scale': liveScale.value } : undefined,
+  working.value || (overview && live) ? marksStyle(liveMarksAt(liveScale.value)) : undefined,
 )
 </script>
 
@@ -275,9 +286,13 @@ const liveStyle = computed(() =>
 }
 
 .flow-node-card {
-  /* What a live mark's pixel is in the field's units: written over by a card with live work
-     on it (`liveStyle`), and read by its ring and its block's sign. */
-  --graph-live-scale: 1;
+  /* The live marks' sizes in the field's units, here as they are at zoom 1; a card with live
+     work on it writes them over for the zoom (`liveStyle`), and only such a card draws a
+     mark that reads them, so no value here follows the zoom. */
+  --live-ring-gap: 2px;
+  --live-ring-width: 2px;
+  --live-disc: 18px;
+  --live-disc-out: 9px;
 
   position: relative;
   display: grid;
@@ -494,11 +509,9 @@ const liveStyle = computed(() =>
 
 /* The ring round work going on (see the script's head): off the card's edge by its gap, in
    the hue of work under way, round the card's border box, which the card's 1px border is
-   inside. It comes first in the card, so the block's sign on its corner stands over it. */
+   inside. Its gap and width are the card's to write (`liveStyle`). It comes first in the
+   card, so the block's sign on its corner stands over it. */
 .flow-node-live-ring {
-  --live-ring-gap: min(calc(var(--graph-live-scale, 1) * 2px), 8px);
-  --live-ring-width: min(calc(var(--graph-live-scale, 1) * 2px), 8px);
-
   position: absolute;
   inset: calc(-1px - var(--live-ring-gap) - var(--live-ring-width));
   border: solid var(--color-info);

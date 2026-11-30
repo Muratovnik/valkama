@@ -1,11 +1,22 @@
 /**
  * Which live work on the graph is work going on now: only a turn running on the item, which
  * makes its lines live and its frame count it. Holding, waiting and silence are not. And the
- * scale a live mark keeps one size on the screen by, at any zoom.
+ * scale a live mark keeps one size on the screen by, at any zoom, inside the air the layout
+ * leaves round a card, so the marks of two neighbours never meet.
  */
+import ELK from 'elkjs/lib/elk.bundled.js'
 import { describe, expect, it } from 'vitest'
 
-import { liveMarkScaleAt, workGoesOn } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
+import type { PlacedFrame, PlacedNode } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
+import { layout } from '@/widgets/work-item-graph/utils/graphLayout.ts'
+import type { GraphLayout } from '@/widgets/work-item-graph/utils/graphLayout.ts'
+import {
+  liveMarksAt,
+  liveMarkScaleAt,
+  workGoesOn,
+} from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
+
+import { broadSpace, deepSpace } from './fixtures/graphSpaces.ts'
 
 describe('work going on', () => {
   it('is only a turn running now, not an item held aside, a session waiting or fallen silent', () => {
@@ -47,5 +58,145 @@ describe("a live mark's size on the screen", () => {
     expect(liveMarkScaleAt(-1)).toBe(1)
     expect(liveMarkScaleAt(Number.NaN)).toBe(1)
     expect(liveMarkScaleAt(Number.POSITIVE_INFINITY)).toBe(1)
+  })
+})
+
+type Box = Pick<PlacedNode, 'height' | 'width' | 'x' | 'y'>
+
+/** How far apart two boxes stand: the wider of their gaps across and down, below 0 where they overlap. */
+const apart = (one: Box, other: Box) =>
+  Math.max(
+    other.x - (one.x + one.width),
+    one.x - (other.x + other.width),
+    other.y - (one.y + one.height),
+    one.y - (other.y + other.height),
+  )
+
+const contains = (outer: Box, inner: Box) =>
+  inner.x >= outer.x &&
+  inner.y >= outer.y &&
+  inner.x + inner.width <= outer.x + outer.width &&
+  inner.y + inner.height <= outer.y + outer.height
+
+/**
+ * The least air the layout leaves round a card: to the next card, to a frame it does not
+ * stand in, to its own frame's sides and bottom, and between its top and its frame's header.
+ */
+function leastAir({ frames, nodes }: GraphLayout) {
+  const frameOf = new Map<string, PlacedFrame>(frames.map((frame) => [frame.id, frame]))
+  const pairs = nodes.flatMap((one, index) => nodes.slice(index + 1).map((other) => [one, other]))
+  const own = nodes.flatMap((node) => {
+    const frame = frameOf.get(node.frameId)
+    return frame ? [{ frame, node }] : []
+  })
+  return {
+    cards: nodes.length,
+    framed: own.length,
+    card: Math.min(...pairs.map(([one, other]) => apart(one, other))),
+    otherFrame: Math.min(
+      ...nodes.flatMap((node) =>
+        frames.filter((frame) => !contains(frame, node)).map((frame) => apart(node, frame)),
+      ),
+    ),
+    edge: Math.min(
+      ...own.map(({ frame, node }) =>
+        Math.min(
+          node.x - frame.x,
+          frame.x + frame.width - (node.x + node.width),
+          frame.y + frame.height - (node.y + node.height),
+        ),
+      ),
+    ),
+    underHead: Math.min(...own.map(({ frame, node }) => node.y - (frame.y + frame.header))),
+  }
+}
+
+/**
+ * The air a frame's header leaves under its ink: its own padding (`GraphFrameHead`, the
+ * `--space-2` step), inside the room the layout gives the header.
+ */
+const HEAD_PADDING = 8
+
+/** How far a card's live marks reach past each side of it, in the field's units, at `zoom`. */
+function reachAt(zoom: number) {
+  const marks = liveMarksAt(liveMarkScaleAt(zoom))
+  const ring = marks.ringGap + marks.ringWidth
+  // The ring goes round all four sides; the disc stands out of the lower end corner.
+  const corner = Math.max(ring, marks.discOut)
+  return { top: ring, start: ring, end: corner, bottom: corner }
+}
+
+const sourceOf = ({ model }: ReturnType<typeof broadSpace>) => ({
+  nodes: model.work_items,
+  edges: model.links,
+})
+
+const engine = new ELK()
+const laidOut = [
+  ['the broad space in frames', () => layout(sourceOf(broadSpace()), engine)],
+  ['the deep space in frames', () => layout(sourceOf(deepSpace()), engine)],
+  [
+    'the work under no goal, unframed',
+    () => layout(sourceOf(broadSpace()), engine, false, { kind: 'none', scopeRootId: null }),
+  ],
+] as const
+
+describe.each(laidOut)("a card's live marks in %s", (_, place) => {
+  const zooms = zoomsBetween(1.45, 0.01)
+
+  it('never meet the marks of the card next to it, at any zoom', async () => {
+    const air = leastAir(await place())
+    expect(air.cards).toBeGreaterThan(1)
+    // The layout's least gap between two cards, one over the other or side by side.
+    expect(air.card).toBeCloseTo(36, 6)
+    for (const zoom of zooms) {
+      const reach = reachAt(zoom)
+      expect(reach.bottom + reach.top, `one over the other at ${zoom}`).toBeLessThan(air.card)
+      expect(reach.end + reach.start, `side by side at ${zoom}`).toBeLessThan(air.card)
+      expect(2 * Math.max(...Object.values(reach)), `at ${zoom}`).toBeLessThan(air.card)
+    }
+  })
+
+  it("keep within a card's frame, clear of its header's ink and of every other frame", async () => {
+    const air = leastAir(await place())
+    const reaches = zooms.map((zoom) => reachAt(zoom))
+    expect(reaches).toHaveLength(401)
+    for (const reach of reaches) {
+      expect(Math.max(...Object.values(reach))).toBeLessThan(air.otherFrame)
+      // Where no card stands in a frame these hold of nothing, and Math.min() is Infinity.
+      expect(Math.max(reach.start, reach.end, reach.bottom)).toBeLessThan(air.edge)
+      expect(reach.top).toBeLessThan(air.underHead + HEAD_PADDING)
+    }
+  })
+})
+
+describe('a framed layout', () => {
+  it("sets a card 16 units off its frame's sides and bottom, and right under its header", async () => {
+    const air = leastAir(await layout(sourceOf(broadSpace()), engine))
+    expect(air.framed).toBeGreaterThan(1)
+    expect(air.edge).toBeCloseTo(16, 6)
+    expect(air.underHead).toBeCloseTo(0, 6)
+  })
+})
+
+describe('the size a live mark keeps on the screen where the layout leaves it room', () => {
+  it('rings a card 2px off and 2px wide, and draws an 18px disc, where the field is near', () => {
+    expect(liveMarksAt(liveMarkScaleAt(1))).toEqual({
+      disc: 18,
+      discOut: 9,
+      ringGap: 2,
+      ringWidth: 2,
+    })
+  })
+
+  it('keeps the disc 18px across down to about a quarter zoom, then 64 units', () => {
+    const zooms = zoomsBetween(0.5, 0.3)
+    expect(zooms).toHaveLength(401)
+    for (const zoom of zooms) {
+      const disc = liveMarksAt(liveMarkScaleAt(zoom)).disc * zoom
+      expect(disc).toBeGreaterThanOrEqual(18 * 2 ** (-1 / 8) - 1e-9)
+      expect(disc).toBeLessThanOrEqual(18 * 2 ** (1 / 8) + 1e-9)
+    }
+    expect(liveMarksAt(liveMarkScaleAt(0.1)).disc).toBe(64)
   })
 })

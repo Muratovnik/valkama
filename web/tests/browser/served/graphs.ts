@@ -104,6 +104,26 @@ export function blockLiveSpace() {
   }
 }
 
+/**
+ * Every open task of the broad space worked on and held by an agent, so every two
+ * neighbouring cards the field draws carry the ring and the sign, wherever the layout set
+ * them: one over another, side by side, and under a frame's header.
+ */
+export function allWorkingSpace() {
+  const { model } = broadSpace()
+  const working = model.work_items.filter(
+    (item) => !item.state?.is_terminal && !WORK_ITEM_TREE.isContainer(item),
+  )
+  const ids = new Set(working.map((item) => item.work_item_id))
+  const live: Record<string, LiveWork> = Object.fromEntries(
+    working.map((item) => [item.work_item_id, { state: 'working' }]),
+  )
+  const items = model.work_items.map((item) =>
+    ids.has(item.work_item_id) ? { ...item, claim_ref: 'an-agent' } : item,
+  )
+  return { workflow: model.workflow, work_items: items, links: model.links, live_work: live }
+}
+
 /** Only open work under no goal, too much of it to start open. */
 export function looseSpace() {
   const { model } = broadSpace()
@@ -150,5 +170,6 @@ export const served: Served[] = [
   read('workingSpace()', workingSpace('WWWWWWWW-888888888')),
   read('overviewSpace()', overviewSpace(['WWWWWWWW-888888888', 'ABCDEFGH-123456789'])),
   read('blockLiveSpace()', blockLiveSpace().read),
+  read('allWorkingSpace()', allWorkingSpace()),
   read('looseSpace()', looseSpace()),
 ]

@@ -18,6 +18,8 @@
  *
  * Every control carries `data-walk-target`, the id the keyboard's walk knows it by:
  * `frame:<id>:fold` and `frame:<id>`; a header drawn only to be measured carries none.
+ * The header itself is `data-frame-head`, and its padding is the air between its ink and
+ * the cards under it, which a card's live marks keep clear of (`liveMarksAt`).
  */
 import { computed, useTemplateRef } from 'vue'
 
@@ -163,6 +165,7 @@ function onOpenBlur() {
     class="graph-frame-head nopan"
     :class="{ far, overview, 'inside-leads': overview && !lineShown }"
     :style="headStyle"
+    data-frame-head
   >
     <GraphFrameFold
       v-if="foldShown"
