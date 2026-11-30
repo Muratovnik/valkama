@@ -32,6 +32,7 @@ import {
   withinFold,
 } from '@/shared/ui/timelineGeometry.ts'
 import type { LaneMark } from '@/shared/ui/timelineMarks.ts'
+import TimelineStateMarker from '@/shared/ui/TimelineStateMarker.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { useCanvasFont } from '@/shared/ui/useCanvasFont.ts'
 
@@ -243,12 +244,9 @@ defineExpose({ enter })
         :y="band.top + band.size + 1"
         :width="part.width"
       />
-      <rect
-        v-if="part.mark.marker"
-        class="lane-marker"
-        aria-hidden="true"
-        data-mark="marker"
-        :data-tone="part.mark.marker"
+      <TimelineStateMarker
+        v-if="part.mark.category"
+        :category="part.mark.category"
         :x="part.x"
         :y="band.top"
         :width="part.width"
@@ -327,31 +325,5 @@ defineExpose({ enter })
 .lane-word {
   fill: var(--color-text);
   pointer-events: none;
-}
-
-/* A span's marker of its card's state, in the tone its category reads in everywhere. */
-.lane-marker {
-  fill: var(--color-text-tertiary);
-  pointer-events: none;
-
-  &[data-tone='info'] {
-    fill: var(--color-info);
-  }
-
-  &[data-tone='success'] {
-    fill: var(--color-success);
-  }
-
-  &[data-tone='warning'] {
-    fill: var(--color-warning);
-  }
-
-  &[data-tone='danger'] {
-    fill: var(--color-danger);
-  }
-
-  @media (forced-colors: active) {
-    fill: CanvasText;
-  }
 }
 </style>

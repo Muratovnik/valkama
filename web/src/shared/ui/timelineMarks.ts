@@ -5,8 +5,6 @@
  * the component that holds the catalogue, so this stays free of it.
  */
 import type { SeriesSlot } from '@/shared/lib/seriesColors.ts'
-import type { StatePresentation } from '@/shared/lib/uiSystem.ts'
-import { statePresentation } from '@/shared/lib/uiSystem.ts'
 import type {
   LookPaint,
   StripRow,
@@ -30,8 +28,8 @@ export interface LaneMark {
   name: string
   slot: SeriesSlot
   start: number
-  /** The tone of a strip's span's marker, the state's category's (`statePresentation`). */
-  marker?: StatePresentation['tone']
+  /** The category of the card's state a strip's span stood in, which its marker's tone reads. */
+  category?: string
   /** On another card than the one the timeline is about. */
   muted?: boolean
   /** Its card may still move: an underline marks it. */
@@ -173,9 +171,7 @@ export function stripMarks(row: StripRow, words: MarkWords): LaneMark[] {
       start: span.start,
       text: span.label,
       tone: paint.tone,
-      ...(span.category === undefined
-        ? {}
-        : { marker: statePresentation('work-item-state', span.category).tone }),
+      ...(span.category === undefined ? {} : { category: span.category }),
     }
   })
 }
