@@ -1,0 +1,153 @@
+<script setup lang="ts">
+/**
+ * The time axis of the timeline's tracks (`TimelineTracks`): the moments it names and, on each
+ * fold of idle hours, the fold's length, on one line over the lanes. Each word is measured as it
+ * is drawn and written only where it keeps a space from every other word and stands inside the
+ * axis (`placeLabels`): a fold's length first where its own mark holds it, then each day's first
+ * moment, then the other moments, then the lengths that run past their marks, and where a fold's
+ * length has no room, its bare mark «⋯». A fold keeps its mark and its hint whatever its words.
+ *
+ * A reader of the page selects it by `data-region="axis"`, a fold by `data-fold` (its place among
+ * the scope's folds) and the words a fold writes by `data-part="fold-words"`.
+ */
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+
+import { canvasFont, laidOutWidth } from '@/shared/lib/textWidth.ts'
+import ChartTicks from '@/shared/ui/ChartTicks.vue'
+import type { AxisLabel } from '@/shared/ui/timelineGeometry.ts'
+import { placeLabels } from '@/shared/ui/timelineGeometry.ts'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+
+const props = defineProps<{
+  /** The folds the field shows: where each starts, how wide its mark is, its words and hint. */
+  folds: readonly { hint: string; index: number; text: string; width: number; x: number }[]
+  /** The moments the axis could name, each the first of its day or not. */
+  ticks: readonly { at: number; day: boolean; text: string; x: number }[]
+  /** How wide the field is, in pixels. */
+  width: number
+}>()
+
+/** A fold's bare mark, written where its length has no room. */
+const FOLD_MARK = '⋯'
+const RANKS = { day: 1, foldInside: 0, foldMark: 4, foldOver: 3, moment: 2 }
+
+const root = ref<HTMLElement | null>(null)
+/** The axis's font as a canvas draws it, read again once the page's fonts arrive. */
+const font = ref('')
+const readFont = () => {
+  if (root.value) font.value = canvasFont(getComputedStyle(root.value))
+}
+onMounted(() => {
+  readFont()
+  document.fonts?.addEventListener('loadingdone', readFont)
+})
+onBeforeUnmount(() => document.fonts?.removeEventListener('loadingdone', readFont))
+
+const measure = (text: string) => (font.value ? laidOutWidth(text, font.value, 'tabular') : 0)
+
+const placed = computed(() => {
+  const labels: AxisLabel[] = props.ticks.map((tick) => ({
+    group: `tick:${tick.at}`,
+    key: `tick:${tick.at}`,
+    rank: tick.day ? RANKS.day : RANKS.moment,
+    width: measure(tick.text),
+    x: tick.x,
+  }))
+  for (const fold of props.folds) {
+    const width = measure(fold.text)
+    const middle = fold.x + fold.width / 2
+    const group = `fold:${fold.index}`
+    const rank = width <= fold.width ? RANKS.foldInside : RANKS.foldOver
+    labels.push(
+      { group, key: `fold:${fold.index}`, rank, width, x: middle },
+      {
+        group,
+        key: `mark:${fold.index}`,
+        rank: RANKS.foldMark,
+        width: measure(FOLD_MARK),
+        x: middle,
+      },
+    )
+  }
+  return placeLabels(labels, props.width)
+})
+
+const shownTicks = computed(() =>
+  props.ticks
+    .filter((tick) => placed.value.has(`tick:${tick.at}`))
+    .map((tick) => ({
+      edge: 'middle' as const,
+      key: tick.at,
+      offset: props.width ? tick.x / props.width : 0,
+      text: tick.text,
+    })),
+)
+
+/** Each fold with the words it writes, where they start against its mark, or none. */
+const shownFolds = computed(() =>
+  props.folds.map((fold) => {
+    const length = placed.value.get(`fold:${fold.index}`)
+    const mark = placed.value.get(`mark:${fold.index}`)
+    if (length !== undefined) return { ...fold, words: fold.text, wordsAt: length - fold.x }
+    if (mark !== undefined) return { ...fold, words: FOLD_MARK, wordsAt: mark - fold.x }
+    return { ...fold, words: '', wordsAt: 0 }
+  }),
+)
+</script>
+
+<template>
+  <div
+    ref="root"
+    class="timeline-axis"
+    data-region="axis"
+  >
+    <ChartTicks
+      along="inline"
+      :ticks="shownTicks"
+    />
+    <span
+      v-for="fold in shownFolds"
+      :key="fold.index"
+      v-tooltip.detail="fold.hint"
+      class="timeline-fold"
+      role="img"
+      :aria-label="fold.hint"
+      :data-fold="fold.index"
+      :style="{ insetInlineStart: `${fold.x}px`, inlineSize: `${fold.width}px` }"
+    >
+      <span
+        v-if="fold.words"
+        class="timeline-fold-words"
+        aria-hidden="true"
+        data-part="fold-words"
+        :style="{ insetInlineStart: `${fold.wordsAt}px` }"
+        >{{ fold.words }}</span
+      >
+    </span>
+  </div>
+</template>
+
+<style scoped>
+/* One line over the lanes, in the figures the axis's names are drawn and measured in. */
+.timeline-axis {
+  position: relative;
+  min-block-size: var(--space-5);
+  font: var(--font-count);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A fold's mark takes the pointer for its hint; its words stand where the placing put them. */
+.timeline-fold {
+  position: absolute;
+  inset-block: 0;
+}
+
+.timeline-fold-words {
+  position: absolute;
+  inset-block: 0;
+  display: grid;
+  align-items: center;
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+}
+</style>

@@ -38,23 +38,6 @@
   font: var(--font-detail);
 }
 
-/* The axis's names and each fold's length on its mark, on one line over the lanes. */
-.timeline-scale {
-  position: relative;
-  min-block-size: var(--space-5);
-}
-
-.timeline-fold {
-  position: absolute;
-  inset-block: 0;
-  display: grid;
-  place-items: center;
-  color: var(--color-text-tertiary);
-  font: var(--font-count);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 /* The rows are a table to assistive technology and a grid of the two columns to the eye. */
 .timeline-rows {
   display: grid;

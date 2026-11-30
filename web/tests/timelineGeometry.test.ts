@@ -21,6 +21,7 @@ import {
   MOST_PER_MS,
   nextStretch,
   paintOf,
+  placeLabels,
   scaleWidth,
   shownSpan,
   stretchAt,
@@ -64,6 +65,15 @@ const fit = 2 / MINUTE
 const scale = { folds: [fold], foldWidth: 56, perMs: fit, scope }
 const whole = { offset: 0, perMs: fit }
 const now = at(18)
+
+/** A word of the axis for the placing, its own group unless one is named after it. */
+const label = (key: string, x: number, width: number, rank = 0) => ({
+  group: key,
+  key,
+  rank,
+  width,
+  x,
+})
 
 function near(actual: number, expected: number, what = 'value') {
   assert.ok(Math.abs(actual - expected) < 1e-6, `${what}: ${actual} is not ${expected}`)
@@ -255,25 +265,87 @@ describe('what a field draws', () => {
 })
 
 describe('the axis', () => {
-  test('hours are named outside the fold and clear of its mark', () => {
+  test('the hours the axis could name stand outside the fold', () => {
     // At two pixels a minute an hour is 120 pixels, the first step with room for a name. 10:00
-    // to 15:00 fall in the fold; 16:00 stands at its edge, where the fold says its length.
+    // to 15:00 fall in the fold; 16:00 stands at its end, outside it, where the fold's mark
+    // ends: whether its name or the fold's length is written there is the placing's to say.
     const ticks = axisTicks(field, whole)
     assert.deepEqual(
       ticks.map((tick) => tick.at),
-      [at(9), at(17), at(18)],
+      [at(9), at(16), at(17), at(18)],
     )
-    near(ticks[1]?.x ?? Number.NaN, 256, 'x of 17:00')
+    near(ticks[1]?.x ?? Number.NaN, 136, 'x of 16:00')
+    near(ticks[2]?.x ?? Number.NaN, 256, 'x of 17:00')
   })
 
   test('a closer zoom names moments a smaller round step apart', () => {
     // Eight pixels a minute: ten minutes are 80 pixels, the first step with room. The field
-    // shows 09:00 to the fold's end; 09:40 stands where the fold's mark starts.
+    // shows 09:00 to the fold's end; 09:40 stands where the fold's mark starts and 16:00, at the
+    // field's end, where it ends, both outside it.
     const ticks = axisTicks(field, { offset: 0, perMs: 8 / MINUTE })
     assert.deepEqual(
       ticks.map((tick) => tick.at),
-      [at(9), at(9, 10), at(9, 20), at(9, 30)],
+      [at(9), at(9, 10), at(9, 20), at(9, 30), at(9, 40), at(16)],
     )
+  })
+})
+
+describe("the axis's words", () => {
+  test('a word stands by its middle, and one at an end moves in by what would hang past it', () => {
+    const placed = placeLabels(
+      [label('middle', 100, 40), label('start', 4, 30), label('end', 370, 30)],
+      WIDTH,
+    )
+    assert.deepEqual(
+      [...placed].sort(([left], [right]) => left.localeCompare(right)),
+      [
+        ['end', 346],
+        ['middle', 80],
+        ['start', 0],
+      ],
+    )
+  })
+
+  test('of two words that would touch the lower rank is written, the other left out', () => {
+    // 100 ± 20 and 140 ± 20 touch: they keep no 8 pixels between them.
+    const placed = placeLabels([label('later', 100, 40, 1), label('first', 140, 40, 0)], WIDTH)
+    assert.deepEqual([...placed.keys()], ['first'])
+  })
+
+  test('words 8 pixels apart are both written, and 7 apart only the first', () => {
+    // 60–100 and 108–148 keep 8 pixels; 60–100 and 107–147 keep 7.
+    assert.equal(placeLabels([label('a', 80, 40), label('b', 128, 40)], WIDTH).size, 2)
+    assert.deepEqual(
+      [...placeLabels([label('a', 80, 40), label('b', 127, 40)], WIDTH).keys()],
+      ['a'],
+    )
+  })
+
+  test('a fold says its length where it has room, else its bare mark, never both', () => {
+    // The length, 60 wide about 100, would touch the hour at 150 ± 20 that ranks before it; the
+    // bare mark, 10 wide, does not.
+    const placed = placeLabels(
+      [
+        label('hour', 150, 40, 1),
+        { ...label('fold-length', 100, 60, 2), group: 'fold' },
+        { ...label('fold-mark', 100, 10, 3), group: 'fold' },
+      ],
+      WIDTH,
+    )
+    assert.deepEqual([...placed.keys()].sort(), ['fold-mark', 'hour'])
+    const roomy = placeLabels(
+      [
+        { ...label('fold-length', 100, 60, 2), group: 'fold' },
+        { ...label('fold-mark', 100, 10, 3), group: 'fold' },
+      ],
+      WIDTH,
+    )
+    assert.deepEqual([...roomy.keys()], ['fold-length'])
+  })
+
+  test('a word wider than the field is never written', () => {
+    assert.equal(placeLabels([label('wide', 50, WIDTH + 1)], WIDTH).size, 0)
+    assert.equal(placeLabels([label('whole', 50, WIDTH)], WIDTH).get('whole'), 0)
   })
 })
 

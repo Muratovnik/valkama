@@ -32,9 +32,9 @@ import { MINUTE, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { treeGridAttrs, treeRowAttrs, treeRows } from '@/shared/lib/treeRows.ts'
 import type { PeriodSeries } from '@/shared/ui/chartGeometry.ts'
 import ChartLegend from '@/shared/ui/ChartLegend.vue'
-import ChartTicks from '@/shared/ui/ChartTicks.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
+import TimelineAxis from '@/shared/ui/TimelineAxis.vue'
 import type { Span, StripRow, TimelineTrack, TimeView } from '@/shared/ui/timelineGeometry.ts'
 import {
   axisTicks,
@@ -118,7 +118,7 @@ const words = computed<MarkWords>(() => ({
 }))
 
 /* The field: the width the lanes draw in, the scope's folds and the part of it shown. */
-const axis = ref<HTMLElement | null>(null)
+const axis = ref<InstanceType<typeof TimelineAxis> | null>(null)
 const { width: measured } = useElementSize(axis)
 const width = computed(() => Math.floor(measured.value))
 const folds = computed(() => idleFolds(props.tracks, props.scope, props.now))
@@ -143,7 +143,7 @@ const pan = (offset: number) => (chosen.value = clampView({ ...view.value, offse
 
 /** Ctrl with the wheel, which a pinch sends too, zooms about the pointer; sideways moves along. */
 function wheel(event: WheelEvent) {
-  const box = axis.value?.getBoundingClientRect()
+  const box = (axis.value?.$el as HTMLElement | undefined)?.getBoundingClientRect()
   if (!box) return
   if (event.ctrlKey) {
     event.preventDefault()
@@ -161,23 +161,20 @@ const shownWords = computed(() =>
   t('analytics.timeline.overview.frame', { span: spanOf(shown.value.start, shown.value.end) }),
 )
 
-/* The axis: round moments named outside the folds, and each fold's length on its mark. */
+/* The axis: round moments outside the folds, and each fold's length on its mark; which of
+   them it writes is the axis's to place (`TimelineAxis`). */
 /** A scope of one day names its moments by the clock; one of several names each day's first. */
 const days = computed(
   () => new Date(props.scope.start).toDateString() !== new Date(props.scope.end).toDateString(),
 )
 const ticks = computed(() => {
+  if (props.loading) return []
   let day = ''
   return axisTicks(field.value, view.value).map((tick) => {
     const date = new Date(tick.at).toDateString()
-    const text = days.value && date !== day ? d(tick.at, 'day') : clock(tick.at)
+    const first = days.value && date !== day
     day = date
-    return {
-      edge: 'middle' as const,
-      key: tick.at,
-      offset: width.value ? tick.x / width.value : 0,
-      text,
-    }
+    return { at: tick.at, day: first, text: first ? d(tick.at, 'day') : clock(tick.at), x: tick.x }
   })
 })
 const foldMarks = computed(() =>
@@ -187,6 +184,7 @@ const foldMarks = computed(() =>
     }),
     index: fold.index,
     text: t('analytics.timeline.fold.mark', { span: foldLength(fold.end - fold.start) }),
+    width: fold.width,
     x: fold.x,
   })),
 )
@@ -343,7 +341,6 @@ const shownState = computed(() => {
   if (props.loading) return 'loading'
   return empty.value ? 'empty' : 'ready'
 })
-const shownTicks = computed(() => (props.loading ? [] : ticks.value))
 const hatchName = computed(() => (running.value ? t('analytics.timeline.running') : undefined))
 const underlineName = computed(() =>
   provisional.value ? t('analytics.timeline.provisional') : undefined,
@@ -432,27 +429,13 @@ const buttons = computed(() => rootWidth.value > 0 && rootWidth.value < BUTTONS_
         class="timeline-lanes-column timeline-placeholder timeline-placeholder-overview"
         aria-hidden="true"
       />
-      <div
+      <TimelineAxis
         ref="axis"
-        class="timeline-lanes-column timeline-scale"
-        data-region="axis"
-      >
-        <ChartTicks
-          along="inline"
-          :ticks="shownTicks"
-        />
-        <span
-          v-for="fold in foldMarks"
-          :key="fold.index"
-          v-tooltip.detail="fold.hint"
-          class="timeline-fold"
-          role="img"
-          :aria-label="fold.hint"
-          :data-fold="fold.index"
-          :style="{ insetInlineStart: `${fold.x}px`, inlineSize: `${field.foldWidth}px` }"
-          >{{ fold.text }}</span
-        >
-      </div>
+        class="timeline-lanes-column"
+        :folds="foldMarks"
+        :ticks="ticks"
+        :width="width"
+      />
       <div
         v-if="loading"
         class="timeline-rows"

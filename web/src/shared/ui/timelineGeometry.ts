@@ -377,27 +377,22 @@ const TICK_STEPS = [
 
 /** The room one name of the axis needs, in pixels, as a period chart's (`chartGeometry`). */
 const TICK_ROOM = 72
-/** How far a name's middle stands clear of a fold's mark: half a clock time, «22:00», and air. */
-const FOLD_CLEAR = 24
 
-/** A moment the axis names, and where it stands in the field. */
+/** A moment the axis could name, and where it stands in the field. */
 export interface AxisTick {
   at: number
   x: number
 }
 
 /**
- * The moments the axis names: round moments of the local day, a step apart that leaves each name
- * its room, none on a fold's mark or so near it that the two names would touch, since the fold says
- * its own length there.
+ * The moments the axis could name: round moments of the local day outside the folds, a step apart
+ * that leaves each name its room. Which of them it does name, beside the folds' lengths, is
+ * `placeLabels`'s to say, since only the drawn words know how wide each name is.
  */
 export function axisTicks(field: TimeField, view: TimeView): AxisTick[] {
   const scale = scaleOf(field, view)
   const step = TICK_STEPS.find((size) => size * view.perMs >= TICK_ROOM) ?? DAY
   const shown = shownSpan(view, field)
-  const marks = drawnFolds(field, view)
-  const clear = (x: number) =>
-    marks.every((mark) => x + FOLD_CLEAR <= mark.x || x - FOLD_CLEAR >= mark.x + mark.width)
   const midnight = new Date(shown.start)
   midnight.setHours(0, 0, 0, 0)
   const first = midnight.getTime() + Math.ceil((shown.start - midnight.getTime()) / step) * step
@@ -405,9 +400,55 @@ export function axisTicks(field: TimeField, view: TimeView): AxisTick[] {
   for (let at = first; at <= shown.end; at += step) {
     const inFold = field.folds.some((fold) => at > fold.start && at < fold.end)
     const x = xAt(scale, at) - view.offset
-    if (!inFold && x >= 0 && x <= field.width && clear(x)) ticks.push({ at, x })
+    if (!inFold && x >= 0 && x <= field.width) ticks.push({ at, x })
   }
   return ticks
+}
+
+/**
+ * A word the axis could write: a moment's name or a fold's length. The words of one `group` are
+ * one thing said at more or less length, a fold's length or its bare mark, and at most one of
+ * them is written.
+ */
+export interface AxisLabel {
+  group: string
+  key: string
+  /** Which word is written first where two would touch: the lower rank. */
+  rank: number
+  /** How wide the word is drawn, in pixels. */
+  width: number
+  /** Where the word's middle stands in the field. */
+  x: number
+}
+
+/** The room kept between two words on the axis, in pixels: a space of the page's grid. */
+export const LABEL_GAP = 8
+
+/**
+ * Where each word the axis writes starts in the field, by its key: each word in rank order, by
+ * its middle where the field holds it whole and moved in from an end where it would hang past it,
+ * the way `ChartTicks` places a name, written where it keeps `gap` from every word written
+ * before it and left out where it does not. A word wider than the field is never written.
+ */
+export function placeLabels(
+  labels: readonly AxisLabel[],
+  width: number,
+  gap = LABEL_GAP,
+): Map<string, number> {
+  const written = new Map<string, number>()
+  const boxes: Span[] = []
+  const groups = new Set<string>()
+  const order = [...labels].sort((left, right) => left.rank - right.rank || left.x - right.x)
+  for (const label of order) {
+    if (groups.has(label.group) || label.width > width) continue
+    const start = Math.min(Math.max(0, label.x - label.width / 2), width - label.width)
+    const end = start + label.width
+    if (boxes.some((box) => start < box.end + gap && end + gap > box.start)) continue
+    boxes.push({ end, start })
+    groups.add(label.group)
+    written.set(label.key, start)
+  }
+  return written
 }
 
 /** How busy one column of the overview is: its share of the work the busiest column holds. */

@@ -4,7 +4,8 @@
  * panel while the page has room for both, the panel alone in the rail's place with its way back
  * while it does not (`usePanelRoom`), so the tracks stand at the width a section has at each
  * width of the window. `case` picks the tracks' state: `ready`, `loading`, `empty`, `partial`
- * (read in part), `open` (a session still running) or `card` (a card's strip over the tracks).
+ * (read in part), `open` (a session still running), `card` (a card's strip over the tracks) or
+ * `worst`, the worst case the tracks are drawn for, with its strip (`timelineWorstFixtures.ts`).
  * The one hint host shows each mark's hint, as the app's does.
  */
 import { computed, defineComponent, h, ref } from 'vue'
@@ -24,17 +25,30 @@ import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 import { dayStrip, dayTracks, doneAt, openAt, openTracks, scope } from './timelineFixtures.ts'
+import { worstDoneAt, worstScope, worstStrip, worstTracks } from './timelineWorstFixtures.ts'
 
 const modules = structuredClone(OFFLINE_MODULE_FALLBACK).filter((module) =>
   hasModuleRenderer(module.module_id),
 )
 
-const CASES = ['ready', 'loading', 'empty', 'partial', 'open', 'card'] as const
+const CASES = ['ready', 'loading', 'empty', 'partial', 'open', 'card', 'worst'] as const
 type TimelineCase = (typeof CASES)[number]
 
 function requestedCase(): TimelineCase {
   const asked = new URLSearchParams(location.search).get('case')
   return CASES.find((one) => one === asked) ?? 'ready'
+}
+
+/** The moment the case is drawn at. */
+function nowOf(kase: TimelineCase) {
+  if (kase === 'worst') return worstDoneAt
+  return kase === 'open' ? openAt : doneAt
+}
+
+/** The card's strip a case draws over its tracks, if any. */
+function stripOf(kase: TimelineCase, language: 'en' | 'ru') {
+  if (kase === 'worst') return worstStrip(language)
+  return kase === 'card' ? dayStrip(language) : []
 }
 
 /** The rail's sections, the timeline among them, in the page's language. */
@@ -59,15 +73,16 @@ export const TimelineSurface = defineComponent({
     const { narrow } = usePanelRoom(page, rail)
     const tracks = computed(() => {
       if (kase === 'empty') return []
+      if (kase === 'worst') return worstTracks(language)
       return kase === 'open' ? openTracks(language) : dayTracks(language)
     })
     const props = computed(() => ({
       counted: kase === 'partial' ? 0.62 : null,
       label: en ? 'Timeline' : 'Шкала',
       loading: kase === 'loading',
-      now: kase === 'open' ? openAt : doneAt,
-      scope,
-      strip: kase === 'card' ? dayStrip(language) : [],
+      now: nowOf(kase),
+      scope: kase === 'worst' ? worstScope : scope,
+      strip: stripOf(kase, language),
       tracks: tracks.value,
     }))
     const sections = railSections(en)
