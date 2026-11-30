@@ -64,9 +64,13 @@
   column-gap: var(--space-3);
   align-items: center;
   min-block-size: var(--space-6);
-  scroll-margin-block-start: calc(
-    var(--size-stuck-top, 0px) + var(--timeline-head-size, 0px) + var(--space-2)
-  );
+
+  /* A row brought into view from above stops the head's height and some air under the edge it
+     is aligned to: the scroller's own edge, less only what the scroller keeps clear there
+     (`scroll-padding`), never its padding. The head stands at that same edge, since a host with
+     padding sets `--size-stuck-top` to minus it, so the stuck offset is no part of the margin:
+     counted in, it took the padding back off and left the row's top under the head. */
+  scroll-margin-block-start: calc(var(--timeline-head-size, 0px) + var(--space-2));
 }
 
 .timeline-name {

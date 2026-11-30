@@ -7,7 +7,8 @@
  *   span's words wherever its width holds them and nowhere it does not, and leaves a gap between
  *   two spans that meet, its states marked in their categories' tones (`TimelineLane`);
  * - the head of the overview and the axis stays on screen while every row scrolls past under it,
- *   and a row the keyboard brings into view stops below it (`TimelineTracks`);
+ *   and a row the keyboard brings into view, walking down or up, stops below it with its whole
+ *   ring (`TimelineTracks`);
  * - a row's name cut short shows whole when the keyboard comes to the row, and a name that stands
  *   whole shows nothing over itself (`TimelineTracks`).
  *
@@ -178,6 +179,41 @@ function headPlace(page: Page) {
   })
 }
 
+/** Where the focused row's keyboard ring stands against the head's lower edge, in pixels below
+    it: the ring's top is the row's top less what the outline stands out of the row. */
+function ringBelowHead(page: Page) {
+  return page.locator('[data-region="head"]').evaluate((head) => {
+    const row = document.activeElement?.closest('tr')
+    if (!row) return { id: null, ringed: false, below: Number.NaN }
+    const style = getComputedStyle(row)
+    const out = Math.max(
+      0,
+      Number.parseFloat(style.outlineOffset) + Number.parseFloat(style.outlineWidth),
+    )
+    return {
+      below: row.getBoundingClientRect().top - out - head.getBoundingClientRect().bottom,
+      id: row.dataset.id ?? null,
+      ringed: style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0,
+    }
+  })
+}
+
+/** Walk up from the last row to the first with ↑, reading where the scroller stands and where
+    the focused row's ring stands below the head: first on the last row, then after each key. */
+async function walkUp(page: Page, count: number) {
+  const steps: { below: number; id: string | null; ringed: boolean; scrolled: number }[] = []
+  for (let step = 0; step < count; step += 1) {
+    if (step > 0) await page.keyboard.press('ArrowUp')
+    const [ring, place] = await Promise.all([ringBelowHead(page), headPlace(page)])
+    steps.push({ ...ring, scrolled: place.scrolled })
+  }
+  return steps
+}
+
+/** The steps up that scrolled the rows, each scroll bringing the focused row in from above. */
+const scrollingSteps = <Step extends { scrolled: number }>(steps: Step[]) =>
+  steps.filter((step, at) => at > 0 && step.scrolled < (steps[at - 1]?.scrolled ?? 0))
+
 /** Open every folded row of the tree, one at a time, as a reader pressing each toggle would. */
 async function openEveryRow(page: Page) {
   const folded = page.locator('tbody tr[aria-expanded="false"]')
@@ -208,8 +244,33 @@ test.describe('the head on the worst case', () => {
       expect(Math.abs(end.top)).toBeLessThanOrEqual(0.5)
       expect(end.bottom).toBeLessThanOrEqual(end.height)
       expect(end.rowTop ?? 0).toBeGreaterThanOrEqual(end.bottom)
+      // Back up to the first row: each row a key brings in from above stops below the head with
+      // its whole ring, and the walk ends on the first row with the rows scrolled back.
+      const rows = openRows(lang)
+      const steps = await walkUp(page, rows)
+      await expect(page.locator('tbody tr[data-id]').first()).toBeFocused()
+      const scrolling = scrollingSteps(steps)
+      expect(scrolling.length).toBeGreaterThan(0)
+      expect(scrolling.every((step) => step.ringed)).toBe(true)
+      expect(scrolling.filter((step) => step.below < 0)).toEqual([])
     })
   }
+
+  test('the check finds a row the walk up leaves under the head', async ({ page }) => {
+    // The present control of the walk above: the rows keep above them less room than the head
+    // stands tall, so a row brought in from above stops under its lower edge.
+    await open(page, WIDTHS[0], 'ru')
+    await openEveryRow(page)
+    await page.locator('tbody').evaluate((body) => {
+      for (const row of body.querySelectorAll<HTMLElement>('tr[data-id]'))
+        row.style.scrollMarginBlockStart = 'calc(var(--timeline-head-size) - 4px)'
+    })
+    await page.locator('tr[data-id="main"]').focus()
+    await page.keyboard.press('End')
+    const scrolling = scrollingSteps(await walkUp(page, openRows('ru')))
+    expect(scrolling.length).toBeGreaterThan(0)
+    expect(scrolling.filter((step) => step.below < 0).length).toBeGreaterThan(0)
+  })
 
   test('the check finds a head the rows scroll away', async ({ page }) => {
     // The present control of the place above: the same walk to the last row with the head left
