@@ -490,6 +490,42 @@ def build(path: str, schema: int = 17) -> dict[str, str]:
     return ids
 
 
+#: The store `build` wrote at each schema, once in a process, and its ids; `built` copies it.
+_BUILT: dict[int, tuple[str, dict[str, str]]] = {}
+
+
+def built(path: str, schema: int = 17) -> dict[str, str]:
+    """`build`'s store at `path`, its picture beside it, as a copy of the one `build`
+    wrote first in this process: a store of the test's own, with the same rows. The
+    template goes when the module that asked for it ends."""
+
+    if schema not in _BUILT:
+        directory = tempfile.mkdtemp()
+        try:
+            source = os.path.join(directory, "valkama.sqlite3")
+            _BUILT[schema] = (source, build(source, schema))
+        except BaseException:
+            shutil.rmtree(directory, ignore_errors=True)
+            raise
+        unittest.addModuleCleanup(_forget, schema, directory)
+    source, ids = _BUILT[schema]
+    shutil.copyfile(source, path)
+    # The store is in WAL mode: a close that could not checkpoint leaves rows in the log.
+    if os.path.exists(f"{source}-wal"):
+        shutil.copyfile(f"{source}-wal", f"{path}-wal")
+    shutil.copytree(
+        planning_images.directory_beside(source),
+        planning_images.directory_beside(path),
+        dirs_exist_ok=True,
+    )
+    return dict(ids)
+
+
+def _forget(schema: int, directory: str) -> None:
+    del _BUILT[schema]
+    shutil.rmtree(directory, ignore_errors=True)
+
+
 #: The store identity `schema17.build_2_9` writes, and the project of each space it holds.
 DATA_SCOPE = "00000000-0000-4000-8000-000000000029"
 SPACE_PROJECTS = {"KEEP": "kept", "WM": "work-model", "ALT": "other"}
@@ -505,6 +541,21 @@ def registry(
     """A registry of format 4 in a directory of its own, which `LOCALAPPDATA` names for
     the rest of the test: each project in `bound` bound to its space, by key, those in
     `unbound` to none. `raw` writes those bytes instead."""
+
+    folder = registry_file(directory, bound, unbound, raw)
+    patcher = mock.patch.dict(os.environ, {"LOCALAPPDATA": folder})
+    patcher.start()
+    case.addCleanup(patcher.stop)
+    return folder
+
+
+def registry_file(
+    directory: str,
+    bound: dict[str, str] | None = None,
+    unbound: tuple[str, ...] = (),
+    raw: bytes | None = None,
+) -> str:
+    """The registry `registry` writes, written alone; the folder `LOCALAPPDATA` is to name."""
 
     folder = os.path.join(directory, "localappdata")
     os.makedirs(os.path.join(folder, "Valkama"), exist_ok=True)
@@ -529,9 +580,6 @@ def registry(
     ]
     with open(os.path.join(folder, "Valkama", "projects.json"), "wb") as handle:
         handle.write(registry_fixtures.registry_bytes(entries) if raw is None else raw)
-    patcher = mock.patch.dict(os.environ, {"LOCALAPPDATA": folder})
-    patcher.start()
-    case.addCleanup(patcher.stop)
     return folder
 
 
@@ -608,7 +656,7 @@ class StoreCase(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.directory.cleanup)
         self.path = os.path.join(self.directory.name, "valkama.sqlite3")
-        self.ids = build(self.path, self.SCHEMA)
+        self.ids = built(self.path, self.SCHEMA)
         registry(self, self.directory.name)
         self.file = item_projects_file(self.path, self.directory.name)
 
@@ -641,12 +689,51 @@ class StoreCase(unittest.TestCase):
         return store.migrate_work_model(self.path, item_projects=self.file)
 
 
+def relocated(value: Any, old: str, new: str) -> Any:
+    """`value`, a report, with every text that names the directory `old` naming `new`."""
+
+    if isinstance(value, str):
+        return value.replace(old, new)
+    if isinstance(value, dict):
+        return {key: relocated(each, old, new) for key, each in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(relocated(each, old, new) for each in value)
+    return value
+
+
 class MigratedStoreTests(StoreCase):
-    """One migration of the populated store, read back step by step."""
+    """One migration of the populated store, read back step by step.
+
+    The class builds and migrates the store once, in a directory of its own; each test
+    reads a copy of that whole directory, the recovery point and the registry among it,
+    and the report with every path in it naming the copy: what the same migration run
+    in the test's own directory leaves, and no test sees another's writes."""
+
+    migrated: tuple[str, dict[str, str], dict]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        template = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        cls.addClassCleanup(template.cleanup)
+        path = os.path.join(template.name, "valkama.sqlite3")
+        ids = build(path, cls.SCHEMA)
+        folder = registry_file(template.name)
+        file = item_projects_file(path, template.name)
+        with mock.patch.dict(os.environ, {"LOCALAPPDATA": folder}):
+            report = store.migrate_work_model(path, item_projects=file)
+        cls.migrated = (template.name, ids, report)
 
     def setUp(self) -> None:
-        super().setUp()
-        self.report = self.migrate()
+        template, ids, report = self.migrated
+        self.directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(self.directory.cleanup)
+        shutil.copytree(template, self.directory.name, dirs_exist_ok=True)
+        self.path = os.path.join(self.directory.name, "valkama.sqlite3")
+        self.ids = dict(ids)
+        registry(self, self.directory.name)
+        self.file = os.path.join(self.directory.name, "item-projects.json")
+        self.report = relocated(report, template, self.directory.name)
 
     def test_the_run_is_reported_and_every_postcondition_holds(self) -> None:
         self.assertEqual("migrated", self.report["status"])
@@ -2973,7 +3060,7 @@ class RollbackTests(StoreCase):
         directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(directory.cleanup)
         self.path = os.path.join(directory.name, "valkama.sqlite3")
-        self.ids = build(self.path)
+        self.ids = built(self.path)
         self.file = item_projects_file(self.path, directory.name)
 
     def refused(self, step: store_steps.Step) -> dict:
@@ -3005,7 +3092,7 @@ class RollbackTests(StoreCase):
                 directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
                 self.addCleanup(directory.cleanup)
                 self.path = os.path.join(directory.name, "valkama.sqlite3")
-                self.ids = build(self.path, schema)
+                self.ids = built(self.path, schema)
                 self.file = item_projects_file(self.path, directory.name)
                 report = self.refused(store_steps.Step("item-projects", "broken", broken))
                 [quota_names] = [step for step in report["steps"] if step["name"] == "quota-names"]
