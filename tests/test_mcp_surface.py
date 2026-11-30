@@ -3257,6 +3257,64 @@ class CommentModeSizeTests(WireCallTestCase):
         self.assertEqual(4, len(after["comments"]))
 
 
+class LabelFilterTests(WireCallTestCase):
+    """A list and a search keep the items of one label, and each row names its labels."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.both = planning_service.create_work_item(
+            self.conn, space=SPACE_KEY, title="Parser refuses dates", labels=["observation", "mcp"]
+        )["reference"]
+        self.one = planning_service.create_work_item(
+            self.conn, space=SPACE_KEY, title="Parser drops a field", labels=["mcp"]
+        )["reference"]
+        self.none = planning_service.create_work_item(
+            self.conn, space=SPACE_KEY, title="Parser is slow"
+        )["reference"]
+        self.conn.commit()
+
+    def rows(self, name: str, arguments: dict) -> dict[str, dict]:
+        answer = self.answer(name, arguments)
+        return {row["reference"]: row for row in answer["work_items"]}
+
+    def test_a_list_keeps_the_items_of_a_label_and_rows_name_their_labels(self) -> None:
+        every = self.rows("list_work_items", {"space": SPACE_KEY})
+        self.assertEqual({self.both, self.one, self.none}, set(every))
+        self.assertEqual(["observation", "mcp"], every[self.both]["labels"])
+        self.assertEqual(["mcp"], every[self.one]["labels"])
+        # A row of an item without labels says nothing of them.
+        self.assertNotIn("labels", every[self.none])
+        for label, wanted in (("observation", {self.both}), ("mcp", {self.both, self.one})):
+            with self.subTest(label=label):
+                self.assertEqual(
+                    wanted, set(self.rows("list_work_items", {"space": SPACE_KEY, "label": label}))
+                )
+
+    def test_a_search_keeps_the_items_of_a_label_by_words_and_by_reference(self) -> None:
+        found = self.rows("search_work_items", {"query": "parser"})
+        self.assertEqual({self.both, self.one, self.none}, set(found))
+        self.assertEqual(["observation", "mcp"], found[self.both]["labels"])
+        for query, label, wanted in (
+            ("parser", "mcp", {self.both, self.one}),
+            ("parser", "observation", {self.both}),
+            # A reference is read as one phrase, and the label narrows that search too.
+            (self.one, "observation", set()),
+            (self.one, "mcp", {self.one}),
+        ):
+            with self.subTest(query=query, label=label):
+                self.assertEqual(
+                    wanted, set(self.rows("search_work_items", {"query": query, "label": label}))
+                )
+
+    def test_a_label_nothing_carries_keeps_nothing(self) -> None:
+        for name, arguments in (
+            ("list_work_items", {"label": "no-such-label"}),
+            ("search_work_items", {"query": "parser", "label": "no-such-label"}),
+        ):
+            with self.subTest(tool=name):
+                self.assertEqual({}, self.rows(name, arguments))
+
+
 class ChainToolTests(WireCallTestCase):
     """get_work_item_chain: the shared chain read, cut down for a model, open members paged."""
 

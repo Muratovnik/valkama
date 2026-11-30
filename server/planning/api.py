@@ -300,6 +300,7 @@ def _work_items(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -
             parent=_first(parameters, "parent"),
             project=_first(parameters, "project"),
             triage_stack=_first(parameters, "triage_stack"),
+            label=_first(parameters, "label"),
             # The list of a space is a read of it: other spaces' items naming its projects too.
             other_spaces=True,
             limit=_int(_first(parameters, "limit"), "limit", 200),
@@ -530,6 +531,7 @@ def _search(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> di
             conn,
             _required(parameters, "q"),
             space=_first(parameters, "space"),
+            label=_first(parameters, "label"),
             limit=_int(_first(parameters, "limit"), "limit", 50),
             offset=_offset(parameters),
         ),

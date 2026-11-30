@@ -55,6 +55,12 @@ def _text(limit: int, **rest: object) -> dict:
 _INT = {"type": "integer"}
 _BOOL = {"type": "boolean"}
 _LABELS = {"type": "array", "items": _text(model.MAX_LABEL_LENGTH)}
+#: The label a list or a search keeps the items of.
+_LABEL_FILTER = {
+    "type": "string",
+    "maxLength": model.MAX_LABEL_LENGTH,
+    "description": "Only the items that carry this label themselves.",
+}
 #: The three ways an edit names labels: the whole set, or a change of the set the item has.
 _EDITED_LABELS = {
     "labels": _LABELS
@@ -812,8 +818,9 @@ TOOLS = [
         "list_work_items",
         "List work items",
         "Items in state order, and inside a state in the order of work (see"
-        " claim_ready_work_item), filtered by state, category, kind, holder or parent. One"
-        " compact row per item: reference, title, kind, state, priority, parent and holder;"
+        " claim_ready_work_item), filtered by state, category, kind, holder, parent or label. One"
+        " compact row per item: reference, title, kind, state, priority, parent, holder and"
+        " labels when it has some;"
         " an accepted open goal or stage has state null and adds its container_state. A row"
         " the queue gives adds queue_order, its place in its space's queue; any other row"
         " adds withheld, why the queue does not give it. With space, the list holds that"
@@ -850,6 +857,7 @@ TOOLS = [
                 " project registry.",
             },
             "triage_stack": {"type": "string", "enum": [triage.UNSEEN, triage.SEEN]},
+            "label": _LABEL_FILTER,
             "limit": _INT,
             "offset": _OFFSET,
             "verbose": _VERBOSE_ROWS,
@@ -896,13 +904,15 @@ TOOLS = [
         " exactly a reference, such as MAIN-12 in any case, is read as one phrase and"
         " answers that item first; a number alone, such as 12, answers the item of that"
         " number first in each space."
-        " One compact row per item, with the comment line or question holding the words"
+        " One compact row per item, as list_work_items gives it, with the comment line or"
+        " question holding the words"
         " when that is where they are."
         f" A page holds at most {service.MAX_SEARCH_PAGE} items." + _PAGING,
         READ_ONLY,
         {
             "query": _text(service.MAX_QUERY),
             "space": _SPACE,
+            "label": _LABEL_FILTER,
             "limit": _INT,
             "offset": _OFFSET,
             "verbose": _VERBOSE_ROWS,
@@ -1969,7 +1979,7 @@ def _search(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> object
     """`query` reads better than `q` in a tool call; the boundary keeps `q`."""
 
     parameters = {"q": [str(arguments["query"])]}
-    for name in ("space", "limit", "offset"):
+    for name in ("space", "label", "limit", "offset"):
         if arguments.get(name) is not None:
             parameters[name] = [str(arguments[name])]
     answer = api.handle_get(conn, "/api/planning/search", parameters)
@@ -1994,6 +2004,9 @@ def _compact_row(conn: sqlite3.Connection, item: dict) -> dict:
         "claim_ref": item["claim_ref"],
         "claim_state": item["claim_state"],
     }
+    # What a reader narrows a list by, and an empty set says nothing.
+    if item["labels"]:
+        row["labels"] = item["labels"]
     # What an accepted open goal or stage derives, where it stands in no state.
     if item["container_state"] is not None:
         row["container_state"] = item["container_state"]
@@ -2173,6 +2186,7 @@ OPS: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], object]] = {
             "parent",
             "project",
             "triage_stack",
+            "label",
             "limit",
             "offset",
         )

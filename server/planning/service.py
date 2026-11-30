@@ -221,13 +221,16 @@ def list_work_items(
     other_spaces: bool = False,
     limit: int | None = 200,
     offset: int = 0,
+    label: str | None = None,
 ) -> list[dict]:
     """Exactly `limit` items from `offset` on, or every one of them when limit is None.
 
     `parent` keeps only the children of that item, named as any item is named.
     `project` keeps the items that name that project (`item_projects.naming`: a goal
     or stage names what a task under it names), in every space unless `space` is
-    given; a project no item names lists none.
+    given; a project no item names lists none. `label` keeps the items that carry
+    it themselves, as the queue's does (`_queue_scope`): one nothing carries lists
+    none.
 
     `other_spaces` makes `space` a read of that space, by the one rule of what a read
     of a space holds (`item_projects.space_read`): its items, and the items of
@@ -301,6 +304,9 @@ def list_work_items(
     if parent is not None:
         clauses.append("i.parent_id = ?")
         parameters.append(str(read_model.item_row(conn, parent)["work_item_id"]))
+    if label is not None:
+        clauses.append(_CARRIES_LABEL)
+        parameters.append(_label(label))
     if seen is not None:
         # The stack stands in triage; what else it asks is `triage.waiting`'s, below.
         clauses.append("s.category = 'triage'")
@@ -365,6 +371,16 @@ def list_work_items(
     return found
 
 
+#: An item that carries a label itself, as `work_items i`.
+_CARRIES_LABEL = "EXISTS (SELECT 1 FROM json_each(i.labels) WHERE value = ?)"
+
+
+def _label(label: object) -> str:
+    """A label a read narrows by, as an item's labels are written."""
+
+    return model.text_field(label, "label", limit=model.MAX_LABEL_LENGTH)
+
+
 def _page_tree(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row]) -> item_tree.Tree:
     """What every container of a page derives, read for the spaces it touches in one pass."""
 
@@ -385,6 +401,7 @@ def list_work_items_page(
     other_spaces: bool = False,
     limit: int = 200,
     offset: int = 0,
+    label: str | None = None,
 ) -> dict:
     """One page of `list_work_items`, saying whether more follow and from where."""
 
@@ -402,6 +419,7 @@ def list_work_items_page(
         other_spaces=other_spaces,
         limit=size + 1,
         offset=offset,
+        label=label,
     )
     return _page(found, size, offset)
 
@@ -471,6 +489,7 @@ def search_work_items(
     space: str | None = None,
     limit: int = 50,
     offset: int = 0,
+    label: str | None = None,
 ) -> list[dict]:
     """Items whose text, labels, source, projects, summary, comments or questions carry the query.
 
@@ -492,13 +511,15 @@ def search_work_items(
     order is decided before the page is cut, so the item a person typed the
     number of never falls off the page behind the items that only mention it.
     Where the index cannot be read -- a SQLite without FTS5, or an attached store
-    an earlier build wrote -- every query is read as a phrase.
+    an earlier build wrote -- every query is read as a phrase. `label` keeps the
+    items that carry it themselves, as the list's does.
     """
 
     text = model.text_field(query, "query", limit=MAX_QUERY)
     space_id = (
         str(read_model.space_row(conn, space)["planning_space_id"]) if space is not None else None
     )
+    wanted = _label(label) if label is not None else None
     found = words.stems(text)
     if found and model.exact_reference(text) is None and model.exact_number(text) is None:
         rows = words.search_rows(
@@ -507,6 +528,7 @@ def search_work_items(
             space_id=space_id,
             limit=max(1, int(limit)),
             offset=model.count_field(offset, "offset"),
+            label=wanted,
         )
         if rows is not None:
             tree = _page_tree(conn, rows)
@@ -514,7 +536,7 @@ def search_work_items(
             settings = participation.load(conn)
             stack = read_model.triage_stacks(conn, rows)
             return [_word_hit(conn, row, found, tree, projects, settings, stack) for row in rows]
-    return _phrase_search(conn, text, space_id=space_id, limit=limit, offset=offset)
+    return _phrase_search(conn, text, space_id=space_id, limit=limit, offset=offset, label=wanted)
 
 
 def _word_hit(
@@ -543,6 +565,7 @@ def _phrase_search(
     space_id: str | None,
     limit: int,
     offset: int,
+    label: str | None = None,
 ) -> list[dict]:
     """The search before the word index: the whole query as one substring."""
 
@@ -564,6 +587,9 @@ def _phrase_search(
     if space_id is not None:
         clauses.append("i.planning_space_id = ?")
         parameters.append(space_id)
+    if label is not None:
+        clauses.append(_CARRIES_LABEL)
+        parameters.append(label)
     query = with_clauses(
         "SELECT i.*, ("
         "  SELECT CASE WHEN m.report != '' THEN m.report ELSE m.body END"
@@ -617,11 +643,12 @@ def search_work_items_page(
     space: str | None = None,
     limit: int = 50,
     offset: int = 0,
+    label: str | None = None,
 ) -> dict:
     """One page of `search_work_items`, saying whether more follow and from where."""
 
     size = max(1, min(int(limit), MAX_SEARCH_PAGE))
-    found = search_work_items(conn, query, space=space, limit=size + 1, offset=offset)
+    found = search_work_items(conn, query, space=space, limit=size + 1, offset=offset, label=label)
     return _page(found, size, offset)
 
 
