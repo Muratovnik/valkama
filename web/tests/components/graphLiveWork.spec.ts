@@ -1,8 +1,9 @@
 /**
  * Live work as a card and a frame say it: a word and the session's sign on the
  * card, the one every screen draws for that state, held still as everything on the
- * field is, and how many items under a frame are being worked on, beside the working
- * sign, held still too.
+ * field is, and the same sign on the block zoomed out; a ring round a card being worked
+ * on, at either zoom; and how many items under a frame are being worked on, beside the
+ * working sign, held still too.
  */
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -48,6 +49,14 @@ function signOn(wrapper: ReturnType<typeof card>) {
   const sign = svg.classes().find((name) => name.startsWith('session-sign-'))
   return { sign: sign?.slice('session-sign-'.length), still: svg.classes().includes('still') }
 }
+
+/** Whether the card draws the ring round work going on (`data-live-ring`). */
+const rung = (live: LiveWork | null, overview: boolean) =>
+  card(live, { overview }).find('[data-live-ring]').exists()
+
+/** The card's own style, where it sets one. */
+const style = (live: LiveWork | null, overview = false) =>
+  card(live, { overview }).get('.flow-node-card').attributes('style')
 
 describe('a card with live work', () => {
   it('says «working» beside the working sign, held still', () => {
@@ -141,12 +150,42 @@ describe('a card with live work', () => {
     )
   })
 
-  it('zoomed out, draws no sign and keeps the word in its name and tooltip', () => {
+  it('zoomed out, draws the sign its card draws, held still, and keeps the word in its name and tooltip', () => {
     const wrapper = card({ state: 'working' }, { overview: true })
-    expect(wrapper.find('.session-sign').exists()).toBe(false)
+    const sign = wrapper.get('.flow-node-overview [data-live]')
+    expect(sign.attributes('data-live')).toBe('working')
+    expect(sign.get('.session-sign').classes()).toEqual(
+      expect.arrayContaining(['session-sign-working', 'still']),
+    )
+    expect(wrapper.find('.graph-live').exists()).toBe(false)
+    const held = card({ state: 'held' }, { overview: true })
+    expect(held.get('.flow-node-overview [data-live]').attributes('data-live')).toBe('held')
+    expect(card(null, { overview: true }).find('.flow-node-overview [data-live]').exists()).toBe(
+      false,
+    )
     const button = wrapper.get('.flow-node-card')
     expect(button.attributes('aria-label')).toContain('working')
     expect(hintOf(button)).toContain('working')
+  })
+
+  it('rings only work going on, close up and zoomed out alike', () => {
+    expect([false, true].map((overview) => rung({ state: 'working' }, overview))).toEqual([
+      true,
+      true,
+    ])
+    expect([false, true].map((overview) => rung({ state: 'held' }, overview))).toEqual([
+      false,
+      false,
+    ])
+    expect([false, true].map((overview) => rung(null, overview))).toEqual([false, false])
+  })
+
+  it("follows the zoom only on a card that draws a ring or a block's sign", () => {
+    // Outside a view nothing hands the scale down, so it is the field's own.
+    expect(style({ state: 'working' })).toContain('--graph-live-scale: 1')
+    expect(style({ state: 'held' }, true)).toContain('--graph-live-scale: 1')
+    expect(style({ state: 'held' })).toBeUndefined()
+    expect(style(null, true)).toBeUndefined()
   })
 })
 
