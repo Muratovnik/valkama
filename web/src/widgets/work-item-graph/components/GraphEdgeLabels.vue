@@ -100,9 +100,13 @@ const SHIFTS: Record<EdgeSide, string> = {
 /** How wide a merged label of `count` is drawn, at most. */
 const mergedWidth = (count: number) => labelWidth(t('graph.edgeLabel.more', { count }))
 
-/** The labels for the camera as it stands now. */
+/** The labels for the camera as it stands now: none while the task in hand has no drawn line. */
 function update() {
   frame = 0
+  if (ends.value.length === 0) {
+    labels.value = []
+    return
+  }
   const camera = viewport.value
   const size = { width: dimensions.value.width, height: dimensions.value.height }
   const leavingEnds = ends.value.flatMap((end): LeavingEnd<TaskEnd>[] => {
@@ -120,18 +124,19 @@ function update() {
 }
 
 let frame = 0
-// The camera is read only while there is a line to label, and once a frame at most.
+/*
+ * The camera is read only while there is a line to label, and once a frame at most. Labels
+ * go in that frame too, not at once: a panel that closes lets its card go a moment before the
+ * focus it gives back takes the card in hand again, and labels taken away at once were gone
+ * for a frame between the two.
+ */
 watch(
   () =>
     ends.value.length > 0
       ? [ends.value, viewport.value, dimensions.value.width, dimensions.value.height]
       : null,
-  (reading) => {
-    if (reading === null) {
-      cancelAnimationFrame(frame)
-      frame = 0
-      labels.value = []
-    } else if (frame === 0) frame = requestAnimationFrame(update)
+  () => {
+    if (frame === 0) frame = requestAnimationFrame(update)
   },
   { immediate: true },
 )
