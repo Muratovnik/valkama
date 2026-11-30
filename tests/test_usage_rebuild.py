@@ -772,6 +772,21 @@ class RecoveryTests(RebuildCase):
             self.assertEqual(former, self.sums(conn))
         self.assertEqual(liveness.intervals(self.store_path), liveness.intervals(restored))
 
+    def test_the_snapshot_goes_beside_the_store_read_not_the_configured_one(self) -> None:
+        self.one_turn()
+        configured = self.root / "configured" / "valkama.sqlite3"
+        configured.parent.mkdir()
+        with mock.patch.dict(os.environ, {"VALKAMA_DB": str(configured)}):
+            report = self.rebuild()
+        self.assertFalse(report.failed, usage_rebuild.render(report))
+        backups = os.path.join(os.path.dirname(self.store_path), "backups")
+        snapshot = report.snapshot
+        assert snapshot is not None
+        self.assertEqual(backups, os.path.dirname(snapshot))
+        self.assertTrue(os.path.isfile(snapshot))
+        self.assertTrue(os.path.isfile(liveness.path_for(snapshot)))
+        self.assertEqual([], os.listdir(configured.parent))
+
     def test_a_liveness_copy_goes_with_the_snapshot_retention_removes(self) -> None:
         self.one_turn()
         for number in range(7):
