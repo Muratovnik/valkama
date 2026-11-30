@@ -170,7 +170,11 @@ test.describe("the card's strip on the worst case", () => {
       'Без работы',
     )
     const noWork = await paintsOf(page, 'tr[data-id="strip:idle"] rect[data-stretch][tabindex]')
-    const gaps = await paintsOf(page, 'tr[data-id="main"] rect[data-look="gap"][tabindex]')
+    // A gap thinner than a pixel leaves its paint to its pixel's column (`TimelineLane`).
+    const gaps = await paintsOf(
+      page,
+      'tr[data-id="main"] rect[data-look="gap"][tabindex]:not([data-folded])',
+    )
     expect(noWork).toHaveLength(WORST_FOLDS)
     expect(gaps.length).toBeGreaterThan(0)
     // No work is filled, with no outline; the gap lets the ground through, an outline round it.
