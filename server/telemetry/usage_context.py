@@ -144,7 +144,8 @@ _CLEAR_TOOL_USES = "clear_tool_uses"
 #: Layouts kept for later records of their requests. Only the newest few get any, and those
 #: past the first carry output alone, which needs no layout.
 _OPEN_REQUESTS = 4
-_MICROS = 1_000_000
+#: Millionths of a dollar in a dollar: a part's cost is whole millionths.
+MICROS = 1_000_000
 #: Less than this many tokens is rounding, not a part of the context.
 _TINY = 1e-6
 
@@ -224,8 +225,43 @@ class Split:
             for target, at in self.index.items()
         }
 
-    def settled(self, totals: Mapping[str, int]) -> dict[PartKey, Share]:
-        """Whole parts whose tokens add up to `totals`, the row's own, kind by kind."""
+    def saved(self) -> list:
+        """The split as JSON, for a later chunk that reads its row back from the store:
+        each part's key in the order of its numbers, then the numbers and the micros."""
+
+        return [[list(target) for target in self.index], list(self.values), self.micros]
+
+    @classmethod
+    def restored(cls, saved: Sequence) -> Split:
+        """A split `saved` gave, number for number."""
+
+        targets, values, micros = saved
+        index = {
+            (str(k), s, p, None if v is None else int(v)): at * _WIDTH
+            for at, (k, s, p, v) in enumerate(targets)
+        }
+        if len(values) != len(index) * _WIDTH:
+            raise ValueError("a saved split whose numbers do not fit its parts")
+        return cls(index, [float(value) for value in values], micros)
+
+    @classmethod
+    def unread(cls, tokens: Mapping[str, int], cost: float | None) -> Split:
+        """A row's split when the reading that wrote its tokens kept none: all of them
+        `unattributed` because the transcript was not read again (`NOT_REREAD`)."""
+
+        split = cls()
+        target: PartKey = (UNATTRIBUTED, NOT_REREAD, None, None)
+        at = split.at(target)
+        for kind, count in tokens.items():
+            split.values[at + _SLOT[kind]] += count
+        split.values[at + _WEIGHT] = cost or 0.0
+        split.micros = None if cost is None else round(cost * MICROS)
+        return split
+
+    def settled(self, totals: Mapping[str, int], micros: int | None = None) -> dict[PartKey, Share]:
+        """Whole parts whose tokens add up to `totals`, the row's own, kind by kind, and
+        whose micros add up to `micros`, by default what the records said (`self.micros`).
+        """
 
         values = self.values
         shares = {target: Share() for target in self.index}
@@ -244,11 +280,13 @@ class Split:
             share.calls = round(values[at + _RECORDS])
             share.chars = round(values[at + _CHARS])
             share.appended = round(values[at + _APPENDED])
-        if self.micros is not None and shares:
+        if micros is None:
+            micros = self.micros
+        if micros is not None and shares:
             weights = [values[at + _WEIGHT] for at in starts]
             if sum(weights) <= 0:
                 weights = [sum(values[at : at + _ESTIMATED]) for at in starts]
-            for target, unit in zip(targets, apportion(self.micros, weights), strict=True):
+            for target, unit in zip(targets, apportion(micros, weights), strict=True):
                 shares[target].micros = unit
         return shares
 
@@ -839,7 +877,7 @@ class Context:
             elif spread:
                 self._spread_live(split, spread)
         if cost is not None:
-            micros = round(cost * _MICROS) - (round(before * _MICROS) if before is not None else 0)
+            micros = round(cost * MICROS) - (round(before * MICROS) if before is not None else 0)
             split.micros = (split.micros or 0) + micros
 
     def _spread(

@@ -33,7 +33,7 @@ from server.telemetry.usage_context import (
     Split,
     apportion,
 )
-from server.telemetry.usage_ledger import Ledger, request_key
+from server.telemetry.usage_ledger import TOKEN_COLUMNS, Ledger, request_key
 from server.telemetry.usage_prices import request_cost
 from server.telemetry.usage_sources import (
     ADVISOR,
@@ -976,13 +976,14 @@ class SplitPropertyTests(unittest.TestCase):
     @given(st.lists(st.tuples(_sources, _request, st.booleans()), min_size=1, max_size=12))
     def test_every_rows_parts_add_up_to_its_tokens_through_the_ledger(self, requests: list) -> None:
         """A request's records may land on two rows, when what the work runs under changes
-        between them: each row's parts are its own tokens, and their cost the requests'."""
+        between them: each row's parts are its own tokens and its own cost in whole
+        millionths, as the store keeps it, and the rows' cost is the requests'."""
 
         context = Context(None, CLAUDE)
         ledger = Ledger(
             [], {}, liveness.Coverage([]), lambda _n: False, lambda _at: (None, None), context
         )
-        whole_micros = 0
+        whole_cost = 0.0
         for index, (sources, value, cut) in enumerate(requests):
             context.see(Step(0.0, REPLY, sources=tuple(sources)))
             records = _records(value)
@@ -998,7 +999,7 @@ class SplitPropertyTests(unittest.TestCase):
                 )
                 ledger.count(step)
             cost = request_cost(value["model"], records[-1])
-            whole_micros += round(cost * 1_000_000) if cost is not None else 0
+            whole_cost += cost or 0.0
         context.flush()
         rows = [*ledger.closed, *ledger.rows]
         self.assertTrue(rows)
@@ -1009,10 +1010,11 @@ class SplitPropertyTests(unittest.TestCase):
                     row.tokens.get(kind, 0),
                     sum(share.tokens.get(kind, 0) for share in parts.values()),
                 )
-        self.assertEqual(
-            whole_micros,
-            sum(share.micros or 0 for row in rows for share in row.parts.values()),
-        )
+            if row.cost is not None and parts:
+                self.assertEqual(
+                    round(row.cost * 1_000_000), sum(share.micros or 0 for share in parts.values())
+                )
+        self.assertAlmostEqual(whole_cost, sum(row.cost or 0.0 for row in rows), delta=1e-9)
 
 
 @dataclass
@@ -1030,6 +1032,21 @@ def _float_totals(split: Split) -> dict[str, float]:
         for kind, amount in spent.items():
             totals[kind] = totals.get(kind, 0.0) + amount
     return totals
+
+
+#: The columns of `usage_context_parts` as `Case.parts` gives them, without the segment's.
+PART_COLUMNS = (
+    "class",
+    "subject",
+    "part",
+    "listing_version",
+    "calls",
+    "chars",
+    "appended_tokens",
+    *TOKEN_COLUMNS.values(),
+    "estimated_api_cost_usd",
+    "estimated_tokens",
+)
 
 
 class ChunkBoundaryTests(Case):
@@ -1071,6 +1088,49 @@ class ChunkBoundaryTests(Case):
         live = {tuple(entry[:3]) for entry in self._context()["live"]}
         self.assertIn((UNATTRIBUTED, NOT_REREAD, None), live)
         self.assertNotIn((BASE, "system", PART_BASE), live)
+
+    def _turn_read_in_two_passes(self, *, forget_splits: bool) -> tuple[dict, list[tuple]]:
+        """One turn whose row the second pass continues: the tokens the first pass gave
+        the row, and the row's parts after the second. With `forget_splits` the memo is as
+        a reader before parts were kept left it."""
+
+        run = self.session()
+        self.ticks((0, HOUR))
+        run.prompt(0)
+        run.reply(10, tools=(("t1", "Bash"),))
+        run.result(20, "t1")
+        self.read()
+        (first,) = [row for row in self.segments() if row["input_tokens"]]
+        spent = {kind: first[column] for kind, column in TOKEN_COLUMNS.items() if first[column]}
+        if forget_splits:
+            state = json.loads(self.run_row()["state"])
+            del state["ledger"]["splits"]
+            self.conn.execute("UPDATE usage_runs SET state = ?", (json.dumps(state),))
+            self.conn.commit()
+        run.reply(30, tools=(("t2", "Read"),))
+        run.result(40, "t2")
+        run.end_turn(50)
+        self.read()
+        (row,) = [row for row in self.segments() if row["id"] == first["id"]]
+        self.assertGreater(row["input_tokens"] + row["cached_read_tokens"], first["input_tokens"])
+        self.assert_parts_add_up()
+        return spent, self.parts(first["id"])
+
+    def test_a_row_continued_in_the_next_chunk_keeps_its_earlier_requests_parts(self) -> None:
+        _spent, parts = self._turn_read_in_two_passes(forget_splits=False)
+        self.assertIn((TOOL, "Bash", RESULT), {part[:3] for part in parts})
+        self.assertNotIn(NOT_REREAD, {part[1] for part in parts})
+
+    def test_a_row_a_reader_before_parts_wrote_goes_on_with_its_tokens_not_read_again(
+        self,
+    ) -> None:
+        spent, parts = self._turn_read_in_two_passes(forget_splits=True)
+        (unread,) = [part for part in parts if part[:3] == (UNATTRIBUTED, NOT_REREAD, None)]
+        columns = dict(zip(PART_COLUMNS, unread, strict=True))
+        self.assertEqual(
+            spent,
+            {kind: columns[column] for kind, column in TOKEN_COLUMNS.items() if columns[column]},
+        )
 
 
 if __name__ == "__main__":

@@ -140,8 +140,10 @@ from .usage_sources import LISTING, PART_CLASSES, PARTS, SKILL
 #: person's. The background work is the one a subagent's result's text alone names, a
 #: command moved to the background included, and its notice the one a subagent's
 #: transcript hands over as a `queued_command`; a notice that its task was lost at a resume
-#: and a TaskStop result end it with nothing counted.
-READING = 4
+#: and a TaskStop result end it with nothing counted. 5 keeps what each segment's tokens
+#: were in the model's context (`usage_context_parts`) and each skill's share of a run's
+#: listing (`usage_skill_listing_shares`): a run read at 4 has segments with no parts.
+READING = 5
 
 #: The usage rows with tokens and no cost, by model, the most tokens first. A row's
 #: tokens are its priced kinds; `reasoning_tokens` is part of `output_tokens`.
@@ -315,6 +317,54 @@ CREATE INDEX IF NOT EXISTS usage_skill_windows_segment ON usage_skill_windows(se
 """
 SCHEMA += CONTEXT_SCHEMA
 
+#: The segments from `:since` on whose parts do not add up to them, kind by kind or in
+#: whole millionths of their cost; each `(id, run_id)`. None, while the reader writes them.
+PARTS_UNEVEN = """
+SELECT segment.id, segment.run_id FROM usage_segments AS segment
+JOIN usage_context_parts AS part ON part.segment_id = segment.id
+WHERE segment.started_at >= :since
+GROUP BY segment.id
+HAVING COALESCE(segment.input_tokens, 0) != SUM(part.input_tokens)
+    OR COALESCE(segment.cached_read_tokens, 0) != SUM(part.cached_read_tokens)
+    OR COALESCE(segment.cache_write_5m_tokens, 0) != SUM(part.cache_write_5m_tokens)
+    OR COALESCE(segment.cache_write_1h_tokens, 0) != SUM(part.cache_write_1h_tokens)
+    OR COALESCE(segment.output_tokens, 0) != SUM(part.output_tokens)
+    OR COALESCE(segment.reasoning_tokens, 0) != SUM(part.reasoning_tokens)
+    OR ROUND(COALESCE(segment.estimated_api_cost_usd, 0) * 1000000)
+        != ROUND(COALESCE(SUM(part.estimated_api_cost_usd), 0) * 1000000)
+"""
+
+#: How many segments from `:since` on have tokens and no parts: of runs a reader before
+#: schema 27 read that are not read again yet.
+PARTS_MISSING = """
+SELECT COUNT(*) FROM usage_segments AS segment
+WHERE segment.started_at >= :since
+    AND COALESCE(segment.input_tokens, 0) + COALESCE(segment.cached_read_tokens, 0)
+        + COALESCE(segment.cache_write_5m_tokens, 0) + COALESCE(segment.cache_write_1h_tokens, 0)
+        + COALESCE(segment.output_tokens, 0) != 0
+    AND NOT EXISTS (SELECT 1 FROM usage_context_parts WHERE segment_id = segment.id)
+"""
+
+#: The context tokens of the segments from `:since` on, by the run's client and the client
+#: version its session names ('' for none), and how many of them are `unattributed`: the
+#: most first. Parts not read again (`not_reread`) are left out: they say how far reading
+#: again has come, not how well a client's records explain its context.
+UNATTRIBUTED_BY_CLIENT = """
+SELECT run.client, COALESCE(session.client_version, ''), SUM(part.tokens),
+    SUM(CASE WHEN part.class = 'unattributed' THEN part.tokens ELSE 0 END)
+FROM (
+    SELECT segment_id, class, input_tokens + cached_read_tokens + cache_write_5m_tokens
+        + cache_write_1h_tokens AS tokens
+    FROM usage_context_parts
+    WHERE NOT (class = 'unattributed' AND subject IS 'not_reread')
+) AS part
+JOIN usage_segments AS segment ON segment.id = part.segment_id
+JOIN usage_runs AS run ON run.id = segment.run_id
+LEFT JOIN sessions AS session ON session.id = run.session_id
+WHERE segment.started_at >= :since
+GROUP BY 1, 2 ORDER BY 3 DESC
+"""
+
 #: Schema 27's tables, in the order `CONTEXT_SCHEMA` declares them.
 CONTEXT_TABLES = ("usage_context_parts", "usage_skill_listing_shares", "usage_skill_windows")
 SCHEMA_TABLES = ("usage_runs", "usage_segments", "usage_requests", "usage_yields", *CONTEXT_TABLES)
@@ -426,9 +476,12 @@ def assert_current(conn: sqlite3.Connection) -> None:
 __all__ = [
     "CONTEXT_SCHEMA",
     "CONTEXT_TABLES",
+    "PARTS_MISSING",
+    "PARTS_UNEVEN",
     "READING",
     "SCHEMA",
     "SCHEMA_TABLES",
+    "UNATTRIBUTED_BY_CLIENT",
     "UNPRICED_BY_MODEL",
     "UNPRICED_RUNS",
     "add_columns",

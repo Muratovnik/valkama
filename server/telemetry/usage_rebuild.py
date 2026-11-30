@@ -11,7 +11,8 @@ it still can is named below:
   `usage_requests` are not taken as seen: only what this reading counted is, and a
   request another run counts goes as `usage_claims` says.
 - Parsing happens outside the write transaction. The transaction only deletes the run's
-  segments and claims, inserts the new ones and moves the run's row, and the move names
+  segments, their context parts with them, its claims and its listing's shares, inserts
+  the new ones and moves the run's row, and the move names
   the `read_offset` the rebuild started from, as the reader's does. A reader pass that
   moved the run meanwhile, or marked it, or a run that claimed one of its requests
   meanwhile, makes the rebuild of that run write nothing and say so. A claim the run no
@@ -55,7 +56,14 @@ from .. import store, store_backups
 from . import liveness, rollouts, usage_claims, usage_collect
 from .usage_clock import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT
 from .usage_collect import Collector, Reading, Rereading
-from .usage_ledger import SEGMENT_COLUMNS, TOKEN_COLUMNS, segment_values, stamp, write_rows
+from .usage_ledger import (
+    SEGMENT_COLUMNS,
+    TOKEN_COLUMNS,
+    segment_values,
+    stamp,
+    write_listing_shares,
+    write_rows,
+)
 from .usage_prices import PRICE_BOOK
 from .usage_store import READING
 from .usage_targets import Finder, Target
@@ -400,7 +408,9 @@ def _replace(collector: Collector, run: sqlite3.Row, target: Target, reading: Re
                 raise _RefusedError("stranded")
             conn.execute("DELETE FROM usage_segments WHERE run_id = ?", (run_id,))
             conn.execute("DELETE FROM usage_requests WHERE run_id = ?", (run_id,))
+            conn.execute("DELETE FROM usage_skill_listing_shares WHERE run_id = ?", (run_id,))
             write_rows(conn, run_id, target.session, target.agent, reading.rows)
+            write_listing_shares(conn, run_id, reading.versions)
             if not usage_claims.write(
                 conn, reading.last.claimant, reading.requests, reading.yielded, whole=True
             ):

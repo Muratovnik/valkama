@@ -41,7 +41,16 @@ from . import liveness, rollouts, usage_claims
 from .usage_claims import Claimant
 from .usage_clock import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT, Clock
 from .usage_context import Context
-from .usage_ledger import SELECT_PROVISIONAL, Fallback, Ledger, Row, moment, row_from, stamp
+from .usage_ledger import (
+    SELECT_PROVISIONAL,
+    Fallback,
+    Ledger,
+    Row,
+    moment,
+    row_from,
+    stamp,
+    write_listing_shares,
+)
 from .usage_prices import PRICE_BOOK
 from .usage_sources import SourceMemo, unparsed
 from .usage_steps import (
@@ -138,6 +147,8 @@ class Reading:
     last: Parsed | None
     #: Every request left to another run.
     yielded: set[int] = field(default_factory=set)
+    #: Every listing version the reading made, each with its skills' characters.
+    versions: list[tuple[int, dict[str, int]]] = field(default_factory=list)
 
 
 @dataclass
@@ -158,6 +169,7 @@ class Rereading:
     rows: list[Row] = field(default_factory=list)
     counted: dict[int, int | None] = field(default_factory=dict)
     yielded: set[int] = field(default_factory=set)
+    versions: list[tuple[int, dict[str, int]]] = field(default_factory=list)
     last: Parsed | None = None
 
     @classmethod
@@ -176,7 +188,11 @@ class Rereading:
         """What the whole reading gave, once `done`."""
 
         return Reading(
-            [*self.rows, *self.progress.provisional], self.counted, self.last, self.yielded
+            [*self.rows, *self.progress.provisional],
+            self.counted,
+            self.last,
+            self.yielded,
+            self.versions,
         )
 
 
@@ -408,6 +424,8 @@ class Collector:
                 conn.execute("ROLLBACK")
                 return False
             parsed.ledger.flush(conn, run_id, target.session, target.agent)
+            if parsed.context is not None:
+                write_listing_shares(conn, run_id, parsed.context.versions)
             conn.execute("COMMIT")
         except BaseException:
             if conn.in_transaction:
@@ -446,6 +464,8 @@ class Collector:
                 again.rows.extend(last.ledger.closed)
                 again.counted |= last.ledger.new_requests
                 again.yielded |= last.yielded
+                if last.context is not None:
+                    again.versions.extend(last.context.versions)
                 again.progress, again.last, again.offset = last.progress, last, reached
                 if time.monotonic() >= deadline:
                     break
@@ -526,8 +546,9 @@ class Collector:
         if clock.high is not None:
             # A turn placed by `fallback` is placed again at the latest moment read.
             ledger.place_open_turn(clock.high)
-        state["clock"], state["ledger"] = clock.state(), ledger.memo()
+        # The context first: its flush charges the rows, whose splits the ledger's memo keeps.
         state["sources"], state["context"] = joins.saved(), context.state()
+        state["clock"], state["ledger"] = clock.state(), ledger.memo()
         return Parsed(
             Progress(state, packet["item"], after, ledger.rows),
             ledger,
