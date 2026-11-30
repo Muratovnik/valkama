@@ -30,7 +30,7 @@
  * Escape, goes back to the track's row. + and − zoom about the mark. A stretch a fold cuts in two
  * is one stop, on its first part.
  */
-import { computed, nextTick, ref } from 'vue'
+import { computed, defineComponent, h, nextTick, ref } from 'vue'
 
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
@@ -204,9 +204,9 @@ function backToRow(event: KeyboardEvent) {
 }
 
 /**
- * The stretch whose stop holds focus, whose ring the lane draws over all it draws (`lane-ring`).
- * The ring stands only while a mark of the lane shows the keyboard's focus, as the styles say, so
- * focus a press placed shows none.
+ * The stretch whose stop took focus last, whose ring the lane draws over all it draws
+ * (`lane-ring`). The ring stands only while a mark of the lane shows the keyboard's focus, as the
+ * styles say, so focus a press placed shows none, and neither does focus gone from the lane.
  */
 const holding = ref<number | null>(null)
 
@@ -219,6 +219,27 @@ const ring = computed(() => {
   const part = drawn.value.find((one) => one.first && one.index === holding.value)
   return part ? { ...bandOf(part.mark), width: part.width, x: part.x } : null
 })
+
+/**
+ * The ring as a component of its own, so that only it draws again when focus moves: the lane's
+ * render, with every mark in it, reads nothing of where the ring stands: drawing the lane again
+ * at each key made a walk along the worst case take about two fifths longer.
+ */
+function drawRing() {
+  const at = ring.value
+  return at
+    ? h('rect', {
+        'aria-hidden': 'true',
+        'data-mark': 'ring',
+        'height': at.size,
+        'width': at.width,
+        'x': at.x,
+        'y': at.top,
+      })
+    : null
+}
+
+const LaneRing = defineComponent({ setup: () => drawRing })
 
 /** Where a key goes along the stretches, past any a fold holds whole, which draws nothing of it. */
 function nextShown(from: number, key: string): number | null {
@@ -287,7 +308,6 @@ defineExpose({ enter })
     :height="HEIGHT"
     :viewBox="`0 0 ${field.width} ${HEIGHT}`"
     @focusin="hold"
-    @focusout="holding = null"
   >
     <text
       v-for="fold in folds"
@@ -372,16 +392,7 @@ defineExpose({ enter })
       v-bind="columnAttrs(column)"
     />
     <!-- The keyboard's ring round the stop it holds, over every mark and column. -->
-    <rect
-      v-if="ring"
-      class="lane-ring"
-      aria-hidden="true"
-      data-mark="ring"
-      :x="ring.x"
-      :y="ring.top"
-      :width="ring.width"
-      :height="ring.size"
-    />
+    <LaneRing class="lane-ring" />
   </svg>
 </template>
 
@@ -462,7 +473,8 @@ defineExpose({ enter })
   fill: none;
   pointer-events: none;
 
-  .timeline-lane:has(.lane-mark:focus-visible) & {
+  /* A sibling and not the lane's `:has()`: that restyled every mark of the lane at each key. */
+  .lane-mark:focus-visible ~ & {
     display: inline;
   }
 }
