@@ -185,11 +185,13 @@ const edgesHeld = computed(() => !props.hasEdges && Boolean(props.keepEdges))
   white-space: normal;
 }
 
+/* Each sample in its line's colour (`GraphField`): a block's, and a context line's quieter one. */
 .stroke {
   width: 18px;
   border-top: 2px solid var(--color-graph-line);
 
   &.dashed {
+    border-top-color: var(--color-graph-line-muted);
     border-top-style: dashed;
   }
 
@@ -200,12 +202,21 @@ const edgesHeld = computed(() => !props.hasEdges && Boolean(props.keepEdges))
   }
 }
 
-/* A forced palette draws the field's live line in the colour it keeps for what is picked out
-   (`GraphField`), so the key's sample of it takes that colour too. */
+/* A forced palette draws the field's lines in colours of its own (`GraphField`): a block in the
+   text's, a context line in the one kept for what is quieter, a live line in the one kept for
+   what is picked out. The key's samples take the same, so each matches the line it names. */
 @media (forced-colors: active) {
-  .stroke.live {
-    border-top-color: Highlight;
+  .stroke {
+    border-top-color: CanvasText;
     forced-color-adjust: none;
+
+    &.dashed {
+      border-top-color: GrayText;
+    }
+
+    &.live {
+      border-top-color: Highlight;
+    }
   }
 }
 </style>

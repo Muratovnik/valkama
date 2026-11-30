@@ -149,10 +149,14 @@ export function useGraphCamera(input: CameraInput) {
     })
   }
 
-  /** Bring one target into sight when the keyboard reaches it (`revealView`). */
-  function reveal(node: Box, margin = FRAME_GAP) {
+  /**
+   * Bring one target into sight when the keyboard reaches it (`revealView`): whether the camera
+   * moves for it, which it does not when the target is in sight already.
+   */
+  function reveal(node: Box, margin = FRAME_GAP): boolean {
     const target = revealView(node, viewport.value, dimensions.value, margin)
     if (target) void setViewport(target, { duration: 0 })
+    return target !== null
   }
 
   /** A different scope: the camera it held for the last one means nothing here. */

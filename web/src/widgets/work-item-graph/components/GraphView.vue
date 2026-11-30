@@ -24,6 +24,7 @@ import { useI18n } from 'vue-i18n'
 import GraphBar from '@/widgets/work-item-graph/components/GraphBar.vue'
 import GraphControls from '@/widgets/work-item-graph/components/GraphControls.vue'
 import GraphEdge from '@/widgets/work-item-graph/components/GraphEdge.vue'
+import GraphEdgeLabels from '@/widgets/work-item-graph/components/GraphEdgeLabels.vue'
 import GraphEmptyState from '@/widgets/work-item-graph/components/GraphEmptyState.vue'
 import GraphField from '@/widgets/work-item-graph/components/GraphField.vue'
 import GraphFieldCorner from '@/widgets/work-item-graph/components/GraphFieldCorner.vue'
@@ -38,8 +39,10 @@ import { useGraphFlowElements } from '@/widgets/work-item-graph/composables/useG
 import { useGraphGroundTap } from '@/widgets/work-item-graph/composables/useGraphGroundTap.ts'
 import { useGraphKey } from '@/widgets/work-item-graph/composables/useGraphKey.ts'
 import { useGraphKeyboard } from '@/widgets/work-item-graph/composables/useGraphKeyboard.ts'
+import { useGraphLineJump } from '@/widgets/work-item-graph/composables/useGraphLineJump.ts'
 import { useGraphNodeMarks } from '@/widgets/work-item-graph/composables/useGraphNodeMarks.ts'
 import { useGraphPanCapture } from '@/widgets/work-item-graph/composables/useGraphPanCapture.ts'
+import { useGraphPanFocus } from '@/widgets/work-item-graph/composables/useGraphPanFocus.ts'
 import { useGraphProjection } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
 import type { OtherSpaceEnds } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
 import { useHeldHeight } from '@/widgets/work-item-graph/composables/useHeldHeight.ts'
@@ -51,6 +54,7 @@ import type {
   PlacedNode,
 } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type { GraphScope } from '@/widgets/work-item-graph/utils/graphLayout.ts'
+import { endBox } from '@/widgets/work-item-graph/utils/graphLineReach.ts'
 import { foldTarget, frameTarget } from '@/widgets/work-item-graph/utils/graphWalk.ts'
 
 import { waitingOn } from '@/entities/work-item/utils/waiting.ts'
@@ -98,6 +102,7 @@ const {
   emptySpace,
   focusSet,
   hiddenDone,
+  inHand,
   live,
   measure,
   openTotal,
@@ -271,6 +276,10 @@ const { nodes: flowNodes, edges: flowEdges } = useGraphFlowElements({
 })
 
 const canvas = useTemplateRef<HTMLElement>('canvas')
+// First: a press that stayed one moves the focus before a line or a frame's ground takes it.
+useGraphPanFocus(canvas, GRAPH_FLOW_ID)
+// Before the ground's tap: a press that finds a line is the line's, not the ground's under it.
+useGraphLineJump({ field: canvas, flowId: GRAPH_FLOW_ID, placed, reveal })
 useGraphGroundTap(canvas)
 useGraphPanCapture(canvas)
 const strip = useTemplateRef<HTMLElement>('strip')
@@ -280,6 +289,7 @@ const {
   isTabStop,
   onFocus: keyboardFocus,
   onKeydown,
+  walkTo,
 } = useGraphKeyboard({
   anchorId,
   arrivalId,
@@ -302,8 +312,37 @@ function onNodeFocus(id: string) {
   if (keyboardFocus(id)) applyFocus({ type: 'focus', id })
 }
 
-function onNodeBlur(id: string) {
+const edgeLabels = useTemplateRef<InstanceType<typeof GraphEdgeLabels>>('edgeLabels')
+
+/** The card lost focus; one that gave it to the labels of its own lines stays in hand there. */
+function onNodeBlur(id: string, to: EventTarget | null) {
+  if (edgeLabels.value?.keeps(to)) return
   applyFocus({ type: 'blur', id })
+}
+
+/** Each task a label may name, by id: drawn here, let through by no filter, or in another space. */
+const briefById = computed(
+  () =>
+    new Map(
+      [...(props.ends?.all ?? []), ...(props.spaceItems ?? []), ...props.items].map((item) => [
+        item.work_item_id,
+        item,
+      ]),
+    ),
+)
+function briefOf(id: string) {
+  const item = briefById.value.get(id)
+  return item ? { reference: item.reference, title: item.title } : null
+}
+
+/**
+ * A label sends the camera to the drawn end its line runs to, at the operator's zoom, as a
+ * press on the line does; from the keyboard, the keyboard walks there too.
+ */
+function goToEnd(end: string, keyboard: boolean) {
+  if (keyboard && walkTo(end)) return
+  const box = placed.value && endBox(placed.value, end)
+  if (box) reveal(box)
 }
 
 /** Which of a frame's two header buttons is the field's Tab stop, if either is. */
@@ -448,6 +487,16 @@ function toggleFrame(frameId: string) {
             :live="liveOf(node)"
             @focus="onNodeFocus"
             @blur="onNodeBlur"
+          />
+        </template>
+        <template #overlay>
+          <GraphEdgeLabels
+            ref="edgeLabels"
+            :placed="placed"
+            :task="inHand"
+            :brief="briefOf"
+            @go="goToEnd"
+            @release="(task) => applyFocus({ type: 'blur', id: task })"
           />
         </template>
       </GraphField>
