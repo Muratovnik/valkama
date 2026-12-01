@@ -51,6 +51,14 @@ export const DETAIL_TOOLTIPS = new Map([
     'where steady use from the window start would stand now, which a quota tile draws only as a tick on its bar, and its forecast, which it draws only as a hatched tail, named here, with the share and the state the tile says',
   ],
   [
+    'pages/analytics/components/ContextPanel.vue <span> v-tooltip.detail="item.hint"',
+    'how much of a row of the context composition is measured and how much estimated, where the row shows only its figures',
+  ],
+  [
+    'pages/analytics/components/ContextPanel.vue <span> v-tooltip.detail="unattributed.hint"',
+    'why the tokens of «Not attributed» are not placed, each reason with its tokens, where the row says at most that a transcript was not read again',
+  ],
+  [
     'pages/analytics/components/QuotaAccount.vue <span> v-tooltip.detail="other.read"',
     'how old the reading of a window of money is and who read it, where its line names only the window and its state',
   ],

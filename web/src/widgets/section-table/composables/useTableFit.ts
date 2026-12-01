@@ -35,7 +35,7 @@
  *
  * Each step is read in its own layout and the answer is set before the browser paints, so no frame
  * shows the table wider than its frame. That happens once what the table holds changes (`holds`),
- * once a font arrives, and whenever the box around it changes size. Laid out again, a table of seven
+ * once a font arrives, and whenever a frame in the box changes width. Laid out again, a table of seven
  * hundred rows took some 40 ms, so while the table holds the same, the width a step ran past its
  * frame at is kept, and the step is not laid out again where a frame, given even the room its
  * scrollbar takes, is narrower than that; the frames of one box are as wide as each other.
@@ -44,6 +44,8 @@ import { ref, watch } from 'vue'
 import type { Ref, WatchSource } from 'vue'
 
 import { useEventListener, useResizeObserver } from '@vueuse/core'
+
+import { NAMES_GIVE } from '@/shared/ui/chartTableGive.ts'
 
 /** The width the box's tables share for their names' column, set on each of them. */
 const NAMES = '--table-names-inline-size'
@@ -76,6 +78,13 @@ export function useTableFit(
    * what it needs.
    */
   let needs: Partial<Record<TableFit, number>> = {}
+  /** The frames' inner widths the last measure stood at, none before the first. */
+  let widths: string | null = null
+  const framesOf = (section: HTMLElement) => [
+    ...section.querySelectorAll<HTMLElement>('.chart-table-frame'),
+  ]
+  const widthsOf = (frames: readonly HTMLElement[]) =>
+    frames.map((frame) => frame.clientWidth).join(',')
 
   /** Lays the tables out at a step and reads whether each then stands in its frame's width. */
   function stands(section: HTMLElement, tables: readonly Framed[], at: TableFit) {
@@ -109,21 +118,26 @@ export function useTableFit(
   function measure() {
     const section = box.value
     if (!section) return
-    const tables = [...section.querySelectorAll<HTMLElement>('.chart-table-frame')].flatMap(
-      (frame) => {
-        const table = frame.querySelector('table')
-        return table ? [{ frame, table }] : []
-      },
-    )
+    const frames = framesOf(section)
+    const tables = frames.flatMap((frame) => {
+      const table = frame.querySelector('table')
+      return table ? [{ frame, table }] : []
+    })
     if (!tables.length) return
     const { steps, otherwise } = rule()
-    // Each step is read with every table at its own names' width; the shared one comes after.
-    for (const { table } of tables) table.style.removeProperty(NAMES)
+    // Each step is read with every table at its own names' width, the shared one coming after, and
+    // at the names' own least: what they give a sliver is the frame's to measure at the step taken
+    // (`chartTableGive.ts`), so a step never fits by what they gave at another.
+    for (const { frame, table } of tables) {
+      table.style.removeProperty(NAMES)
+      frame.style.removeProperty(NAMES_GIVE)
+    }
     // Set on the element as well as bound, so each measure reads its step now and the answer
     // stands on it before the next frame, whatever the binding does in between.
     fit.value = steps.find((at) => !past(tables, at) && stands(section, tables, at)) ?? otherwise
     section.dataset.fit = fit.value
     shareNames(tables)
+    widths = widthsOf(frames)
   }
 
   /** Reads every step again: what the table holds changed, or the type it is set in. */
@@ -132,7 +146,19 @@ export function useTableFit(
     measure()
   }
 
-  useResizeObserver(box, measure)
+  /**
+   * Reads the steps again once a frame's width changed. The box changing its height alone changes
+   * no step: rows wrapping once the names gave a sliver (`chartTableGive.ts`) change it so, and
+   * laid out again for that, the names would take their sliver back and the rows their height,
+   * and the box change again.
+   */
+  function resized() {
+    const section = box.value
+    if (section && widths !== null && widthsOf(framesOf(section)) === widths) return
+    measure()
+  }
+
+  useResizeObserver(box, resized)
   useEventListener(document.fonts, 'loadingdone', remeasure)
   watch([...holds], remeasure, { flush: 'post' })
 

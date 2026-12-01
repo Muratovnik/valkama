@@ -77,7 +77,7 @@ describe('the accounts beside the period before', () => {
     expect(changes(seatTable())).toEqual([
       // Three hours of its organization's work were placed on no account, against its ten
       // minutes: a percent would read the placing as growth.
-      ['1b1b1b1b', '10 min', 'Account not known before'],
+      ['1b1b1b1b', '10 min', 'Unknown before'],
       // The other organization placed all its work: the percent stands as it always has.
       ['5f5f5f5f', '1 h', '↑ 100%'],
       // Its own four hours outweigh the three unplaced: the percent stands too.
@@ -86,7 +86,7 @@ describe('the accounts beside the period before', () => {
       // Nothing now is a fall by its whole figure, whatever placed the work before.
       ['3d3d3d3d', '5 min', '↓ 100%'],
     ])
-    expect(changes(seatTable('ru'))[0]).toEqual(['1b1b1b1b', '10 мин', 'Ранее неизвестен'])
+    expect(changes(seatTable('ru'))[0]).toEqual(['1b1b1b1b', '10 мин', 'Был неизвестен'])
   })
 
   it('leave a percent to every value of another dimension, an organization included', () => {

@@ -36,7 +36,18 @@ PAUSES_PATH = "/api/analytics/pauses"
 CONTEXT_PATH = "/api/analytics/context"
 
 _PARAMETERS = frozenset(
-    {"from", "to", "step", "utc_offset", "group_by", "compare", "none", "space", *usage.DIMENSIONS}
+    {
+        "from",
+        "to",
+        "step",
+        "utc_offset",
+        "group_by",
+        "compare",
+        "none",
+        "space",
+        "listing",
+        *usage.DIMENSIONS,
+    }
 )
 
 
@@ -89,19 +100,20 @@ def _offset(parameters: Mapping[str, list[str]]) -> int:
         ) from error
 
 
-def _compare(parameters: Mapping[str, list[str]]) -> bool:
-    value = _first(parameters, "compare")
+def _switch(parameters: Mapping[str, list[str]], name: str) -> bool:
+    value = _first(parameters, name)
     if value is None or value == "false":
         return False
     if value == "true":
         return True
-    raise AnalyticsHttpError(400, "invalid_request", "compare must be true or false")
+    raise AnalyticsHttpError(400, "invalid_request", f"{name} must be true or false")
 
 
 def _usage(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
     """What agent work spent in a period: `from`, `to`, `step`, `utc_offset`, `group_by`,
-    a filter per dimension, `none`, `compare` and `space`, the one space it is narrowed to,
-    named as the other reads that take a space name it."""
+    a filter per dimension, `none`, `compare`, `space`, the one space it is narrowed to,
+    named as the other reads that take a space name it, and `listing`, each skill's share of
+    the skill listing beside the rows grouped by `context_source`."""
 
     _refuse_unknown(parameters, _PARAMETERS)
     request = usage.query(
@@ -116,8 +128,9 @@ def _usage(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dic
             if _first(parameters, dimension) is not None
         },
         none=_list(parameters, "none"),
-        compare=_compare(parameters),
+        compare=_switch(parameters, "compare"),
         space=_first(parameters, "space"),
+        listing=_switch(parameters, "listing"),
     )
     return {"interface_version": ANALYTICS_API_INTERFACE, "usage": usage.read(conn, request)}
 

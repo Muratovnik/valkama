@@ -1,6 +1,7 @@
 /**
- * The Analytics page counts each opening once, and a count that cannot be written costs
- * the person nothing: no error, no wait, no unhandled rejection.
+ * The Analytics page counts each opening once, and each showing of its section of the context
+ * composition, and a count that cannot be written costs the person nothing: no error, no wait,
+ * no unhandled rejection.
  */
 import { createI18n } from 'vue-i18n'
 
@@ -122,6 +123,27 @@ describe('an opening of the Analytics page', () => {
       'page_open',
       'page_open',
     ])
+  })
+
+  it('counts the context composition each time its section is shown, and no other section', async () => {
+    const reports = serve()
+    const kinds = () => reports.map((report) => (report as { kind: string }).kind)
+    const page = mount(AnalyticsView, { global: { plugins: [i18n()] } })
+    await flushPromises()
+    await page.setProps({ routeState: { by: 'pauses' } })
+    await page.setProps({ routeState: { by: 'model' } })
+    await flushPromises()
+    expect(kinds()).toEqual(['page_open'])
+
+    await page.setProps({ routeState: { by: 'context_composition' } })
+    await flushPromises()
+    expect(kinds()).toEqual(['page_open', 'context_open'])
+    // Read again in place, the section is the same opening; shown again, a new one.
+    await page.setProps({ routeState: { by: 'context_composition', period: 'today' } })
+    await page.setProps({ routeState: { by: 'model' } })
+    await page.setProps({ routeState: { by: 'context_composition' } })
+    await flushPromises()
+    expect(kinds()).toEqual(['page_open', 'context_open', 'context_open'])
   })
 })
 

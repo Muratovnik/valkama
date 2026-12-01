@@ -11,5 +11,7 @@ public/
 package-lock.json
 # Written by tests/test_web_contract_fixtures.py from the server, byte for byte.
 tests/fixtures/server/
+# Written by tests/test_analytics_context_section.py from the server and the command.
+tests/fixtures/context-section/
 # The design document is prose kept by hand, not formatted: outside the format check.
 ../DESIGN.md

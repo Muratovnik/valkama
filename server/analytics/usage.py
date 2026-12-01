@@ -57,7 +57,12 @@ in it: its work is in the figures already.
 Grouped by `context` or `context_source`, and only then, the answer also says what the
 requests made while each skill ran spent (`skill_windows`), cut by time as their stretches
 are and filtered as they are. A request counts in every window open when it was made, so the
-windows overlap the groups and one another, and no total, group or step holds them.
+windows overlap the groups and one another, and no total, group or step holds them. Such an
+answer also says how far reading the runs again has come (`reading`, as `valkama doctor`
+counts it), and a group whose parts hold a turn still running says so (`running`): a later
+write can still move it. Grouped by `context_source` alone and asked for `listing`, it says each
+skill's share of the skill listing too (`listing`), apart from the rows, which the listing's own
+row already holds whole.
 """
 
 from __future__ import annotations
@@ -77,6 +82,7 @@ from ..planning import usage as item_usage
 from ..planning.usage import MAX_STEPS, STEPS, UsageQueryError, Value
 from ..projects import project_registry
 from ..quota import accounts, seats
+from ..telemetry import usage_reread
 from . import context_parts, skill_windows, space_scope
 
 ACCOUNT = "account"
@@ -137,8 +143,10 @@ _ITEM, _SESSION, _LAUNCH, _EFFORT, _ENVIRONMENT, _ITEM_HELD, _AGENT, _ADVISOR = 
 _FOLDER = _ADVISOR + 1
 #: The stretch's own id, which its context's parts name (`context_parts`).
 _SEGMENT = _FOLDER + 1
+#: Whether a later write in the stretch's turn can still move it: the turn is running.
+_PROVISIONAL = _SEGMENT + 1
 #: Where a row carries its seat's value, added to the read's rows when a seat is needed.
-_SEAT = _SEGMENT + 1
+_SEAT = _PROVISIONAL + 1
 #: The token columns stand in `TOKEN_KINDS` order. `i.work_item_id` says whether the store
 #: still holds the item; its projects are read for the items the period holds, in one walk.
 SEGMENTS = (
@@ -146,7 +154,8 @@ SEGMENTS = (
     " s.input_tokens, s.cached_read_tokens, s.cache_write_5m_tokens, s.cache_write_1h_tokens,"
     " s.output_tokens, s.reasoning_tokens,"
     " s.organization, s.work_item_id, s.session_id, r.launch_class, s.effort, s.environment,"
-    " i.work_item_id, s.agent_id, s.advisor, json_extract(r.state, '$.folder'), s.id"
+    " i.work_item_id, s.agent_id, s.advisor, json_extract(r.state, '$.folder'), s.id,"
+    " s.provisional"
     " FROM usage_segments s"
     " LEFT JOIN usage_runs r ON r.id = s.run_id"
     " LEFT JOIN work_items i ON i.work_item_id = s.work_item_id"
@@ -191,8 +200,9 @@ class UsageQuery:
     #: The space the work is narrowed to, by its key, id or name; `None` reads every space.
     space: str | None = None
     #: Grouped by `context_source`, the skill listing's part is also shared out among its
-    #: skills, each a group of its own (`LISTED`). Those groups overlap the listing's, so no
-    #: published read sets this: the context read (`context`) takes them apart.
+    #: skills, each a group of its own (`LISTED`). Those groups overlap the listing's, so a
+    #: read that sets this takes them apart: the context read (`context`), and the period read,
+    #: which answers them in `listing`, beside the rows and in none of them.
     listing: bool = False
 
 
@@ -236,9 +246,11 @@ def query(
     none: Sequence[str] = (),
     compare: bool = False,
     space: str | None = None,
+    listing: bool = False,
 ) -> UsageQuery:
     """A request checked whole, or a refusal naming the first thing wrong in it; a space the
-    store does not hold is refused when the request is read."""
+    store does not hold is refused when the request is read. `listing` asks for each skill's
+    share of the skill listing, grouped by `context_source` alone."""
 
     begins, ends = item_usage.period(start, end, step=step, utc_offset=utc_offset, compare=compare)
     grouped = _dimensions(group_by, "group_by")
@@ -246,6 +258,8 @@ def query(
         raise UsageQueryError(f"group_by takes at most {MAX_GROUPS} dimensions")
     if len(CONTEXT_DIMENSIONS.intersection(grouped)) > 1:
         raise UsageQueryError(f"group_by takes one of {CONTEXT} and {CONTEXT_SOURCE}, not both")
+    if listing and grouped != [CONTEXT_SOURCE]:
+        raise UsageQueryError(f"listing is read grouped by {CONTEXT_SOURCE} alone")
     admitted: dict[str, set[Value]] = {}
     for dimension, values in (filters or {}).items():
         _dimensions([dimension], "a filter")
@@ -263,6 +277,7 @@ def query(
         filters={dimension: frozenset(values) for dimension, values in admitted.items()},
         compare=compare,
         space=space,
+        listing=listing,
     )
 
 
@@ -287,6 +302,8 @@ class Tally:
     calls: int | None = None
     appended: int = 0
     estimated_tokens: int = 0
+    #: Whether a part of a turn still running is in it, which a later write can move.
+    running: bool = False
 
     def add(self, part: _Part) -> None:
         self.milliseconds += part.milliseconds
@@ -318,6 +335,7 @@ class Tally:
                 estimated_tokens=other.estimated_tokens,
             )
         )
+        self.running = self.running or other.running
 
     def priced(self) -> int:
         """Its tokens of the priced kinds: `reasoning` is part of `output`."""
@@ -341,6 +359,7 @@ class Tally:
                 "quality": None,
                 **spent,
                 **self.context_measures(),
+                "running": self.running,
             }
         return {
             "agent_seconds": self.milliseconds / _MILLISECOND,
@@ -1094,6 +1113,8 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
             combinations.setdefault(key, set()).add(project_reads.of(row) or frozenset())
         if windows is not None and placed:
             _add_windows(row, windows.get(int(row[_SEGMENT]), ()), bounds, first, main, earlier)
+        # Only a group of what the context held says its turn is still running.
+        running = cuts is not None and bool(row[_PROVISIONAL])
         unpriced_model = (
             row[_MODEL]
             if row[_COST] is None
@@ -1116,7 +1137,10 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
                 ]
             )
             for group, share in grouped:
-                window.groups.setdefault(group, Tally(context=cuts is not None)).add(share)
+                tally = window.groups.setdefault(group, Tally(context=cuts is not None))
+                tally.add(share)
+                if running:
+                    tally.running = True
             if unpriced_model is not None:
                 window.unpriced_models.add(unpriced_model)
             if placed and interval >= first:
@@ -1171,8 +1195,47 @@ def tallies(
     return found.main.total, found.main.groups, found.main.skills
 
 
+def _listed_apart(found: _Pass) -> dict[str | None, Tally]:
+    """Takes each skill's share of the listing (`LISTED`) out of every group of the pass, so
+    the rows, the steps and the comparison add up as they do without it; the period's shares,
+    by skill, `None` for a version no share was kept for."""
+
+    listed: dict[str | None, Tally] = {}
+    for groups in (found.main.groups, found.earlier.groups, *found.by_step):
+        for key in [key for key in groups if str(key[0]).startswith(LISTED)]:
+            tally = groups.pop(key)
+            if groups is found.main.groups:
+                listed[str(key[0])[len(LISTED) :] or None] = tally
+    return listed
+
+
+def _listing_lines(listed: Mapping[str | None, Tally]) -> list[dict]:
+    """The skills' shares of the listing, the most tokens first, as the context read ranks
+    them, each with its share of the listing's tokens to four places."""
+
+    whole = sum(tally.priced() for tally in listed.values())
+    ranked = sorted(
+        listed.items(),
+        key=lambda entry: (
+            -entry[1].priced(),
+            -(entry[1].micro_usd or 0),
+            entry[0] is None,
+            entry[0] or "",
+        ),
+    )
+    return [
+        {
+            "skill": skill,
+            "share": round(tally.priced() / whole, 4) if whole else None,
+            **tally.measures(),
+        }
+        for skill, tally in ranked
+    ]
+
+
 def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
     found = _collect(conn, request)
+    listed = _listed_apart(found) if request.listing else None
     bounds, first, main, earlier = found.bounds, found.first, found.main, found.earlier
     namer = _Namer(
         conn,
@@ -1237,6 +1300,10 @@ def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
         answer["skill_windows"] = skill_windows.lines(main.skills)
         if answer["comparison"] is not None:
             answer["comparison"]["skill_windows"] = skill_windows.lines(earlier.skills)
+        standing = usage_reread.standing(conn)
+        answer["reading"] = {"runs_current": standing.current, "runs_waiting": standing.waiting}
+    if listed is not None:
+        answer["listing"] = _listing_lines(listed)
     return answer
 
 

@@ -81,14 +81,15 @@ describe('the quota tiles', () => {
     const sections = page
       .findAll('.analytics-rail-entry')
       .map((one) => one.attributes('data-section'))
-    expect(sections.slice(0, 5)).toEqual([
+    expect(sections.slice(0, 6)).toEqual([
       'overview',
       'token_kind',
       'quota_five_hour',
       'quota_week',
       'pauses',
+      'context_composition',
     ])
-    expect(sections[5]).toBe('seat')
+    expect(sections[6]).toBe('seat')
     expect(reads.quotaAsked).toHaveLength(1)
     expect(reads.quotaAsked[0]?.get('utc_offset')).toBe(String(-NOW.getTimezoneOffset()))
   })

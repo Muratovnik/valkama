@@ -1,0 +1,262 @@
+{
+  "interface_version": "valkama-usage-context",
+  "period": {
+    "from": "2030-03-04T00:00:00+00:00",
+    "to": "2030-03-05T00:00:00+00:00"
+  },
+  "item": null,
+  "session": null,
+  "by": "listing",
+  "limit": 50,
+  "cost_basis": "An estimate at public API list prices for each request. A subscription pays differently, so this is not a bill.",
+  "attribution_basis": "A request splits by its sources: what grew between two requests goes to the records that came between them, measured when one source added it and shared by characters when several did; what a request read again goes to each source by its live tokens.",
+  "window_basis": "A skill's window is what the requests from its call to the end of its turn, and the subagents launched meanwhile, spent. A request counts in every window open when it was made, so the windows overlap the classes and one another and add up with neither.",
+  "total": {
+    "tokens": {
+      "input": 415,
+      "cached_read": 5940,
+      "cache_write_5m": 455,
+      "cache_write_1h": null,
+      "output": 83,
+      "reasoning": 10
+    },
+    "estimated_api_cost_usd": 0.0269,
+    "unpriced_tokens": 0,
+    "calls": 13,
+    "appended_tokens": 820,
+    "estimated_tokens": 2070,
+    "attribution": "mixed"
+  },
+  "classes": [
+    {
+      "class": "tool",
+      "tokens": {
+        "input": 300,
+        "cached_read": 2800,
+        "cache_write_5m": 380,
+        "cache_write_1h": null,
+        "output": 0,
+        "reasoning": 0
+      },
+      "estimated_api_cost_usd": 0.015,
+      "unpriced_tokens": 0,
+      "calls": 9,
+      "appended_tokens": 650,
+      "estimated_tokens": 60,
+      "attribution": "mixed"
+    },
+    {
+      "class": "base",
+      "tokens": {
+        "input": 0,
+        "cached_read": 2000,
+        "cache_write_5m": 0,
+        "cache_write_1h": null,
+        "output": 0,
+        "reasoning": 0
+      },
+      "estimated_api_cost_usd": 0.004,
+      "unpriced_tokens": 0,
+      "calls": 0,
+      "appended_tokens": 0,
+      "estimated_tokens": 2000,
+      "attribution": "estimated"
+    },
+    {
+      "class": "skill",
+      "tokens": {
+        "input": 50,
+        "cached_read": 600,
+        "cache_write_5m": 50,
+        "cache_write_1h": null,
+        "output": 0,
+        "reasoning": 0
+      },
+      "estimated_api_cost_usd": 0.0019,
+      "unpriced_tokens": 0,
+      "calls": 2,
+      "appended_tokens": 100,
+      "estimated_tokens": 0,
+      "attribution": "measured"
+    },
+    {
+      "class": "user",
+      "tokens": {
+        "input": 40,
+        "cached_read": 300,
+        "cache_write_5m": 20,
+        "cache_write_1h": null,
+        "output": 0,
+        "reasoning": null
+      },
+      "estimated_api_cost_usd": 0.002,
+      "unpriced_tokens": 0,
+      "calls": 1,
+      "appended_tokens": 60,
+      "estimated_tokens": 0,
+      "attribution": "measured"
+    },
+    {
+      "class": "unattributed",
+      "tokens": {
+        "input": 15,
+        "cached_read": 140,
+        "cache_write_5m": 5,
+        "cache_write_1h": null,
+        "output": 1,
+        "reasoning": null
+      },
+      "estimated_api_cost_usd": 0.0008,
+      "unpriced_tokens": 0,
+      "calls": 0,
+      "appended_tokens": 0,
+      "estimated_tokens": 0,
+      "attribution": "measured"
+    },
+    {
+      "class": "instructions",
+      "tokens": {
+        "input": 10,
+        "cached_read": 100,
+        "cache_write_5m": 0,
+        "cache_write_1h": null,
+        "output": 0,
+        "reasoning": 0
+      },
+      "estimated_api_cost_usd": 0.0003,
+      "unpriced_tokens": 0,
+      "calls": 1,
+      "appended_tokens": 10,
+      "estimated_tokens": 10,
+      "attribution": "mixed"
+    },
+    {
+      "class": "output",
+      "tokens": {
+        "input": 0,
+        "cached_read": 0,
+        "cache_write_5m": 0,
+        "cache_write_1h": null,
+        "output": 82,
+        "reasoning": 10
+      },
+      "estimated_api_cost_usd": 0.0029,
+      "unpriced_tokens": 0,
+      "calls": 0,
+      "appended_tokens": 0,
+      "estimated_tokens": 0,
+      "attribution": "measured"
+    }
+  ],
+  "sources": [
+    {
+      "skill": "release-notes",
+      "share": 0.5,
+      "tokens": {
+        "input": 15,
+        "cached_read": 200,
+        "cache_write_5m": 15,
+        "cache_write_1h": null,
+        "output": 0,
+        "reasoning": 0
+      },
+      "estimated_api_cost_usd": 0.0005,
+      "unpriced_tokens": 0,
+      "calls": null,
+      "appended_tokens": 30,
+      "estimated_tokens": 230,
+      "attribution": "estimated"
+    },
+    {
+      "skill": "code-review",
+      "share": 0.3326,
+      "tokens": {
+        "input": 10,
+        "cached_read": 133,
+        "cache_write_5m": 10,
+        "cache_write_1h": null,
+        "output": 0,
+        "reasoning": 0
+      },
+      "estimated_api_cost_usd": 0.000333,
+      "unpriced_tokens": 0,
+      "calls": null,
+      "appended_tokens": 20,
+      "estimated_tokens": 153,
+      "attribution": "estimated"
+    },
+    {
+      "skill": "test-plan",
+      "share": 0.1674,
+      "tokens": {
+        "input": 5,
+        "cached_read": 67,
+        "cache_write_5m": 5,
+        "cache_write_1h": null,
+        "output": 0,
+        "reasoning": 0
+      },
+      "estimated_api_cost_usd": 0.000167,
+      "unpriced_tokens": 0,
+      "calls": null,
+      "appended_tokens": 10,
+      "estimated_tokens": 77,
+      "attribution": "estimated"
+    }
+  ],
+  "rest": null,
+  "unattributed": [
+    {
+      "reason": "no_records",
+      "tokens": {
+        "input": 10,
+        "cached_read": 90,
+        "cache_write_5m": 0,
+        "cache_write_1h": null,
+        "output": 0,
+        "reasoning": null
+      },
+      "estimated_api_cost_usd": 0.0004,
+      "unpriced_tokens": 0,
+      "calls": 0,
+      "appended_tokens": 0,
+      "estimated_tokens": 0,
+      "attribution": "measured"
+    },
+    {
+      "reason": "not_reread",
+      "tokens": {
+        "input": 5,
+        "cached_read": 50,
+        "cache_write_5m": 5,
+        "cache_write_1h": null,
+        "output": 1,
+        "reasoning": null
+      },
+      "estimated_api_cost_usd": 0.0004,
+      "unpriced_tokens": 0,
+      "calls": 0,
+      "appended_tokens": 0,
+      "estimated_tokens": 0,
+      "attribution": "measured"
+    }
+  ],
+  "skill_windows": [
+    {
+      "skill": "release-notes",
+      "requests": 3,
+      "tokens": {
+        "input": 20,
+        "cached_read": 1500,
+        "cache_write_5m": 40,
+        "cache_write_1h": null,
+        "output": 30,
+        "reasoning": null
+      },
+      "estimated_api_cost_usd": 0.005,
+      "unpriced_tokens": 0
+    }
+  ],
+  "skill_windows_left": 0,
+  "truncated": false
+}

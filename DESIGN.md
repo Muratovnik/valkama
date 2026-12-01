@@ -1054,7 +1054,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   category's name; scrolling, its last categories stood out of sight until the
   table's end. Sideways scroll is the last resort: only a table of figures whose
   least does not fit and that does not stack scrolls, at its second step, its
-  names held at the frame's start. Analytics' tables take no third step: their owner chose a
+  names held at the frame's start. A scroll of less than 24px is given back, first by the
+  headings standing at their floor and then by the names' column, so no table scrolls by a
+  sliver; the ru context table at 1024 scrolled 3px. Analytics' tables take no third step: their owner chose a
   second line and the sideways scroll for them. The tables of one section stand at one step and
   on one set of columns: their names' column takes the width the widest of theirs takes there, and
   the figures share the rest alike, so a column stands at one edge in each; laid out by its own
@@ -3746,8 +3748,8 @@ line, and on a narrow screen the way back over the section names nothing a secon
 sentence longer than 90 characters, and each caveat stands in its section's «ⓘ» alone.
 
 The rail holds a tile for the overview, one for the token kinds, two for the subscription
-quota — «Five hours» and «Week» —, an entry for «Pauses» and one tile for each dimension of the
-read: account, organization, project, task, executor, role, launch class, model, effort and
+quota — «Five hours» and «Week» —, an entry for «Pauses», a tile for «Context composition» and
+one tile for each dimension of the read: account, organization, project, task, executor, role, launch class, model, effort and
 environment. «Pauses» shows how much of the prompt cache a model request read after a pause of
 each length, a table per client, role, model and sign-in with a line per bucket of pause its
 requests fell in. The tables are stacked, and every one has the same seven columns at the same
@@ -3771,6 +3773,29 @@ first moment of the read. A first read can outlast the browser's wait, so the se
 many runs it has parsed and the page asks again, saying how far it got in the wait's one panel,
 on a line the panel holds from the wait's first moment (`PlatformStatePanel`'s `waitDetail`): a
 line of its own over the panel pushed it 41 px down and was a second sign of the one wait.
+«Context composition» shows what the period's requests held in their context: the period read
+grouped by source with the skill listing's shares (`useContextRead`), with the page's filters and
+scope, asked whatever section is on show, since its tile says the class with the most tokens, its
+share, how many classes there were and a bar of their shares, as the token kinds' tile does. Its
+section has the period's tokens and cost, the classes ranked by tokens with «Not attributed»
+closing them, and one tree table: class, source, and under the skill listing each skill's share
+of it, the first five and «Other N». The table has six columns — the name, the cost, what the
+source added, the cache reads, the cache writes and the input — sorted by cost first; what the
+model answered and how many calls brought a source stand on a line under its name, as the owner
+chose. No column is hidden at any width: a table wider than its frame scrolls in it, the names
+held at its start, and every row asks the names' column the width of the third level and the
+frame keeps its scrollbar's room, so opening a row moves no figure: the scrollbar coming moved
+each 10px. Sorted by its names, each level of the tree stands in the order of its names.
+«Not attributed» is the last row whatever the sort, its reasons in its
+hint, and a row's hint says how much of it is measured. A skill's window — what requests cost
+while it ran — is a line of its own under the skill's name, after the row's own line and saying
+it is the window's, in no sum and no bar; that windows overlap is
+said in the «ⓘ» with the split's other caveats. While runs wait to be read again a note over the
+figures says how far reading has come, and the rows a turn still running wrote say «running»
+under a note that the session is open. A first read that fails says so with a retry; a read again
+that fails keeps the figures, and the bar says so as it does for the page's own read. A source is
+no filter of the page, so its rows add none to the filter. Each opening
+of the section is counted (`context_open`).
 «Account» is the subscription account the work was spent on (`seat`), «Organization» the
 organization it was billed to; an old link's `account` filter still filters by organization.
 «Executor» lists the sessions of agents that did the work; planning calls a session by the same
@@ -3868,9 +3893,10 @@ overview, the table's lines and its total, the tokens by kind — none of them e
 changed most: which account that work ran under is not known, so a percent read the readings
 starting to place the work as growth, a rise of thousands of percent on an account that had
 worked all along. The rail's tile says it in words of its own, «Not known before», where the
-table and the cards say «Account not known before»: beside the tile's total the whole phrase cut
-«6 h» into an ellipsis by 9px at 1440px. The Russian table says «Ранее неизвестен», as short as
-a figure, where the rail keeps «Раньше не определён». Work with no value in the dimension, or of a value
+cards say «Account not known before»: beside the tile's total the whole phrase cut «6 h» into an
+ellipsis by 9px at 1440px. The table says it in a figure's width, «Unknown before» and «Был
+неизвестен», where the Russian cards say «Ранее неизвестен» and the rail «Раньше не определён».
+Work with no value in the dimension, or of a value
 nobody can place — an unknown model — is ranked where its figure puts it, in the neutral colour;
 a list of free text sets it apart after its values instead, with its bar on their scale. A value
 keeps one colour on the whole page: in its tile, its bar, its small chart and its share of
@@ -3899,7 +3925,12 @@ says why it has no figure says it in a figure's width, in every language: «Ра
 «Без токенов», «Оба без цены», «No price before»; the heading over it names the period it is
 compared with, and the section's tiles say the whole sentence. In whole sentences, «Нет цены ни
 в одном периоде» made the change's column 215px wide and stood the change 76px past the frame
-at 1280px.
+at 1280px. With the rail widened by the context composition's entry, the change's column has
+136px at 1280px in Russian under the tokens: «Account not known before», 186px, and «Ранее без
+токенов», 142px, stood the change past the frame, and the table says «Unknown before», «Был
+неизвестен» and «Токенов не было», none of them over 131px. The English column has 162px there:
+«No tokens in either», 139px, and «No price in either», 129px, keep their meaning, where «in
+both» read as perhaps in one.
 
 The second dimension is the section's, not the table's: «Split by» in the section's heading
 chooses it, and the ranked bars, the small charts, the period columns and the table all read

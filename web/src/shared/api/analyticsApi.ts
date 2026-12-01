@@ -52,6 +52,8 @@ export type UsageStep = (typeof USAGE_STEPS)[number]
 
 const seconds = () => z.number().nonnegative()
 const moment = () => boundedText(MOMENT, 96)
+/** A moment with its own offset, as the read writes it; the context read's answer reads it too. */
+export const usageMoment = moment
 /**
  * The answer's own moment, once it names an instant, as UTC with a `Z`: the one grammar the page
  * state checks (`platformUiState`). The same instant, but no longer at the answer's offset, so a
@@ -69,7 +71,8 @@ const utcMoment = () =>
   })
 const onTheSide = () => z.string().max(200)
 
-const measures = {
+/** A period's or a step's measures, which the context read's answer carries too. */
+export const usageMeasures = {
   agent_seconds: seconds(),
   estimated_seconds: seconds(),
   quality: enumField(['observed', 'estimated', 'mixed'] as const).nullable(),
@@ -121,10 +124,10 @@ const groupSchema = z
     if (issue) context.addIssue({ code: 'custom', path: ['seat', 'id'], message: issue })
   })
 
-const rowSchema = strictObject({ group: groupSchema, ...measures })
+const rowSchema = strictObject({ group: groupSchema, ...usageMeasures })
 
-const totalSchema = strictObject({
-  ...measures,
+export const usageTotalSchema = strictObject({
+  ...usageMeasures,
   unpriced_models: z.array(boundedText(RUN_TEXT, 200)),
 })
 
@@ -133,27 +136,33 @@ const totalSchema = strictObject({
  * reading placed it on an account (`<organization>/`), grouped as the rows are and held to every
  * other filter; null with no such filter. It is in no other figure.
  */
-const unplacedSchema = strictObject({ total: totalSchema, rows: z.array(rowSchema) }).nullable()
+const unplacedSchema = strictObject({
+  total: usageTotalSchema,
+  rows: z.array(rowSchema),
+}).nullable()
+
+/** The period an answer is of, its step and its offset. */
+export const usagePeriodSchema = strictObject({
+  from: moment(),
+  to: moment(),
+  step: enumField(USAGE_STEPS),
+  utc_offset: z.number().int().min(-840).max(840),
+})
 
 const usageSchema = strictObject({
-  period: strictObject({
-    from: moment(),
-    to: moment(),
-    step: enumField(USAGE_STEPS),
-    utc_offset: z.number().int().min(-840).max(840),
-  }),
+  period: usagePeriodSchema,
   group_by: z.array(z.enum(USAGE_DIMENSIONS)).max(2),
   cost_basis: z.string().min(1).max(512),
   last_event_at: moment().nullable(),
-  total: totalSchema,
+  total: usageTotalSchema,
   rows: z.array(rowSchema),
   series: z.array(
-    strictObject({ start: moment(), end: moment(), ...measures, groups: z.array(rowSchema) }),
+    strictObject({ start: moment(), end: moment(), ...usageMeasures, groups: z.array(rowSchema) }),
   ),
   unplaced: unplacedSchema,
   comparison: strictObject({
     period: strictObject({ from: moment(), to: moment() }),
-    total: totalSchema,
+    total: usageTotalSchema,
     rows: z.array(rowSchema),
     unplaced: unplacedSchema,
   }).nullable(),
