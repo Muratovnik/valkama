@@ -268,6 +268,82 @@ export function sessionUsage(overrides: Partial<SessionUsage> = {}): SessionUsag
   }
 }
 
+type Context = NonNullable<ItemUsage['context']>
+type ContextLine = Context['sources'][number]
+
+/** The figures a context line has beside its tokens and cost, with nothing estimated. */
+function contextMeasures(tokens: UsageTokens, cost: number | null): Context['total'] {
+  return {
+    tokens,
+    estimated_api_cost_usd: cost,
+    unpriced_tokens: 0,
+    calls: 1,
+    appended_tokens: 0,
+    estimated_tokens: 0,
+    attribution: 'measured',
+  }
+}
+
+const contextLine = (tokens: UsageTokens, cost: number | null, provisional = false) => ({
+  ...contextMeasures(tokens, cost),
+  provisional,
+})
+
+/**
+ * What the rich item's context went to, as the read says it: five sources, the rest and what no
+ * record explains, in these shares of its tokens and these costs, which add up to the item's,
+ * $240.67. `subjects` renames the first sources; `running` marks sources a turn still running
+ * holds tokens of, by subject; `unread`, the share of the work still to be read again, moves
+ * that much of every source into «Not attributed».
+ */
+export const CONTEXT_SHARES: readonly [ContextLine['class'], string | null, number, number][] = [
+  ['tool', 'Bash', 0.31, 69.82],
+  ['tool', 'Read', 0.14, 31.28],
+  ['skill', 'plugin:docs-assistant:changelog-review', 0.09, 19.25],
+  ['tool', 'mcp:valkama/get_work_item', 0.07, 16.84],
+  ['output', 'response', 0.06, 33.69],
+]
+const REST: [number, number] = [0.3, 62.57]
+
+export function contextUsage(
+  options: { running?: readonly string[]; unread?: number } = {},
+): Context {
+  const unread = options.unread ?? 0
+  const read = 1 - unread
+  const shares = [
+    ...CONTEXT_SHARES.map((line) => [line[2] * read, line[3] * read]),
+    [REST[0] * read, REST[1] * read],
+  ]
+  const attributed = shares.reduce((sum, [share]) => sum + share, 0)
+  const spent = shares.reduce((sum, [, cost]) => sum + cost, 0)
+  const parts = splitTokens(SPENT, [...shares.map(([share]) => share), 1 - attributed])
+  const unattributed = contextLine(
+    parts.at(-1) ?? NO_TOKENS,
+    Math.round((240.67 - spent) * 100) / 100,
+  )
+  const running = new Set(options.running ?? [])
+  return {
+    limit: 5,
+    attribution_basis: 'A request splits by its sources.',
+    total: contextMeasures(SPENT, 240.67),
+    provisional: running.size > 0,
+    classes: [],
+    sources: CONTEXT_SHARES.map(([klass, subject], index) => ({
+      class: klass,
+      subject,
+      ...contextLine(parts[index], shares[index][1], running.has(subject ?? '')),
+    })),
+    rest: { count: 12, ...contextLine(parts[CONTEXT_SHARES.length], shares[5][1]) },
+    unattributed: [
+      {
+        reason: unread > 0 ? 'not_reread' : 'no_records',
+        ...unattributed,
+        provisional: running.has('unattributed'),
+      },
+    ],
+  }
+}
+
 /** What a session with no run read left out of work: nothing, in every class. */
 export const NOTHING_LEFT_OUT: SessionUsage['excluded'] = {
   human: 0,

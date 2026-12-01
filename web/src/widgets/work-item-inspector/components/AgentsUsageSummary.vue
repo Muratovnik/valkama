@@ -10,6 +10,14 @@
  * adviser — under which organization, and what it took of each account's weekly quota
  * (`UsageQuota`).
  *
+ * Last, what the context of that same work went to (`contextRows`): its first five sources, the
+ * rest and what no record explains, each with its share of the work's tokens and its cost, which
+ * add up to the head's tokens and cost; a goal's or a stage's with its contents, and its caption
+ * says so. A row a turn still running holds tokens of says it is running. While part of the runs
+ * is still read again, a line under the rows says it stands in «Not attributed». Each row carries
+ * `data-source`, its source's class and subject or `rest` or `unattributed`, which is what a
+ * reader selects it by. The block has no link of its own: the one above opens the same work.
+ *
  * A cost nobody reported says so and is never a zero. A read that failed says that it failed,
  * because not knowing is not the same as there being nothing, and offers to read again.
  */
@@ -20,6 +28,8 @@ import UsageAccounts from '@/widgets/work-item-inspector/components/UsageAccount
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
 import UsageQuota from '@/widgets/work-item-inspector/components/UsageQuota.vue'
 import { itemAnalyticsLink } from '@/widgets/work-item-inspector/utils/analyticsLink.ts'
+import { contextRows, rereading } from '@/widgets/work-item-inspector/utils/contextRows.ts'
+import type { ContextRow } from '@/widgets/work-item-inspector/utils/contextRows.ts'
 import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
 import {
   isEstimated,
@@ -33,7 +43,7 @@ import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import WhyWords from '@/shared/ui/WhyWords.vue'
 
-const { t } = useI18n()
+const { locale, t, te } = useI18n()
 const {
   agentTime,
   cost,
@@ -141,6 +151,62 @@ const who = computed(() =>
     facts: rowFigures(line),
   })),
 )
+
+const percent = (whole: number) =>
+  new Intl.NumberFormat(locale.value, { style: 'percent', maximumFractionDigits: 0 }).format(
+    whole / 100,
+  )
+
+/** A source by its name as the client wrote it, or the words that name it. */
+function sourceName(row: ContextRow): string {
+  const words = 'workItem.usage.context'
+  if (row.kind === 'rest') return t(`${words}.rest`)
+  if (row.kind === 'unattributed' || row.klass === null) return t(`${words}.unattributed`)
+  const kind = t(`${words}.classes.${row.klass}`)
+  const subject = row.subject
+  if (row.klass === 'output' || row.klass === 'advisor' || subject === null) return kind
+  if (row.klass === 'tool') return subject
+  if (row.klass === 'skill')
+    return subject === '*' ? t(`${words}.listing`) : t(`${words}.skill`, { name: subject })
+  const known = `${words}.subjects.${subject === 'tools:builtin' ? 'toolsBuiltin' : subject}`
+  return t(`${words}.named`, { kind, name: te(known) ? t(known) : subject })
+}
+
+/** What the context of the same work went to, and whether part of it is still read again. */
+const context = computed(() => {
+  const shown = usage.value
+  const read = shown?.context ?? null
+  if (!shown || !read) return null
+  const rows = contextRows(read, shown.estimated_api_cost_usd).map((row) => {
+    const name = sourceName(row)
+    let spent = noData.value
+    if (row.cents !== null)
+      spent = cost(row.cents === 0 && (row.usd ?? 0) > 0 ? row.usd : row.cents / 100)
+    return {
+      key: row.key,
+      name: row.provisional ? t('workItem.usage.context.running', { name }) : name,
+      facts: [
+        {
+          key: 'share',
+          text: row.under
+            ? t('workItem.usage.context.under', { percent: percent(1) })
+            : percent(row.percent),
+        },
+        { key: 'cost', text: spent },
+      ],
+    }
+  })
+  if (!rows.length) return null
+  return {
+    caption: t(
+      shown.scope === 'tree'
+        ? 'workItem.usage.context.captionTree'
+        : 'workItem.usage.context.caption',
+    ),
+    rows,
+    rereading: rereading(read),
+  }
+})
 </script>
 
 <template>
@@ -206,6 +272,38 @@ const who = computed(() =>
       />
     </div>
     <UsageQuota :quota="usage.quota" />
+    <div
+      v-if="context"
+      class="work-usage-part"
+    >
+      <span class="work-usage-caption">{{ context.caption }}</span>
+      <ul
+        class="work-usage-grid work-usage-grid-two"
+        data-breakdown="context"
+        :aria-label="context.caption"
+      >
+        <li
+          v-for="row in context.rows"
+          :key="row.key"
+          class="work-usage-row"
+          :data-source="row.key"
+        >
+          <span class="work-usage-name">{{ row.name }}</span>
+          <UsageFacts
+            class="work-usage-facts"
+            :facts="row.facts"
+            columns
+          />
+        </li>
+      </ul>
+      <p
+        v-if="context.rereading"
+        class="work-usage-note"
+        data-part="rereading"
+      >
+        {{ t('workItem.usage.context.partial') }}
+      </p>
+    </div>
   </section>
   <p
     v-if="failed || runsFailed"
@@ -286,6 +384,11 @@ const who = computed(() =>
   font: var(--font-detail);
   font-variant-numeric: tabular-nums;
   list-style: none;
+}
+
+/* Two figures a row, a source's share and cost, ending on the same edge as the lists above. */
+.work-usage-grid-two {
+  grid-template-columns: minmax(0, 1fr) repeat(2, auto);
 }
 
 .work-usage-row {

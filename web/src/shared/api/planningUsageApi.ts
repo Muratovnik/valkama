@@ -253,6 +253,7 @@ export type UsageTokens = ItemUsage['tokens']
 export type UsageAgent = ItemUsage['agents'][number]
 export type UsageLine = ItemUsage['by_item'][number]
 export type UsageRole = ItemUsage['roles'][number]
+export type UsageContext = NonNullable<ItemUsage['context']>
 
 async function readUsage(path: string, parameters: URLSearchParams, signal?: AbortSignal) {
   const { response, payload } = await readJsonResponse(`${path}?${parameters}`, { signal })
