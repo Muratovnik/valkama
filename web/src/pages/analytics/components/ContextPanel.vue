@@ -63,6 +63,7 @@ import type { RankedRow, RankedWords } from '@/shared/ui/chartGeometry.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import RankedBars from '@/shared/ui/RankedBars.vue'
 import RankedBarsTable from '@/shared/ui/RankedBarsTable.vue'
+import { SLASH_BREAK } from '@/shared/ui/slashBreaks.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import TreeRowLead from '@/shared/ui/TreeRowLead.vue'
 import { useListKeys } from '@/shared/ui/useListKeys.ts'
@@ -263,8 +264,14 @@ function detailOf(line: ContextLine) {
   return parts.join(' · ')
 }
 
-/** A subject breaks after its separators and nowhere else: `mcp:` `playwright/` `browser_`. */
-const pieces = (text: string) => text.split(/(?<=[:/_])/u)
+/**
+ * A subject breaks after its separators and nowhere else: `mcp:` `playwright/` `browser_`. Each
+ * piece but the last is a `SLASH_BREAK` span, the place to break `vSlashBreaks` draws after a
+ * `/`, here after a `:` and a `_` too: a tool's name after its `/` is one run of words joined by
+ * `_`, wider than the names' column on a phone, and broken there it would break inside a word.
+ */
+const pieces = (text: string) =>
+  text.split(/(?<=[:/_])/u).map((piece, at, all) => ({ piece, breaks: at < all.length - 1 }))
 
 const rows = computed(() =>
   tree.rows.value.map((row) => {
@@ -275,7 +282,7 @@ const rows = computed(() =>
       row,
       line,
       name: named,
-      pieces: code ? pieces(named) : [named],
+      pieces: code ? pieces(named) : [{ piece: named, breaks: false }],
       code,
       detail: detailOf(line),
       hint: measuredHint(line.figures),
@@ -460,11 +467,13 @@ const showTable = () => table.value?.reveal()
                         class="context-label"
                         data-part="name"
                         :class="{ 'context-code': item.code }"
-                        ><template
-                          v-for="(piece, at) in item.pieces"
+                        ><span
+                          v-for="(part, at) in item.pieces"
                           :key="at"
-                          >{{ piece }}<wbr /></template
-                      ></span>
+                          :class="{ [SLASH_BREAK]: part.breaks }"
+                          >{{ part.piece }}</span
+                        ></span
+                      >
                       <span
                         v-if="item.detail"
                         class="chart-detail context-detail"
@@ -678,7 +687,8 @@ const showTable = () => table.value?.reveal()
   }
 }
 
-/* A subject as the client wrote it breaks only after its separators (`pieces`), and a name
+/* A subject as the client wrote it breaks only after its separators (`pieces`, `.slash-break`
+   in `base.css`), and a name
    between its words, never inside one (`chartTable.css`). */
 .context-code {
   font-variant-numeric: tabular-nums;

@@ -327,3 +327,53 @@ test('the notes of runs still read again and of an open session, and their rows'
   await expect(running).toHaveCount(0)
   await expect(rowsOf(page, 'unattributed').locator('[data-part="detail"]')).toHaveCount(0)
 })
+
+/** A tool's name as long as a client writes one: a server, a `/`, then words joined by `_`. */
+const LONG_TOOL = 'mcp:claude_ai_Claude_Data/get_certified_query_source_with_all_parameters'
+
+test('a long source name breaks only after its separators, at 1280px and 390px', async ({
+  page,
+}) => {
+  await speak(page, 'en')
+  await serve(page)
+  const long = JSON.parse(
+    JSON.stringify(contextAnswer()).replaceAll('mcp:valkama/get_work_item', LONG_TOOL),
+  ) as ContextAnswer
+  await serveContext(page, long)
+  const lines: Record<number, number> = {}
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await openPanel(page, ADDRESS)
+    await openAll(page)
+    await page.evaluate(() => document.fonts.ready)
+    const label = rowsOf(page, 'source')
+      .filter({ hasText: 'get_certified' })
+      .locator('[data-part="name"]')
+    // The name as written, character for character, and in no more pieces than it has separators.
+    await expect(label).toHaveText(LONG_TOOL)
+    const pieces = await label.locator('span').evaluateAll((spans) =>
+      spans.map((span) => {
+        // The lines of the piece's own characters: its text alone, without the place to break
+        // its `::after` draws after it, which may stand at the start of the next line.
+        const text = document.createRange()
+        text.selectNodeContents(span)
+        const tops = new Set([...text.getClientRects()].map((rect) => Math.round(rect.top)))
+        return { text: span.textContent, rects: tops.size }
+      }),
+    )
+    expect(pieces.map((piece) => piece.text).join('')).toBe(LONG_TOOL)
+    expect(pieces).toHaveLength(LONG_TOOL.split(/[:/_]/u).length)
+    // Each piece on one line: a line ends after a separator, never inside a word.
+    for (const piece of pieces) expect(piece.rects, `«${piece.text}» at ${width}px`).toBe(1)
+    lines[width] = await label.evaluate((element) => {
+      const tops = [...element.querySelectorAll('span')].map((span) =>
+        Math.round(span.getBoundingClientRect().top),
+      )
+      return new Set(tops).size
+    })
+    expect(await pageScroll(page), `the page at ${width}px`).toBe(0)
+    await requestedShot(panelOf(page), `en-${width}-long-name`)
+  }
+  // The control: at 390px the name does take several lines, so the check above has lines to see.
+  expect(lines[390], 'lines of the name at 390px').toBeGreaterThan(1)
+})

@@ -29,9 +29,10 @@ const isCode = (line: ContextLine) =>
   !(`${line.klass}/${line.subject}` in SUBJECT_WORDS)
 
 export function useContextWords() {
-  const { t, te } = useI18n()
+  const i18n = useI18n()
+  const { t } = i18n
 
-  const known = (key: string, otherwise: string) => (te(key) ? t(key) : otherwise)
+  const known = (key: string, otherwise: string) => (i18n.te(key) ? t(key) : otherwise)
 
   /** A class by its name. */
   const className = (klass: string) => known(`analytics.context.classes.${klass}`, klass)

@@ -25,9 +25,9 @@ import type {
 import type { UsageTokens } from '@/shared/api/planningUsageApi.ts'
 
 /** The class of what no record explains: one line, whatever its reasons. */
-export const UNATTRIBUTED = 'unattributed'
+const UNATTRIBUTED = 'unattributed'
 /** The subject of the skill listing, which names every skill at once. */
-export const LISTING_SUBJECT = '*'
+const LISTING_SUBJECT = '*'
 /** How many skills' shares of the listing stand as lines of their own; the rest is one line. */
 export const LISTING_SHOWN = 5
 
@@ -73,7 +73,7 @@ export interface ContextLine {
 }
 
 /** «Not attributed»: its figures and each reason with its tokens, most first. */
-export interface Unattributed {
+interface Unattributed {
   figures: ContextFigures
   reasons: readonly { reason: string; tokens: number }[]
 }
@@ -146,7 +146,7 @@ function windowFigures(window: ContextWindow): ContextFigures {
 }
 
 /** Figures added up; a null stays null only where every part was. */
-export function together(parts: readonly ContextFigures[]): ContextFigures {
+function together(parts: readonly ContextFigures[]): ContextFigures {
   const nullable = (pick: (one: ContextFigures) => number | null) => {
     const known = parts.map((one) => pick(one)).filter((value) => value !== null)
     return known.length ? known.reduce((sum, value) => sum + value, 0) : null
