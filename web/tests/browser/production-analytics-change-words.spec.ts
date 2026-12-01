@@ -6,9 +6,9 @@
  * names the period it is compared with, so the cell's words need not; the section's tiles say
  * the whole sentence.
  *
- * In the real app over the browser double, at 1280 pixels, whose panel gives a section's table
- * its narrowest frame of a desktop window, every word the table may write in a change cell, in
- * every language, is set into each change cell of the task table of «Today» in turn, under each
+ * In the real app over the browser double, at 1024 and 1280 pixels, the two widths whose frames
+ * are a section's table's narrowest (`WIDTHS`), every word the table may write in a change
+ * cell, in every language, is set into each change cell of the task table of «Today» in turn, under each
  * measure it is said under — a missing price under the cost, missing tokens under the tokens,
  * the rest under all three: the period before is named with its hours, and a cost that leaves
  * tokens without a price says so under its amount, the widest figures the other columns hold.
@@ -25,8 +25,12 @@ import { openReport, pageAt, record, serve } from './analyticsPage.ts'
 import { PARTLY_PRICED } from './taskTables.ts'
 import { test } from './test.ts'
 
-/** The width whose panel gives a section's table its narrowest frame of a desktop window. */
-const WIDTH = 1280
+/**
+ * 1024, the narrowest width `DESIGN.md` holds the table to, and 1280, where the panel beside the
+ * chart narrows its frame. Which of the two leaves the change less room depends on the measure,
+ * so both are measured.
+ */
+const WIDTHS = [1024, 1280] as const
 
 /** A share as wide as a change of a figure is likely to be, for the words that hold one. */
 const WIDE_SHARE = '12 345 %'
@@ -82,24 +86,25 @@ for (const locale of ['ru', 'en'] as const)
       await serve(page, PARTLY_PRICED)
     })
 
-    for (const measure of ['time', 'tokens', 'cost'] satisfies Measure[])
-      test(`under ${measure}, every word of a change cell keeps the change in the frame`, async ({
-        page,
-      }, info) => {
-        const words = changeWords(locale, measure)
-        // The arrows, the same, nothing before, not known before; and three of an absent figure.
-        expect(words, 'the words of a change cell').toHaveLength(measure === 'time' ? 5 : 8)
-        await openReport(page, WIDTH, pageAt({ by: 'work_item', period: 'today', measure }))
-        await page.evaluate(() => document.fonts.ready)
-        const seen: Record<string, unknown> = {}
-        for (const said of words) {
-          const { set, past, columns } = await changeWith(page, said)
-          seen[`${said} columns`] = columns
-          // Sixteen tasks and the total.
-          expect(set, 'the change cells set').toBe(17)
-          seen[said] = past
-          expect.soft(past, `«${said}»: the change past the frame`).toBeLessThanOrEqual(0.5)
-        }
-        await record(info, `change words ${locale} ${measure}`, seen)
-      })
+    for (const width of WIDTHS)
+      for (const measure of ['time', 'tokens', 'cost'] satisfies Measure[])
+        test(`at ${width}px under ${measure}, every word of a change cell keeps the change in the frame`, async ({
+          page,
+        }, info) => {
+          const words = changeWords(locale, measure)
+          // The arrows, the same, nothing before, not known before; and three of an absent figure.
+          expect(words, 'the words of a change cell').toHaveLength(measure === 'time' ? 5 : 8)
+          await openReport(page, width, pageAt({ by: 'work_item', period: 'today', measure }))
+          await page.evaluate(() => document.fonts.ready)
+          const seen: Record<string, unknown> = {}
+          for (const said of words) {
+            const { set, past, columns } = await changeWith(page, said)
+            seen[`${said} columns`] = columns
+            // Sixteen tasks and the total.
+            expect(set, 'the change cells set').toBe(17)
+            seen[said] = past
+            expect.soft(past, `«${said}»: the change past the frame`).toBeLessThanOrEqual(0.5)
+          }
+          await record(info, `change words ${locale} ${width} ${measure}`, seen)
+        })
   })
