@@ -21,11 +21,13 @@
  * clipped to no width is left out of a selection's copy by the browser.
  *
  * The element it sits on holds the runs and nothing else, and says so with `data-text-runs`:
- * what reads a drawn line back (the list's find, the whole words a cut text shows) finds its
- * runs there.
+ * what reads a drawn line back (the list's find) finds its runs there. It also records that its
+ * drawing stands for the runs as written (`drawnText.ts`), so the whole words of a cut title are
+ * a copy of it.
  */
 import type { Directive } from 'vue'
 
+import { drawsText } from '@/shared/ui/drawnText.ts'
 import { SLASH_BREAK, slashNodes, slashPieces } from '@/shared/ui/slashBreaks.ts'
 
 export interface TextRun {
@@ -203,23 +205,8 @@ export function drawRuns(host: HTMLElement, runs: readonly TextRun[]) {
     document.addEventListener('copy', copyWritten)
   }
   drawn.set(host, runs)
+  drawsText(host, () => writtenText(runs))
   host.replaceChildren(...runs.flatMap((run) => nodesOf(run)))
-}
-
-/**
- * The runs drawn in `anchor` or in an element inside it whose words as written are `text`:
- * what a cut text's whole words are drawn with, so they read as the text they stand for. A line
- * drawn in parts, each in runs of its own, as a pair's name is (`PairName`), is found by its
- * parts' runs in order.
- */
-export function runsDrawnIn(anchor: HTMLElement, text: string): readonly TextRun[] | null {
-  const hosts = [anchor, ...anchor.querySelectorAll<HTMLElement>(`[${HOST}]`)]
-  for (const host of hosts) {
-    const runs = drawn.get(host)
-    if (runs && writtenText(runs) === text) return runs
-  }
-  const parts = hosts.flatMap((host) => drawn.get(host) ?? [])
-  return parts.length && writtenText(parts) === text ? parts : null
 }
 
 /** The element a drawn character belongs to: the runs' host, else its own element. */
