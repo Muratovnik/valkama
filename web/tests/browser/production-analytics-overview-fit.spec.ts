@@ -1,11 +1,13 @@
 /**
  * Whether the overview's panel scrolls, in the real app over the browser double. The oracle is
  * the requirement: the panel may scroll only where the chart's drawing field would otherwise be
- * lower than 200 pixels, and then what it scrolls to is content; a scroll of a few pixels of the
- * air under the cards is a defect. So the panel either fits its content exactly or its content
- * reaches past the panel's visible edge, and the field keeps its 200 pixels: at 1440 by 900 and
- * 1920 by 1080 in every period, at every window height where the field stands at its floor, and
- * after the panel was scrolled and its box changed. Each run prints what it measured.
+ * lower than 200 pixels, and then what it scrolls to is content; a scroll of no more than the air
+ * under the cards, the panel's end padding, is a defect, as the browser scrolls it: by whole
+ * pixels, so a reach of half a pixel or more past that air is a pixel of scroll more. So the
+ * panel either does not scroll or scrolls by more than its end padding, and the field keeps its
+ * 200 pixels: at 1440 by 900 and 1920 by 1080 in every period, at every window height, pixel by
+ * pixel, from over the field's floor to well under it, and after the panel was scrolled and its
+ * box changed. Each run prints what it measured.
  *
  * Every box is read from where it is drawn; the panel's scroll is read as its scroll height.
  */
@@ -25,6 +27,7 @@ const panelFit = (page: Page) =>
     if (!panel || !overview || !field) throw new Error('no overview')
     return {
       scroll: panel.scrollHeight - panel.clientHeight,
+      padding: Number.parseFloat(getComputedStyle(panel).paddingBlockEnd),
       past:
         overview.getBoundingClientRect().bottom +
         panel.scrollTop -
@@ -34,8 +37,8 @@ const panelFit = (page: Page) =>
   })
 type Fit = Awaited<ReturnType<typeof panelFit>>
 
-/** The panel scrolls though all its content stands inside its visible edge: by air alone. */
-const scrollsByAir = (fit: Fit) => fit.scroll > 0 && fit.past <= 0.5
+/** The panel scrolls by no more than the air under its content: by air, but for a sliver. */
+const scrollsByAir = (fit: Fit) => fit.scroll > 0 && fit.scroll <= fit.padding
 
 /** Lets a change of the window reach the field, which the panel works out as it is resized. */
 const settle = (page: Page) =>
@@ -43,10 +46,14 @@ const settle = (page: Page) =>
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   )
 
-/** The window height, opened at 900, at which the field comes down to its floor of 200. */
-async function floorHeight(page: Page) {
+/**
+ * The window height at which the field comes down to its floor of 200, from a window `opened` that
+ * high where the field stands over its floor.
+ */
+async function floorHeight(page: Page, opened = 900) {
   const { field } = await panelFit(page)
-  return 900 - Math.round(field - 200)
+  expect(Math.round(field), 'the field over its floor where the walk starts').toBeGreaterThan(200)
+  return opened - Math.round(field - 200)
 }
 
 /** Opens the overview of a period and waits until its field holds still. */
@@ -88,25 +95,43 @@ for (const [width, height] of [
     await record(info, `overview-fit ${width}x${height}`, seen)
   })
 
-test('a panel short of the field’s floor by no more than its air fits, never scrolling by the air', async ({
-  page,
-}, info) => {
-  await serveLive(page, WEEK_AND_HOUR)
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await openPeriod(page, 'now')
-  // The window height at which the field comes down to its floor, and the heights under it.
-  const floor = await floorHeight(page)
+/**
+ * Walks the window down a pixel at a time from `from` to `to` and reads the panel at each height:
+ * a reach past the air of a fraction of a pixel falls on one height or another of them.
+ */
+async function walkHeights(page: Page, from: number, to: number) {
   const seen: Record<number, Fit> = {}
-  for (let height = floor + 2; height >= floor - 40; height -= 2) {
+  for (let height = from; height >= to; height -= 1) {
     await page.setViewportSize({ width: 1440, height })
     await settle(page)
-    const fit = await panelFit(page)
-    seen[height] = fit
-    expect(Math.round(fit.field), `${height}: the field`).toBeGreaterThanOrEqual(200)
-    expect(scrollsByAir(fit), `${height}: the panel scrolls by air alone`).toBe(false)
+    seen[height] = await panelFit(page)
   }
-  await record(info, 'overview-fit heights', { floor, seen })
-})
+  return seen
+}
+
+/** The heights where the field fell under its floor or the panel scrolled by its air. */
+const misses = (seen: Record<number, Fit>) =>
+  Object.entries(seen).filter(([, fit]) => Math.round(fit.field) < 200 || scrollsByAir(fit))
+
+for (const period of ['now', 'week'])
+  test(`a panel short of the field’s floor by no more than its air fits, never scrolling by the air: ${period}`, async ({
+    page,
+  }, info) => {
+    await serveLive(page, WEEK_AND_HOUR)
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await openPeriod(page, period)
+    // The window height at which the field comes down to its floor, and every height under it
+    // to well past the air; the week's walk covers 878 to 924 pixels, where its content reaches
+    // past the air by half a pixel at one of them.
+    const floor = await floorHeight(page, 1000)
+    const seen = await walkHeights(page, floor + 12, floor - 40)
+    await record(info, `overview-fit heights, ${period}`, { floor, seen })
+    expect(Object.keys(seen)).toHaveLength(53)
+    // The walk reaches both sides of the air: heights that fit and heights that scroll to content.
+    expect(Object.values(seen).some((fit) => fit.scroll === 0)).toBe(true)
+    expect(Object.values(seen).some((fit) => fit.scroll > fit.padding)).toBe(true)
+    expect(misses(seen), 'heights where the field is short or the panel scrolls by air').toEqual([])
+  })
 
 test('a panel scrolled to its end keeps the field at its floor when its box changes', async ({
   page,
