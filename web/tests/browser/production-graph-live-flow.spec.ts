@@ -149,7 +149,7 @@ async function strays(page: Page) {
   }
 }
 
-test('dots run along the lines work goes on along, from the worked-on card, at one speed on the screen close up and far out', async ({
+test('dots run along the lines work goes on along, from the worked-on card, at one speed on the screen close up, far out and over the whole field', async ({
   page,
 }) => {
   const near = await serve(page)
@@ -158,6 +158,10 @@ test('dots run along the lines work goes on along, from the worked-on card, at o
   // Far out, where a speed in the field's units would run a third as fast or slower.
   const far = await zoomOutUnder(page, near / 3)
   expect(far).toBeGreaterThan(0.1)
+  await expect.poll(() => strays(page)).toEqual({ lines: LIVE_LINES, strays: [] })
+  // Over the whole field, where the comets set in the field's units crept.
+  await fitWhole(page)
+  expect(await settledZoom(page)).toBeLessThan(0.1)
   await expect.poll(() => strays(page)).toEqual({ lines: LIVE_LINES, strays: [] })
 })
 
@@ -193,19 +197,20 @@ test('a dot moves by its transform and its opacity alone, in one layer over ever
   expect(order.dotsOutside).toBe(0)
 })
 
-test('under reduced motion no dot moves, and each stands on its line', async ({ page }) => {
+test('under reduced motion no dot moves, and each stands shown on its line', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await serve(page)
   const dots = page.locator('[data-flow-line]')
   await expect.poll(() => dots.count()).toBeGreaterThanOrEqual(LIVE_LINES)
   expect(await fieldAnimations(page)).toEqual([])
-  const offLine = await page.locator('[data-live-flow]').evaluate((layer) =>
+  const placed = await page.locator('[data-live-flow]').evaluate((layer) =>
     [...layer.querySelectorAll<HTMLElement>('[data-flow-line]')].map((dot) => {
+      const shown = getComputedStyle(dot).opacity
       const route = document.querySelector<SVGPathElement>(
         `.vue-flow__edge[data-id="${CSS.escape(dot.dataset.flowLine ?? '')}"] path.vue-flow__edge-path`,
       )
       const matrix = route?.getScreenCTM()
-      if (!route || !matrix) return Number.POSITIVE_INFINITY
+      if (!route || !matrix) return { off: Number.POSITIVE_INFINITY, shown }
       const box = dot.getBoundingClientRect()
       const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
       const length = route.getTotalLength()
@@ -214,9 +219,11 @@ test('under reduced motion no dot moves, and each stands on its line', async ({ 
         const point = route.getPointAtLength(at).matrixTransform(matrix)
         nearest = Math.min(nearest, Math.hypot(point.x - centre.x, point.y - centre.y))
       }
-      return nearest
+      return { off: nearest, shown }
     }),
   )
-  expect(offLine.length).toBeGreaterThanOrEqual(LIVE_LINES)
-  for (const off of offLine) expect(off).toBeLessThanOrEqual(ON)
+  expect(placed.length).toBeGreaterThanOrEqual(LIVE_LINES)
+  // A dot that waits for its run shows nothing; a still one shows whole.
+  expect(placed.map((dot) => dot.shown)).toEqual(placed.map(() => '1'))
+  for (const dot of placed) expect(dot.off).toBeLessThanOrEqual(ON)
 })

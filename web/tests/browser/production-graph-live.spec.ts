@@ -54,16 +54,14 @@ const animationsInField = (page: Page) =>
   })
 
 /**
- * What moves inside the field: the animations of anything but a dot by name, and how many of
- * its dots stand without a run. Whether a line in sight carries dots, and how they run, is
- * `production-graph-live-flow.spec.ts`'s: at a phone's width the field opens at the drawing's
- * beginning and goes no further out, so no live line need stand in sight here.
+ * The animations inside the field of anything but a dot, by name. Whether a line in sight
+ * carries dots, and that every dot runs, is `production-graph-live-flow.spec.ts`'s: at a
+ * phone's width the field opens at the drawing's beginning and goes no further out, so no
+ * live line need stand in sight here.
  */
-async function motionInField(page: Page) {
+async function othersInField(page: Page) {
   const moving = await animationsInField(page)
-  const dots = await page.locator('[data-flow-line]').count()
-  const running = moving.filter((name) => name === 'dot').length
-  return { others: moving.filter((name) => name !== 'dot'), still: dots - running }
+  return moving.filter((name) => name !== 'dot')
 }
 
 for (const width of [1500, 390]) {
@@ -82,9 +80,8 @@ for (const width of [1500, 390]) {
       'held',
     )
     await expect(page.locator('.graph-flow .vue-flow__edge.graph-edge.live').first()).toBeAttached()
-    // The field eases in once as it settles; past that, nothing inside it runs but a dot, and
-    // every dot it draws runs.
-    await expect.poll(() => motionInField(page)).toEqual({ others: [], still: 0 })
+    // The field eases in once as it settles; past that, nothing inside it runs but a dot.
+    await expect.poll(() => othersInField(page)).toEqual([])
   })
 }
 
