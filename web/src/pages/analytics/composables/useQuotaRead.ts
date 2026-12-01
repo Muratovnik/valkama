@@ -6,9 +6,11 @@
  * or the section. The period reaches only the windows before the current ones that each window's
  * step line draws: the read names its start (`from`), its answer keeps the start it was read
  * over, by which the panel decides what each line holds (`sectionLines`), and it is read again
- * when the page's period changes. It is read when the page opens, again with every refresh the bar asks, and again on the
- * live interval while the page is seen (`useLiveRefresh`), since a window moves whatever period is
- * on show, each time with the period's start as it then stands. While it is read again the
+ * when the page's period changes. It is read when the page opens, again with every refresh the bar asks, and again on its
+ * own live interval while the page is seen (`useLiveRefresh`), since a window moves whatever period
+ * is on show, each time with the period's start as it then stands. No other interval reads it: a
+ * live period's read of the page again leaves the quota out, since a second read would cut this
+ * one short. While it is read again the
  * answer on show stays; a read again that fails keeps it and says so, and a first read that fails
  * says the quota could not be read. A later read always replaces an earlier one, so a slow answer
  * never draws over a newer one.

@@ -20,7 +20,8 @@
  * hyphen, «claude-» above «opus-5-5».
  *
  * It reads the pauses itself (`usePausesRead`), not the page's usage: when it opens, when the
- * period or the scope changes and each time the bar asks a refresh (`refreshes`). Its heading, «ⓘ» and choice
+ * period or the scope changes and each time the page is read again, by the bar's refresh or a live
+ * period's interval (`refreshes`). Its heading, «ⓘ» and choice
  * of wait stand from the first moment; its first wait, a first read that failed, a period with no
  * end and an answer with no request stand under them in the product's shared state panel; while a
  * first read waits on a server still parsing transcripts, the wait's own line in that panel says
@@ -59,7 +60,7 @@ import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { vWholeWords } from '@/shared/ui/wholeWords.ts'
 
 const props = defineProps<{
-  /** How many times the bar asked a refresh: each one reads the pauses again. */
+  /** How many times the page was read again, by the bar or a live interval: each reads the pauses. */
   refreshes: number
   /** The space and the project the page is scoped to, which the read is narrowed to. */
   scope: UsageScope
