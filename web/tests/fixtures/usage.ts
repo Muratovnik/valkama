@@ -296,7 +296,7 @@ const contextLine = (tokens: UsageTokens, cost: number | null, provisional = fal
  * holds tokens of, by subject; `unread`, the share of the work still to be read again, moves
  * that much of every source into «Not attributed».
  */
-export const CONTEXT_SHARES: readonly [ContextLine['class'], string | null, number, number][] = [
+const CONTEXT_SHARES: readonly [ContextLine['class'], string | null, number, number][] = [
   ['tool', 'Bash', 0.31, 69.82],
   ['tool', 'Read', 0.14, 31.28],
   ['skill', 'plugin:docs-assistant:changelog-review', 0.09, 19.25],
