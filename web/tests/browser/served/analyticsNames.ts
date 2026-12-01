@@ -1,5 +1,6 @@
 /**
- * The work production-analytics-names.spec.ts serves as usage.
+ * The work production-analytics-names.spec.ts serves as usage, and production-settings-layout.spec.ts
+ * serves for the organizations and accounts Settings names.
  */
 import { seatValue, task, value } from '../../fixtures/analytics.ts'
 import type { TimedStretch } from '../../fixtures/analytics.ts'

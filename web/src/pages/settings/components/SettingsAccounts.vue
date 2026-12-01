@@ -200,7 +200,7 @@ onMounted(() => void namesStore.read())
     <SettingsRow
       v-for="row in rows"
       :key="row.id"
-      :class="{ 'account-row': row.underOrganization }"
+      :set-in="row.underOrganization"
       :data-account-row="row.kind"
       :label="row.label"
       :hint="row.hint"
@@ -252,11 +252,6 @@ onMounted(() => void namesStore.read())
 </template>
 
 <style scoped>
-/* An account stands under its organization, set in as a list's item is. */
-.account-row {
-  padding-inline-start: var(--space-8);
-}
-
 .account-id {
   font-family: var(--font-family-mono);
   overflow-wrap: anywhere;
