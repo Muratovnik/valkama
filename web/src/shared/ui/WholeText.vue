@@ -35,22 +35,25 @@
  *   (`HintKind.covers`).
  * - It fades in where it lies after the pointer's rest, and is there at once passing on from a
  *   neighbour, as every hint is.
- * - A text drawn in runs (`textRuns.ts`), as a work item's title is, is laid in the same runs, so
- *   its code reads as code over the cut code rather than as the backticks it was written in, and
- *   the rest in the line's type.
+ * - A text drawn in a markup of its own, as a work item's title is in runs (`textRuns.ts`) and an
+ *   outcome's preview as rich text (`RichText`), is laid as a copy of that drawing (`drawnText.ts`),
+ *   so its code reads as code over the cut code rather than as the backticks it was written in or
+ *   as plain words, in the same chip in the same place, and the rest in the line's type. Laid as
+ *   plain words over a preview that starts with code, its first letter stood 4px left of the cut
+ *   one, the chip's inset.
  * - It is drawn, not read: assistive technology reads the element's own words, which are whole
  *   in the page however the screen cuts them.
  */
 import { computed, nextTick, shallowRef, watch } from 'vue'
-import type { CSSProperties } from 'vue'
+import type { CSSProperties, Directive } from 'vue'
 
 import { useEventListener, useRafFn, useResizeObserver } from '@vueuse/core'
 
+import { copyDrawings, drawingsOf } from '@/shared/ui/drawnText.ts'
 import { closeHint, shownHint, useHintKind } from '@/shared/ui/hintManager.ts'
 import { placeWhole } from '@/shared/ui/hintPlacement.ts'
 import type { WholePlace } from '@/shared/ui/hintPlacement.ts'
 import { previewAnchorOf } from '@/shared/ui/referencePreviewAnchors.ts'
-import { runsDrawnIn, vTextRuns } from '@/shared/ui/textRuns.ts'
 import {
   cutLinesOf,
   firstLetterOf,
@@ -103,10 +106,17 @@ useHintKind('whole', {
 /** The element whose words show whole, while the manager shows them. */
 const anchor = computed(() => (shownHint.value?.kind === 'whole' ? shownHint.value.anchor : null))
 const text = computed(() => (anchor.value ? (tooltipOf(anchor.value)?.text ?? '') : ''))
-/** The runs the cut text is drawn in, when it is (`textRuns.ts`): its code is code here too. */
-const runs = computed(() =>
-  anchor.value && text.value ? runsDrawnIn(anchor.value, text.value) : null,
+/** The elements whose drawing of the cut text it copies, when it is drawn so (`drawnText.ts`). */
+const drawings = computed(() =>
+  anchor.value && text.value ? drawingsOf(anchor.value, text.value) : null,
 )
+/** Draws the copy of the cut text's drawing it is handed, again only when handed another. */
+const vCopyOf: Directive<HTMLElement, readonly Element[]> = {
+  beforeMount: (target, { value }) => copyDrawings(target, value),
+  updated: (target, { value, oldValue }) => {
+    if (value !== oldValue) copyDrawings(target, value)
+  },
+}
 /** How the whole text opened: after the pointer's rest, when it fades in, or at once. */
 const opened = computed(() =>
   shownHint.value?.kind === 'whole' && shownHint.value.rested ? 'after-rest' : 'at-once',
@@ -326,8 +336,8 @@ useEventListener(window, 'resize', relay, { passive: true })
       data-hint-surface
     >
       <span
-        v-if="runs"
-        v-text-runs="runs"
+        v-if="drawings"
+        v-copy-of="drawings"
       /><template v-else>{{ text }}</template>
     </div>
   </Teleport>

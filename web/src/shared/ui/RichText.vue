@@ -13,11 +13,14 @@
  * label or a preview held to a line count by its host.
  *
  * The host sets the type on this component's root, as it would on the
- * paragraph this replaces.
+ * paragraph this replaces. The root records that it draws the text's plain
+ * words (`plainText`), which is what a hint of the text gives, so the whole
+ * words over it cut are a copy of this drawing (`drawnText.ts`).
  */
 import { computed } from 'vue'
 
-import { parseRichInline, parseRichText } from '@/shared/lib/richText.ts'
+import { parseRichInline, parseRichText, plainText } from '@/shared/lib/richText.ts'
+import { vDrawsText } from '@/shared/ui/drawnText.ts'
 import RichBlocks from '@/shared/ui/RichBlocks.vue'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 
@@ -25,16 +28,20 @@ const props = withDefaults(defineProps<{ source: string; inline?: boolean }>(), 
 
 const blocks = computed(() => (props.inline ? [] : parseRichText(props.source)))
 const nodes = computed(() => (props.inline ? parseRichInline(props.source) : []))
+/** The words this draws, read only when a cut of them asks. */
+const words = () => plainText(props.source)
 </script>
 
 <template>
   <span
     v-if="inline"
+    v-draws-text="words"
     class="rich-text"
     ><RichInlines :nodes="nodes"
   /></span>
   <RichBlocks
     v-else
+    v-draws-text="words"
     class="rich-text"
     :blocks="blocks"
   />

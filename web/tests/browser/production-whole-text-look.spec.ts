@@ -94,7 +94,7 @@ for (const width of [1440, 390])
   })
 
 // A preview whose words start inside a piece of code, or inside a link in the accent's ink
-// (`RichInlines`); its whole words are its plain text.
+// (`RichInlines`).
 for (const [start, done, words] of [
   ['code', `\`${CODE}\` ${DONE}`, `${CODE} ${DONE_WORDS}`],
   ['a link', `[Shipped](https://example.com/reader)${DONE.slice('Shipped'.length)}`, DONE_WORDS],
@@ -111,3 +111,58 @@ for (const [start, done, words] of [
     expect(first, "the cut preview's first letter stands in a look of its own").not.toEqual(line)
     expect(laid, 'the whole words against the preview').toEqual(line)
   })
+
+/**
+ * Each piece of code of the marked cut text and of the whole words over it: its words, and where
+ * its ground's box and its first letter stand.
+ */
+const codesAgainstCut = (page: Page) =>
+  page.evaluate(() => {
+    const codes = (root: Element | null) =>
+      Array.from(root?.querySelectorAll('code') ?? [], (code) => {
+        const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT)
+        const text = walker.nextNode() as Text | null
+        const range = document.createRange()
+        if (text) range.setStart(text, 0)
+        if (text) range.setEnd(text, 1)
+        const box = code.getClientRects()[0] ?? code.getBoundingClientRect()
+        return { words: code.textContent, left: box.left, letter: range.getBoundingClientRect() }
+      })
+    return {
+      cut: codes(document.querySelector('[data-probe-cut]')),
+      laid: codes(document.querySelector('.whole-text')),
+    }
+  })
+
+// A preview drawn in its markup (`RichInlines`) that starts with code: the whole words are the
+// clamp opened in place, so their code is the same chip in the same place, and their first letter
+// the chip's. Laid as plain words, they had no chip, and their first letter stood 4px left of the
+// cut one, the chip's inset.
+for (const width of [1440, 1024])
+  for (const locale of ['en', 'ru'])
+    test(`at ${width}px in ${locale} the whole words of an outcome's preview that starts with code keep its chip, their first letter on the chip's`, async ({
+      page,
+    }) => {
+      await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
+      const preview = await outcomePreview(page, `\`${CODE}\` ${DONE}`, width)
+      const point = await markClamp(preview)
+      expect(point, 'a preview its clamp cuts, in sight').not.toBeNull()
+      await restAt(page, point ?? { x: 0, y: 0 })
+      await expect(whole(page)).toHaveText(`${CODE} ${DONE_WORDS}`)
+      const { cut, laid } = await codesAgainstCut(page)
+      expect(
+        cut.map((code) => code.words),
+        "the cut preview's code",
+      ).toEqual([CODE])
+      expect(
+        laid.map((code) => code.words),
+        'the code in the whole words',
+      ).toEqual([CODE])
+      expect(Math.abs(laid[0].left - cut[0].left), "the chip's place").toBeLessThanOrEqual(0.5)
+      // The preview's first letter is the chip's. Across only: words the window has no room for
+      // under the preview stand higher (`production-whole-text-clamp.spec.ts`).
+      expect(
+        Math.abs(laid[0].letter.left - cut[0].letter.left),
+        "the chip's first letter",
+      ).toBeLessThanOrEqual(0.5)
+    })
