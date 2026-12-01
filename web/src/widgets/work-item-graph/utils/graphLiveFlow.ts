@@ -81,7 +81,9 @@ const place = (x: number, y: number) => `translate(${tenth(x)}px, ${tenth(y)}px)
 function latticeOf(points: readonly ElkPoint[], scale: number, stride: number) {
   if (!Number.isFinite(scale) || scale <= 0 || stride < 1) return null
   const { turns, length } = routeTurns(points)
-  return turns.length < 2 || length / scale < FLOW_SHORTEST ? null : { turns, length, cell: FLOW_SPACING * stride * scale };
+  return turns.length < 2 || length / scale < FLOW_SHORTEST
+    ? null
+    : { turns, length, cell: FLOW_SPACING * stride * scale }
 }
 
 /**
