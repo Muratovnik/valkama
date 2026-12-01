@@ -1174,14 +1174,16 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   top, over no other row — the rail's past the rail's edge, a tile's past the Analytics rail,
   a row's past the list view's table — on the left where the right has no room, on the roomier
   side drawn narrower down to 12rem where neither holds it, and above its element where neither
-  has even that. A list of rows wide enough to hold a hint (`data-hint-list="wide-rows"`), as the
-  settings sheet and a card's checklist are, keeps it inside its element's own row instead:
-  beside the element on the side of the row with more room, level with the row's top, over
-  the row's own label and no other row, and drawn as wide as that room, up to 40rem, so a long
-  one takes as few lines as the row's height allows. A hint of a chart's mark — a period's
-  stack, a small chart's column and its name, a ranked row's bar, a reading of a step line, a
-  sector of a ring — stands at that mark, by one rule, whatever the chart: the mark declares
-  itself (`data-hint-mark`, a point `data-hint-point`), and the hint's start stands 6px past
+  has even that, or where, drawn that narrow, it comes out taller than the window holds 8px
+  short of its top and its foot: there it takes its whole width. A list of rows wide enough to
+  hold a hint (`data-hint-list="wide-rows"`), as the settings sheet and a card's checklist are,
+  keeps it inside its element's own row instead: beside the element on the side of the row with
+  more room, level with the row's top, over the row's own label and no other row, and drawn as
+  wide as that room, up to 40rem, so a long one takes as few lines as the row's height allows.
+  A hint of a chart's mark — a period's stack, a small chart's column and its name, a ranked
+  row's bar, a reading of a step line, a sector of a ring — stands at that mark, by one rule,
+  whatever the chart: the mark declares itself (`data-hint-mark`, a point `data-hint-point`),
+  and the hint's start stands 6px past
   the mark's right edge, level with its top; at a point, and at a column of nothing on its floor,
   at its top right, 6px past it and over it. Where the chart's frame (`data-hint-frame`, else
   the window) has no room on the right it stands mirrored on the left, where the window has no
@@ -1190,10 +1192,20 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   along a chart the side changes once and never jumps between neighbours; a frame with that
   room on neither side gives the roomier side of the window. A point asks by its own hint's
   width; a column of nothing asks as its neighbours do. A mark's hint lets the pointer through to what it covers, which may be the next mark
-  or a neighbouring small chart, and covers no part of its own mark. A legend entry names a
+  or a neighbouring small chart, and covers no part of its own mark save where the window holds
+  it neither over nor under the mark (below). A legend entry names a
   series rather than standing for a value: its hint stands under the whole legend at the entry's
   start, clear of every entry, and lets the pointer through to the plot it covers.
-  A hint keeps 8px from the window's edge. `check:ui-system` refuses a side written at a
+  A hint keeps 8px from the window's edge. A hint over or under its element that is taller
+  than the room the window leaves on either side stands on the roomier side moved along its
+  element until it stands 8px inside the window, over the part of the element it must cover,
+  and lets the pointer and a press through to it; taller than the window, its head stands 8px
+  under the window's top. Kept to its side, a day's hint of five long names on a phone ran
+  76px past the window's foot with the plot scrolled up as far as it goes, its hour price
+  under it, and a day of the longest list stood with its name up to 252px over the window's top,
+  out of reach while it showed. Its own element half covered by a hint that names every part
+  of it is the lesser loss on a narrow window, which is to stay whole rather than be laid out
+  anew. `check:ui-system` refuses a side written at a
   call site, save an exception its register names with the reason. Every hint states its kind, and the kind says when it shows: `name` is
   the words of an element that shows only a glyph, shown whenever it is pointed at;
   `clipped` is the whole of words its element shows cut, shown only while they are cut;
@@ -1358,7 +1370,11 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   too. The period's hint is a grid rather than lines of words: its name and sum in semibold, the
   period before in the quiet ink, a row per series with the legend's swatch, its figure and its
   bare share, figures and shares each in a right-aligned column of tabular figures that never
-  wraps, and what is said of it under the rows; its words stay what assistive technology reads.
+  wraps, and what is said of it under the rows, first a figure the chart does not draw, such as
+  the hour price below, each a line across the hint, so it never widens the figures' column of a
+  hint narrowed beside its column. Such a figure stays on one line with the two words before it,
+  «agent time: $4.6K/h», and stands as far from the note under it as from the rows over it;
+  its words stay what assistive technology reads.
   The row of the segment the pointer or the keyboard stands on is marked by a band and a
   semibold name, and the mark follows it without the hint opening again or moving. A press or
   Escape closes the hint; resting on what was pressed brings none back, and another part of the
@@ -3763,7 +3779,14 @@ measure of everything else on the page. Under its change the tokens cell and the
 what an hour of agent time took of them beside the period before's, «$17.9/h, was 8.1»; a
 period with no agent time has no such line
 and a period before with none gives no «was», the line's place kept either way, and the chart
-draws no second axis for it. Across the panel under the cells stands the period chart, stacked
+draws no second axis for it. Under the same two measures a step's hint says its own hour price
+under its rows, in the words that name the cell's line: «An estimate at API prices of an hour of
+agent time: $23.6/h», with no «was», since the step compared with stands beside the sum. Drawn
+as a row of figures, «1,4 млн/ч» widened the figures' column, and in a hint narrowed beside its
+column on a phone «понедельник» broke mid-word. It is a ratio, so an hour or a minute of a single
+day has one as a day does, and the step still running has the price of the time it has worked; a
+step with no agent time, or no figure in the measure, has none, and so has every step under the
+agent time. Across the panel under the cells stands the period chart, stacked
 by project, with the period before as a short line at its height; at a project's scope it is that
 project's one series of plain columns, which no legend names. The period before's steps and the
 accounts that mark its changes are read after the chart is drawn; when either could not be read the

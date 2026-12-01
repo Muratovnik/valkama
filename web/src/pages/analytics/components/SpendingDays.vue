@@ -39,6 +39,17 @@
  * Split by a second dimension (`across`), the answer is read by both and the stack is of its
  * pairs, «claude-opus-5-5 · high», each in its hue of the page, the rest folded into «other» as
  * values are; a pair's segment acts as its first value does.
+ *
+ * Under the cost or the tokens, a step's hint says what an hour of agent time took of them in that
+ * step, as the summary tiles say it of the period (`perHour`), first among what it says of the
+ * step: «An estimate at API prices of an hour of agent time: $17.9/h», named as the tiles' line
+ * is, the cost's as an estimate, and keyed `per-hour` (`data-note`). It is a line across the hint
+ * and not a row of its figures, so a hint narrowed beside its column on a phone keeps the room of
+ * its names. It is a ratio, so it reads the same at every step: an hour or a minute is priced by
+ * the agent time it holds as a day is, and the step still running by the time it has worked so
+ * far. A step that worked no time, or has no figure in the measure, has no line, nor has any step
+ * under the time; it has no «was», since the step compared with is said beside the sum. The chart
+ * draws no axis for it, and its table no column.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -54,6 +65,7 @@ import { stepsSpan } from '@/pages/analytics/utils/analyticsPeriod.ts'
 import type { OwnPeriod } from '@/pages/analytics/utils/analyticsPeriod.ts'
 import { accountChanges, dayColumns, stackLines } from '@/pages/analytics/utils/dayFigures.ts'
 import type { StackLine } from '@/pages/analytics/utils/dayFigures.ts'
+import { perHour } from '@/pages/analytics/utils/panelAnswer.ts'
 import { figureOf, spentOf } from '@/pages/analytics/utils/usageFigures.ts'
 
 import { MEASURES } from '@/shared/api/analyticsAddress.ts'
@@ -122,6 +134,19 @@ function beforeOf(index: number) {
   return step ? { before: figureOf(props.measure, spentOf(step)) } : {}
 }
 
+/**
+ * What an hour of agent time took in the step at `index`, as its hint says it under its rows;
+ * nothing under the time, or for a step with no agent time or no figure in the measure.
+ */
+function hourPriceOf(index: number) {
+  const point = props.usage.series[index]
+  if (!point || props.measure === 'time') return {}
+  const rate = perHour(props.measure, spentOf(point), null)
+  if (!rate) return {}
+  const said = words.perHour(props.measure, rate)
+  return { aside: { key: 'per-hour', name: said.detail, figure: said.line } }
+}
+
 /** A series' name: its value's, or «Other» for the rest. */
 function seriesName(line: StackLine['line']) {
   return line ? words.lineLabel(props.by, line) : t('analytics.days.other')
@@ -188,6 +213,7 @@ const chart = computed<PeriodChartProps>(() => ({
     ...column,
     ...words.stepName(column.key, step.value),
     ...beforeOf(index),
+    ...hourPriceOf(index),
     ...actionOf(index),
   })),
   formatShare: words.markShare,

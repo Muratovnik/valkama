@@ -7,10 +7,11 @@
  * nothing on the page.
  *
  * A hint says what its mark does not print, as every hint does: a period its sum against the
- * period before, what is said of it and its series largest first with each one's share of the
- * period, each on a line of its own; a legend entry its series' figure over the span and its
- * share; a ranked row or a small chart's name, which print their name and figure, their share of
- * the whole and what the name leaves out; a sector its figure and share, and for the rest the
+ * period before, what is said of it, a figure the chart does not draw first, and its series
+ * largest first with each one's share of the period, each on a line of its own; a legend entry
+ * its series' figure over the span and its share; a ranked row or a small chart's name, which
+ * print their name and figure, their share of the whole and what the name leaves out; a sector
+ * its figure and share, and for the rest the
  * parts it holds. A segment has no hint of its own: it stands in its period, whose hint says
  * everything a segment's did, so pointing across a period never swaps one hint for another. A
  * share is said only where the caller says how it reads (`formatShare`): the words are the
@@ -35,7 +36,8 @@ import {
 } from '@/shared/ui/chartGeometry.ts'
 import type { RingSector } from '@/shared/ui/donutGeometry.ts'
 import type { TextRun } from '@/shared/ui/textRuns.ts'
-import type { TooltipBody, TooltipValue } from '@/shared/ui/tooltipAnchors.ts'
+import { noteText } from '@/shared/ui/tooltipAnchors.ts'
+import type { TooltipBody, TooltipNote, TooltipValue } from '@/shared/ui/tooltipAnchors.ts'
 import type { StepPoint, StepTarget } from '@/shared/ui/windowGeometry.ts'
 
 type Format = (value: number) => string
@@ -84,17 +86,19 @@ type PeriodHintChart = Pick<
 >
 
 /**
- * A period in its hint: its sum against the period before, what is said of it, and its series
- * largest first, each with its share of the period where the chart says how a share reads; and
- * the same drawn as a grid, its notes under its series there.
+ * A period in its hint: its sum against the period before, what is said of it — first the figure
+ * the chart does not draw (`aside`), keyed — and its series largest first, each with its share of
+ * the period where the chart says how a share reads; and the same drawn as a grid, its notes
+ * under its series there.
  */
 export function periodHint(stacked: StackedColumn, chart: PeriodHintChart) {
   const { formatShare, formatValue: format, words } = chart
   const largest = [...stacked.segments].sort((left, right) => right.value - left.value)
-  const notes = columnNotes(stacked, words, { withSum: true })
+  const { aside } = stacked.column
+  const notes = [...(aside ? [aside] : []), ...columnNotes(stacked, words, { withSum: true })]
   const text = lines(
     columnHead(stacked, words, format),
-    ...notes,
+    ...notes.map((note) => noteText(note)),
     ...seriesParts(largest, format, (segment) =>
       shareWords(segment.value, stacked.total, formatShare),
     ),
@@ -106,7 +110,7 @@ export function periodHint(stacked: StackedColumn, chart: PeriodHintChart) {
 function periodBody(
   stacked: StackedColumn,
   largest: StackedColumn['segments'],
-  notes: string[],
+  notes: TooltipNote[],
   { formatPart, formatValue: format, words }: PeriodHintChart,
 ): TooltipBody {
   const { before, incomplete } = stacked.column

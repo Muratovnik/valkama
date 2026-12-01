@@ -49,9 +49,10 @@ const HOUR = 3600
 
 /**
  * The tokens or the cost of an hour of agent time: the measure's figure over the hours of agent
- * time it took, in the period and in the period before. None where the period worked no time or
- * has no figure in the measure — no price, no token counted — since there is nothing to divide;
- * the period before gives none where it was not read, worked no time or has no figure there.
+ * time it took, in a period or one step of it, and in the period before where one is given. None
+ * where it worked no time or has no figure in the measure — no price, no token counted — since
+ * there is nothing to divide; the period before gives none where it was not given, worked no time
+ * or has no figure there.
  */
 export function perHour(
   measure: 'cost' | 'tokens',

@@ -100,6 +100,16 @@ export interface TooltipRow extends TooltipLine {
 }
 
 /**
+ * A note of a structured hint: its words, or a figure with what it is, said «name: figure», which
+ * carries its key as `data-note`, by which a check finds it.
+ */
+export type TooltipNote = string | { figure: string; key: string; name: string }
+
+/** A note's words. */
+export const noteText = (note: TooltipNote) =>
+  typeof note === 'string' ? note : `${note.name}: ${note.figure}`
+
+/**
  * A hint drawn as a grid: what it is about with its figure, quiet rows in the quiet ink, a main
  * row for each part, and notes under the rows, each a line of its own across the whole hint. A
  * head that is one series has its hue (`slot`), drawn before its name as a row's is.
@@ -107,7 +117,7 @@ export interface TooltipRow extends TooltipLine {
 export interface TooltipBody {
   head: Omit<TooltipLine, 'share'> & { slot?: SeriesSlot }
   rows: readonly TooltipRow[]
-  notes?: readonly string[]
+  notes?: readonly TooltipNote[]
   quiet?: readonly Omit<TooltipLine, 'share'>[]
 }
 
