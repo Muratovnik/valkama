@@ -6,6 +6,7 @@
  */
 import type { ElkPoint } from 'elkjs/lib/elk-api'
 
+import type { RouteTurn } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
 import type { Box } from '@/widgets/work-item-graph/utils/graphWalk.ts'
 
 /**
@@ -48,6 +49,55 @@ export function inSight(points: readonly ElkPoint[], sight: Box | null): boolean
     Math.max(...ys) >= sight.y &&
     Math.min(...ys) <= sight.y + sight.height
   )
+}
+
+/**
+ * The stretches of the route of `turns` in `sight`, each as how far along the route it begins
+ * and ends, in order; the whole route where there is no sight. A route's bounds can cross the
+ * sight where no stretch of it does: a line bent round it.
+ */
+export function stretchesInSight(
+  turns: readonly RouteTurn[],
+  sight: Box | null,
+): [number, number][] {
+  const end = turns.at(-1)
+  if (!end || turns.length < 2) return []
+  if (!sight) return [[0, end.at]]
+  const stretches: [number, number][] = []
+  for (const [index, to] of turns.entries()) {
+    const from = turns[index - 1]
+    const shares = from ? clipped(from, to, sight) : null
+    if (!from || !shares) continue
+    const begins = from.at + (to.at - from.at) * shares[0]
+    const ends = from.at + (to.at - from.at) * shares[1]
+    const before = stretches.at(-1)
+    if (before && before[1] >= begins) before[1] = ends
+    else stretches.push([begins, ends])
+  }
+  return stretches
+}
+
+/**
+ * The share of the straight run from `from` to `to` inside `box`, as where it enters and where
+ * it leaves, 0 to 1; null where none of it is (Liang and Barsky's clipping).
+ */
+function clipped(from: ElkPoint, to: ElkPoint, box: Box): [number, number] | null {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  let enters = 0
+  let leaves = 1
+  const sides: [number, number][] = [
+    [-dx, from.x - box.x],
+    [dx, box.x + box.width - from.x],
+    [-dy, from.y - box.y],
+    [dy, box.y + box.height - from.y],
+  ]
+  for (const [toward, room] of sides) {
+    if (toward === 0 && room < 0) return null
+    if (toward < 0) enters = Math.max(enters, room / toward)
+    if (toward > 0) leaves = Math.min(leaves, room / toward)
+  }
+  return enters <= leaves ? [enters, leaves] : null
 }
 
 /** Whether `point` stands in `sight`; every point does where there is none. */

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Work going on, running along its lines: dots that travel each line it touches from the
- * line's source to its target, the way the arrow points (`graphLiveFlow`).
+ * line's source toward its target, the way the arrow points, on a lattice laid along the line
+ * (`graphLiveFlow`).
  *
  * The dots are one layer the camera carries over every card and line (`GraphField`'s `pane`),
  * and each moves only by its `transform` and its `opacity`, which the browser runs off the
@@ -9,21 +10,22 @@
  * it gets a layer of its own: painted last, nothing on the field does.
  *
  * Their size, speed and spacing hold on the screen at the step of the zoom the live marks take,
- * as the camera last came to rest (`useGraphCameraRest`), and only a line in sight then carries
- * any, the lines in sight together no more than a budget (`flowCountsOf`). While the camera
- * moves, every dot stands where it is and moves and zooms with the field: a running dot costs
- * the page's thread a little at every frame the camera moves, and the whole space's dots ran a
- * pan's frames late. Once it rests, the dots run on, and a line whose dots the zoom changed runs
- * them again from where its first one stood, so a zoom does not throw them back to the line's
- * start.
+ * as the camera last came to rest (`useGraphCameraRest`), and only the cells of a line in sight
+ * then, and one beside them, carry a dot, the dots in sight together no more than a budget
+ * (`flowStrideOf`). While the camera moves, every dot stands where it is and moves and zooms
+ * with the field: a running dot costs the page's thread a little at every frame the camera
+ * moves, and the whole space's dots ran a pan's frames late. Once it rests, the dots run on;
+ * a dot whose cell stays in sight keeps running where it is, and a dot a pan brings in starts
+ * in step with the dots of its line, so the line flows on without a seam.
  *
  * The layer is `data-live-flow`, and each dot in it `data-flow-line`, naming the line it runs
- * along by the id Vue Flow writes on that line (`data-id`).
+ * along by the id Vue Flow writes on that line (`data-id`), and `data-flow-cell`, its cell's
+ * number from the line's source.
  *
- * Where the reader asks for less motion, no dot moves: each stands in the middle of its share
- * of the line, so the line still says work goes on along it.
+ * Where the reader asks for less motion, no dot moves: each stands in the middle of its cell,
+ * so the line still says work goes on along it.
  */
-import { computed, onBeforeUnmount, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { usePreferredReducedMotion } from '@vueuse/core'
 
@@ -32,15 +34,15 @@ import type { GraphLiveLine } from '@/widgets/work-item-graph/composables/useGra
 import {
   FLOW_DOT,
   FLOW_RINGED,
-  flowCountsOf,
+  flowCellsOf,
   flowRunOf,
   flowStillOf,
+  flowStrideOf,
   phaseOf,
 } from '@/widgets/work-item-graph/utils/graphLiveFlow.ts'
-import { inSight } from '@/widgets/work-item-graph/utils/graphSight.ts'
 
 const { lines } = defineProps<{
-  /** The lines work going on runs along, in sight. */
+  /** The lines work going on runs along. */
   lines: readonly GraphLiveLine[]
 }>()
 
@@ -50,114 +52,134 @@ watch(moving, (held) => hold(held))
 const motion = usePreferredReducedMotion()
 const still = computed(() => motion.value === 'reduce')
 
-/** Each line's dots in sight: how many run along it, or where each stands when none may move. */
-const drawn = computed(() => {
-  const inView = lines.filter((line) => inSight(line.points, rest.value.sight))
-  const counts = flowCountsOf(
-    inView.map((line) => line.points),
-    scale.value,
-  )
-  return inView.flatMap((line, index) => {
-    const given = counts[index] ?? 0
-    const places = still.value ? flowStillOf(line.points, scale.value, given) : []
-    const count = still.value ? places.length : given
-    return count > 0 ? [{ count, id: line.id, points: line.points, places }] : []
-  })
-})
+/** A line's dots as drawn: its cells, and where each stands when none may move. */
+interface DrawnLine {
+  cells: number[]
+  id: string
+  places: string[]
+  points: GraphLiveLine['points']
+}
+
+/** The dots drawn as the camera last rested, and how many spacings apart they run. */
+const drawn = shallowRef<{ lines: DrawnLine[]; stride: number }>({ lines: [], stride: 1 })
+watch(
+  [() => lines, rest, still],
+  () => {
+    const { sight } = rest.value
+    const cellsAt = (stride: number) =>
+      lines.map((line) => flowCellsOf(line.points, scale.value, stride, sight))
+    const stride = flowStrideOf(
+      (step) => cellsAt(step).reduce((sum, cells) => sum + cells.length, 0),
+      drawn.value.stride,
+    )
+    const cells = cellsAt(stride)
+    drawn.value = {
+      stride,
+      lines: lines.flatMap((line, index) => {
+        const own = cells[index] ?? []
+        const places = still.value ? flowStillOf(line.points, scale.value, stride, own) : []
+        return own.length > 0 ? [{ cells: own, id: line.id, places, points: line.points }] : []
+      }),
+    }
+  },
+  { immediate: true },
+)
 
 /** A dot's width in the field's units, its ring that parts it from its line included. */
 const dotSize = computed(() => `${FLOW_DOT * FLOW_RINGED * scale.value}px`)
 
 const layer = useTemplateRef<HTMLElement>('layer')
 
-/** What runs along each line now, so a line nothing changed keeps its dots running. */
+/** What runs on each dot now, by its line and cell, so a dot nothing changed keeps running. */
 interface Running {
-  animations: Animation[]
-  dots: HTMLElement[]
+  animation: Animation
+  dot: HTMLElement
   points: GraphLiveLine['points']
   scale: number
+  stride: number
 }
 const running = new Map<string, Running>()
+const keyOf = (line: string, cell: number) => `${line}#${cell}`
 
 /** Stand every dot where it is, or let every dot run on. */
 function hold(held: boolean) {
-  for (const { animations } of running.values())
-    for (const animation of animations) {
-      if (held) animation.pause()
-      else animation.play()
-    }
-}
-
-function stop(id: string) {
-  for (const animation of running.get(id)?.animations ?? []) animation.cancel()
-  running.delete(id)
-}
-
-/** Where the line's first dot stands in its pass, so dots that run again carry on from there. */
-function carriedPhase(id: string): number {
-  return running.get(id)?.animations[0]?.effect?.getComputedTiming().progress ?? phaseOf(id)
-}
-
-/** Each line's dots as the layer holds them now, by the line they run along. */
-function dotsByLine(root: HTMLElement) {
-  const dotsOf = new Map<string, HTMLElement[]>()
-  for (const dot of root.querySelectorAll<HTMLElement>('[data-flow-line]')) {
-    const id = dot.dataset.flowLine ?? ''
-    dotsOf.set(id, [...(dotsOf.get(id) ?? []), dot])
+  for (const { animation } of running.values()) {
+    if (held) animation.pause()
+    else animation.play()
   }
-  return dotsOf
 }
 
-/** Whether the line's dots run as they must already: the same route, scale and dots. */
-function runsAlready(line: GraphLiveLine, dots: readonly HTMLElement[]) {
-  const held = running.get(line.id)
+function stop(key: string) {
+  running.get(key)?.animation.cancel()
+  running.delete(key)
+}
+
+/** How far into its pass each line's lattice runs now, read off a dot of it before anything is started again. */
+function progressByLine() {
+  const progress = new Map<string, number>()
+  for (const [key, { animation }] of running) {
+    const line = key.slice(0, key.lastIndexOf('#'))
+    const now = animation.effect?.getComputedTiming().progress
+    if (typeof now === 'number' && !progress.has(line)) progress.set(line, now)
+  }
+  return progress
+}
+
+/** Start the dot of the line's cell `cell`, `progress` of a pass in, as every dot of its line stands. */
+function start(dot: HTMLElement, line: DrawnLine, cell: number, progress: number) {
+  const key = keyOf(line.id, cell)
+  const { stride } = drawn.value
+  stop(key)
+  const flow = flowRunOf(line.points, scale.value, stride, cell)
+  if (!flow || typeof dot.animate !== 'function') return
+  const animation = dot.animate(flow.keyframes, {
+    duration: flow.duration,
+    easing: 'linear',
+    iterations: Infinity,
+  })
+  animation.currentTime = progress * flow.duration
+  running.set(key, { animation, dot, points: line.points, scale: scale.value, stride })
+  if (moving.value) animation.pause()
+}
+
+/** Whether the dot runs as it must already: on the same element, route, scale and stride. */
+function runsAlready(key: string, dot: HTMLElement, line: DrawnLine) {
+  const held = running.get(key)
   return (
-    held?.points === line.points &&
+    held?.dot === dot &&
+    held.points === line.points &&
     held.scale === scale.value &&
-    held.dots.length === dots.length &&
-    held.dots.every((dot, index) => dot === dots[index])
+    held.stride === drawn.value.stride
   )
-}
-
-/** Start the line's dots, carrying on from where its first one stood. */
-function start(line: GraphLiveLine, dots: HTMLElement[]) {
-  const flow = flowRunOf(line.points, scale.value, carriedPhase(line.id), dots.length)
-  stop(line.id)
-  if (!flow || dots.some((dot) => typeof dot.animate !== 'function')) return
-  const animations = dots.map((dot, index) =>
-    dot.animate(flow.keyframes, {
-      delay: flow.delays[index] ?? 0,
-      duration: flow.duration,
-      easing: 'linear',
-      iterations: Infinity,
-    }),
-  )
-  running.set(line.id, { animations, dots, points: line.points, scale: scale.value })
-  if (moving.value) for (const animation of animations) animation.pause()
 }
 
 function run() {
   const root = layer.value
   const kept = new Set<string>()
   if (root && !still.value) {
-    const dotsOf = dotsByLine(root)
-    for (const line of drawn.value) {
-      const dots = dotsOf.get(line.id) ?? []
-      kept.add(line.id)
-      if (!runsAlready(line, dots)) start(line, dots)
+    const progress = progressByLine()
+    const byId = new Map(drawn.value.lines.map((line) => [line.id, line]))
+    for (const dot of root.querySelectorAll<HTMLElement>('[data-flow-line]')) {
+      const line = byId.get(dot.dataset.flowLine ?? '')
+      const cell = Number(dot.dataset.flowCell)
+      if (!line || !Number.isInteger(cell)) continue
+      const key = keyOf(line.id, cell)
+      kept.add(key)
+      if (!runsAlready(key, dot, line))
+        start(dot, line, cell, progress.get(line.id) ?? phaseOf(line.id))
     }
   }
-  for (const id of running.keys()) if (!kept.has(id)) stop(id)
+  for (const key of running.keys()) if (!kept.has(key)) stop(key)
 }
 
 /** Where a still dot stands; a running one stands where its run puts it. */
-function placeOf(places: readonly string[], dot: number) {
-  return still.value ? places[dot - 1] : undefined
+function placeOf(line: DrawnLine, index: number) {
+  return still.value ? line.places[index] : undefined
 }
 
 watch([drawn, layer], run, { flush: 'post' })
 onBeforeUnmount(() => {
-  for (const id of running.keys()) stop(id)
+  for (const key of running.keys()) stop(key)
 })
 </script>
 
@@ -171,15 +193,16 @@ onBeforeUnmount(() => {
     data-live-flow
   >
     <template
-      v-for="line in drawn"
+      v-for="line in drawn.lines"
       :key="line.id"
     >
       <span
-        v-for="dot in line.count"
-        :key="dot"
+        v-for="(cell, index) in line.cells"
+        :key="cell"
         class="graph-live-flow-dot"
         :data-flow-line="line.id"
-        :style="{ transform: placeOf(line.places, dot) }"
+        :data-flow-cell="cell"
+        :style="{ transform: placeOf(line, index) }"
       />
     </template>
   </div>

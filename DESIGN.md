@@ -2890,12 +2890,20 @@ ringed in the field's ground so it reads apart from the live line under it, and 
 that size, a speed of 40px a second and a spacing of 80px or more on the screen however
 far out the camera stands, following the zoom in quarters of a halving as the ring does: a
 speed set in the field's units crept a few pixels a second far out, which is why the comets
-that once ran along lines were taken off. Each line starts its dots at a phase of its own,
-so the dots of the lines meeting at one card do not leave it together. A line under 16px on
-the screen carries none, a long one 12 at most, and the lines in sight 48 together at most,
-each its share by its length and one at least. Only a line in sight when the camera last
-came to rest carries dots; while the camera moves every dot stands where it is and moves
-with the field, and once the camera has stood still for 0.2s the dots run on. Each dot is
+that once ran along lines were taken off. A line's dots stand on a lattice laid along it
+from its source, a cell every 80px on the screen: each cell's dot runs its cell and starts
+over as the dot behind it reaches the cell's start, so the line's dots, run together, flow on
+without a seam, the first fading in from the source and the last out at the target. Each line
+starts its run at a phase of its own, so the dots of the lines meeting at one card do not
+leave it together. Only the cells a stretch of the line in sight crosses carry a dot, and one
+beside each run of them, so a dot comes into sight running and leaves it so: a line's dots
+spread over all of it left a line thousands of pixels long with a dot in sight now and then.
+Past 48 dots in sight together, every line's dots run a whole number of cells apart, the
+fewest that keep them within 48. A line under 16px on the screen carries none. Only what is
+in sight when the camera last came to rest carries dots; while the camera moves every dot
+stands where it is and moves with the field, and once the camera has stood still for 0.2s
+the dots run on: a dot whose cell stays in sight runs on where it stood, and one a pan brings
+in starts in step with its line's. Each dot is
 a layer of its own the browser composes at every frame the camera moves, so a dot out of
 sight, or running through a pan, cost the page's frames: the whole space's six hundred ran
 a pan's frames late. A dot moves by its transform and its opacity alone, which the browser
@@ -2909,15 +2917,14 @@ frame of the stream changes a line's look or a sign at once, with nothing easing
 a background refresh is never animated. The layout and the camera do not move for live
 work: it is laid on the placed field by id and takes no part in what decides the layout,
 and a refresh never moves the camera. Under a preference for reduced motion no dot moves:
-each stands in the middle of its share of the line, so the line still says that work goes
-on along it. That preference is the one way to still the dots: the field offers no switch
+each stands in the middle of its cell, so the line still says that work goes on along it. That preference is the one way to still the dots: the field offers no switch
 of its own for them.
 
 Every line, live or not, says which way it runs without moving: a chevron stands on it every
 200px on the screen, the first 100px from its source, its point toward its target and its
 arms reaching 5px back and 5px across, drawn 1.5px wide in the line's own stroke, solid on a
 dashed line too. The arrow stands only at a line's end, and a long line between frames far
-apart is mostly seen in part, its arrow out of sight. A line under 200px on the screen carries
+apart is mostly seen in part, its arrow out of sight. A line shorter than one spacing carries
 none: its arrow is never far. The chevrons keep their size and spacing on the screen at the
 zoom's step, as the dots do, set again once the camera rests, and each stands where the
 spacing from the line's source puts it, so a pan shows the same chevrons; only those in sight

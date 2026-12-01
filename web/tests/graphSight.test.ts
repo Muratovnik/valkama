@@ -5,7 +5,14 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { holds, inSight, sightOf, widened } from '@/widgets/work-item-graph/utils/graphSight.ts'
+import { routeTurns } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
+import {
+  holds,
+  inSight,
+  sightOf,
+  stretchesInSight,
+  widened,
+} from '@/widgets/work-item-graph/utils/graphSight.ts'
 
 /** Right 600, then down 200. */
 const bent = [
@@ -50,6 +57,39 @@ describe('the part of the field in sight', () => {
       holds(sight, { x: 150, y: -1 }),
       holds(null, { x: 9999, y: 9999 }),
     ]).toEqual([true, false, false, true])
+  })
+})
+
+describe('the stretches of a route in sight', () => {
+  const turns = routeTurns(bent).turns
+
+  it('run from where the route enters the sight to where it leaves, along the route', () => {
+    // In from the left at 100, out at the right side at 300.
+    expect(stretchesInSight(turns, { x: 100, y: -50, width: 200, height: 100 })).toEqual([
+      [100, 300],
+    ])
+    // Across the bend: from 550 along the first run to 50 down the second, 650 along.
+    expect(stretchesInSight(turns, { x: 550, y: -50, width: 100, height: 100 })).toEqual([
+      [550, 650],
+    ])
+  })
+
+  it('are apart where the route leaves the sight and comes back', () => {
+    const hook = routeTurns([
+      { x: 0, y: 0 },
+      { x: 600, y: 0 },
+      { x: 600, y: 200 },
+      { x: 0, y: 200 },
+    ]).turns
+    expect(stretchesInSight(hook, { x: -50, y: -50, width: 100, height: 300 })).toEqual([
+      [0, 50],
+      [1350, 1400],
+    ])
+  })
+
+  it('are none where only the route bounds cross the sight, and the whole route with no sight', () => {
+    expect(stretchesInSight(turns, { x: 100, y: 100, width: 100, height: 50 })).toEqual([])
+    expect(stretchesInSight(turns, null)).toEqual([[0, 800]])
   })
 })
 

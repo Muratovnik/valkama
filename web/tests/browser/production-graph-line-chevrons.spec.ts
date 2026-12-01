@@ -3,8 +3,8 @@
  * chevron stands on it every 200 pixels on the screen, half a spacing on from its source, its
  * point on the line and farther along it than its arms, which reach 5 pixels back and 5
  * across — each within an eighth of a halving either way, as the live marks keep their size —
- * drawn 1.5 pixels wide and solid in the line's own stroke. A line under 200 pixels on the
- * screen carries none. Close up and far out alike.
+ * drawn 1.5 pixels wide and solid in the line's own stroke. A line shorter than one spacing
+ * carries none. Close up and far out alike.
  *
  * Served the broad synthetic space with one card worked on (`blockLiveSpace`), so a live line
  * is among those measured, the camera wheeled in over that card from the whole field.
@@ -13,6 +13,7 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { openNearCard, settledZoom, zoomOutUnder } from './graphFieldCamera.ts'
+import { middleOf, nearestOn, pointsOf } from './graphLineRoute.ts'
 import { blockLiveSpace } from './served/graphs.ts'
 import { test } from './test.ts'
 
@@ -23,11 +24,6 @@ const SPACING = 200
 const ARM = 5 * Math.SQRT2
 /** How far a size on the screen may stray: it follows the zoom in quarters of a halving. */
 const STRAY = 2 ** (1 / 8)
-
-interface Point {
-  x: number
-  y: number
-}
 
 /** Each line as drawn: its route's path, its chevrons' path and how each is painted. */
 const drawnLines = (page: Page) =>
@@ -53,13 +49,6 @@ const drawnLines = (page: Page) =>
     }),
   )
 
-/** The points of a path, in the field's units. */
-const pointsOf = (path: string): Point[] =>
-  [...path.matchAll(/[ML] (\S+) (\S+)/gu)].map((found) => ({
-    x: Number(found[1]),
-    y: Number(found[2]),
-  }))
-
 /** Each chevron of a path: its point and the middle of its arms' ends, and the arms' ends. */
 const chevronsOf = (path: string) =>
   [...path.matchAll(/M (\S+) (\S+) L (\S+) (\S+) L (\S+) (\S+)/gu)].map((found) => {
@@ -72,27 +61,6 @@ const chevronsOf = (path: string) =>
       ],
     }
   })
-
-/** The point on the route nearest `point`: how far off it stands and how far along the route that is. */
-function nearestOn(route: readonly Point[], point: Point) {
-  let best = { off: Number.POSITIVE_INFINITY, along: 0 }
-  let walked = 0
-  for (const [index, to] of route.entries()) {
-    const from = route[index - 1] ?? to
-    const length = Math.hypot(to.x - from.x, to.y - from.y)
-    const reach =
-      ((point.x - from.x) * (to.x - from.x) + (point.y - from.y) * (to.y - from.y)) /
-      Math.max(length ** 2, Number.MIN_VALUE)
-    const share = Math.min(1, Math.max(0, reach))
-    const off = Math.hypot(
-      from.x + (to.x - from.x) * share - point.x,
-      from.y + (to.y - from.y) * share - point.y,
-    )
-    best = off < best.off ? { off, along: walked + length * share } : best
-    walked += length
-  }
-  return { ...best, length: walked }
-}
 
 /** Each line's chevrons on the screen at `zoom`: where each stands along its line and off it. */
 function placedOn(line: { chevrons: string; route: string }, zoom: number) {
@@ -113,10 +81,6 @@ function placedOn(line: { chevrons: string; route: string }, zoom: number) {
   }
 }
 
-/** The middle one of `values`. */
-const middleOf = (values: readonly number[]) =>
-  [...values].sort((one, other) => one - other)[Math.floor(values.length / 2)] ?? 0
-
 /**
  * The chevrons on the field at the camera's zoom, and those off the rule: a point off its line,
  * pointing back, an arm off its size, a spacing off the rule or a chevron off its half spacing,
@@ -132,7 +96,7 @@ async function measured(page: Page) {
   // Every line takes one spacing at a zoom: its middle gap, which the rule bounds below.
   const spacing = middleOf(gaps)
   const strays = lines.flatMap((line) => [
-    ...(line.marks.length > 0 && line.length < SPACING / STRAY - 1
+    ...(line.marks.length > 0 && line.length < spacing - 1
       ? [`${line.id}, ${line.length.toFixed(0)}px long, carries ${line.marks.length}`]
       : []),
     ...(line.marks.length === 0 || line.paint === 'true,1.5px,none,non-scaling-stroke'
@@ -160,7 +124,7 @@ async function measured(page: Page) {
   ])
   return {
     chevrons: lines.reduce((sum, line) => sum + line.marks.length, 0) > 0,
-    short: lines.some((line) => line.length < SPACING / STRAY - 1),
+    short: lines.some((line) => line.length < spacing - 1),
     spacing: spacing > SPACING / STRAY - 1 && spacing < SPACING * STRAY + 1,
     live: lines.filter((line) => line.live && line.marks.length > 0).length,
     strays,
