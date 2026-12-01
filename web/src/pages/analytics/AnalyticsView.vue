@@ -405,6 +405,7 @@ const emptyDescription = computed(() => {
           <template #default="{ payload }">
             <OverviewPanel
               v-if="overview"
+              class="analytics-panel-fill"
               :usage="payload"
               :accounts="read.accounts.value"
               :compared="read.comparedWith.value"
@@ -531,6 +532,17 @@ const emptyDescription = computed(() => {
   &:focus-visible {
     outline-offset: calc(-1 * (var(--size-focus-ring) + 2px));
   }
+}
+
+/* The overview takes the rest of the panel's height, what stands over it keeping its own, so its
+   chart's room is laid out rather than measured (`OverviewPanel`). */
+.analytics-panel:has(> .analytics-panel-fill) {
+  display: flex;
+  flex-direction: column;
+}
+
+.analytics-panel-fill {
+  flex: 1 0 auto;
 }
 
 /* One at a time: the list of sections on its ground across the screen, or the section in its

@@ -39,6 +39,9 @@
  * Split by a second dimension (`across`), the answer is read by both and the stack is of its
  * pairs, «claude-opus-5-5 · high», each in its hue of the page, the rest folded into «other» as
  * values are; a pair's segment acts as its first value does.
+ *
+ * A chart that fills (`fill`) takes the rest of the column its host lays it in, its plot growing
+ * over its own height (`ChartSection`, `PeriodColumns`); as its table it stands at the table's.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -75,6 +78,8 @@ const props = defineProps<{
   across?: UsageDimension | null
   /** The steps of the period before, to mark over each column; none marked without. */
   before?: BeforeSteps | null
+  /** Whether the drawn chart takes the rest of its host's column, its plot growing into it. */
+  fill?: boolean
   /** Whether the period is live, «Now» or «Today»: its chart opens on the step running. */
   live?: boolean
   /** Why the last press here did not narrow the view, in words; empty otherwise. */
@@ -229,10 +234,12 @@ function frame(firstKey: string, lastKey: string) {
     :title="title"
     :titles="titles"
     :notice="notice"
+    :fill="fill"
   >
     <template #chart>
       <PeriodColumns
         v-bind="chart"
+        :fill="fill"
         :live="live"
         frames
         @period="period"
