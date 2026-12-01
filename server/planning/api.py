@@ -954,6 +954,7 @@ def _checklist(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
         reason=payload.get("reason"),
         # The caller's own write: the owner's setting may keep part of it for their answer.
         gated=True,
+        following=payload.get("following"),
     )
 
 
@@ -1432,7 +1433,7 @@ APPLY_GROUPS: tuple[tuple[str, frozenset[str]], ...] = (
     ("subscribe", frozenset()),
     ("update", frozenset({*model.UPDATABLE_FIELDS, "mentions"})),
     ("convert", frozenset({"to", "leftover", "force"})),
-    ("checklist", frozenset({"items", "force"})),
+    ("checklist", frozenset({"items", "force", "following"})),
     ("checklist_add", frozenset({"items", "after"})),
     ("checklist_ticks", frozenset({"item_id", "done", "force"})),
     ("refs", frozenset({"kind", "value", "label"})),

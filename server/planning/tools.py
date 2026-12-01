@@ -1131,7 +1131,9 @@ TOOLS = [
         " instead (waits_for_sessions). A call that closes the item while another of its"
         " writes waits is refused whole. checklist_reason says why a step of a goal or stage"
         " is removed or rewritten; a step sent by its id with clarifies: true only clarifies"
-        " its wording and is written at once. transition.following names the owner's answer a"
+        " its wording and is written at once. So is a removal or rewording that"
+        " checklist.following names the owner's answer to. transition.following names the"
+        " owner's answer a"
         " cancel follows, which is no act of a person against that cancel. While the owner has not answered whether an item is to be done,"
         " only a cancel moves it out of triage (acceptance_question). triage_seen true marks an"
         " item waiting for a triage review as seen; a later comment, owner question, move or"
@@ -1225,7 +1227,20 @@ TOOLS = [
                 " instead. Leaving out a claimed or completed step is refused, naming"
                 " it; force discards it explicitly. applied.checklist lists every"
                 " item_id.",
-                "properties": {"items": _EDITED_STEPS, "force": _FORCE},
+                "properties": {
+                    "items": _EDITED_STEPS,
+                    "force": _FORCE,
+                    "following": {
+                        "type": "string",
+                        "maxLength": service.FOLLOWING_LIMIT,
+                        "description": "With removing or rewording a step of a goal or stage"
+                        " only: the request_id of the owner's answered question it carries"
+                        " out, on this item or a goal or stage over it, or one whose text"
+                        " names this item's reference. The change is then written at once,"
+                        " asking the owner nothing, and its event names the answer; any"
+                        " other request_id is refused.",
+                    },
+                },
                 "required": ["items"],
             },
             "checklist_add": {

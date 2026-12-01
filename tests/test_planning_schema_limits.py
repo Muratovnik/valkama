@@ -334,6 +334,7 @@ class SchemaLimitTests(unittest.TestCase):
                 "convert": {"to": "goal", "leftover": {"steps": [v]}},
             },
             "checklist.items[]": lambda v: batch(checklist={"items": [v]}),
+            "checklist.following": lambda v: batch(checklist={"items": ["A"], "following": v}),
             "checklist.items[].id": lambda v: batch(checklist={"items": [{"id": v, "text": "A"}]}),
             "checklist.items[].text": lambda v: batch(checklist={"items": [{"text": v}]}),
             "checklist_reason": lambda v: batch(checklist={"items": ["A"]}, checklist_reason=v),

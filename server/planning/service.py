@@ -2935,14 +2935,25 @@ def _following(
             "[participation] following names the owner's answer a cancel follows from:"
             " leave it out of any other move"
         )
+    return _answer_followed(conn, row, following, naming=False)
+
+
+def _answer_followed(
+    conn: sqlite3.Connection, row: sqlite3.Row, following: object, *, naming: bool
+) -> str:
+    """The owner's answered question `following` names, refused unless it covers the item:
+    a question to the owner on the item or a goal or stage over it, or, with `naming`,
+    one anywhere whose text names the item's reference, answered by a person."""
+
     named = model.text_field(following, "following", limit=FOLLOWING_LIMIT)
     chain = [
         identity for identity, _kind, _category in item_tree.above(conn, str(row["work_item_id"]))
     ]
-    if not questions.answered_by_owner(conn, named, chain):
+    reference = read_model.reference(conn, row) if naming else None
+    if not questions.answered_by_owner(conn, named, chain, naming=reference):
         raise model.PlanningError(
             "[participation] following names no answered question of the owner on this item"
-            " or above it"
+            + (", above it or naming it" if naming else " or above it")
         )
     return named
 
@@ -4334,6 +4345,7 @@ def set_checklist(
     author: str | None = None,
     reason: object = None,
     gated: bool = False,
+    following: object = None,
 ) -> dict:
     """Set the steps, keeping every step the new list repeats.
 
@@ -4365,8 +4377,12 @@ def set_checklist(
     where `condition` says `human`. Then the rest of the write is made, those steps
     stay as they stand, and the answer names what waits in `waits_for_owner`
     (`_ask_about_steps`). Left to the agent, the change is marked in the summary of
-    decisions, and so is a clarification at any setting. The event of the new list
-    reads `<count>`, then `, clarified <positions>` and `: <reason>` when they apply.
+    decisions, and so is a clarification at any setting. `following` names the owner's
+    answered question such a removal or rewording carries out (`_answer_followed`, which
+    also takes one whose text names the item): it is then made at once, asking the
+    owner nothing again, and sent with any other change it is refused. The event of the
+    new list reads `<count>`, then `, clarified <positions>`, `, following question
+    <request_id>` and `: <reason>` when they apply.
     """
 
     row = _row_for_write(conn, reference, expected_revision)
@@ -4434,9 +4450,11 @@ def set_checklist(
     # An agent's own change of a goal's or stage's steps is a point of the owner's setting.
     point = gated and calls.from_agent() and row["kind"] == model.CONTAINER_KIND
     why = _steps_reason(reason, needed=point and bool(removed or changed))
+    followed = _steps_following(conn, row, following, gated=point and bool(removed or changed))
     held = (
         point
         and bool(removed or changed)
+        and followed is None
         and participation.load(conn).mode(str(row["planning_space_id"]), "condition")
         == participation.HUMAN
     )
@@ -4466,7 +4484,7 @@ def set_checklist(
         step[model.PREVIOUS_HOLDER] = False
     _keep_held(conn, row, str(row["claim_ref"]), replacement)
     clarified = [entry for entry in reworded if entry.clarifies] if point else []
-    detail = _steps_detail(replacement, clarified, why if removed or changed else None)
+    detail = _steps_detail(replacement, clarified, why if removed or changed else None, followed)
     replaced = _write_checklist(conn, row, replacement, completed, author, detail=detail)
     for text in (
         *(step["text"] for step in removed),
@@ -4474,7 +4492,9 @@ def set_checklist(
     ):
         _log(conn, identity, "checklist_removed", str(text)[:120], author)
     if point and (removed or changed or clarified):
-        decisions.mark(conn, replaced, "condition", _steps_what(removed, changed, why, clarified))
+        decisions.mark(
+            conn, replaced, "condition", _steps_what(removed, changed, why, clarified, followed)
+        )
     overridden = record_overrides(conn, identity, guards, author)
     # A step completed or dropped here ends its claim, which may have been the last holder.
     _settle(conn, identity, author, "steps replaced")
@@ -4580,6 +4600,24 @@ def _clarifying(items: object) -> tuple[object, set[int]]:
     return stripped, flagged
 
 
+def _steps_following(
+    conn: sqlite3.Connection, row: sqlite3.Row, following: object, *, gated: bool
+) -> str | None:
+    """The owner's answer an agent's removal or rewording of a goal's or stage's steps
+    follows, or None; sent with any other change, it is refused rather than dropped."""
+
+    if following is None:
+        return None
+    # Its shape first, as every field of the write is held to it before its meaning.
+    model.text_field(following, "following", limit=FOLLOWING_LIMIT)
+    if not gated:
+        raise model.PlanningError(
+            "[participation] following names the owner's answer an agent's removal or"
+            " rewording of a goal's or stage's step follows: leave it out of any other change"
+        )
+    return _answer_followed(conn, row, following, naming=True)
+
+
 def _whole_ids(
     items: object, existing: list[dict], conn: sqlite3.Connection, row: sqlite3.Row
 ) -> object:
@@ -4614,15 +4652,23 @@ def _steps_reason(reason: object, *, needed: bool) -> str | None:
     return model.text_field(reason, "checklist_reason", limit=STEPS_REASON_LIMIT)
 
 
-def _steps_detail(replacement: list[dict], clarified: list[_Reworded], why: str | None) -> str:
+def _steps_detail(
+    replacement: list[dict],
+    clarified: list[_Reworded],
+    why: str | None,
+    followed: str | None = None,
+) -> str:
     """The detail of `checklist_replaced`: how many steps, which positions only clarify
-    their wording, and why steps were removed or reworded."""
+    their wording, the owner's answer a removal follows and why steps were removed or
+    reworded. The answer stands before the reason, which a long one would cut."""
 
     detail = str(len(replacement))
     if clarified:
         named = {entry.id for entry in clarified}
         positions = [str(index) for index, step in enumerate(replacement, 1) if step["id"] in named]
         detail += f", clarified {', '.join(positions)}"
+    if followed:
+        detail += f", following question {followed}"
     if why:
         detail += f": {why}"
     return detail[:EVENT_DETAIL_LIMIT]
@@ -4633,14 +4679,18 @@ def _steps_what(
     changed: list[_Reworded],
     why: str | None,
     clarified: Sequence[_Reworded] = (),
+    followed: str | None = None,
 ) -> composed.Text:
-    """What the summary of decisions says of steps removed or reworded: each, then why,
-    and each step whose wording was only clarified after them."""
+    """What the summary of decisions says of steps removed or reworded: each, then why
+    and the owner's answer it follows, and each step whose wording was only clarified
+    after them."""
 
     said = [f"removed step «{step['text']}»" for step in removed]
     said += [entry.said() for entry in changed]
     if said and why:
         said[-1] += f": {why}"
+    if said and followed:
+        said[-1] += f" following question {followed}"
     said += [entry.said() for entry in clarified]
     changes = [
         {"change": "removed", "before": str(step["text"]), "after": None} for step in removed

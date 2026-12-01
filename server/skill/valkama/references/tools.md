@@ -220,8 +220,15 @@ took your task out of what the cancel closes.
 `checklist_reason`, up to 500 characters, says why a change of a goal's or stage's
 steps removes or rewrites one. A step sent by its `id` with `clarifies: true` and a
 new text only says the same better: it is written at once, at any setting, and the
-summary of decisions shows it. A call whose `transition` closes the item while
-another of its writes waits is refused whole with `close_with_waiting`.
+summary of decisions shows it. A removal or rewording that carries out an
+answer the owner already gave names that question in `checklist.following`: an
+answered question of the owner on the item, on a goal or stage over it, or one
+anywhere whose text names the item's reference. It is then written at once with
+no new question, at any setting, and its `checklist_replaced` event and the
+summary of decisions name the answer; any other `request_id` is refused, and so is
+`following` beside a change that removes and rewords nothing. A call whose
+`transition` closes the item while another of its writes waits is refused whole
+with `close_with_waiting`.
 
 ## Creating an item
 
@@ -314,7 +321,7 @@ resolves its discussion, records its summary and moves its state:
 | `subscribe` | `true` or `false` | follows the item's news for this session, or stops |
 | `update` | `{"title": "…", "priority": "high", "parent": "MAIN-3", "labels_add": ["…"]}` | edits the fields a transition does not own |
 | `convert` | `{"to": "stage", "leftover": {"title": "…", "steps": ["…"]}, "force": false}`, not with `transition`, `defer` or `move_out` | turns a task into a goal or stage, or one with nothing under it into a task ([work model](work-model.md#goals-and-stages)) |
-| `checklist` | `["…", {"text": "…", "done": true}]`, or `{"items": [...], "force": true}` to carry a refusal through | sets the steps |
+| `checklist` | `["…", {"text": "…", "done": true}]`, or `{"items": [...], "force": true, "following": "<request_id>"}` to carry a refusal through or follow the owner's answer | sets the steps |
 | `checklist_add` | `{"items": ["…", {"text": "…", "done": true}], "after": "<item_id>"}`, or the list alone for the end | adds steps without sending the item's; a text a step has is refused |
 | `checklist_reason` | `"…"`, at most 500 characters, only with `checklist` | says why a goal's or stage's step is removed or rewritten ([Writes that wait for the owner](#writes-that-wait-for-the-owner)) |
 | `checklist_ticks` | `[{"item_id": "…", "done": true, "force": false}]`; a bare `"item_id"` ticks that step | completes or reopens steps |
@@ -557,7 +564,7 @@ match is weak, and an item with no attached commit cannot show.
 | `not_asker` | Only the session that asked withdraws the question; one Valkama asked ends with the write that ends its wait. |
 | `[purpose]` | A question with a purpose (review, confirm, return, goal, task, cancel, condition), a `consent` request and a question a waiting write carries take one of their answers, and their answer is not changed or declined. |
 | `workflow_guard` with `[item_closed]` | An answer to a question or a list on a closed item stands: reopen the item to change it, and change an answer only when the owner asks. |
-| `[participation]` | Another write of that point waits for the owner on the item: wait for the answer, or withdraw that question first. Send `following` only with a cancel, naming an answered question of the owner on the item or above it. |
+| `[participation]` | Another write of that point waits for the owner on the item: wait for the answer, or withdraw that question first. Send `transition.following` only with a cancel, naming an answered question of the owner on the item or above it, and `checklist.following` only with a removal or rewording of a goal's or stage's step, naming one on the item, above it or naming it. |
 | `close_with_waiting` | Close the item after the answer, or send the waiting change in a call of its own. |
 | `[checklist]` naming `checklist_reason` | Say why the change removes or rewrites a step of the goal or stage, or send a step that only says the same better by its `id` with `clarifies: true`. |
 | `[decision]` | Recommend an answer in every required field, or ask a `question` when there is nothing to recommend. |
