@@ -18,7 +18,7 @@ import { installBackend } from './backend.ts'
 import { boardRoute, openList } from './boardPage.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
-import { breaksOf } from './titleBreaks.ts'
+import { accessibleName, breaksOf, copyOf } from './titleBreaks.ts'
 import { linkedTo, routeFinder, routeParentMenu } from './titleSurfaces.ts'
 
 const CARD = serializePlatformRoute({
@@ -26,49 +26,6 @@ const CARD = serializePlatformRoute({
   scope: spaceScope,
   entity: planningWorkItemEntity(workItemRef),
 })
-
-/**
- * The accessible name Chromium gives an element, read from its accessibility tree through
- * CDP: what a screen reader announces, which neither `textContent` nor a locator's
- * accessible-name matcher reports, since both are computed apart from the browser's tree.
- */
-async function accessibleName(page: Page, element: Locator) {
-  const cdp = await page.context().newCDPSession(page)
-  await element.evaluate((node) => {
-    node.dataset.named = ''
-  })
-  try {
-    await cdp.send('Accessibility.enable')
-    const { root } = await cdp.send('DOM.getDocument', { depth: 0 })
-    const { nodeId } = await cdp.send('DOM.querySelector', {
-      nodeId: root.nodeId,
-      selector: '[data-named]',
-    })
-    const { nodes } = await cdp.send('Accessibility.getPartialAXTree', {
-      nodeId,
-      fetchRelatives: false,
-    })
-    return String(nodes[0]?.name?.value ?? '')
-  } finally {
-    await element.evaluate((node) => {
-      delete node.dataset.named
-    })
-    await cdp.detach()
-  }
-}
-
-/** What a selection of the whole text holds, which is what a copy of it takes. */
-const copyOf = (text: Locator) =>
-  text.evaluate((element) => {
-    const range = document.createRange()
-    range.selectNodeContents(element)
-    const selection = getSelection()
-    selection?.removeAllRanges()
-    selection?.addRange(range)
-    const copied = selection?.toString() ?? ''
-    selection?.removeAllRanges()
-    return copied
-  })
 
 /**
  * The name of what a title is drawn in, once its text and a selection's copy were found to be
