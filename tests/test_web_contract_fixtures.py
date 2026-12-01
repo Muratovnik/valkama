@@ -567,13 +567,16 @@ class _Scenario:
         return self.http(f"/api/modules/planning/work-item?{self.scope(reference=ref)}")
 
     def usage(self) -> dict[str, dict]:
-        """The usage reads of the card: a priced row, a row of a model with no price, no item."""
+        """The usage reads of the card: a priced row, a row of a model with no price, no item.
+        The priced row's context is two tools' results and the model's output; the row with no
+        price has no parts, as one read before they were kept."""
 
         session = "sess-usage"
         conn = store.connect()
         try:
             item = str(read_model.item_row(conn, self.reference)["work_item_id"])
             runs = {}
+            segments: list[int | None] = []
             for agent in ("", "worker"):
                 runs[agent] = conn.execute(
                     "INSERT INTO usage_runs(session_id, agent_id, client, path, first_at, last_at,"
@@ -606,26 +609,39 @@ class _Scenario:
                 ),
                 ("", "claude-opus-5-5", None, None, "10:20", 0.01, (10, None, None, None, 1, None)),
             ):
-                conn.execute(
-                    "INSERT INTO usage_segments(run_id, session_id, agent_id, model, started_at,"
-                    " ended_at, seconds, work_item_id, signal, input_tokens, cached_read_tokens,"
-                    " cache_write_5m_tokens, cache_write_1h_tokens, output_tokens, reasoning_tokens,"
-                    " estimated_api_cost_usd, price_book, quality)"
-                    " VALUES (?, ?, ?, ?, ?, ?, 600, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'observed')",
-                    (
-                        runs[agent],
-                        session,
-                        agent,
-                        model,
-                        f"2026-11-10T{start}:00.000Z",
-                        f"2026-11-10T{start[:3]}{int(start[3:]) + 10:02d}:00.000Z",
-                        work_item,
-                        signal,
-                        *tokens,
-                        cost,
-                        None if cost is None else "2026-11-10",
-                    ),
+                segments.append(
+                    conn.execute(
+                        "INSERT INTO usage_segments(run_id, session_id, agent_id, model, started_at,"
+                        " ended_at, seconds, work_item_id, signal, input_tokens, cached_read_tokens,"
+                        " cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,"
+                        " reasoning_tokens, estimated_api_cost_usd, price_book, quality)"
+                        " VALUES (?, ?, ?, ?, ?, ?, 600, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'observed')",
+                        (
+                            runs[agent],
+                            session,
+                            agent,
+                            model,
+                            f"2026-11-10T{start}:00.000Z",
+                            f"2026-11-10T{start[:3]}{int(start[3:]) + 10:02d}:00.000Z",
+                            work_item,
+                            signal,
+                            *tokens,
+                            cost,
+                            None if cost is None else "2026-11-10",
+                        ),
+                    ).lastrowid
                 )
+            conn.executemany(
+                "INSERT INTO usage_context_parts(segment_id, class, subject, part, calls,"
+                " appended_tokens, input_tokens, cached_read_tokens, cache_write_5m_tokens,"
+                " output_tokens, estimated_api_cost_usd, estimated_tokens)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (segments[0], "tool", "Bash", "result", 3, 500, 600, 12000, 200, 0, 0.12, 0),
+                    (segments[0], "tool", "Read", "result", 1, 300, 400, 8000, 100, 0, 0.08, 400),
+                    (segments[0], "output", "response", "response", 0, 0, 0, 0, 0, 400, 0.05, 0),
+                ],
+            )
             self.seats(conn, item)
             conn.commit()
         finally:

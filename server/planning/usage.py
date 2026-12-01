@@ -37,6 +37,12 @@ rows took, is Quota's figure and not Planning's: a caller that can read Quota ha
 `for_item` a `QuotaReader`, and the read carries what it answers for the rows it adds up as
 `quota`. Without one the read has no `quota`.
 
+What the work's context held is Analytics' split and not Planning's either, and it is read the
+same way: a caller that can read it hands `for_item` and `for_session` a `ContextReader`, and
+the read carries what it answers for the same work as `context`. An item's read asks it only in
+the scope the split counts an item by, its own work or a goal's or a stage's tree, so the two
+always speak of the same work; in another scope `context` is `None`.
+
 A read over a period takes the period's grammar from here (`period`), so every such read
 answers and refuses about `from`, `to` and `utc_offset` in the same words.
 """
@@ -81,6 +87,11 @@ _ESTIMATED = "estimated"
 _MIXED = "mixed"
 #: What reads the quota of some usage rows: the item's rows in, the `quota` object out.
 QuotaReader = Callable[[sqlite3.Connection, Sequence[sqlite3.Row]], dict]
+#: What reads what some work's context held: the work, by its item's or its session's id, and
+#: its rows in, the `context` object out, or `None` with nothing to split.
+ContextReader = Callable[[sqlite3.Connection, str, Sequence[sqlite3.Row]], dict | None]
+#: The scope of an item's read that takes in everything under it.
+TREE_SCOPE = "tree"
 
 
 @dataclass
@@ -481,11 +492,13 @@ def for_item(
     scope: str | None = None,
     *,
     quota: QuotaReader | None = None,
+    context: ContextReader | None = None,
 ) -> dict:
     """One item's usage, or with `scope` chain or tree its whole chain's, root first; with
-    `quota`, what it answers for the same rows."""
+    `quota` and `context`, what each answers for the same rows (see the module)."""
 
-    root = str(read_model.item_row(conn, reference)["work_item_id"])
+    item = read_model.item_row(conn, reference)
+    root = str(item["work_item_id"])
     order = [root]
     if scope is not None and scope != ITEM_SCOPE:
         order += [str(m["work_item_id"]) for m in chain.chain(conn, reference, scope)["members"]]
@@ -516,11 +529,20 @@ def for_item(
     }
     if quota is not None:
         found["quota"] = quota(conn, rows)
+    if context is not None:
+        # The scope the split counts this item by: a goal's or a stage's tree, any other's own.
+        split = TREE_SCOPE if item["kind"] == model.CONTAINER_KIND else ITEM_SCOPE
+        found["context"] = (
+            context(conn, root, rows) if (scope or ITEM_SCOPE) in {split, TREE_SCOPE} else None
+        )
     return found
 
 
-def for_session(conn: sqlite3.Connection, session_id: str) -> dict:
-    """One session's usage with its subagents', by item, with what no item took as a line."""
+def for_session(
+    conn: sqlite3.Connection, session_id: str, *, context: ContextReader | None = None
+) -> dict:
+    """One session's usage with its subagents', by item, with what no item took as a line;
+    with `context`, what it answers for the same rows."""
 
     rows = conn.execute(
         "SELECT * FROM usage_segments WHERE session_id = ? ORDER BY started_at, id", (session_id,)
@@ -539,7 +561,7 @@ def for_session(conn: sqlite3.Connection, session_id: str) -> dict:
     )
     first = [str(run["first_at"]) for run in runs if run["first_at"]]
     last = [str(run["last_at"]) for run in runs if run["last_at"]]
-    return {
+    found = {
         "session_id": session_id,
         "first_at": min(first) if first else None,
         "last_at": max(last) if last else None,
@@ -559,6 +581,9 @@ def for_session(conn: sqlite3.Connection, session_id: str) -> dict:
             for run in runs
         ],
     }
+    if context is not None:
+        found["context"] = context(conn, session_id, rows)
+    return found
 
 
 def _excluded(runs: Iterable[sqlite3.Row]) -> dict:

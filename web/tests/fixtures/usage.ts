@@ -72,6 +72,7 @@ export function noUsage(overrides: Partial<ItemUsage> = {}): ItemUsage {
     roles: [],
     by_item: [usageLine()],
     quota: { weeks: [], unknown_share: null },
+    context: null,
     ...overrides,
   }
 }
@@ -262,6 +263,7 @@ export function sessionUsage(overrides: Partial<SessionUsage> = {}): SessionUsag
         estimated_api_cost_usd: 1634.49,
       }),
     ],
+    context: null,
     ...overrides,
   }
 }

@@ -178,6 +178,163 @@
           "gap": 0.0
         }
       }
-    ]
+    ],
+    "context": {
+      "limit": 5,
+      "attribution_basis": "A request splits by its sources: what grew between two requests goes to the records that came between them, measured when one source added it and shared by characters when several did; what a request read again goes to each source by its live tokens.",
+      "total": {
+        "tokens": {
+          "input": 1060,
+          "cached_read": 20000,
+          "cache_write_5m": 300,
+          "cache_write_1h": null,
+          "output": 408,
+          "reasoning": 2
+        },
+        "estimated_api_cost_usd": 0.26,
+        "unpriced_tokens": 57,
+        "calls": 4,
+        "appended_tokens": 800,
+        "estimated_tokens": 400,
+        "attribution": "mixed"
+      },
+      "classes": [
+        {
+          "class": "tool",
+          "tokens": {
+            "input": 1000,
+            "cached_read": 20000,
+            "cache_write_5m": 300,
+            "cache_write_1h": null,
+            "output": 0,
+            "reasoning": null
+          },
+          "estimated_api_cost_usd": 0.2,
+          "unpriced_tokens": 0,
+          "calls": 4,
+          "appended_tokens": 800,
+          "estimated_tokens": 400,
+          "attribution": "mixed",
+          "provisional": false
+        },
+        {
+          "class": "output",
+          "tokens": {
+            "input": 0,
+            "cached_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": null,
+            "output": 400,
+            "reasoning": null
+          },
+          "estimated_api_cost_usd": 0.05,
+          "unpriced_tokens": 0,
+          "calls": 0,
+          "appended_tokens": 0,
+          "estimated_tokens": 0,
+          "attribution": "measured",
+          "provisional": false
+        },
+        {
+          "class": "unattributed",
+          "tokens": {
+            "input": 60,
+            "cached_read": null,
+            "cache_write_5m": null,
+            "cache_write_1h": null,
+            "output": 8,
+            "reasoning": 2
+          },
+          "estimated_api_cost_usd": 0.01,
+          "unpriced_tokens": 57,
+          "calls": 0,
+          "appended_tokens": 0,
+          "estimated_tokens": 0,
+          "attribution": "measured",
+          "provisional": false
+        }
+      ],
+      "sources": [
+        {
+          "class": "tool",
+          "subject": "Bash",
+          "tokens": {
+            "input": 600,
+            "cached_read": 12000,
+            "cache_write_5m": 200,
+            "cache_write_1h": null,
+            "output": 0,
+            "reasoning": null
+          },
+          "estimated_api_cost_usd": 0.12,
+          "unpriced_tokens": 0,
+          "calls": 3,
+          "appended_tokens": 500,
+          "estimated_tokens": 0,
+          "attribution": "measured",
+          "provisional": false
+        },
+        {
+          "class": "tool",
+          "subject": "Read",
+          "tokens": {
+            "input": 400,
+            "cached_read": 8000,
+            "cache_write_5m": 100,
+            "cache_write_1h": null,
+            "output": 0,
+            "reasoning": null
+          },
+          "estimated_api_cost_usd": 0.08,
+          "unpriced_tokens": 0,
+          "calls": 1,
+          "appended_tokens": 300,
+          "estimated_tokens": 400,
+          "attribution": "mixed",
+          "provisional": false
+        },
+        {
+          "class": "output",
+          "subject": "response",
+          "tokens": {
+            "input": 0,
+            "cached_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": null,
+            "output": 400,
+            "reasoning": null
+          },
+          "estimated_api_cost_usd": 0.05,
+          "unpriced_tokens": 0,
+          "calls": 0,
+          "appended_tokens": 0,
+          "estimated_tokens": 0,
+          "attribution": "measured",
+          "provisional": false
+        }
+      ],
+      "rest": null,
+      "unattributed": [
+        {
+          "reason": "not_reread",
+          "tokens": {
+            "input": 60,
+            "cached_read": null,
+            "cache_write_5m": null,
+            "cache_write_1h": null,
+            "output": 8,
+            "reasoning": 2
+          },
+          "estimated_api_cost_usd": 0.01,
+          "unpriced_tokens": 57,
+          "calls": 0,
+          "appended_tokens": 0,
+          "estimated_tokens": 0,
+          "attribution": "measured",
+          "provisional": false
+        }
+      ],
+      "provisional": false
+    }
   }
 }
