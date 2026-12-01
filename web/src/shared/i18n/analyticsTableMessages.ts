@@ -24,12 +24,12 @@ export const analyticsTableMessages = {
         tokens: {
           before: 'No tokens before',
           now: 'No tokens now',
-          both: 'No tokens in both',
+          both: 'No tokens in either',
         },
         cost: {
           before: 'No price before',
           now: 'No price now',
-          both: 'No price in both',
+          both: 'No price in either',
         },
       },
     },

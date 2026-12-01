@@ -3928,8 +3928,9 @@ compared with, and the section's tiles say the whole sentence. In whole sentence
 at 1280px. With the rail widened by the context composition's entry, the change's column has
 136px at 1280px in Russian under the tokens: «Account not known before», 186px, and «Ранее без
 токенов», 142px, stood the change past the frame, and the table says «Unknown before», «Был
-неизвестен», «Токенов не было», «No tokens in both» and «No price in both», none of them over
-131px.
+неизвестен» and «Токенов не было», none of them over 131px. The English column has 162px there:
+«No tokens in either», 139px, and «No price in either», 129px, keep their meaning, where «in
+both» read as perhaps in one.
 
 The second dimension is the section's, not the table's: «Split by» in the section's heading
 chooses it, and the ranked bars, the small charts, the period columns and the table all read
