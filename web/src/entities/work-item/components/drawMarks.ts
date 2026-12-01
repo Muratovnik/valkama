@@ -190,9 +190,13 @@ function markWordsOf(mark: FacetMark, whole: string, run: MarkRun, named: boolea
   const word = wordClass(run.surface)
   const shown = shownWords(mark, run.words)
   // A glyph alone: a button's name is its label, and a word kept out of sight would say
-  // nothing more.
+  // nothing more. Elsewhere the word is the shared copy for assistive technology, which a hint
+  // does not count as cut text: counted, a finder row's state and project whole beside a
+  // priority glyph opened their words as though cut.
   if (shown === null)
-    return named ? [] : [h('span', { class: 'facet-word facet-word-hidden' }, whole)]
+    return named
+      ? []
+      : [h('span', { class: 'facet-word facet-word-hidden visually-hidden' }, whole)]
   if (mark.short !== undefined)
     return [
       drawWords(run.surface, { 'class': word, 'aria-hidden': 'true' }, shown),

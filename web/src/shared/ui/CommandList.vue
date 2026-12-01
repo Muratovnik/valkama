@@ -16,8 +16,8 @@
  * choose from.
  *
  * A result reads as one line where the list is wide — its marks, its
- * reference, its title, and its detail at the end — and as two on a phone,
- * the title under the rest. The host may draw marks before the reference
+ * reference, its title, and its detail at the end — and in the same order on
+ * a phone, the detail under the title. The host may draw marks before the reference
  * (`lead`) and draw the detail itself (`detail`), from the result it gave. A result whose
  * title the host has cut into runs (`runs`, a work item's title by `titleRuns`) is drawn in
  * them, its code as code; any other title is drawn as the text it is.
@@ -222,8 +222,10 @@ function submit(event: KeyboardEvent) {
   }
 }
 
-/* Too narrow for one line, the detail rides beside the reference and the
-   title takes the line under them. */
+/* Too narrow for one line, the row keeps its order and its look: the title stays beside the
+   reference, and the detail goes under the title, from its edge, its words wrapping rather than
+   cut. Beside the reference the detail read before the title, as a state label in a card's head
+   does, and in a third of the row it was cut, and its whole words laid over it. */
 @container (width < 560px) {
   .command-results {
     grid-template-columns: auto minmax(0, 1fr);
@@ -231,8 +233,12 @@ function submit(event: KeyboardEvent) {
 
   .command-result {
     grid-template-areas:
-      'head detail'
-      'title title';
+      'head title'
+      '. detail';
+  }
+
+  .command-detail {
+    white-space: normal;
   }
 }
 
