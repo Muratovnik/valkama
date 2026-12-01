@@ -18,7 +18,8 @@
  * - Where a hint stands is its kind's, its mark's and its list's (`hintPlacement.ts`), asked as
  *   it opens, and again once a hint drawn narrower beside its element came out taller than the
  *   window; the library keeps it inside the window from there, a hint aside of a list or at a
- *   mark read against a box that follows its row or its mark as the page moves.
+ *   mark read against a box that follows its row or its mark as the page moves. A hint over or
+ *   under its element that neither side holds is moved along it into the window (`held`).
  * - A hint of the `clipped` kind is not drawn here: its words are laid whole over the cut ones
  *   (`WholeText`), the second surface of this host. Words hidden whole, as an icon rail's labels,
  *   show no letter to lay them from, and are drawn here, placed as a name. A name and a detail
@@ -101,14 +102,15 @@ const place = shallowRef<ReturnType<typeof hintPlaceOf> | null>(null)
  * stands over every control the keyboard reaches, and one at a chart's mark (`hintPlacement.ts`)
  * follows the pointer along the chart, standing over the marks beside its own: the periods that
  * come next, the rows under a ranked row, the steps of the readings after a reading, a
- * neighbouring small chart; and so does one of a legend's entry, over the plot under the legend.
- * Every other hint the pointer raised can be entered.
+ * neighbouring small chart; and so does one of a legend's entry, over the plot under the legend,
+ * and one moved over its own element to stand inside the window (`held`). Every other hint the
+ * pointer raised can be entered.
  */
 const passedThrough = computed(() => {
   const now = mine.value
   return (
     now !== null &&
-    (now.by === 'focus' || inTooltipArea(now.anchor) || place.value?.through === true)
+    (now.by === 'focus' || inTooltipArea(now.anchor) || place.value?.through === true || held.value)
   )
 })
 /** The shown element's own words are cut, so its hint says them first. */
@@ -175,28 +177,54 @@ let tall = false
 let placeAgain: (() => void) | null = null
 
 /**
- * Whether the shown hint, drawn narrower beside its element, is taller than the window holds
- * `EDGE` short of its top and its foot; if so, it is placed again, above its element. It is
- * measured at the width its place draws it, since the library gives it that width only after it
- * has placed it: measured once the library had, the hint stood a frame past the window's foot
- * before it moved, in full sight when it passed on from a neighbour's.
+ * The shown hint stands over or under its element and is taller than the room the window leaves
+ * on either side, `EDGE` short of its edge, so the library moves it along its element into the
+ * window (`prioritize-position`): on the roomier side, as far over its element as it must to stand
+ * `EDGE` from the window's edge, its head at the window's top where it is taller still. Kept to its
+ * side, as the library keeps every other hint, a day's hint of five long names on a phone ran 76px
+ * past the window's foot with the plot scrolled up as far as it goes, its hour price under it, and
+ * a day of the longest list stood with its name up to 252px over the window's top. Such a hint
+ * lets the pointer and a press through to the element it covers.
  */
-function measureNarrowed() {
-  const widest = place.value?.widest
-  const surface = widest && !tall ? document.querySelector<HTMLElement>('.tooltip-hint') : null
-  if (!surface) return
+const held = ref(false)
+
+/**
+ * The shown hint as drawn, measured at the width its place draws it: the library gives it that
+ * width only after it has placed it, and measured once the library had, a hint stood a frame past
+ * the window's foot before it moved, in full sight when it passed on from a neighbour's. Drawn
+ * narrower beside its element and taller than the window holds `EDGE` short of its top and its
+ * foot, it is placed again, above its element; over or under its element, it is `held` where
+ * neither side holds it.
+ */
+function measureDrawn() {
+  const now = place.value
+  const surface = now ? document.querySelector<HTMLElement>('.tooltip-hint') : null
+  const narrowed = Boolean(now?.widest) && !tall
+  const across = now?.side === 'top' || now?.side === 'bottom'
+  if (!across) held.value = false
+  if (!now || !surface || !(narrowed || across)) return
+  const { clientHeight: tallest, clientWidth: widest } = document.documentElement
   const given = surface.style.maxInlineSize
-  surface.style.maxInlineSize = `${widest}px`
+  // Over or under its element, the library draws it as wide as `--tooltip-widest` and the window
+  // `EDGE` short of each side allow.
+  surface.style.maxInlineSize = narrowed
+    ? `${now.widest}px`
+    : `min(var(--tooltip-widest), ${widest - 2 * EDGE}px)`
   const height = surface.getBoundingClientRect().height
   surface.style.maxInlineSize = given
-  if (height <= document.documentElement.clientHeight - 2 * EDGE) return
-  tall = true
-  placeAgain?.()
+  if (narrowed) {
+    if (height <= tallest - 2 * EDGE) return
+    tall = true
+    placeAgain?.()
+    return
+  }
+  const { top, bottom } = now.reference.getBoundingClientRect()
+  held.value = height > Math.max(top, tallest - bottom) - OFFSET - EDGE
 }
 
-// A hint drawn narrower beside its element is measured as soon as it is drawn, before the window
-// shows it, and again when what it says changes while it shows.
-watch([place, hint], measureNarrowed, { flush: 'post' })
+// The shown hint is measured as soon as it is drawn, before the window shows it, and again when
+// what it says changes while it shows.
+watch([place, hint], measureDrawn, { flush: 'post' })
 
 // As a hint opens on an element, measured then: whether its words are cut, and where it stands.
 // Where it stands is asked again while it shows, on the mark as drawn then, whenever the mark
@@ -207,6 +235,7 @@ watch(shown, (element) => {
   markWatch?.disconnect()
   markWatch = null
   tall = false
+  held.value = false
   placeAgain = null
   const tooltip = element ? tooltipOf(element) : undefined
   if (!element || !tooltip) return
@@ -246,6 +275,7 @@ onScopeDispose(() => markWatch?.disconnect())
         :side="place?.side"
         :side-offset="OFFSET"
         :collision-padding="EDGE"
+        :prioritize-position="held"
         :style="widestStyle"
         :data-opened="opened"
         :role="role"

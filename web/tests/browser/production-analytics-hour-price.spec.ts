@@ -11,10 +11,15 @@
  *
  * A day of five tasks with long names keeps its hint `EDGE` inside the window at 390 pixels, its
  * hour price in sight: narrowed beside its column, that hint took ten lines a name and ran 70px
- * past the window's foot, its hour price wholly under it.
+ * past the window's foot, its hour price wholly under it. So it does in a window 844 and 1000
+ * pixels tall, with the plot in the middle of the window and scrolled up as far as it goes: over
+ * its stack, taller than the room over and under it, it was kept to its side and ran 76px past
+ * the window's foot, or stood a pixel over its top. A day of the longest list a day's hint shows,
+ * five long names, work of no task and the rest, keeps its hint whole in a window 900 pixels tall
+ * at 320 and 430 pixels, where it stood with the day's name up to 252px over the window's top.
  */
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { task } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
@@ -59,18 +64,43 @@ const HELD = {
 } as const
 
 /**
+ * Where Monday's stack stands as the pointer comes to it: the window's height, and the plot in the
+ * middle of the window or scrolled up as far as the page goes, the stack as near the window's top
+ * as it comes.
+ */
+interface Standing {
+  height: number
+  plot: 'middle' | 'top'
+}
+
+/** How the stack is scrolled into view for each place of the plot. */
+const SCROLLED: Record<Standing['plot'], ScrollLogicalPosition> = { middle: 'center', top: 'start' }
+
+/**
  * Opens the task section's days under `measure` at `width` and rests the pointer on Monday's
- * stack, its slot found by its key, until its hint stands still; the window's size.
+ * stack, its slot found by its key, until its hint stands still; the window's size. The answer is
+ * `PRICED`, the window 1000px tall and the plot in its middle unless `answer` and `standing` say
+ * otherwise.
  */
 async function mondayHint(
   page: Page,
   width: number,
   measure: 'cost' | 'time' | 'tokens',
-  answer: TimedStretch[] = PRICED,
+  {
+    answer = PRICED,
+    standing = { height: 1000, plot: 'middle' },
+  }: { answer?: TimedStretch[]; standing?: Standing } = {},
 ) {
   const days = await openDays(page, width, answer, pageAt({ by: 'work_item', measure }))
   const monday = days.locator('[data-tooltip-area][data-key^="2026-11-09"]')
   await expect(monday, 'Monday, one slot').toHaveCount(1)
+  await page.setViewportSize({ width, height: standing.height })
+  await monday
+    .locator('[data-hint-mark]')
+    .evaluate(
+      (mark, block) => mark.scrollIntoView({ block, inline: 'nearest' }),
+      SCROLLED[standing.plot],
+    )
   await page.mouse.move(0, 0)
   await monday.locator('[data-hint-mark]').hover()
   await settledHint(page)
@@ -236,7 +266,7 @@ for (const lang of ['en', 'ru'] as const)
     test('the hour price stands as far from the note under it as from the rows over it, its figure with the words before it, at 1280px', async ({
       page,
     }, info) => {
-      await mondayHint(page, 1280, 'cost', UNPRICED_TOO)
+      await mondayHint(page, 1280, 'cost', { answer: UNPRICED_TOO })
       const parts = await hourPriceParts(page)
       const held = await heldWords(page, HELD[lang].cost)
       await requestedShot(page, `hour-price-apart-${lang}`)
@@ -276,34 +306,105 @@ const CROWDED: TimedStretch[] = [1, 2, 3, 4, 5].map((number) => ({
 const EDGE = 8
 const ROUNDING = 0.5
 
+type Drawn = Awaited<ReturnType<Locator['boundingBox']>>
+
+/** Every box `EDGE` inside the window, its bottom and right within `ROUNDING` of it. */
+function expectInside(
+  boxes: readonly (readonly [string, Drawn])[],
+  window: { height: number; width: number },
+) {
+  for (const [name, box] of boxes) {
+    expect(box, `${name} drawn`).not.toBeNull()
+    const { x = 0, y = 0, width = 0, height = 0 } = box ?? {}
+    expect(x, `${name}: left`).toBeGreaterThanOrEqual(EDGE)
+    expect(y, `${name}: top`).toBeGreaterThanOrEqual(EDGE)
+    expect(x + width, `${name}: right`).toBeLessThanOrEqual(window.width - EDGE + ROUNDING)
+    expect(y + height, `${name}: bottom`).toBeLessThanOrEqual(window.height - EDGE + ROUNDING)
+  }
+}
+
 for (const lang of ['en', 'ru'] as const)
   test.describe(`a day of long names on a phone, ${lang}`, () => {
     test.use({ locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
-    for (const measure of ['cost', 'tokens'] as const)
-      test(`its hint under the ${measure} stands ${EDGE}px inside the window at 390px, its hour price in sight`, async ({
-        page,
-      }, info) => {
-        const window = await mondayHint(page, 390, measure, CROWDED)
-        const line = hourPriceLine(page)
-        await expect(page.locator('.tooltip-hint [data-row]'), 'a row for each task').toHaveCount(5)
-        await expect(line, 'one line of the hour price').toHaveCount(1)
-        await expect(line).toBeVisible()
-        const hint = await page.locator('.tooltip-hint').boundingBox()
-        const said = await line.boundingBox()
-        await requestedShot(page, `crowded-${lang}-${measure}`)
-        await record(info, `crowded-${lang}-${measure}`, { hint, said, window })
-        for (const [name, box] of [
-          ['the hint', hint],
-          ['its hour price', said],
-        ] as const) {
-          expect(box, `${name} drawn`).not.toBeNull()
-          const { x = 0, y = 0, width = 0, height = 0 } = box ?? {}
-          expect(x, `${name}: left`).toBeGreaterThanOrEqual(EDGE)
-          expect(y, `${name}: top`).toBeGreaterThanOrEqual(EDGE)
-          expect(x + width, `${name}: right`).toBeLessThanOrEqual(window.width - EDGE + ROUNDING)
-          expect(y + height, `${name}: bottom`).toBeLessThanOrEqual(window.height - EDGE + ROUNDING)
-        }
-      })
+    for (const height of [844, 1000])
+      for (const plot of ['middle', 'top'] as const)
+        for (const measure of ['cost', 'tokens'] as const)
+          test(`its hint under the ${measure} stands ${EDGE}px inside a window 390x${height}px, the plot at its ${plot}, its hour price in sight`, async ({
+            page,
+          }, info) => {
+            const window = await mondayHint(page, 390, measure, {
+              answer: CROWDED,
+              standing: { height, plot },
+            })
+            const line = hourPriceLine(page)
+            await expect(
+              page.locator('.tooltip-hint [data-row]'),
+              'a row for each task',
+            ).toHaveCount(5)
+            await expect(line, 'one line of the hour price').toHaveCount(1)
+            await expect(line).toBeVisible()
+            const hint = await page.locator('.tooltip-hint').boundingBox()
+            const said = await line.boundingBox()
+            const name = `crowded-${lang}-${measure}-${height}-${plot}`
+            await requestedShot(page, name)
+            await record(info, name, { hint, said, window })
+            expectInside(
+              [
+                ['the hint', hint],
+                ['its hour price', said],
+              ],
+              window,
+            )
+          })
+  })
+
+/**
+ * A Monday of the longest list a day's hint shows: five tasks with names of up to 185 letters, two
+ * more folded into the rest, and work of no task. Over its stack at 320px its hint is some 760px
+ * tall, taller than the room over and under the stack in a window 900px tall.
+ */
+const LONGEST: TimedStretch[] = [
+  ...[
+    'Move the archive of old quarterly reports into the new storage, with a check of every file that moved, a note for each one left behind and the rules that decide which of them stay there',
+    'Teach the import to read the long spreadsheets the finance team keeps, with their merged cells, their hidden columns and the totals they write by hand under every block of rows',
+    'Write down how the nightly copy of the store is made, checked and brought back, with the steps a person takes when one of them fails at night',
+    'Bring the spring round of the interface into the main line',
+    'Find out why the search answers slowly on a large space, measure each step it takes, and keep the ones that help, with a test that holds them',
+    'A short one',
+    'Another short one',
+  ].map((title, at) => ({
+    at: new Date(2026, 10, 9, 9 + at),
+    group: { work_item: task(10 + at, title) },
+    spend: { seconds: 1800 - at * 100, cost: 40 - at * 3, tokens: 9_000_000 - at * 500_000 },
+  })),
+  {
+    at: new Date(2026, 10, 9, 18),
+    group: {},
+    spend: { seconds: 900, cost: 12, tokens: 2_000_000 },
+  },
+]
+
+for (const lang of ['en', 'ru'] as const)
+  test.describe(`a day of the longest list on a phone, ${lang}`, () => {
+    test.use({ locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
+    for (const width of [320, 430])
+      for (const plot of ['middle', 'top'] as const)
+        test(`its hint stands whole ${EDGE}px inside a window ${width}x900px, the plot at its ${plot}`, async ({
+          page,
+        }, info) => {
+          const window = await mondayHint(page, width, 'cost', {
+            answer: LONGEST,
+            standing: { height: 900, plot },
+          })
+          // Five named, the work of no task, and the two folded into the rest.
+          await expect(page.locator('.tooltip-hint [data-row]'), 'its rows').toHaveCount(7)
+          const hint = await page.locator('.tooltip-hint').boundingBox()
+          const name = `longest-${lang}-${width}-${plot}`
+          await requestedShot(page, name)
+          await record(info, name, { hint, window })
+          // The day's name is the hint's first line: the hint whole inside the window shows it.
+          expectInside([['the hint', hint]], window)
+        })
   })
 
 // The same day under the agent time has no hour price: an hour of time per hour says nothing.

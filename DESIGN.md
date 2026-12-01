@@ -1192,10 +1192,20 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   along a chart the side changes once and never jumps between neighbours; a frame with that
   room on neither side gives the roomier side of the window. A point asks by its own hint's
   width; a column of nothing asks as its neighbours do. A mark's hint lets the pointer through to what it covers, which may be the next mark
-  or a neighbouring small chart, and covers no part of its own mark. A legend entry names a
+  or a neighbouring small chart, and covers no part of its own mark save where the window holds
+  it neither over nor under the mark (below). A legend entry names a
   series rather than standing for a value: its hint stands under the whole legend at the entry's
   start, clear of every entry, and lets the pointer through to the plot it covers.
-  A hint keeps 8px from the window's edge. `check:ui-system` refuses a side written at a
+  A hint keeps 8px from the window's edge. A hint over or under its element that is taller
+  than the room the window leaves on either side stands on the roomier side moved along its
+  element until it stands 8px inside the window, over the part of the element it must cover,
+  and lets the pointer and a press through to it; taller than the window, its head stands 8px
+  under the window's top. Kept to its side, a day's hint of five long names on a phone ran
+  76px past the window's foot with the plot scrolled up as far as it goes, its hour price
+  under it, and a day of the longest list stood with its name up to 252px over the window's top,
+  out of reach while it showed. Its own element half covered by a hint that names every part
+  of it is the lesser loss on a narrow window, which is to stay whole rather than be laid out
+  anew. `check:ui-system` refuses a side written at a
   call site, save an exception its register names with the reason. Every hint states its kind, and the kind says when it shows: `name` is
   the words of an element that shows only a glyph, shown whenever it is pointed at;
   `clipped` is the whole of words its element shows cut, shown only while they are cut;

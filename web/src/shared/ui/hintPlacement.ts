@@ -37,7 +37,8 @@
  *   room on neither side of a mark gives it the roomier side of the window: narrowed to the
  *   frame, a hint of long names was drawn a word a line, taller than the window. The hint lets the
  *   pointer through to what it covers, a neighbouring mark or a neighbouring small chart, and
- *   covers no part of its own mark. Each kind of mark once had a place of its own: a ranked row's
+ *   covers no part of its own mark save where the window holds it neither over nor under the
+ *   mark (below). Each kind of mark once had a place of its own: a ranked row's
  *   hint stood past the ranking's edge, far from a short bar; a small chart's column's at the top
  *   left corner of that chart's frame, over the column pointed at; a day of two days had its hint
  *   at the plot's top some 300px from its stack; a reading's stood under the plot over the moments
@@ -64,7 +65,9 @@
  * holds (`tall`) stands above its element too, as wide as a hint is drawn: narrowed to 194px
  * beside its column on a phone, a day of five long names took ten lines a name, 1062px, and ran
  * 70px past a window 1000px tall. Everywhere the hint keeps `EDGE` from the window's edge, and the
- * library flips a hint below its element to above it where the window has no room below.
+ * library flips a hint below its element to above it where the window has no room below; where
+ * neither over nor under its element holds it, it is moved along its element into the window, over
+ * part of the element (`held` in `TooltipHost`).
  */
 import type { TooltipKind } from '@/shared/ui/tooltipAnchors.ts'
 import { tooltipReachOf } from '@/shared/ui/tooltipAnchors.ts'
