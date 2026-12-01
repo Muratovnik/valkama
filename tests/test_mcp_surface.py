@@ -46,6 +46,7 @@ from server.planning import read_model as planning_read_model
 from server.planning import service as planning_service
 from server.planning import tools as planning_tools
 from tests.planning_fixtures import bulk_items, standing_in
+from tests.test_planning_schema_limits import object_form
 
 SPACE_NAME = "Wire Surface"
 SPACE_KEY = "WIR"
@@ -1887,6 +1888,46 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
         self.assertEqual("triage", item["state"]["key"])
         self.assertEqual([], self.calls())
 
+    def test_a_state_named_alone_is_the_move_to_that_state(self) -> None:
+        # A client whose schema is out of view writes the state as text, or hands the
+        # object over as its JSON text once the schema admits a text.
+        for transition in ("done", '{"state": "done"}'):
+            with self.subTest(transition=transition):
+                self.setUp()
+                answer = self.answer(
+                    "apply_work_item_changes",
+                    self.closing(
+                        transition=transition,
+                        checklist_ticks=self.steps,
+                        summary='{"done": "both steps", "next": "nothing"}',
+                    ),
+                )
+                self.assertEqual("done", answer["state"]["key"])
+                self.assertEqual(
+                    {"state": "done", "released": "one"}, answer["applied"]["transition"]
+                )
+                item = planning_service.get_work_item(self.conn, self.reference)
+                self.assertEqual(
+                    {"done": "both steps", "next": "nothing"},
+                    {name: item["summary"][name] for name in ("done", "next")},
+                )
+
+    def test_a_summary_as_text_is_refused_with_the_object_to_send_instead(self) -> None:
+        error = self.refusal("apply_work_item_changes", self.closing(summary="both steps done"))
+        self.assertEqual(
+            ("invalid_request", {"group": "summary", "index": 0}),
+            (
+                error["code"],
+                error["step"],
+            ),
+        )
+        self.assert_untouched()
+        # The refusal's own example, sent as it stands, is the call that passes.
+        [example] = re.findall(r"\{[^{}]*\}", error["message"])
+        self.assertEqual({"done": "what was done", "next": "what comes next"}, json.loads(example))
+        answer = self.answer("apply_work_item_changes", self.closing(summary=json.loads(example)))
+        self.assertEqual("done", answer["state"]["key"])
+
     def test_a_closing_transition_lands_because_its_ticks_and_summary_come_first(self) -> None:
         # The same transition on its own is refused: the guards are live.
         alone = self.refusal(
@@ -2157,6 +2198,8 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
 
         Every one of those failures was on an object parameter with no description;
         each now shows the JSON it takes, and the form shown is one its schema accepts.
+        A transition and a summary also admit a text, so the client hands one over and
+        the server reads it as the move to that state, or refuses it showing the object.
         """
 
         [answer] = self.converse(
@@ -2168,18 +2211,22 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
         shown = 0
         for name, properties in tools.items():
             for argument, schema in properties.items():
-                if schema.get("type") != "object":
+                alternatives = schema.get("anyOf", [schema])
+                objects = [entry for entry in alternatives if entry.get("type") == "object"]
+                if not objects:
                     continue
+                [taken] = objects
                 with self.subTest(name, argument=argument):
                     description = schema.get("description", "")
                     self.assertTrue(description, "an object parameter without a description")
                     if argument not in ("comment", "summary", "transition"):
                         continue
-                    self.assertIn("never", description)
+                    texts = [entry for entry in alternatives if entry.get("type") == "string"]
+                    self.assertEqual(argument != "comment", bool(texts))
                     start = description.index("{")
                     form, _end = json.JSONDecoder().raw_decode(description[start:])
-                    self.assertLessEqual(set(schema["required"]), set(form))
-                    self.assertLessEqual(set(form), set(schema["properties"]))
+                    self.assertLessEqual(set(taken["required"]), set(form))
+                    self.assertLessEqual(set(form), set(taken["properties"]))
                     shown += 1
         self.assertEqual(3, shown)
 
@@ -2219,7 +2266,7 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
             },
             set(schema["properties"]),
         )
-        ticks = schema["properties"]["checklist_ticks"]["items"]["properties"]
+        ticks = object_form(schema["properties"]["checklist_ticks"]["items"])["properties"]
         self.assertEqual({"item_id", "done", "force"}, set(ticks))
         self.assertEqual("boolean", ticks["force"]["type"])
         # A claim that releases or forces, and a question with its own options,
@@ -2806,7 +2853,7 @@ class RetiredRankTests(WireCallTestCase):
         schemas = {tool["name"]: tool["inputSchema"] for tool in planning_tools.TOOLS}
         batch = schemas["apply_work_item_changes"]["properties"]
         self.assertNotIn("rank", batch["update"]["properties"])
-        self.assertNotIn("rank", batch["transition"]["properties"])
+        self.assertNotIn("rank", object_form(batch["transition"])["properties"])
         item = planning_service.create_work_item(self.conn, space=SPACE_KEY, title="First")
         self.conn.commit()
         error = self.refusal(

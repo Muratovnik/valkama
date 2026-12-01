@@ -345,13 +345,27 @@ _FRICTION = {
     " closing summary ends its friction here, not in done, next or why.",
 }
 # A parameter whose name reads as text but whose value is an object is the one an
-# agent writes as bare text, and the client then cannot read the call as JSON; it
-# fails before it reaches this server. Each such parameter shows its form.
+# agent writes as bare text, most often once its client has compacted the schema out
+# of view. Where the schema admits only an object the client may then fail to read
+# the call as JSON, and it never reaches this server. So a transition and a summary
+# also admit a text: a state's name is read as the move to it, and a summary's text
+# is refused by the server with the object to send instead, so one retry suffices.
+# Each such parameter shows its form.
 #: What a summary takes: an object, shown as one.
 _OUTCOME_FORM = (
     'An object, never bare text: {"done": "what was done", "next": "what comes next"},'
-    " with why and friction when they apply."
+    " with why and friction when they apply. Bare text is refused with this form."
 )
+#: A summary sent as text, which the server refuses with the object's form.
+_BARE_TEXT = {
+    "type": "string",
+    "description": "Refused, the refusal showing the object to send instead.",
+}
+#: A transition sent as a state's name alone, read as {"state": name}.
+_STATE_ALONE = {
+    **_STATE,
+    "description": 'A state alone, read as {"state": it}.',
+}
 #: What a batch's one comment takes, and where it stands in the discussion.
 _COMMENT_FORM = (
     'One comment, an object, never bare text: {"body": "the text"}, with the other'
@@ -405,8 +419,9 @@ _CONVERT_FORM = (
 )
 #: What a batch's transition takes, and the guards it meets.
 _TRANSITION_FORM = (
-    'An object, never a bare state name: {"state": "done"}, with reason, force,'
-    " acceptance, to_check or cancels when they apply. The one path a state changes by,"
+    'An object: {"state": "done"}, with reason, force, acceptance, to_check or cancels'
+    ' when they apply; a state\'s name alone is read as {"state": name}. The one path a'
+    " state changes by,"
     " except putting work off (defer) and taking it out of its goal or stage"
     " (move_out). The"
     " workflow's guards apply: an active state needs a holder after the write"
@@ -1245,15 +1260,20 @@ TOOLS = [
                 " last hold on an active task nobody holds, the batch's end puts the task"
                 " back in the first ready state, and with none to reach it is refused."
                 " Ticking a step again confirms a tick its lapsed holder made and clears"
-                " by_previous_holder.",
+                " by_previous_holder. A step's item_id alone, as text, ticks that step.",
                 "items": {
-                    "type": "object",
-                    "properties": {
-                        "item_id": _STEP_ID,
-                        "done": _BOOL,
-                        "force": _FORCE,
-                    },
-                    "required": ["item_id"],
+                    "anyOf": [
+                        {
+                            "type": "object",
+                            "properties": {
+                                "item_id": _STEP_ID,
+                                "done": _BOOL,
+                                "force": _FORCE,
+                            },
+                            "required": ["item_id"],
+                        },
+                        _STEP_ID,
+                    ]
                 },
             },
             "refs": {
@@ -1403,19 +1423,24 @@ TOOLS = [
                 },
             },
             "summary": {
-                "type": "object",
                 "description": "The closing summary: what was done, what comes next, and"
                 " why only when the choice is not obvious. A terminal state needs it; it"
                 " is what the next agent reads instead of re-deriving the work. " + _OUTCOME_FORM,
-                "properties": {
-                    "done": _text(model.SUMMARY_LIMIT),
-                    "next": _text(model.SUMMARY_LIMIT),
-                    "why": _text(model.SUMMARY_LIMIT),
-                    "friction": _FRICTION,
-                    "list": _LIST_AS_COMMENTS,
-                    "mentions": _MENTIONS_AS_UPDATES,
-                },
-                "required": ["done", "next"],
+                "anyOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "done": _text(model.SUMMARY_LIMIT),
+                            "next": _text(model.SUMMARY_LIMIT),
+                            "why": _text(model.SUMMARY_LIMIT),
+                            "friction": _FRICTION,
+                            "list": _LIST_AS_COMMENTS,
+                            "mentions": _MENTIONS_AS_UPDATES,
+                        },
+                        "required": ["done", "next"],
+                    },
+                    _BARE_TEXT,
+                ],
             },
             "triage_seen": {
                 "type": "boolean",
@@ -1424,40 +1449,45 @@ TOOLS = [
                 " Not with transition, defer or move_out in the same call.",
             },
             "transition": {
-                "type": "object",
                 "description": _TRANSITION_FORM,
-                "properties": {
-                    "state": _STATE,
-                    "reason": _STR,
-                    "force": _FORCE,
-                    "acceptance": _ACCEPTANCE,
-                    "to_check": {
-                        "type": "string",
-                        "maxLength": service.TO_CHECK_LIMIT,
-                        "description": "With a move into review only: what the owner is to"
-                        " check, asked as the owner's question on the item. The owner's"
-                        " answer completes the item or returns it to work; the answer names"
-                        " the question as review_request_id.",
+                "anyOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "state": _STATE,
+                            "reason": _STR,
+                            "force": _FORCE,
+                            "acceptance": _ACCEPTANCE,
+                            "to_check": {
+                                "type": "string",
+                                "maxLength": service.TO_CHECK_LIMIT,
+                                "description": "With a move into review only: what the owner is to"
+                                " check, asked as the owner's question on the item. The owner's"
+                                " answer completes the item or returns it to work; the answer names"
+                                " the question as review_request_id.",
+                            },
+                            "cancels": {
+                                "type": "string",
+                                "maxLength": service.CANCELS_LIMIT,
+                                "description": "With cancelling a goal or stage only: the list_token"
+                                " of the cancel_list refusal, confirming that list. Everything open"
+                                " under it is cancelled in the same write, and the answer names it"
+                                " as cancelled, the claims that ended as released and the work"
+                                " nothing blocks any more as freed.",
+                            },
+                            "following": {
+                                "type": "string",
+                                "maxLength": service.FOLLOWING_LIMIT,
+                                "description": "With a cancel only: the request_id of the owner's"
+                                " answered question, on this item or a goal or stage over it, that"
+                                " the cancel follows from. Such a cancel asks the owner nothing, and"
+                                " that answer does not count as a person's act against it.",
+                            },
+                        },
+                        "required": ["state"],
                     },
-                    "cancels": {
-                        "type": "string",
-                        "maxLength": service.CANCELS_LIMIT,
-                        "description": "With cancelling a goal or stage only: the list_token"
-                        " of the cancel_list refusal, confirming that list. Everything open"
-                        " under it is cancelled in the same write, and the answer names it"
-                        " as cancelled, the claims that ended as released and the work"
-                        " nothing blocks any more as freed.",
-                    },
-                    "following": {
-                        "type": "string",
-                        "maxLength": service.FOLLOWING_LIMIT,
-                        "description": "With a cancel only: the request_id of the owner's"
-                        " answered question, on this item or a goal or stage over it, that"
-                        " the cancel follows from. Such a cancel asks the owner nothing, and"
-                        " that answer does not count as a person's act against it.",
-                    },
-                },
-                "required": ["state"],
+                    _STATE_ALONE,
+                ],
             },
             "defer": {
                 "type": "object",

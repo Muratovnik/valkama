@@ -33,6 +33,8 @@ Build = Callable[[str], tuple[Arguments, dict | None]]
 
 #: The string fields the server holds to no length of its own, each with why.
 NO_LENGTH_OF_THEIR_OWN = {
+    ("apply_work_item_changes", "summary"): "a text is refused whatever its length, with"
+    " the object to send instead",
     ("get_work_item", "section"): "names a section; an unknown one is refused",
     ("get_work_item", "section[]"): "names a section; an unknown one is refused",
     ("read_work_item_image", "sha256"): "its pattern fixes 64 hexadecimal digits",
@@ -64,6 +66,14 @@ SPELLED_OUT_ONCE = {
     ("apply_work_item_changes", "comments[].list"): "comment.list",
     ("apply_work_item_changes", "summary.list"): "comment.list",
 }
+
+
+def object_form(schema: dict) -> dict:
+    """The object a parameter takes: itself, or its one object alternative where it also
+    admits a text."""
+
+    [taken] = [entry for entry in schema.get("anyOf", [schema]) if entry.get("type") == "object"]
+    return taken
 
 
 def string_fields(schema: dict, path: str = "") -> Iterator[tuple[str, dict]]:
@@ -334,6 +344,7 @@ class SchemaLimitTests(unittest.TestCase):
                 "checklist_add": {"items": ["Another step"], "after": v},
             },
             "checklist_ticks[].item_id": lambda v: batch(checklist_ticks=[{"item_id": v}]),
+            "checklist_ticks[]": lambda v: batch(checklist_ticks=[v]),
             "refs[].value": lambda v: batch(refs=[{"kind": "memory", "value": v}]),
             "refs[].label": lambda v: batch(
                 refs=[{"kind": "memory", "value": "mem_one", "label": v}]
@@ -374,6 +385,7 @@ class SchemaLimitTests(unittest.TestCase):
                 summary={"done": "All.", "next": "None.", "mentions": [v]}
             ),
             "transition.state": lambda v: batch(transition={"state": v}),
+            "transition": lambda v: batch(transition=v),
             "transition.to_check": lambda v: batch(transition={"state": "review", "to_check": v}),
             "transition.cancels": lambda v: {
                 "id": self.goal,
