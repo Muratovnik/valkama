@@ -12,6 +12,13 @@ defineProps<{
   /** For a control that takes its name from this row's label. */
   labelId?: string
   /**
+   * The row stands under the one before it, as an account under its organization: its name and
+   * hint are set in, and its control stays in the column every row's control stands in. Set in
+   * by the row's own padding, the account's field started 8px off that column beside the name
+   * and 16px off it under the name, since the padding narrowed both columns.
+   */
+  setIn?: boolean
+  /**
    * The control column is a stack of several things, as a caption over each of two
    * places or a list of checkboxes: the name stands at its top, on the line of the first.
    */
@@ -27,7 +34,7 @@ defineProps<{
 <template>
   <div
     class="settings-row"
-    :class="{ stack, wide }"
+    :class="{ stack, wide, 'set-in': setIn }"
   >
     <span class="settings-row-identity">
       <strong
@@ -92,6 +99,16 @@ defineProps<{
       min-width: fit-content;
     }
   }
+
+  /* Only the name and hint are set in, as a list's item is: the control keeps its column. The
+     name keeps the width it had when the row's own padding set it in, which took half the set-in
+     from each column, by reaching that half into the gutter: taken from the name alone, an
+     account's «may be two accounts» hint wrapped to a second line at 1440px in Russian and
+     moved every row under it. */
+  &.set-in .settings-row-identity {
+    padding-inline-start: var(--space-4);
+    margin-inline-end: calc(var(--space-4) / -2);
+  }
 }
 
 .settings-row-identity {
@@ -124,6 +141,11 @@ defineProps<{
     grid-template-columns: 1fr;
     gap: var(--space-3);
     align-items: start;
+  }
+
+  /* With no column beside it, a set-in name has no gutter to reach into. */
+  .settings-row.set-in .settings-row-identity {
+    margin-inline-end: 0;
   }
 }
 </style>
