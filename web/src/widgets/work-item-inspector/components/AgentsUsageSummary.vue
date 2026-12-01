@@ -17,6 +17,9 @@
  * is still read again, a line under the rows says it stands in «Not attributed». Each row carries
  * `data-source`, its source's class and subject or `rest` or `unattributed`, which is what a
  * reader selects it by. The block has no link of its own: the one above opens the same work.
+ * It stands on the summary's grid, as the list of who worked does: a source's share in the
+ * column of a role's tokens and its cost in that of a role's cost. A source's name, a tool's
+ * `server/tool` among them, may break after each `/` (`vSlashBreaks`) rather than inside a word.
  *
  * A cost nobody reported says so and is never a zero. A read that failed says that it failed,
  * because not knowing is not the same as there being nothing, and offers to read again.
@@ -40,6 +43,7 @@ import { whoWorked } from '@/widgets/work-item-inspector/utils/whoWorked.ts'
 import type { WhoWorked } from '@/widgets/work-item-inspector/utils/whoWorked.ts'
 
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
+import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import WhyWords from '@/shared/ui/WhyWords.vue'
 
@@ -267,11 +271,15 @@ const context = computed(() => {
     >
       <span class="work-usage-caption">{{ t('workItem.usage.accounts') }}</span>
       <UsageAccounts
+        class="work-usage-whole"
         :usage="usage"
         :estimated="isEstimated(usage)"
       />
     </div>
-    <UsageQuota :quota="usage.quota" />
+    <UsageQuota
+      class="work-usage-whole"
+      :quota="usage.quota"
+    />
     <div
       v-if="context"
       class="work-usage-part"
@@ -288,7 +296,10 @@ const context = computed(() => {
           class="work-usage-row"
           :data-source="row.key"
         >
-          <span class="work-usage-name">{{ row.name }}</span>
+          <span
+            v-slash-breaks="row.name"
+            class="work-usage-name"
+          />
           <UsageFacts
             class="work-usage-facts"
             :facts="row.facts"
@@ -322,10 +333,23 @@ const context = computed(() => {
 </template>
 
 <style scoped>
+/* One grid for the whole summary: a name, then the three columns of figures its lists stand in
+   through `subgrid`, so that a figure of one list stands in the column of the same figure of the
+   other, however wide the widest of either is. Everything else spans the grid. */
 .work-usage {
   display: grid;
-  gap: var(--space-heading-content);
+  grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+  gap: var(--space-heading-content) var(--space-3);
   min-width: 0;
+}
+
+.work-usage-figures,
+.work-usage-analytics,
+.work-usage-note,
+.work-usage-part,
+.work-usage-caption,
+.work-usage-whole {
+  grid-column: 1 / -1;
 }
 
 /* Figures with their words, a row that wraps between them and never inside one, as the chain's
@@ -363,7 +387,8 @@ const context = computed(() => {
 
 .work-usage-part {
   display: grid;
-  gap: var(--space-1);
+  grid-template-columns: subgrid;
+  row-gap: var(--space-1);
   min-width: 0;
 }
 
@@ -372,23 +397,20 @@ const context = computed(() => {
   font: var(--font-group-heading);
 }
 
-/* A name and its three figures: where the drawer has room the figures stand in columns at the
-   end, where they compare down the list, and otherwise on a line of their own under the name. */
+/* A name and its figures: where the drawer has room the figures stand in the summary's columns
+   at the end, where they compare down the list and from one list to the other, and otherwise on
+   a line of their own under the name. */
 .work-usage-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(3, auto);
-  gap: var(--space-half) var(--space-3);
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  row-gap: var(--space-half);
   padding: 0;
   margin: 0;
   color: var(--color-text);
   font: var(--font-detail);
   font-variant-numeric: tabular-nums;
   list-style: none;
-}
-
-/* Two figures a row, a source's share and cost, ending on the same edge as the lists above. */
-.work-usage-grid-two {
-  grid-template-columns: minmax(0, 1fr) repeat(2, auto);
 }
 
 .work-usage-row {
@@ -413,6 +435,12 @@ const context = computed(() => {
 @container drawer (width >= 560px) {
   .work-usage-name {
     grid-column: 1;
+  }
+
+  /* A source has no time, so its name takes that column too: its share stands under the roles'
+     tokens, which it is a share of, and its cost under their cost. */
+  .work-usage-grid-two .work-usage-name {
+    grid-column: 1 / -3;
   }
 }
 

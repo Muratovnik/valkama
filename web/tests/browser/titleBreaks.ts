@@ -1,9 +1,11 @@
 /**
  * Where a drawn title breaks and whether it stays in its box, read from where each of its
- * characters is drawn (`production-title-breaks.spec.ts`, `production-title-surfaces.spec.ts`).
+ * characters is drawn (`production-title-breaks.spec.ts`, `production-title-surfaces.spec.ts`),
+ * and what a copy of it and the accessible name of what holds it say, which a place to break
+ * must leave as written (`production-agents-context.spec.ts` reads a source's name with them).
  */
 import { expect } from '@playwright/test'
-import type { Locator } from '@playwright/test'
+import type { CDPSession, Locator, Page } from '@playwright/test'
 
 /** Slash-joined state names after a path: one word to a browser, wider than any line. */
 export const SLASHED =
@@ -93,4 +95,85 @@ export const overflowOf = (text: Locator) =>
     range.selectNodeContents(element)
     const drawn = Math.max(...Array.from(range.getClientRects(), (rect) => rect.right))
     return Math.max(drawn - edge, block.scrollWidth - block.clientWidth)
+  })
+
+/** What these checks read of a node of the accessibility tree. */
+interface AxNode {
+  nodeId: string
+  name?: { value?: unknown }
+}
+
+/** An element's node in Chromium's accessibility tree, handed to `read` with the CDP session. */
+async function onAxNode<T>(
+  page: Page,
+  element: Locator,
+  read: (cdp: CDPSession, node: AxNode | undefined) => Promise<T>,
+) {
+  const cdp = await page.context().newCDPSession(page)
+  await element.evaluate((node) => {
+    node.dataset.named = ''
+  })
+  try {
+    await cdp.send('Accessibility.enable')
+    const { root } = await cdp.send('DOM.getDocument', { depth: 0 })
+    const { nodeId } = await cdp.send('DOM.querySelector', {
+      nodeId: root.nodeId,
+      selector: '[data-named]',
+    })
+    const { nodes } = await cdp.send('Accessibility.getPartialAXTree', {
+      nodeId,
+      fetchRelatives: false,
+    })
+    return await read(cdp, nodes[0])
+  } finally {
+    await element.evaluate((node) => {
+      delete node.dataset.named
+    })
+    await cdp.detach()
+  }
+}
+
+/**
+ * The accessible name Chromium gives an element, read from its accessibility tree through
+ * CDP: what a screen reader announces, which neither `textContent` nor a locator's
+ * accessible-name matcher reports, since both are computed apart from the browser's tree.
+ */
+export const accessibleName = (page: Page, element: Locator) =>
+  onAxNode(page, element, async (_cdp, node) => String(node?.name?.value ?? ''))
+
+/**
+ * The text Chromium's accessibility tree holds under an element, its static texts in order and
+ * joined: what a screen reader reads of an element with no name of its own, such as a list item,
+ * whose name the browser leaves empty. A character the page draws but does not say is not in it.
+ */
+export const accessibleText = (page: Page, element: Locator) =>
+  onAxNode(page, element, async (cdp, node) => {
+    const textOf = async (id: string): Promise<string> => {
+      // The answer holds deeper nodes too, which their own parents' reads take.
+      const { nodes } = await cdp.send('Accessibility.getChildAXNodes', { id })
+      const parts = await Promise.all(
+        nodes
+          .filter((child) => child.parentId === id)
+          .map((child) =>
+            child.role?.value === 'StaticText'
+              ? Promise.resolve(String(child.name?.value ?? ''))
+              : textOf(child.nodeId),
+          ),
+      )
+      return parts.join('')
+    }
+    return node ? textOf(node.nodeId) : ''
+  })
+
+/** What a selection of the whole text holds, which is what a copy of it takes. */
+export const copyOf = (text: Locator) =>
+  text.evaluate((element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    const selection = getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+    const copied = selection?.toString() ?? ''
+    selection?.removeAllRanges()
+    return copied
   })

@@ -306,7 +306,7 @@ const CONTEXT_SHARES: readonly [ContextLine['class'], string | null, number, num
 const REST: [number, number] = [0.3, 62.57]
 
 export function contextUsage(
-  options: { running?: readonly string[]; unread?: number } = {},
+  options: { running?: readonly string[]; subjects?: readonly string[]; unread?: number } = {},
 ): Context {
   const unread = options.unread ?? 0
   const read = 1 - unread
@@ -328,11 +328,14 @@ export function contextUsage(
     total: contextMeasures(SPENT, 240.67),
     provisional: running.size > 0,
     classes: [],
-    sources: CONTEXT_SHARES.map(([klass, subject], index) => ({
-      class: klass,
-      subject,
-      ...contextLine(parts[index], shares[index][1], running.has(subject ?? '')),
-    })),
+    sources: CONTEXT_SHARES.map(([klass, written], index) => {
+      const subject = options.subjects?.[index] ?? written
+      return {
+        class: klass,
+        subject,
+        ...contextLine(parts[index], shares[index][1], running.has(subject ?? '')),
+      }
+    }),
     rest: { count: 12, ...contextLine(parts[CONTEXT_SHARES.length], shares[5][1]) },
     unattributed: [
       {

@@ -2,8 +2,12 @@
  * «What the context went to» on an item's Agents tab in the real app: at the widths the card is
  * used at, in English and Russian, its seven rows stand whole, the share and the cost of each on
  * one line in columns that end on the summary's own edge, or on a line of their own under the name
- * where the drawer is narrow; nothing overlaps and nothing clips. Then each state the block has:
- * nothing while the read waits, nothing for work that took nothing, the line that says where runs
+ * where the drawer is narrow; nothing overlaps and nothing clips. Its columns are the summary's:
+ * a share in the tokens column of the list of who worked and a cost in its cost column, with the
+ * fixture's figures and with a long name and costs wider than any role's, and that long name
+ * breaks after its `/`, not inside a word. Without that list the costs end on the summary's edge.
+ * Then each state the block has: nothing while the read waits, nothing for work that took
+ * nothing, the line that says where runs
  * still read again stand, a failed first read with its Retry, a failed later read that keeps the
  * rows, and the rows a running turn holds tokens of. The doubles answer on the routes the
  * interface really reads; every figure is the fixture's (`contextUsage`).
@@ -17,20 +21,25 @@ import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
 import { contextUsage, noUsage, richUsage, usageAnswer, whoUsage } from '../fixtures/usage.ts'
 import { deferred } from '../fixtures/workItem.ts'
 import { CARD, serve, serveGoal } from './agentsUsagePage.ts'
+import {
+  againstRoles,
+  columnsOf,
+  inColumns,
+  measureBlock,
+  offsetsNote,
+  outside,
+  overlaps,
+  strayOf,
+  tenth,
+} from './contextBlockLayout.ts'
+import type { Box } from './contextBlockLayout.ts'
 import { requestedShot } from './keptShots.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { installStreamDouble } from './streamDouble.ts'
 import { test } from './test.ts'
+import { accessibleText, breaksIn, copyOf } from './titleBreaks.ts'
 
 const ITEM_USAGE = '**/api/planning/work-item/usage?*'
-
-interface Box {
-  bottom: number
-  left: number
-  right: number
-  top: number
-  width: number
-}
 
 const WORDS = {
   en: {
@@ -109,88 +118,6 @@ const readRows = (section: Locator) =>
     ]),
   )
 
-/**
- * What the block's layout measures, read in the page in one pass. A figure is measured by its
- * text, not by its box: where the figures wrap under the name, `UsageFacts` pulls each figure's
- * box back by the room its dot takes and clips that room, so the box starts left of the text the
- * reader sees.
- */
-function measureBlock(list: Element) {
-  const read = (element: Element): Box => {
-    const { left, right, top, bottom, width } = element.getBoundingClientRect()
-    return { left, right, top, bottom, width }
-  }
-  const text = (element: Element): Box => {
-    const range = document.createRange()
-    range.selectNodeContents(element)
-    const { left, right, top, bottom, width } = range.getBoundingClientRect()
-    return { left, right, top, bottom, width }
-  }
-  const summary = list.closest('.work-usage')
-  const roles = summary?.querySelector('[data-breakdown="roles"]')
-  if (!summary || !roles) throw new Error('the summary or its list of who worked is missing')
-  return {
-    list: read(list),
-    summary: read(summary),
-    roles: read(roles),
-    rows: [...list.querySelectorAll('[data-source]')].map((row) => {
-      const name = row.querySelector('.work-usage-name')
-      if (!name) throw new Error('a row without its name')
-      return {
-        name: read(name),
-        nameClipped: name.scrollWidth > name.clientWidth + 1,
-        facts: [...row.querySelectorAll('[data-fact]')].map((fact) => text(fact)),
-      }
-    }),
-  }
-}
-
-type Measured = ReturnType<typeof measureBlock>
-
-/** Whether the figures stand beside the names, in columns, or on lines of their own under them. */
-const inColumns = (measured: Measured) =>
-  measured.rows.every((row) => row.facts[0].top < row.name.bottom - 0.5)
-
-/** How far the right edges of one column of figures stray from each other down the list. */
-function spread(measured: Measured, column: number) {
-  const ends = measured.rows.map((row) => row.facts[column].right)
-  return Math.max(...ends) - Math.min(...ends)
-}
-
-/** How many figures' text stands outside the list, on either side: none in a block that fits. */
-const outside = (measured: Measured) =>
-  measured.rows
-    .flatMap((row) => row.facts)
-    .filter(
-      (fact) => fact.left < measured.list.left - 0.5 || fact.right > measured.list.right + 0.5,
-    ).length
-
-/** Whether any two rows' boxes overlap: a row's name or figures over the next row's. */
-function overlaps(measured: Measured) {
-  const boxes = measured.rows.map((row) => ({
-    top: Math.min(row.name.top, ...row.facts.map((fact) => fact.top)),
-    bottom: Math.max(row.name.bottom, ...row.facts.map((fact) => fact.bottom)),
-  }))
-  return boxes.slice(1).filter((box, index) => box.top < boxes[index].bottom - 0.5).length
-}
-
-/**
- * The block's columns as one record: whether the figures stand beside the names, how far each
- * column strays, and how far the costs end from the summary's lists; nothing to compare in lines.
- */
-function columnsOf(measured: Measured) {
-  const columns = inColumns(measured)
-  const edges = measured.rows.map((row) => row.facts[1].right)
-  return {
-    layout: columns ? 'columns' : 'lines',
-    shares: columns ? spread(measured, 0) : 0,
-    costs: columns ? spread(measured, 1) : 0,
-    edge: columns ? Math.abs(Math.max(...edges) - measured.roles.right) : 0,
-  }
-}
-
-const tenth = (value: number) => Math.round(value * 10) / 10
-
 /** The widths the card is drawn at, each window's height and how the block's figures stand. */
 const WIDTHS = [
   { width: 1280, height: 800, layout: 'columns' },
@@ -202,6 +129,13 @@ const WIDTHS = [
 
 const LOCALES = { en: 'en-US', ru: 'ru-RU' } as const
 const LANGUAGE = { en: 'English', ru: 'Russian' } as const
+/**
+ * A tool's name wider than its line at every width, one word to a browser but for its `/`, and
+ * the item's cost a hundred times the fixture's, so that each source's cost is too.
+ */
+const LONG_NAME =
+  'mcp:archive_Remote_Docs_Reader_for_Teams/get_annotated_revision_source_with_all_parameters'
+const LARGE_COST = 24_067
 /** The unattributed share while 40 % of the runs are still read again: 1 − 0.97 × 0.6. */
 const REREAD_SHARE = { en: '42%', ru: '42\u{A0}%' } as const
 
@@ -251,12 +185,22 @@ for (const language of ['en', 'ru'] as const) {
         expect(columns.costs).toBeLessThanOrEqual(1)
         // In columns the costs end on the summary's own edge, the edge its lists end on.
         expect(columns.edge).toBeLessThanOrEqual(1)
+        // And they stand on the summary's grid: a share in the roles' tokens column, a cost in
+        // their cost column, whatever the widest figure of either list is.
+        expect(measured.roleColumns.tokens).toHaveLength(3)
+        expect(measured.roleColumns.cost).toHaveLength(3)
+        const offsets = againstRoles(measured)
         const edges = measured.rows.map((row) => row.facts[1].right)
         info.annotations.push({
           type: 'layout',
-          description: `C7 ${language} ${width}px (${columns.layout}): summary ${tenth(measured.summary.left)}–${tenth(measured.summary.right)}, list ${tenth(measured.list.width)}, roles end ${tenth(measured.roles.right)}, list starts ${tenth(measured.list.left)}, share starts ${measured.rows.map((row) => tenth(row.facts[0].left)).join(' ')}, share ends ${measured.rows.map((row) => tenth(row.facts[0].right)).join(' ')}, cost ends ${edges.map((edge) => tenth(edge)).join(' ')}, widest name ${tenth(Math.max(...measured.rows.map((row) => row.name.width)))}`,
+          description: `C7 ${language} ${width}px (${columns.layout}): summary ${tenth(measured.summary.left)}–${tenth(measured.summary.right)}, list ${tenth(measured.list.width)}, roles end ${tenth(measured.roles.right)}, list starts ${tenth(measured.list.left)}, share starts ${measured.rows.map((row) => tenth(row.facts[0].left)).join(' ')}, share ends ${measured.rows.map((row) => tenth(row.facts[0].right)).join(' ')}, cost ends ${edges.map((edge) => tenth(edge)).join(' ')}, widest name ${tenth(Math.max(...measured.rows.map((row) => row.name.width)))}; against the roles: ${offsetsNote(offsets)}`,
         })
         console.log(info.annotations.at(-1)?.description)
+        expect(offsets.shareEnd, 'a share off the roles’ tokens column').toBeLessThanOrEqual(0.5)
+        expect(offsets.costStart, 'a cost starting off the roles’ cost column').toBeLessThanOrEqual(
+          0.5,
+        )
+        expect(offsets.costEnd, 'a cost ending off the roles’ cost column').toBeLessThanOrEqual(0.5)
         await expectNoSilentClipping(page, `the context block at ${width}px`)
         const results = await new AxeBuilder({ page })
           .include('.drawer .agents')
@@ -268,6 +212,83 @@ for (const language of ['en', 'ru'] as const) {
         await requestedShot(page, `card-${width}-ready-block-${language}`)
       })
     }
+
+    for (const { width, height } of WIDTHS.filter((one) => one.layout === 'columns')) {
+      test(`a long name and large costs keep the roles’ columns at ${width}px, the name breaking after its slash`, async ({
+        page,
+      }, info) => {
+        await page.setViewportSize({ width, height })
+        await serve(
+          page,
+          whoUsage({
+            estimated_api_cost_usd: LARGE_COST,
+            context: contextUsage({ subjects: [LONG_NAME] }),
+          }),
+        )
+        await page.goto(CARD)
+        const section = await openAgents(page)
+        await expect(rows(section)).toHaveCount(7)
+        const long = block(section).locator(`[data-source="tool/${LONG_NAME}"]`)
+        const name = long.getByText(LONG_NAME, { exact: true })
+        await block(section).scrollIntoViewIfNeeded()
+        const measured = await block(section).evaluate(measureBlock)
+        expect(measured.rows).toHaveLength(7)
+        expect(measured.roleColumns.tokens).toHaveLength(3)
+        expect(measured.roleColumns.cost).toHaveLength(3)
+        expect(inColumns(measured)).toBe(true)
+        // The block's widest cost is wider than any of the roles', so the block's figures size
+        // the cost column the two lists share.
+        expect(Math.max(...measured.rows.map((row) => row.facts[1].width))).toBeGreaterThan(
+          Math.max(...measured.roleColumns.cost.map(({ text }) => text.width)),
+        )
+        const offsets = againstRoles(measured)
+        const breaks = await breaksIn(name)
+        info.annotations.push({
+          type: 'layout',
+          description: `C7 long ${language} ${width}px: summary ${tenth(measured.summary.left)}–${tenth(measured.summary.right)}, against the roles: ${offsetsNote(offsets)}; the long name ${tenth(measured.rows[0].name.width)} wide breaks ${breaks.count}×, inside a word at ${JSON.stringify(breaks.inside)}`,
+        })
+        console.log(info.annotations.at(-1)?.description)
+        expect(offsets.shareEnd, 'a share off the roles’ tokens column').toBeLessThanOrEqual(0.5)
+        expect(offsets.costStart, 'a cost starting off the roles’ cost column').toBeLessThanOrEqual(
+          0.5,
+        )
+        expect(offsets.costEnd, 'a cost ending off the roles’ cost column').toBeLessThanOrEqual(0.5)
+        expect(columnsOf(measured).edge, 'the costs off the summary’s edge').toBeLessThanOrEqual(1)
+        // The name is wider than its line and goes on to the next after its «/», nowhere else.
+        expect(breaks.count).toBeGreaterThanOrEqual(1)
+        expect(breaks.inside, 'a break inside a word').toEqual([])
+        // The place to break is no text: the name, its copy and what a screen reader reads of the
+        // row, which begins with the name, stay as written.
+        expect(await name.evaluate((element) => element.textContent)).toBe(LONG_NAME)
+        expect(await copyOf(name), 'what a copy takes').toBe(LONG_NAME)
+        const said = await accessibleText(page, long)
+        expect(said.slice(0, LONG_NAME.length), 'what a screen reader reads').toBe(LONG_NAME)
+        await expectNoSilentClipping(page, `the long name at ${width}px`)
+        await block(section).hover({ position: { x: 1, y: 1 } })
+        await requestedShot(page, `card-${width}-long-block-${language}`)
+      })
+    }
+
+    test('without the list of who worked, the costs end on the summary’s edge', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await serve(page, richUsage({ context: contextUsage() }))
+      await page.goto(CARD)
+      const section = await openAgents(page)
+      await expect(rows(section)).toHaveCount(7)
+      // The list the other checks measure against is not drawn for this work.
+      await expect(section.locator('[data-breakdown="roles"]')).toHaveCount(0)
+      await block(section).scrollIntoViewIfNeeded()
+      const ends = await block(section).evaluate((list) => ({
+        summary: list.closest('.work-usage')?.getBoundingClientRect().right ?? Number.NaN,
+        costs: [...list.querySelectorAll('[data-fact="cost"]')].map(
+          (cost) => cost.getBoundingClientRect().right,
+        ),
+      }))
+      expect(ends.costs).toHaveLength(7)
+      expect(strayOf(ends.costs, [ends.summary])).toBeLessThanOrEqual(0.5)
+    })
 
     test('nothing stands while the read waits, and no row stands in for one', async ({ page }) => {
       await serve(page, richUsage({ context: contextUsage() }))
