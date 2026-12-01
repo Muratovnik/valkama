@@ -201,7 +201,10 @@ const showsPanel = computed(() => !narrowScreen.value || view.value.open)
 
 const quotaSection = computed(() => (isQuotaSection(view.value.by) ? view.value.by : null))
 
-/** How many times the bar asked a refresh, which the pauses' panel reads again on. */
+/**
+ * How many times the page was read again, by the bar's refresh or a live period's interval, which
+ * the pauses' panel reads again on.
+ */
 const refreshes = ref(0)
 
 /**
@@ -276,14 +279,23 @@ const detail = useDetail({
   view: () => view.value,
 })
 
-/** The bar's refresh reads the page, every tile of the rail, the quota and the pauses again. */
-function refresh() {
+/**
+ * Reads the page, every tile of the rail and the pauses again, as of now. Not the quota: it reads
+ * itself on its own interval whatever the period (`useQuotaRead`), so a live period's read again
+ * leaves it out rather than read it a second time and cut its own read short.
+ */
+function readAgain() {
   shared.renew()
   places.renew()
   void read.retry()
   void refreshTiles()
-  void quota.refresh()
   refreshes.value += 1
+}
+
+/** The bar's refresh reads the page again, and the quota with it. */
+function refresh() {
+  readAgain()
+  void quota.refresh()
 }
 
 /**
@@ -292,7 +304,7 @@ function refresh() {
  * on the step running (`live`).
  */
 const live = computed(() => view.value.period === 'now' || view.value.period === 'today')
-const liveRefresh = useLiveRefresh({ live: () => live.value, refresh })
+const liveRefresh = useLiveRefresh({ live: () => live.value, refresh: readAgain })
 watch(
   () => read.askedAt.value,
   () => liveRefresh.restart(),
