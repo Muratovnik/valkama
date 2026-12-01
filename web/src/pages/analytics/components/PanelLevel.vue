@@ -37,6 +37,12 @@
  * its own root. A group may stand on a surface of its own, and what it holds side by side may stand
  * as far apart as the surface's inset (`apart`), as the windows of an account of the quota do.
  *
+ * A level of one column that fills (`fill`) takes the rest of the height of the column its host
+ * lays it in (a flex column), and its body takes what its heading leaves: what it holds still
+ * stands one under the next, at the level's air, and a part that takes the rest grows on its own
+ * root, as the overview's chart does. The room is laid out, not measured: no script reads a box to
+ * size the part that grows.
+ *
  * Blocks side by side whose parts must line up row by row, as two windows of an account whose
  * plots must start at one height, each lay themselves on as many rows of the grid that holds them
  * (`rows`): the heading row on the first and what they hold on the rest, each part of it laying
@@ -86,6 +92,8 @@ const props = withDefaults(
     /** The narrowest a part stands in `fit` columns. */
     columnMin?: string
     columns?: 'one' | 'pair' | 'fit'
+    /** The level takes the rest of its host's column, and its body what its heading leaves. */
+    fill?: boolean
     /** The heading row keeps one line: the heading is cut short before its controls wrap. */
     oneLine?: boolean
     /** How many rows of the grid that holds it the level lays itself on, its heading on the first. */
@@ -104,6 +112,7 @@ const props = withDefaults(
     bodyAs: 'div',
     columns: 'one',
     columnMin: '20rem',
+    fill: false,
     oneLine: false,
     rows: undefined,
     surface: false,
@@ -153,7 +162,7 @@ const levelStyle = computed(() => ({
     :class="[
       `level-${level}`,
       `columns-${columns}`,
-      { 'level-surface': surface, 'level-apart': apart, 'level-rows': rows },
+      { 'level-surface': surface, 'level-apart': apart, 'level-rows': rows, 'level-fill': fill },
     ]"
     :data-level="level"
     :style="levelStyle"
@@ -378,6 +387,22 @@ const levelStyle = computed(() => ({
   > .level-body {
     grid-template-rows: subgrid;
     grid-row: span var(--level-body-rows);
+  }
+}
+
+/* A level that fills (`fill`): it takes the rest of its host's column, and its body what the
+   heading leaves, what it holds one under the next as a single column lays it, stretched across;
+   the part that takes the rest grows on its own root. */
+.level-fill {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+
+  > .level-body {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 

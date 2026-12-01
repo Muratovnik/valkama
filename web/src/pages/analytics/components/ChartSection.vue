@@ -16,6 +16,10 @@
  * names the page's measure keeps the room of its title under every measure (`titles`), so
  * choosing one moves nothing beside or under it.
  *
+ * A chart that fills (`fill`) takes the rest of the column its host lays it in while it is drawn,
+ * and hands that room to its drawing, which fills too; shown as its table it stands at the table's
+ * own height, and the room stays under whatever follows it.
+ *
  * The section says which of its views is shown (`data-shown`: `chart`, a split's drawing or
  * `table`), for a reader of the page to find the sections and the view each stands in.
  */
@@ -37,6 +41,8 @@ const props = withDefaults(
     title: string
     /** The caveats of the whole section, said in the «ⓘ» of its heading. */
     about?: readonly string[]
+    /** While drawn, it takes the rest of its host's column and gives it to its drawing. */
+    fill?: boolean
     level?: 'section' | 'block'
     /** A list's name, when what the chart holds is a list: the quota's accounts. */
     listLabel?: string
@@ -48,6 +54,7 @@ const props = withDefaults(
     views?: readonly Drawn[]
   }>(),
   {
+    fill: false,
     notice: '',
     level: 'block',
     listLabel: undefined,
@@ -74,6 +81,8 @@ function choose(value: Shown) {
 }
 /** A list of groups is a list. */
 const bodyAs = computed(() => (props.listLabel ? 'ul' : 'div'))
+/** A table stands at its own height; only a drawing takes the room. */
+const fills = computed(() => props.fill && shown.value !== 'table')
 const switchLabel = computed(() => t('analytics.shown.label', { chart: props.title }))
 </script>
 
@@ -87,6 +96,7 @@ const switchLabel = computed(() => t('analytics.shown.label', { chart: props.tit
     :about="about"
     :body-as="bodyAs"
     :body-label="listLabel"
+    :fill="fills"
   >
     <template #actions="{ size, wrap }">
       <SegmentedControl

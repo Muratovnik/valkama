@@ -59,6 +59,12 @@
  * first and last period once the pointer or Shift lets it go. A press that does not drag stays
  * the press of what it landed on, and Escape lets a frame go.
  *
+ * The field the periods stand in is as tall as the chart's own rule makes it, or as a host
+ * declares (`--period-field-height`, read with that rule as its fallback). A chart that fills
+ * (`fill`) takes the rest of the column its host lays it in (a flex column) and gives it to the
+ * field, which is never lower than that height: the legend, the steps' names and the frame's
+ * scrollbar keep their own. The room is laid out, never measured and written back.
+ *
  * What a reader of the page selects it by: the figure is `data-chart="periods"`, and its legend
  * the list `ChartLegend` declares (`data-hint-list="legend"`); its regions are `data-region` —
  * the `frame` the plot scrolls in, the `plot`, its `scale` up the side, the `field` the periods
@@ -106,6 +112,8 @@ import { usePlotFrame } from '@/shared/ui/usePlotFrame.ts'
 const props = withDefaults(
   defineProps<
     PeriodChartProps & {
+      /** Whether the field takes the rest of its host's column over its own height. */
+      fill?: boolean
       /** Whether a frame along the plot takes a span of its periods (`span`). */
       frames?: boolean
       /**
@@ -115,7 +123,14 @@ const props = withDefaults(
       live?: boolean
     }
   >(),
-  { formatPart: undefined, formatShare: undefined, marks: () => [], frames: false, live: false },
+  {
+    formatPart: undefined,
+    formatShare: undefined,
+    marks: () => [],
+    fill: false,
+    frames: false,
+    live: false,
+  },
 )
 
 const emit = defineEmits<{
@@ -304,6 +319,7 @@ function focus(event: FocusEvent, index: number, at: number | null) {
   <figure
     class="period-columns"
     data-chart="periods"
+    :class="{ 'period-fill': fill }"
     :aria-label="label"
   >
     <DataEmptyState
@@ -470,11 +486,43 @@ function focus(event: FocusEvent, index: number, at: number | null) {
 }
 
 /* The field is as tall as it was with a line of words over the plot, which the plot now holds:
-   the chart keeps its height and the drawing gains that line and the gap under it. */
+   the chart keeps its height and the drawing gains that line and the gap under it. A host may
+   declare another height (`--period-field-height`). */
 .period-field {
   position: relative;
   grid-area: field;
-  block-size: calc(160px + var(--font-size-dense) * var(--line-height-snug) + var(--space-2));
+  block-size: var(
+    --period-field-height,
+    calc(160px + var(--font-size-dense) * var(--line-height-snug) + var(--space-2))
+  );
+}
+
+/* A chart that fills (`fill`): the figure takes the rest of its host's column, the frame what the
+   legend leaves, the plot the frame's height inside its scrollbar, and the field's row what the
+   steps' names leave, the field never lower than its own height. */
+.period-fill {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+
+  > .period-frame {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+
+  .period-plot {
+    flex: 1 0 auto;
+    grid-template-rows: 1fr auto;
+  }
+
+  .period-field {
+    block-size: auto;
+    min-block-size: var(
+      --period-field-height,
+      calc(160px + var(--font-size-dense) * var(--line-height-snug) + var(--space-2))
+    );
+  }
 }
 
 .period-bars {

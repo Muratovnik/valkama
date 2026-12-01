@@ -4,8 +4,8 @@ import { useI18n } from 'vue-i18n'
 
 /**
  * The overview of the Analytics page, where the page opens: the period at a glance. Its chart
- * keeps a field tall enough to read (`fit`), and where the window has no room for it the panel
- * scrolls rather than the chart shrinking.
+ * keeps a field tall enough to read, and where the window has no room for it the panel scrolls
+ * rather than the chart shrinking.
  *
  * - The period's three figures, which also choose the page's measure (`SpendingTiles`).
  * - The period's chart by day, or by hour for a single day, across the panel's whole width,
@@ -115,30 +115,33 @@ const pending = useAnewDimmed(usePanelStanding())
 
 /**
  * The chart's drawing field — where its columns stand, without the scale's figures and the
- * steps' names — is never lower than `FLOOR`, whatever else the overview holds: the figures,
- * the marks and notes of where the accounts changed, the cards. Over the floor it takes the room
- * the panel's box leaves under the cards, so a tall window gives that room to the chart; a box
- * that lacks the room for the floor scrolls, and the chart keeps it. `grow` is what the field
- * adds to the floor, worked out from the room the content leaves with the field as it stands,
- * so a second look at the same box finds the same answer and changes nothing. While no field is
- * drawn — the chart's read not in or failed, or the chart shown as its table — nothing takes the
- * addition and the room says nothing of it, so it is kept as it was for the field drawn next.
- *
- * The field is fitted in the turn the overview's content changes — an answer landing, a notice,
- * the chart drawn again after its table — before the browser measures the page (`fit` on each
- * change of what the panel holds), so the panel stands at its height in the frame that first
- * shows it. Its box measured is then the box already fitted: a fit inside the panel's own
- * observer that resized the panel would be a ResizeObserver loop, which the browser reports.
- * The observers fit what changes no content: the window, the box the panel scrolls in, a font.
+ * steps' names — is never lower than 200 pixels (`--period-field-height`), whatever else the
+ * overview holds: the figures, the marks and notes of where the accounts changed, the cards.
+ * Over that floor it takes the room the panel's box leaves under the cards, so a tall window gives
+ * that room to the chart; a box that lacks the room for the floor scrolls, and the chart keeps it.
+ * The room is laid out, not worked out: the panel takes the rest of the column of the box it
+ * scrolls in, and the chart, drawn, takes what the rest of the overview leaves of it
+ * (`PanelLevel`, `SpendingDays`, `fill`). So the field stands at its room in the frame that first
+ * shows it, whenever its read lands, and a change of a height no markup carries, as a font
+ * arriving, is laid out the same way; shown as its table, the chart stands at the table's height.
  *
  * A box short of the floor by no more than the air the panel keeps under its content gives up
  * that much of the air instead (`air`): the content stands whole inside the box, and a scroll
  * would have moved nothing but a few pixels of air. Shorter still, the panel keeps all its air
- * and scrolls, and what it scrolls to is content.
+ * and scrolls, and what it scrolls to is content. "No more" is counted as the browser scrolls, by
+ * whole pixels, rounding a reach past the box's edge of under half a pixel away and one of half
+ * or more up to a pixel: counted to the fraction, a reach of 24.45 pixels past a padding of 24 kept
+ * the air, and the panel scrolled 24 pixels, all of them air but half a pixel.
+ *
+ * The air given up is the panel's end margin, and it is never more than the content's own reach
+ * past the room: the panel's end less what the drawn field took over its floor, which is all the
+ * room the layout gave it. So the margin adds no room the field could take, and the panel's box
+ * stands where its content ends whatever the margin: a write from the panel's own observer, or
+ * the box's, resizes neither (no ResizeObserver loop). A change of what the panel holds works the
+ * air out again as it lands, before the browser lays it out, since a content shorter than the
+ * air leaves the panel's box where it stood.
  */
-const FLOOR = 200
 const panel = ref<HTMLElement | null>(null)
-const grow = ref(0)
 const air = ref(0)
 
 /** The box the panel scrolls in: the nearest one around it that scrolls. */
@@ -148,43 +151,42 @@ function scroller(from: HTMLElement) {
   return null
 }
 
-/** The chart's drawing field: what `--overview-field-height` sizes, by the rule under the chart. */
-const FIELD = '.overview-chart .period-field'
+/** A layout unit of the browser, the finest step a box's edge moves by. */
+const UNIT = 1 / 64
 
-function fit() {
+/**
+ * How much air the panel gives up: how far its content reaches past the room the box leaves
+ * inside its end padding, where that is no more than the padding, with the field drawn at its
+ * floor; none while no field is drawn. The content's end is the panel's, unscrolled, less what the
+ * field stands over its floor (`data-region="field"`, `PeriodColumns`), rounded down to the
+ * browser's unit so the margin never exceeds it.
+ */
+function giveUpAir() {
   const own = panel.value
   const frame = own && scroller(own)
-  if (!own || !frame) {
-    grow.value = 0
+  const field = own?.querySelector<HTMLElement>('[data-region="field"]')
+  if (!own || !frame || !field) {
     air.value = 0
     return
   }
-  const field = own.querySelector(FIELD)
-  if (!field) {
-    air.value = 0
-    return
-  }
-  // What the field adds to its floor as drawn, and where the content's end would stand
-  // unscrolled: a scrolled box has moved it up by its scroll.
-  const added = field.getBoundingClientRect().height - FLOOR
-  const end = own.getBoundingClientRect().bottom + frame.scrollTop
+  const over =
+    field.getBoundingClientRect().height - Number.parseFloat(getComputedStyle(field).minBlockSize)
+  const end = own.getBoundingClientRect().bottom + frame.scrollTop - Math.max(0, over)
   const padding = Number.parseFloat(getComputedStyle(frame).paddingBlockEnd) || 0
-  const room = frame.getBoundingClientRect().bottom - padding - end
-  const next = Math.max(0, Math.floor(added + room))
-  // How far the content still reaches into the air with the field at `next`: only at the floor.
-  const short = next - added - room
-  air.value = short > 0 && short <= padding ? Math.ceil(short) : 0
-  grow.value = next
+  const short = end - (frame.getBoundingClientRect().bottom - padding)
+  // Whole pixels, as the browser scrolls; what is left past the box once the air is given up is
+  // under half a pixel, which the browser does not scroll by.
+  air.value = short > 0 && Math.round(short) <= padding ? Math.floor(short / UNIT) * UNIT : 0
 }
 
-useMutationObserver(panel, fit, {
+useMutationObserver(panel, giveUpAir, {
   attributes: true,
   characterData: true,
   childList: true,
   subtree: true,
 })
-useResizeObserver(panel, fit)
-useResizeObserver(() => (panel.value ? scroller(panel.value) : null), fit)
+useResizeObserver(panel, giveUpAir)
+useResizeObserver(() => (panel.value ? scroller(panel.value) : null), giveUpAir)
 </script>
 
 <template>
@@ -192,13 +194,14 @@ useResizeObserver(() => (panel.value ? scroller(panel.value) : null), fit)
     ref="panel"
     class="overview-panel"
     :class="{ 'read-pending': pending }"
-    :style="{ '--overview-field-height': `${FLOOR + grow}px`, '--overview-air': `${air}px` }"
+    :style="{ '--overview-air': `${air}px` }"
   >
     <PanelLevel
       level="section"
       as="div"
       :title="t('analytics.frame.overview')"
       :about="about"
+      fill
     >
       <template #beside>
         <SectionScope />
@@ -219,6 +222,7 @@ useResizeObserver(() => (panel.value ? scroller(panel.value) : null), fit)
           :notice="noticeIn('days')"
           :read-at="readAt"
           :usage="chart"
+          fill
           @frame="(span, label) => emit('frame', span, label)"
           @step="(span, label) => emit('step', span, label)"
           @inspect="(value, label) => emit('inspect', CHART_BY, value, label, 'days')"
@@ -266,26 +270,26 @@ useResizeObserver(() => (panel.value ? scroller(panel.value) : null), fit)
 <style scoped>
 /* A section of the panel (`PanelLevel`): the figures across it, the chart across it under them,
    and the cards — what changed first — in one row under the chart while they fit, as many to a
-   line as fit otherwise, and one to a line on a phone, a block's air apart. */
+   line as fit otherwise, and one to a line on a phone, a block's air apart. The section takes the
+   panel's height and the chart, drawn, the rest of it (`fill`). */
 .overview-panel {
-  /* The chart's drawing field: its floor, and what it adds to fill the panel's box (`fit`). */
-  --overview-field-height: 200px;
+  /* The chart's drawing field at its floor, which it grows from into the room (`fill`). */
+  --period-field-height: 200px;
 
-  /* The air under the content the panel gives up rather than scroll by it alone (`fit`). */
+  /* The air under the content the panel gives up rather than scroll by it alone (`air`). */
   --overview-air: 0px;
 
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   margin-block-end: calc(-1 * var(--overview-air));
   container-type: inline-size;
 }
 
+/* The chart and the words of its failed read stand as parts of the section itself, so the chart
+   drawn takes the rest of its column. */
 .overview-chart {
-  min-width: 0;
-
-  /* The field's floor, and the room the panel's box leaves over it (`fit`). */
-  & :deep(.period-field) {
-    block-size: var(--overview-field-height, 200px);
-  }
+  display: contents;
 }
 </style>
 

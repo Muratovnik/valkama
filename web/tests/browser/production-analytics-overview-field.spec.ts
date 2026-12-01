@@ -8,10 +8,11 @@
  * measure, said in words, and nothing moves as the pointer passes them. Each run prints what it
  * measured.
  *
- * The field is fitted in the turn its content changes, before the browser measures the page, so
- * a chart drawn late — its read landing after the rest of the overview, landing on a retry after
- * a failure, or drawn again after its table — stands at the room at once, with no ResizeObserver
- * loop reported to the window.
+ * The field's room is laid out, not measured and written back, so a chart drawn late — its read
+ * landing after the rest of the overview, landing on a retry after a failure, or drawn again after
+ * its table — stands at the room at once, and so does a field whose room changes with no markup
+ * changed, as a font arriving changes it, with no ResizeObserver loop reported to the window; nor
+ * is one reported on a walk through every section and back with every read landing late.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -322,6 +323,56 @@ test('a chart whose read failed stands at the room once a read again lands', asy
   await page.locator('.analytics-refresh').click()
   await expect(failed).toHaveCount(0)
   await record(info, 'after a failure', await expectFieldAtRoom(page, errors))
+})
+
+test('a change of height no markup carries, as a font arriving makes, leaves the field at the room', async ({
+  page,
+}, info) => {
+  const errors = await keepWindowErrors(page)
+  await serve(page, WORLD)
+  await openOverview(page, TALL.width, TALL.height)
+  const before = await expectFieldAtRoom(page, errors)
+  // The air between the parts of a section wider, by a token of the page's own and with nothing
+  // inside the overview rewritten, as a font arriving changes a height: the panel's box stays.
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--space-section-part', '40px')
+  })
+  const after = await expectFieldAtRoom(page, errors)
+  await record(info, 'larger type', { before, after })
+  expect(after.plot.height).not.toBe(before.plot.height)
+})
+
+/** Every read of the period held for a while before it lands, as a slow server answers. */
+async function serveSlowly(page: Page) {
+  await serve(page, WORLD)
+  await page.route('**/api/analytics/usage?*', async (route) => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 150)
+    })
+    return route.fallback()
+  })
+}
+
+test('a walk through every section and back, each read landing late, reports nothing to the window', async ({
+  page,
+}, info) => {
+  const errors = await keepWindowErrors(page)
+  await serveSlowly(page)
+  await openOverview(page, TALL.width, TALL.height)
+  const rail = page.locator('.analytics-rail')
+  const sections = await rail
+    .locator('[data-section]')
+    .evaluateAll((tiles) => tiles.map((tile) => (tile as HTMLElement).dataset.section ?? ''))
+  expect(sections.length).toBeGreaterThan(3)
+  const overview = rail.locator('[data-section="overview"]')
+  for (const section of sections.filter((one) => one !== 'overview')) {
+    await rail.locator(`[data-section="${section}"]`).click()
+    // Back before the section's reads land, so they and the overview's land late, in turn.
+    await overview.click()
+    await expect(page.locator('.analytics-panel .overview-panel')).toBeVisible()
+  }
+  await expectFieldAtRoom(page, errors)
+  await record(info, 'sections walked', sections)
 })
 
 test('a chart drawn again after its table, in a window grown meanwhile, stands at the room at once', async ({
