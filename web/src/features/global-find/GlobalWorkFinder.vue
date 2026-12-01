@@ -169,7 +169,12 @@ const choices = computed(() =>
       subject,
       // With its marks the state is drawn, so the words after it are the rest.
       place: [space, ...readonly].join(' · '),
-      detail: [space, stateName(entry.item), ...readonly].join(' · '),
+      // The whole words of a cut detail read in the order the row draws it: drawn with its
+      // marks, the state before the space.
+      detail: (subject
+        ? [stateName(entry.item), space, ...readonly]
+        : [space, stateName(entry.item), ...readonly]
+      ).join(' · '),
     }
   }),
 )
@@ -283,7 +288,8 @@ function select(target: PlanningTarget) {
             surface="finder"
             :item="item.subject"
             :facets="['priority', 'state']"
-          /><span aria-hidden="true"> · </span>{{ item.place }}</template
+          /><span aria-hidden="true"> · </span
+          ><span class="finder-place">{{ item.place }}</span></template
         >
         <template v-else>{{ item.detail }}</template>
       </template>
@@ -372,6 +378,13 @@ function select(target: PlanningTarget) {
 
 .finder-retry {
   justify-self: start;
+}
+
+/* Where a narrow row wraps its state and space, the space moves to the next line whole rather
+   than breaking between its words, as a skipped source does. */
+.finder-place {
+  display: inline-block;
+  max-width: 100%;
 }
 
 /* A slot holds its glyph or nothing, and is as wide either way. */
