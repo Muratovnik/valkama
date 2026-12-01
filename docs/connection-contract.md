@@ -2109,6 +2109,7 @@ which groups by them, held to 12 000 characters.
 | `none` | the dimensions, separated by a comma, whose missing value a filter admits: work on no item for `work_item`, a session's own run for `launch_class`, work on an item that names no project for `project`, an unknown value for the rest; neither `context` nor `context_source`. `none=launch_class` does not admit a subagent's run whose launch class is unknown, `none=project` does not admit work whose project is unknown, and `none=role` admits nothing, since every stretch has a role. Alone it keeps only the work with no value there |
 | `compare` | `true` adds the preceding period of the same length; `false` by default |
 | `space` | the one space the work is narrowed to, by its key, as the other reads that take a space name it, or by its id or name; every space by default |
+| `listing` | `true`, grouped by `context_source` alone, adds each skill's share of the skill listing (`listing`, below); refused with any other `group_by`. `false` by default |
 
 A filter admits a stretch of work when its value is among those named, and every filter
 must admit it. A parameter given with an empty value, `model=` or `none=`, is taken as
@@ -2174,6 +2175,8 @@ that name it in every space.
 | `series` | one point per step, oldest first, every step present: `start`, `end`, the measures, and `groups`, the step broken down by the groups of `rows`: by the one dimension of `group_by`, or by the pair of both with two, each `group` naming every dimension as a row's does; empty with none |
 | `unplaced` | with a `seat` filter that admits an account, the work of that account's organization no sample places on an account, `<organization>/`, which the filter leaves out: `total` and `rows`, grouped as `rows` are and held to every other filter, for each organization of an admitted account whose own `<organization>/` the filter does not admit. It is in no other figure. `null` with no `seat` filter, or one that admits no account |
 | `skill_windows` | grouped by `context` or `context_source`, what the requests made while each skill ran spent, one line per skill, the most tokens first; in no other figure (see below). Absent grouped by neither |
+| `reading` | grouped by `context` or `context_source`, how far reading the runs again has come, over the whole store as `valkama doctor` counts it: `runs_current`, the runs the current reading wrote, and `runs_waiting`, the runs waiting to be read again, whose stretches stand as `unattributed` `not_reread` until they are. A run that cannot be read again is in neither. Absent grouped by neither |
+| `listing` | with `listing=true`, each skill's share of the skill listing's part, `context_source` `skill/*`, the most tokens first: `skill`, the name as the client wrote it or `null` for a listing version no share was kept for; `share`, its part of the listing's tokens to four places, `null` when the listing has none; and a context group's measures. The listing splits by the characters of each skill's lines in the run's listing version, kind by kind in whole units, so the lines add up to the listing's row exactly; they are in no row, `total`, point or `comparison`. Absent otherwise |
 | `comparison` | with `compare=true`, `period` (`from`, `to`), `total`, `rows`, `unplaced`, and `skill_windows` when the answer has it, of the preceding period of the same length; otherwise `null` |
 
 The measures are the reads' above: `agent_seconds`, `estimated_seconds`, `quality`
@@ -2235,7 +2238,7 @@ any period and filters, as the other dimensions' do. A stretch with tokens and n
 parts, read before they were kept and not read again yet, is one `unattributed` part with
 the subject `not_reread`. Time does not divide by source: a context group's
 `agent_seconds`, `estimated_seconds` and `quality` are `null`, while `total` and every point
-of `series` keep their own. A context group adds four measures:
+of `series` keep their own. A context group adds five measures:
 
 | Measure | What it holds |
 | --- | --- |
@@ -2243,6 +2246,7 @@ of `series` keep their own. A context group adds four measures:
 | `appended_tokens` | how many tokens those records added to the context when they came |
 | `estimated_tokens` | how many of its tokens were shared out by characters, among several sources that came at once or in the first request of a context, rather than measured from one source alone |
 | `attribution` | `measured` when none of its tokens were estimated, `estimated` when all were, `mixed` between, `null` with no tokens |
+| `running` | `true` when some of its tokens are of a turn still running, whose stretches a later write in the turn can still move to another item, so the group's figures will still change |
 
 Grouped by `context` or `context_source`, the answer also says what the requests made while
 each skill ran spent, in `skill_windows`. A skill's window runs from the record that brings
