@@ -305,6 +305,42 @@ class WebTests(ChainCase):
         code, said = self.judged(self.record("again", [TYPOS, SUBJECTS, LINT]), full)
         self.assertEqual(run_record.PASSED, code, said)
 
+    def test_a_heavy_gate_run_of_one_spec_under_interpreter_options_is_judged_as_its_command(
+        self,
+    ) -> None:
+        command = ["npx", "playwright", "test", ONE, "--workers=4"]
+        wrapped = [
+            sys.executable,
+            "-X",
+            "utf8",
+            "../tests/heavy_gate.py",
+            "run",
+            "--kind",
+            "browser-targeted",
+            "--",
+            *command,
+        ]
+        # The control: the same run without the wrapper and the options, made at the same commit.
+        full = self.record("full", [TYPOS, SUBJECTS, ("browser-targeted", wrapped, "web", 0, "")])
+        plain = self.record("plain", [TYPOS, SUBJECTS, ("browser-targeted", command, "web", 0, "")])
+        self.write("docs/guides/use.md", "how to use it\n")
+        self.commit("docs: say how to use it")
+
+        code, said = self.judged(self.record("small", [TYPOS, SUBJECTS]), full)
+        self.assertEqual(run_record.PASSED, code, said)
+        code, said = self.judged(self.record("small-plain", [TYPOS, SUBJECTS]), plain)
+        self.assertEqual(run_record.PASSED, code, said)
+
+        self.write("web/src/App.vue", "<template>two</template>\n")
+        self.commit("fix(web): say two")
+        newer = self.record("newer", [TYPOS, SUBJECTS])
+        for record in (full, plain):
+            with self.subTest(record=record.name):
+                code, said = self.judged(newer, record)
+                self.assertEqual(run_record.REFUSED, code, said)
+                self.assertIn("web/src/App.vue", said)
+                self.assertNotIn("reads every file or commit", said)
+
 
 #: A run of the whole suite as `run` keeps it, and the lines its runner's log ends with.
 SUITE_PASSED = "3 spec files; clipboard specs left out: none\nSpecs not passed (0): none\n"
@@ -1236,6 +1272,27 @@ class UnitTests(ChainCase):
         code, said = self.judged(self.record("on-new", [TYPOS, SUBJECTS, app(new)]), full)
         self.assertEqual(run_record.PASSED, code, said)
 
+    def test_an_affected_run_under_interpreter_options_names_the_modules_it_selected(self) -> None:
+        whole = ("unittest", [sys.executable, "tests/parallel.py", "--coverage"], "", 0, "")
+        full = self.record("full", [TYPOS, SUBJECTS, whole])
+        self.write("docs/rules.md", "new rules\n")
+        self.commit("docs: change the rules")
+        selected = (
+            "affected",
+            [sys.executable, "-X", "utf8", "tests/affected.py", "HEAD~1..HEAD"],
+            "",
+            0,
+            "tests.test_docs\n1 test modules for 1 changed files\n",
+        )
+
+        code, said = self.judged(self.record("selected", [TYPOS, SUBJECTS, selected]), full)
+
+        self.assertEqual(run_record.PASSED, code, said)
+        # The control: a log that does not say how many it selected places no module.
+        unsaid: Step = (selected[0], selected[1], selected[2], selected[3], "tests.test_docs\n")
+        code, said = self.judged(self.record("unsaid", [TYPOS, SUBJECTS, unsaid]), full)
+        self.assertEqual(run_record.REFUSED, code, said)
+
 
 class MergeTests(ChainCase):
     def test_a_merge_carries_a_branch_record_for_steps_the_other_side_did_not_touch(self) -> None:
@@ -1600,6 +1657,73 @@ class PlaceTests(unittest.TestCase):
         ]
         self.assertEqual(self.placed(parallel), self.placed(wrapped))
         self.assertEqual(frozenset({"tests.test_x"}), self.placed(wrapped).units)
+
+    def test_the_interpreter_options_before_the_script_are_not_the_step(self) -> None:
+        python = "C:/Python315/python.exe"
+        spec = "ui-x.spec.ts"
+        wrapped = [
+            "-X",
+            "utf8",
+            "../tests/heavy_gate.py",
+            "run",
+            "--kind",
+            "browser-targeted",
+            "--want",
+            "4",
+            "--",
+            "npx",
+            "playwright",
+            "test",
+            spec,
+            "--workers=4",
+        ]
+        # Each command with its interpreter options, and the kind and scope or units it is placed as.
+        cases: list[tuple[list[str], str, str, object]] = [
+            (["-X", "utf8", "-m", "ruff", "check", "."], "C:/tree", record_chain.PYTHON, None),
+            (["-Xutf8", "-m", "mypy"], "C:/tree", record_chain.PYTHON, None),
+            (
+                ["-I", "-B", "-W", "ignore", "-m", "vulture", "server"],
+                "C:/tree",
+                record_chain.PYTHON,
+                ("server",),
+            ),
+            (
+                ["-X", "utf8", "tests/parallel.py", "tests.test_x"],
+                "C:/tree",
+                record_chain.UNITS,
+                frozenset({"tests.test_x"}),
+            ),
+            (
+                ["-X", "utf8", "-m", "unittest", "tests.test_x"],
+                "C:/tree",
+                record_chain.UNITS,
+                frozenset({"tests.test_x"}),
+            ),
+            (["-X", "utf8", "-m", "coverage", "report"], "C:/tree", record_chain.COVERAGE, None),
+            (wrapped, "C:/tree/web", record_chain.BROWSER, None),
+            # The options alone, and a script that is not a run of a command, stay newest.
+            (["-X", "utf8", "-c", "pass"], "C:/tree", record_chain.NEWEST, None),
+            (["-X", "utf8"], "C:/tree", record_chain.NEWEST, None),
+            (["-Xutf8"], "C:/tree", record_chain.NEWEST, None),
+            (["-X", "utf8", "tests/heavy_gate.py", "status"], "C:/tree", record_chain.NEWEST, None),
+        ]
+        for words, cwd, kind, expected in cases:
+            with self.subTest(words=words, cwd=cwd):
+                found = self.placed([python, *words], cwd)
+                self.assertEqual(kind, found.kind)
+                if kind == record_chain.UNITS:
+                    self.assertEqual(expected, found.units)
+                elif kind == record_chain.PYTHON:
+                    self.assertEqual(expected, found.scope)
+
+    def test_interpreter_options_are_part_of_a_steps_identity(self) -> None:
+        # The options change how the interpreter runs, so the same words with and without them
+        # are two steps: a rerun where a record lacks them, never a result taken for another run.
+        def identity(words: list[str]) -> tuple[object, ...]:
+            entry = {"argv": ["C:/Python315/python.exe", *words], "cwd": "C:/tree", "log": "x.log"}
+            return record_chain.identity(entry, "C:/tree")
+
+        self.assertNotEqual(identity(["-X", "utf8", "-m", "mypy"]), identity(["-m", "mypy"]))
 
     def test_a_python_step_that_is_not_a_heavy_gate_run_of_a_command_is_still_newest(self) -> None:
         python = "C:/Python315/python.exe"
