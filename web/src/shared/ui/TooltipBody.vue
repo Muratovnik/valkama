@@ -4,9 +4,9 @@
  * window's one hint (`TooltipHost`): what it is about, semibold, with its figure, and its series'
  * swatch before its name where it is one series; quiet rows in the quiet ink; a main row for each
  * part, its series' swatch before its name as the legend draws it; and notes under the rows, each
- * a line of its own across the whole hint. Figures and shares
- * stand in columns of their own, at their right edge in figures of one width, and never wrap; a
- * name wraps where the hint has no room for it.
+ * a line of its own across the whole hint, one that has a key carrying it as `data-note`. Figures
+ * and shares stand in columns of their own, at their right edge in figures of one width, and never
+ * wrap; a name wraps where the hint has no room for it.
  *
  * Every row is a subgrid of the one grid, so a row's band spans the whole hint and its cells keep
  * the grid's columns. The row of the part the pointer or the keyboard stands on (`current`) is
@@ -23,6 +23,7 @@
 import { computed } from 'vue'
 
 import { vTextRuns } from '@/shared/ui/textRuns.ts'
+import { noteText } from '@/shared/ui/tooltipAnchors.ts'
 import type { TooltipBody, TooltipRow } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = defineProps<{
@@ -40,6 +41,14 @@ const shares = computed(() => props.body.rows.some((row) => Boolean(row.share)))
 
 /** Whether the row is the one the pointer or the keyboard stands on. */
 const isCurrent = (row: TooltipRow) => Boolean(row.key) && row.key === props.current
+
+/** The notes as drawn: each one's words, and its key where it has one. */
+const notes = computed(() =>
+  (props.body.notes ?? []).map((note) => ({
+    text: noteText(note),
+    key: typeof note === 'string' ? undefined : note.key,
+  })),
+)
 </script>
 
 <template>
@@ -132,10 +141,11 @@ const isCurrent = (row: TooltipRow) => Boolean(row.key) && row.key === props.cur
       >
     </div>
     <span
-      v-for="(note, at) in body.notes ?? []"
+      v-for="(note, at) in notes"
       :key="`note-${at}`"
       class="tooltip-body-note"
-      >{{ note }}</span
+      :data-note="note.key"
+      >{{ note.text }}</span
     >
   </div>
 </template>

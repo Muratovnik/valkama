@@ -137,6 +137,28 @@ describe('the hint of a mark', () => {
     assert.match(worded.text, /Account B 4, 57% of the total/u)
   })
 
+  test('of a period with a figure the chart does not draw: first among what is said of it, keyed', () => {
+    const aside = { key: 'per-hour', name: 'Price of an hour', figure: '$3/h' }
+    const { columns } = stackColumns(
+      [{ ...column('d1', { a: 1, b: 4 }, true), aside }, column('d2', { a: 2 })],
+      series,
+      [{ at: 'd1', label: 'Switched to B' }],
+    )
+    const [one, other] = columns
+    assert.ok(one && other)
+    const hint = periodHint(one, { words, formatValue: String })
+    assert.deepEqual(hint.body.notes, [
+      { key: 'per-hour', text: 'Price of an hour: $3/h' },
+      'Switched to B',
+    ])
+    assert.equal(
+      hint.text,
+      'd1: total 5 so far\nPrice of an hour: $3/h\nSwitched to B\nAccount B 4\nAccount A 1',
+    )
+    // A period with none says none.
+    assert.deepEqual(periodHint(other, { words, formatValue: String }).body.notes, [])
+  })
+
   test('of a period with no sum to say, as a grid: its name alone, and why under it', () => {
     const said = { ...words, absent: 'No price', pending: 'No data yet' }
     const { columns } = stackColumns(

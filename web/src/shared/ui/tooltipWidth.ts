@@ -6,6 +6,7 @@
 import { drawnWidth } from '@/shared/lib/textWidth.ts'
 import type { Figures } from '@/shared/lib/textWidth.ts'
 import type { TooltipBody } from '@/shared/ui/tooltipAnchors.ts'
+import { noteText } from '@/shared/ui/tooltipAnchors.ts'
 
 /** The root's tokens, as the hint is drawn by them: a length in px, and a font. */
 function tokens() {
@@ -67,5 +68,5 @@ export function bodyWidth(body: TooltipBody): number {
   const rows = swatch + Math.max(0, name) + gap + figures + shares
   // A row's inset, then the hint's own padding and border (`.tooltip-hint-body`).
   const inset = 2 * px('--space-1') + 2 * (px('--space-1') + 1)
-  return Math.max(rows, widest(body.notes ?? [])) + inset
+  return Math.max(rows, widest((body.notes ?? []).map((note) => noteText(note)))) + inset
 }

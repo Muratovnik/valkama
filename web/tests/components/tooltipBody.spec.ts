@@ -24,7 +24,7 @@ const BODY: TooltipBody = {
     { key: 'b', slot: 2, name: 'B', figure: '2 h', share: '67%' },
     { key: 'a', slot: 1, name: 'A', figure: '1 h', share: '33%' },
   ],
-  notes: ['Switched to B'],
+  notes: [{ key: 'per-hour', text: 'An hour: $3/h' }, 'Switched to B'],
 }
 
 /** An area as a chart's period is one: the period carries the hint, its parts stand for rows. */
@@ -80,7 +80,12 @@ describe('a hint drawn as a grid', () => {
       { slot: '2', cells: ['B', '2 h', '67%'] },
       { slot: '1', cells: ['A', '1 h', '33%'] },
     ])
-    expect(cells(hint, '.tooltip-body-note')).toEqual(['Switched to B'])
+    expect(cells(hint, '.tooltip-body-note')).toEqual(['An hour: $3/h', 'Switched to B'])
+    // A note with a key carries it, and one without carries none.
+    const keys = [...(hint?.querySelectorAll<HTMLElement>('.tooltip-body-note') ?? [])].map(
+      (note) => note.dataset.note ?? null,
+    )
+    expect(keys).toEqual(['per-hour', null])
     // The swatch is the legend's hue mapping, and the grid has a column for it and for shares.
     expect(hint?.querySelector('.tooltip-body-swatch')?.classList).toContain('series-fill')
     const grid = [...(hint?.querySelector('.tooltip-body')?.classList ?? [])]
