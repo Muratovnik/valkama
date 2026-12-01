@@ -8,6 +8,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { pressWhereItStands } from './stuckPress.ts'
 import { test } from './test.ts'
 
 async function openSurface(page: Page) {
@@ -39,8 +40,8 @@ test('Tab stops on a disabled bare choice, its hint names its value, and nothing
     await page.keyboard.press(key)
     await expect(list, `${key}: no list`).toHaveCount(0)
   }
-  // Playwright waits for an `aria-disabled` element to be enabled; the press is the user's.
-  await bare.click({ force: true })
+  // Playwright's click waits for an `aria-disabled` element to be enabled; the press is the user's.
+  await pressWhereItStands(page, bare)
   await expect(list, 'a press: no list').toHaveCount(0)
   await expect(chosen).toHaveText('done open')
   // The present control: the next choice, which can be made, opens on Enter.
@@ -68,7 +69,7 @@ test('the arrows stop on a refused option, its hint says why, and Enter there ch
   await expect(hint).toHaveText('Needs a reviewer first')
   await page.keyboard.press('Enter')
   await expect(list, 'Enter there: the list stays').toBeVisible()
-  await review.click({ force: true })
+  await pressWhereItStands(page, review)
   await expect(list, 'a press there: the list stays').toBeVisible()
   await expect(chosen).toHaveText('done open')
   // The present control: the option after it is chosen by Enter.
