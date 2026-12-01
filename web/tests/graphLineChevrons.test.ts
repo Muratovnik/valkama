@@ -7,7 +7,10 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { lineChevronsOf } from '@/widgets/work-item-graph/utils/graphLineChevrons.ts'
+import {
+  chevronClearReach,
+  lineChevronsOf,
+} from '@/widgets/work-item-graph/utils/graphLineChevrons.ts'
 
 /** Right 600, then down 200: 800 units long. */
 const bent = [
@@ -100,21 +103,22 @@ describe('chevrons along a line', () => {
     expect(lineChevronsOf(bent, 1, { x: 2000, y: 2000, width: 100, height: 100 })).toBe('')
   })
 
-  it('are left out where another line runs within 7 pixels of the point, the rest where they stand', () => {
-    const asked: number[] = []
-    const crowded = (point: { x: number; y: number }, reach: number) => {
-      asked.push(reach)
-      return point.x !== 300
-    }
+  it('are left out where another line runs near the point, the rest where they stand', () => {
     expect(
-      chevronsIn(lineChevronsOf(bent, 1, null, crowded)).map((chevron) => chevron.tip),
+      chevronsIn(lineChevronsOf(bent, 1, null, (point) => point.x !== 300)).map(
+        (chevron) => chevron.tip,
+      ),
     ).toEqual([
       { x: 100, y: 0 },
       { x: 500, y: 0 },
       { x: 600, y: 100 },
     ])
-    // At a scale of 2 the same 7 pixels are 14 units.
-    lineChevronsOf(bent, 2, null, crowded)
-    expect(asked).toEqual([7, 7, 7, 7, 14, 14])
+  })
+
+  it('count a line as near within 10 pixels at the zoom itself, not at the step the marks keep', () => {
+    expect(chevronClearReach(1)).toBe(10)
+    expect(chevronClearReach(0.5)).toBe(20)
+    // At 0.2 the marks' step is 2^(9/4) units a pixel, 4.76: its 10 pixels would be 9.51 on the screen.
+    expect(chevronClearReach(0.2)).toBeCloseTo(50, 9)
   })
 })

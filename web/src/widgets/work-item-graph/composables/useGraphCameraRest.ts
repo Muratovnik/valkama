@@ -1,9 +1,11 @@
 /**
- * The camera as it last came to rest: the live marks' scale there (`liveMarkScaleAt`), the
- * part of the field in sight (`sightOf`) and whether it stood out where a block's fill says
- * work going on (`workFillsAt`), and whether it moves now, handed from the view that holds the
- * camera to what the field draws by them: the dots of work going on (`GraphLiveFlow`), the
- * chevrons along each line (`GraphEdge`) and the key's words for them (`GraphLegend`).
+ * The camera as it last came to rest: its zoom, the live marks' scale there
+ * (`liveMarkScaleAt`), the part of the field in sight (`sightOf`) and whether it stood out where
+ * a block's fill says work going on (`workFillsAt`); whether it moves now; and whether the marks
+ * along the lines are held back as too far out: from the moment the camera crosses that zoom on
+ * its way out, and until it rests nearer in. Handed from the view that holds the camera to what
+ * the field draws by them: the dots of work going on (`GraphLiveFlow`), the chevrons along each
+ * line (`GraphEdge`) and the key's words for them (`GraphLegend`).
  *
  * Both are drawn again only once the camera rests, not at each step a wheel or a pan crosses:
  * the dots drawn again at every step tripled the page's work through a zoom, and a line's
@@ -11,7 +13,7 @@
  * `CAMERA_SETTLES`, whatever moved it: Vue Flow says when a hand's move ends, but not when its
  * own does, nor that a press moved nothing. A view that changes its size rests where it stands.
  */
-import { inject, onScopeDispose, provide, shallowRef, watch } from 'vue'
+import { computed, inject, onScopeDispose, provide, shallowRef, watch } from 'vue'
 import type { InjectionKey, Ref } from 'vue'
 
 import { useVueFlow } from '@vue-flow/core'
@@ -34,9 +36,17 @@ export interface CameraRest {
   scale: number
   /** The part of the field in sight; null before the view has a size. */
   sight: Box | null
+  /** The zoom it rested at. */
+  zoom: number
 }
 
 interface CameraRestState {
+  /**
+   * Whether the marks along the lines are held back as too far out: the camera rested out
+   * where a block's fill says work going on, or crossed out to there since, so no mark is drawn
+   * past that zoom even while a wheel turns.
+   */
+  far: Readonly<Ref<boolean>>
   /** Whether the camera moves now, from its first step until it rests. */
   moving: Readonly<Ref<boolean>>
   rest: Readonly<Ref<CameraRest>>
@@ -51,6 +61,7 @@ export function provideGraphCameraRest(flowId: string) {
     far: workFillsAt(viewport.value.zoom),
     scale: liveMarkScaleAt(viewport.value.zoom),
     sight: sightOf(viewport.value, dimensions.value),
+    zoom: viewport.value.zoom,
   })
   const rest = shallowRef(now())
   const moving = shallowRef(false)
@@ -68,7 +79,9 @@ export function provideGraphCameraRest(flowId: string) {
     if (!moving.value) rest.value = now()
   })
   onScopeDispose(() => clearTimeout(settling))
-  provide(CAMERA_REST, { moving, rest })
+  // A computed tells what reads it only when it changes, so a wheel's steps wake nothing else.
+  const far = computed(() => rest.value.far || workFillsAt(viewport.value.zoom))
+  provide(CAMERA_REST, { far, moving, rest })
 }
 
 /** Where the camera the view hands down last came to rest; the field's own size and all of it outside one. */
@@ -76,8 +89,9 @@ export function useGraphCameraRest(): CameraRestState {
   return inject(
     CAMERA_REST,
     () => ({
+      far: shallowRef(false),
       moving: shallowRef(false),
-      rest: shallowRef<CameraRest>({ far: false, scale: 1, sight: null }),
+      rest: shallowRef<CameraRest>({ far: false, scale: 1, sight: null, zoom: 1 }),
     }),
     true,
   )

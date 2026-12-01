@@ -2891,8 +2891,9 @@ that size, a speed of 40px a second and a spacing of 80px or more on the screen 
 camera goes out, following the zoom in quarters of a halving as the ring does: a speed set
 in the field's units crept a few pixels a second far out, which is why the comets that once
 ran along lines were taken off. Out past an eighth of the field's own size, where a block's
-fill tells work going on, no line carries a dot, nor a chevron: a line there is too short
-to read, and a dot on it reads as one more card at work. A line's dots stand on a lattice laid along it
+fill tells work going on, no line carries a dot, nor a chevron, from the moment the camera
+crosses it on its way out, a wheel still turning: a line there is too short to read, and a
+dot on it reads as one more card at work. Coming back in, they come once the camera rests. A line's dots stand on a lattice laid along it
 from its source, a cell every 80px on the screen: each cell's dot runs its cell and starts
 over as the dot behind it reaches the cell's start, so the line's dots, run together, flow on
 without a seam, the first fading in from the source and the last out at the target. Each line
@@ -2931,10 +2932,12 @@ none: its arrow is never far. The chevrons keep their size and spacing on the sc
 zoom's step, as the dots do, set again once the camera rests, and each stands where the
 spacing from the line's source puts it, so a pan shows the same chevrons; only those in sight
 or a view's width or height away are drawn, since a long line holds one for every spacing
-along all of it. Where another line runs within 7px on the screen of the place a chevron
+along all of it. Where another line runs within 10px on the screen of the place a chevron
 would stand, as in a bundle of lines side by side, none stands there: its arms reach 5px
-across, onto the next line, and a line says its way where it runs alone. A line of the
-chain a focused card lights keeps every chevron, the lines beside it dimmed. The key names
+across, and their ends stay 5px clear of the next line, so a line says its way where it
+runs alone. A line drawn to or from the chosen card, the one in hand, keeps every chevron;
+the rest of the chain it lights keeps to the rule, since a lineage can light nearly the
+whole field and fill every bundle with chevrons again. The key names
 both marks, each with a sample of it: the dots, «по связи идёт работа», after the live
 line's word while it names that line, and the chevron, «направление связи», after the
 lines while lines are drawn. Out past the eighth both keep their place unseen, as the muted

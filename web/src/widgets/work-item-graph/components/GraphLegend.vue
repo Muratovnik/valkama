@@ -37,9 +37,9 @@
  *
  * The dots that run along a live line are named beside it, and the chevrons that say which
  * way every line runs beside the lines: each sample is the mark as the field draws it, a dot on
- * a live line and a chevron on a block's. Where the camera rested out past the zoom at which a
- * block's fill says work going on, the field draws neither (`useGraphCameraRest`), and their
- * words keep their places unseen, so that zoom moves no word of the key either.
+ * a live line and a chevron on a block's. Out past the zoom at which a block's fill says work
+ * going on, the field draws neither (`useGraphCameraRest`), and their words keep their places
+ * unseen, so that zoom moves no word of the key either.
  *
  * A link whose far end lies in a space the read could not read is not drawn, and the key
  * says so, by the space's key where the link names it (`unread`). That entry is a fact
@@ -87,9 +87,8 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 const fills = useGraphWorkFills()
-const { rest } = useGraphCameraRest()
-/** The camera rested so far out that the field draws no dot and no chevron. */
-const far = computed(() => rest.value.far)
+/** The camera stands so far out that the field draws no dot and no chevron. */
+const { far } = useGraphCameraRest()
 
 const unreadWords = computed(() =>
   (props.unread ?? []).map((key) =>
@@ -277,7 +276,8 @@ const holdEntry = computed(() =>
 
 /* A chevron on a block's line, as the field draws one (`GraphEdge`): its arms reach 5px back
    and 5px across from its point, 1.5px wide in the line's colour; the two sides of a square
-   turned an eighth of a turn draw it. */
+   turned an eighth of a turn draw it. A border takes whole pixels, 1.5px drawn as 1, so the
+   square is drawn a third larger with 2px sides and scaled to three quarters. */
 .chevron {
   position: relative;
 
@@ -287,11 +287,11 @@ const holdEntry = computed(() =>
     inset-block-start: -4.5px;
     inset-inline-start: 3.5px;
     box-sizing: border-box;
-    inline-size: 7px;
-    block-size: 7px;
+    inline-size: calc(7px / 0.75);
+    block-size: calc(7px / 0.75);
     border: solid var(--color-graph-line);
-    border-width: 1.5px 1.5px 0 0;
-    transform: rotate(45deg);
+    border-width: 2px 2px 0 0;
+    transform: rotate(45deg) scale(0.75);
   }
 }
 

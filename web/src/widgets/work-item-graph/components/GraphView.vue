@@ -290,6 +290,7 @@ const {
   edges: flowEdges,
   liveLines,
 } = useGraphFlowElements({
+  chosen: inHand,
   focusSet,
   placed: drawnField,
   moving,

@@ -14,7 +14,7 @@
  * Where another line runs within `CHEVRON_CLEAR` pixels of a chevron's point, as the lines of a
  * bundle do a few pixels apart, the chevron is left out (`clear`): its arms reach across onto
  * its neighbours, and a bundle's chevrons ran together into slanting bars pointing both ways.
- * A line of the chain a chosen card lights keeps every chevron, its neighbours receding there.
+ * A line drawn to or from the card in hand keeps every chevron.
  */
 import type { ElkPoint } from 'elkjs/lib/elk-api'
 
@@ -29,31 +29,39 @@ const CHEVRON_SPACING = 200
 /** How far each arm of a chevron reaches back from its point, along the line and across it, in pixels on the screen. */
 const CHEVRON_ARM = 5
 
-/** How near another line may run to a chevron's point and leave it drawn, in pixels on the screen: its arm and 2 to spare. */
-const CHEVRON_CLEAR = 7
+/**
+ * How near another line may run to a chevron's point and leave it drawn, in pixels on the
+ * screen: its arm reaches 5 across, and its end stands 5 more from the next line.
+ */
+const CHEVRON_CLEAR = 10
+
+/**
+ * How near another line may run to a chevron's point at `zoom`, in the field's units: the 10
+ * pixels at the zoom itself, not at the marks' step of it, which strays up to an eighth of a
+ * halving either way.
+ */
+export const chevronClearReach = (zoom: number) => CHEVRON_CLEAR / zoom
 
 /**
  * The chevrons of the route `points` as one path, when a pixel on the screen is `scale` of the
  * field's units: one every spacing, the first half a spacing from the line's source, those in
- * `sight` only, and of those only where `clear` says no other line runs within its reach of
- * the chevron's point, in the field's units; every one where `clear` is not given. Empty where
- * none is.
+ * `sight` only, and of those only where `clear` says no other line runs near the chevron's
+ * point (`chevronClearReach`); every one where `clear` is not given. Empty where none is.
  */
 export function lineChevronsOf(
   points: readonly ElkPoint[],
   scale: number,
   sight: Box | null,
-  clear?: (point: FieldPoint, reach: number) => boolean,
+  clear?: (point: FieldPoint) => boolean,
 ): string {
   if (!Number.isFinite(scale) || scale <= 0 || !inSight(points, sight)) return ''
   const { turns, length } = routeTurns(points)
   const step = CHEVRON_SPACING * scale
   const arm = CHEVRON_ARM * scale
-  const reach = CHEVRON_CLEAR * scale
   const chevrons: string[] = []
   for (let index = 0; index < Math.floor(length / step); index += 1) {
     const at = routeAt(turns, (index + 0.5) * step)
-    if (!at || !holds(sight, at) || (clear && !clear(at, reach))) continue
+    if (!at || !holds(sight, at) || (clear && !clear(at))) continue
     const backX = at.x - at.dx * arm
     const backY = at.y - at.dy * arm
     chevrons.push(

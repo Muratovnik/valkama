@@ -5,9 +5,9 @@
  * across — each within an eighth of a halving either way, as the live marks keep their size —
  * drawn 1.5 pixels wide and solid in the line's own stroke. A line shorter than one spacing
  * carries none. Close up and far out alike, down to the zoom at which a block's fill says work
- * going on: past it no line carries one. Where another line runs within 7 pixels of the place
- * a chevron would stand, as in a bundle, none stands there, unless its line is of the chain the
- * focused card lights.
+ * going on: past it no line carries one, nor a dot, from the moment a wheel crosses it. Where
+ * another line runs within 10 pixels of the place a chevron would stand, as in a bundle, none
+ * stands there, unless its line is drawn to or from the card in hand.
  *
  * Served the broad synthetic space with one card worked on (`blockLiveSpace`), so a live line
  * is among those measured, the camera wheeled in over that card from the whole field.
@@ -29,33 +29,40 @@ const ARM = 5 * Math.SQRT2
 /** How far a size on the screen may stray: it follows the zoom in quarters of a halving. */
 const STRAY = 2 ** (1 / 8)
 /** How near another line may run to a chevron's place, in pixels on the screen, and leave it drawn. */
-const CLEAR = 7
+const CLEAR = 10
 /** Under this zoom a block's fill says work going on, and no line carries a chevron. */
 const WORK_FILL_ZOOM = 0.125
 
-/** Each line as drawn: its route's path, its chevrons' path and how each is painted. */
-const drawnLines = (page: Page) =>
-  page.locator('.graph-flow').evaluate((field) =>
-    [...field.querySelectorAll<SVGElement>('.vue-flow__edge')].map((edge) => {
-      const route = edge.querySelector('path.vue-flow__edge-path')
-      const chevrons = edge.querySelector('path[data-chevrons]')
-      const painted = chevrons ? getComputedStyle(chevrons) : null
-      return {
-        id: edge.dataset.id ?? '',
-        live: edge.classList.contains('live'),
-        lit: edge.classList.contains('lit'),
-        route: route?.getAttribute('d') ?? '',
-        chevrons: chevrons?.getAttribute('d') ?? '',
-        paint: painted
-          ? [
-              painted.stroke === (route ? getComputedStyle(route).stroke : ''),
-              painted.strokeWidth,
-              painted.strokeDasharray,
-              painted.vectorEffect,
-            ].join(',')
-          : '',
-      }
-    }),
+/**
+ * Each line as drawn: its route's path, its chevrons' path and how each is painted, and whether
+ * it is drawn to or from the card `chosen`, by the ends the field names it with.
+ */
+const drawnLines = (page: Page, chosen: string | null) =>
+  page.locator('.graph-flow').evaluate(
+    (field, card) =>
+      [...field.querySelectorAll<SVGElement>('.vue-flow__edge')].map((edge) => {
+        const route = edge.querySelector('path.vue-flow__edge-path')
+        const chevrons = edge.querySelector('path[data-chevrons]')
+        const painted = chevrons ? getComputedStyle(chevrons) : null
+        const ends = /^Edge from (\S+) to (\S+)$/u.exec(edge.getAttribute('aria-label') ?? '')
+        return {
+          id: edge.dataset.id ?? '',
+          live: edge.classList.contains('live'),
+          lit: edge.classList.contains('lit'),
+          own: card !== null && (ends?.[1] === card || ends?.[2] === card),
+          route: route?.getAttribute('d') ?? '',
+          chevrons: chevrons?.getAttribute('d') ?? '',
+          paint: painted
+            ? [
+                painted.stroke === (route ? getComputedStyle(route).stroke : ''),
+                painted.strokeWidth,
+                painted.strokeDasharray,
+                painted.vectorEffect,
+              ].join(',')
+            : '',
+        }
+      }),
+    chosen,
   )
 
 /** Each chevron of a path: its point and the middle of its arms' ends, and the arms' ends. */
@@ -109,14 +116,15 @@ const inView = (view: { height: number; width: number; x: number; y: number }, p
  * The chevrons on the field at the camera's zoom, and those off the rule: a point off its line,
  * pointing back, an arm off its size, a stroke not the line's; one standing anywhere but a whole
  * spacing and a half on from its line's source, or where another line runs within `CLEAR` of
- * it on a line not lit; and a place in view the rule gives a chevron with none on it. A line
- * shorter than a spacing has no place for one. With them, whether another line crowds a place
- * in view, on a line lit and on one not, so the rule for a bundle is seen at work.
+ * it on a line not drawn to or from the card `chosen`; and a place in view the rule gives a
+ * chevron with none on it. A line shorter than a spacing has no place for one. With them,
+ * whether another line crowds a place in view: on a line not the chosen card's, on one of the
+ * chain it lights that is not its own, and on its own, so the rule for a bundle is seen at work.
  */
-async function measured(page: Page) {
+async function measured(page: Page, chosen: string | null = null) {
   const zoom = await settledZoom(page)
   const view = await viewOf(page)
-  const drawn = await drawnLines(page)
+  const drawn = await drawnLines(page, chosen)
   const lines = drawn.map((line) => ({
     ...line,
     ...placedOn(line, zoom),
@@ -139,7 +147,7 @@ async function measured(page: Page) {
       const along = (index + 0.5) * spacing
       const point = pointAlong(line.route, along / zoom)
       return { line, along, point, clear: clearance(line.id, point) }
-    }).filter(({ point, clear }) => inView(view, point) && Math.abs(clear - CLEAR) > 0.5),
+    }).filter(({ point, clear }) => inView(view, point) && Math.abs(clear - CLEAR) > 0.2),
   )
   const strays = [
     ...lines.flatMap((line) => [
@@ -163,7 +171,7 @@ async function measured(page: Page) {
     ]),
     ...places.flatMap(({ line, along, clear }) => {
       const stands = line.marks.some((mark) => Math.abs(mark.along - along) < 0.5)
-      const wanted = line.lit || clear > CLEAR
+      const wanted = line.own || clear > CLEAR
       if (stands === wanted) return []
       return stands
         ? [`${line.id} at ${along.toFixed(0)}px stands ${clear.toFixed(1)}px from another line`]
@@ -175,11 +183,53 @@ async function measured(page: Page) {
     short: lines.some((line) => line.length < spacing - 1),
     spacing: spacing > SPACING / STRAY - 1 && spacing < SPACING * STRAY + 1,
     live: lines.filter((line) => line.live && line.marks.length > 0).length,
-    crowded: places.some(({ line, clear }) => !line.lit && clear < CLEAR),
-    litCrowded: places.some(({ line, clear }) => line.lit && clear < CLEAR),
+    crowded: places.some(({ line, clear }) => !line.own && clear < CLEAR),
+    litCrowded: places.some(({ line, clear }) => line.lit && !line.own && clear < CLEAR),
+    ownCrowded: places.some(({ line, clear }) => line.own && clear < CLEAR),
     strays,
   }
 }
+
+/**
+ * Turn the wheel over the field's middle, out until the camera stands well past `under`, then to
+ * and fro there, a step every two frames, so the camera never stands still long enough to rest;
+ * after each step, the zoom, the chevrons and the dots drawn, and how long the step took.
+ */
+const wheelAcross = (page: Page, under: number) =>
+  page.evaluate(async (ceiling) => {
+    const pane = document.querySelector('.vue-flow__pane')
+    const moved = document.querySelector('.vue-flow__transformationpane')
+    if (!pane || !moved) throw new Error('the field is drawn')
+    const box = pane.getBoundingClientRect()
+    const zoomNow = () =>
+      Number(/scale\(([-\d.e]+)\)/u.exec(moved.getAttribute('style') ?? '')?.[1])
+    const samples: { chevrons: number; dots: number; took: number; zoom: number }[] = []
+    let past = 0
+    for (let step = 0; step < 60 && past < 12; step += 1) {
+      const started = performance.now()
+      const deep = zoomNow() < ceiling * 0.9
+      const toAndFro = step % 2 === 0 ? -20 : 20
+      pane.dispatchEvent(
+        new WheelEvent('wheel', {
+          bubbles: true,
+          cancelable: true,
+          clientX: box.x + box.width / 2,
+          clientY: box.y + box.height / 2,
+          deltaY: deep ? toAndFro : 60,
+        }),
+      )
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+      const zoom = zoomNow()
+      if (zoom < ceiling) past += 1
+      samples.push({
+        zoom,
+        chevrons: document.querySelectorAll('.graph-flow path[data-chevrons]').length,
+        dots: document.querySelectorAll('[data-flow-line]').length,
+        took: performance.now() - started,
+      })
+    }
+    return samples
+  }, under)
 
 /** Whether the field holds any chevron, and any line. */
 const counted = (page: Page) =>
@@ -218,15 +268,35 @@ test('chevrons stand along every line, pointing its way, every 200 pixels on the
     })
 })
 
-test('the chain a card lights keeps every chevron in a bundle', async ({ page }) => {
-  const near = await openNearCard(page, space.read, space.linked.work_item_id, 0.65)
+test("the chosen card's own lines keep every chevron in a bundle, the rest of the chain it lights keeps to the rule", async ({
+  page,
+}) => {
+  const chosen = space.linked.work_item_id
+  const near = await openNearCard(page, space.read, chosen, 0.65)
   // Far enough out that lines run within reach of each other's chevrons.
   expect(await zoomOutUnder(page, near / 3)).toBeGreaterThan(WORK_FILL_ZOOM)
-  await page.locator(`[data-walk-target="${space.linked.work_item_id}"]`).focus()
+  await page.locator(`[data-walk-target="${chosen}"]`).focus()
   await expect(page.locator('.graph-flow .vue-flow__edge.lit').first()).toBeAttached()
   await expect
-    .poll(() => measured(page))
-    .toMatchObject({ chevrons: true, litCrowded: true, strays: [] })
+    .poll(() => measured(page, chosen))
+    .toMatchObject({ chevrons: true, litCrowded: true, ownCrowded: true, strays: [] })
+})
+
+test('a wheel crossing out past the zoom at which a block fills takes every mark off at once, before the camera rests', async ({
+  page,
+}) => {
+  const near = await openNearCard(page, space.read, space.linked.work_item_id, 0.65)
+  expect(await zoomOutUnder(page, near / 3)).toBeGreaterThan(WORK_FILL_ZOOM)
+  await expect.poll(() => counted(page)).toEqual({ chevrons: true, lines: true })
+  const samples = await wheelAcross(page, WORK_FILL_ZOOM)
+  const over = samples.filter(({ zoom }) => zoom >= WORK_FILL_ZOOM)
+  const past = samples.filter(({ zoom }) => zoom < WORK_FILL_ZOOM)
+  // The camera never stood still for the 0.2s it rests after, and the marks were there to go.
+  expect(Math.max(...samples.map(({ took }) => took))).toBeLessThan(150)
+  expect(past).toHaveLength(12)
+  expect(over.some(({ chevrons }) => chevrons > 0)).toBe(true)
+  expect(over.some(({ dots }) => dots > 0)).toBe(true)
+  expect(past.filter(({ chevrons, dots }) => chevrons + dots > 0)).toEqual([])
 })
 
 test('out past the zoom at which a block fills, no line carries a chevron', async ({ page }) => {

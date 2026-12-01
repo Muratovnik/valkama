@@ -165,10 +165,24 @@ const drawnPaint = (page: Page) =>
     const dots = [...document.querySelectorAll('.graph-legend .flow-dot')].map(
       (dot) => getComputedStyle(dot).backgroundColor,
     )
-    const arms = [...document.querySelectorAll('.graph-legend .chevron')].map(
-      (chevron) => getComputedStyle(chevron, '::after').borderTopColor,
+    const chevrons = [...document.querySelectorAll('.graph-legend .chevron')].map((chevron) =>
+      getComputedStyle(chevron, '::after'),
     )
-    return { ground: getComputedStyle(field).backgroundColor, palette, lines, key, dots, arms }
+    const arms = chevrons.map((drawn) => drawn.borderTopColor)
+    // How wide an arm is drawn: its border as laid out, then scaled by its transform.
+    const armWidths = chevrons.map((drawn) => {
+      const { a, b } = new DOMMatrixReadOnly(drawn.transform)
+      return Number.parseFloat(drawn.borderTopWidth) * Math.hypot(a, b)
+    })
+    return {
+      ground: getComputedStyle(field).backgroundColor,
+      palette,
+      lines,
+      key,
+      dots,
+      arms,
+      armWidths,
+    }
   }, PALETTE)
 
 test("in the app's own palette the key's samples take their lines' colours, a block's, a context line's and a live one's", async ({
@@ -189,6 +203,9 @@ test("in the app's own palette the key's samples take their lines' colours, a bl
     { dashed: false, live: false, colour: block.strokes[0] },
   ])
   expect(rest.arms).toEqual([block.strokes[0]])
+  // 1.5px as the field's chevrons are, not a border's whole pixel.
+  expect(rest.armWidths).toHaveLength(1)
+  expect(rest.armWidths[0]).toBeCloseTo(1.5, 2)
   expect(rest.dots).toEqual([])
   await page.goto(surface('folded'))
   await settled(page)

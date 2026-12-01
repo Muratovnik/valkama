@@ -48,7 +48,7 @@ const { lines } = defineProps<{
   lines: readonly GraphLiveLine[]
 }>()
 
-const { moving, rest } = useGraphCameraRest()
+const { far, moving, rest } = useGraphCameraRest()
 const scale = computed(() => rest.value.scale)
 watch(moving, (held) => hold(held))
 const motion = usePreferredReducedMotion()
@@ -65,11 +65,11 @@ interface DrawnLine {
 /** The dots drawn as the camera last rested, and how many spacings apart they run. */
 const drawn = shallowRef<{ lines: DrawnLine[]; stride: number }>({ lines: [], stride: 1 })
 watch(
-  [() => lines, rest, still],
+  [() => lines, rest, still, far],
   () => {
-    const { far, sight } = rest.value
+    const { sight } = rest.value
     const cellsAt = (stride: number) =>
-      lines.map((line) => (far ? [] : flowCellsOf(line.points, scale.value, stride, sight)))
+      lines.map((line) => (far.value ? [] : flowCellsOf(line.points, scale.value, stride, sight)))
     const stride = flowStrideOf(
       (step) => cellsAt(step).reduce((sum, cells) => sum + cells.length, 0),
       drawn.value.stride,
