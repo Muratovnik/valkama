@@ -46,6 +46,7 @@ from server.planning import read_model as planning_read_model
 from server.planning import service as planning_service
 from server.planning import tools as planning_tools
 from tests.planning_fixtures import bulk_items, standing_in
+from tests.test_planning_schema_limits import object_form
 
 SPACE_NAME = "Wire Surface"
 SPACE_KEY = "WIR"
@@ -1887,6 +1888,46 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
         self.assertEqual("triage", item["state"]["key"])
         self.assertEqual([], self.calls())
 
+    def test_a_state_named_alone_is_the_move_to_that_state(self) -> None:
+        # A client whose schema is out of view writes the state as text, or hands the
+        # object over as its JSON text once the schema admits a text.
+        for transition in ("done", '{"state": "done"}'):
+            with self.subTest(transition=transition):
+                self.setUp()
+                answer = self.answer(
+                    "apply_work_item_changes",
+                    self.closing(
+                        transition=transition,
+                        checklist_ticks=self.steps,
+                        summary='{"done": "both steps", "next": "nothing"}',
+                    ),
+                )
+                self.assertEqual("done", answer["state"]["key"])
+                self.assertEqual(
+                    {"state": "done", "released": "one"}, answer["applied"]["transition"]
+                )
+                item = planning_service.get_work_item(self.conn, self.reference)
+                self.assertEqual(
+                    {"done": "both steps", "next": "nothing"},
+                    {name: item["summary"][name] for name in ("done", "next")},
+                )
+
+    def test_a_summary_as_text_is_refused_with_the_object_to_send_instead(self) -> None:
+        error = self.refusal("apply_work_item_changes", self.closing(summary="both steps done"))
+        self.assertEqual(
+            ("invalid_request", {"group": "summary", "index": 0}),
+            (
+                error["code"],
+                error["step"],
+            ),
+        )
+        self.assert_untouched()
+        # The refusal's own example, sent as it stands, is the call that passes.
+        [example] = re.findall(r"\{[^{}]*\}", error["message"])
+        self.assertEqual({"done": "what was done", "next": "what comes next"}, json.loads(example))
+        answer = self.answer("apply_work_item_changes", self.closing(summary=json.loads(example)))
+        self.assertEqual("done", answer["state"]["key"])
+
     def test_a_closing_transition_lands_because_its_ticks_and_summary_come_first(self) -> None:
         # The same transition on its own is refused: the guards are live.
         alone = self.refusal(
@@ -2157,6 +2198,8 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
 
         Every one of those failures was on an object parameter with no description;
         each now shows the JSON it takes, and the form shown is one its schema accepts.
+        A transition and a summary also admit a text, so the client hands one over and
+        the server reads it as the move to that state, or refuses it showing the object.
         """
 
         [answer] = self.converse(
@@ -2168,18 +2211,22 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
         shown = 0
         for name, properties in tools.items():
             for argument, schema in properties.items():
-                if schema.get("type") != "object":
+                alternatives = schema.get("anyOf", [schema])
+                objects = [entry for entry in alternatives if entry.get("type") == "object"]
+                if not objects:
                     continue
+                [taken] = objects
                 with self.subTest(name, argument=argument):
                     description = schema.get("description", "")
                     self.assertTrue(description, "an object parameter without a description")
                     if argument not in ("comment", "summary", "transition"):
                         continue
-                    self.assertIn("never", description)
+                    texts = [entry for entry in alternatives if entry.get("type") == "string"]
+                    self.assertEqual(argument != "comment", bool(texts))
                     start = description.index("{")
                     form, _end = json.JSONDecoder().raw_decode(description[start:])
-                    self.assertLessEqual(set(schema["required"]), set(form))
-                    self.assertLessEqual(set(form), set(schema["properties"]))
+                    self.assertLessEqual(set(taken["required"]), set(form))
+                    self.assertLessEqual(set(form), set(taken["properties"]))
                     shown += 1
         self.assertEqual(3, shown)
 
@@ -2219,7 +2266,7 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
             },
             set(schema["properties"]),
         )
-        ticks = schema["properties"]["checklist_ticks"]["items"]["properties"]
+        ticks = object_form(schema["properties"]["checklist_ticks"]["items"])["properties"]
         self.assertEqual({"item_id", "done", "force"}, set(ticks))
         self.assertEqual("boolean", ticks["force"]["type"])
         # A claim that releases or forces, and a question with its own options,
@@ -2339,6 +2386,83 @@ class ShortIdTests(WireCallTestCase):
             "apply_work_item_changes", {"id": self.reference, "checklist_ticks": [7]}
         )
         self.assertEqual("checklist_ticks[0] must be an object", error["message"])
+
+    def by_start(self, start: str) -> dict[str, dict]:
+        """Each other field that names a step, given `start`: the tool and its arguments."""
+
+        steps = [
+            {"id": self.TWINS[0], "text": "first twin"},
+            {"id": self.TWINS[1], "text": "second twin"},
+            {"id": start, "text": "apart, said anew"},
+        ]
+        return {
+            "comment": {
+                "id": self.reference,
+                "comment": {"body": "On one step", "checklist_item_id": start},
+            },
+            "checklist_add": {
+                "id": self.reference,
+                "checklist_add": {"items": ["added"], "after": start},
+            },
+            "checklist": {"id": self.reference, "checklist": steps},
+            "leftover": {
+                "id": self.reference,
+                "convert": {"to": "goal", "leftover": {"steps": [start]}},
+            },
+            "split": {
+                "split_from": self.reference,
+                "steps": [start],
+                "title": "A part",
+                "space": SPACE_KEY,
+            },
+        }
+
+    def tool_of(self, field: str) -> str:
+        return "create_work_item" if field == "split" else "apply_work_item_changes"
+
+    def test_every_other_field_naming_a_step_takes_the_start_of_its_id(self) -> None:
+        for field, arguments in self.by_start("d15c00").items():
+            with self.subTest(field=field):
+                self.setUp()
+                self.answer(self.tool_of(field), arguments)
+                item = planning_service.get_work_item(self.conn, self.reference)
+                ids = [step["id"] for step in item["checklist"]]
+                if field == "comment":
+                    [named] = self.conn.execute(
+                        "SELECT checklist_item_id FROM work_item_comments WHERE body = ?",
+                        ("On one step",),
+                    ).fetchone()
+                    self.assertEqual(self.APART, named)
+                elif field == "checklist_add":
+                    self.assertEqual(
+                        ["first twin", "second twin", "apart", "added"],
+                        [step["text"] for step in item["checklist"]],
+                    )
+                elif field == "checklist":
+                    # The step keeps its whole id under its new text: no step was added.
+                    self.assertEqual([*self.TWINS, self.APART], ids)
+                    self.assertEqual("apart, said anew", item["checklist"][2]["text"])
+                else:
+                    # The step went to the leftover task or the part, and left this item.
+                    self.assertNotIn(self.APART, ids)
+                    [moved] = self.conn.execute(
+                        "SELECT COUNT(*) FROM work_items, json_each(work_items.checklist) s"
+                        " WHERE json_extract(s.value, '$.id') = ? AND work_item_id != ?",
+                        (self.APART, item["work_item_id"]),
+                    ).fetchone()
+                    self.assertEqual(1, moved)
+
+    def test_every_other_field_refuses_a_start_two_steps_begin_naming_both(self) -> None:
+        before = self.revision()
+        for field, arguments in self.by_start("c0ffee00").items():
+            with self.subTest(field=field):
+                error = self.refusal(self.tool_of(field), arguments)
+                self.assertEqual("invalid_request", error["code"])
+                self.assertIn(
+                    f"starts 2 ids of {self.reference}: {', '.join(self.TWINS)}; send more of it",
+                    error["message"],
+                )
+        self.assertEqual(before, self.revision())
 
     def test_a_question_is_read_and_withdrawn_by_the_start_of_its_id(self) -> None:
         planned = ["b0a7e000-3333-4ddd-8ddd-000000000004", "b0a7e000-3333-4eee-8eee-000000000005"]
@@ -2729,7 +2853,7 @@ class RetiredRankTests(WireCallTestCase):
         schemas = {tool["name"]: tool["inputSchema"] for tool in planning_tools.TOOLS}
         batch = schemas["apply_work_item_changes"]["properties"]
         self.assertNotIn("rank", batch["update"]["properties"])
-        self.assertNotIn("rank", batch["transition"]["properties"])
+        self.assertNotIn("rank", object_form(batch["transition"])["properties"])
         item = planning_service.create_work_item(self.conn, space=SPACE_KEY, title="First")
         self.conn.commit()
         error = self.refusal(

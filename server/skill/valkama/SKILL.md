@@ -187,10 +187,10 @@ A step's claim lapses with its session as a claim does, and Valkama releases it.
 gives; [the tool reference](references/tools.md#one-call-several-writes) lists
 every group. Every write to an item's fields, steps, refs, commits, links,
 discussion, summary and state goes through these groups; `questions` takes what
-`create_work_item_request` does. Every group but `claim` and `subscribe` is JSON,
-never bare text: `comment` is `{"body": "…"}`, `summary`
-`{"done": "…", "next": "…"}`, `transition` `{"state": "…"}`. Bare text fails in
-the client, as input not parsed as JSON. A refused step writes nothing and names
+`create_work_item_request` does. Every group but `claim` and `subscribe` is JSON:
+`comment` is `{"body": "…"}`, `summary` `{"done": "…", "next": "…"}`, `transition`
+`{"state": "…"}`. Other bare text fails in the client, as input not parsed as JSON,
+but a state's name alone is a `transition`. A refused step writes nothing and names
 the group and index to correct. Pass the `revision` of the last acknowledgement as
 `expected_revision` to refuse a stale write. A question or a list cannot go in the
 call that closes its item: the close would end it unanswered in the same write. A
@@ -464,8 +464,8 @@ field; it may come back answered by that recommendation, and then you act on it.
 A reversible technical choice that does not show in the result is yours: make it
 and say so in the summary. Removing or rewriting a step of a goal or stage needs
 `checklist_reason`; a step whose wording you only clarify goes by its id with
-`clarifies: true` and is written at once. A cancel that follows an owner's
-answer names it in `following`; that answer does not count against the cancel.
+`clarifies: true` and is written at once. A cancel or a step change that follows
+an owner's answer names it in `following` and asks the owner nothing again.
 
 ## Merging items that are one change
 

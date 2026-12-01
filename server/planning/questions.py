@@ -155,27 +155,41 @@ def asked(
     return frozenset(str(row["work_item_id"]) for row in rows if lapse(row, at) is None)
 
 
-#: A question to the owner, by its id, answered and standing on one of the items named
-#: as one JSON array, with the source of the call that gave the answer it holds: the
-#: latest answer or change of it. A merge moves a request and leaves its history where
-#: it was written, so the history is read by the request.
+#: A question to the owner, by its id, answered, with the source of the call that gave
+#: the answer it holds (the latest answer or change of it), the item it stands on and
+#: its text. A merge moves a request and leaves its history where it was written, so
+#: the history is read by the request.
 _ANSWERED = (
-    "SELECT c.identity_source FROM work_item_requests r"  # noqa: S608 - constant text
+    "SELECT c.identity_source, r.work_item_id, r.prompt, r.fields_json"  # noqa: S608 - constant text
+    " FROM work_item_requests r"
     " LEFT JOIN work_item_events e ON e.id = (SELECT MAX(id) FROM work_item_events"
     "  WHERE action IN ('request_answered', 'request_changed') AND detail = r.request_id)"
     " LEFT JOIN execution_events c ON c.id = e.call_id"
-    " WHERE r.request_id = ? AND r.status = 'answered' AND "
-    + OWNER_ASKED
-    + " AND r.work_item_id IN (SELECT value FROM json_each(?))"
+    " WHERE r.request_id = ? AND r.status = 'answered' AND " + OWNER_ASKED
 )
 
 
-def answered_by_owner(conn: sqlite3.Connection, request_id: str, items: Iterable[str]) -> bool:
-    """Whether `request_id` is a question to the owner on one of `items` that a person
-    answered, in Valkama's interface, and nobody changed since through another call."""
+def answered_by_owner(
+    conn: sqlite3.Connection,
+    request_id: str,
+    items: Iterable[str],
+    *,
+    naming: str | None = None,
+) -> bool:
+    """Whether `request_id` is a question to the owner that a person answered, in
+    Valkama's interface, and nobody changed since through another call, standing on one
+    of `items` or, given the reference `naming`, wherever it stands when its prompt or
+    its fields name that reference whole: `MAIN-1` is not named by `MAIN-12`."""
 
-    found = conn.execute(_ANSWERED, (request_id, json.dumps(sorted(set(items))))).fetchone()
-    return found is not None and found[0] == calls.BROWSER
+    found = conn.execute(_ANSWERED, (request_id,)).fetchone()
+    if found is None or found[0] != calls.BROWSER:
+        return False
+    if str(found[1]) in set(items):
+        return True
+    if naming is None:
+        return False
+    named = re.compile(rf"(?<![\w-]){re.escape(naming)}(?!\d)")
+    return any(named.search(str(text or "")) for text in (found[2], found[3]))
 
 
 #: The questions whether to do the item they stand on, by purpose, with the category the

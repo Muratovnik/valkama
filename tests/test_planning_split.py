@@ -608,7 +608,7 @@ class ConvertingTests(ConvertingTree):
             id=t,
             convert={"to": "stage", "leftover": {"steps": ["nope"]}},
         )
-        self.assertIn("has no step nope", said)
+        self.assertIn("[convert] step id must be a UUID, or its first 6 or more characters", said)
         said = self.refused(
             AS_A,
             "apply_work_item_changes",
@@ -921,7 +921,7 @@ class SplittingTests(ConvertingTree):
                 self.assertIn("[split]", said)
                 self.assertIn(field, said)
         said = self.refused(AS_A, "create_work_item", split_from=t, steps=["nope"], title="p")
-        self.assertIn(f"{t} has no step nope", said)
+        self.assertIn("[split] step id must be a UUID, or its first 6 or more characters", said)
         said = self.refused(AS_A, "create_work_item", space="MAIN", steps=[u1], title="p")
         self.assertIn("split_from", said)
         said = self.refused(AS_A, "create_work_item", split_from=self.goal, steps=[], title="p")

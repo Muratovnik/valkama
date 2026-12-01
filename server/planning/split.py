@@ -429,11 +429,7 @@ def _leftover(leftover: object, row: sqlite3.Row, *, item: str) -> tuple[str, se
     named = leftover.get("steps", [])
     if not isinstance(named, list) or not all(isinstance(entry, str) for entry in named):
         raise model.PlanningError(f"[{CONVERT}] leftover.steps is a list of step ids")
-    ids = {str(step["id"]) for step in model.checklist(row["checklist"])}
-    for wanted in named:
-        if wanted not in ids:
-            raise model.PlanningError(f"[{CONVERT}] {item} has no step {wanted}")
-    return title, set(named)
+    return title, _named_steps(named, row, item=item, refused=CONVERT)
 
 
 def split_off(
@@ -548,12 +544,26 @@ def _taken(row: sqlite3.Row, steps: object, *, item: str) -> list[dict]:
     named = [] if steps is None else steps
     if not isinstance(named, list) or not all(isinstance(entry, str) for entry in named):
         raise model.PlanningError(f"[{SPLIT}] steps is a list of the ids of {item}'s steps")
+    taken = _named_steps(named, row, item=item, refused=SPLIT)
     own = model.checklist(row["checklist"])
-    ids = {str(step["id"]) for step in own}
+    return [{**step, "claimed_by": ""} for step in own if str(step["id"]) in taken]
+
+
+def _named_steps(named: list[str], row: sqlite3.Row, *, item: str, refused: str) -> set[str]:
+    """The whole ids of the task's steps `named` gives, each by its id or the start of it
+    no other step of the task begins (`model.short_identifier`)."""
+
+    ids = [str(step["id"]) for step in model.checklist(row["checklist"])]
+    whole: set[str] = set()
     for wanted in named:
-        if wanted not in ids:
-            raise model.PlanningError(f"[{SPLIT}] {item} has no step {wanted}")
-    return [{**step, "claimed_by": ""} for step in own if str(step["id"]) in set(named)]
+        try:
+            found = model.short_identifier(wanted, "step id", ids, item)
+        except model.PlanningError as error:
+            raise model.PlanningError(f"[{refused}] {error}") from error
+        if found not in ids:
+            raise model.PlanningError(f"[{refused}] {item} has no step {found}")
+        whole.add(found)
+    return whole
 
 
 def _part_place(
