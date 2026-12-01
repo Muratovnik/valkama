@@ -96,7 +96,66 @@ describe('the lines live work runs along', () => {
   })
 })
 
+/** The lines dots run along, while the work in `moving` moves and the lines in `lit` are lit. */
+const running = (layout: GraphLayout, moving: string[], lit: string[] | null) =>
+  useGraphFlowElements({
+    focusSet: shallowRef(lit && { edges: new Set(lit), ids: new Set<string>() }),
+    placed: shallowRef(layout),
+    moving: shallowRef(new Set(moving)),
+  }).liveLines.value
+
+describe('the lines dots run along', () => {
+  it('are the live lines, each with its route from its source to its target', () => {
+    const layout = placedSample()
+    const [inside, folded] = layout.edges
+    const moving = [inside.links[0].from, folded.links[1].to]
+    expect(running(layout, moving, null)).toEqual([
+      { id: inside.id, points: inside.points },
+      { id: folded.id, points: folded.points },
+    ])
+  })
+
+  it('leave out a live line that recedes while another lineage is lit', () => {
+    const layout = placedSample()
+    const [inside, folded] = layout.edges
+    const moving = [inside.links[0].from, folded.links[1].to]
+    expect(running(layout, moving, [folded.id]).map((line) => line.id)).toEqual([folded.id])
+  })
+
+  it('are none while nothing moves', () => {
+    const layout = placedSample()
+    expect(running(layout, [], null)).toEqual([])
+    expect(layout.edges.length).toBeGreaterThan(0)
+  })
+})
+
 describe("the field's Vue Flow edges", () => {
+  it('tells each line whether it is drawn to or from the card in hand, so its chevrons stand in a bundle too', () => {
+    const layout = placedSample()
+    const [inside, folded] = layout.edges
+    // The lineage lit has no say: only the card in hand does.
+    const focusSet = shallowRef({ edges: new Set([folded.id]), ids: new Set<string>() })
+    const own = (chosen: string | null) =>
+      useGraphFlowElements({
+        chosen: shallowRef(chosen),
+        focusSet,
+        placed: shallowRef(layout),
+      }).edges.value.map((edge) => [edge.id, (edge.data as { own: boolean }).own])
+    // The line's source card, then the card both lines touch, the one's target and the other's source.
+    expect(own(inside.source)).toEqual([
+      [inside.id, true],
+      [folded.id, false],
+    ])
+    expect(own(inside.target)).toEqual([
+      [inside.id, true],
+      [folded.id, true],
+    ])
+    expect(own(null)).toEqual([
+      [inside.id, false],
+      [folded.id, false],
+    ])
+  })
+
   it('ends a line on a frame where the layout ended it on one', () => {
     const layout = placedSample()
     const { edges } = elements(layout)

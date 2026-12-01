@@ -2899,19 +2899,66 @@ ring takes `Highlight` too, told from the card's own edge. A frame, its ground c
 outlined; and its edge fills what is finished, dashes what
 has begun (review and work under way) and leaves the rest an empty outlined track.
 
-Nothing on the field moves: no sign turns and nothing runs along a line. An animation
-anywhere on the field makes the browser repaint or re-layer the whole field on every
-frame, so on a large space the field kept a processor busy at rest and made every pan
-dearer. The working sign stands still on a card and a block, in a frame's count and in
-the key, as every other sign does, and so does the ring round work going on; shape and
-word tell working, asking, waiting, held and silent apart, and the live line says that work goes on by its width and hue alone. Elsewhere the
-working sign turns, as on a tile and in the rail, where it stands alone. A frame of the
-stream changes a line's look or a sign at once, with nothing easing in or out: a
-background refresh is never animated. The layout and the camera do not move for live
+On the field only work going on moves: dots run along each live line from its source to
+its target, the way its arrow points, so the line says both that work goes on along the
+link and which way the dependence runs. A dot is 6px across, in the hue of work under way
+ringed in the field's ground so it reads apart from the live line under it, and it keeps
+that size, a speed of 40px a second and a spacing of 80px or more on the screen as the
+camera goes out, following the zoom in quarters of a halving as the ring does: a speed set
+in the field's units crept a few pixels a second far out, which is why the comets that once
+ran along lines were taken off. Out past an eighth of the field's own size, where a block's
+fill tells work going on, no line carries a dot, nor a chevron, from the moment the camera
+crosses it on its way out, a wheel still turning: a line there is too short to read, and a
+dot on it reads as one more card at work. Coming back in, they come once the camera rests, even when a wheel turns back in before it
+does: until then they would stand at the last rest's size and place. A line's dots stand on a lattice laid along it
+from its source, a cell every 80px on the screen: each cell's dot runs its cell and starts
+over as the dot behind it reaches the cell's start, so the line's dots, run together, flow on
+without a seam, the first fading in from the source and the last out at the target. Each line
+starts its run at a phase of its own, so the dots of the lines meeting at one card do not
+leave it together. Only the cells a stretch of the line in sight crosses carry a dot, and one
+beside each run of them, so a dot comes into sight running and leaves it so: a line's dots
+spread over all of it left a line thousands of pixels long with a dot in sight now and then.
+Past 48 dots in sight together, every line's dots run a whole number of cells apart, the
+fewest that keep them within 48. A line under 16px on the screen carries none. Only what is
+in sight when the camera last came to rest carries dots; while the camera moves every dot
+stands where it is and moves with the field, and once the camera has stood still for 0.2s
+the dots run on: a dot whose cell stays in sight runs on where it stood, and one a pan brings
+in starts in step with its line's. Each dot is
+a layer of its own the browser composes at every frame the camera moves, so a dot out of
+sight, or running through a pan, cost the page's frames: the whole space's six hundred ran
+a pan's frames late. A dot moves by its transform and its opacity alone, which the browser
+runs off the page's thread, in one layer over every card and line: a moving thing among the
+field's drawings makes the browser re-layer everything painted after it on every frame.
+Nothing else on the field moves: no sign turns. The working sign stands still on a card and
+a block, in a frame's count and in the key, as every other sign does, and so does the ring
+round work going on; shape and word tell working, asking, waiting, held and silent apart.
+Elsewhere the working sign turns, as on a tile and in the rail, where it stands alone. A
+frame of the stream changes a line's look or a sign at once, with nothing easing in or out:
+a background refresh is never animated. The layout and the camera do not move for live
 work: it is laid on the placed field by id and takes no part in what decides the layout,
-and a refresh never moves the camera. With nothing on the field moving there is nothing
-to stop, so the field offers no switch for motion, and a preference for reduced motion
-changes nothing there.
+and a refresh never moves the camera. Under a preference for reduced motion no dot moves:
+each stands in the middle of its cell, so the line still says that work goes on along it. That preference is the one way to still the dots: the field offers no switch
+of its own for them.
+
+Every line, live or not, says which way it runs without moving: a chevron stands on it every
+200px on the screen, the first 100px from its source, its point toward its target and its
+arms reaching 5px back and 5px across, drawn 1.5px wide in the line's own stroke, solid on a
+dashed line too. The arrow stands only at a line's end, and a long line between frames far
+apart is mostly seen in part, its arrow out of sight. A line shorter than one spacing carries
+none: its arrow is never far. The chevrons keep their size and spacing on the screen at the
+zoom's step, as the dots do, set again once the camera rests, and each stands where the
+spacing from the line's source puts it, so a pan shows the same chevrons; only those in sight
+or a view's width or height away are drawn, since a long line holds one for every spacing
+along all of it. Where another line runs within 10px on the screen of the place a chevron
+would stand, as in a bundle of lines side by side, none stands there: its arms reach 5px
+across, and their ends stay 5px clear of the next line, so a line says its way where it
+runs alone. A line drawn to or from the chosen card, the one in hand, keeps every chevron;
+the rest of the chain it lights keeps to the rule, since a lineage can light nearly the
+whole field and fill every bundle with chevrons again. The key names
+both marks, each with a sample of it: the dots, «по связи идёт работа», after the live
+line's word while it names that line, and the chevron, «направление связи», after the
+lines while lines are drawn. Out past the eighth both keep their place unseen, as the muted
+fill's word does nearer in, so crossing it moves no word of the key.
 
 A card is a bar that never moves and one scroller under it, and no layout in it
 depends on where that scroller stands. Its head waits for the record: going from a

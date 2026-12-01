@@ -32,13 +32,16 @@ import GraphFrame from '@/widgets/work-item-graph/components/GraphFrame.vue'
 import GraphFrameHeads from '@/widgets/work-item-graph/components/GraphFrameHeads.vue'
 import GraphLayoutStatus from '@/widgets/work-item-graph/components/GraphLayoutStatus.vue'
 import GraphLegend from '@/widgets/work-item-graph/components/GraphLegend.vue'
+import GraphLiveFlow from '@/widgets/work-item-graph/components/GraphLiveFlow.vue'
 import GraphNodeCard from '@/widgets/work-item-graph/components/GraphNodeCard.vue'
 import { useGraphCamera } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
+import { provideGraphCameraRest } from '@/widgets/work-item-graph/composables/useGraphCameraRest.ts'
 import { provideGraphFarDash } from '@/widgets/work-item-graph/composables/useGraphFarDash.ts'
 import { useGraphFlowElements } from '@/widgets/work-item-graph/composables/useGraphFlowElements.ts'
 import { useGraphGroundTap } from '@/widgets/work-item-graph/composables/useGraphGroundTap.ts'
 import { useGraphKey } from '@/widgets/work-item-graph/composables/useGraphKey.ts'
 import { useGraphKeyboard } from '@/widgets/work-item-graph/composables/useGraphKeyboard.ts'
+import { provideGraphLineCrowd } from '@/widgets/work-item-graph/composables/useGraphLineCrowd.ts'
 import { useGraphLineJump } from '@/widgets/work-item-graph/composables/useGraphLineJump.ts'
 import { provideGraphLiveScale } from '@/widgets/work-item-graph/composables/useGraphLiveScale.ts'
 import { useGraphNodeMarks } from '@/widgets/work-item-graph/composables/useGraphNodeMarks.ts'
@@ -242,6 +245,8 @@ const {
 })
 provideGraphFarDash(farDash)
 provideGraphLiveScale(GRAPH_FLOW_ID)
+provideGraphCameraRest(GRAPH_FLOW_ID)
+provideGraphLineCrowd(() => drawnField.value?.edges)
 
 /** The chain has closed members, so the key keeps the place «Done» comes and goes from. */
 const keepDone = computed(() => inChain.value && hiddenDone.value > 0)
@@ -280,7 +285,12 @@ const chainChip = computed(() =>
   props.chain ? { reference: props.chain.reference, total: props.chain.total } : null,
 )
 
-const { nodes: flowNodes, edges: flowEdges } = useGraphFlowElements({
+const {
+  nodes: flowNodes,
+  edges: flowEdges,
+  liveLines,
+} = useGraphFlowElements({
+  chosen: inHand,
   focusSet,
   placed: drawnField,
   moving,
@@ -503,6 +513,9 @@ function toggleFrame(frameId: string) {
             @focus="onNodeFocus"
             @blur="onNodeBlur"
           />
+        </template>
+        <template #pane>
+          <GraphLiveFlow :lines="liveLines" />
         </template>
         <template #overlay>
           <GraphEdgeLabels

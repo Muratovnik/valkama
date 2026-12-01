@@ -235,6 +235,9 @@ export const ru = {
     edgeDiscovered: 'контекст',
     legendAhead: 'Впереди',
     edgeLive: 'работа идёт',
+    // The dots that run along a line work goes on along, and the chevrons along every line, as the key names them.
+    edgeFlow: 'по связи идёт работа',
+    edgeChevron: 'направление связи',
     // A held block with no work going on, muted far out, as the key names it.
     legendHeldFill: 'взята, работа не идёт',
     // What each session's sign a card draws means, as the key names it.

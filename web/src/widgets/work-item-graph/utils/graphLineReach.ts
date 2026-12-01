@@ -1,5 +1,6 @@
 /**
- * Which line a press on the field finds, and which of its two ends the camera goes to.
+ * Which line a press on the field finds, and which of its two ends the camera goes to; and
+ * whether another line runs near a point of one (`lineCrowdOf`).
  *
  * A line takes no pointer of its own (`GraphField`), so a press is matched to a line by its
  * route: the line it finds is the one whose route passes nearest the press, within `reach`
@@ -55,6 +56,60 @@ export function lineAt(
     }
   }
   return found
+}
+
+/** How wide a square of the field the crowd files a line's runs under, in the field's units. */
+const CROWD_CELL = 64
+
+/** The drawn lines near a point, asked of a line's own point. */
+export interface LineCrowd {
+  /** Whether no line but the one `id` names runs within `reach` of `point`. */
+  clearOf(id: string, point: FieldPoint, reach: number): boolean
+}
+
+/** The square of `CROWD_CELL` a coordinate of the field falls in. */
+const squareOf = (value: number) => Math.floor(value / CROWD_CELL)
+
+/** The keys of the squares the box from `low` to `high` crosses. */
+function squaresCrossed(low: FieldPoint, high: FieldPoint): string[] {
+  const keys: string[] = []
+  for (let x = squareOf(low.x); x <= squareOf(high.x); x += 1)
+    for (let y = squareOf(low.y); y <= squareOf(high.y); y += 1) keys.push(`${x},${y}`)
+  return keys
+}
+
+/**
+ * The lines `edges` as a crowd to ask whether another line runs near a point: each straight run
+ * of each route filed under every square of `CROWD_CELL` its bounds cross, so a point asks only
+ * the runs of the squares its reach crosses, not every run of the field.
+ */
+export function lineCrowdOf(edges: readonly Pick<RoutedEdge, 'id' | 'points'>[]): LineCrowd {
+  const squares = new Map<string, { end: FieldPoint; id: string; start: FieldPoint }[]>()
+  for (const { id, points } of edges)
+    for (let index = 1; index < points.length; index += 1) {
+      const start = points[index - 1]
+      const end = points[index]
+      const low = { x: Math.min(start.x, end.x), y: Math.min(start.y, end.y) }
+      const high = { x: Math.max(start.x, end.x), y: Math.max(start.y, end.y) }
+      for (const key of squaresCrossed(low, high)) {
+        const filed = squares.get(key)
+        if (filed) filed.push({ end, id, start })
+        else squares.set(key, [{ end, id, start }])
+      }
+    }
+  return {
+    clearOf(id, point, reach) {
+      const near = squaresCrossed(
+        { x: point.x - reach, y: point.y - reach },
+        { x: point.x + reach, y: point.y + reach },
+      )
+      return near.every((key) =>
+        (squares.get(key) ?? []).every(
+          (run) => run.id === id || runDistance(point, run.start, run.end) > reach,
+        ),
+      )
+    },
+  }
 }
 
 /** What the camera brings into sight for a drawn end: the card, or the frame's header. */

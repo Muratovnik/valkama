@@ -10,7 +10,8 @@
  * Frames lie under the lines and the cards over them: a line runs across the
  * frame it crosses and into the card it ends on. A frame inside a frame lies
  * one step above the one it stands in. An edge in the lit lineage takes the
- * accent, and the rest recede while one is lit.
+ * accent, and the rest recede while one is lit. A line drawn to or from the card
+ * in hand says so, and keeps every chevron in a bundle (`GraphEdge`).
  */
 
 import { computed } from 'vue'
@@ -21,7 +22,11 @@ import type { Edge as FlowEdge, Node as FlowNode } from '@vue-flow/core'
 
 import type { PlacedFrame } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import { flowEdge } from '@/widgets/work-item-graph/utils/graphLayout.ts'
-import type { GraphLayout, neighborhood } from '@/widgets/work-item-graph/utils/graphLayout.ts'
+import type {
+  GraphLayout,
+  neighborhood,
+  RoutedEdge,
+} from '@/widgets/work-item-graph/utils/graphLayout.ts'
 
 import type { PlanningEdge } from '@/shared/api/planningModel.ts'
 
@@ -30,9 +35,17 @@ export interface GraphNodeRef {
   id: string
 }
 
+/** A line work going on runs along, in sight: its id and its route, from its source to its target. */
+export interface GraphLiveLine {
+  id: string
+  points: RoutedEdge['points']
+}
+
 interface FlowElementsInput {
   focusSet: Ref<ReturnType<typeof neighborhood> | null>
   placed: Ref<GraphLayout | null>
+  /** The card in hand (`useGraphProjection`): a line drawn to or from it is its own. */
+  chosen?: Ref<string | null>
   /** The items whose live work moves now; a line any of its links touches runs. */
   moving?: Ref<ReadonlySet<string>>
 }
@@ -111,18 +124,18 @@ export function useGraphFlowElements(input: FlowElementsInput) {
     if (!input.placed.value) return []
     const focusedEdges = input.focusSet.value?.edges
     const moving = input.moving?.value ?? new Set<string>()
+    const chosen = input.chosen?.value ?? null
     return input.placed.value.edges.map((edge) => {
       const lit = focusedEdges?.has(edge.id) ?? false
+      const own = chosen !== null && (edge.source === chosen || edge.target === chosen)
       const recessed = focusedEdges != null && !lit
-      // A line stands for every link drawn into it, folded ones too: it runs
-      // when any of them reaches work that moves.
-      const live = edge.links.some((link) => moving.has(link.from) || moving.has(link.to))
+      const live = runs(edge, moving)
       const markerColor = edgeMarkerColor(lit, edge.kind, live)
       const descriptor = flowEdge(edge, { markerColor, lit, recessed })
       return {
         ...descriptor,
         class: live ? [...descriptor.class, 'live'] : descriptor.class,
-        data: { ...descriptor.data, live },
+        data: { ...descriptor.data, live, own },
         markerEnd: { ...descriptor.markerEnd, type: MarkerType.ArrowClosed },
         sourcePosition: Position.Right,
         targetPosition: Position.Left,
@@ -130,5 +143,29 @@ export function useGraphFlowElements(input: FlowElementsInput) {
     })
   })
 
-  return { nodes, edges }
+  /**
+   * The lines work going on runs along that stand out: a line receding while another lineage
+   * is lit carries no dots (`GraphLiveFlow`), so the lit one is what moves.
+   */
+  const liveLines = computed<GraphLiveLine[]>(() => {
+    const placed = input.placed.value
+    const moving = input.moving?.value
+    if (!placed || !moving?.size) return []
+    const focusedEdges = input.focusSet.value?.edges
+    return placed.edges.flatMap((edge) =>
+      runs(edge, moving) && (focusedEdges?.has(edge.id) ?? true)
+        ? [{ id: edge.id, points: edge.points }]
+        : [],
+    )
+  })
+
+  return { nodes, edges, liveLines }
+}
+
+/**
+ * Whether work going on runs along `edge`: a line stands for every link drawn into it, folded
+ * ones too, and runs when any of them reaches work that moves.
+ */
+function runs(edge: RoutedEdge, moving: ReadonlySet<string>): boolean {
+  return edge.links.some((link) => moving.has(link.from) || moving.has(link.to))
 }

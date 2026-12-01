@@ -14,6 +14,7 @@ import {
   broadModel,
   camera,
   fitWhole,
+  nearerOn,
   openBroadField,
   settledCamera,
   settledZoom,
@@ -91,22 +92,6 @@ async function farField(page: Page, width = 1500) {
   await fitWhole(page)
   await expect(page.locator('.graph-frame.far').first()).toBeVisible()
   expect(await settledZoom(page)).toBeLessThan(0.25)
-}
-
-/**
- * Nearer in with the wheel over this frame, which stays under it, until the camera stands at
- * `zoom`. At the whole field a frame's air can be under a pixel, too thin to press by test.
- */
-async function nearerOn(page: Page, frame: Locator, zoom: number) {
-  for (let turn = 0; turn < 30 && (await zoomNow(page)) < zoom; turn += 1) {
-    const box = await frame.boundingBox()
-    if (!box) throw new Error('the frame is not drawn')
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-    const was = await zoomNow(page)
-    await page.mouse.wheel(0, -60)
-    await expect.poll(() => zoomNow(page)).toBeGreaterThan(was)
-  }
-  await settledCamera(page)
 }
 
 const openGround = (page: Page) => page.locator('.graph-frame.far:not(.folded):not(.nested)')
