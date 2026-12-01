@@ -3893,9 +3893,10 @@ overview, the table's lines and its total, the tokens by kind — none of them e
 changed most: which account that work ran under is not known, so a percent read the readings
 starting to place the work as growth, a rise of thousands of percent on an account that had
 worked all along. The rail's tile says it in words of its own, «Not known before», where the
-table and the cards say «Account not known before»: beside the tile's total the whole phrase cut
-«6 h» into an ellipsis by 9px at 1440px. The Russian table says «Ранее неизвестен», as short as
-a figure, where the rail keeps «Раньше не определён». Work with no value in the dimension, or of a value
+cards say «Account not known before»: beside the tile's total the whole phrase cut «6 h» into an
+ellipsis by 9px at 1440px. The table says it in a figure's width, «Unknown before» and «Был
+неизвестен», where the Russian cards say «Ранее неизвестен» and the rail «Раньше не определён».
+Work with no value in the dimension, or of a value
 nobody can place — an unknown model — is ranked where its figure puts it, in the neutral colour;
 a list of free text sets it apart after its values instead, with its bar on their scale. A value
 keeps one colour on the whole page: in its tile, its bar, its small chart and its share of
@@ -3924,7 +3925,11 @@ says why it has no figure says it in a figure's width, in every language: «Ра
 «Без токенов», «Оба без цены», «No price before»; the heading over it names the period it is
 compared with, and the section's tiles say the whole sentence. In whole sentences, «Нет цены ни
 в одном периоде» made the change's column 215px wide and stood the change 76px past the frame
-at 1280px.
+at 1280px. With the rail widened by the context composition's entry, the change's column has
+136px at 1280px in Russian under the tokens: «Account not known before», 186px, and «Ранее без
+токенов», 142px, stood the change past the frame, and the table says «Unknown before», «Был
+неизвестен», «Токенов не было», «No tokens in both» and «No price in both», none of them over
+131px.
 
 The second dimension is the section's, not the table's: «Split by» in the section's heading
 chooses it, and the ranked bars, the small charts, the period columns and the table all read

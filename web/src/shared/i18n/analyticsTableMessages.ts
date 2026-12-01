@@ -1,6 +1,10 @@
 /**
  * The table a section of the Analytics page shows its values in, beside the period before, and
  * its download. Merged into the page's own words as `analytics.table`.
+ *
+ * A change cell that says why it has no figure (`moved`) says it in a figure's width, in every
+ * language (`DESIGN.md`): the section's tiles and cards say the whole sentence
+ * (`analytics.change`).
  */
 export const analyticsTableMessages = {
   en: {
@@ -15,17 +19,17 @@ export const analyticsTableMessages = {
       down: '↓ {change}',
       same: 'The same',
       none: 'Nothing before',
-      unplaced: 'Account not known before',
+      unplaced: 'Unknown before',
       absent: {
         tokens: {
           before: 'No tokens before',
           now: 'No tokens now',
-          both: 'No tokens in either',
+          both: 'No tokens in both',
         },
         cost: {
           before: 'No price before',
           now: 'No price now',
-          both: 'No price in either',
+          both: 'No price in both',
         },
       },
     },
@@ -42,10 +46,10 @@ export const analyticsTableMessages = {
       down: '↓ {change}',
       same: 'Столько же',
       none: 'Ранее ничего',
-      unplaced: 'Ранее неизвестен',
+      unplaced: 'Был неизвестен',
       absent: {
         tokens: {
-          before: 'Ранее без токенов',
+          before: 'Токенов не было',
           now: 'Без токенов',
           both: 'Оба без токенов',
         },

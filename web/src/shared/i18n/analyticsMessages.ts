@@ -122,6 +122,7 @@ export const analyticsMessages = {
         same: 'The same as {period}',
         none: 'Nothing spent in {period} to compare with',
         unread: 'The period before was not loaded, nothing to compare with',
+        unplaced: 'Account not known before',
         absent: {
           tokens: {
             before: 'No tokens counted in {period} to compare with',
@@ -287,6 +288,7 @@ export const analyticsMessages = {
         same: 'Столько же, сколько за период {period}',
         none: 'За период {period} ничего не потрачено, сравнивать не с чем',
         unread: 'Предыдущий период не загружен, сравнивать не с чем',
+        unplaced: 'Ранее неизвестен',
         absent: {
           tokens: {
             before: 'За период {period} токены не учтены, сравнивать не с чем',
