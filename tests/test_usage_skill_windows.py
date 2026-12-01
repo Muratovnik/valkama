@@ -2,7 +2,7 @@
 
 A skill's window runs from the record that brings its call into the context to the end of its
 turn, and takes in every subagent launched within it, whole. The cases are transcripts made up
-to show each edge: where a window starts and ends, a subagent launched inside it and one launched
+to show each edge: where a window starts and ends, a skill run as a `/` command, a subagent launched inside it and one launched
 after it, two skills in one turn, a turn read in two passes, and a run read again. Every id,
 name, time and count is invented.
 
@@ -98,6 +98,33 @@ class WindowTests(WindowCase):
         # The turn after holds one request like each of the window's: its cost is the measure.
         self.assert_window(found["planning"], 2, 2 * self.spent(since=600))
         self.assert_parts_add_up()
+
+    def test_a_skill_run_as_a_slash_command_is_named_by_its_prompt(self) -> None:
+        run = self.session()
+        self.ticks((0, HOUR))
+        # What the client writes for `/review`: the prompt naming the command, then the body.
+        run.prompt(
+            0,
+            "<command-message>review</command-message>\n<command-name>/review</command-name>"
+            "\n<command-args>the change</command-args>",
+        )
+        run.prompt(1, "Base directory for this skill: x\n\nbody", origin=None, isMeta=True)
+        run.reply(10, tools=(("t1", "Read"),), spent=INSIDE)
+        run.result(20, "t1")
+        run.end_turn(30, spent=INSIDE)
+        # A plain prompt names no command: a body after it, which no call asked for, is unnamed.
+        run.prompt(600, "<command-name>")
+        run.prompt(601, "Base directory for this skill: y\n\nbody", origin=None, isMeta=True)
+        run.end_turn(610, spent=INSIDE)
+        self.read()
+        found = self.windows()
+        self.assertEqual({"review": 2, None: 1}, {k: v["requests"] for k, v in found.items()})
+
+        # Read again a record at a time, the prompt and its body in chunks of their own.
+        with mock.patch.object(usage_collect, "CHUNK_BYTES", 256):
+            report = usage_rebuild.rebuild(self.reader, self.store_path, session="sess-1")
+        self.assertEqual([usage_rebuild.REBUILT], [line.outcome for line in report.runs])
+        self.assertEqual(found, self.windows())
 
     def test_two_skills_in_one_turn_each_count_from_their_own_call(self) -> None:
         run = self.session()

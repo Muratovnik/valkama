@@ -10,7 +10,7 @@ The vocabulary, as the context-composition design fixed it:
 |---|---|---|---|---|
 | `base` | `system`, `tools:builtin`, `tools:<MCP server>` | `base` | `api-request-shape` | `base_instructions`, `additional_tools`, a developer `<tools>` block |
 | `instructions` | `global`, `project`, `nested`, `rules` | `file` | `instructions`, `nested_memory` attachments | a `# AGENTS.md` message |
-| `skill` | the skill's name; `*` for the listing | `listing`, `call`, `reinsert` | `skill_listing`; a `Skill` call with the body it brings; `invoked_skills` | `<skills_instructions>`; a call whose code names a listed `SKILL.md`; a `<skill>` message |
+| `skill` | the skill's name; `*` for the listing | `listing`, `call`, `reinsert` | `skill_listing`; a `Skill` call with the body it brings, or a `/` command's body, named by its prompt; `invoked_skills` | `<skills_instructions>`; a call whose code names a listed `SKILL.md`; a `<skill>` message |
 | `tool` | the tool's name; `mcp:<server>/<tool>` | `result` | a `tool_result`, by its call's name | a call's output, MCP by `tools.mcp__…` in `exec` code or a `mcp__<server>` namespace |
 | `hook` | the hook's event | `context` | `hook_additional_context`, `hook_blocking_error`, a `SessionStart` hook's plain output, Stop hook feedback | a `<hook_prompt>` message |
 | `reminder` | the attachment's kind or the tag | `attachment` | the attachments that reach the model, but those above | a tagged message |
@@ -205,6 +205,8 @@ _EDITS_SPAN = 2048
 #: An edit's type, named without its date: `clear_thinking_20251015` is `clear_thinking`.
 _EDIT_TYPE = re.compile(rb'"type":"(clear_[a-z_]{1,48}?)_\d{8}"')
 _SKILL_BODY = "Base directory for this skill"
+#: The `/` command a Claude prompt runs, whose skill's body the next record brings.
+_COMMAND = re.compile(r"<command-name>/?([^<\s]+)</command-name>")
 _STOP_FEEDBACK = "Stop hook feedback:"
 #: The tag a Codex message block opens with.
 _TAG = re.compile(r"\s*<([A-Za-z_][A-Za-z0-9_-]{0,63})")
@@ -290,6 +292,8 @@ class SourceMemo:
     #: Not in `saved`: the timeline is built in memory from one read (`usage_timeline`), so
     #: what a chunk's last records left goes with that chunk.
     marks: list[object] = field(default_factory=list)
+    #: The skill the last Claude prompt ran as a `/` command, whose body the next record brings.
+    command: str | None = None
 
     def saved(self) -> dict:
         """This memo as JSON, for the run's state between two chunks (`restored`)."""
@@ -303,6 +307,7 @@ class SourceMemo:
             "base": self.base,
             "edits": self.edits,
             "inherited": self.inherited,
+            "command": self.command,
         }
 
     @classmethod
@@ -321,6 +326,7 @@ class SourceMemo:
             int(saved.get("base", -1)),
             list(saved.get("edits", [])),
             bool(saved.get("inherited", False)),
+            command=subject(saved.get("command")),
         )
 
     def take(self, own: Sequence[Source]) -> tuple[Source, ...]:
@@ -705,7 +711,9 @@ def claude_user(
         if isinstance(called, str) and called in memo.calls:
             return (Source(*memo.calls.pop(called)[0], chars),)
         if text.startswith(_SKILL_BODY):
-            return (Source(SKILL, None, CALL, chars),)
+            # A body no call asked for is a `/` command's: the prompt before it names it.
+            named, memo.command = memo.command, None
+            return (Source(SKILL, named, CALL, chars),)
         if text.startswith(_STOP_FEEDBACK):
             return (Source(HOOK, "Stop", CONTEXT, chars),)
         return (Source(REMINDER, "meta", ATTACHMENT, chars),)
@@ -718,6 +726,8 @@ def claude_user(
     ):
         # A subagent's task: its first prompt, or what its parent sends it later.
         return (Source(SUBAGENT, None, LAUNCH, chars),)
+    command = _COMMAND.search(text) if "<command-name>" in text else None
+    memo.command = subject(command.group(1)) if command else None
     return (Source(USER, TEXT, TEXT, chars),)
 
 
