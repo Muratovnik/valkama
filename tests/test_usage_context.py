@@ -14,7 +14,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from unittest import mock
 
-from hypothesis import HealthCheck, given, settings
+from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
 from server.telemetry import liveness, usage_collect
@@ -850,6 +850,64 @@ _event = st.one_of(
 )
 
 
+def _made(tokens: dict[str, int], iterations: bool) -> dict:
+    """A request of one record with no advisor, edit or check: only its tokens vary."""
+
+    return {
+        "model": MODEL,
+        "tokens": tokens,
+        "records": 1,
+        "advisor": False,
+        "edits": [],
+        "anonymous": False,
+        "iterations": iterations,
+        "new_row": False,
+        "check": False,
+    }
+
+
+#: A row where each kind's whole tokens and the estimate, rounded apart, once gave a part an
+#: estimate past its tokens: the generation finds it only with some modules loaded, as
+#: Hypothesis draws constants from the modules it finds loaded.
+_ESTIMATE_PAST_TOKENS = [
+    (
+        "request",
+        _made(
+            {
+                "input": 0,
+                "cached_read": 0,
+                "cache_write_5m": 392,
+                "cache_write_1h": 5000,
+                "output": 1024,
+            },
+            True,
+        ),
+    ),
+    (
+        "gap",
+        [
+            Source(BASE, None, None, 244, False, None),
+            Source(BASE, None, None, 1060, False, None),
+            Source(BASE, None, RESULT, 202, False, None),
+            Source(BASE, None, TEXT, 169, False, None),
+        ],
+    ),
+    (
+        "request",
+        _made(
+            {
+                "input": 467,
+                "cached_read": 49682,
+                "cache_write_5m": 56,
+                "cache_write_1h": 1441,
+                "output": 0,
+            },
+            False,
+        ),
+    ),
+]
+
+
 def _records(request: dict) -> list[dict[str, int]]:
     """A request's records, each with its usage so far: the output grows record by record."""
 
@@ -871,6 +929,7 @@ class SplitPropertyTests(unittest.TestCase):
 
     @settings(max_examples=200, suppress_health_check=[HealthCheck.too_slow])
     @given(st.sampled_from([CLAUDE, CODEX]), st.lists(_event, max_size=30))
+    @example(CODEX, _ESTIMATE_PAST_TOKENS)
     def test_the_parts_of_every_row_and_request_add_up_to_it(
         self, client: str, events: list
     ) -> None:
@@ -913,7 +972,9 @@ class SplitPropertyTests(unittest.TestCase):
                 self.assertEqual(row.micros, sum(micros))
             self.assertLessEqual({key[0] for key in parts}, PART_CLASSES)
             for share in parts.values():
-                self.assertLessEqual(share.estimated, sum(share.tokens.values()) + 1)
+                # Estimated tokens are some of the part's own; `reasoning` is part of `output`.
+                whole = sum(n for kind, n in share.tokens.items() if kind != "reasoning")
+                self.assertLessEqual(share.estimated, whole)
 
     def _charge_request(
         self, context: Context, row: _Row, request: str | None, value: dict
