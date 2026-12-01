@@ -13,6 +13,7 @@ import { messages } from '@/shared/i18n/index.ts'
 import type { SpaceName } from '@/shared/lib/spaceNames.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 import OverlayHost from '@/shared/ui/OverlayHost.vue'
+import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
 import { inAnotherStore } from '../support/anotherStore.ts'
 import { finderResponse, finderTarget } from '../support/globalFinder.ts'
@@ -85,6 +86,9 @@ describe('global task finder', () => {
     expect(detail.map((mark) => mark.attributes('data-facet'))).toEqual(['priority'])
     expect(detail[0]?.attributes('data-tone')).toBe('danger')
     expect(option.get('.command-detail .semantic-state').attributes('data-tone')).toBe('info')
+    // Cut, the state and space open their whole words in the order the row draws them.
+    const hint = tooltipOf(option.get('.command-detail').element)
+    expect(hint).toMatchObject({ text: 'In progress · TASK · Read only' })
     expect(option.findAll('button')).toHaveLength(0)
     const input = wrapper.get('[role="combobox"]')
     await input.trigger('keydown', { key: 'ArrowDown' })
