@@ -14,6 +14,7 @@ import InspectorReferenceScope from '@/widgets/work-item-inspector/components/In
 import { messages } from '@/shared/i18n/index.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import type { ReferenceResolver } from '@/shared/lib/referenceLinks.ts'
+import { copyDrawings, drawingsOf } from '@/shared/ui/drawnText.ts'
 import RichText from '@/shared/ui/RichText.vue'
 
 import { workItemFixture } from '../fixtures/workItem.ts'
@@ -164,6 +165,51 @@ describe('RichText', () => {
     expect(wrapper.text()).toBe('MAIN-12, SHA-256 and a1b2c3d with ffffff1')
     await buttons[1]?.trigger('click')
     expect(open).toHaveBeenCalledExactlyOnceWith('a1b2c3d')
+  })
+
+  it('stands for its plain words, so the whole words over it cut are a copy of its drawing', () => {
+    const source = '`store.read` keeps **every** scope, as MAIN-12 asked'
+    const words = 'store.read keeps every scope, as MAIN-12 asked'
+    const wrapper = mount(Layer, {
+      props: {
+        resolve: (reference) =>
+          reference.value === 'MAIN-12' ? { title: 'Open MAIN-12', open: () => {} } : null,
+      },
+      // A preview's paragraph, the element whose hint gives the plain words.
+      slots: { default: () => h('p', { id: 'preview' }, [h(RichText, { source, inline: true })]) },
+      global: { plugins: [i18n()] },
+    })
+    const anchor = wrapper.get('#preview').element
+    const drawing = wrapper.get('.rich-text').element
+    expect(drawingsOf(anchor, words)).toEqual([drawing])
+    // A hint of other words than it draws is laid as its own text.
+    expect(drawingsOf(anchor, source)).toBeNull()
+
+    const copy = document.createElement('span')
+    copyDrawings(copy, [drawing])
+    expect(copy.textContent).toBe(words)
+    expect(Array.from(copy.querySelectorAll('code.rich-code'), (code) => code.textContent)).toEqual(
+      ['store.read'],
+    )
+    expect(copy.querySelector('strong')?.textContent).toBe('every')
+    // The reference is drawn as the link it is on the page, which a key, a press or a reader
+    // reaches only there.
+    const link = copy.querySelector('.rich-reference')
+    expect(wrapper.get('.rich-reference').attributes()).toHaveProperty('tabindex')
+    expect(link?.textContent).toBe('MAIN-12')
+    expect(
+      link
+        ?.getAttributeNames()
+        .filter((name) => /^(tabindex|href|role|aria-|data-tooltip)/u.test(name)),
+    ).toEqual([])
+    // Rich text is no title's runs, which a copy and a find read with their backticks.
+    expect(copy.dataset.textRuns).toBeUndefined()
+  })
+
+  it('stands for its plain words drawn as blocks too', () => {
+    const source = 'First `one`\n\n- two'
+    const wrapper = drawn(source)
+    expect(drawingsOf(wrapper.element, 'First one two')).toEqual([wrapper.element])
   })
 })
 
