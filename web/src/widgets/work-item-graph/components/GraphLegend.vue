@@ -276,16 +276,17 @@ const holdEntry = computed(() =>
 
 /* A chevron on a block's line, as the field draws one (`GraphEdge`): its arms reach 5px back
    and 5px across from its point, 1.5px wide in the line's colour; the two sides of a square
-   turned an eighth of a turn draw it. A border takes whole pixels, 1.5px drawn as 1, so the
-   square is drawn a third larger with 2px sides and scaled to three quarters. */
+   turned an eighth of a turn draw it, its middle on the stroke's. A border takes whole pixels,
+   1.5px drawn as 1, so the square is drawn a third larger with 2px sides and scaled to three
+   quarters round its middle, which stays where a 7px square's would. */
 .chevron {
   position: relative;
 
   &::after {
     content: '';
     position: absolute;
-    inset-block-start: -4.5px;
-    inset-inline-start: 3.5px;
+    inset-block-start: calc(-1px - 7px / 1.5);
+    inset-inline-start: calc(7px - 7px / 1.5);
     box-sizing: border-box;
     inline-size: calc(7px / 0.75);
     block-size: calc(7px / 0.75);

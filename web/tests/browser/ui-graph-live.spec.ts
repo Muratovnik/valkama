@@ -174,6 +174,14 @@ const drawnPaint = (page: Page) =>
       const { a, b } = new DOMMatrixReadOnly(drawn.transform)
       return Number.parseFloat(drawn.borderTopWidth) * Math.hypot(a, b)
     })
+    // How far the middle of the square drawing the arms stands below its stroke's middle: it
+    // turns and scales round that middle, so the chevron stands on its line where that does.
+    const armsOff = [...document.querySelectorAll('.graph-legend .chevron')].map((sample) => {
+      const drawn = getComputedStyle(sample, '::after')
+      const stroke = Number.parseFloat(getComputedStyle(sample).borderTopWidth)
+      const middle = Number.parseFloat(drawn.top) + Number.parseFloat(drawn.height) / 2
+      return middle + stroke / 2
+    })
     return {
       ground: getComputedStyle(field).backgroundColor,
       palette,
@@ -182,6 +190,7 @@ const drawnPaint = (page: Page) =>
       dots,
       arms,
       armWidths,
+      armsOff,
     }
   }, PALETTE)
 
@@ -206,6 +215,8 @@ test("in the app's own palette the key's samples take their lines' colours, a bl
   // 1.5px as the field's chevrons are, not a border's whole pixel.
   expect(rest.armWidths).toHaveLength(1)
   expect(rest.armWidths[0]).toBeCloseTo(1.5, 2)
+  expect(rest.armsOff).toHaveLength(1)
+  expect(rest.armsOff[0]).toBeCloseTo(0, 2)
   expect(rest.dots).toEqual([])
   await page.goto(surface('folded'))
   await settled(page)

@@ -2893,7 +2893,8 @@ in the field's units crept a few pixels a second far out, which is why the comet
 ran along lines were taken off. Out past an eighth of the field's own size, where a block's
 fill tells work going on, no line carries a dot, nor a chevron, from the moment the camera
 crosses it on its way out, a wheel still turning: a line there is too short to read, and a
-dot on it reads as one more card at work. Coming back in, they come once the camera rests. A line's dots stand on a lattice laid along it
+dot on it reads as one more card at work. Coming back in, they come once the camera rests, even when a wheel turns back in before it
+does: until then they would stand at the last rest's size and place. A line's dots stand on a lattice laid along it
 from its source, a cell every 80px on the screen: each cell's dot runs its cell and starts
 over as the dot behind it reaches the cell's start, so the line's dots, run together, flow on
 without a seam, the first fading in from the source and the last out at the target. Each line

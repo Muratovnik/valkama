@@ -193,43 +193,60 @@ async function measured(page: Page, chosen: string | null = null) {
 /**
  * Turn the wheel over the field's middle, out until the camera stands well past `under`, then to
  * and fro there, a step every two frames, so the camera never stands still long enough to rest;
- * after each step, the zoom, the chevrons and the dots drawn, and how long the step took.
+ * after each step, the zoom, the chevrons and the dots drawn, how long the step took, and
+ * whether the wheel had turned back. Asked `back`, once it has stood past `under` a while it
+ * turns back in, out to well over `under`, and to and fro there too.
  */
-const wheelAcross = (page: Page, under: number) =>
-  page.evaluate(async (ceiling) => {
-    const pane = document.querySelector('.vue-flow__pane')
-    const moved = document.querySelector('.vue-flow__transformationpane')
-    if (!pane || !moved) throw new Error('the field is drawn')
-    const box = pane.getBoundingClientRect()
-    const zoomNow = () =>
-      Number(/scale\(([-\d.e]+)\)/u.exec(moved.getAttribute('style') ?? '')?.[1])
-    const samples: { chevrons: number; dots: number; took: number; zoom: number }[] = []
-    let past = 0
-    for (let step = 0; step < 60 && past < 12; step += 1) {
-      const started = performance.now()
-      const deep = zoomNow() < ceiling * 0.9
-      const toAndFro = step % 2 === 0 ? -20 : 20
-      pane.dispatchEvent(
-        new WheelEvent('wheel', {
-          bubbles: true,
-          cancelable: true,
-          clientX: box.x + box.width / 2,
-          clientY: box.y + box.height / 2,
-          deltaY: deep ? toAndFro : 60,
-        }),
-      )
-      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
-      const zoom = zoomNow()
-      if (zoom < ceiling) past += 1
-      samples.push({
-        zoom,
-        chevrons: document.querySelectorAll('.graph-flow path[data-chevrons]').length,
-        dots: document.querySelectorAll('[data-flow-line]').length,
-        took: performance.now() - started,
-      })
-    }
-    return samples
-  }, under)
+const wheelAcross = (page: Page, under: number, back = false) =>
+  page.evaluate(
+    async ([ceiling, returns]) => {
+      const pane = document.querySelector('.vue-flow__pane')
+      const moved = document.querySelector('.vue-flow__transformationpane')
+      if (!pane || !moved) throw new Error('the field is drawn')
+      const box = pane.getBoundingClientRect()
+      const zoomNow = () =>
+        Number(/scale\(([-\d.e]+)\)/u.exec(moved.getAttribute('style') ?? '')?.[1])
+      const samples: {
+        back: boolean
+        chevrons: number
+        dots: number
+        took: number
+        zoom: number
+      }[] = []
+      /** Out toward `aim`, or `back` in toward it, then to and fro, until `count` steps stand across the ceiling. */
+      const leg = async (back: boolean, aim: number, count: number) => {
+        const toward = back ? -1 : 1
+        let across = 0
+        for (let step = 0; step < 60 && across < count; step += 1) {
+          const started = performance.now()
+          const toAndFro = step % 2 === 0 ? -20 : 20
+          pane.dispatchEvent(
+            new WheelEvent('wheel', {
+              bubbles: true,
+              cancelable: true,
+              clientX: box.x + box.width / 2,
+              clientY: box.y + box.height / 2,
+              deltaY: Math.sign(zoomNow() - aim) === toward ? 60 * toward : toAndFro,
+            }),
+          )
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+          const zoom = zoomNow()
+          if (zoom < ceiling !== back) across += 1
+          samples.push({
+            back,
+            zoom,
+            chevrons: document.querySelectorAll('.graph-flow path[data-chevrons]').length,
+            dots: document.querySelectorAll('[data-flow-line]').length,
+            took: performance.now() - started,
+          })
+        }
+      }
+      await leg(false, ceiling * 0.9, 12)
+      if (returns) await leg(true, ceiling * 1.1, 6)
+      return samples
+    },
+    [under, back] as const,
+  )
 
 /** Whether the field holds any chevron, and any line. */
 const counted = (page: Page) =>
@@ -297,6 +314,24 @@ test('a wheel crossing out past the zoom at which a block fills takes every mark
   expect(over.some(({ chevrons }) => chevrons > 0)).toBe(true)
   expect(over.some(({ dots }) => dots > 0)).toBe(true)
   expect(past.filter(({ chevrons, dots }) => chevrons + dots > 0)).toEqual([])
+})
+
+test('a wheel turned back in before the camera rests brings no mark back until it rests', async ({
+  page,
+}) => {
+  const near = await openNearCard(page, space.read, space.linked.work_item_id, 0.65)
+  expect(await zoomOutUnder(page, near / 3)).toBeGreaterThan(WORK_FILL_ZOOM)
+  await expect.poll(() => counted(page)).toEqual({ chevrons: true, lines: true })
+  const samples = await wheelAcross(page, WORK_FILL_ZOOM, true)
+  const over = samples.filter(({ back, zoom }) => back && zoom >= WORK_FILL_ZOOM)
+  // Still turning, so the camera never rested nearer in: the last rest's marks would stand
+  // there at its size and place.
+  expect(Math.max(...samples.map(({ took }) => took))).toBeLessThan(150)
+  expect(samples.filter(({ back, zoom }) => !back && zoom < WORK_FILL_ZOOM)).toHaveLength(12)
+  expect(over).toHaveLength(6)
+  expect(over.filter(({ chevrons, dots }) => chevrons + dots > 0)).toEqual([])
+  // Once it rests there, they come back.
+  await expect.poll(() => counted(page)).toEqual({ chevrons: true, lines: true })
 })
 
 test('out past the zoom at which a block fills, no line carries a chevron', async ({ page }) => {

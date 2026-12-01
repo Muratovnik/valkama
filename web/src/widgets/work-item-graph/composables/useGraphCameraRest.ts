@@ -3,7 +3,7 @@
  * (`liveMarkScaleAt`), the part of the field in sight (`sightOf`) and whether it stood out where
  * a block's fill says work going on (`workFillsAt`); whether it moves now; and whether the marks
  * along the lines are held back as too far out: from the moment the camera crosses that zoom on
- * its way out, and until it rests nearer in. Handed from the view that holds the camera to what
+ * its way out, and until it rests nearer in, even when a wheel turns back in before then. Handed from the view that holds the camera to what
  * the field draws by them: the dots of work going on (`GraphLiveFlow`), the chevrons along each
  * line (`GraphEdge`) and the key's words for them (`GraphLegend`).
  *
@@ -43,8 +43,9 @@ export interface CameraRest {
 interface CameraRestState {
   /**
    * Whether the marks along the lines are held back as too far out: the camera rested out
-   * where a block's fill says work going on, or crossed out to there since, so no mark is drawn
-   * past that zoom even while a wheel turns.
+   * where a block's fill says work going on, or crossed out to there since it last rested, so
+   * no mark is drawn past that zoom even while a wheel turns, and none comes back before the
+   * camera rests nearer in, where it would stand at the last rest's size and place.
    */
   far: Readonly<Ref<boolean>>
   /** Whether the camera moves now, from its first step until it rests. */
@@ -65,6 +66,8 @@ export function provideGraphCameraRest(flowId: string) {
   })
   const rest = shallowRef(now())
   const moving = shallowRef(false)
+  /** Whether the camera crossed out to where a block fills since it last rested. */
+  const crossed = shallowRef(false)
   let settling: ReturnType<typeof setTimeout> | undefined
   watch(viewport, () => {
     moving.value = true
@@ -72,15 +75,22 @@ export function provideGraphCameraRest(flowId: string) {
     settling = setTimeout(() => {
       settling = undefined
       moving.value = false
+      crossed.value = false
       rest.value = now()
     }, CAMERA_SETTLES)
   })
+  // Watched as a yes or no, so a wheel's steps on either side of that zoom wake nothing.
+  watch(
+    () => workFillsAt(viewport.value.zoom),
+    (out) => {
+      if (out) crossed.value = true
+    },
+  )
   watch(dimensions, () => {
     if (!moving.value) rest.value = now()
   })
   onScopeDispose(() => clearTimeout(settling))
-  // A computed tells what reads it only when it changes, so a wheel's steps wake nothing else.
-  const far = computed(() => rest.value.far || workFillsAt(viewport.value.zoom))
+  const far = computed(() => rest.value.far || crossed.value)
   provide(CAMERA_REST, { far, moving, rest })
 }
 
