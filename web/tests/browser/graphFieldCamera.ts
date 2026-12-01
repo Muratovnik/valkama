@@ -108,6 +108,16 @@ export async function nearerOn(page: Page, target: Locator, zoom: number) {
   return settledZoom(page)
 }
 
+/**
+ * Open the broad field as `read` gives it, fit the whole of it and wheel in over the card `id`
+ * until the camera stands at `zoom`, and say where it stopped.
+ */
+export async function openNearCard(page: Page, read: object, id: string, zoom: number) {
+  await openBroadField(page, 1500, 900, read)
+  await fitWhole(page)
+  return nearerOn(page, page.locator(`[data-walk-target="${id}"]`), zoom)
+}
+
 /** Wheel the camera out round the middle of the field until it stands under `ceiling`. */
 export async function zoomUnder(page: Page, ceiling: number) {
   const field = await page.locator('.vue-flow').boundingBox()

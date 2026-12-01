@@ -14,13 +14,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import {
-  fitWhole,
-  nearerOn,
-  openBroadField,
-  settledZoom,
-  zoomOutUnder,
-} from './graphFieldCamera.ts'
+import { fitWhole, openNearCard, settledZoom, zoomOutUnder } from './graphFieldCamera.ts'
 import { blockLiveSpace } from './served/graphs.ts'
 import { test } from './test.ts'
 
@@ -38,12 +32,8 @@ const ON = 2
 
 const workedId = space.linked.work_item_id
 
-/** Open the field and wheel in over the worked-on card, so both its lines stand in sight close up. */
-async function serve(page: Page) {
-  await openBroadField(page, 1500, 900, space.read)
-  await fitWhole(page)
-  return nearerOn(page, page.locator(`[data-walk-target="${workedId}"]`), 0.65)
-}
+/** Open the field and wheel in over the worked-on card, so its line stands in sight close up. */
+const serve = (page: Page) => openNearCard(page, space.read, workedId, 0.65)
 
 /** How the first dot of a live line moves on the screen over one pass. */
 interface Pass {

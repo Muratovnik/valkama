@@ -2910,7 +2910,19 @@ a background refresh is never animated. The layout and the camera do not move fo
 work: it is laid on the placed field by id and takes no part in what decides the layout,
 and a refresh never moves the camera. Under a preference for reduced motion no dot moves:
 each stands in the middle of its share of the line, so the line still says that work goes
-on along it.
+on along it. That preference is the one way to still the dots: the field offers no switch
+of its own for them.
+
+Every line, live or not, says which way it runs without moving: a chevron stands on it every
+200px on the screen, the first 100px from its source, its point toward its target and its
+arms reaching 5px back and 5px across, drawn 1.5px wide in the line's own stroke, solid on a
+dashed line too. The arrow stands only at a line's end, and a long line between frames far
+apart is mostly seen in part, its arrow out of sight. A line under 200px on the screen carries
+none: its arrow is never far. The chevrons keep their size and spacing on the screen at the
+zoom's step, as the dots do, set again once the camera rests, and each stands where the
+spacing from the line's source puts it, so a pan shows the same chevrons; only those in sight
+or a view's width or height away are drawn, since a long line holds one for every spacing
+along all of it.
 
 A card is a bar that never moves and one scroller under it, and no layout in it
 depends on where that scroller stands. Its head waits for the record: going from a

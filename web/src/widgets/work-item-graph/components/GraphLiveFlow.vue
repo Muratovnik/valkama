@@ -8,16 +8,14 @@
  * page's thread. A moving layer is taken to cover the whole field, so whatever is painted after
  * it gets a layer of its own: painted last, nothing on the field does.
  *
- * Their size, speed and spacing hold on the screen at the step of the zoom the live marks take
- * (`useGraphLiveScale`), as the camera last came to rest, and only a line in sight then carries
- * any (`sightOf`), the lines in sight together no more than a budget (`flowCountsOf`). While the
- * camera moves, every dot stands where it is and moves and zooms with the field: a running dot
- * costs the page's thread a little at every frame the camera moves, and the whole space's dots
- * ran a pan's frames late; drawn again at every step a wheel crosses, they tripled the page's
- * work through a zoom. The camera rests once it has stood still for `CAMERA_SETTLES`, whatever
- * moved it: Vue Flow says when a hand's move ends, but not when its own does, nor that a press
- * moved nothing. Then the dots run on, and a line whose dots the zoom changed runs them again
- * from where its first one stood, so a zoom does not throw them back to the line's start.
+ * Their size, speed and spacing hold on the screen at the step of the zoom the live marks take,
+ * as the camera last came to rest (`useGraphCameraRest`), and only a line in sight then carries
+ * any, the lines in sight together no more than a budget (`flowCountsOf`). While the camera
+ * moves, every dot stands where it is and moves and zooms with the field: a running dot costs
+ * the page's thread a little at every frame the camera moves, and the whole space's dots ran a
+ * pan's frames late. Once it rests, the dots run on, and a line whose dots the zoom changed runs
+ * them again from where its first one stood, so a zoom does not throw them back to the line's
+ * start.
  *
  * The layer is `data-live-flow`, and each dot in it `data-flow-line`, naming the line it runs
  * along by the id Vue Flow writes on that line (`data-id`).
@@ -25,58 +23,30 @@
  * Where the reader asks for less motion, no dot moves: each stands in the middle of its share
  * of the line, so the line still says work goes on along it.
  */
-import { computed, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, useTemplateRef, watch } from 'vue'
 
-import { useVueFlow } from '@vue-flow/core'
 import { usePreferredReducedMotion } from '@vueuse/core'
 
+import { useGraphCameraRest } from '@/widgets/work-item-graph/composables/useGraphCameraRest.ts'
 import type { GraphLiveLine } from '@/widgets/work-item-graph/composables/useGraphFlowElements.ts'
-import { useGraphLiveScale } from '@/widgets/work-item-graph/composables/useGraphLiveScale.ts'
-import { GRAPH_FLOW_ID } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import {
   FLOW_DOT,
   FLOW_RINGED,
   flowCountsOf,
   flowRunOf,
   flowStillOf,
-  inSight,
   phaseOf,
-  sightOf,
 } from '@/widgets/work-item-graph/utils/graphLiveFlow.ts'
+import { inSight } from '@/widgets/work-item-graph/utils/graphSight.ts'
 
 const { lines } = defineProps<{
   /** The lines work going on runs along, in sight. */
   lines: readonly GraphLiveLine[]
 }>()
 
-/** How long the camera stands still before it rests, in milliseconds: a wheel's turns come closer. */
-const CAMERA_SETTLES = 200
-
-const liveScale = useGraphLiveScale()
-const { dimensions, viewport } = useVueFlow({ id: GRAPH_FLOW_ID })
-/** The camera as it stands now: the live marks' scale there and the part of the field in sight. */
-const restNow = () => ({
-  scale: liveScale.value,
-  sight: sightOf(viewport.value, dimensions.value),
-})
-/** The camera as it last came to rest. */
-const rest = shallowRef(restNow())
+const { moving, rest } = useGraphCameraRest()
 const scale = computed(() => rest.value.scale)
-/** The wait for the moving camera to stand still; none while it rests. */
-let settling: ReturnType<typeof setTimeout> | undefined
-watch(viewport, () => {
-  if (settling === undefined) hold(true)
-  else clearTimeout(settling)
-  settling = setTimeout(() => {
-    settling = undefined
-    hold(false)
-    rest.value = restNow()
-  }, CAMERA_SETTLES)
-})
-// A view that changes its size rests where it stands.
-watch(dimensions, () => {
-  if (settling === undefined) rest.value = restNow()
-})
+watch(moving, (held) => hold(held))
 const motion = usePreferredReducedMotion()
 const still = computed(() => motion.value === 'reduce')
 
@@ -163,7 +133,7 @@ function start(line: GraphLiveLine, dots: HTMLElement[]) {
     }),
   )
   running.set(line.id, { animations, dots, points: line.points, scale: scale.value })
-  if (settling !== undefined) for (const animation of animations) animation.pause()
+  if (moving.value) for (const animation of animations) animation.pause()
 }
 
 function run() {
@@ -187,7 +157,6 @@ function placeOf(places: readonly string[], dot: number) {
 
 watch([drawn, layer], run, { flush: 'post' })
 onBeforeUnmount(() => {
-  clearTimeout(settling)
   for (const id of running.keys()) stop(id)
 })
 </script>

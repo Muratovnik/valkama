@@ -25,8 +25,13 @@
  * line's own paths restyle when that dash changes: a value the whole field inherits
  * restyled every card with them, a third of a second on a large space.
  *
+ * Along the line stand chevrons that point the way it runs (`lineChevronsOf`), one path for
+ * all of them, drawn again as the camera comes to rest (`useGraphCameraRest`), only those in
+ * sight or a pan away: a long line seen in part shows its way where its arrow is out of sight.
+ * They keep their size on the screen, their stroke too, whatever the zoom.
+ *
  * The stroke and its width come from the field (`GraphField`) as `--graph-line-stroke`
- * and `--graph-line-width`.
+ * and `--graph-line-width`; a chevron takes the stroke.
  */
 import { computed } from 'vue'
 
@@ -34,8 +39,11 @@ import { BaseEdge } from '@vue-flow/core'
 import type { EdgeProps } from '@vue-flow/core'
 import type { ElkPoint } from 'elkjs/lib/elk-api'
 
+import { useGraphCameraRest } from '@/widgets/work-item-graph/composables/useGraphCameraRest.ts'
 import { useGraphFarDash } from '@/widgets/work-item-graph/composables/useGraphFarDash.ts'
 import { ROUTE_DASH, routePath, routeRuns } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
+import { lineChevronsOf } from '@/widgets/work-item-graph/utils/graphLineChevrons.ts'
+import { widened } from '@/widgets/work-item-graph/utils/graphSight.ts'
 
 import type { PlanningEdge } from '@/shared/api/planningModel.ts'
 
@@ -57,6 +65,10 @@ const far = computed(() => runs.value.length > 0 && farDash.value !== undefined)
 const routeOpacity = computed(() => (runs.value.length > 0 && !far.value ? 0 : undefined))
 const routeDash = computed(() => (far.value ? `${farDash.value} ${farDash.value}` : undefined))
 const runDisplay = computed(() => (far.value ? 'none' : undefined))
+const { rest } = useGraphCameraRest()
+const chevrons = computed(() =>
+  lineChevronsOf(points.value, rest.value.scale, widened(rest.value.sight)),
+)
 </script>
 
 <template>
@@ -77,6 +89,12 @@ const runDisplay = computed(() => (far.value ? 'none' : undefined))
     :stroke-opacity="routeOpacity"
     :stroke-dasharray="routeDash"
   />
+  <path
+    v-if="chevrons"
+    class="graph-edge-chevrons"
+    :d="chevrons"
+    data-chevrons
+  />
 </template>
 
 <style scoped>
@@ -86,6 +104,18 @@ const runDisplay = computed(() => (far.value ? 'none' : undefined))
   stroke-width: var(--graph-line-width, 1.6);
 
   /* A line takes no pointer: a click finds it by its route (`useGraphLineJump`). */
+  pointer-events: none;
+}
+
+/* A chevron is drawn in its line's stroke, solid on a dashed line too, 1.5px wide on the
+   screen at any zoom. */
+.graph-edge-chevrons {
+  fill: none;
+  stroke: var(--graph-line-stroke, var(--color-graph-line-muted));
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
 </style>

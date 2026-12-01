@@ -38,6 +38,59 @@ export function farDashAt(zoom: number): number | undefined {
   return dash
 }
 
+/** A length written short enough for a path or a style, to a tenth of a unit. */
+export const tenth = (value: number) => Math.round(value * 10) / 10
+
+/** A turn of a route, and how far along the route it stands. */
+export interface RouteTurn {
+  at: number
+  x: number
+  y: number
+}
+
+/** The route's turns with how far along it each stands, a turn that adds no length left out, and its length. */
+export function routeTurns(points: readonly ElkPoint[]): { length: number; turns: RouteTurn[] } {
+  const turns: RouteTurn[] = []
+  let at = 0
+  for (const [index, point] of points.entries()) {
+    const before = points[index - 1]
+    if (before) {
+      const step = Math.hypot(point.x - before.x, point.y - before.y)
+      if (step === 0) continue
+      at += step
+    }
+    turns.push({ at, x: point.x, y: point.y })
+  }
+  return { turns, length: at }
+}
+
+/** Where a route stands, and the way it runs there as a step of one unit. */
+export interface RoutePlace {
+  dx: number
+  dy: number
+  x: number
+  y: number
+}
+
+/** Where the route of `turns` stands `reach` along it from its first turn; null on a route of fewer than two. */
+export function routeAt(turns: readonly RouteTurn[], reach: number): RoutePlace | null {
+  const index = Math.max(
+    1,
+    turns.findIndex((turn) => turn.at >= reach),
+  )
+  const from = turns[index - 1]
+  const to = turns[index]
+  if (!from || !to) return null
+  const run = to.at - from.at
+  const share = (reach - from.at) / run
+  return {
+    x: from.x + (to.x - from.x) * share,
+    y: from.y + (to.y - from.y) * share,
+    dx: (to.x - from.x) / run,
+    dy: (to.y - from.y) / run,
+  }
+}
+
 /** The route as one path, as a solid line and a line's arrow, length and hit area take it. */
 export function routePath(points: readonly ElkPoint[]): string {
   return points.map((point, index) => `${index ? 'L' : 'M'} ${point.x} ${point.y}`).join(' ')

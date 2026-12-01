@@ -21,6 +21,9 @@
  */
 import type { ElkPoint } from 'elkjs/lib/elk-api'
 
+import { routeAt, routeTurns, tenth } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
+import type { RouteTurn } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
+
 /** How fast a dot travels on the screen, in pixels a second. */
 const FLOW_SPEED = 40
 
@@ -60,33 +63,8 @@ export interface FlowRun {
   keyframes: Keyframe[]
 }
 
-/** A number written short enough for a style, to a tenth of a unit. */
-const short = (value: number) => Math.round(value * 10) / 10
-
 /** Where a dot's centre stands, as the style that moves it there. */
-const place = (x: number, y: number) => `translate(${short(x)}px, ${short(y)}px)`
-
-interface Turn {
-  at: number
-  x: number
-  y: number
-}
-
-/** The route's turns with how far along it each stands, a turn that adds no length left out. */
-function along(points: readonly ElkPoint[]) {
-  const turns: Turn[] = []
-  let at = 0
-  for (const [index, point] of points.entries()) {
-    const before = points[index - 1]
-    if (before) {
-      const step = Math.hypot(point.x - before.x, point.y - before.y)
-      if (step === 0) continue
-      at += step
-    }
-    turns.push({ at, x: point.x, y: point.y })
-  }
-  return { turns, length: at }
-}
+const place = (x: number, y: number) => `translate(${tenth(x)}px, ${tenth(y)}px)`
 
 /**
  * The route as the screen shows it when a pixel there is `scale` of the field's units, and
@@ -95,7 +73,7 @@ function along(points: readonly ElkPoint[]) {
  */
 function onScreen(points: readonly ElkPoint[], scale: number) {
   if (!Number.isFinite(scale) || scale <= 0) return null
-  const { turns, length } = along(points)
+  const { turns, length } = routeTurns(points)
   const pixels = length / scale
   if (turns.length < 2 || pixels < FLOW_SHORTEST) return null
   const count = Math.max(1, Math.min(FLOW_MOST, Math.floor(pixels / FLOW_SPACING)))
@@ -163,17 +141,10 @@ export function flowRunOf(
   return { keyframes, duration, delays }
 }
 
-/** The point `reach` along the route's turns, from its first; no two turns stand at one length. */
-function pointAt(turns: readonly Turn[], reach: number) {
-  const index = Math.max(
-    1,
-    turns.findIndex((turn) => turn.at >= reach),
-  )
-  const from = turns[index - 1]
-  const to = turns[index]
-  if (!from || !to) return []
-  const share = (reach - from.at) / (to.at - from.at)
-  return [place(from.x + (to.x - from.x) * share, from.y + (to.y - from.y) * share)]
+/** Where a still dot stands `reach` along the route's turns, as its style; none off the route. */
+function stillAt(turns: readonly RouteTurn[], reach: number) {
+  const at = routeAt(turns, reach)
+  return at ? [place(at.x, at.y)] : []
 }
 
 /**
@@ -191,46 +162,8 @@ export function flowStillOf(
   const { turns, length } = route
   const count = carried(route.count, given)
   return Array.from({ length: count }, (_, dot) =>
-    pointAt(turns, ((dot + 0.5) / count) * length),
+    stillAt(turns, ((dot + 0.5) / count) * length),
   ).flat()
-}
-
-/** A part of the field, in its units. */
-export interface FieldPart {
-  height: number
-  width: number
-  x: number
-  y: number
-}
-
-/**
- * The part of the field in sight with the camera at `viewport` over a view `view` pixels in
- * size; null before the view has a size.
- */
-export function sightOf(
-  viewport: { x: number; y: number; zoom: number },
-  view: { height: number; width: number },
-): FieldPart | null {
-  if (![viewport.zoom, view.width, view.height].every((size) => size > 0)) return null
-  return {
-    x: -viewport.x / viewport.zoom,
-    y: -viewport.y / viewport.zoom,
-    width: view.width / viewport.zoom,
-    height: view.height / viewport.zoom,
-  }
-}
-
-/** Whether the route `points` crosses `sight`, by its bounds; every route does where there is none. */
-export function inSight(points: readonly ElkPoint[], sight: FieldPart | null): boolean {
-  if (!sight || points.length === 0) return sight === null
-  const xs = points.map((point) => point.x)
-  const ys = points.map((point) => point.y)
-  return (
-    Math.max(...xs) >= sight.x &&
-    Math.min(...xs) <= sight.x + sight.width &&
-    Math.max(...ys) >= sight.y &&
-    Math.min(...ys) <= sight.y + sight.height
-  )
 }
 
 /** A line's own share of a pass, 0 to 1, the same for the same line at every drawing. */

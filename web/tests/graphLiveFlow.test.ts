@@ -4,7 +4,7 @@
  * out alike; a line under 16 pixels on the screen carries none, a short one a single dot that
  * waits out a spacing, a long one 12 at most, and the lines in sight 48 together at most; every
  * dot runs from the line's source to its target; when none may move, each stands in the middle
- * of its share of the line; and only a line in sight carries any.
+ * of its share of the line.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -12,9 +12,7 @@ import {
   flowCountsOf,
   flowRunOf,
   flowStillOf,
-  inSight,
   phaseOf,
-  sightOf,
 } from '@/widgets/work-item-graph/utils/graphLiveFlow.ts'
 
 /** Right 600, then down 200: 800 units long, its bend a quarter of the way from its end. */
@@ -170,33 +168,5 @@ describe('dots that may not move', () => {
 
   it('are none on a line too short on the screen', () => {
     expect(flowStillOf(bent, 60)).toEqual([])
-  })
-})
-
-describe('the part of the field in sight', () => {
-  it('is the view, in the field units, where the camera stands', () => {
-    // A 1000 by 500 view at half size, the field moved 100 right and 50 down.
-    expect(sightOf({ x: 100, y: 50, zoom: 0.5 }, { width: 1000, height: 500 })).toEqual({
-      x: -200,
-      y: -100,
-      width: 2000,
-      height: 1000,
-    })
-  })
-
-  it('is none before the view has a size', () => {
-    expect(sightOf({ x: 0, y: 0, zoom: 1 }, { width: 0, height: 0 })).toBeNull()
-  })
-
-  it('holds a line that crosses it, and not one wholly past it', () => {
-    const sight = { x: 0, y: 0, width: 300, height: 100 }
-    expect(inSight(bent, sight)).toBe(true)
-    expect(
-      inSight(
-        bent.map((point) => ({ x: point.x, y: point.y + 500 })),
-        sight,
-      ),
-    ).toBe(false)
-    expect(inSight(bent, null)).toBe(true)
   })
 })

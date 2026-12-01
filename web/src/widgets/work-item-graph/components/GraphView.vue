@@ -35,6 +35,7 @@ import GraphLegend from '@/widgets/work-item-graph/components/GraphLegend.vue'
 import GraphLiveFlow from '@/widgets/work-item-graph/components/GraphLiveFlow.vue'
 import GraphNodeCard from '@/widgets/work-item-graph/components/GraphNodeCard.vue'
 import { useGraphCamera } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
+import { provideGraphCameraRest } from '@/widgets/work-item-graph/composables/useGraphCameraRest.ts'
 import { provideGraphFarDash } from '@/widgets/work-item-graph/composables/useGraphFarDash.ts'
 import { useGraphFlowElements } from '@/widgets/work-item-graph/composables/useGraphFlowElements.ts'
 import { useGraphGroundTap } from '@/widgets/work-item-graph/composables/useGraphGroundTap.ts'
@@ -243,6 +244,7 @@ const {
 })
 provideGraphFarDash(farDash)
 provideGraphLiveScale(GRAPH_FLOW_ID)
+provideGraphCameraRest(GRAPH_FLOW_ID)
 
 /** The chain has closed members, so the key keeps the place «Done» comes and goes from. */
 const keepDone = computed(() => inChain.value && hiddenDone.value > 0)
