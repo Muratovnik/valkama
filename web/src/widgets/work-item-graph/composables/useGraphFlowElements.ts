@@ -21,13 +21,23 @@ import type { Edge as FlowEdge, Node as FlowNode } from '@vue-flow/core'
 
 import type { PlacedFrame } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import { flowEdge } from '@/widgets/work-item-graph/utils/graphLayout.ts'
-import type { GraphLayout, neighborhood } from '@/widgets/work-item-graph/utils/graphLayout.ts'
+import type {
+  GraphLayout,
+  neighborhood,
+  RoutedEdge,
+} from '@/widgets/work-item-graph/utils/graphLayout.ts'
 
 import type { PlanningEdge } from '@/shared/api/planningModel.ts'
 
 /** What a drawn node carries: the id the field reads everything else by. */
 export interface GraphNodeRef {
   id: string
+}
+
+/** A line work going on runs along, in sight: its id and its route, from its source to its target. */
+export interface GraphLiveLine {
+  id: string
+  points: RoutedEdge['points']
 }
 
 interface FlowElementsInput {
@@ -114,9 +124,7 @@ export function useGraphFlowElements(input: FlowElementsInput) {
     return input.placed.value.edges.map((edge) => {
       const lit = focusedEdges?.has(edge.id) ?? false
       const recessed = focusedEdges != null && !lit
-      // A line stands for every link drawn into it, folded ones too: it runs
-      // when any of them reaches work that moves.
-      const live = edge.links.some((link) => moving.has(link.from) || moving.has(link.to))
+      const live = runs(edge, moving)
       const markerColor = edgeMarkerColor(lit, edge.kind, live)
       const descriptor = flowEdge(edge, { markerColor, lit, recessed })
       return {
@@ -130,5 +138,29 @@ export function useGraphFlowElements(input: FlowElementsInput) {
     })
   })
 
-  return { nodes, edges }
+  /**
+   * The lines work going on runs along that stand out: a line receding while another lineage
+   * is lit carries no dots (`GraphLiveFlow`), so the lit one is what moves.
+   */
+  const liveLines = computed<GraphLiveLine[]>(() => {
+    const placed = input.placed.value
+    const moving = input.moving?.value
+    if (!placed || !moving?.size) return []
+    const focusedEdges = input.focusSet.value?.edges
+    return placed.edges.flatMap((edge) =>
+      runs(edge, moving) && (focusedEdges?.has(edge.id) ?? true)
+        ? [{ id: edge.id, points: edge.points }]
+        : [],
+    )
+  })
+
+  return { nodes, edges, liveLines }
+}
+
+/**
+ * Whether work going on runs along `edge`: a line stands for every link drawn into it, folded
+ * ones too, and runs when any of them reaches work that moves.
+ */
+function runs(edge: RoutedEdge, moving: ReadonlySet<string>): boolean {
+  return edge.links.some((link) => moving.has(link.from) || moving.has(link.to))
 }

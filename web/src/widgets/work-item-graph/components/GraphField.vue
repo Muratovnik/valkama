@@ -18,9 +18,11 @@ import type { Edge as FlowEdge, Node as FlowNode } from '@vue-flow/core'
  * route instead, round the field (`useGraphLineJump`), so a drag that starts on a line
  * still pans.
  *
- * Nothing on the field moves at rest, so there is nothing to stop: an animation anywhere
- * on it repaints or re-layers the whole field on every frame. A line live work runs along
- * says so by its stroke, held wider in the hue of work under way.
+ * A line live work runs along says so by its stroke, held wider in the hue of work under way,
+ * and by the dots that run along it (`GraphLiveFlow`). Nothing else on the field moves at rest:
+ * a moving thing is taken to cover the whole field, so everything painted after it gets a
+ * layer of its own. What moves comes in through `pane`, which the camera carries and the field
+ * paints after every card and line.
  *
  * A line's stroke is declared here, on the line Vue Flow renders, as `--graph-line-*`
  * properties that the line's own paths read (`GraphEdge`).
@@ -101,6 +103,9 @@ const emit = defineEmits<{
         name="frame"
         :data="data"
       />
+    </template>
+    <template #zoom-pane>
+      <slot name="pane" />
     </template>
     <Background
       variant="dots"
@@ -209,8 +214,8 @@ const emit = defineEmits<{
 }
 
 /* A line live work runs along keeps its stroke — solid for a block, dashed for
-   context — and says «work is going on» by the hue and the width alone,
-   lit or not. */
+   context — and says «work is going on» by the hue and the width, lit or not,
+   and by the dots that run along it (`GraphLiveFlow`). */
 :deep(.vue-flow__edge.graph-edge.live) {
   --graph-line-stroke: var(--color-info);
   --graph-line-width: 3;

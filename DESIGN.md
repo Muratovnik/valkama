@@ -2883,19 +2883,34 @@ ring takes `Highlight` too, told from the card's own edge. A frame, its ground c
 outlined; and its edge fills what is finished, dashes what
 has begun (review and work under way) and leaves the rest an empty outlined track.
 
-Nothing on the field moves: no sign turns and nothing runs along a line. An animation
-anywhere on the field makes the browser repaint or re-layer the whole field on every
-frame, so on a large space the field kept a processor busy at rest and made every pan
-dearer. The working sign stands still on a card and a block, in a frame's count and in
-the key, as every other sign does, and so does the ring round work going on; shape and
-word tell working, asking, waiting, held and silent apart, and the live line says that work goes on by its width and hue alone. Elsewhere the
-working sign turns, as on a tile and in the rail, where it stands alone. A frame of the
-stream changes a line's look or a sign at once, with nothing easing in or out: a
-background refresh is never animated. The layout and the camera do not move for live
+On the field only work going on moves: dots run along each live line from its source to
+its target, the way its arrow points, so the line says both that work goes on along the
+link and which way the dependence runs. A dot is 6px across, in the hue of work under way
+ringed in the field's ground so it reads apart from the live line under it, and it keeps
+that size, a speed of 40px a second and a spacing of 80px or more on the screen however
+far out the camera stands, following the zoom in quarters of a halving as the ring does: a
+speed set in the field's units crept a few pixels a second far out, which is why the comets
+that once ran along lines were taken off. Each line starts its dots at a phase of its own,
+so the dots of the lines meeting at one card do not leave it together. A line under 16px on
+the screen carries none, a long one 12 at most, and the lines in sight 48 together at most,
+each its share by its length and one at least. Only a line in sight when the camera last
+came to rest carries dots; while the camera moves every dot stands where it is and moves
+with the field, and once the camera has stood still for 0.2s the dots run on. Each dot is
+a layer of its own the browser composes at every frame the camera moves, so a dot out of
+sight, or running through a pan, cost the page's frames: the whole space's six hundred ran
+a pan's frames late. A dot moves by its transform and its opacity alone, which the browser
+runs off the page's thread, in one layer over every card and line: a moving thing among the
+field's drawings makes the browser re-layer everything painted after it on every frame.
+Nothing else on the field moves: no sign turns. The working sign stands still on a card and
+a block, in a frame's count and in the key, as every other sign does, and so does the ring
+round work going on; shape and word tell working, asking, waiting, held and silent apart.
+Elsewhere the working sign turns, as on a tile and in the rail, where it stands alone. A
+frame of the stream changes a line's look or a sign at once, with nothing easing in or out:
+a background refresh is never animated. The layout and the camera do not move for live
 work: it is laid on the placed field by id and takes no part in what decides the layout,
-and a refresh never moves the camera. With nothing on the field moving there is nothing
-to stop, so the field offers no switch for motion, and a preference for reduced motion
-changes nothing there.
+and a refresh never moves the camera. Under a preference for reduced motion no dot moves:
+each stands in the middle of its share of the line, so the line still says that work goes
+on along it.
 
 A card is a bar that never moves and one scroller under it, and no layout in it
 depends on where that scroller stands. Its head waits for the record: going from a

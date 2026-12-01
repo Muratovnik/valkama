@@ -32,6 +32,7 @@ import GraphFrame from '@/widgets/work-item-graph/components/GraphFrame.vue'
 import GraphFrameHeads from '@/widgets/work-item-graph/components/GraphFrameHeads.vue'
 import GraphLayoutStatus from '@/widgets/work-item-graph/components/GraphLayoutStatus.vue'
 import GraphLegend from '@/widgets/work-item-graph/components/GraphLegend.vue'
+import GraphLiveFlow from '@/widgets/work-item-graph/components/GraphLiveFlow.vue'
 import GraphNodeCard from '@/widgets/work-item-graph/components/GraphNodeCard.vue'
 import { useGraphCamera } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
 import { provideGraphFarDash } from '@/widgets/work-item-graph/composables/useGraphFarDash.ts'
@@ -280,7 +281,11 @@ const chainChip = computed(() =>
   props.chain ? { reference: props.chain.reference, total: props.chain.total } : null,
 )
 
-const { nodes: flowNodes, edges: flowEdges } = useGraphFlowElements({
+const {
+  nodes: flowNodes,
+  edges: flowEdges,
+  liveLines,
+} = useGraphFlowElements({
   focusSet,
   placed: drawnField,
   moving,
@@ -503,6 +508,9 @@ function toggleFrame(frameId: string) {
             @focus="onNodeFocus"
             @blur="onNodeBlur"
           />
+        </template>
+        <template #pane>
+          <GraphLiveFlow :lines="liveLines" />
         </template>
         <template #overlay>
           <GraphEdgeLabels

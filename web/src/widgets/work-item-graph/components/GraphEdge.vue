@@ -2,9 +2,10 @@
 /**
  * One drawn line, along the route the layout gave it.
  *
- * A line live work runs along looks so by its stroke alone, which the field gives it
- * (`GraphField`): nothing runs along it, since anything moving on the field repaints the
- * whole field on every frame.
+ * A line live work runs along looks so by its stroke, which the field gives it (`GraphField`).
+ * The dots that run along it are not drawn here but in one layer over the field
+ * (`GraphLiveFlow`): a moving thing among the lines would give everything painted after it a
+ * layer of its own.
  *
  * A block is one solid path. A context line is dashed, and its dashes are drawn as its
  * straight runs (`routeRuns`), each marked `data-dash` and starting its dash as far into

@@ -3,7 +3,7 @@
  * it: where the camera stands, and which card a press opened.
  */
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { broadSpace } from '../fixtures/graphSpaces.ts'
 import { installBackend } from './backend.ts'
@@ -89,6 +89,23 @@ export async function zoomNow(page: Page) {
 export async function settledZoom(page: Page) {
   const { zoom } = await settledCamera(page)
   return zoom
+}
+
+/**
+ * Nearer in with the wheel over `target`, which stays under it, until the camera stands at
+ * `zoom`, and say where it stopped. At the whole field a frame's air or a card can be under a
+ * pixel, too thin to press by test.
+ */
+export async function nearerOn(page: Page, target: Locator, zoom: number) {
+  for (let turn = 0; turn < 60 && (await zoomNow(page)) < zoom; turn += 1) {
+    const box = await target.boundingBox()
+    if (!box) throw new Error('the target is not drawn')
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    const was = await zoomNow(page)
+    await page.mouse.wheel(0, -60)
+    await expect.poll(() => zoomNow(page)).toBeGreaterThan(was)
+  }
+  return settledZoom(page)
 }
 
 /** Wheel the camera out round the middle of the field until it stands under `ceiling`. */
