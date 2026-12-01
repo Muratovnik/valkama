@@ -37,12 +37,12 @@ splitting one or a part off it, or handing items to other agents.
    directory name. Without `valkama` on PATH, run
    `%LOCALAPPDATA%\Valkama\bin\valkama.cmd`.
 2. **Find the item before filing one.** `search_work_items` with two or three
-   telling words, not a sentence: an item matches when it holds every word, in any
-   field, each by its first five letters (`searching` finds `search`), best match
-   first; a reference (`MAIN-12`), or a number (`12`) with `space`, comes first.
-   `exact: true` matches one substring, so with `open: true` it finds the open items
-   naming a path. `list_work_items` filters by `state`, `category`, `kind`, `parent`,
-   `owner`, `project` and `label` (a search too). Claim the item that covers the work.
+   telling words: an item holds every word by its first five letters, more of them
+   in its title first. `queries` asks each wording in one call (both languages,
+   references); `similar: true` reads the title you would file, closed items too;
+   see [searching](references/tools.md#searching). `list_work_items` filters by
+   `state`, `category`, `kind`, `parent`, `owner`, `project` and `label` (a search
+   too). Claim the item that covers the work.
 3. **File it only when none does.** `create_work_item` with a `title` and a
    `description` that is the brief: goal, context, constraints, the "done when" and
    its verify command. Name the projects the change touches (`projects`). A part of

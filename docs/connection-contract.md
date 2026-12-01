@@ -162,7 +162,11 @@ answers with the full item.
 reference, or `null`), `claim_ref` and `claim_state`, plus `comment_hit` and
 `summary_hit` on a search that matched there. The row of an accepted open goal or
 stage has `state` `null` and adds its `container_state` (see
-[The work model](#the-work-model)). Without a `limit` they return at most 50 rows.
+[The work model](#the-work-model)). Without a `limit` a list returns at most 50 rows.
+A search's row says only what tells its item apart: it leaves out a `null`
+`parent`, an empty `claim_ref`, a `claim_state` that is `null` or `live`, and, for
+a closed item, `priority`, `claim_ref`, `claim_state` and `withheld`. Without a
+`limit` a search returns at most 10 rows a query.
 A search reads its query as words: an item matches when its title, description,
 labels, source, the ids of its projects (see
 [The projects an item changes](#the-projects-an-item-changes)), summary,
@@ -172,10 +176,13 @@ is split into words as any text is, so `relay` and `service` each find an item
 that names `event-relay-service`; a project's display name is not searched, and
 a goal or stage, which names no projects, is not found by those of its tasks.
 Words such as `the` or `and` are left out of a query that has others.
-The best match comes first, the title weighing three times the rest, and a tie
-goes to the most recently changed item. `comment_hit`, `question_hit` and
-`summary_hit` then name the newest comment, decision or question holding every
-word, and whether the summary does. A search whose query is exactly a work-item
+An item whose title holds more of the words comes first, then the best match
+over every field, the title weighing three times the rest, and a tie goes to the
+most recently changed item. `comment_hit`, `question_hit` and `summary_hit` then
+name the newest comment, decision or question holding every word, and whether
+the summary does; a hit is the stretch of that text around the first word that
+matched, on one line, at most 120 characters with `…` where it was cut, a report
+read as the text of its fields. A search whose query is exactly a work-item
 reference -- `MAIN-12`, in any case, with surrounding spaces ignored -- is read
 as one phrase, as every query was before words: it answers that item first, and
 every other match keeps its order, most recently changed first. A query that is
@@ -184,6 +191,24 @@ scoped to a space that is one item, and without a space it is each space's item
 12. A store whose word index cannot be read -- a SQLite without FTS5, or an
 attached store an earlier build wrote -- reads every query as one phrase, and a
 phrase finds an item when it stands in the id of one of its projects as well.
+
+`search_work_items` takes `queries`, a list of at most 10, as well as or instead
+of `query`, which is then the first of them; one of the two is required. Each is
+read with the same filters, `limit` and `offset`, and each item comes once, in
+the order of the first query finding it, with `found_by` naming every query that
+found it when there were several. The page is `truncated` when any query's was.
+When every word of a query of several words finds fewer than three items on a
+first page, the answer adds `any_word`: up to five rows a query, none already on
+the page, of the items whose title or description holds any of its words, best
+first, the title weighing three times the description -- the pick
+`create_work_item`'s `similar` makes, a looser one than a match. A reference, a
+number alone and an `exact` query add none. `similar: true` reads the query as
+the title of an item about to be filed and answers that pick alone, closed items
+too unless `open` says otherwise, writing nothing. `GET /api/planning/search`
+takes `q` once a query, and `similar=true`; it adds `any_word` only with
+`any_word=true`, which the tool always sends, so a screen's search of one `q`
+answers as before.
+
 `list_work_items` also takes `parent`, a work item by reference or id, and then
 lists only that item's children; the HTTP read `GET /api/planning/work-items`
 takes the same `parent` parameter. An unknown `parent` is refused with

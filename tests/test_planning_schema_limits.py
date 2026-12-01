@@ -227,6 +227,7 @@ class SchemaLimitTests(unittest.TestCase):
             ("list_work_items", "label"): plain(lambda v: {"space": "LIM", "label": v}),
             ("get_work_item_chain", "id"): plain(lambda v: {"id": v}),
             ("search_work_items", "query"): plain(lambda v: {"query": v}),
+            ("search_work_items", "queries[]"): plain(lambda v: {"queries": ["first", v]}),
             ("search_work_items", "space"): plain(lambda v: {"query": "first", "space": v}),
             ("search_work_items", "label"): plain(lambda v: {"query": "first", "label": v}),
             ("claim_work_item", "id"): plain(lambda v: {"id": v}),

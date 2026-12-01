@@ -75,6 +75,16 @@ MAX_SEARCH_PAGE = 200
 #: The longest query a search reads.
 MAX_QUERY = 200
 
+#: The most queries one search reads at once.
+MAX_QUERIES = 10
+
+#: A first page of fewer matches holding every word than this adds the pick by any
+#: word, when the query has two words or more for it to loosen.
+ANY_WORD_BELOW = 3
+
+#: How many items the pick by any word adds to a search, for each query it loosens.
+ANY_WORD_LIMIT = 5
+
 # -- reading -----------------------------------------------------------------
 
 
@@ -492,6 +502,7 @@ def search_work_items(
     label: str | None = None,
     exact: bool = False,
     open_items: bool | None = None,
+    similar: bool = False,
 ) -> list[dict]:
     """Items whose text, labels, source, projects, summary, comments or questions carry the query.
 
@@ -518,6 +529,10 @@ def search_work_items(
     either case, such as a path a cleanup must find the open items naming. `label`
     keeps the items that carry it themselves, as the list's does, and `open_items`
     the open items, or with False the closed ones.
+
+    `similar` reads the query as the title of an item about to be filed and answers
+    the pick `create_work_item`'s similar makes after the write (`words.any_rows`):
+    the items whose title or description holds any of its words, best first.
     """
 
     text = model.text_field(query, "query", limit=MAX_QUERY)
@@ -526,6 +541,17 @@ def search_work_items(
     )
     wanted = _label(label) if label is not None else None
     closed = None if open_items is None else not open_items
+    if similar:
+        picked = words.any_rows(
+            conn,
+            words.any_stems(text),
+            space_id=space_id,
+            limit=max(1, int(limit)),
+            offset=model.count_field(offset, "offset"),
+            label=wanted,
+            closed=closed,
+        )
+        return _presented(conn, picked or [])
     found = [] if exact else words.stems(text)
     if found and model.exact_reference(text) is None and model.exact_number(text) is None:
         rows = words.search_rows(
@@ -538,11 +564,7 @@ def search_work_items(
             closed=closed,
         )
         if rows is not None:
-            tree = _page_tree(conn, rows)
-            projects = item_projects.of_items(conn, rows)
-            settings = participation.load(conn)
-            stack = read_model.triage_stacks(conn, rows)
-            return [_word_hit(conn, row, found, tree, projects, settings, stack) for row in rows]
+            return _presented(conn, rows, lambda row: words.hits(conn, row, found))
     return _phrase_search(
         conn,
         text,
@@ -554,23 +576,27 @@ def search_work_items(
     )
 
 
-def _word_hit(
+def _presented(
     conn: sqlite3.Connection,
-    row: sqlite3.Row,
-    found: list[str],
-    tree: item_tree.Tree,
-    projects: Mapping[str, list[dict]],
-    settings: participation.Settings,
-    stack: Mapping[str, dict],
-) -> dict:
-    """One item a word search found, with the lines that say why (`words.hits`)."""
+    rows: Sequence[sqlite3.Row],
+    why: Callable[[sqlite3.Row], dict[str, object]] | None = None,
+) -> list[dict]:
+    """The items a search found as a list shows them, each with what `why` says of it,
+    such as the lines that hold the words (`words.hits`)."""
 
-    return {
-        **read_model.present(
-            conn, row, tree=tree, projects=projects, settings=settings, stack=stack
-        ),
-        **words.hits(conn, row, found),
-    }
+    tree = _page_tree(conn, rows)
+    projects = item_projects.of_items(conn, rows)
+    settings = participation.load(conn)
+    stack = read_model.triage_stacks(conn, rows)
+    return [
+        {
+            **read_model.present(
+                conn, row, tree=tree, projects=projects, settings=settings, stack=stack
+            ),
+            **(why(row) if why is not None else {}),
+        }
+        for row in rows
+    ]
 
 
 def _phrase_search(
@@ -645,10 +671,10 @@ def _phrase_search(
         )
         comment_hit = row["comment_hit"] or decisions.get(str(row["work_item_id"]))
         if comment_hit:
-            item["comment_hit"] = str(comment_hit)[:240]
+            item["comment_hit"] = words.excerpt(comment_hit, words.stems(text))
         question = questions.get(str(row["work_item_id"]))
         if question:
-            item["question_hit"] = question[:240]
+            item["question_hit"] = words.excerpt(question, words.stems(text))
         if text.lower() in str(row["summary"] or "").lower():
             item["summary_hit"] = True
         found.append(item)
@@ -657,7 +683,7 @@ def _phrase_search(
 
 def search_work_items_page(
     conn: sqlite3.Connection,
-    query: str,
+    query: str | Sequence[str],
     *,
     space: str | None = None,
     limit: int = 50,
@@ -665,21 +691,106 @@ def search_work_items_page(
     label: str | None = None,
     exact: bool = False,
     open_items: bool | None = None,
+    similar: bool = False,
+    any_word: bool = False,
 ) -> dict:
-    """One page of `search_work_items`, saying whether more follow and from where."""
+    """One page of `search_work_items` for one query or several, saying whether more
+    follow and from where.
 
+    Several queries are each read with the same filters, limit and offset, and their
+    items answered once each, in the order of the first query finding them; then
+    each item names in `found_by` the queries that found it. The page was cut when
+    any query's was, and the next page asks every query from `next_offset`.
+
+    `any_word` adds to a first page the looser pick by any word (`words.any_rows`)
+    for each query whose every word found fewer than `ANY_WORD_BELOW` items, as
+    `any_word`: at most `ANY_WORD_LIMIT` items a query, none already on the page. A
+    reference, a number, an exact substring and a query of one word have nothing to
+    loosen, and `similar` is that pick already.
+    """
+
+    asked = [query] if isinstance(query, str) else list(query)
+    if not asked:
+        raise model.PlanningError("query is required")
+    if len(asked) > MAX_QUERIES:
+        raise model.PlanningError(f"queries must hold at most {MAX_QUERIES} queries")
+    texts = list(dict.fromkeys(model.text_field(text, "query", limit=MAX_QUERY) for text in asked))
+    many = len(texts) > 1
     size = max(1, min(int(limit), MAX_SEARCH_PAGE))
-    found = search_work_items(
+    page: dict[str, dict] = {}
+    truncated = False
+    loosen: list[str] = []
+    for text in texts:
+        found = search_work_items(
+            conn,
+            text,
+            space=space,
+            limit=size + 1,
+            offset=offset,
+            label=label,
+            exact=exact,
+            open_items=open_items,
+            similar=similar,
+        )
+        truncated = truncated or len(found) > size
+        _gather(page, found[:size], text if many else None)
+        if any_word and not (exact or similar or offset) and len(found) < ANY_WORD_BELOW:
+            loosen.append(text)
+    answer: dict = {
+        "work_items": list(page.values()),
+        "truncated": truncated,
+        "next_offset": offset + size if truncated else None,
+    }
+    loose: dict[str, dict] = {}
+    for text in loosen:
+        found = _any_word(
+            conn, text, space=space, label=label, open_items=open_items, seen=[*page, *loose]
+        )
+        _gather(loose, found, text if many else None)
+    if loose:
+        answer["any_word"] = list(loose.values())
+    return answer
+
+
+def _gather(into: dict[str, dict], found: list[dict], text: str | None) -> None:
+    """Add items once each, by id; with `text`, each names the queries that found it."""
+
+    for item in found:
+        kept = into.setdefault(str(item["work_item_id"]), item)
+        if text is not None:
+            kept.setdefault("found_by", []).append(text)
+
+
+def _any_word(
+    conn: sqlite3.Connection,
+    text: str,
+    *,
+    space: str | None,
+    label: str | None,
+    open_items: bool | None,
+    seen: list[str],
+) -> list[dict]:
+    """The items holding any word of a query of several words, the ones in `seen` left
+    out; nothing for a reference or a number, which are read as a phrase."""
+
+    if model.exact_reference(text) is not None or model.exact_number(text) is not None:
+        return []
+    if len(words.stems(text)) < 2:
+        return []
+    rows = words.any_rows(
         conn,
-        query,
-        space=space,
-        limit=size + 1,
-        offset=offset,
-        label=label,
-        exact=exact,
-        open_items=open_items,
+        words.any_stems(text),
+        space_id=(
+            str(read_model.space_row(conn, space)["planning_space_id"])
+            if space is not None
+            else None
+        ),
+        limit=ANY_WORD_LIMIT,
+        label=_label(label) if label is not None else None,
+        closed=None if open_items is None else not open_items,
+        excluded=seen,
     )
-    return _page(found, size, offset)
+    return _presented(conn, rows or [])
 
 
 def _page(found: list[dict], size: int, offset: int) -> dict:

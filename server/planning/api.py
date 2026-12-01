@@ -526,17 +526,24 @@ def _session_usage(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]
 
 
 def _search(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    """`q` once, or once a query for several (`service.search_work_items_page`)."""
+
+    queries = [value for value in parameters.get("q") or [] if value != ""]
+    if not queries:
+        _required(parameters, "q")
     return {
         "interface_version": PLANNING_API_INTERFACE,
         **service.search_work_items_page(
             conn,
-            _required(parameters, "q"),
+            queries,
             space=_first(parameters, "space"),
             label=_first(parameters, "label"),
             exact=_switch(parameters, "exact"),
             open_items=None if _first(parameters, "open") is None else _switch(parameters, "open"),
             limit=_int(_first(parameters, "limit"), "limit", 50),
             offset=_offset(parameters),
+            similar=_switch(parameters, "similar"),
+            any_word=_switch(parameters, "any_word"),
         ),
     }
 
