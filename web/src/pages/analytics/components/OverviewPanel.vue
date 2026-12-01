@@ -134,7 +134,10 @@ const pending = useAnewDimmed(usePanelStanding())
  * A box short of the floor by no more than the air the panel keeps under its content gives up
  * that much of the air instead (`air`): the content stands whole inside the box, and a scroll
  * would have moved nothing but a few pixels of air. Shorter still, the panel keeps all its air
- * and scrolls, and what it scrolls to is content.
+ * and scrolls, and what it scrolls to is content. "No more" is counted as the browser scrolls, by
+ * whole pixels, rounding a reach past the box's edge of under half a pixel away and one of half
+ * or more up to a pixel: counted to the fraction, a reach of 24.45 pixels past a padding of 24 kept
+ * the air, and the panel scrolled 24 pixels, all of them air but half a pixel.
  */
 const FLOOR = 200
 const panel = ref<HTMLElement | null>(null)
@@ -173,7 +176,7 @@ function fit() {
   const next = Math.max(0, Math.floor(added + room))
   // How far the content still reaches into the air with the field at `next`: only at the floor.
   const short = next - added - room
-  air.value = short > 0 && short <= padding ? Math.ceil(short) : 0
+  air.value = short > 0 && Math.round(short) <= padding ? Math.ceil(short) : 0
   grow.value = next
 }
 
