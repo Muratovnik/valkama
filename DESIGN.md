@@ -1174,14 +1174,16 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   top, over no other row — the rail's past the rail's edge, a tile's past the Analytics rail,
   a row's past the list view's table — on the left where the right has no room, on the roomier
   side drawn narrower down to 12rem where neither holds it, and above its element where neither
-  has even that. A list of rows wide enough to hold a hint (`data-hint-list="wide-rows"`), as the
-  settings sheet and a card's checklist are, keeps it inside its element's own row instead:
-  beside the element on the side of the row with more room, level with the row's top, over
-  the row's own label and no other row, and drawn as wide as that room, up to 40rem, so a long
-  one takes as few lines as the row's height allows. A hint of a chart's mark — a period's
-  stack, a small chart's column and its name, a ranked row's bar, a reading of a step line, a
-  sector of a ring — stands at that mark, by one rule, whatever the chart: the mark declares
-  itself (`data-hint-mark`, a point `data-hint-point`), and the hint's start stands 6px past
+  has even that, or where, drawn that narrow, it comes out taller than the window holds 8px
+  short of its top and its foot: there it takes its whole width. A list of rows wide enough to
+  hold a hint (`data-hint-list="wide-rows"`), as the settings sheet and a card's checklist are,
+  keeps it inside its element's own row instead: beside the element on the side of the row with
+  more room, level with the row's top, over the row's own label and no other row, and drawn as
+  wide as that room, up to 40rem, so a long one takes as few lines as the row's height allows.
+  A hint of a chart's mark — a period's stack, a small chart's column and its name, a ranked
+  row's bar, a reading of a step line, a sector of a ring — stands at that mark, by one rule,
+  whatever the chart: the mark declares itself (`data-hint-mark`, a point `data-hint-point`),
+  and the hint's start stands 6px past
   the mark's right edge, level with its top; at a point, and at a column of nothing on its floor,
   at its top right, 6px past it and over it. Where the chart's frame (`data-hint-frame`, else
   the window) has no room on the right it stands mirrored on the left, where the window has no
@@ -1360,7 +1362,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   bare share, figures and shares each in a right-aligned column of tabular figures that never
   wraps, and what is said of it under the rows, first a figure the chart does not draw, such as
   the hour price below, each a line across the hint, so it never widens the figures' column of a
-  hint narrowed beside its column; its words stay what assistive technology reads.
+  hint narrowed beside its column. Such a figure stays on one line with the two words before it,
+  «agent time: $4.6K/h», and stands as far from the note under it as from the rows over it;
+  its words stay what assistive technology reads.
   The row of the segment the pointer or the keyboard stands on is marked by a band and a
   semibold name, and the mark follows it without the hint opening again or moving. A press or
   Escape closes the hint; resting on what was pressed brings none back, and another part of the

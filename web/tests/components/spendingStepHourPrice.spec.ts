@@ -13,7 +13,7 @@ import SpendingDays from '@/pages/analytics/components/SpendingDays.vue'
 
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
 import type { Usage } from '@/shared/api/analyticsApi.ts'
-import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
+import { noteText, tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
 import { momentAt, serveUsage, task, usageAnswer } from '../fixtures/analytics.ts'
 import { analyticsI18n } from '../support/analyticsReads.ts'
@@ -41,14 +41,14 @@ function hourLines(steps: ReturnType<typeof mountSteps>) {
     const grid = typeof hint === 'object' && hint ? hint.body : null
     const line = grid?.notes?.find((one) => typeof one === 'object' && one.key === 'per-hour')
     return typeof line === 'object'
-      ? { text: line.text, said: step.attributes('data-tooltip') ?? '' }
+      ? { text: noteText(line), figure: line.figure, said: step.attributes('data-tooltip') ?? '' }
       : null
   })
 }
 
 /** Each step's hour price, the figure after its line's name; null where it has none. */
 const figures = (steps: ReturnType<typeof mountSteps>) =>
-  hourLines(steps).map((line) => line?.text.split(': ').at(-1) ?? null)
+  hourLines(steps).map((line) => line?.figure ?? null)
 
 /**
  * Three days: Monday five hours on two tasks, $118 and 7 million tokens anew — $23.6 and 1.4

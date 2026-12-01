@@ -16,7 +16,8 @@
  *
  * What the manager does not decide is decided here:
  * - Where a hint stands is its kind's, its mark's and its list's (`hintPlacement.ts`), asked as
- *   it opens; the library keeps it inside the window from there, a hint aside of a list or at a
+ *   it opens, and again once a hint drawn narrower beside its element came out taller than the
+ *   window; the library keeps it inside the window from there, a hint aside of a list or at a
  *   mark read against a box that follows its row or its mark as the page moves.
  * - A hint of the `clipped` kind is not drawn here: its words are laid whole over the cut ones
  *   (`WholeText`), the second surface of this host. Words hidden whole, as an icon rail's labels,
@@ -163,14 +164,50 @@ let markWatch: MutationObserver | null = null
 /** What a mark's change that asks for its place again is: its point, its look, its size. */
 const MARK_CHANGES = ['data-hint-point', 'class', 'style']
 
+/**
+ * The shown hint came out, drawn narrower beside its element, taller than the window holds, so it
+ * stands above its element as wide as a hint is drawn (`tall` in `hintPlacement.ts`). Held until
+ * another hint shows: drawn wide, it fits, and asked again it would go back beside and run past
+ * the window once more.
+ */
+let tall = false
+/** Places the shown hint again, as its mark, its faces or its height ask. */
+let placeAgain: (() => void) | null = null
+
+/**
+ * Whether the shown hint, drawn narrower beside its element, is taller than the window holds
+ * `EDGE` short of its top and its foot; if so, it is placed again, above its element. It is
+ * measured at the width its place draws it, since the library gives it that width only after it
+ * has placed it: measured once the library had, the hint stood a frame past the window's foot
+ * before it moved, in full sight when it passed on from a neighbour's.
+ */
+function measureNarrowed() {
+  const widest = place.value?.widest
+  const surface = widest && !tall ? document.querySelector<HTMLElement>('.tooltip-hint') : null
+  if (!surface) return
+  const given = surface.style.maxInlineSize
+  surface.style.maxInlineSize = `${widest}px`
+  const height = surface.getBoundingClientRect().height
+  surface.style.maxInlineSize = given
+  if (height <= document.documentElement.clientHeight - 2 * EDGE) return
+  tall = true
+  placeAgain?.()
+}
+
+// A hint drawn narrower beside its element is measured as soon as it is drawn, before the window
+// shows it, and again when what it says changes while it shows.
+watch([place, hint], measureNarrowed, { flush: 'post' })
+
 // As a hint opens on an element, measured then: whether its words are cut, and where it stands.
 // Where it stands is asked again while it shows, on the mark as drawn then, whenever the mark
 // changes — a ring's point following the pointer round a sector, a reading's dot drawn larger
-// under the pointer after the hint was placed — and once the page's faces have loaded, since
-// a width measured in a face not yet loaded is another face's.
+// under the pointer after the hint was placed — once the page's faces have loaded, since a width
+// measured in a face not yet loaded is another face's, and once it came out too tall beside it.
 watch(shown, (element) => {
   markWatch?.disconnect()
   markWatch = null
+  tall = false
+  placeAgain = null
   const tooltip = element ? tooltipOf(element) : undefined
   if (!element || !tooltip) return
   whole.value = Boolean(tooltip.words) && textIsClipped(element)
@@ -181,8 +218,9 @@ watch(shown, (element) => {
   const placeNow = () => {
     if (shown.value !== element) return
     const width = tooltip.body ? bodyWidth(tooltip.body) : hintWidth(lines)
-    place.value = hintPlaceOf(element, { asked: tooltip.asked, kind }, width)
+    place.value = hintPlaceOf(element, { asked: tooltip.asked, kind, tall }, width)
   }
+  placeAgain = placeNow
   placeNow()
   const mark = place.value?.markElement
   if (mark) {

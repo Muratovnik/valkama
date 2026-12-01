@@ -148,7 +148,7 @@ describe('the hint of a mark', () => {
     assert.ok(one && other)
     const hint = periodHint(one, { words, formatValue: String })
     assert.deepEqual(hint.body.notes, [
-      { key: 'per-hour', text: 'Price of an hour: $3/h' },
+      { key: 'per-hour', name: 'Price of an hour', figure: '$3/h' },
       'Switched to B',
     ])
     assert.equal(

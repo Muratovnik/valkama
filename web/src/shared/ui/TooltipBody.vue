@@ -8,6 +8,13 @@
  * and shares stand in columns of their own, at their right edge in figures of one width, and never
  * wrap; a name wraps where the hint has no room for it.
  *
+ * A note that is a figure with what it is, «name: figure», keeps its figure on one line with the
+ * two words before it, the phrase it is a figure of: wrapped at the hint's widest, the hour price
+ * broke «agent / time: $4.6K/h» and left «23,6 $/ч» alone on a line. The phrase moves to the next
+ * line whole, and wraps inside only where no line of the hint holds it. That note stands as far
+ * from the notes under it as the first note stands from the rows: 2.85px under it, its two lines
+ * and the notes under them read as one block.
+ *
  * Every row is a subgrid of the one grid, so a row's band spans the whole hint and its cells keep
  * the grid's columns. The row of the part the pointer or the keyboard stands on (`current`) is
  * marked by a band and a semibold name, and every name that can be marked is held as wide and as
@@ -42,12 +49,21 @@ const shares = computed(() => props.body.rows.some((row) => Boolean(row.share)))
 /** Whether the row is the one the pointer or the keyboard stands on. */
 const isCurrent = (row: TooltipRow) => Boolean(row.key) && row.key === props.current
 
-/** The notes as drawn: each one's words, and its key where it has one. */
+/** How many words before a note's figure stand on one line with it. */
+const HELD_WORDS = 2
+
+/**
+ * The notes as drawn: each one's words; a figure's, its key, and its figure with the words before
+ * it that stand on one line with it (`held`), apart from the words before those.
+ */
 const notes = computed(() =>
-  (props.body.notes ?? []).map((note) => ({
-    text: noteText(note),
-    key: typeof note === 'string' ? undefined : note.key,
-  })),
+  (props.body.notes ?? []).map((note) => {
+    if (typeof note === 'string') return { text: note }
+    const words = note.name.split(' ')
+    const lead = words.slice(0, -HELD_WORDS).join(' ')
+    const held = noteText({ ...note, name: words.slice(-HELD_WORDS).join(' ') })
+    return { text: lead ? `${lead} ` : '', held, key: note.key }
+  }),
 )
 </script>
 
@@ -144,8 +160,14 @@ const notes = computed(() =>
       v-for="(note, at) in notes"
       :key="`note-${at}`"
       class="tooltip-body-note"
+      :class="{ 'tooltip-body-figure-note': note.held }"
       :data-note="note.key"
-      >{{ note.text }}</span
+      >{{ note.text
+      }}<span
+        v-if="note.held"
+        class="tooltip-body-held-figure"
+        >{{ note.held }}</span
+      ></span
     >
   </div>
 </template>
@@ -263,5 +285,17 @@ const notes = computed(() =>
   .tooltip-body-row + & {
     margin-block-start: var(--space-1);
   }
+
+  /* As far under a figure's note as the first note stands under the rows: a row's inset, then
+     the room before the first note. */
+  .tooltip-body-figure-note + & {
+    margin-block-start: calc(var(--space-hair) + var(--space-1));
+  }
+}
+
+/* A figure with the words before it: one box on one line, moved to the next whole, wrapped inside
+   only where no line holds it. */
+.tooltip-body-held-figure {
+  display: inline-block;
 }
 </style>

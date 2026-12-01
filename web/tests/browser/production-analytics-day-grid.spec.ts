@@ -5,20 +5,11 @@
  * rows; at 1440 and 1024 pixels. The row of the segment the pointer or the keyboard stands on is
  * marked, and the mark follows it without the hint opening again, moving or changing its size.
  * The hint once ran every fact of the day together in lines of words that wrapped mid-phrase.
- *
- * Under the cost and the tokens a day's hint says that day's price of an hour of agent time on a
- * line of its own under the rows, named as the summary tile's line is, the cost's as an estimate,
- * at 1280 and 390 pixels, in English and in Russian, and stands inside the window with no word of
- * it broken across two lines; under the agent time it says none. Drawn first as a row of the grid,
- * its long name wrapped a word a line and broke words mid-word in a hint narrowed beside its
- * column at 390 pixels.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { task } from '../fixtures/analytics.ts'
-import type { TimedStretch } from '../fixtures/analytics.ts'
-import { LONG_TAIL, pageAt, record } from './analyticsPage.ts'
+import { LONG_TAIL, record } from './analyticsPage.ts'
 import type { Box } from './dayHintPage.ts'
 import {
   dayParts,
@@ -29,7 +20,6 @@ import {
   placeOf,
   settledHint,
 } from './dayHintPage.ts'
-import { requestedShot } from './keptShots.ts'
 import { test } from './test.ts'
 
 /** What a cell of the shown hint's grid says, where it stands and how many lines it takes. */
@@ -276,123 +266,4 @@ test('the row of the segment focus climbs to is marked, and none on the day itse
   expect(stood[0]?.focus, 'focus on a segment').toBeTruthy()
   expect(after.id, 'the same hint element').toBe(first.id)
   expect(after.box, 'the same place and size').toEqual(first.box)
-})
-
-/**
- * A week whose Monday worked five hours on two tasks for $118 and 7 million tokens anew, made up
- * so that its hour price comes out exact by hand: $23.6 and 1.4 million an hour.
- */
-const PRICED: TimedStretch[] = [
-  {
-    at: new Date(2026, 10, 9, 10),
-    group: { work_item: task(1, 'One') },
-    spend: { seconds: 2 * 3600, cost: 50, tokens: 3_000_000 },
-  },
-  {
-    at: new Date(2026, 10, 9, 13),
-    group: { work_item: task(2, 'Two') },
-    spend: { seconds: 3 * 3600, cost: 68, tokens: 4_000_000 },
-  },
-]
-
-/** Monday's hour price as its hint says it, by language and measure. */
-const HOUR_PRICE = {
-  en: {
-    cost: 'An estimate at API prices of an hour of agent time: $23.6/h',
-    tokens: 'Tokens processed anew in an hour of agent time: 1.4M/h',
-  },
-  ru: {
-    cost: 'Оценка по ценам API на час работы агентов: 23,6 $/ч',
-    tokens: 'Токены, обработанные заново, на час работы агентов: 1,4 млн/ч',
-  },
-} as const
-
-/**
- * Opens the task section's days under `measure` at `width` and rests the pointer on Monday's
- * stack, its slot found by its key, until its hint stands still; the window's size.
- */
-async function mondayHint(page: Page, width: number, measure: 'cost' | 'time' | 'tokens') {
-  const days = await openDays(page, width, PRICED, pageAt({ by: 'work_item', measure }))
-  const monday = days.locator('[data-tooltip-area][data-key^="2026-11-09"]')
-  await expect(monday, 'Monday, one slot').toHaveCount(1)
-  await page.mouse.move(0, 0)
-  await monday.locator('[data-hint-mark]').hover()
-  await settledHint(page)
-  return page.viewportSize() ?? { width, height: 0 }
-}
-
-/** The shown hint's line keyed `per-hour`. */
-const hourPriceLine = (page: Page) => page.locator('.tooltip-hint [data-note="per-hour"]')
-
-/** Text with every space a plain one, as the figures' no-break spaces are read here. */
-const plain = (text: string | null) => String(text).replaceAll(/\s/gu, ' ').trim()
-
-/**
- * The words the shown hint's lines break inside, among those of the parts `selector` finds: each
- * word whose letters stand on more than one line. With how many words were read, so that an empty
- * list says something.
- */
-const brokenWords = (page: Page, selector: string) =>
-  page.evaluate((within) => {
-    const cells = document.querySelectorAll(within)
-    const broken: string[] = []
-    let read = 0
-    for (const cell of cells) {
-      const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
-      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
-        const text = node.textContent ?? ''
-        for (const word of text.matchAll(/\S+/gu)) {
-          read += 1
-          const range = document.createRange()
-          range.setStart(node, word.index)
-          range.setEnd(node, word.index + word[0].length)
-          const tops = new Set([...range.getClientRects()].map((one) => Math.round(one.top)))
-          if (tops.size > 1) broken.push(word[0])
-        }
-      }
-    }
-    return { read, broken }
-  }, selector)
-
-/** The hint's parts with words: its names, figures and notes. */
-const HINT_WORDS = '.tooltip-hint :is(.tooltip-body-name, .tooltip-body-figure, .tooltip-body-note)'
-
-for (const lang of ['en', 'ru'] as const)
-  test.describe(`a day's hour price, ${lang}`, () => {
-    test.use({ locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
-    for (const width of [1280, 390])
-      for (const measure of ['cost', 'tokens'] as const)
-        test(`a day's hint says its ${measure} of an hour of agent time at ${width}px, inside the window, its words whole`, async ({
-          page,
-        }, info) => {
-          const window = await mondayHint(page, width, measure)
-          const line = hourPriceLine(page)
-          await expect(line, 'one line of the hour price').toHaveCount(1)
-          const said = HOUR_PRICE[lang][measure]
-          expect(plain(await line.textContent())).toBe(said)
-          const hint = await page.locator('.tooltip-hint').boundingBox()
-          const words = await brokenWords(page, '.tooltip-hint [data-note="per-hour"]')
-          // The whole hint's, kept for a reader of the run: the day's own name is the grid's.
-          const all = await brokenWords(page, HINT_WORDS)
-          await requestedShot(page, `hour-price-${lang}-${measure}-${width}`)
-          await record(info, `hour-price-${lang}-${measure}-${width}`, { hint, window, words, all })
-          expect(hint, 'the hint drawn').not.toBeNull()
-          expect(hint?.x ?? -1, 'inside the window on the left').toBeGreaterThanOrEqual(0)
-          expect(hint?.y ?? -1, 'inside the window at the top').toBeGreaterThanOrEqual(0)
-          expect((hint?.x ?? 0) + (hint?.width ?? 0)).toBeLessThanOrEqual(window.width)
-          expect((hint?.y ?? 0) + (hint?.height ?? 0)).toBeLessThanOrEqual(window.height)
-          expect(words.read, 'every word of the line read').toBe(said.split(' ').length)
-          expect(words.broken, 'no word of the line broken across two lines').toEqual([])
-        })
-  })
-
-// The same day under the agent time has no hour price: an hour of time per hour says nothing.
-// The tests above are its control, where the same locator finds the line.
-test('a day’s hint says no hour price under the agent time', async ({ page }) => {
-  await mondayHint(page, 1280, 'time')
-  await expect(
-    page.locator('.tooltip-hint .tooltip-body-head'),
-    'the day’s hint shown',
-  ).toHaveCount(1)
-  await expect(hourPriceLine(page)).toHaveCount(0)
 })

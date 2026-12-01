@@ -24,7 +24,7 @@ const BODY: TooltipBody = {
     { key: 'b', slot: 2, name: 'B', figure: '2 h', share: '67%' },
     { key: 'a', slot: 1, name: 'A', figure: '1 h', share: '33%' },
   ],
-  notes: [{ key: 'per-hour', text: 'An hour: $3/h' }, 'Switched to B'],
+  notes: [{ key: 'per-hour', name: 'Price of an hour', figure: '$3/h' }, 'Switched to B'],
 }
 
 /** An area as a chart's period is one: the period carries the hint, its parts stand for rows. */
@@ -80,7 +80,9 @@ describe('a hint drawn as a grid', () => {
       { slot: '2', cells: ['B', '2 h', '67%'] },
       { slot: '1', cells: ['A', '1 h', '33%'] },
     ])
-    expect(cells(hint, '.tooltip-body-note')).toEqual(['An hour: $3/h', 'Switched to B'])
+    expect(cells(hint, '.tooltip-body-note')).toEqual(['Price of an hour: $3/h', 'Switched to B'])
+    // A figure's note holds its figure on one line with the two words before it.
+    expect(cells(hint, '.tooltip-body-held-figure')).toEqual(['an hour: $3/h'])
     // A note with a key carries it, and one without carries none.
     const keys = [...(hint?.querySelectorAll<HTMLElement>('.tooltip-body-note') ?? [])].map(
       (note) => note.dataset.note ?? null,

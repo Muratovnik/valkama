@@ -60,7 +60,10 @@
  * A hint stands on the right of a list or a mark where its lines fit there, else on the left,
  * else on the roomier side drawn narrower, down to `NARROWEST_BESIDE`, and above its element where
  * neither side has that much: left to the library, a side with no room squeezed the hint into what
- * room it had, a word a line. Everywhere the hint keeps `EDGE` from the window's edge, and the
+ * room it had, a word a line. A hint that, drawn that narrow, comes out taller than the window
+ * holds (`tall`) stands above its element too, as wide as a hint is drawn: narrowed to 194px
+ * beside its column on a phone, a day of five long names took ten lines a name, 1062px, and ran
+ * 70px past a window 1000px tall. Everywhere the hint keeps `EDGE` from the window's edge, and the
  * library flips a hint below its element to above it where the window has no room below.
  */
 import type { TooltipKind } from '@/shared/ui/tooltipAnchors.ts'
@@ -132,6 +135,12 @@ export interface HintSetting {
   frame?: Pick<Box, 'left' | 'right'> | null
   /** The chart's mark the element's hint speaks for (`data-hint-mark`, `data-hint-point`). */
   mark?: HintMark | null
+  /**
+   * The hint came out, drawn narrower beside its element (`widest`), taller than the window holds
+   * `EDGE` short of its top and its foot; measured as drawn, since only the drawn hint knows how
+   * many lines its words took.
+   */
+  tall?: boolean
 }
 
 export interface HintPlace {
@@ -280,10 +289,11 @@ export function placeWhole({
 /**
  * A hint beside `aside`, on the side asked where its lines fit, else where there is room: inside
  * the chart's frame and inside the window. It asks for `need`, a mark the widest hint's room, and
- * otherwise its own width.
+ * otherwise its own width. Drawn narrower to the room it found, and come out taller than the
+ * window (`tall`), it stands above its element.
  */
 function beside(
-  { aside, frame, rem, width, window }: HintSetting,
+  { aside, frame, rem, tall, width, window }: HintSetting,
   side: 'left' | 'right',
   align: HintAlign,
   need = Math.min(WIDEST * rem, width),
@@ -304,7 +314,7 @@ function beside(
   const open = roomWithin(shown)
   const roomier = open[other] > open[side] ? other : side
   if (open[roomier] >= need) return { align, aside: true, side: roomier }
-  return open[roomier] >= NARROWEST_BESIDE * rem
+  return open[roomier] >= NARROWEST_BESIDE * rem && !tall
     ? { align, aside: true, side: roomier, widest: open[roomier] }
     : ABOVE
 }
@@ -448,7 +458,7 @@ function hintMarkOf(element: HTMLElement): DrawnMark | null {
 function markPlaceOf(
   element: HTMLElement,
   mark: DrawnMark,
-  setting: Pick<HintSetting, 'kind' | 'rem' | 'width' | 'window'>,
+  setting: Pick<HintSetting, 'kind' | 'rem' | 'tall' | 'width' | 'window'>,
 ): HintPlace & { markElement: Element; reference: HintReference } {
   const place = placeHint({
     ...setting,
@@ -481,13 +491,13 @@ function frameIn(element: HTMLElement, container: HTMLElement, list: HintList) {
  */
 export function hintPlaceOf(
   element: HTMLElement,
-  { asked = null, kind }: Pick<HintSetting, 'asked' | 'kind'>,
+  { asked = null, kind, tall = false }: Pick<HintSetting, 'asked' | 'kind' | 'tall'>,
   width: number,
 ): HintPlace & { reference: HTMLElement | HintReference; markElement?: Element } {
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
   const inner = document.documentElement.clientWidth
   const mark = asked ? null : hintMarkOf(element)
-  if (mark) return markPlaceOf(element, mark, { kind, rem, width, window: inner })
+  if (mark) return markPlaceOf(element, mark, { kind, rem, tall, width, window: inner })
   const declared = asked ? null : hintListOf(element)
   const aside = declared
     ? asideBox(element, declared.container, declared.list)
@@ -499,6 +509,7 @@ export function hintPlaceOf(
     kind,
     list: declared?.list ?? null,
     rem,
+    tall,
     width,
     window: inner,
   })

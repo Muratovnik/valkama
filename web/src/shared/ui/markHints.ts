@@ -95,8 +95,7 @@ export function periodHint(stacked: StackedColumn, chart: PeriodHintChart) {
   const { formatShare, formatValue: format, words } = chart
   const largest = [...stacked.segments].sort((left, right) => right.value - left.value)
   const { aside } = stacked.column
-  const said = aside ? [{ key: aside.key, text: `${aside.name}: ${aside.figure}` }] : []
-  const notes = [...said, ...columnNotes(stacked, words, { withSum: true })]
+  const notes = [...(aside ? [aside] : []), ...columnNotes(stacked, words, { withSum: true })]
   const text = lines(
     columnHead(stacked, words, format),
     ...notes.map((note) => noteText(note)),
