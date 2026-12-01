@@ -9,10 +9,11 @@
  * stays while the chart has the layer, drawn or off, so it can be turned on again. The columns'
  * figures are the data and always show.
  *
- * A layer the chart lacks because its read failed (`unread`) keeps its key's room in the legend,
- * unseen (`unseen`), so nothing under the legend moves when a later read brings the layer: a new
- * view whose accounts or period before could not be read drew its legend a line shorter, and the
- * retry that read them moved what stands under the chart down by that line.
+ * A layer the chart lacks because its read is under way or failed (`unread`) keeps its key's room
+ * in the legend, unseen (`unseen`), so nothing under the legend moves when a later read brings the
+ * layer: a new view drew its legend a line shorter while its accounts or period before were read,
+ * or when they could not be, and the read that landed after it, or the retry that read them, moved
+ * what stands under the chart down by that line. A read that brings no layer drops its key.
  */
 import { computed } from 'vue'
 
@@ -46,14 +47,17 @@ export function usePeriodLayers(
       : undefined
   })
 
-  /** The layers whose read failed and that the chart lacks: their keys' room is held unseen. */
+  /**
+   * The layers whose read is under way or failed and that the chart lacks: their keys' room is held
+   * unseen.
+   */
   const unseen = computed<PeriodLayer[]>(() => {
     const has = { outline: Boolean(outline.value), change: Boolean(change.value) }
     return (chart().unread ?? []).filter((layer) => !has[layer])
   })
   /**
    * The keys the legend names, by their words: each layer the chart has, and each it lacks
-   * because its read failed, whose room the legend holds unseen.
+   * because its read is under way or failed, whose room the legend holds unseen.
    */
   const keys = computed(() => {
     const { words } = chart()
