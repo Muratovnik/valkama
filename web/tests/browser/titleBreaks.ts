@@ -97,10 +97,10 @@ export const overflowOf = (text: Locator) =>
     return Math.max(drawn - edge, block.scrollWidth - block.clientWidth)
   })
 
-/** What these checks read of a node of the accessibility tree. */
+/** What these checks read of a node of the accessibility tree: its name is a string. */
 interface AxNode {
   nodeId: string
-  name?: { value?: unknown }
+  name?: { value?: string }
 }
 
 /** An element's node in Chromium's accessibility tree, handed to `read` with the CDP session. */
@@ -139,7 +139,7 @@ async function onAxNode<T>(
  * accessible-name matcher reports, since both are computed apart from the browser's tree.
  */
 export const accessibleName = (page: Page, element: Locator) =>
-  onAxNode(page, element, async (_cdp, node) => String(node?.name?.value ?? ''))
+  onAxNode(page, element, async (_cdp, node) => node?.name?.value ?? '')
 
 /**
  * The text Chromium's accessibility tree holds under an element, its static texts in order and
