@@ -191,7 +191,7 @@ class SameFiguresTests(SectionStore):
 
     def setUp(self) -> None:
         super().setUp()
-        self.answer = self.section()
+        self.drawn = self.section()
         self.by_source = self.command("source")
         self.by_listing = self.command("listing")
         self.rows = {
@@ -199,11 +199,11 @@ class SameFiguresTests(SectionStore):
                 row["group"]["context_source"]["class"],
                 row["group"]["context_source"]["subject"],
             ): row
-            for row in self.answer["rows"]
+            for row in self.drawn["rows"]
         }
 
     def test_the_total_is_the_commands(self) -> None:
-        self.assertEqual(summed([self.by_source["total"]]), summed([self.answer["total"]]))
+        self.assertEqual(summed([self.by_source["total"]]), summed([self.drawn["total"]]))
 
     def test_each_class_is_its_sources_and_the_commands_class(self) -> None:
         classes = {line["class"]: line for line in self.by_source["classes"]}
@@ -239,12 +239,12 @@ class SameFiguresTests(SectionStore):
         )
         self.assertEqual(
             [(line["skill"], line["share"], figures(line)) for line in listed],
-            [(line["skill"], line["share"], figures(line)) for line in self.answer["listing"]],
+            [(line["skill"], line["share"], figures(line)) for line in self.drawn["listing"]],
         )
 
     def test_each_skills_window_is_the_commands(self) -> None:
         self.assertEqual(1, len(self.by_source["skill_windows"]))
-        self.assertEqual(self.by_source["skill_windows"], self.answer["skill_windows"])
+        self.assertEqual(self.by_source["skill_windows"], self.drawn["skill_windows"])
 
 
 class ListingTests(SectionStore):
