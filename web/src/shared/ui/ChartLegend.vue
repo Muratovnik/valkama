@@ -20,12 +20,12 @@
  * `chartLayersStore`). The key stays in the legend either way, pressed while its layer shows
  * (`aria-pressed`), and off, its swatch faint and its name in the tertiary ink struck through, so
  * it says its state by more than a tone and is there to turn the layer back on; the chart says
- * nothing else of it. A layer the chart lacks because its read failed keeps its key's room,
- * unseen and out of reach (`unseen`), so nothing under the legend moves when a later read brings
- * it: dropped, the legend could stand a line shorter and the retry moved the page under it. The
- * hatch's key does not act: the hatch is no layer but how a period still running is drawn, and
- * the series are the data itself, which always shows, so a column's sum never disagrees with the
- * figures beside it.
+ * nothing else of it. A layer the chart lacks because its read is under way or failed keeps its
+ * key's room, unseen and out of reach (`unseen`), so nothing under the legend moves when a later
+ * read brings it: dropped, the legend could stand a line shorter and the read that landed, or the
+ * retry, moved the page under it. The hatch's key does not act: the hatch is no layer but how a
+ * period still running is drawn, and the series are the data itself, which always shows, so a
+ * column's sum never disagrees with the figures beside it.
  *
  * A legend given a figure for its entries (`figures`), as a ring's is, lists down, an entry a
  * line, each figure at the end of its line in the quiet ink, ending where the others end: a
@@ -82,7 +82,10 @@ const props = defineProps<{
   hints?: ReadonlyMap<string, TooltipValue>
   /** The name of the mark of the period compared with, when the chart draws one. */
   outline?: string
-  /** The layers whose keys, named above, keep their room unseen: their read failed. */
+  /**
+   * The layers whose keys, named above, keep their room unseen: their read is under way or
+   * failed.
+   */
   unseen?: readonly PeriodLayer[]
 }>()
 
@@ -288,8 +291,8 @@ const figureOf = (key: string) => props.figures?.get(key)
   min-block-size: var(--space-6);
 }
 
-/* A layer's key whose read failed keeps its room: unseen, so no pointer, Tab or screen reader
-   reaches it. */
+/* A layer's key whose read is under way or failed keeps its room: unseen, so no pointer, Tab or
+   screen reader reaches it. */
 .chart-entry[data-unseen] {
   visibility: hidden;
 }

@@ -13,6 +13,11 @@
  * its table — stands at the room at once, and so does a field whose room changes with no markup
  * changed, as a font arriving changes it, with no ResizeObserver loop reported to the window; nor
  * is one reported on a walk through every section and back with every read landing late.
+ *
+ * The chart is drawn before the reads its marks' keys wait on, the accounts and the period
+ * before's steps, and its legend keeps their keys' room while they are read (DESIGN, Analytics,
+ * the legend's rule), so at 1280 and 1024, where those keys take a legend line of their own, the
+ * reads landing after the chart with the marks move neither the legend nor the field under it.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -389,3 +394,60 @@ test('a chart drawn again after its table, in a window grown meanwhile, stands a
   await days.getByRole('radio', { name: 'Chart' }).click()
   await record(info, 'drawn again', await expectFieldAtRoom(page, errors))
 })
+
+/** Whether a read is one the chart's marks' keys wait on: the accounts or the period before's steps. */
+function keyRead(url: string) {
+  const query = new URL(url).searchParams
+  const by = query.get('group_by')
+  return by === 'seat' || (!by && query.get('compare') !== 'true')
+}
+
+/** The height of the overview chart's legend and the top of its field. */
+const legendAndField = (page: Page) =>
+  page.evaluate(() => {
+    const legend = document.querySelector('.overview-chart [data-hint-list="legend"]')
+    const field = document.querySelector('.overview-chart [data-region="field"]')
+    if (!legend || !field) throw new Error('no chart')
+    return {
+      legend: legend.getBoundingClientRect().height,
+      field: field.getBoundingClientRect().top,
+    }
+  })
+
+for (const [width, height] of [
+  [1280, 800],
+  [1024, 768],
+] as const)
+  test(`at ${width} the reads the chart's keys wait on land after it and move nothing`, async ({
+    page,
+  }, info) => {
+    let release: (() => void) | undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await serve(page, CHANGES[2]?.world)
+    // Registered last, so it is asked first.
+    await page.route('**/api/analytics/usage?*', async (route) => {
+      if (keyRead(route.request().url())) await held
+      return route.fallback()
+    })
+    await page.setViewportSize({ width, height })
+    await page.goto(pageAt({ open: 'section' }))
+    const field = page.locator('.overview-chart [data-region="field"]')
+    await expect(field).toBeVisible()
+    await expect(page.locator('.overview-top .ranked-row').first()).toBeVisible()
+    // Drawn with neither read in hand: no mark of either.
+    await expect(field.locator('[data-mark="before"]')).toHaveCount(0)
+    await expect(field.locator('[data-mark="change"]')).toHaveCount(0)
+    await twoFrames(page)
+    const drawn = await legendAndField(page)
+    release?.()
+    // The world's accounts change twice, and its period before worked.
+    await expect(field.locator('[data-mark="change"]')).toHaveCount(2)
+    await expect(field.locator('[data-mark="before"]')).not.toHaveCount(0)
+    await twoFrames(page)
+    const landed = await legendAndField(page)
+    await record(info, `keys landing at ${width}`, { drawn, landed })
+    expect(Math.abs(landed.legend - drawn.legend), 'the legend').toBeLessThanOrEqual(0.5)
+    expect(Math.abs(landed.field - drawn.field), 'the field').toBeLessThanOrEqual(0.5)
+  })

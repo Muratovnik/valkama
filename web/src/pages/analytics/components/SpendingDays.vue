@@ -12,7 +12,7 @@
  * work whose organization nobody recorded is no account and marks nothing. The marks are the ones
  * read with the answer shown; a read of the accounts that failed is said where the page says its
  * reads failed (`useUsageRead`), and the chart draws no mark rather than a note of its own, its
- * legend keeping the room of the mark's key (`unread`).
+ * legend keeping the room of the mark's key (`unread`), as it does while the accounts are read.
  *
  * Each period that has begun is a control, in the chart and in its table, that narrows the view to
  * that period alone and breaks it down by task: a day, an hour of a single day or a minute of the
@@ -34,7 +34,10 @@
  * short mark at its height on the same scale, named in the legend and said in the period's hint
  * and the table; while those steps are read, and when they could not be read, there is no mark,
  * and the page says the read failed where it says its reads fail (`useUsageRead`); the legend
- * keeps the room of the key of a mark whose read failed, so the retry that reads it moves nothing.
+ * keeps the room of the key of a mark whose read is under way or failed, so the read that lands
+ * after the chart, or the retry that reads it, moves nothing. A read that lands with nothing to
+ * mark, no step of the period before above zero in the measure or no change of the accounts,
+ * drops its key.
  *
  * Split by a second dimension (`across`), the answer is read by both and the stack is of its
  * pairs, «claude-opus-5-5 · high», each in its hue of the page, the rest folded into «other» as
@@ -125,12 +128,20 @@ const titles = computed(() =>
 /** The steps of the period before, when they were read. */
 const beforeSteps = computed(() => (Array.isArray(props.before) ? props.before : null))
 
-/** The marks whose read failed: the steps of the period before, the accounts. */
+/** Whether a read the chart's marks wait on has not brought them: it is under way, or failed. */
+const unreadAs = (read: AccountsRead | BeforeSteps | null | undefined) =>
+  read === 'loading' || read === 'failed'
+
+/**
+ * The marks whose read is under way or failed: the steps of the period before, the accounts. Their
+ * keys keep their room from the chart's first drawing, so the read that lands after it moves
+ * nothing under the legend.
+ */
 const unread = computed(() => {
-  const failed: PeriodLayer[] = []
-  if (props.before === 'failed') failed.push('outline')
-  if (props.accounts === 'failed') failed.push('change')
-  return failed
+  const held: PeriodLayer[] = []
+  if (unreadAs(props.before)) held.push('outline')
+  if (unreadAs(props.accounts)) held.push('change')
+  return held
 })
 
 /** What the step compared with the column at `index` holds; nothing when none is compared. */

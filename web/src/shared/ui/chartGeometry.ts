@@ -294,9 +294,10 @@ export interface PeriodChartProps {
   words: PeriodWords
   marks?: readonly PeriodMark[]
   /**
-   * The layers beside the data whose read failed: the period compared with (`outline`), the
-   * changes at a period's start (`change`). While the chart has no such layer, the legend keeps
-   * the room of its key unseen, so nothing under the legend moves when a later read brings it.
+   * The layers beside the data whose read is under way or failed: the period compared with
+   * (`outline`), the changes at a period's start (`change`). While the chart has no such layer,
+   * the legend keeps the room of its key unseen, so nothing under the legend moves when a later
+   * read brings it.
    */
   unread?: readonly PeriodLayer[]
   /**

@@ -1334,10 +1334,13 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   taller no longer holds the scale up. Its key stays, pressed while its layer shows
   (`aria-pressed`) and, while it is off, its swatch faint and its name in the tertiary ink struck
   through, a state said by more than a tone, and there to turn it back on; nothing else on the
-  chart says a layer is off, no banner and no note. A layer a chart lacks because its read failed,
-  the period before's steps or the accounts of a new view, keeps its key's room in the legend,
-  unseen and out of reach, until a read brings it: dropped, the legend stood a line shorter and
-  the retry that read them moved what stands under the chart 24px down. A chart's table keeps
+  chart says a layer is off, no banner and no note. A layer a chart lacks because its read is
+  still under way or failed, the period before's steps or the accounts of a new view, keeps its
+  key's room in the legend, unseen and out of reach, from the chart's first drawing until a read
+  brings it: dropped, the legend stood a line shorter, and the read that landed after the chart,
+  or the retry that read them, moved what stands under the chart 24px down. A read that lands
+  with nothing to key, no step of the period before above zero in the measure or no change of the
+  accounts, drops the key, and the legend may stand a line shorter then. A chart's table keeps
   every figure. A layer
   obeys its toggle only where the chart carries its key, so a layer turned off can always be
   found and turned on again: a window's bar has no legend, on its rail tile too, and keeps its
@@ -3789,10 +3792,11 @@ step with no agent time, or no figure in the measure, has none, and so has every
 agent time. Across the panel under the cells stands the period chart, stacked
 by project, with the period before as a short line at its height; at a project's scope it is that
 project's one series of plain columns, which no legend names. The period before's steps and the
-accounts that mark its changes are read after the chart is drawn; when either could not be read the
-chart draws no such mark and the bar says the read failed, so nothing under the chart moves and
-nothing stands empty there. Stacked by task it named a few per
-cent of the time, the rest «Other», and the tasks have their own section; and under the chart one row of cards: the four tasks that grew or fell the most, each its name over its
+accounts that mark its changes are read after the chart is drawn, and the legend keeps the room of
+their keys while they are read, so the read that lands moves nothing; one that brings nothing to
+key drops its key, and the chart then stands a legend line higher. When either could not be read
+the chart draws no such mark and the bar says the read failed, so nothing under the chart moves
+and nothing stands empty there. Stacked by task it named a few per cent of the time, the rest «Other», and the tasks have their own section; and under the chart one row of cards: the four tasks that grew or fell the most, each its name over its
 change, then the first five tasks, models and projects, each card opening its section. The
 roles have no card: there are two, and their rail tile says both. A cell not chosen takes the
 hovered ground under the pointer, and nothing moves. The overview may scroll: the chart's
