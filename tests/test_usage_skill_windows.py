@@ -187,7 +187,7 @@ class WindowTests(WindowCase):
             {"a-inner": ["review"]}, json.loads(self.run_row()["state"])["ledger"]["launched"]
         )
 
-    def test_a_subagent_read_before_its_launchs_result_is_read_again_with_its_window(
+    def test_a_subagent_read_before_the_result_naming_it_is_read_again_with_its_window(
         self,
     ) -> None:
         run = self.session()
