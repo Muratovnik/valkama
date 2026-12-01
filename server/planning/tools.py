@@ -155,6 +155,13 @@ _VERBOSE = {
     "type": "boolean",
     "description": "Answer with the item's card instead of the short acknowledgement.",
 }
+#: A step of the item named by its id, or by the start of it a card or a summary quotes.
+_STEP_ID = _text(
+    model.UUID_LENGTH,
+    description=f"A step's item_id, or its first {model.SHORT_ID_LEAST} or more characters"
+    " when no other step of the item begins with them; a start several steps begin is"
+    " refused naming each.",
+)
 #: One checklist step as a caller sends it: its text, or its text and whether it is done.
 _STEP_TEXT = _text(model.MAX_CHECKLIST_TEXT)
 _STEP = {
@@ -192,7 +199,7 @@ _EDITED_STEPS = {
             {
                 "type": "object",
                 "properties": {
-                    "id": _text(model.UUID_LENGTH),
+                    "id": _STEP_ID,
                     "text": _STEP_TEXT,
                     "done": _BOOL,
                     "clarifies": _BOOL,
@@ -338,13 +345,27 @@ _FRICTION = {
     " closing summary ends its friction here, not in done, next or why.",
 }
 # A parameter whose name reads as text but whose value is an object is the one an
-# agent writes as bare text, and the client then cannot read the call as JSON; it
-# fails before it reaches this server. Each such parameter shows its form.
+# agent writes as bare text, most often once its client has compacted the schema out
+# of view. Where the schema admits only an object the client may then fail to read
+# the call as JSON, and it never reaches this server. So a transition and a summary
+# also admit a text: a state's name is read as the move to it, and a summary's text
+# is refused by the server with the object to send instead, so one retry suffices.
+# Each such parameter shows its form.
 #: What a summary takes: an object, shown as one.
 _OUTCOME_FORM = (
     'An object, never bare text: {"done": "what was done", "next": "what comes next"},'
-    " with why and friction when they apply."
+    " with why and friction when they apply. Bare text is refused with this form."
 )
+#: A summary sent as text, which the server refuses with the object's form.
+_BARE_TEXT = {
+    "type": "string",
+    "description": "Refused, the refusal showing the object to send instead.",
+}
+#: A transition sent as a state's name alone, read as {"state": name}.
+_STATE_ALONE = {
+    **_STATE,
+    "description": 'A state alone, read as {"state": it}.',
+}
 #: What a batch's one comment takes, and where it stands in the discussion.
 _COMMENT_FORM = (
     'One comment, an object, never bare text: {"body": "the text"}, with the other'
@@ -398,8 +419,9 @@ _CONVERT_FORM = (
 )
 #: What a batch's transition takes, and the guards it meets.
 _TRANSITION_FORM = (
-    'An object, never a bare state name: {"state": "done"}, with reason, force,'
-    " acceptance, to_check or cancels when they apply. The one path a state changes by,"
+    'An object: {"state": "done"}, with reason, force, acceptance, to_check or cancels'
+    ' when they apply; a state\'s name alone is read as {"state": name}. The one path a'
+    " state changes by,"
     " except putting work off (defer) and taking it out of its goal or stage"
     " (move_out). The"
     " workflow's guards apply: an active state needs a holder after the write"
@@ -645,7 +667,7 @@ TOOLS = [
             "steps": {
                 "type": "array",
                 "maxItems": model.MAX_CHECKLIST,
-                "items": {"type": "string"},
+                "items": _STEP_ID,
                 "description": "With split_from: the ids of its steps the part takes.",
             },
             "force": {
@@ -1025,7 +1047,7 @@ TOOLS = [
         WRITES,
         {
             "id": WORK_ITEM_REFERENCE,
-            "item_id": _text(model.UUID_LENGTH),
+            "item_id": _STEP_ID,
             "author": _AUTHOR,
             "force": _FORCE,
             "release": _BOOL,
@@ -1109,7 +1131,9 @@ TOOLS = [
         " instead (waits_for_sessions). A call that closes the item while another of its"
         " writes waits is refused whole. checklist_reason says why a step of a goal or stage"
         " is removed or rewritten; a step sent by its id with clarifies: true only clarifies"
-        " its wording and is written at once. transition.following names the owner's answer a"
+        " its wording and is written at once. So is a removal or rewording that"
+        " checklist.following names the owner's answer to. transition.following names the"
+        " owner's answer a"
         " cancel follows, which is no act of a person against that cancel. While the owner has not answered whether an item is to be done,"
         " only a cancel moves it out of triage (acceptance_question). triage_seen true marks an"
         " item waiting for a triage review as seen; a later comment, owner question, move or"
@@ -1181,7 +1205,7 @@ TOOLS = [
                         " when left out, and the item_ids of the steps that go there.",
                         "properties": {
                             "title": _text(model.MAX_TITLE),
-                            "steps": {"type": "array", "items": _STR, "maxItems": 100},
+                            "steps": {"type": "array", "items": _STEP_ID, "maxItems": 100},
                         },
                     },
                     "force": _FORCE,
@@ -1203,7 +1227,20 @@ TOOLS = [
                 " instead. Leaving out a claimed or completed step is refused, naming"
                 " it; force discards it explicitly. applied.checklist lists every"
                 " item_id.",
-                "properties": {"items": _EDITED_STEPS, "force": _FORCE},
+                "properties": {
+                    "items": _EDITED_STEPS,
+                    "force": _FORCE,
+                    "following": {
+                        "type": "string",
+                        "maxLength": service.FOLLOWING_LIMIT,
+                        "description": "With removing or rewording a step of a goal or stage"
+                        " only: the request_id of the owner's answered question it carries"
+                        " out, on this item or a goal or stage over it, or one whose text"
+                        " names this item's reference. The change is then written at once,"
+                        " asking the owner nothing, and its event names the answer; any"
+                        " other request_id is refused.",
+                    },
+                },
                 "required": ["items"],
             },
             "checklist_add": {
@@ -1220,7 +1257,7 @@ TOOLS = [
                         "maxItems": model.MAX_CHECKLIST,
                         "items": _STEP,
                     },
-                    "after": _text(model.UUID_LENGTH),
+                    "after": _STEP_ID,
                 },
                 "required": ["items"],
             },
@@ -1238,15 +1275,20 @@ TOOLS = [
                 " last hold on an active task nobody holds, the batch's end puts the task"
                 " back in the first ready state, and with none to reach it is refused."
                 " Ticking a step again confirms a tick its lapsed holder made and clears"
-                " by_previous_holder.",
+                " by_previous_holder. A step's item_id alone, as text, ticks that step.",
                 "items": {
-                    "type": "object",
-                    "properties": {
-                        "item_id": _text(model.UUID_LENGTH),
-                        "done": _BOOL,
-                        "force": _FORCE,
-                    },
-                    "required": ["item_id"],
+                    "anyOf": [
+                        {
+                            "type": "object",
+                            "properties": {
+                                "item_id": _STEP_ID,
+                                "done": _BOOL,
+                                "force": _FORCE,
+                            },
+                            "required": ["item_id"],
+                        },
+                        _STEP_ID,
+                    ]
                 },
             },
             "refs": {
@@ -1311,7 +1353,7 @@ TOOLS = [
                 "description": _COMMENT_FORM,
                 "properties": {
                     "body": _text(service.COMMENT_LIMIT),
-                    "checklist_item_id": _text(model.UUID_LENGTH),
+                    "checklist_item_id": _STEP_ID,
                     "reply_to": _REPLY_TO,
                     "reply_to_request": _REPLY_TO_REQUEST,
                     "list": _LIST,
@@ -1332,7 +1374,7 @@ TOOLS = [
                     "type": "object",
                     "properties": {
                         "body": _text(service.COMMENT_LIMIT),
-                        "checklist_item_id": _text(model.UUID_LENGTH),
+                        "checklist_item_id": _STEP_ID,
                         "reply_to": _INT,
                         "reply_to_request": _text(service.REPLY_TO_REQUEST_LIMIT),
                         "list": _LIST_AS_COMMENTS,
@@ -1396,19 +1438,24 @@ TOOLS = [
                 },
             },
             "summary": {
-                "type": "object",
                 "description": "The closing summary: what was done, what comes next, and"
                 " why only when the choice is not obvious. A terminal state needs it; it"
                 " is what the next agent reads instead of re-deriving the work. " + _OUTCOME_FORM,
-                "properties": {
-                    "done": _text(model.SUMMARY_LIMIT),
-                    "next": _text(model.SUMMARY_LIMIT),
-                    "why": _text(model.SUMMARY_LIMIT),
-                    "friction": _FRICTION,
-                    "list": _LIST_AS_COMMENTS,
-                    "mentions": _MENTIONS_AS_UPDATES,
-                },
-                "required": ["done", "next"],
+                "anyOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "done": _text(model.SUMMARY_LIMIT),
+                            "next": _text(model.SUMMARY_LIMIT),
+                            "why": _text(model.SUMMARY_LIMIT),
+                            "friction": _FRICTION,
+                            "list": _LIST_AS_COMMENTS,
+                            "mentions": _MENTIONS_AS_UPDATES,
+                        },
+                        "required": ["done", "next"],
+                    },
+                    _BARE_TEXT,
+                ],
             },
             "triage_seen": {
                 "type": "boolean",
@@ -1417,40 +1464,45 @@ TOOLS = [
                 " Not with transition, defer or move_out in the same call.",
             },
             "transition": {
-                "type": "object",
                 "description": _TRANSITION_FORM,
-                "properties": {
-                    "state": _STATE,
-                    "reason": _STR,
-                    "force": _FORCE,
-                    "acceptance": _ACCEPTANCE,
-                    "to_check": {
-                        "type": "string",
-                        "maxLength": service.TO_CHECK_LIMIT,
-                        "description": "With a move into review only: what the owner is to"
-                        " check, asked as the owner's question on the item. The owner's"
-                        " answer completes the item or returns it to work; the answer names"
-                        " the question as review_request_id.",
+                "anyOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "state": _STATE,
+                            "reason": _STR,
+                            "force": _FORCE,
+                            "acceptance": _ACCEPTANCE,
+                            "to_check": {
+                                "type": "string",
+                                "maxLength": service.TO_CHECK_LIMIT,
+                                "description": "With a move into review only: what the owner is to"
+                                " check, asked as the owner's question on the item. The owner's"
+                                " answer completes the item or returns it to work; the answer names"
+                                " the question as review_request_id.",
+                            },
+                            "cancels": {
+                                "type": "string",
+                                "maxLength": service.CANCELS_LIMIT,
+                                "description": "With cancelling a goal or stage only: the list_token"
+                                " of the cancel_list refusal, confirming that list. Everything open"
+                                " under it is cancelled in the same write, and the answer names it"
+                                " as cancelled, the claims that ended as released and the work"
+                                " nothing blocks any more as freed.",
+                            },
+                            "following": {
+                                "type": "string",
+                                "maxLength": service.FOLLOWING_LIMIT,
+                                "description": "With a cancel only: the request_id of the owner's"
+                                " answered question, on this item or a goal or stage over it, that"
+                                " the cancel follows from. Such a cancel asks the owner nothing, and"
+                                " that answer does not count as a person's act against it.",
+                            },
+                        },
+                        "required": ["state"],
                     },
-                    "cancels": {
-                        "type": "string",
-                        "maxLength": service.CANCELS_LIMIT,
-                        "description": "With cancelling a goal or stage only: the list_token"
-                        " of the cancel_list refusal, confirming that list. Everything open"
-                        " under it is cancelled in the same write, and the answer names it"
-                        " as cancelled, the claims that ended as released and the work"
-                        " nothing blocks any more as freed.",
-                    },
-                    "following": {
-                        "type": "string",
-                        "maxLength": service.FOLLOWING_LIMIT,
-                        "description": "With a cancel only: the request_id of the owner's"
-                        " answered question, on this item or a goal or stage over it, that"
-                        " the cancel follows from. Such a cancel asks the owner nothing, and"
-                        " that answer does not count as a person's act against it.",
-                    },
-                },
-                "required": ["state"],
+                    _STATE_ALONE,
+                ],
             },
             "defer": {
                 "type": "object",

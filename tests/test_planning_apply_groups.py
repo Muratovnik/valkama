@@ -19,6 +19,7 @@ import unittest
 
 from server import mcp_surface
 from server.planning import api, calls, model, requests, service, tools
+from tests.test_planning_schema_limits import object_form
 from tests.test_planning_threads import FIELDS, ThreadTestCase
 
 #: Codex proves its session in `_meta`, the shortest door in a test.
@@ -972,9 +973,9 @@ class PublishedSchemaTests(unittest.TestCase):
         self.assertEqual(fields["comments"], set(properties["comments"]["items"]["properties"]))
         self.assertEqual(fields["comments"], set(properties["comment"]["properties"]))
         self.assertEqual(fields["questions"], set(properties["questions"]["items"]["properties"]))
-        self.assertEqual(
-            fields["checklist_ticks"], set(properties["checklist_ticks"]["items"]["properties"])
-        )
+        # A tick is an object, or the step's id alone as its text.
+        tick = object_form(properties["checklist_ticks"]["items"])
+        self.assertEqual(fields["checklist_ticks"], set(tick["properties"]))
         self.assertEqual(fields["checklist_add"], set(properties["checklist_add"]["properties"]))
         for group in ("comments", "questions"):
             self.assertEqual(api.MAX_APPLY_ENTRIES, properties[group]["maxItems"])

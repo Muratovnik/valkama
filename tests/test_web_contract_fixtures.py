@@ -43,6 +43,7 @@ from server.ops import doctor, git_hook, url_schemes
 from server.planning import (
     calls,
     composed,
+    leases,
     participation,
     read_model,
     requests,
@@ -71,6 +72,10 @@ _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 def _uri_path(root: Path) -> str:
     return root.as_uri().removeprefix("file:///")
+
+
+#: A moment before the day the triage group is put off until (`triage_group`).
+BEFORE_THE_GROUPS_DAY = datetime(2026, 11, 20, tzinfo=UTC)
 
 
 class _Normalizer:
@@ -379,14 +384,22 @@ class _Scenario:
             str(self.tool("create_work_item", space=SPACE, title=title)["reference"])
             for title in ("Finding in the export", "Another finding in the export")
         ]
-        answer = self.tool(
-            "create_work_item",
-            space=SPACE,
-            title="Group of export findings",
-            kind="goal",
-            checklist=["The export writes every field"],
-            group={"items": findings, "answer": "later", "until": "2026-12-01", "why": "One fix"},
-        )
+        # The day the group is put off until stays in the committed fixture, so the clock
+        # stands before it: on a real clock that day comes and the put-off is refused.
+        with mock.patch.object(leases, "utc_now", lambda: BEFORE_THE_GROUPS_DAY):
+            answer = self.tool(
+                "create_work_item",
+                space=SPACE,
+                title="Group of export findings",
+                kind="goal",
+                checklist=["The export writes every field"],
+                group={
+                    "items": findings,
+                    "answer": "later",
+                    "until": "2026-12-01",
+                    "why": "One fix",
+                },
+            )
         question = answer["waits_for_owner"]["question"]
         return self.http(f"/api/modules/planning/request?{self.scope(id=question)}")
 
