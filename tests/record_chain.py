@@ -322,6 +322,27 @@ def _argv(entry: Mapping[str, object]) -> list[str]:
     return [str(word) for word in found] if isinstance(found, list) else []
 
 
+# The interpreter's own options, which come before its script or `-m` and change how it runs, not
+# what a step reads. `-X` and `-W` take the next word or are joined to it, the others stand alone.
+_INTERPRETER_VALUED = frozenset({"-X", "-W"})
+_INTERPRETER_FLAGS = frozenset({"-I", "-S", "-E", "-s", "-u", "-B", "-O", "-OO", "-q", "-b", "-bb"})
+
+
+def _after_interpreter_options(arguments: Sequence[str]) -> list[str]:
+    """The words after the interpreter's options, which a step's placement does not depend on."""
+
+    words = list(arguments)
+    while words:
+        word = words[0]
+        if word in _INTERPRETER_VALUED:
+            del words[:2]
+        elif word in _INTERPRETER_FLAGS or (len(word) > 2 and word[:2] in _INTERPRETER_VALUED):
+            del words[:1]
+        else:
+            break
+    return words
+
+
 def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
     """What a recorded step reads, from its command, where it ran, and for some its log."""
 
@@ -331,6 +352,7 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
     program = _word(argv[0]).lower().rsplit(".", 1)[0]
     arguments = argv[1:]
     if program.startswith("python"):
+        arguments = _after_interpreter_options(arguments)
         if arguments[:1] == ["-m"] and len(arguments) > 1:
             tool, arguments = arguments[1], arguments[2:]
         elif arguments:
@@ -344,6 +366,10 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
         units = _unittest(arguments)
     elif tool == "parallel.py":
         units = _parallel(arguments)
+    elif tool == "heavy_gate.py" and arguments[:1] == ["run"] and "--" in arguments:
+        # A heavy-gate run reads what the command after its `--` reads, from the same directory.
+        wrapped = {**entry, "argv": arguments[arguments.index("--") + 1 :]}
+        return place(wrapped, worktree, logs)
     elif tool == "affected.py" and "--list" not in arguments:
         units = _selected(logs / str(entry.get("log", "")))
     elif (tool, *arguments[:1]) in (("coverage", "report"), ("release.py", "coverage-margin")):
