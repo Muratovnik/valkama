@@ -4,7 +4,10 @@
  * point on the line and farther along it than its arms, which reach 5 pixels back and 5
  * across — each within an eighth of a halving either way, as the live marks keep their size —
  * drawn 1.5 pixels wide and solid in the line's own stroke. A line shorter than one spacing
- * carries none. Close up and far out alike.
+ * carries none. Close up and far out alike, down to the zoom at which a block's fill says work
+ * going on: past it no line carries one. Where another line runs within 7 pixels of the place
+ * a chevron would stand, as in a bundle, none stands there, unless its line is of the chain the
+ * focused card lights.
  *
  * Served the broad synthetic space with one card worked on (`blockLiveSpace`), so a live line
  * is among those measured, the camera wheeled in over that card from the whole field.
@@ -12,8 +15,9 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { openNearCard, settledZoom, zoomOutUnder } from './graphFieldCamera.ts'
-import { middleOf, nearestOn, pointsOf } from './graphLineRoute.ts'
+import { camera, fitWhole, openNearCard, settledZoom, zoomOutUnder } from './graphFieldCamera.ts'
+import { nearestOn, pointAlong, pointsOf } from './graphLineRoute.ts'
+import type { Point } from './graphLineRoute.ts'
 import { blockLiveSpace } from './served/graphs.ts'
 import { test } from './test.ts'
 
@@ -24,6 +28,10 @@ const SPACING = 200
 const ARM = 5 * Math.SQRT2
 /** How far a size on the screen may stray: it follows the zoom in quarters of a halving. */
 const STRAY = 2 ** (1 / 8)
+/** How near another line may run to a chevron's place, in pixels on the screen, and leave it drawn. */
+const CLEAR = 7
+/** Under this zoom a block's fill says work going on, and no line carries a chevron. */
+const WORK_FILL_ZOOM = 0.125
 
 /** Each line as drawn: its route's path, its chevrons' path and how each is painted. */
 const drawnLines = (page: Page) =>
@@ -35,6 +43,7 @@ const drawnLines = (page: Page) =>
       return {
         id: edge.dataset.id ?? '',
         live: edge.classList.contains('live'),
+        lit: edge.classList.contains('lit'),
         route: route?.getAttribute('d') ?? '',
         chevrons: chevrons?.getAttribute('d') ?? '',
         paint: painted
@@ -81,31 +90,63 @@ function placedOn(line: { chevrons: string; route: string }, zoom: number) {
   }
 }
 
+/** The part of the field in view, in the field's units, where the camera stands. */
+async function viewOf(page: Page) {
+  const { x, y, zoom } = await camera(page)
+  const box = await page.locator('.vue-flow').boundingBox()
+  if (!box) throw new Error('the field is drawn')
+  return { x: -x / zoom, y: -y / zoom, width: box.width / zoom, height: box.height / zoom }
+}
+
+/** Whether `point` stands in the box `view`. */
+const inView = (view: { height: number; width: number; x: number; y: number }, point: Point) =>
+  point.x >= view.x &&
+  point.x <= view.x + view.width &&
+  point.y >= view.y &&
+  point.y <= view.y + view.height
+
 /**
  * The chevrons on the field at the camera's zoom, and those off the rule: a point off its line,
- * pointing back, an arm off its size, a spacing off the rule or a chevron off its half spacing,
- * a stroke not the line's, and a line too short that carries any.
+ * pointing back, an arm off its size, a stroke not the line's; one standing anywhere but a whole
+ * spacing and a half on from its line's source, or where another line runs within `CLEAR` of
+ * it on a line not lit; and a place in view the rule gives a chevron with none on it. A line
+ * shorter than a spacing has no place for one. With them, whether another line crowds a place
+ * in view, on a line lit and on one not, so the rule for a bundle is seen at work.
  */
 async function measured(page: Page) {
   const zoom = await settledZoom(page)
+  const view = await viewOf(page)
   const drawn = await drawnLines(page)
-  const lines = drawn.map((line) => ({ ...line, ...placedOn(line, zoom) }))
+  const lines = drawn.map((line) => ({
+    ...line,
+    ...placedOn(line, zoom),
+    route: pointsOf(line.route),
+  }))
+  // A line's chevrons stand a whole number of spacings apart: the least gap is one.
   const gaps = lines.flatMap((line) =>
     line.marks.slice(1).map((mark, index) => mark.along - (line.marks[index]?.along ?? 0)),
   )
-  // Every line takes one spacing at a zoom: its middle gap, which the rule bounds below.
-  const spacing = middleOf(gaps)
-  const strays = lines.flatMap((line) => [
-    ...(line.marks.length > 0 && line.length < spacing - 1
-      ? [`${line.id}, ${line.length.toFixed(0)}px long, carries ${line.marks.length}`]
-      : []),
-    ...(line.marks.length === 0 || line.paint === 'true,1.5px,none,non-scaling-stroke'
-      ? []
-      : [`${line.id} is painted ${line.paint}`]),
-    ...line.marks.flatMap((mark, index) => {
-      const half = mark.along / spacing - 0.5
-      const gap = mark.along - (line.marks[index - 1]?.along ?? mark.along - spacing)
-      return [
+  const spacing = Math.min(...gaps.filter((gap) => gap > 0))
+  /** How far, in pixels, the nearest line but `own` runs from `point`. */
+  const clearance = (own: string, point: Point) =>
+    Math.min(
+      ...lines
+        .filter((other) => other.id !== own)
+        .map((other) => nearestOn(other.route, point).off * zoom),
+    )
+  const places = lines.flatMap((line) =>
+    Array.from({ length: Math.floor(line.length / spacing) }, (_, index) => {
+      const along = (index + 0.5) * spacing
+      const point = pointAlong(line.route, along / zoom)
+      return { line, along, point, clear: clearance(line.id, point) }
+    }).filter(({ point, clear }) => inView(view, point) && Math.abs(clear - CLEAR) > 0.5),
+  )
+  const strays = [
+    ...lines.flatMap((line) => [
+      ...(line.marks.length === 0 || line.paint === 'true,1.5px,none,non-scaling-stroke'
+        ? []
+        : [`${line.id} is painted ${line.paint}`]),
+      ...line.marks.flatMap((mark, index) => [
         ...(mark.off <= 0.5 ? [] : [`${line.id} #${index} stands ${mark.off.toFixed(2)}px off`]),
         ...(mark.ahead > 2 ? [] : [`${line.id} #${index} points back`]),
         ...mark.arms.flatMap((arm) =>
@@ -113,23 +154,39 @@ async function measured(page: Page) {
             ? []
             : [`${line.id} #${index} has an arm ${arm.toFixed(2)}px`],
         ),
-        ...(Math.abs(half - Math.round(half)) < 0.02
+        ...(Array.from({ length: Math.floor(line.length / spacing) }, (_, place) =>
+          Math.abs((place + 0.5) * spacing - mark.along),
+        ).some((off) => off < 0.5)
           ? []
-          : [`${line.id} #${index} stands ${mark.along.toFixed(1)}px along`]),
-        ...(Math.abs(gap - spacing) < 0.5
-          ? []
-          : [`${line.id} #${index} stands ${gap.toFixed(1)}px past the one before`]),
-      ]
+          : [`${line.id} #${index} stands ${mark.along.toFixed(1)}px along, off every place`]),
+      ]),
+    ]),
+    ...places.flatMap(({ line, along, clear }) => {
+      const stands = line.marks.some((mark) => Math.abs(mark.along - along) < 0.5)
+      const wanted = line.lit || clear > CLEAR
+      if (stands === wanted) return []
+      return stands
+        ? [`${line.id} at ${along.toFixed(0)}px stands ${clear.toFixed(1)}px from another line`]
+        : [`${line.id} at ${along.toFixed(0)}px, ${clear.toFixed(1)}px clear, has no chevron`]
     }),
-  ])
+  ]
   return {
     chevrons: lines.reduce((sum, line) => sum + line.marks.length, 0) > 0,
     short: lines.some((line) => line.length < spacing - 1),
     spacing: spacing > SPACING / STRAY - 1 && spacing < SPACING * STRAY + 1,
     live: lines.filter((line) => line.live && line.marks.length > 0).length,
+    crowded: places.some(({ line, clear }) => !line.lit && clear < CLEAR),
+    litCrowded: places.some(({ line, clear }) => line.lit && clear < CLEAR),
     strays,
   }
 }
+
+/** Whether the field holds any chevron, and any line. */
+const counted = (page: Page) =>
+  page.locator('.graph-flow').evaluate((field) => ({
+    chevrons: field.querySelectorAll('path[data-chevrons]').length > 0,
+    lines: field.querySelectorAll('.vue-flow__edge').length > 0,
+  }))
 
 test('chevrons stand along every line, pointing its way, every 200 pixels on the screen close up and far out', async ({
   page,
@@ -139,11 +196,43 @@ test('chevrons stand along every line, pointing its way, every 200 pixels on the
   // Close up the live line, from the worked-on card, carries its chevrons too.
   await expect
     .poll(() => measured(page))
-    .toEqual({ chevrons: true, short: true, spacing: true, live: 1, strays: [] })
-  // Far out, where a spacing set in the field's units would stand a third as far apart.
+    .toMatchObject({
+      chevrons: true,
+      short: true,
+      spacing: true,
+      live: 1,
+      strays: [],
+    })
+  // Far out, where a spacing set in the field's units would stand a third as far apart, and
+  // lines run close enough that some places are crowded and stay bare.
   const far = await zoomOutUnder(page, near / 3)
-  expect(far).toBeGreaterThan(0.1)
+  expect(far).toBeGreaterThan(WORK_FILL_ZOOM)
   await expect
     .poll(() => measured(page))
-    .toEqual({ chevrons: true, short: true, spacing: true, live: expect.any(Number), strays: [] })
+    .toMatchObject({
+      chevrons: true,
+      short: true,
+      spacing: true,
+      crowded: true,
+      strays: [],
+    })
+})
+
+test('the chain a card lights keeps every chevron in a bundle', async ({ page }) => {
+  const near = await openNearCard(page, space.read, space.linked.work_item_id, 0.65)
+  // Far enough out that lines run within reach of each other's chevrons.
+  expect(await zoomOutUnder(page, near / 3)).toBeGreaterThan(WORK_FILL_ZOOM)
+  await page.locator(`[data-walk-target="${space.linked.work_item_id}"]`).focus()
+  await expect(page.locator('.graph-flow .vue-flow__edge.lit').first()).toBeAttached()
+  await expect
+    .poll(() => measured(page))
+    .toMatchObject({ chevrons: true, litCrowded: true, strays: [] })
+})
+
+test('out past the zoom at which a block fills, no line carries a chevron', async ({ page }) => {
+  await openNearCard(page, space.read, space.linked.work_item_id, 0.65)
+  await expect.poll(() => counted(page)).toEqual({ chevrons: true, lines: true })
+  await fitWhole(page)
+  expect(await settledZoom(page)).toBeLessThan(WORK_FILL_ZOOM)
+  await expect.poll(() => counted(page)).toEqual({ chevrons: false, lines: true })
 })

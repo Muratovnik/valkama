@@ -2,7 +2,8 @@
  * Live work on the graph as the browser draws it: only the lines that reach work
  * being done now held wider in the hue of work under way, every sign standing still,
  * and in a forced palette every line in a colour of the palette's own, the live one in
- * its colour for what is picked out, each arrowhead with its line.
+ * its colour for what is picked out, each arrowhead with its line; and the key's samples, of
+ * the lines and of the dots and the chevron drawn on them, each in its line's colour.
  *
  * Drawn on the harness's sample layout, where the first card is being worked
  * on and the second has fallen silent; `live=folded` also puts work under way
@@ -154,13 +155,20 @@ const drawnPaint = (page: Page) =>
         head: { fill: getComputedStyle(head).fill, stroke: getComputedStyle(head).stroke },
       }
     })
-    // The key's samples of a line: solid, dashed, or live.
+    // The key's samples of a line: solid, dashed, or live; the dot drawn on a live one and the
+    // chevron's arms on a block's.
     const key = [...document.querySelectorAll('.graph-legend .stroke')].map((sample) => ({
       dashed: sample.classList.contains('dashed'),
       live: sample.classList.contains('live'),
       colour: getComputedStyle(sample).borderTopColor,
     }))
-    return { ground: getComputedStyle(field).backgroundColor, palette, lines, key }
+    const dots = [...document.querySelectorAll('.graph-legend .flow-dot')].map(
+      (dot) => getComputedStyle(dot).backgroundColor,
+    )
+    const arms = [...document.querySelectorAll('.graph-legend .chevron')].map(
+      (chevron) => getComputedStyle(chevron, '::after').borderTopColor,
+    )
+    return { ground: getComputedStyle(field).backgroundColor, palette, lines, key, dots, arms }
   }, PALETTE)
 
 test("in the app's own palette the key's samples take their lines' colours, a block's, a context line's and a live one's", async ({
@@ -174,18 +182,25 @@ test("in the app's own palette the key's samples take their lines' colours, a bl
     { block: false, live: false, dashed: true },
   ])
   const [block, context] = rest.lines
+  // A block's, a context line's, and the block's line a chevron stands on, its arms as the line.
   expect(rest.key).toEqual([
     { dashed: false, live: false, colour: block.strokes[0] },
     { dashed: true, live: false, colour: context.strokes[0] },
+    { dashed: false, live: false, colour: block.strokes[0] },
   ])
+  expect(rest.arms).toEqual([block.strokes[0]])
+  expect(rest.dots).toEqual([])
   await page.goto(surface('folded'))
   await settled(page)
   const live = await drawnPaint(page)
   const [running] = live.lines
   expect(running.live).toBe(true)
+  // The live line's, and the one its dot runs along, the dot in the line's hue.
   expect(live.key.filter((sample) => sample.live).map((sample) => sample.colour)).toEqual([
     running.strokes[0],
+    running.strokes[0],
   ])
+  expect(live.dots).toEqual([running.strokes[0]])
 })
 
 for (const colorScheme of ['dark', 'light'] as const)
@@ -215,11 +230,13 @@ for (const colorScheme of ['dark', 'light'] as const)
     // Both emulated palettes keep a quieter colour apart from the text's.
     expect(rest.palette.GrayText).not.toBe(rest.palette.CanvasText)
     expect(block.strokes[0]).not.toBe(context.strokes[0])
-    // The key's samples name each kind in its line's colour.
+    // The key's samples name each kind in its line's colour, the chevron's arms as a block's.
     expect(rest.key).toEqual([
       { dashed: false, live: false, colour: block.strokes[0] },
       { dashed: true, live: false, colour: context.strokes[0] },
+      { dashed: false, live: false, colour: block.strokes[0] },
     ])
+    expect(rest.arms).toEqual([block.strokes[0]])
     // Work on both: each line, dashed or not, in the colour kept for what is picked out, wider.
     await page.goto(surface('folded'))
     await settled(page)
@@ -235,7 +252,9 @@ for (const colorScheme of ['dark', 'light'] as const)
     }
     expect(live.key.filter((sample) => sample.live).map((sample) => sample.colour)).toEqual([
       live.palette.Highlight,
+      live.palette.Highlight,
     ])
+    expect(live.dots).toEqual([live.palette.Highlight])
   })
 
 for (const colorScheme of ['dark', 'light'] as const)

@@ -1,8 +1,9 @@
 /**
  * Chevrons along a line, held to the rule `DESIGN.md` sets: one every 200 pixels on the screen,
  * the first 100 pixels from the line's source, each pointing toward its target with arms
- * reaching 5 pixels back and 5 across; a line under 200 pixels on the screen carries none; and
- * only those in sight are drawn, where the same spacing from the source puts them.
+ * reaching 5 pixels back and 5 across; a line under 200 pixels on the screen carries none;
+ * only those in sight are drawn, where the same spacing from the source puts them; and none
+ * where another line runs within 7 pixels of its point.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -97,5 +98,23 @@ describe('chevrons along a line', () => {
       { x: 300, y: 0 },
     ])
     expect(lineChevronsOf(bent, 1, { x: 2000, y: 2000, width: 100, height: 100 })).toBe('')
+  })
+
+  it('are left out where another line runs within 7 pixels of the point, the rest where they stand', () => {
+    const asked: number[] = []
+    const crowded = (point: { x: number; y: number }, reach: number) => {
+      asked.push(reach)
+      return point.x !== 300
+    }
+    expect(
+      chevronsIn(lineChevronsOf(bent, 1, null, crowded)).map((chevron) => chevron.tip),
+    ).toEqual([
+      { x: 100, y: 0 },
+      { x: 500, y: 0 },
+      { x: 600, y: 100 },
+    ])
+    // At a scale of 2 the same 7 pixels are 14 units.
+    lineChevronsOf(bent, 2, null, crowded)
+    expect(asked).toEqual([7, 7, 7, 7, 14, 14])
   })
 })

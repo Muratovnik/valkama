@@ -41,6 +41,7 @@ import { useGraphFlowElements } from '@/widgets/work-item-graph/composables/useG
 import { useGraphGroundTap } from '@/widgets/work-item-graph/composables/useGraphGroundTap.ts'
 import { useGraphKey } from '@/widgets/work-item-graph/composables/useGraphKey.ts'
 import { useGraphKeyboard } from '@/widgets/work-item-graph/composables/useGraphKeyboard.ts'
+import { provideGraphLineCrowd } from '@/widgets/work-item-graph/composables/useGraphLineCrowd.ts'
 import { useGraphLineJump } from '@/widgets/work-item-graph/composables/useGraphLineJump.ts'
 import { provideGraphLiveScale } from '@/widgets/work-item-graph/composables/useGraphLiveScale.ts'
 import { useGraphNodeMarks } from '@/widgets/work-item-graph/composables/useGraphNodeMarks.ts'
@@ -245,6 +246,7 @@ const {
 provideGraphFarDash(farDash)
 provideGraphLiveScale(GRAPH_FLOW_ID)
 provideGraphCameraRest(GRAPH_FLOW_ID)
+provideGraphLineCrowd(() => drawnField.value?.edges)
 
 /** The chain has closed members, so the key keeps the place «Done» comes and goes from. */
 const keepDone = computed(() => inChain.value && hiddenDone.value > 0)

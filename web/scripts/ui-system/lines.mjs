@@ -131,8 +131,9 @@ export const LINE_BUDGET = new Map([
   // width keeps its fraction of a pixel at any zoom.
   ['widgets/work-item-graph/components/GraphNodeCard.vue', 1],
   ['widgets/work-item-graph/components/GraphControls.vue', 2],
-  // The graph's key draws its two line glyphs; the border is the drawing itself.
-  ['widgets/work-item-graph/components/GraphLegend.vue', 1],
+  // The graph's key draws its line glyphs and the chevron that stands on a line; each border
+  // is the drawing itself.
+  ['widgets/work-item-graph/components/GraphLegend.vue', 2],
   // A frame's progress in a forced palette, where hues are gone: work begun is a
   // dashed run of the edge (status edge), told from the filled run of work done.
   ['widgets/work-item-graph/components/GraphFrameProgress.vue', 1],

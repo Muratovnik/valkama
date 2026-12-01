@@ -403,8 +403,9 @@ export const FILL_BUDGET = new Map([
   ['widgets/work-item-graph/components/GraphNodeBlock.vue', 4],
   // edge: a frame's progress, its 3px edge in four tones, one part per group.
   ['widgets/work-item-graph/components/GraphFrameProgress.vue', 4],
-  // dot: the key's 12px sample of a held block's muted fill far out.
-  ['widgets/work-item-graph/components/GraphLegend.vue', 1],
+  // dot: the key's 12px sample of a held block's muted fill far out, and its 6px sample of
+  // work going on running along a line.
+  ['widgets/work-item-graph/components/GraphLegend.vue', 2],
   // dot: work going on, a 6px disc running along its line.
   ['widgets/work-item-graph/components/GraphLiveFlow.vue', 1],
   ['entities/work-item/components/StepMark.vue', 1], // check: a done step.

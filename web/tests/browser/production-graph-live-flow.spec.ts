@@ -2,7 +2,9 @@
  * Work going on runs along its lines, as the built app draws it (`GraphLiveFlow`): dots travel
  * each line a worked-on card is an end of toward its target, the way its arrow points, at one
  * speed on the screen however far out the camera stands — 40 pixels a second, within an eighth
- * of a halving either way, as the live marks keep their size. The part of the line in sight
+ * of a halving either way, as the live marks keep their size — down to the zoom at which a
+ * block's fill says work going on: past it no dot is drawn, and the key keeps the dots' word
+ * in its place unseen. The part of the line in sight
  * carries a dot every 80 pixels, and no dot runs far out of sight. A line's dots run in step,
  * a spacing apart along it, and a pan that brings more of the line into sight brings its dots
  * in step with those already there. Each moves by its transform and its opacity alone, in one
@@ -44,6 +46,8 @@ const ON = 2
 const SPACING = 80
 /** How far a dot may stand off its place in step with the others of its line, in pixels. */
 const IN_STEP = 1
+/** Under this zoom a block's fill says work going on, and no line carries a dot. */
+const WORK_FILL_ZOOM = 0.125
 
 const workedId = space.linked.work_item_id
 
@@ -346,7 +350,17 @@ async function panAlong(page: Page, reach: number) {
   await settledCamera(page)
 }
 
-test('dots run along the lines work goes on along, toward their targets, at one speed and spacing on the screen close up, far out and over the whole field', async ({
+/** Whether the key names the dots, shown, and whether it keeps their word's place unseen. */
+const flowWord = (page: Page) =>
+  page.evaluate(() => {
+    const words = [...document.querySelectorAll('.graph-legend-flow')]
+    return {
+      shown: words.some((word) => !word.classList.contains('held')),
+      held: words.some((word) => word.classList.contains('held')),
+    }
+  })
+
+test('dots run along the lines work goes on along, toward their targets, at one speed and spacing on the screen close up and far out, and none past the zoom at which a block fills', async ({
   page,
 }) => {
   const near = await serve(page)
@@ -354,15 +368,18 @@ test('dots run along the lines work goes on along, toward their targets, at one 
   // The live line crosses the view for two spacings and more, so its dots in sight are counted.
   await expect.poll(() => heldOf(page)).toBeGreaterThan(2 * SPACING)
   await expect.poll(() => strays(page)).toEqual({ lines: LIVE_LINES, strays: [] })
+  await expect.poll(() => flowWord(page)).toEqual({ shown: true, held: false })
   // Far out, where a speed in the field's units would run a third as fast or slower.
   const far = await zoomOutUnder(page, near / 3)
-  expect(far).toBeGreaterThan(0.1)
+  expect(far).toBeGreaterThan(WORK_FILL_ZOOM)
   await expect.poll(() => heldOf(page)).toBeGreaterThan(2 * SPACING)
   await expect.poll(() => strays(page)).toEqual({ lines: LIVE_LINES, strays: [] })
-  // Over the whole field, where the comets set in the field's units crept.
+  // Over the whole field a line is too short to run along and a dot reads as a card at work.
   await fitWhole(page)
-  expect(await settledZoom(page)).toBeLessThan(0.1)
-  await expect.poll(() => strays(page)).toEqual({ lines: LIVE_LINES, strays: [] })
+  expect(await settledZoom(page)).toBeLessThan(WORK_FILL_ZOOM)
+  await expect.poll(() => page.locator('[data-flow-line]').count()).toBe(0)
+  await expect.poll(() => flowWord(page)).toEqual({ shown: false, held: true })
+  await expect(page.locator('.graph-flow .vue-flow__edge.live')).not.toHaveCount(0)
 })
 
 test("a line's dots run in step a spacing apart, and a pan brings new ones in step with them", async ({

@@ -28,7 +28,9 @@
  * Along the line stand chevrons that point the way it runs (`lineChevronsOf`), one path for
  * all of them, drawn again as the camera comes to rest (`useGraphCameraRest`), only those in
  * sight or a pan away: a long line seen in part shows its way where its arrow is out of sight.
- * They keep their size on the screen, their stroke too, whatever the zoom.
+ * They keep their size on the screen, their stroke too, whatever the zoom. None stands where
+ * another line runs close by (`useGraphLineCrowd`), unless this line is of the chain a chosen
+ * card lights, and none at all where the camera rested far out.
  *
  * The stroke and its width come from the field (`GraphField`) as `--graph-line-stroke`
  * and `--graph-line-width`; a chevron takes the stroke.
@@ -41,6 +43,7 @@ import type { ElkPoint } from 'elkjs/lib/elk-api'
 
 import { useGraphCameraRest } from '@/widgets/work-item-graph/composables/useGraphCameraRest.ts'
 import { useGraphFarDash } from '@/widgets/work-item-graph/composables/useGraphFarDash.ts'
+import { useGraphLineCrowd } from '@/widgets/work-item-graph/composables/useGraphLineCrowd.ts'
 import { ROUTE_DASH, routePath, routeRuns } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
 import { lineChevronsOf } from '@/widgets/work-item-graph/utils/graphLineChevrons.ts'
 import { widened } from '@/widgets/work-item-graph/utils/graphSight.ts'
@@ -50,7 +53,7 @@ import type { PlanningEdge } from '@/shared/api/planningModel.ts'
 const props =
   defineProps<
     Pick<
-      EdgeProps<{ kind: PlanningEdge['kind']; points: ElkPoint[]; live?: boolean }>,
+      EdgeProps<{ kind: PlanningEdge['kind']; points: ElkPoint[]; lit?: boolean; live?: boolean }>,
       'id' | 'data' | 'markerEnd'
     >
   >()
@@ -66,9 +69,16 @@ const routeOpacity = computed(() => (runs.value.length > 0 && !far.value ? 0 : u
 const routeDash = computed(() => (far.value ? `${farDash.value} ${farDash.value}` : undefined))
 const runDisplay = computed(() => (far.value ? 'none' : undefined))
 const { rest } = useGraphCameraRest()
-const chevrons = computed(() =>
-  lineChevronsOf(points.value, rest.value.scale, widened(rest.value.sight)),
-)
+const crowd = useGraphLineCrowd()
+const chevrons = computed(() => {
+  const { far, scale, sight } = rest.value
+  if (far) return ''
+  const { id } = props
+  const clear = props.data?.lit
+    ? undefined
+    : (point: { x: number; y: number }, reach: number) => crowd.value.clearOf(id, point, reach)
+  return lineChevronsOf(points.value, scale, widened(sight), clear)
+})
 </script>
 
 <template>

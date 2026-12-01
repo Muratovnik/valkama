@@ -16,7 +16,9 @@
  * with the field: a running dot costs the page's thread a little at every frame the camera
  * moves, and the whole space's dots ran a pan's frames late. Once it rests, the dots run on;
  * a dot whose cell stays in sight keeps running where it is, and a dot a pan brings in starts
- * in step with the dots of its line, so the line flows on without a seam.
+ * in step with the dots of its line, so the line flows on without a seam. Where the camera
+ * rested out past the zoom at which a block's fill says work going on, no dot is drawn: a line
+ * there is too short to run along and a dot reads as a card at work, which the fill says.
  *
  * The layer is `data-live-flow`, and each dot in it `data-flow-line`, naming the line it runs
  * along by the id Vue Flow writes on that line (`data-id`), and `data-flow-cell`, its cell's
@@ -65,9 +67,9 @@ const drawn = shallowRef<{ lines: DrawnLine[]; stride: number }>({ lines: [], st
 watch(
   [() => lines, rest, still],
   () => {
-    const { sight } = rest.value
+    const { far, sight } = rest.value
     const cellsAt = (stride: number) =>
-      lines.map((line) => flowCellsOf(line.points, scale.value, stride, sight))
+      lines.map((line) => (far ? [] : flowCellsOf(line.points, scale.value, stride, sight)))
     const stride = flowStrideOf(
       (step) => cellsAt(step).reduce((sum, cells) => sum + cells.length, 0),
       drawn.value.stride,

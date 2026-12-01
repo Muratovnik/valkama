@@ -130,6 +130,24 @@ describe('the lines dots run along', () => {
 })
 
 describe("the field's Vue Flow edges", () => {
+  it('tells each line whether it is of the lineage lit, so its chevrons stand in a bundle too', () => {
+    const layout = placedSample()
+    const [inside, folded] = layout.edges
+    const lit = (focused: string[] | null) =>
+      useGraphFlowElements({
+        focusSet: shallowRef(focused && { edges: new Set(focused), ids: new Set<string>() }),
+        placed: shallowRef(layout),
+      }).edges.value.map((edge) => [edge.id, (edge.data as { lit: boolean }).lit])
+    expect(lit([folded.id])).toEqual([
+      [inside.id, false],
+      [folded.id, true],
+    ])
+    expect(lit(null)).toEqual([
+      [inside.id, false],
+      [folded.id, false],
+    ])
+  })
+
   it('ends a line on a frame where the layout ended it on one', () => {
     const layout = placedSample()
     const { edges } = elements(layout)

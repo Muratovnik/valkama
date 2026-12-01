@@ -130,7 +130,7 @@ export function useGraphFlowElements(input: FlowElementsInput) {
       return {
         ...descriptor,
         class: live ? [...descriptor.class, 'live'] : descriptor.class,
-        data: { ...descriptor.data, live },
+        data: { ...descriptor.data, live, lit },
         markerEnd: { ...descriptor.markerEnd, type: MarkerType.ArrowClosed },
         sourcePosition: Position.Right,
         targetPosition: Position.Left,

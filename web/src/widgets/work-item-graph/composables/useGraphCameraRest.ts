@@ -1,8 +1,9 @@
 /**
- * The camera as it last came to rest: the live marks' scale there (`liveMarkScaleAt`) and the
- * part of the field in sight (`sightOf`), and whether it moves now, handed from the view that
- * holds the camera to what the field draws by them: the dots of work going on
- * (`GraphLiveFlow`) and the chevrons along each line (`GraphEdge`).
+ * The camera as it last came to rest: the live marks' scale there (`liveMarkScaleAt`), the
+ * part of the field in sight (`sightOf`) and whether it stood out where a block's fill says
+ * work going on (`workFillsAt`), and whether it moves now, handed from the view that holds the
+ * camera to what the field draws by them: the dots of work going on (`GraphLiveFlow`), the
+ * chevrons along each line (`GraphEdge`) and the key's words for them (`GraphLegend`).
  *
  * Both are drawn again only once the camera rests, not at each step a wheel or a pan crosses:
  * the dots drawn again at every step tripled the page's work through a zoom, and a line's
@@ -15,7 +16,7 @@ import type { InjectionKey, Ref } from 'vue'
 
 import { useVueFlow } from '@vue-flow/core'
 
-import { liveMarkScaleAt } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
+import { liveMarkScaleAt, workFillsAt } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
 import { sightOf } from '@/widgets/work-item-graph/utils/graphSight.ts'
 import type { Box } from '@/widgets/work-item-graph/utils/graphWalk.ts'
 
@@ -24,6 +25,11 @@ const CAMERA_SETTLES = 200
 
 /** Where the camera last came to rest. */
 export interface CameraRest {
+  /**
+   * Whether it stood out where a block's fill says work going on: there a line is too short
+   * to read its way and a dot reads as a card at work, so neither dots nor chevrons are drawn.
+   */
+  far: boolean
   /** How many of the field's units a pixel on the screen is, at the live marks' step of the zoom. */
   scale: number
   /** The part of the field in sight; null before the view has a size. */
@@ -42,6 +48,7 @@ const CAMERA_REST: InjectionKey<CameraRestState> = Symbol('graph-camera-rest')
 export function provideGraphCameraRest(flowId: string) {
   const { dimensions, viewport } = useVueFlow({ id: flowId })
   const now = (): CameraRest => ({
+    far: workFillsAt(viewport.value.zoom),
     scale: liveMarkScaleAt(viewport.value.zoom),
     sight: sightOf(viewport.value, dimensions.value),
   })
@@ -68,7 +75,10 @@ export function provideGraphCameraRest(flowId: string) {
 export function useGraphCameraRest(): CameraRestState {
   return inject(
     CAMERA_REST,
-    () => ({ moving: shallowRef(false), rest: shallowRef<CameraRest>({ scale: 1, sight: null }) }),
+    () => ({
+      moving: shallowRef(false),
+      rest: shallowRef<CameraRest>({ far: false, scale: 1, sight: null }),
+    }),
     true,
   )
 }
