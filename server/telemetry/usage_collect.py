@@ -46,6 +46,8 @@ from .usage_ledger import (
     Fallback,
     Ledger,
     Row,
+    launched_in,
+    mark_inheritors,
     moment,
     row_from,
     stamp,
@@ -437,6 +439,7 @@ class Collector:
             parsed.ledger.flush(conn, run_id, target.session, target.agent)
             if parsed.context is not None:
                 write_listing_shares(conn, run_id, parsed.context.versions)
+            mark_inheritors(conn, target.session, parsed.ledger.launched)
             conn.execute("COMMIT")
         except BaseException:
             if conn.in_transaction:
@@ -532,6 +535,14 @@ class Collector:
             self._fallback(target, packet, work),
             context,
         )
+        if ledger.inherited is None:
+            # A subagent's windows are those its launch was made in, as the first chunk finds
+            # them: a later find makes the run stale instead (`mark_inheritors`).
+            ledger.inherited = (
+                launched_in(self.conn, target.session, target.agent)
+                if target.agent and target.client == CLAUDE
+                else []
+            )
         clock = Clock(
             state.get("clock", {}),
             work.coverage,

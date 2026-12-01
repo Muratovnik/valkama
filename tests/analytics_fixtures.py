@@ -213,6 +213,26 @@ class UsageStore(unittest.TestCase):
         )
         self.conn.commit()
 
+    def skill_window(
+        self,
+        segment: int,
+        skill: str | None,
+        *,
+        requests: int,
+        tokens: tuple[int | None, ...] = (0, 0, 0, None, 0, None),
+        cost: float | None = None,
+    ) -> None:
+        """What a stretch's requests spent while a skill ran, as the reader writes it
+        (`usage_skill_windows`)."""
+
+        self.conn.execute(
+            "INSERT INTO usage_skill_windows(segment_id, skill, requests, input_tokens,"
+            " cached_read_tokens, cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,"
+            " reasoning_tokens, estimated_api_cost_usd) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (segment, skill, requests, *tokens, cost),
+        )
+        self.conn.commit()
+
     def quota_sample(
         self,
         at: float,

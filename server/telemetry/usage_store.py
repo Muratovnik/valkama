@@ -100,8 +100,10 @@ Schema 27 added what each segment's tokens were in the model's context
 - `usage_skill_listing_shares`: one row per run, listing version and skill, the characters
   of the skill's lines in that version, which a reader divides the listing's part by.
 - `usage_skill_windows`: one row per segment and skill, what the requests made while a
-  skill ran spent (C5 of the context composition fills it). A window overlaps the parts and
-  other windows, so it adds up with neither.
+  skill ran spent: how many, their tokens of each kind and their cost. A skill runs from the
+  record that brings its call into the context to the end of that turn, and a subagent
+  launched meanwhile runs within it from its first record to its last (`usage_ledger`). A
+  window overlaps the parts and other windows, so it adds up with neither.
 
 A subject, a skill and an advisor's model are short labels as the client wrote them (a
 skill's, a tool's or an MCP server's name), checked to be a short plain word and NULL
@@ -142,8 +144,10 @@ from .usage_sources import LISTING, PART_CLASSES, PARTS, SKILL
 #: transcript hands over as a `queued_command`; a notice that its task was lost at a resume
 #: and a TaskStop result end it with nothing counted. 5 keeps what each segment's tokens
 #: were in the model's context (`usage_context_parts`) and each skill's share of a run's
-#: listing (`usage_skill_listing_shares`): a run read at 4 has segments with no parts.
-READING = 5
+#: listing (`usage_skill_listing_shares`): a run read at 4 has segments with no parts. 6
+#: keeps what the requests made while a skill ran spent (`usage_skill_windows`): a run read
+#: at 5 has segments with no windows.
+READING = 6
 
 #: The usage rows with tokens and no cost, by model, the most tokens first. A row's
 #: tokens are its priced kinds; `reasoning_tokens` is part of `output_tokens`.

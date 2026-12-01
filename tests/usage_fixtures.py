@@ -173,9 +173,11 @@ class ClaudeRun:
         model: str | None = None,
         spent: dict | None = None,
         background: bool = False,
+        inputs: dict[str, dict] | None = None,
         **more: object,
     ) -> str:
-        """An assistant record; `tools` are (id, name). A new request unless one is named."""
+        """An assistant record; `tools` are (id, name), and `inputs` a call's input by its id.
+        A new request unless one is named."""
 
         if request is None:
             self._requests += 1
@@ -185,7 +187,9 @@ class ClaudeRun:
                 "type": "tool_use",
                 "id": ident,
                 "name": name,
-                "input": {"run_in_background": background} if background else {},
+                "input": (inputs or {}).get(
+                    ident, {"run_in_background": background} if background else {}
+                ),
             }
             for ident, name in tools
         ] or [{"type": "text", "text": "done"}]
@@ -266,6 +270,28 @@ class ClaudeRun:
 
     def agent_launched(self, at: float, ident: str, agent: str) -> None:
         self.result(at, ident, status="async_launched", agentId=agent, isAsync=True)
+
+    def agent_done(self, at: float, ident: str, agent: str) -> None:
+        """A foreground subagent call's result, once the subagent it ran has finished."""
+
+        self.result(at, ident, status="completed", agentId=agent)
+
+    def skill(self, at: float, ident: str, name: str, **options: object) -> str:
+        """A reply that calls the Skill tool for `name`."""
+
+        return self.reply(at, tools=((ident, "Skill"),), inputs={ident: {"skill": name}}, **options)
+
+    def skill_loaded(self, at: float, ident: str, name: str) -> None:
+        """What the client writes when a Skill call runs: the call's result, then the skill's
+        body as a message of its own that names the call."""
+
+        self.text_result(at, ident, f"Launching skill: {name}")
+        row = self._base(at, "user")
+        row["message"] = {
+            "role": "user",
+            "content": [{"type": "text", "text": "Base directory for this skill: x\n\nbody"}],
+        }
+        self._write({**row, "isMeta": True, "sourceToolUseID": ident})
 
     def enqueue(
         self, at: float, *, tool: str = "", task: str = "", status: str | None = "completed"

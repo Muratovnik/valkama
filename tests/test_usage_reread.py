@@ -146,6 +146,42 @@ class WorkOffTests(RereadCase):
         rows = self.reader.execute("SELECT reading, reread_at FROM usage_runs").fetchall()
         self.assertTrue(all(row[0] == READING and row[1] for row in rows))
 
+    def test_a_session_s_main_run_is_read_again_before_its_subagents_each_once(self) -> None:
+        main = self.session("sess-1")
+        inner = self.subagent("sess-1", "a-inner")
+        main.prompt(0)
+        main.skill(10, "s1", "review")
+        main.skill_loaded(20, "s1", "review")
+        main.reply(30, tools=(("t1", "Agent"),))
+        inner.prompt(31, origin=None)
+        inner.end_turn(40)
+        main.agent_done(50, "t1", "a-inner")
+        main.end_turn(60)
+        self.sessions(1)
+        ids = {
+            row["agent_id"]: row["id"]
+            for row in self.reader.execute(
+                "SELECT id, agent_id FROM usage_runs WHERE session_id = 'sess-1'"
+            )
+        }
+        # As a reading before the windows left it: the subagent came later, and the main run's
+        # state names no launch.
+        self.assertLess(ids[""], ids["a-inner"])
+        self.make_stale()
+        self.reader.execute(
+            "UPDATE usage_runs SET state = json_remove(state, '$.ledger.launched')"
+            " WHERE agent_id = ''"
+        )
+        drain(self.history)
+
+        # Each of the three runs once: none read twice.
+        self.assertEqual((3, 3), (len(self.attempts), len(set(self.attempts))))
+        self.assertLess(self.attempts.index(ids[""]), self.attempts.index(ids["a-inner"]))
+        self.assertEqual(
+            ["review"],
+            json.loads(self.run_row("sess-1", "a-inner")["state"])["ledger"]["inherited"],
+        )
+
     def test_nothing_is_read_again_while_something_new_is_left(self) -> None:
         self.sessions(2)
         self.make_stale()

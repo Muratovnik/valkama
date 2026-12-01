@@ -62,9 +62,11 @@ TOOLS = [
             " source (base, instructions, skill, tool, hook, reminder, subagent, user,"
             " compaction, output, advisor, unattributed), with the first sources by tokens and"
             " the rest as one line. by=listing shares the skill listing out among its skills."
-            f" The answer is at most {context.MAX_CHARACTERS} characters: past it the last"
-            " sources join rest and truncated is true; `valkama usage context --json` gives"
-            " them all."
+            " skill_windows says, apart from the split, what the requests made while each"
+            " skill ran spent; windows overlap the classes and each other, so never add them"
+            f" up. The answer is at most {context.MAX_CHARACTERS} characters: past it the"
+            " last skill windows go, then the last sources join rest, and truncated is true;"
+            " `valkama usage context --json` gives them all."
         ),
         "inputSchema": {
             "type": "object",

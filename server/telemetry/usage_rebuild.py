@@ -11,8 +11,10 @@ it still can is named below:
   `usage_requests` are not taken as seen: only what this reading counted is, and a
   request another run counts goes as `usage_claims` says.
 - Parsing happens outside the write transaction. The transaction only deletes the run's
-  segments, their context parts with them, its claims and its listing's shares, inserts
-  the new ones and moves the run's row, and the move names
+  segments, their context parts and skill windows with them, its claims and its listing's
+  shares, inserts the new ones, makes stale a subagent run read with other windows than the
+  reading says its launch was made in (`usage_ledger.mark_inheritors`) and moves the run's
+  row, and the move names
   the `read_offset` the rebuild started from, as the reader's does. A reader pass that
   moved the run meanwhile, or marked it, or a run that claimed one of its requests
   meanwhile, makes the rebuild of that run write nothing and say so. A claim the run no
@@ -59,6 +61,7 @@ from .usage_collect import Collector, Reading, Rereading
 from .usage_ledger import (
     SEGMENT_COLUMNS,
     TOKEN_COLUMNS,
+    mark_inheritors,
     segment_values,
     stamp,
     write_listing_shares,
@@ -411,6 +414,7 @@ def _replace(collector: Collector, run: sqlite3.Row, target: Target, reading: Re
             conn.execute("DELETE FROM usage_skill_listing_shares WHERE run_id = ?", (run_id,))
             write_rows(conn, run_id, target.session, target.agent, reading.rows)
             write_listing_shares(conn, run_id, reading.versions)
+            mark_inheritors(conn, target.session, reading.last.ledger.launched)
             if not usage_claims.write(
                 conn, reading.last.claimant, reading.requests, reading.yielded, whole=True
             ):

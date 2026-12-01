@@ -60,10 +60,16 @@ LINE_SECONDS = 10.0
 _BUSY_MS = 5000
 
 #: The runs waiting to be read again, newest first: stale, and not refused for the current
-#: reading. Both take `READING` twice.
+#: reading. A session's runs come together, where its main run stands, the main run first:
+#: a subagent's windows are those the main run's reading says its launch was made in
+#: (`usage_ledger.launched_in`), so one read before it would be read again after it. Both
+#: take `READING` twice.
 _WAITING = (
-    "SELECT id FROM usage_runs WHERE reading < ?"
-    " AND (refused_reading IS NULL OR refused_reading < ?) ORDER BY id DESC"
+    "SELECT run.id FROM usage_runs AS run WHERE run.reading < ?"
+    " AND (run.refused_reading IS NULL OR run.refused_reading < ?)"
+    " ORDER BY COALESCE((SELECT main.id FROM usage_runs AS main"
+    " WHERE main.session_id = run.session_id AND main.agent_id = ''), run.id) DESC,"
+    " run.agent_id != '', run.id DESC"
 )
 _WAITING_RUN = (
     "SELECT * FROM usage_runs WHERE id = ? AND reading < ?"

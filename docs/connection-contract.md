@@ -2173,7 +2173,8 @@ that name it in every space.
 | `rows` | one line per group of values that spent anything, the most time first: `group`, one value per dimension of `group_by`, and the measures. With no `group_by` it is one line with an empty `group` |
 | `series` | one point per step, oldest first, every step present: `start`, `end`, the measures, and `groups`, the step broken down by the groups of `rows`: by the one dimension of `group_by`, or by the pair of both with two, each `group` naming every dimension as a row's does; empty with none |
 | `unplaced` | with a `seat` filter that admits an account, the work of that account's organization no sample places on an account, `<organization>/`, which the filter leaves out: `total` and `rows`, grouped as `rows` are and held to every other filter, for each organization of an admitted account whose own `<organization>/` the filter does not admit. It is in no other figure. `null` with no `seat` filter, or one that admits no account |
-| `comparison` | with `compare=true`, `period` (`from`, `to`), `total`, `rows` and `unplaced` of the preceding period of the same length; otherwise `null` |
+| `skill_windows` | grouped by `context` or `context_source`, what the requests made while each skill ran spent, one line per skill, the most tokens first; in no other figure (see below). Absent grouped by neither |
+| `comparison` | with `compare=true`, `period` (`from`, `to`), `total`, `rows`, `unplaced`, and `skill_windows` when the answer has it, of the preceding period of the same length; otherwise `null` |
 
 The measures are the reads' above: `agent_seconds`, `estimated_seconds`, `quality`
 (`observed`, `estimated`, `mixed`, or `null` when no time was counted), `tokens` by
@@ -2243,6 +2244,18 @@ of `series` keep their own. A context group adds four measures:
 | `estimated_tokens` | how many of its tokens were shared out by characters, among several sources that came at once or in the first request of a context, rather than measured from one source alone |
 | `attribution` | `measured` when none of its tokens were estimated, `estimated` when all were, `mixed` between, `null` with no tokens |
 
+Grouped by `context` or `context_source`, the answer also says what the requests made while
+each skill ran spent, in `skill_windows`. A skill's window runs from the record that brings
+its call into the context, the Skill tool's result or a skill's message, to the end of that
+turn, and takes in every subagent launched within it, whole: Claude Code subagents, whose
+launch names them; a Codex child thread is not tied to the window it was launched in. The
+request that called the skill has not read it and is outside. A request counts in every
+window open when it was made, so the windows overlap the groups and one another: they are
+in no `total`, row, point or share, and adding them up says nothing. Each is cut by time and
+filtered as its stretches are. A line holds `skill`, the name as the client wrote it or
+`null` for a call that names none; `requests`, how many requests were made in it, cut by
+time as tokens are; `tokens` by kind, `estimated_api_cost_usd` and `unpriced_tokens`.
+
 The answer carries ids, the names and numbers a card already shows, times and counts.
 It holds no path and no folder. The one text from a transcript is an executor's
 `title`: Claude Code writes the name it shows for a session into the session's
@@ -2291,7 +2304,10 @@ refuses a call in the same body, as an error result.
 | `sources` | the first `limit` sources by tokens, each with the measures: by `source`, `class` and `subject` (`null` where the store holds no word for it), every class but `unattributed`; by `listing`, each skill of the listing as `skill` (`null` for a listing version whose shares were not kept), with `share`, its part of the listing's tokens; by `class`, none |
 | `rest` | the sources past the first ones as one line: `count` and the measures; `null` when there are none |
 | `unattributed` | the tokens no record explains, one line per `reason`, such as `not_reread` (read before parts were kept), `no_records` (growth with no record between two requests), `inherited` (a context a run took over from another) or `unknown_kind` (a record of a kind the reader does not know) |
-| `truncated` | `true` when the tool's limit on length moved sources into `rest` |
+| `window_basis` | what a skill's window is, and that the windows add up with nothing |
+| `skill_windows` | the first `limit` skills by tokens, each what the requests made while it ran spent, as the [period read](#what-agent-work-spent-in-a-period) gives it: `skill`, `requests`, `tokens` by kind, `estimated_api_cost_usd` and `unpriced_tokens`. Whatever `by` is. They overlap `classes`, `sources` and one another, and no field adds them up |
+| `skill_windows_left` | how many skills' windows past the first ones are not shown |
+| `truncated` | `true` when the tool's limit on length left windows out or moved sources into `rest` |
 
 The measures of a line are `tokens` by kind, `estimated_api_cost_usd`, `unpriced_tokens`,
 `calls`, `appended_tokens`, `estimated_tokens` and `attribution`, as a context group of the
@@ -2304,9 +2320,10 @@ add up to the listing exactly. A skill's tokens there are all estimated, and its
 are `null`: each record of the listing names every skill.
 
 The tool's answer is at most 12 000 characters as one line of JSON, the form a tool's
-answer takes. A longer one moves its last sources into `rest` until it fits and says
-`truncated: true`. The command and the HTTP read give every source the limit allows, so
-their answer is the tool's whenever the tool's needs no cutting. The store is only read.
+answer takes. A longer one leaves out its last skill windows first, counting them in
+`skill_windows_left`, then moves its last sources into `rest`, until it fits, and says
+`truncated: true`. The command and the HTTP read give every source and window the limit
+allows, so their answer is the tool's whenever the tool's needs no cutting. The store is only read.
 
 ### How much work stands and what it took
 

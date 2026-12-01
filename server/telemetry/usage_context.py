@@ -276,7 +276,11 @@ class Split:
                     shares[target].tokens[kind] = unit
         for target, at in self.index.items():
             share = shares[target]
-            share.estimated = round(values[at + _ESTIMATED])
+            # Each kind's whole tokens are apportioned and the estimate rounded on its own, so
+            # a part's estimate could pass its tokens by the odd ones the kinds lost: it is
+            # some of them, at most all (`reasoning` is part of `output`).
+            whole = sum(count for kind, count in share.tokens.items() if kind != "reasoning")
+            share.estimated = min(round(values[at + _ESTIMATED]), whole)
             share.calls = round(values[at + _RECORDS])
             share.chars = round(values[at + _CHARS])
             share.appended = round(values[at + _APPENDED])

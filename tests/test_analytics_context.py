@@ -10,7 +10,10 @@ the parts of its context, cut by time as the stretch is. Held here:
 - `valkama usage context --json`, `GET /api/analytics/context` and the MCP tool
   `read_context_usage` give one answer;
 - the tool's answer is at most 12 000 characters as one line of JSON: past them its last
-  sources go into `rest`, and `truncated` says so; `limit` is 10 by default and 50 at most.
+  skill windows go first, then its last sources go into `rest`, and `truncated` says so;
+  `limit` is 10 by default and 50 at most;
+- what the requests made while a skill ran spent (`skill_windows`) is read beside the split,
+  cut and filtered as its stretch is, and added to no total, group, step or share.
 
 The expected totals come from the period read without a context dimension, the figures this
 change leaves as they were, and the hand-worked cuts from the rule the contract states. Every
@@ -68,7 +71,7 @@ class ContextCase(UsageStore):
         self.session("s-1")
         self.session("s-2")
         # Two hours, cut by an hour boundary; its parts add up to it kind by kind.
-        crossing = self.segment(
+        crossing = self.crossing = self.segment(
             "s-1", 0, 2 * HOUR, item=self.item_id, tokens=(150, 1000, 30, None, 9, 2), cost=0.0042
         )
         self.part(
@@ -128,7 +131,7 @@ class ContextCase(UsageStore):
         # A stretch read before parts were kept: all of it is unattributed, not read again.
         self.segment("s-2", HOUR, 2 * HOUR, item=self.item_id, tokens=(5, 50, 5, None, 1, None))
         # A model with no price: its parts have none either.
-        unpriced = self.segment(
+        unpriced = self.unpriced = self.segment(
             "s-2", 2 * HOUR, 3 * HOUR, model="m-unknown", tokens=(4, 0, 0, None, 2, None), cost=None
         )
         self.part(unpriced, "user", "text", "text", tokens=(4, 0, 0, 0, 0, 0), calls=1)
@@ -150,6 +153,28 @@ class ContextCase(UsageStore):
 
     def usage(self, **parameters: str) -> dict:
         return self.read(**{"from": day(0), "to": day(1), **parameters})
+
+    def command(self, *argv: str) -> str:
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            cli.main(["usage", "context", *argv])
+        return stream.getvalue()
+
+    def three(self, **arguments: object) -> tuple[dict, dict, dict]:
+        """The command's `--json`, the HTTP read's and the tool's answer to one request."""
+
+        argv = [item for name, value in arguments.items() for item in (f"--{name}", str(value))]
+        command = json.loads(self.command("--json", *argv))
+        names = {"since": "from", "until": "to"}
+        status, body = api.handle_get(
+            self.conn,
+            api.CONTEXT_PATH,
+            {names.get(name, name): [str(value)] for name, value in arguments.items()},
+        ) or (0, {})
+        self.assertEqual(200, status, body)
+        tool = mcp_surface.call_tool(self.conn, TOOL, dict(arguments))
+        assert isinstance(tool, dict)
+        return command, body["context"], tool
 
 
 class GroupsAddUpTests(ContextCase):
@@ -262,6 +287,137 @@ class GroupsAddUpTests(ContextCase):
                 self.assertEqual((400, "invalid_request"), (status, body["error"]["code"]))
 
 
+#: The fields that say a skill's window, and the one a cut window sets: what a window may change.
+WINDOW_FIELDS = ("skill_windows", "skill_windows_left", "truncated")
+
+
+def without_windows(answer: Mapping) -> dict:
+    """An answer with what says a skill's window taken out, its comparison's too."""
+
+    kept = {name: value for name, value in answer.items() if name not in WINDOW_FIELDS}
+    if isinstance(kept.get("comparison"), Mapping):
+        kept["comparison"] = without_windows(kept["comparison"])
+    return kept
+
+
+class WindowReadTests(ContextCase):
+    """A skill's window is read beside the split, cut and filtered as its stretch is, and added
+    to no total, group, step or share."""
+
+    def add_windows(self) -> None:
+        # Two windows over the stretch across the hour, together more than it spent.
+        self.skill_window(
+            self.crossing, "planning", requests=4, tokens=(150, 1000, 30, None, 9, 2), cost=0.0042
+        )
+        self.skill_window(
+            self.crossing, "review", requests=2, tokens=(100, 600, 20, None, 4, None), cost=0.003
+        )
+        # A window of a stretch with no price.
+        self.skill_window(self.unpriced, "planning", requests=1, tokens=(4, 0, 0, None, 2, None))
+
+    def test_no_read_adds_a_window_to_a_total_a_group_a_step_or_a_share(self) -> None:
+        reads = [
+            (parameters, group_by)
+            for parameters in GroupsAddUpTests.REQUESTS
+            for group_by in ("", "context", "context_source", "context,model", "model")
+        ]
+        answers = [
+            {"by": by, "limit": limit, "since": day(0), "until": day(1)}
+            for by in context.BY
+            for limit in (2, 50)
+        ]
+
+        def summary(parameters: dict[str, str], group_by: str) -> dict:
+            return self.usage(**parameters, **({"group_by": group_by} if group_by else {}))
+
+        before = [summary(*one) for one in reads]
+        told = [self.three(**arguments) for arguments in answers]
+        self.add_windows()
+        after = [summary(*one) for one in reads]
+        told_after = [self.three(**arguments) for arguments in answers]
+
+        self.assertEqual(
+            [without_windows(answer) for answer in before],
+            [without_windows(answer) for answer in after],
+        )
+        self.assertEqual(
+            [[without_windows(answer) for answer in three] for three in told],
+            [[without_windows(answer) for answer in three] for three in told_after],
+        )
+        # The control: the reads after did read the windows.
+        self.assertTrue(all(answer["skill_windows"] for answer in after[1:4]))
+        self.assertTrue(all(answer[0]["skill_windows"] for answer in told_after))
+
+    def test_a_window_is_cut_by_time_and_filtered_as_its_stretch(self) -> None:
+        self.add_windows()
+        first_hour = self.usage(**{"from": stamp(0), "to": stamp(HOUR)}, group_by="context")
+        self.assertEqual(
+            [("planning", 2, 75, 500), ("review", 1, 50, 300)],
+            [
+                (
+                    line["skill"],
+                    line["requests"],
+                    line["tokens"]["input"],
+                    line["tokens"]["cached_read"],
+                )
+                for line in first_hour["skill_windows"]
+            ],
+        )
+        (alone,) = self.usage(executor="s-2", group_by="context_source")["skill_windows"]
+        self.assertEqual(
+            {
+                "skill": "planning",
+                "requests": 1,
+                "tokens": {
+                    "input": 4,
+                    "cached_read": 0,
+                    "cache_write_5m": 0,
+                    "cache_write_1h": None,
+                    "output": 2,
+                    "reasoning": None,
+                },
+                "estimated_api_cost_usd": None,
+                "unpriced_tokens": 6,
+            },
+            alone,
+        )
+
+    def test_only_a_read_by_what_the_context_held_says_the_windows(self) -> None:
+        # Any other read keeps the keys it had before the windows, its comparison's too.
+        self.add_windows()
+        for answer in (self.usage(group_by="model", compare="true"), self.usage()):
+            self.assertNotIn("skill_windows", answer)
+            self.assertNotIn("skill_windows", answer["comparison"] or {})
+        by_context = self.usage(group_by="context", compare="true")
+        self.assertEqual(
+            ["planning", "review"], [line["skill"] for line in by_context["skill_windows"]]
+        )
+        self.assertEqual([], by_context["comparison"]["skill_windows"])
+
+    def test_the_command_the_http_read_and_the_tool_say_the_windows_alike(self) -> None:
+        self.add_windows()
+        command, http, tool = self.three(since=day(0), until=day(1), limit=1)
+        self.assertEqual(command, http)
+        self.assertEqual(command, tool)
+        self.assertEqual(
+            (["planning"], 1, context.WINDOW_BASIS),
+            (
+                [line["skill"] for line in command["skill_windows"]],
+                command["skill_windows_left"],
+                command["window_basis"],
+            ),
+        )
+        self.assertFalse(command["truncated"])
+
+    def test_the_text_says_the_windows_apart_from_every_total(self) -> None:
+        self.add_windows()
+        text = self.command("--since", day(0), "--until", day(1))
+        windows = text[text.index("While each skill ran") :]
+        self.assertIn("in no total", windows)
+        self.assertIn("planning, 5 requests", windows)
+        self.assertIn("review, 2 requests", windows)
+
+
 class ListingTests(UsageStore):
     """The listing's part shared out among its skills adds up to it exactly."""
 
@@ -309,26 +465,6 @@ class ListingTests(UsageStore):
 
 class AnswerTests(ContextCase):
     """The command, the HTTP read and the tool give one answer, and the tool's is held short."""
-
-    def command(self, *argv: str) -> str:
-        stream = io.StringIO()
-        with contextlib.redirect_stdout(stream):
-            cli.main(["usage", "context", *argv])
-        return stream.getvalue()
-
-    def three(self, **arguments: object) -> tuple[dict, dict, dict]:
-        argv = [item for name, value in arguments.items() for item in (f"--{name}", str(value))]
-        command = json.loads(self.command("--json", *argv))
-        names = {"since": "from", "until": "to"}
-        status, body = api.handle_get(
-            self.conn,
-            api.CONTEXT_PATH,
-            {names.get(name, name): [str(value)] for name, value in arguments.items()},
-        ) or (0, {})
-        self.assertEqual(200, status, body)
-        tool = mcp_surface.call_tool(self.conn, TOOL, dict(arguments))
-        assert isinstance(tool, dict)
-        return command, body["context"], tool
 
     def test_the_command_the_http_read_and_the_tool_answer_alike(self) -> None:
         for arguments in (
@@ -458,6 +594,28 @@ class CapTests(UsageStore):
             {**full, "sources": [], "rest": None, "truncated": None},
             {**tool, "sources": [], "rest": None, "truncated": None},
         )
+
+    def test_the_windows_are_cut_before_the_sources(self) -> None:
+        arguments = {"since": day(0), "until": day(1), "limit": 50}
+        (segment,) = [int(row[0]) for row in self.conn.execute("SELECT id FROM usage_segments")]
+        for index in range(self.SOURCES):
+            self.skill_window(
+                segment, f"skill-{index:02d}", requests=1, tokens=(10, 0, 0, None, 0, None)
+            )
+        full = context.read(self.conn, context.query(**arguments))  # type: ignore[arg-type]
+        self.assertEqual(
+            (self.SOURCES, 0), (len(full["skill_windows"]), full["skill_windows_left"])
+        )
+        tool = mcp_surface.call_tool(self.conn, TOOL, arguments)
+        assert isinstance(tool, dict)
+        self.assertLessEqual(context.characters(tool), context.MAX_CHARACTERS)
+        # The sources alone pass the cap: every window went before the first source did.
+        self.assertEqual(
+            ([], self.SOURCES, True),
+            (tool["skill_windows"], tool["skill_windows_left"], tool["truncated"]),
+        )
+        self.assertLess(0, len(tool["sources"]))
+        self.assertEqual(full["sources"][: len(tool["sources"])], tool["sources"])
 
     def test_an_answer_under_the_cap_is_not_cut(self) -> None:
         tool = mcp_surface.call_tool(self.conn, TOOL, {"since": day(0), "until": day(1)})
