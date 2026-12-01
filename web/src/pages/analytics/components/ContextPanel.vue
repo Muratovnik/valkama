@@ -6,7 +6,7 @@
  * tokens (`ChartSection`, `RankedBars`, read as its table with `RankedBarsTable`), «Not
  * attributed» closing them by its figure; and under them the table of classes and sources as a
  * tree (`SectionTable` `tree`, `TreeRowLead`, `useFoldedTree`, `useListKeys`), sorted per parent
- * by its headings (`useColumnSort`), the cost first.
+ * by its headings (`useColumnSort`), the cost first, the names' heading by the name a row shows.
  *
  * The table has six columns: the name, the cost, what the source added, the cache reads, the
  * cache writes and the input read anew. No column is ever hidden: where they do not fit, the table
@@ -15,7 +15,8 @@
  * name, as the owner chose. «Not attributed» is the last row whatever the sort, its reasons in its
  * hint, and the total stands at the frame's foot. A row's hint says how much of it is measured.
  *
- * A skill's row says under its name what requests cost while it ran, outside every sum; under the
+ * A skill's row says under its name, on a line apart from the row's own calls, what requests cost
+ * while it ran, outside every sum; under the
  * skill listing, a third level gives each skill's share of the list, computed when it is read.
  * The rows a turn still running wrote say «running», and a note over the figures says the session
  * is still open; while reading the runs again has not come to the end, a note says how far it
@@ -31,7 +32,8 @@
  *
  * What a reader of the page selects it by: each row of the table is `data-role` (`class`,
  * `source`, `listing`, `share`, `rest`, `unattributed`) with `data-klass`, its class; a figure is
- * `data-figure`, its column; what stands under a name is `data-part="detail"`; the notes are
+ * `data-figure`, its column; what a row says of itself under its name is `data-part="detail"`, and
+ * a skill's window `data-part="window"`; the notes are
  * `data-note` (`partial`, `provisional`).
  */
 import { computed, ref } from 'vue'
@@ -63,7 +65,7 @@ import type { RankedRow, RankedWords } from '@/shared/ui/chartGeometry.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import RankedBars from '@/shared/ui/RankedBars.vue'
 import RankedBarsTable from '@/shared/ui/RankedBarsTable.vue'
-import { SLASH_BREAK } from '@/shared/ui/slashBreaks.ts'
+import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import TreeRowLead from '@/shared/ui/TreeRowLead.vue'
 import { useListKeys } from '@/shared/ui/useListKeys.ts'
@@ -80,7 +82,7 @@ const emit = defineEmits<{ retry: [] }>()
 // Once per opening: the page sets this panel up each time its section is shown.
 reportAnalyticsUse('context_open')
 
-const { name, isCode, reason, t } = useContextWords()
+const { className, name, isCode, reason, t } = useContextWords()
 const { locale } = useI18n()
 const words = useSpendingWords()
 const usageWords = useUsageWords()
@@ -107,6 +109,10 @@ const tokens = (count: number) => (count > 0 ? words.scale('tokens', count) : AB
 const counted = (value: number) => new Intl.NumberFormat(locale.value).format(value)
 const cost = (figures: ContextFigures) => usageWords.cost(dollars(figures))
 
+/* «Not attributed» has one name, its class's; the rows and the note that name it take it from
+   there. A caveat fills nothing in (`analyticsWords.test.ts`), so the «ⓘ» names it as written. */
+const unattributedName = computed(() => className('unattributed'))
+
 const about = computed(() =>
   ['basis', 'share', 'window', 'listing', 'unattributed', 'cost'].map((key) =>
     t(`analytics.context.about.${key}`),
@@ -118,7 +124,10 @@ const partialNote = computed(() => {
   const reread = composition.value?.reread
   return reread === null || reread === undefined
     ? ''
-    : t('analytics.context.partial', { share: words.share(reread) })
+    : t('analytics.context.partial', {
+        share: words.share(reread),
+        unattributed: unattributedName.value,
+      })
 })
 
 const totalTokens = computed(() => composition.value?.total.tokens ?? 0)
@@ -145,7 +154,7 @@ const barRows = computed<RankedRow[]>(() => {
       ? [
           {
             key: 'unattributed',
-            label: t('analytics.context.unattributed'),
+            label: unattributedName.value,
             value: apart.tokens,
             valueText: words.withShare(tokens(apart.tokens), shareOf(apart)),
             kind: 'unknown' as const,
@@ -188,9 +197,9 @@ const cellText = (figures: ContextFigures, column: Column) =>
 const cellsOf = (figures: ContextFigures) =>
   FIGURES.map((key) => ({ key, text: cellText(figures, key) }))
 
-/* The rows of the tree, in the answer's order until a heading sorts them. */
+/* The rows of the tree, in the answer's order until a heading sorts them; the names' heading
+   sorts them by the name each row shows, among the rows of its own parent (`useFoldedTree`). */
 const treeLines = computed(() => composition.value?.lines ?? [])
-const readOrder = computed(() => new Map(treeLines.value.map((line, at) => [line.id, at])))
 const {
   sortBy,
   lines: sorted,
@@ -201,9 +210,7 @@ const {
   lines: () => treeLines.value,
   locale: () => locale.value,
   value: (line: ContextLine, column) =>
-    column === 'source'
-      ? (readOrder.value.get(line.id) ?? 0)
-      : figureOf(line.figures, column as Column),
+    column === 'source' ? name(line) : figureOf(line.figures, column as Column),
 })
 /** The rest of the skill list closes its level, as «Other» closes a ranked list. */
 const ordered = computed(() => [
@@ -239,20 +246,13 @@ function measuredHint(figures: ContextFigures): string | undefined {
 }
 
 /**
- * What a row says under its name: a skill's window, outside every sum; on the skill list, that its
- * split by skill is computed when read, and on each share under it, its part of the list; the
- * calls that brought a source and what the model answered; and the mark of a turn still running.
+ * What a row says of itself under its name: on the skill list, that its split by skill is computed
+ * when read, and on each share under it, its part of the list; the calls that brought a source and
+ * what the model answered; and the mark of a turn still running.
  */
 function detailOf(line: ContextLine) {
   const parts: string[] = []
   const { figures } = line
-  if (line.window)
-    parts.push(
-      t('analytics.context.window', {
-        tokens: tokens(line.window.tokens),
-        cost: cost(line.window),
-      }),
-    )
   if (line.role === 'listing') parts.push(t('analytics.context.listingSplit'))
   if ((line.role === 'share' || line.role === 'rest') && line.share !== null)
     parts.push(t('analytics.context.ofListing', { share: words.share(line.share) }))
@@ -265,13 +265,22 @@ function detailOf(line: ContextLine) {
 }
 
 /**
- * A subject breaks after its separators and nowhere else: `mcp:` `playwright/` `browser_`. Each
- * piece but the last is a `SLASH_BREAK` span, the place to break `vSlashBreaks` draws after a
- * `/`, here after a `:` and a `_` too: a tool's name after its `/` is one run of words joined by
- * `_`, wider than the names' column on a phone, and broken there it would break inside a word.
+ * What requests cost while a skill ran, on a line of its own under the row's own words, which
+ * says whose figures they are: outside every sum, and with requests of its own, so the row's
+ * calls joined onto it read as the window's.
  */
-const pieces = (text: string) =>
-  text.split(/(?<=[:/_])/u).map((piece, at, all) => ({ piece, breaks: at < all.length - 1 }))
+const windowOf = (line: ContextLine) =>
+  line.window
+    ? t('analytics.context.window', { tokens: tokens(line.window.tokens), cost: cost(line.window) })
+    : ''
+
+/**
+ * A subject as the client wrote it breaks after its separators and nowhere else (`vSlashBreaks`):
+ * `mcp:` `playwright/` `browser_`. A tool's name after its `/` is one run of words joined by `_`,
+ * wider than the names' column on a phone, and broken anywhere it would break inside a word. A
+ * name in the product's words breaks between them, as the directive's `/` alone leaves it.
+ */
+const CODE_BREAKS = ':/_'
 
 const rows = computed(() =>
   tree.rows.value.map((row) => {
@@ -282,9 +291,10 @@ const rows = computed(() =>
       row,
       line,
       name: named,
-      pieces: code ? pieces(named) : [{ piece: named, breaks: false }],
+      breaks: code ? CODE_BREAKS : '/',
       code,
       detail: detailOf(line),
+      window: windowOf(line),
       hint: measuredHint(line.figures),
       /** The steps the row stands short of the deepest level (`--context-rise`). */
       rise: DEEPEST - Math.min(row.depth, DEEPEST),
@@ -297,7 +307,7 @@ const unattributed = computed(() => {
   if (!found) return null
   const apart = found.unattributed
   return {
-    name: t('analytics.context.unattributed'),
+    name: unattributedName.value,
     hint: apart.reasons.map((one) => `${reason(one.reason)}: ${tokens(one.tokens)}`).join(' · '),
     detail: found.reread === null ? '' : reason('not_reread'),
     cells: cellsOf(apart.figures),
@@ -463,22 +473,23 @@ const showTable = () => table.value?.reveal()
                       :style="{ '--context-rise': item.rise }"
                     >
                       <span
+                        v-slash-breaks:[item.breaks]="item.name"
                         v-tooltip.detail="item.hint"
                         class="context-label"
                         data-part="name"
                         :class="{ 'context-code': item.code }"
-                        ><span
-                          v-for="(part, at) in item.pieces"
-                          :key="at"
-                          :class="{ [SLASH_BREAK]: part.breaks }"
-                          >{{ part.piece }}</span
-                        ></span
-                      >
+                      />
                       <span
                         v-if="item.detail"
                         class="chart-detail context-detail"
                         data-part="detail"
                         >{{ item.detail }}</span
+                      >
+                      <span
+                        v-if="item.window"
+                        class="chart-detail context-detail"
+                        data-part="window"
+                        >{{ item.window }}</span
                       >
                     </span>
                   </span>
@@ -669,13 +680,16 @@ const showTable = () => table.value?.reveal()
    with the names held at its start (`chartTable.css`). A shallower row's words also take the
    steps it stands short of the deepest level (`--context-rise`), so every row asks one width of
    the column: kept to their own, the names' column grew 24px with each level opened, from 152 to
-   200px at 1280, and every figure moved right under the reader's eye. */
+   200px at 1280, and every figure moved right under the reader's eye. Where the table would run
+   a sliver past its frame, every row's least gives it alike (`chartTableGive.ts`). */
 .context-name-words {
   --context-rise: 0;
 
   display: grid;
   flex: 1;
-  min-inline-size: calc(8em + var(--context-rise) * var(--space-tree-step));
+  min-inline-size: calc(
+    8em + var(--context-rise) * var(--space-tree-step) - var(--chart-table-names-give, 0px)
+  );
 }
 
 /* A narrow page steps the tree by the arrow alone, as a narrow list does (`listRefCell.css`):
@@ -687,7 +701,7 @@ const showTable = () => table.value?.reveal()
   }
 }
 
-/* A subject as the client wrote it breaks only after its separators (`pieces`, `.slash-break`
+/* A subject as the client wrote it breaks only after its separators (`CODE_BREAKS`, `.slash-break`
    in `base.css`), and a name
    between its words, never inside one (`chartTable.css`). */
 .context-code {

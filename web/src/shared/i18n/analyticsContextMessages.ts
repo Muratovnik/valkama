@@ -6,7 +6,11 @@
  * (`about`), each a sentence of its own. A class is named by its key (`classes`); a subject the
  * vocabulary fixes by a word of its own (`subjects`), any other as the client wrote it; a reason
  * of «Not attributed» by its key (`reasons`). The class and subject words are the vocabulary's one
- * table (`contextSourceMessages`). `analyticsMessages` holds these under `analytics.context`.
+ * table (`contextSourceMessages`), «Not attributed» among the classes,
+ * which a note naming it takes as `{unattributed}`; a caveat of the «ⓘ» fills nothing in
+ * and names it as written. «≈» in the cost's heading is
+ * held to the word after it by a no-break space, so a narrow column never leaves it on a line
+ * alone. `analyticsMessages` holds these under `analytics.context`.
  */
 import { contextSourceMessages } from '@/shared/i18n/contextSourceMessages.ts'
 
@@ -23,7 +27,7 @@ export const analyticsContextMessages = {
     table: 'Context by class and source',
     heads: {
       source: 'Class / source',
-      cost: '≈ Cost',
+      cost: '≈\u{A0}Cost',
       appended: 'Added',
       read: 'Cache read',
       write: 'Cache write',
@@ -42,9 +46,8 @@ export const analyticsContextMessages = {
     noShare: 'share not kept',
     unnamed: 'unnamed',
     running: 'running',
-    partial: 'Runs re-read: {share}. The rest stands in “Not attributed” until it is read.',
+    partial: 'Runs re-read: {share}. The rest stands in “{unattributed}” until it is read.',
     provisional: 'A session is still open: its rows are marked “running” and will change.',
-    unattributed: 'Not attributed',
     reasons: {
       not_reread: 'transcript not re-read',
       no_records: 'growth with no record',
@@ -77,7 +80,7 @@ export const analyticsContextMessages = {
     table: 'Контекст по классам и источникам',
     heads: {
       source: 'Класс / источник',
-      cost: '≈ Стоимость',
+      cost: '≈\u{A0}Стоимость',
       appended: 'В контексте',
       read: 'Перечитывание',
       write: 'Запись',
@@ -96,9 +99,8 @@ export const analyticsContextMessages = {
     noShare: 'доля не сохранена',
     unnamed: 'без имени',
     running: 'идёт',
-    partial: 'Перечитано {share} прогонов. Остальное до перечитывания стоит в «Не разнесено».',
+    partial: 'Перечитано {share} прогонов. Остальное до перечитывания стоит в «{unattributed}».',
     provisional: 'Сессия ещё открыта: её строки помечены «идёт» и ещё изменятся.',
-    unattributed: 'Не разнесено',
     reasons: {
       not_reread: 'транскрипт не перечитан',
       no_records: 'рост без записей',

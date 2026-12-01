@@ -1054,7 +1054,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   category's name; scrolling, its last categories stood out of sight until the
   table's end. Sideways scroll is the last resort: only a table of figures whose
   least does not fit and that does not stack scrolls, at its second step, its
-  names held at the frame's start. Analytics' tables take no third step: their owner chose a
+  names held at the frame's start. A scroll of less than 24px is given back, first by the
+  headings standing at their floor and then by the names' column, so no table scrolls by a
+  sliver; the ru context table at 1024 scrolled 3px. Analytics' tables take no third step: their owner chose a
   second line and the sideways scroll for them. The tables of one section stand at one step and
   on one set of columns: their names' column takes the width the widest of theirs takes there, and
   the figures share the rest alike, so a column stands at one edge in each; laid out by its own
@@ -3781,10 +3783,13 @@ of it, the first five and «Other N». The table has six columns — the name, t
 source added, the cache reads, the cache writes and the input — sorted by cost first; what the
 model answered and how many calls brought a source stand on a line under its name, as the owner
 chose. No column is hidden at any width: a table wider than its frame scrolls in it, the names
-held at its start, and every row asks the names' column the width of the third level, so opening
-a row moves no figure. «Not attributed» is the last row whatever the sort, its reasons in its
+held at its start, and every row asks the names' column the width of the third level and the
+frame keeps its scrollbar's room, so opening a row moves no figure: the scrollbar coming moved
+each 10px. Sorted by its names, each level of the tree stands in the order of its names.
+«Not attributed» is the last row whatever the sort, its reasons in its
 hint, and a row's hint says how much of it is measured. A skill's window — what requests cost
-while it ran — is a line under the skill's name, in no sum and no bar; that windows overlap is
+while it ran — is a line of its own under the skill's name, after the row's own line and saying
+it is the window's, in no sum and no bar; that windows overlap is
 said in the «ⓘ» with the split's other caveats. While runs wait to be read again a note over the
 figures says how far reading has come, and the rows a turn still running wrote say «running»
 under a note that the session is open. A first read that fails says so with a retry; a read again

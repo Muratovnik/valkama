@@ -54,9 +54,7 @@ export function useContextTile(read: () => ContextRead) {
         (line) => `${className(line.klass)} ${words.share(shareOf(line.figures.tokens))}`,
       ),
       ...(unattributed.figures.tokens > 0
-        ? [
-            `${t('analytics.context.unattributed')} ${words.share(shareOf(unattributed.figures.tokens))}`,
-          ]
+        ? [`${className('unattributed')} ${words.share(shareOf(unattributed.figures.tokens))}`]
         : []),
     ]
     return {

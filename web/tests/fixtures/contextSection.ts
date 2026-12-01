@@ -19,6 +19,39 @@ export interface ContextAnswer {
 /** The made-up store's answer, a copy each time, so a test may change its own. */
 export const contextAnswer = () => structuredClone(served) as unknown as ContextAnswer
 
+/** A part of the answer that has tokens and a cost: a row, a share, a window, the total. */
+interface Priced {
+  estimated_api_cost_usd: number | null
+  tokens: Record<string, number | null>
+}
+
+/**
+ * The made-up store's answer at the scale of a heavy week: tokens by the billion, costs of up to
+ * five figures, and the calls of a busy one, the widths a column's figures and a skill's window
+ * take on a real page.
+ */
+export function heavyContext(): ContextAnswer {
+  const TOKENS = 1_234_567
+  const COST = 437_000
+  const CALLS = 77
+  const answer = contextAnswer()
+  const { usage } = answer
+  const scale = (part: Priced) => {
+    for (const [kind, count] of Object.entries(part.tokens))
+      part.tokens[kind] = count === null ? null : count * TOKENS
+    part.estimated_api_cost_usd = (part.estimated_api_cost_usd ?? 0) * COST
+  }
+  for (const row of [...usage.rows, ...usage.listing]) {
+    scale(row)
+    row.appended_tokens *= TOKENS
+    row.estimated_tokens *= TOKENS
+  }
+  for (const row of usage.rows) row.calls = row.calls === null ? null : row.calls * CALLS
+  for (const window of usage.skill_windows) scale(window)
+  scale(usage.total)
+  return answer
+}
+
 /** Whether a read asks for the context composition. */
 export const asksContext = (query: URLSearchParams) =>
   query.get('group_by') === 'context_source' && query.get('listing') === 'true'

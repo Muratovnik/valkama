@@ -24,7 +24,7 @@ import type { Page } from '@playwright/test'
 import { CONTEXT_SECTION } from '@/shared/api/analyticsAddress.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
-import { asksContext, contextAnswer, noContext } from '../fixtures/contextSection.ts'
+import { contextAnswer, noContext } from '../fixtures/contextSection.ts'
 import type { ContextAnswer } from '../fixtures/contextSection.ts'
 import {
   expectNamesInView,
@@ -36,47 +36,28 @@ import {
   serve,
   serveTask,
 } from './analyticsPage.ts'
+import {
+  ADDRESS,
+  CLASSES,
+  LOCALES,
+  openAll,
+  panelOf,
+  rowsOf,
+  serveContext,
+  SHARES,
+  SOURCES,
+  speak,
+  words,
+} from './contextPanel.ts'
 import { requestedShot } from './keptShots.ts'
 import { test } from './test.ts'
 
 const WIDTHS = [1280, 1024, 760, 620, 390] as const
-const LOCALES = ['ru', 'en'] as const
-type Locale = (typeof LOCALES)[number]
-const ADDRESS = pageAt({ by: CONTEXT_SECTION })
-
-const words = (locale: Locale) => messages[locale].analytics.context
 
 /** The store's figures the table must say, and what a window added to them would make. */
 const STORE_READ = 5940
 const WITH_WINDOW_READ = 7440
 
-async function speak(page: Page, locale: Locale) {
-  await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
-}
-
-type Served = 'failed' | 'hold' | ContextAnswer
-
-/**
- * Answers the context read as `first` says, standing over the double's answer; the returned
- * function changes the answer for the reads after it.
- */
-async function serveContext(page: Page, first: Served) {
-  let answer = first
-  await page.route('**/api/analytics/usage?*', async (route) => {
-    const query = new URL(route.request().url()).searchParams
-    if (!asksContext(query)) await route.fallback()
-    else if (answer === 'failed')
-      await route.fulfill({ status: 500, contentType: 'application/json', body: '{}' })
-    // A read held is never answered.
-    else if (answer !== 'hold') await route.fulfill({ json: answer })
-  })
-  return (next: Served) => {
-    answer = next
-  }
-}
-
-const panelOf = (page: Page) => page.locator('.context-panel')
-const rowsOf = (page: Page, role: string) => panelOf(page).locator(`tbody tr[data-role="${role}"]`)
 const entryOf = (page: Page) =>
   page.locator(`.analytics-rail-entry[data-section="${CONTEXT_SECTION}"]`)
 const tileOf = (page: Page) => entryOf(page).locator('.rail-tile')
@@ -91,21 +72,6 @@ const compact = (page: Page, value: number) =>
       }).format(count),
     value,
   )
-
-/** The classes of the store, and its sources and shares of the listing, as the tree holds them. */
-const CLASSES = ['tool', 'base', 'skill', 'user', 'instructions', 'output'] as const
-const SOURCES = 9
-const SHARES = 3
-
-/**
- * Opens every row that holds others, down to the third level: each class, then the skill listing
- * as the skills open. What a reader opened stays open on the next width (`useFoldedTree`).
- */
-async function openAll(page: Page) {
-  const closed = panelOf(page).locator('tbody tr[aria-expanded="false"] .tree-toggle')
-  while ((await closed.count()) > 0) await closed.first().click()
-  await expect(rowsOf(page, 'share')).toHaveCount(SHARES)
-}
 
 /** Where the section's parts stand, rounded to a tenth of a pixel. */
 function measured(page: Page) {
@@ -182,7 +148,7 @@ for (const locale of LOCALES) {
 
       // The skill's window under its name, and in no sum.
       const skill = rowsOf(page, 'source').and(page.locator('[data-klass="skill"]'))
-      await expect(skill.locator('[data-part="detail"]')).toContainText(
+      await expect(skill.locator('[data-part="window"]')).toContainText(
         said.window.split('{tokens}')[0] ?? '',
       )
       const total = panelOf(page).locator('tfoot [data-figure="read"]')
@@ -302,9 +268,9 @@ test('the notes of runs still read again and of an open session, and their rows'
   await page.setViewportSize({ width: 1280, height: 1000 })
   await openPanel(page, ADDRESS)
   const said = messages.ru.analytics.context
-  // Two runs of three read again, one waiting.
+  // Two runs of three read again, one waiting; the row it names by the class's one name.
   await expect(panelOf(page).locator('[data-note="partial"]')).toHaveText(
-    said.partial.replace('{share}', '67 %'),
+    'Перечитано 67 % прогонов. Остальное до перечитывания стоит в «Не разнесено».',
   )
   await expect(rowsOf(page, 'unattributed').locator('[data-part="detail"]')).toHaveText(
     said.reasons.not_reread,
@@ -351,26 +317,22 @@ test('a long source name breaks only after its separators, at 1280px and 390px',
       .locator('[data-part="name"]')
     // The name as written, character for character, and in no more pieces than it has separators.
     await expect(label).toHaveText(LONG_TOOL)
-    const pieces = await label.locator('span').evaluateAll((spans) =>
-      spans.map((span) => {
+    // Each piece the name is drawn in, the last a text of its own (`slashBreaks.ts`).
+    const pieces = await label.evaluate((element) =>
+      [...element.childNodes].map((piece) => {
         // The lines of the piece's own characters: its text alone, without the place to break
         // its `::after` draws after it, which may stand at the start of the next line.
         const text = document.createRange()
-        text.selectNodeContents(span)
-        const tops = new Set([...text.getClientRects()].map((rect) => Math.round(rect.top)))
-        return { text: span.textContent, rects: tops.size }
+        text.selectNodeContents(piece)
+        const tops = [...text.getClientRects()].map((rect) => Math.round(rect.top))
+        return { text: piece.textContent, tops: [...new Set(tops)] }
       }),
     )
     expect(pieces.map((piece) => piece.text).join('')).toBe(LONG_TOOL)
     expect(pieces).toHaveLength(LONG_TOOL.split(/[:/_]/u).length)
     // Each piece on one line: a line ends after a separator, never inside a word.
-    for (const piece of pieces) expect(piece.rects, `«${piece.text}» at ${width}px`).toBe(1)
-    lines[width] = await label.evaluate((element) => {
-      const tops = [...element.querySelectorAll('span')].map((span) =>
-        Math.round(span.getBoundingClientRect().top),
-      )
-      return new Set(tops).size
-    })
+    for (const piece of pieces) expect(piece.tops, `«${piece.text}» at ${width}px`).toHaveLength(1)
+    lines[width] = new Set(pieces.flatMap((piece) => piece.tops)).size
     expect(await pageScroll(page), `the page at ${width}px`).toBe(0)
     await requestedShot(panelOf(page), `en-${width}-long-name`)
   }

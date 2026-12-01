@@ -10,9 +10,15 @@
  * scrolls, as one wider than its column does. What a column holds is never cut for it: a figure
  * keeps its line and a note its words, so a column held by them gives nothing.
  *
+ * What the headings cannot give, their columns held by their figures, the names' column gives
+ * from its floor (`--chart-table-names-give`), which is room the names' least keeps and no word
+ * needs: with scrollbars drawn, the context composition's table at 1024 in Russian ran 3px past
+ * its frame, every heading over figures held by its figures, and the names at their least.
+ *
  * It is measured, never guessed from the frame's width: which columns stand at their floor
  * depends on their words. The give is taken back and the table measured anew whenever the frame
- * or the table changes size, which a change of what the table holds does.
+ * or the table changes size, which a change of what the table holds does. A table laid out
+ * at another step is laid out with none (`useTableFit`).
  */
 import type { Ref } from 'vue'
 import { computed } from 'vue'
@@ -24,6 +30,12 @@ const LEAST_SCROLL = 24
 
 /** The property the headings over figures take their floor's give from. */
 const GIVE = '--chart-table-give'
+
+/** The property the names' column takes its floor's give from. */
+export const NAMES_GIVE = '--chart-table-names-give'
+
+/** Rounds a give up to a tenth of a pixel, so it never falls short of what it gives. */
+const tenths = (px: number) => Math.ceil(px * 10) / 10
 
 /** Whether a heading over figures stands at its floor: no wider than its least. */
 function atFloor(cell: HTMLTableCellElement) {
@@ -37,13 +49,15 @@ export function useChartTableGive(frame: Readonly<Ref<HTMLElement | null>>) {
   /**
    * Takes the give back, and where the table then runs a sliver past its frame, shares what it
    * runs past among the headings at their floor; a column its figures or words hold wider gives
-   * nothing, so what is left is shared again among the rest, twice at most.
+   * nothing, so what is left is shared again among the rest, twice at most. What is left after
+   * them the names' column gives.
    */
   function fit() {
     const box = frame.value
     const held = table.value
     if (!box || !held) return
     box.style.removeProperty(GIVE)
+    box.style.removeProperty(NAMES_GIVE)
     const pastOf = () => held.getBoundingClientRect().width - box.clientWidth
     if (pastOf() >= LEAST_SCROLL) return
     let give = 0
@@ -53,10 +67,12 @@ export function useChartTableGive(frame: Readonly<Ref<HTMLElement | null>>) {
       const floored = [...(held.tHead?.rows[0]?.cells ?? [])].filter(
         (cell) => cell.dataset.numeric === 'true' && atFloor(cell),
       )
-      if (!floored.length) return
-      give += Math.ceil((past / floored.length) * 10) / 10
+      if (!floored.length) break
+      give += tenths(past / floored.length)
       box.style.setProperty(GIVE, `${give}px`)
     }
+    const left = pastOf()
+    if (left > 0.5) box.style.setProperty(NAMES_GIVE, `${tenths(left)}px`)
   }
 
   useResizeObserver(
