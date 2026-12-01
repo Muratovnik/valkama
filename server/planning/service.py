@@ -4372,6 +4372,7 @@ def set_checklist(
     row = _row_for_write(conn, reference, expected_revision)
     existing = model.checklist(row["checklist"])
     items, clarifying = _clarifying(items)
+    items = _whole_ids(items, existing, conn, row)
     sent_steps = model.checklist(items)
     # The steps as sent, beside the steps as read; anything but a list (a stored
     # checklist's JSON text) carries nothing new.
@@ -4577,6 +4578,27 @@ def _clarifying(items: object) -> tuple[object, set[int]]:
             raw = {name: value for name, value in raw.items() if name != CLARIFIES}
         stripped.append(raw)
     return stripped, flagged
+
+
+def _whole_ids(
+    items: object, existing: list[dict], conn: sqlite3.Connection, row: sqlite3.Row
+) -> object:
+    """The steps as sent, each named by the start of a step's id named by its whole id.
+
+    A whole id stays as it is sent: one the item does not have is a step carried over
+    from elsewhere. A start names the one step of the item it begins (`_step`)."""
+
+    if not isinstance(items, list):
+        return items
+    return [
+        {**raw, "id": _step(existing, raw["id"], conn, row)["id"]}
+        if isinstance(raw, dict)
+        and isinstance(raw.get("id"), str)
+        and raw["id"]
+        and len(raw["id"]) != model.UUID_LENGTH
+        else raw
+        for raw in items
+    ]
 
 
 def _steps_reason(reason: object, *, needed: bool) -> str | None:

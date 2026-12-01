@@ -9,7 +9,10 @@ says what they mean together.
 - **An item** is named by its reference (`MAIN-12`) or its `work_item_id`.
 - **A step or a question** is named by its id (`item_id`, `request_id`) or its
   first 6 or more characters, when no other step of the item, or question of the
-  store, begins with them; one that begins several is refused with each id.
+  store, begins with them; one that begins several is refused with each id. A
+  step takes its start wherever it is named: `item_id` of a claim or a tick, a
+  comment's `checklist_item_id`, `checklist_add.after`, a `checklist` step sent
+  by its `id`, `convert.leftover.steps` and the `steps` of a split.
 - **A space** is named by its key (`MAIN`), its name or its id.
 - **A state** is named by its key, its id, or a category that exactly one state
   of the workflow has: `triage`, `deferred`, `ready`, `active`, `review`,

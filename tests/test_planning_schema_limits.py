@@ -33,9 +33,6 @@ Build = Callable[[str], tuple[Arguments, dict | None]]
 
 #: The string fields the server holds to no length of its own, each with why.
 NO_LENGTH_OF_THEIR_OWN = {
-    ("create_work_item", "steps[]"): "names a step of split_from; an unknown one is refused",
-    ("apply_work_item_changes", "convert.leftover.steps[]"): "names a step of the item;"
-    " an unknown one is refused",
     ("get_work_item", "section"): "names a section; an unknown one is refused",
     ("get_work_item", "section[]"): "names a section; an unknown one is refused",
     ("read_work_item_image", "sha256"): "its pattern fixes 64 hexadecimal digits",
@@ -194,6 +191,7 @@ class SchemaLimitTests(unittest.TestCase):
             ("create_work_item", "source"): plain(lambda v: new(source=v)),
             ("create_work_item", "parent"): plain(lambda v: new(parent=v)),
             ("create_work_item", "split_from"): plain(lambda v: new(split_from=v)),
+            ("create_work_item", "steps[]"): plain(lambda v: new(split_from=three, steps=[v])),
             ("create_work_item", "checklist.items[]"): plain(
                 lambda v: new(checklist={"items": [v]})
             ),
@@ -320,6 +318,10 @@ class SchemaLimitTests(unittest.TestCase):
             "convert.leftover.title": lambda v: {
                 "id": three,
                 "convert": {"to": "goal", "leftover": {"title": v, "steps": [step]}},
+            },
+            "convert.leftover.steps[]": lambda v: {
+                "id": three,
+                "convert": {"to": "goal", "leftover": {"steps": [v]}},
             },
             "checklist.items[]": lambda v: batch(checklist={"items": [v]}),
             "checklist.items[].id": lambda v: batch(checklist={"items": [{"id": v, "text": "A"}]}),

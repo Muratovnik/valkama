@@ -155,6 +155,13 @@ _VERBOSE = {
     "type": "boolean",
     "description": "Answer with the item's card instead of the short acknowledgement.",
 }
+#: A step of the item named by its id, or by the start of it a card or a summary quotes.
+_STEP_ID = _text(
+    model.UUID_LENGTH,
+    description=f"A step's item_id, or its first {model.SHORT_ID_LEAST} or more characters"
+    " when no other step of the item begins with them; a start several steps begin is"
+    " refused naming each.",
+)
 #: One checklist step as a caller sends it: its text, or its text and whether it is done.
 _STEP_TEXT = _text(model.MAX_CHECKLIST_TEXT)
 _STEP = {
@@ -192,7 +199,7 @@ _EDITED_STEPS = {
             {
                 "type": "object",
                 "properties": {
-                    "id": _text(model.UUID_LENGTH),
+                    "id": _STEP_ID,
                     "text": _STEP_TEXT,
                     "done": _BOOL,
                     "clarifies": _BOOL,
@@ -645,7 +652,7 @@ TOOLS = [
             "steps": {
                 "type": "array",
                 "maxItems": model.MAX_CHECKLIST,
-                "items": {"type": "string"},
+                "items": _STEP_ID,
                 "description": "With split_from: the ids of its steps the part takes.",
             },
             "force": {
@@ -1025,7 +1032,7 @@ TOOLS = [
         WRITES,
         {
             "id": WORK_ITEM_REFERENCE,
-            "item_id": _text(model.UUID_LENGTH),
+            "item_id": _STEP_ID,
             "author": _AUTHOR,
             "force": _FORCE,
             "release": _BOOL,
@@ -1181,7 +1188,7 @@ TOOLS = [
                         " when left out, and the item_ids of the steps that go there.",
                         "properties": {
                             "title": _text(model.MAX_TITLE),
-                            "steps": {"type": "array", "items": _STR, "maxItems": 100},
+                            "steps": {"type": "array", "items": _STEP_ID, "maxItems": 100},
                         },
                     },
                     "force": _FORCE,
@@ -1220,7 +1227,7 @@ TOOLS = [
                         "maxItems": model.MAX_CHECKLIST,
                         "items": _STEP,
                     },
-                    "after": _text(model.UUID_LENGTH),
+                    "after": _STEP_ID,
                 },
                 "required": ["items"],
             },
@@ -1242,7 +1249,7 @@ TOOLS = [
                 "items": {
                     "type": "object",
                     "properties": {
-                        "item_id": _text(model.UUID_LENGTH),
+                        "item_id": _STEP_ID,
                         "done": _BOOL,
                         "force": _FORCE,
                     },
@@ -1311,7 +1318,7 @@ TOOLS = [
                 "description": _COMMENT_FORM,
                 "properties": {
                     "body": _text(service.COMMENT_LIMIT),
-                    "checklist_item_id": _text(model.UUID_LENGTH),
+                    "checklist_item_id": _STEP_ID,
                     "reply_to": _REPLY_TO,
                     "reply_to_request": _REPLY_TO_REQUEST,
                     "list": _LIST,
@@ -1332,7 +1339,7 @@ TOOLS = [
                     "type": "object",
                     "properties": {
                         "body": _text(service.COMMENT_LIMIT),
-                        "checklist_item_id": _text(model.UUID_LENGTH),
+                        "checklist_item_id": _STEP_ID,
                         "reply_to": _INT,
                         "reply_to_request": _text(service.REPLY_TO_REQUEST_LIMIT),
                         "list": _LIST_AS_COMMENTS,
