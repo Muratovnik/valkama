@@ -91,7 +91,7 @@ afterEach(() => {
 })
 
 describe('the rail of sections', () => {
-  it('lists the overview first, the token kinds, the quota and the pauses, then every dimension, inside a navigation landmark', async () => {
+  it('lists the overview first, the token kinds, the quota, the pauses and the context composition, then every dimension, inside a navigation landmark', async () => {
     stubAnalyticsReads((query) => serveUsage(WORLD, query))
     const page = await mountAnalytics()
     expect(page.get('nav.analytics-rail').attributes('aria-label')).toBe('Sections of the usage')
@@ -101,6 +101,7 @@ describe('the rail of sections', () => {
       'Five hours',
       'Week',
       'Pauses',
+      'Context composition',
       'Account',
       'Organization',
       'Project',
@@ -118,6 +119,7 @@ describe('the rail of sections', () => {
       'quota_five_hour',
       'quota_week',
       'pauses',
+      'context_composition',
       ...USAGE_DIMENSIONS,
     ])
     // The plain address is the overview, where the page opens.
@@ -136,6 +138,7 @@ describe('the rail of sections', () => {
       'quota_five_hour',
       'quota_week',
       'pauses',
+      'context_composition',
       ...USAGE_DIMENSIONS.filter((dimension) => dimension !== 'project'),
     ])
   })

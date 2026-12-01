@@ -7,7 +7,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { serveUsage } from '../fixtures/analytics.ts'
+import { answerUsage } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { quotaAt } from '../fixtures/quota.ts'
 import { serveQuota } from './analyticsPage.ts'
@@ -34,7 +34,7 @@ export async function serveLive(page: Page, world: readonly TimedStretch[]): Pro
     double.asked.push(query)
     await route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify(serveUsage(double.world, query, double.lastEventAt)),
+      body: JSON.stringify(answerUsage(double.world, query, double.lastEventAt)),
     })
   })
   return double

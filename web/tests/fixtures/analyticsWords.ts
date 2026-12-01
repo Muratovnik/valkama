@@ -115,6 +115,21 @@ export const ANALYTICS_WORDS: Record<string, WordKind> = {
   'analytics.quota.readings.line': 'label',
   'analytics.quota.readings.even': 'label',
   'analytics.pauses': 'label',
+  'analytics.context': 'label',
+  'analytics.context.count': 'value',
+  'analytics.context.failed': 'value',
+  'analytics.context.measured': 'value',
+  'analytics.context.window': 'value',
+  'analytics.context.listingSplit': 'value',
+  'analytics.context.ofListing': 'value',
+  'analytics.context.calls': 'value',
+  'analytics.context.output': 'value',
+  'analytics.context.running': 'value',
+  'analytics.context.partial': 'value',
+  'analytics.context.provisional': 'value',
+  'analytics.context.reasons': 'value',
+  'analytics.context.noShare': 'value',
+  'analytics.context.about': 'caveat',
   'analytics.pauses.failed': 'value',
   'analytics.pauses.failedAgain': 'value',
   'analytics.pauses.reading': 'value',
@@ -145,9 +160,10 @@ export const ANALYTICS_WORDS: Record<string, WordKind> = {
 
 /**
  * A section of the page, as the «ⓘ» of its heading speaks for it: `executor` is the executors'
- * section, which says what an executor is before the caveats of the figures every dimension's says.
+ * section, which says what an executor is before the caveats of the figures every dimension's says;
+ * `context` is the context composition's.
  */
-export type CaveatSection = 'executor' | 'kinds' | 'pauses' | 'quota' | 'spending'
+export type CaveatSection = 'context' | 'executor' | 'kinds' | 'pauses' | 'quota' | 'spending'
 
 /**
  * Where each caveat is said: the sections whose «ⓘ» holds it — `spending` is the overview and a
@@ -171,6 +187,12 @@ export const CAVEATS: Record<string, { sections: readonly CaveatSection[]; minut
   'analytics.pauses.about.wake': { sections: ['pauses'] },
   'analytics.pauses.about.period': { sections: ['pauses'] },
   'analytics.pauses.about.cost': { sections: ['pauses'] },
+  'analytics.context.about.basis': { sections: ['context'] },
+  'analytics.context.about.share': { sections: ['context'] },
+  'analytics.context.about.window': { sections: ['context'] },
+  'analytics.context.about.listing': { sections: ['context'] },
+  'analytics.context.about.unattributed': { sections: ['context'] },
+  'analytics.context.about.cost': { sections: ['context'] },
 }
 
 /** Every message under a part of the catalog, by its key. */

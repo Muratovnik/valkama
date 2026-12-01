@@ -14,7 +14,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { serveUsage } from '../fixtures/analytics.ts'
+import { answerUsage } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { quotaAt } from '../fixtures/quota.ts'
 import { openReport, pageAt, record, serve, serveQuota } from './analyticsPage.ts'
@@ -68,7 +68,7 @@ async function serveSwitched(page: Page, world: readonly TimedStretch[]) {
     await route
       .fulfill({
         contentType: 'application/json',
-        body: JSON.stringify(serveUsage(world, query)),
+        body: JSON.stringify(answerUsage(world, query)),
       })
       .catch(() => {})
   })

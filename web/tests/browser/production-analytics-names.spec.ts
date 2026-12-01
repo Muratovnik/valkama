@@ -17,7 +17,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { seatValue, serveUsage, task } from '../fixtures/analytics.ts'
+import { answerUsage, seatValue, task } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { quotaAt, withReset } from '../fixtures/quota.ts'
 import { openDimension } from './analyticsFilter.ts'
@@ -51,7 +51,7 @@ async function serve(page: Page, names: Record<string, string> = {}, world = WOR
     const query = new URL(route.request().url()).searchParams
     await route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify(serveUsage(world, query)),
+      body: JSON.stringify(answerUsage(world, query)),
     })
   })
   return backend

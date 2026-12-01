@@ -76,8 +76,16 @@ export const isQuotaSection = (value: unknown): value is QuotaSection =>
 export const PAUSES_SECTION = 'pauses'
 
 /**
- * A section of the page: the overview, the tokens by kind, a section of the quota, the pauses, or
- * a dimension of the work.
+ * The section of the context composition: what the period's requests held in their context, by
+ * class and source. No dimension of the page: its own read, of the period grouped by source with
+ * the page's filters (`useContextRead`), which the page asks for its tile whatever is on show.
+ * Spelled apart from every dimension, the read's `context` and `context_source` too.
+ */
+export const CONTEXT_SECTION = 'context_composition'
+
+/**
+ * A section of the page: the overview, the tokens by kind, a section of the quota, the pauses, the
+ * context composition, or a dimension of the work.
  */
 export type AnalyticsSection =
   | UsageDimension
@@ -85,6 +93,7 @@ export type AnalyticsSection =
   | typeof TOKEN_KINDS_SECTION
   | QuotaSection
   | typeof PAUSES_SECTION
+  | typeof CONTEXT_SECTION
 
 /**
  * What the side panel over the page shows, while it is open: one value of a dimension, its id or
@@ -143,6 +152,7 @@ const isSection = (value: unknown): value is AnalyticsSection =>
   value === OVERVIEW ||
   value === TOKEN_KINDS_SECTION ||
   value === PAUSES_SECTION ||
+  value === CONTEXT_SECTION ||
   isQuotaSection(value) ||
   isUsageDimension(value)
 

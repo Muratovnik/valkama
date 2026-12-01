@@ -2,7 +2,9 @@
  * The Analytics page against a stand-in for its read: every query it asks is kept, and each is
  * answered by the test's own function, a status, or not at all until the test lets it go. The
  * quota read and the pauses read are each answered by a function of their own where the test gives
- * one, and refused where it does not, as a page with no such read stands.
+ * one, and refused where it does not, as a page with no such read stands. The context
+ * composition's read is answered from the test's answer to the same query with a made-up store's
+ * (`contextServed`), held or refused as that answer is, and kept apart from the page's reads.
  */
 import { createI18n } from 'vue-i18n'
 
@@ -12,6 +14,8 @@ import { vi } from 'vitest'
 import AnalyticsView from '@/pages/analytics/AnalyticsView.vue'
 
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
+
+import { asksContext, contextServed } from '../fixtures/contextSection.ts'
 
 /** A read kept waiting: what it asked, and how the test answers it — a body, or a status. */
 interface HeldRead {
@@ -34,7 +38,8 @@ function respond(given: unknown) {
  * `answer` gives a body, `{ status }` for a refusal, `{ status, body }` for an answer of
  * another status, or `'hold'` to keep the read waiting;
  * `quota`, the quota read's body or `{ status }`, its query kept in `quotaAsked`; `pauses`, the
- * pauses read's body, `{ status }` or `'hold'`, its query kept in `pausesAsked`.
+ * pauses read's body, `{ status }` or `'hold'`, its query kept in `pausesAsked`. A context read's
+ * query is kept in `contextAsked`.
  */
 export function stubAnalyticsReads(
   answer: (query: URLSearchParams) => unknown,
@@ -44,6 +49,7 @@ export function stubAnalyticsReads(
   const asked: URLSearchParams[] = []
   const quotaAsked: URLSearchParams[] = []
   const pausesAsked: URLSearchParams[] = []
+  const contextAsked: URLSearchParams[] = []
   const held: HeldRead[] = []
   const answered = (query: URLSearchParams, given: unknown) =>
     given === 'hold'
@@ -65,6 +71,12 @@ export function stubAnalyticsReads(
       }
       if (url.pathname !== '/api/analytics/usage') return new Response('{}', { status: 404 })
       const query = url.searchParams
+      if (asksContext(query)) {
+        contextAsked.push(query)
+        const given = answer(query)
+        const plain = given !== 'hold' && !(given && typeof given === 'object' && 'status' in given)
+        return answered(query, plain ? contextServed(given) : given)
+      }
       asked.push(query)
       return answered(query, answer(query))
     }),
@@ -72,7 +84,7 @@ export function stubAnalyticsReads(
   /** The reads by what they were grouped by: the page's own, and each filter's values. */
   const grouped = (dimension: string) =>
     asked.filter((query) => query.get('group_by') === dimension)
-  return { asked, grouped, held, pausesAsked, quotaAsked }
+  return { asked, contextAsked, grouped, held, pausesAsked, quotaAsked }
 }
 
 export function analyticsI18n(locale: 'en' | 'ru' = 'en') {

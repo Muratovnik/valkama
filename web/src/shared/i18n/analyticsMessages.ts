@@ -2,6 +2,7 @@
  * The Analytics page: what agent work was spent on in a period, and how that changed from the
  * period before. A cost is always said to be an estimate at API prices and never a bill.
  */
+import { analyticsContextMessages } from '@/shared/i18n/analyticsContextMessages.ts'
 import { analyticsDetailMessages } from '@/shared/i18n/analyticsDetailMessages.ts'
 import { analyticsFigureMessages } from '@/shared/i18n/analyticsFigureMessages.ts'
 import { analyticsFilterMessages } from '@/shared/i18n/analyticsFilterMessages.ts'
@@ -172,6 +173,7 @@ export const analyticsMessages = {
           reasoning: 'Reasoning',
         },
       },
+      context: analyticsContextMessages.en,
       detail: analyticsDetailMessages.en,
       overview: analyticsOverviewMessages.en,
       panel: analyticsPanelMessages.en,
@@ -336,6 +338,7 @@ export const analyticsMessages = {
           reasoning: 'Рассуждения',
         },
       },
+      context: analyticsContextMessages.ru,
       detail: analyticsDetailMessages.ru,
       overview: analyticsOverviewMessages.ru,
       panel: analyticsPanelMessages.ru,
