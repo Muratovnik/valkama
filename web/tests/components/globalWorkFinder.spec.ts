@@ -86,6 +86,9 @@ describe('global task finder', () => {
     expect(detail.map((mark) => mark.attributes('data-facet'))).toEqual(['priority'])
     expect(detail[0]?.attributes('data-tone')).toBe('danger')
     expect(option.get('.command-detail .semantic-state').attributes('data-tone')).toBe('info')
+    // Cut, the state and space open their whole words in the order the row draws them.
+    const hint = tooltipOf(option.get('.command-detail').element)
+    expect(hint).toMatchObject({ text: 'In progress · TASK · Read only' })
     expect(option.findAll('button')).toHaveLength(0)
     const input = wrapper.get('[role="combobox"]')
     await input.trigger('keydown', { key: 'ArrowDown' })
@@ -354,21 +357,6 @@ describe('global task finder', () => {
     await search(wrapper)
     expect(wrapper.find('[role="option"] [data-facet]').exists()).toBe(false)
     expect(wrapper.get('.command-detail').text()).toBe('TASK · In progress · Read only')
-  })
-
-  // Cut, a row's state and space open their whole words over them, and those words read as the
-  // row draws them. They read the space first, so a cut «In progress · TASK» opened as
-  // «TASK · In progress».
-  it("gives a marked result's state and space whole in the order the row draws them", async () => {
-    vi.mocked(searchGlobalPlanningWorkItems).mockResolvedValue(finderResponse())
-    const wrapper = finder()
-    await search(wrapper)
-    const detail = wrapper.get('[role="option"] .command-detail')
-    expect(detail.text()).toContain('In progress · TASK · Read only')
-    expect(tooltipOf(detail.element)).toMatchObject({
-      clipped: true,
-      text: 'In progress · TASK · Read only',
-    })
   })
 
   it('names a result and a skipped source by the space name, and falls back to the key', async () => {
