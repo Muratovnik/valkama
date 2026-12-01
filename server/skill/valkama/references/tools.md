@@ -406,6 +406,33 @@ field, `items`, which the owner ticks with one button: its answer is
 waits for it: it raises no alert and is not among the questions waiting for the
 owner. Read it with the item's questions, where it carries `comment_id`.
 
+## Searching
+
+`search_work_items` finds the items holding every word of `query`, in any field,
+each by its first five letters (`searching` finds `search`); an item whose title
+holds more of the words comes first, then the best match of the rest. A reference
+(`MAIN-12`), or a number (`12`) with `space`, comes first. `exact: true` matches one
+substring, so with `open: true` it finds the open items naming a path. `space`,
+`label` and `open` narrow it.
+
+- `queries` asks several wordings in one call, such as a topic in both languages,
+  several references or several paths, each with the same filters and page: each
+  row comes once, and its `found_by` names the queries that found it.
+- When every word of a query of several words finds fewer than three items, the
+  answer's `any_word` adds up to five items whose title or description holds any of
+  its words, best first. It is a looser pick to read, not a match.
+- `similar: true` reads the query as the title of an item you are about to file and
+  answers the items reading like it, any word, best first: the pick
+  `create_work_item` names as `similar` only after the write, here with closed items
+  too, where an owner's decision may stand, unless `open: true`. Run it before
+  filing; an empty answer does not rule out a duplicate.
+
+A row says the reference, title, kind and state, and then only what tells the item
+apart: for an open item its priority, parent, holder, `withheld`, and
+`claim_state` when the claim is not live; labels; and the stretch of the comment or
+question holding the words. A page holds ten rows a query unless `limit` says
+otherwise; `truncated` and `next_offset` say whether more follow.
+
 ## Reading an item
 
 `get_work_item` takes `id` and reads an item by parts. `parts` names them, one

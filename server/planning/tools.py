@@ -26,6 +26,7 @@ from . import (
     groups,
     images,
     item_projects,
+    leases,
     mention_records,
     model,
     person_events,
@@ -209,8 +210,11 @@ _EDITED_STEPS = {
         ]
     },
 }
-#: Rows a list or a search answers with when the caller names no limit.
+#: Rows a list answers with when the caller names no limit.
 COMPACT_LIMIT = 50
+#: Rows a search answers with for each query when the caller names no limit. Most
+#: of the rows of a search an agent goes on to name stand in its first ten.
+COMPACT_SEARCH_LIMIT = 10
 #: How much of a root's text and of its newest reply's an unresolved page carries:
 #: enough to tell which threads to read, which `thread` reads whole. Twenty roots in
 #: full ran past what a client shows of one answer.
@@ -920,19 +924,42 @@ TOOLS = [
         "Search work items",
         "Find the items holding every word of the query, in any order and in any of their"
         " title, description, labels, projects, summary, comments and questions (a question's"
-        " prompt, field and option text and its answer and note), best match first, the title"
-        " weighing most. Each word matches by its first five letters, so searching finds"
-        " search; two or three telling words find more than a sentence. A query that is"
-        " exactly a reference, such as MAIN-12 in any case, is read as one phrase and"
-        " answers that item first; a number alone, such as 12, answers the item of that"
-        " number first in each space."
-        " One compact row per item, as list_work_items gives it, with the comment line or"
-        " question holding the words"
-        " when that is where they are."
-        f" A page holds at most {service.MAX_SEARCH_PAGE} items." + _PAGING,
+        " prompt, field and option text and its answer and note), best match first: an item"
+        " whose title holds more of the words before one whose title holds fewer. Each word"
+        " matches by its first five letters, so searching finds search; two or three telling"
+        " words find more than a sentence. A query that is exactly a reference, such as"
+        " MAIN-12 in any case, is read as one phrase and answers that item first; a number"
+        " alone, such as 12, answers the item of that number first in each space."
+        " queries asks several at once, such as a topic in two languages or a list of"
+        " references: each item comes once and names in found_by the queries that found it."
+        " When every word of a query of several words finds fewer than"
+        f" {service.ANY_WORD_BELOW} items, any_word adds up to {service.ANY_WORD_LIMIT} items"
+        " whose title or description holds any of its words, best first: a looser pick,"
+        " not a match. similar: true reads the query as the title of an item you are about"
+        " to file and answers that pick alone, the one create_work_item's similar makes"
+        " after the write; closed items too unless open: true."
+        " One compact row per item: reference, title, kind and state, then only what"
+        " says something: the priority, parent, holder and withheld of an open item,"
+        " claim_state when the claim is not live, labels, and the stretch of the comment"
+        " or question holding the words when that is where they are."
+        f" A page holds {COMPACT_SEARCH_LIMIT} items a query by default and at most"
+        f" {service.MAX_SEARCH_PAGE}." + _PAGING,
         READ_ONLY,
         {
             "query": _text(service.MAX_QUERY),
+            "queries": {
+                "type": "array",
+                "items": _text(service.MAX_QUERY),
+                "minItems": 1,
+                "maxItems": service.MAX_QUERIES,
+                "description": "Several queries in one call, each read as query is, with the"
+                " same filters and page; with query, query is the first of them.",
+            },
+            "similar": {
+                "type": "boolean",
+                "description": "Read the query as the title of an item about to be filed:"
+                " the items whose title or description holds any of its words, best first.",
+            },
             "space": _SPACE,
             "label": _LABEL_FILTER,
             "exact": {
@@ -946,9 +973,13 @@ TOOLS = [
             },
             "limit": _INT,
             "offset": _OFFSET,
-            "verbose": _VERBOSE_ROWS,
+            "verbose": {
+                "type": "boolean",
+                "description": "Answer with each item's list record instead of one compact"
+                " row per item. Without it the answer holds at most limit rows a query"
+                f" (default {COMPACT_SEARCH_LIMIT}).",
+            },
         },
-        ["query"],
     ),
     _tool(
         "claim_work_item",
@@ -2037,13 +2068,23 @@ def _image(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> object:
 
 
 def _search(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> object:
-    """`query` reads better than `q` in a tool call; the boundary keeps `q`."""
+    """`query` reads better than `q` in a tool call; the boundary keeps `q`, given once
+    a query. An agent always gets the pick by any word when every word found little,
+    which the boundary adds only when asked: a screen's suggestions do not."""
 
-    parameters = {"q": [str(arguments["query"])]}
+    queries = arguments.get("queries")
+    if queries is not None and (
+        not isinstance(queries, list) or not all(isinstance(text, str) for text in queries)
+    ):
+        raise api.PlanningHttpError(400, "invalid_request", "queries must be a list of strings")
+    asked = ([] if arguments.get("query") is None else [arguments["query"]]) + (queries or [])
+    if not asked:
+        raise api.PlanningHttpError(400, "invalid_request", "query or queries is required")
+    parameters = {"q": [str(text) for text in asked], "any_word": ["true"]}
     for name in ("space", "label", "limit", "offset"):
         if arguments.get(name) is not None:
             parameters[name] = [str(arguments[name])]
-    for name in ("exact", "open"):
+    for name in ("exact", "open", "similar"):
         if arguments.get(name) is not None:
             parameters[name] = ["true" if _is_verbose(arguments, name) else "false"]
     answer = api.handle_get(conn, "/api/planning/search", parameters)
@@ -2084,20 +2125,42 @@ def _compact_row(conn: sqlite3.Connection, item: dict) -> dict:
     if item.get("other_space") is not None:
         row["other_space"] = item["other_space"]
     # Why a search returned the item; a row without it cannot be told from noise.
-    hits = ("comment_hit", "question_hit", "summary_hit")
+    hits = ("comment_hit", "question_hit", "summary_hit", "found_by")
     return row | {name: item[name] for name in hits if name in item}
+
+
+#: What a closed item's row leaves out: nobody holds it, the queue never gives it,
+#: and how much it mattered is no reason to open it now.
+_CLOSED_NOISE = ("priority", "claim_ref", "claim_state", "withheld")
+
+
+def _search_row(conn: sqlite3.Connection, item: dict) -> dict:
+    """A list's row with only what tells this item apart: a search answers many
+    closed items, and every row carried an empty parent and holder and the same
+    `withheld` for each of them."""
+
+    row = _compact_row(conn, item)
+    if not item["open"]:
+        for name in _CLOSED_NOISE:
+            row.pop(name, None)
+    if row.get("claim_state") == leases.LIVE:
+        del row["claim_state"]
+    return {name: value for name, value in row.items() if value not in (None, "", [])}
 
 
 def _listing(
     read: Callable[[sqlite3.Connection, Mapping[str, object]], object],
+    shown: Callable[[sqlite3.Connection, dict], dict] = _compact_row,
+    default: int = COMPACT_LIMIT,
 ) -> Callable[[sqlite3.Connection, Mapping[str, object]], object]:
     """A read of many items, answered as rows unless the caller wants the items.
 
     The boundary answers every item with its checklist and labels, which is what
     a screen draws from and what floods a model that only wanted to find one
-    reference. `verbose` returns that answer untouched. Otherwise the default
-    limit is the compact one; either way the boundary's page says whether it was
-    cut and where the next page starts.
+    reference. `verbose` returns that answer untouched. Otherwise each item is
+    `shown` as a row, the search's `any_word` too, and the default limit is
+    `default`; either way the boundary's page says whether it was cut and where the
+    next page starts.
     """
 
     def run(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> object:
@@ -2106,13 +2169,14 @@ def _listing(
         if verbose:
             return read(conn, rest)
         if rest.get("limit") is None:
-            rest["limit"] = COMPACT_LIMIT
+            rest["limit"] = default
         answer = read(conn, rest)
         if not isinstance(answer, dict):  # pragma: no cover - both reads answer a mapping
             return answer
-        return {
-            **answer,
-            "work_items": [_compact_row(conn, item) for item in answer["work_items"]],
+        return answer | {
+            name: [shown(conn, item) for item in answer[name]]
+            for name in ("work_items", "any_word")
+            if name in answer
         }
 
     return run
@@ -2256,7 +2320,7 @@ OPS: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], object]] = {
         )
     ),
     "get_work_item_chain": _chain,
-    "search_work_items": _listing(_search),
+    "search_work_items": _listing(_search, _search_row, COMPACT_SEARCH_LIMIT),
     "claim_work_item": _rooted(
         _acknowledged("/api/planning/work-item/claim", acknowledgements.claimed),
         lambda arguments: arguments.get("release") is not True,

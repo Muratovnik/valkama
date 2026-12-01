@@ -4,8 +4,10 @@ One row per item holds three columns: its title, its description, and `notes` --
 its labels, source, the ids of its projects and its summary, and the text of its
 comments, their decisions and its questions with their current answers.
 `search_work_items` matches every word of a query anywhere in that row and ranks
-the hits with the title weighing three times the rest; `similar` names the open items of a space whose title or
-description share the words of a new item's title.
+first the hits whose title holds the most of the words, then by bm25 with the title
+weighing three times the rest. The pick by any word (`any_rows`) reads the title and
+description alone: `similar` names with it the open items of a space reading like a
+new item's title, and a search adds it when every word found little.
 
 A word is cut to its first five letters and matched as a prefix, a crude stand-in
 for Russian morphology that serves English too: `searching` and `search` meet at
@@ -171,10 +173,11 @@ JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id
 WHERE d.stale = 1
 """
 
-#: A search over every column, the title weighing three times the rest; the newest
-#: change breaks a tie, as it ordered every substring hit.
-_SEARCH = """
-SELECT i.* FROM work_item_search
+#: The items a match finds, narrowed by space, label and state. `{order}` is the
+#: ranking of the one query using it; the newest change breaks a tie, as it ordered
+#: every substring hit.
+_MATCHING = """
+SELECT i.*, p.key AS space_key FROM work_item_search
 JOIN work_item_search_rows d ON d.id = work_item_search.rowid
 JOIN work_items i ON i.work_item_id = d.work_item_id
 JOIN workflow_states s ON s.state_id = i.state_id
@@ -182,28 +185,23 @@ JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id
 WHERE work_item_search MATCH ? AND (? IS NULL OR i.planning_space_id = ?)
   AND (? IS NULL OR EXISTS (SELECT 1 FROM json_each(i.labels) WHERE value = ?))
   AND (? IS NULL OR s.is_terminal = ?)
-ORDER BY bm25(work_item_search, 3.0, 1.0, 1.0), i.updated_at DESC, i.work_item_id
+  AND i.work_item_id NOT IN (SELECT value FROM json_each(?))
+ORDER BY {order}, i.updated_at DESC, i.work_item_id
 LIMIT ? OFFSET ?
 """
 
-#: The open items of a space reading like one item, by title and description only:
-#: what was said under an item is not what it is about. The item itself, its parent
-#: and the items it is linked with are left out, since the caller knows them.
-_SIMILAR = """
-SELECT p.key, i.number, i.title FROM work_item_search
-JOIN work_item_search_rows d ON d.id = work_item_search.rowid
-JOIN work_items i ON i.work_item_id = d.work_item_id
-JOIN workflow_states s ON s.state_id = i.state_id
-JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id
-WHERE work_item_search MATCH ? AND i.planning_space_id = ? AND s.is_terminal = 0
-  AND i.work_item_id != ? AND i.work_item_id IS NOT ?
-  AND i.work_item_id NOT IN (
-    SELECT to_id FROM work_item_links WHERE from_id = ?
-    UNION SELECT from_id FROM work_item_links WHERE to_id = ?
-  )
-ORDER BY bm25(work_item_search, 3.0, 1.0, 0.0), i.updated_at DESC
-LIMIT ?
-"""
+#: How many of the query's stems an item's title holds, one subquery a stem: an item
+#: whose title holds more of them ranks above one that holds fewer, whatever its body
+#: says. bm25 alone let many hits in a description and comments outrank a title
+#: holding every word.
+_TITLE_HOLDS = "(d.id IN (SELECT rowid FROM work_item_search WHERE work_item_search MATCH ?))"
+
+#: A search over every column, the title weighing three times the rest.
+_EVERY_COLUMN = "bm25(work_item_search, 3.0, 1.0, 1.0)"
+
+#: The pick by any word: title and description only, since what was said under an
+#: item is not what it is about, the title weighing three times the description.
+_ANY_COLUMNS = "bm25(work_item_search, 3.0, 1.0, 0.0)"
 
 
 def _unreachable(error: sqlite3.OperationalError) -> bool:
@@ -319,6 +317,13 @@ STEM = 5
 _TITLE_WORDS = 5
 #: How many similar items a new item's answer names.
 SIMILAR_LIMIT = 3
+#: How long a hit's excerpt is: the stretch of a comment, report or question around
+#: the first word that matched. The first 240 characters of a closing report were
+#: often its opening field and never the words asked for.
+EXCERPT = 120
+#: The shortest word the pick by any word asks for: a two-letter word is noise in a
+#: query any of whose words counts.
+ANY_SHORTEST = 3
 
 
 def _fold(text: str) -> str:
@@ -397,6 +402,38 @@ def holds(text: object, found: list[str]) -> bool:
     return all(any(word.startswith(stem) for word in words) for stem in found)
 
 
+def excerpt(text: object, found: list[str], *, width: int = EXCERPT) -> str:
+    """The stretch of a text around the first word beginning with one of the stems.
+
+    Read as the index reads it -- a report or summary as the text of its fields --
+    on one line, at most `width` characters, an ellipsis standing where it was cut.
+    A text with none of the stems is cut from its start.
+    """
+
+    plain = " ".join(_plain(str(text or "")).split())
+    if len(plain) <= width:
+        return plain
+    folded = _fold(plain)
+    start = 0
+    if len(folded) == len(plain):  # a lowering that changes a length would shift the cut
+        start = next(
+            (
+                word.start()
+                for word in _WORD.finditer(folded)
+                if any(word.group().startswith(stem) for stem in found)
+            ),
+            0,
+        )
+    # A little of what leads up to the word, from a word's start.
+    begin = max(0, start - width // 4)
+    if begin:
+        space = plain.rfind(" ", 0, begin + 1)
+        begin = space + 1 if space >= 0 and start - space <= width // 2 else begin
+    end = min(len(plain), begin + width - (1 if begin else 0) - 1)
+    piece = plain[begin:end].rstrip()
+    return ("…" if begin else "") + piece + ("…" if end < len(plain) else "")
+
+
 #: The keys of a question's fields and options whose text the index reads.
 _FIELD_TEXT = frozenset({"label", "description", "why"})
 
@@ -447,7 +484,7 @@ def hits(conn: sqlite3.Connection, row: sqlite3.Row, found: list[str]) -> dict[s
         None,
     )
     if said:
-        answer["comment_hit"] = str(said)[:240]
+        answer["comment_hit"] = excerpt(said, found)
     asked = (
         conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'work_item_requests'"
@@ -468,10 +505,49 @@ def hits(conn: sqlite3.Connection, row: sqlite3.Row, found: list[str]) -> dict[s
             None,
         )
         if question:
-            answer["question_hit"] = str(question)[:240]
+            answer["question_hit"] = excerpt(question, found)
     if holds(row["summary"], found):
         answer["summary_hit"] = True
     return answer
+
+
+def _matching(
+    conn: sqlite3.Connection,
+    match: str,
+    order: str,
+    ranked: tuple[str, ...],
+    *,
+    space_id: str | None,
+    limit: int,
+    offset: int,
+    label: str | None,
+    closed: bool | None,
+    excluded: list[str],
+) -> list[sqlite3.Row] | None:
+    """The items `match` finds, best first by `order`, or None when the index cannot
+    be read. `ranked` are the values `order` asks for, in its order."""
+
+    try:
+        return conn.execute(
+            _MATCHING.format(order=order),
+            (
+                match,
+                space_id,
+                space_id,
+                label,
+                label,
+                closed,
+                closed,
+                json.dumps(excluded),
+                *ranked,
+                limit,
+                offset,
+            ),
+        ).fetchall()
+    except sqlite3.OperationalError as error:
+        if not _unreachable(error):
+            raise
+        return None
 
 
 def search_rows(
@@ -486,28 +562,64 @@ def search_rows(
 ) -> list[sqlite3.Row] | None:
     """The items holding every stem, best first, or None when the index cannot be read.
 
-    `label` keeps the items that carry it themselves, and `closed` the closed items,
-    or with False the open ones."""
+    Best is the item whose title holds the most of the stems, then bm25 over every
+    column with the title weighing three times the rest. `label` keeps the items
+    that carry it themselves, and `closed` the closed items, or with False the open
+    ones."""
 
-    try:
-        return conn.execute(
-            _SEARCH,
-            (
-                _expression(found, " "),
-                space_id,
-                space_id,
-                label,
-                label,
-                closed,
-                closed,
-                limit,
-                offset,
-            ),
-        ).fetchall()
-    except sqlite3.OperationalError as error:
-        if not _unreachable(error):
-            raise
-        return None
+    tiers = " + ".join([_TITLE_HOLDS] * len(found))
+    return _matching(
+        conn,
+        _expression(found, " "),
+        f"({tiers}) DESC, {_EVERY_COLUMN}",
+        tuple(f'title : "{stem}"*' for stem in found),
+        space_id=space_id,
+        limit=limit,
+        offset=offset,
+        label=label,
+        closed=closed,
+        excluded=[],
+    )
+
+
+def any_stems(text: str) -> list[str]:
+    """The stems the pick by any word asks for: those of `text` but its shortest words."""
+
+    return stems(text, shortest=ANY_SHORTEST)
+
+
+def any_rows(
+    conn: sqlite3.Connection,
+    found: list[str],
+    *,
+    space_id: str | None,
+    limit: int,
+    offset: int = 0,
+    label: str | None = None,
+    closed: bool | None = None,
+    excluded: list[str] | None = None,
+) -> list[sqlite3.Row] | None:
+    """The items whose title or description holds any of the stems, best first, or
+    None when the index cannot be read.
+
+    The pick `similar` makes, and the looser one a search adds when every word
+    found little: bm25 over the title and the description, the title weighing three
+    times the description. `excluded` names the items to leave out by id."""
+
+    if not found:
+        return []
+    return _matching(
+        conn,
+        "{title description} : (" + _expression(found, " OR ") + ")",
+        _ANY_COLUMNS,
+        (),
+        space_id=space_id,
+        limit=limit,
+        offset=offset,
+        label=label,
+        closed=closed,
+        excluded=excluded or [],
+    )
 
 
 def similar(
@@ -516,11 +628,12 @@ def similar(
     """The open items of an item's space that read most like it: reference and title.
 
     The words are its title's, and the description's first words after them when the
-    title is short; any of them counts, and the rank weighs a candidate's title three
-    times its description. A hint, not a guard: nothing is refused on it, and where
-    the index cannot be read it names nothing. Measured on pairs of items a person
-    later merged as duplicates, description words added to a title of five words or
-    more found fewer of the pairs, not more.
+    title is short; any of them counts (`any_rows`). The item itself, its parent and
+    the items it is linked with are left out, since the caller knows them. A hint,
+    not a guard: nothing is refused on it, and where the index cannot be read it
+    names nothing. Measured on pairs of items a person later merged as duplicates,
+    description words added to a title of five words or more found fewer of the
+    pairs, not more.
     """
 
     row = conn.execute(
@@ -530,22 +643,32 @@ def similar(
     ).fetchone()
     if row is None:
         return []
-    # A two-letter word is noise in a query any of whose words counts.
-    found = stems(str(row[0]), shortest=3)
+    found = any_stems(str(row[0]))
     if len(found) < _TITLE_WORDS:
-        found = stems(f"{row[0]} {row[1]}", shortest=3)[:_TITLE_WORDS]
-    if not found:
-        return []
-    match = "{title description} : (" + _expression(found, " OR ") + ")"
-    try:
-        rows = conn.execute(
-            _SIMILAR, (match, row[2], work_item_id, row[3], work_item_id, work_item_id, limit)
-        ).fetchall()
-    except sqlite3.OperationalError as error:
-        if not _unreachable(error):
-            raise
-        return []
-    return [{"reference": f"{key}-{number}", "title": str(title)} for key, number, title in rows]
+        found = any_stems(f"{row[0]} {row[1]}")[:_TITLE_WORDS]
+    linked = [
+        str(other)
+        for (other,) in conn.execute(
+            "SELECT to_id FROM work_item_links WHERE from_id = ?"
+            " UNION SELECT from_id FROM work_item_links WHERE to_id = ?",
+            (work_item_id, work_item_id),
+        )
+    ]
+    rows = any_rows(
+        conn,
+        found,
+        space_id=str(row[2]),
+        limit=limit,
+        closed=False,
+        excluded=[work_item_id, *([str(row[3])] if row[3] else []), *linked],
+    )
+    return [
+        {
+            "reference": f"{found_row['space_key']}-{found_row['number']}",
+            "title": str(found_row["title"]),
+        }
+        for found_row in rows or []
+    ]
 
 
 __all__ = [
@@ -554,7 +677,10 @@ __all__ = [
     "PROJECT_TRIGGER_STATEMENTS",
     "ROWS",
     "SCHEMA",
+    "any_rows",
+    "any_stems",
     "bring_current",
+    "excerpt",
     "hits",
     "holds",
     "migrate",
