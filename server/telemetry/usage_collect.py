@@ -24,7 +24,9 @@ tool's name.
 
 The run's timeline (`usage_timeline`) is written in the same transaction as its segments:
 what settled is final, and the open part a chunk before wrote is written again in its place.
-A run read before its tracks were kept has none until it is read again whole (`TIMELINE`).
+A run read before its tracks were kept has none until it is read again whole (`TIMELINE`),
+and so has a run whose state keeps them in a layout this build does not read
+(`usage_timeline.SavedLayoutError`): its tracks are emptied and it is made stale.
 
 Which run launched a subagent's or a child thread's run, and by which call, is told from the
 launching run's records (`LAUNCHES`) and from a Codex child's first line (`Target`): written
@@ -81,7 +83,7 @@ from .usage_steps import (
 )
 from .usage_store import READING
 from .usage_targets import CLAUDE, CODEX, Finder, Target
-from .usage_timeline import Timeline, Tracks, call_id
+from .usage_timeline import SavedLayoutError, Timeline, Tracks, call_id
 
 #: How long one pass may keep starting work. The server has more to do than this: a
 #: second of parsing in six is what its other threads can spare, and the whole history
@@ -174,6 +176,9 @@ class Parsed:
     timeline: Timeline | None = None
     #: The runs this chunk's calls launched, by agent or thread (`LAUNCHES`).
     launches: dict[str, str | None] = field(default_factory=dict)
+    #: Whether the run's state kept its timeline in a layout this build does not read: the
+    #: chunk was read without one, and the run is to be read again whole.
+    refused_timeline: bool = False
 
 
 @dataclass
@@ -524,6 +529,13 @@ class Collector:
                 write_listing_shares(conn, run_id, parsed.context.versions)
             if parsed.timeline is not None:
                 usage_timeline.write_chunk(conn, run_id, parsed.timeline)
+            elif parsed.refused_timeline:
+                usage_timeline.replace(conn, run_id, Tracks())
+                conn.execute(
+                    "UPDATE usage_runs SET reading = 0, reread_refused = NULL,"
+                    " refused_reading = NULL WHERE id = ?",
+                    (run_id,),
+                )
             write_launches(conn, run_id, target.session, parsed.launches)
             mark_inheritors(conn, target.session, parsed.ledger.launched)
             conn.execute("COMMIT")
@@ -639,12 +651,18 @@ class Collector:
             self._keeps(target),
             child=bool(target.agent),
         )
-        # A run read before its tracks were kept has none until it is read again whole.
-        timeline = (
-            Timeline(clock, state.get(TIMELINE))
-            if "clock" not in state or TIMELINE in state
-            else None
-        )
+        # A run read before its tracks were kept has none until it is read again whole,
+        # and one whose tracks this build cannot go on from joins it (`_apply`).
+        refused = False
+        try:
+            timeline = (
+                Timeline(clock, state.get(TIMELINE))
+                if "clock" not in state or TIMELINE in state
+                else None
+            )
+        except SavedLayoutError:
+            del state[TIMELINE]
+            timeline, refused = None, True
         launches: dict[str, str | None] = {}
         steps = self._steps(lines, target, state, joins)
         context.inherited = context.inherited or joins.inherited
@@ -693,6 +711,7 @@ class Collector:
             context,
             timeline,
             launches,
+            refused,
         )
 
     def record(

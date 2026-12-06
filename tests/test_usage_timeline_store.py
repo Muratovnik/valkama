@@ -401,6 +401,53 @@ class ReadAgainTests(TimelineCase):
         self.assert_covers(SESSION)
         self.assert_work_is_the_segments(SESSION)
 
+    def test_a_run_whose_kept_timeline_has_another_layout_is_read_again_whole(self) -> None:
+        whole, parts = (
+            "0d0d0d0d-0000-4000-8000-00000000000d",
+            "0e0e0e0e-0000-4000-8000-00000000000e",
+        )
+        run = Claude()
+        run.prompt(0)
+        run.reply(10, ("long", "Bash", {"command": "sleep 40"}))
+        first = len(run.lines)
+        run.result(50, "long")
+        run.end_turn(60)
+        run.prompt(100)
+        run.end_turn(110)
+        self.claude(_as_session(run.lines, whole), whole)
+        path = self.claude(_as_session(run.lines[:first], parts), parts)
+        self.read()
+        # As a build whose rows keep one field more left the run: its call is open.
+        run_id = self.run_id(parts)
+        state = json.loads(self.run_row(parts)["state"])
+        self.assertEqual(["long"], state["timeline"]["open"])
+        state["timeline"]["rows"] = [[*row, None] for row in state["timeline"]["rows"]]
+        self.conn.execute(
+            "UPDATE usage_runs SET state = ? WHERE id = ?", (json.dumps(state), run_id)
+        )
+        self.conn.commit()
+        segments = self.seconds(parts)
+        with path.open("ab") as handle:
+            handle.write(
+                b"".join(line + b"\n" for line in _as_session(run.lines, parts).lines[first:])
+            )
+        self.read()
+        # The rest is read without tracks, and the run waits to be read again whole.
+        self.assertEqual([], self.said)
+        self.assertEqual(0, self.run_row(parts)["reading"])
+        self.assertNotIn("timeline", json.loads(self.run_row(parts)["state"]))
+        self.assertEqual(([], []), self.both(parts))
+        self.assertGreater(self.seconds(parts), segments)
+
+        report = usage_rebuild.rebuild(self.reader, self.store_path, session=parts)
+        self.assertEqual([usage_rebuild.REBUILT], [line.outcome for line in report.runs])
+        self.assertEqual(self.both(whole), self.both(parts))
+        held = {row["call_id"]: row["held_seconds"] for row in self.calls(parts)}
+        self.assertEqual({"long": 40.0}, held)
+        self.assert_covers(parts)
+        self.assert_work_is_the_segments(parts)
+        self.assert_left_out_is_the_run_s(parts)
+
 
 class NoTextTests(TimelineCase):
     """O10: no text of a record is in any table or in any run's state, and every word kept

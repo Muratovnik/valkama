@@ -36,6 +36,7 @@ from server.telemetry.usage_timeline import (
     STATES,
     TOOL,
     CallRow,
+    SavedLayoutError,
     StateRow,
     Timeline,
 )
@@ -680,6 +681,42 @@ class TimelineTest(unittest.TestCase):
         )
         self.assertTrue(calls["call-wait"].background)
         self.assertEqual(calls["call-wait"].background_end, at(900))
+
+    def test_a_kept_timeline_of_another_layout_is_refused_before_the_clock_hears_it(
+        self,
+    ) -> None:
+        run = Claude()
+        run.prompt(0)
+        run.reply(10, ("long", "Bash", {"command": "sleep 40"}))
+        kept = read(run.lines, run.target()).timeline.saved()
+        self.assertEqual(["long"], kept["open"])
+        self.assertTrue(kept["pieces"])
+        layouts = {
+            "a row of one field more": {**kept, "rows": [[*row, None] for row in kept["rows"]]},
+            "a row of one field less": {**kept, "rows": [row[:-1] for row in kept["rows"]]},
+            "a piece of one field more": {
+                **kept,
+                "pieces": [[*piece, None] for piece in kept["pieces"]],
+            },
+            "an open call with no row": {**kept, "rows": []},
+        }
+        for name, saved in layouts.items():
+            with self.subTest(name):
+                clock = _clock()
+                with self.assertRaises(SavedLayoutError):
+                    Timeline(clock, saved)
+                self.assertIsNone(clock.sink)
+                self.assertIsNone(clock.ledger.on_close)
+        # The layout it keeps itself is the one it goes on from.
+        clock = _clock()
+        self.assertEqual(kept, Timeline(clock, json.loads(json.dumps(kept))).saved())
+        self.assertIsNotNone(clock.sink)
+
+
+def _clock() -> Clock:
+    coverage = liveness.Coverage([(at(start), at(end)) for start, end in TICKS])
+    ledger = Ledger([], {}, coverage, frozenset().__contains__, lambda _at: (None, None))
+    return Clock({}, coverage, ledger, lambda _agent: True)
 
 
 def _calls_by_ident(rows: list[CallRow]) -> dict[str | None, CallRow]:

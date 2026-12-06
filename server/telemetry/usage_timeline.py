@@ -40,7 +40,9 @@ that with no call open: every call that held it has ended by then. A call settle
 a step once it is placed, has ended at an earlier step (so the hooks a client writes just
 after a call's result have reached it), holds no stretch still open, and goes on in no
 background. The rest is the open part (`tail`), which the run's state keeps between two
-chunks (`saved`) and the store writes again at each. Where those steps are depends on the
+chunks (`saved`) and the store writes again at each. An open part kept in a layout this
+build does not read is refused (`SavedLayoutError`), never cut to fit: the collector then
+empties the run's tracks and reads it again whole. Where those steps are depends on the
 transcript alone, never on where a pass ended, so two readings that reach the same place
 give the same rows. What comes later changes nothing settled: a compaction or a command
 reported for time already settled is cut out of the open part only, a hook of a settled
@@ -161,20 +163,28 @@ class Tracks:
         self.calls += more.calls
 
 
+class SavedLayoutError(ValueError):
+    """A run's state keeps the open part of its timeline in a layout this build does not
+    read: a piece or a row with another count of fields, or an open call with no row. The
+    run cannot go on from it, only be read again whole."""
+
+
 class Timeline:
     """The timeline of one run read by `clock` (see the module).
 
     It becomes the clock's sink and hears its ledger place what it told. Show it each
     step's marks before the clock reads it (`before`), the step after (`step`), and each
     notice the clock is marked with (`attention`). `saved` is what the run's state keeps of it between two chunks, and
-    `saved` given back goes on from there.
+    `saved` given back goes on from there; one in another layout is refused with
+    `SavedLayoutError` before the clock hears anything of this timeline.
     """
 
     def __init__(self, clock: Clock, saved: object = None) -> None:
         self._clock = clock
-        clock.sink = self.span
-        clock.ledger.on_close = self._placed
         kept = saved if isinstance(saved, dict) else {}
+        pieces, rows = kept.get("pieces", []), kept.get("rows", [])
+        if any(len(piece) != 5 for piece in pieces) or any(len(row) != len(_KEPT) for row in rows):
+            raise SavedLayoutError(f"a saved timeline whose rows are not of {len(_KEPT)} fields")
         #: Each open stretch, as lists of plain values rather than a record each: what a
         #: run of tens of thousands of stretches adds for the collector to track.
         #: `_holders` are the calls that may hold a stretch: the open ones for `tool`, the
@@ -185,7 +195,7 @@ class Timeline:
         self._states: list[str] = []
         self._holders: list[tuple[str, ...]] = []
         self._owners: list[str | None] = []
-        for start, end, state, holders, owner in kept.get("pieces", []):
+        for start, end, state, holders, owner in pieces:
             self._starts.append(start)
             self._ends.append(end)
             self._states.append(state)
@@ -194,16 +204,15 @@ class Timeline:
         #: The items of the stretches placed so far, the first ones.
         self._items: list[str | None] = list(kept.get("items", []))
         self._rows: list[CallRow] = [
-            CallRow(**dict(zip(_KEPT, values, strict=True)))
-            for values in kept.get("rows", [])
-            if len(values) == len(_KEPT)
+            CallRow(**dict(zip(_KEPT, values, strict=True))) for values in rows
         ]
         self._calls: dict[str, CallRow] = {
             row.ident: row for row in self._rows if row.kind == CALL and row.ident is not None
         }
-        self._open: dict[str, CallRow] = {
-            ident: self._calls[ident] for ident in kept.get("open", []) if ident in self._calls
-        }
+        opened = kept.get("open", [])
+        if any(ident not in self._calls for ident in opened):
+            raise SavedLayoutError("a saved timeline with an open call it keeps no row of")
+        self._open: dict[str, CallRow] = {ident: self._calls[ident] for ident in opened}
         self._nested: list[CallRow] = [row for row in self._rows if row.nested]
         self._tasks: dict[str, str] = dict(kept.get("tasks", {}))
         self._compactions: list[tuple[float, float]] = [
@@ -231,6 +240,8 @@ class Timeline:
         self._settled = Tracks()
         #: The time of `tool` and `background` no call held, after `tail`.
         self.unheld: dict[str, float] = dict(self._unheld)
+        clock.sink = self.span
+        clock.ledger.on_close = self._placed
 
     def saved(self) -> dict:
         """What the run's state keeps between two chunks: the open part (see the module)."""
