@@ -20,8 +20,9 @@ records one `resume`, which reads as a turn going on (`waits`). Every other tool
 reads and writes nothing. The read walks the session's events back from the newest to
 the agent's newest counted one: for the session's own agent its last prompt or turn
 end, for a subagent its `subagent_start`, as a subagent records no prompt and no turn
-end of its own. Last means last to happen: the rows that arrived since that row
-happened are read as well, for one that happened after it but was recorded first.
+end of its own. Last means last to happen: the rows that arrived since a second before
+that row happened are read as well, for one that happened after it but was recorded
+first; the second covers the store's clock and the hook's reading a little apart.
 
 Imports nothing: the tool hooks load this on every call.
 """
@@ -173,8 +174,8 @@ def happened_last(session: str, newest: str, where: str) -> str:
     matches. The table is in the order rows arrived, not the order they happened: the
     spool delivers an event late, and two hooks waiting on the store's lock commit in
     either order. The row that happened last happened no earlier than `newest`, so it
-    is among the rows up to `newest` that arrived since `newest` happened
-    (`happened_since`), and only those are read.
+    is among the rows up to `newest` that arrived since a second before `newest`
+    happened (`happened_since`), and only those are read.
     """
 
     return (

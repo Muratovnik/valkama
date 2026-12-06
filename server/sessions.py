@@ -236,10 +236,12 @@ def subagent_session_id(session_id: str, agent_id: str) -> str:
     return f"{session_id}:{agent_id}"
 
 
-#: SQL over `execution_events e`: a row of session `:session` that arrived at `:since`
-#: or later. A row cannot have arrived before it happened, so a read for the rows that
-#: happened since a time walks the session's index only over the rows that arrived
-#: since -- for an event written at once, the few of that moment.
+#: SQL over `execution_events e`: a row of session `:session` that arrived at a second
+#: before `:since` or later. A row cannot have arrived before it happened, so a read for
+#: the rows that happened since a time walks the session's index only over the rows that
+#: arrived since a second before it -- for an event written at once, the few of that
+#: moment. The second covers the store's clock and the hook's reading a little apart
+#: (`turns.arrived_before`).
 _ARRIVED_SINCE = (
     "e.session_id = :session AND e.session_id IS NOT NULL"
     f" AND e.id > {turns.arrived_before(':session', ':since')}"
@@ -296,7 +298,7 @@ def _own_event_known(
 
     Each one the store holds took part in the row's `started_at`, so it happened no
     earlier than that second and arrived no earlier either: only the rows that arrived
-    since are read.
+    since a second before it are read (`_ARRIVED_SINCE`).
     """
 
     found = conn.execute(
