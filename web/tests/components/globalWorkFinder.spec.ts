@@ -16,7 +16,7 @@ import OverlayHost from '@/shared/ui/OverlayHost.vue'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
 import { inAnotherStore } from '../support/anotherStore.ts'
-import { finderResponse, finderTarget } from '../support/globalFinder.ts'
+import { finderResponse, finderTarget, SKIPPED_SOURCE_CODES } from '../support/globalFinder.ts'
 import { present } from '../support/present.ts'
 
 vi.mock('@/shared/api/planningGlobalSearchApi.ts', () => ({
@@ -374,17 +374,7 @@ describe('global task finder', () => {
   // The shared reason mapping is the one the question list uses, so every code
   // it can return needs a text here: a missing key would print the raw key.
   it('gives every skipped-source code the finder text, never the raw key', async () => {
-    const codes = [
-      'store_not_attached',
-      'store_unreadable',
-      'store_ambiguous',
-      'attached_list_unreadable',
-      'space_missing',
-      'binding_conflict',
-      'search_failed',
-      'requests_unavailable',
-      'a raw server sentence',
-    ]
+    const codes = [...SKIPPED_SOURCE_CODES, 'a raw server sentence']
     const response = finderResponse()
     response.coverage = codes.map((code, index) => away(`K${index}`, code))
     vi.mocked(searchGlobalPlanningWorkItems).mockResolvedValue(response)
