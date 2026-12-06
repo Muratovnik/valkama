@@ -11,7 +11,10 @@ both, so each operation orders its two steps itself:
   must never name a key or a space the store no longer has. The store's change is
   made and held uncommitted while the registry is written, so a refused registry
   leaves nothing changed; a commit that fails after it puts back the projects that
-  write changed (`registry_owner.Restore`), and only those.
+  write changed, and only those: the `registry_owner.Restore` that undoes it is taken
+  under the registry's lock by the write itself, so another command's write before
+  or after it stays, and one that changed a project of this write since is refused
+  by name (`registry_diverged`) rather than overwritten.
 
 Before a creation or an edit commits, the registry's changes are tried without
 writing (`registry_owner.preview`), so a folder that does not exist or a project
@@ -213,21 +216,10 @@ def _preview(changes: Sequence[registry_owner.Change]) -> None:
         registry_owner.preview(*_registry(), changes)
 
 
-def _write(changes: Sequence[registry_owner.Change]) -> bool:
-    return bool(changes) and registry_owner.update(*_registry(), changes)
+def _write(changes: Sequence[registry_owner.Change]) -> registry_owner.Restore | None:
+    """Write the changes; the answer undoes this write alone, `None` when nothing was written."""
 
-
-def _touched(
-    before: Sequence[Mapping[str, Any]], after: Sequence[Mapping[str, Any]]
-) -> registry_owner.Restore:
-    """The change that undoes a write which took the registry from `before` to `after`."""
-
-    found = {entry["project_id"]: entry for entry in before}
-    changed = [entry for entry in after if found.get(entry["project_id"]) != entry]
-    ids = {entry["project_id"] for entry in changed}
-    return registry_owner.Restore(
-        after=changed, before=[entry for entry in before if entry["project_id"] in ids]
-    )
+    return registry_owner.update_with_undo(*_registry(), changes) if changes else None
 
 
 # -- the save -----------------------------------------------------------------
@@ -255,10 +247,10 @@ def _registry_after_commit(changes: Sequence[registry_owner.Change]) -> dict:
     """The registry's step once the store's is committed: written, unchanged or refused."""
 
     try:
-        written = _write(changes)
+        undo = _write(changes)
     except registry_owner.RegistryOwnerError as error:
         return {"status": "refused", "reason": error.code, "message": str(error)}
-    return {"status": "written" if written else "unchanged"}
+    return {"status": "unchanged" if undo is None else "written"}
 
 
 def _create_or_rename(
@@ -320,25 +312,23 @@ def _registry_first(
     try:
         stage(space_id)
         calls.call_id(conn, None)
-        before = _registry_projects()
-        changes = changes_for(before)
+        changes = changes_for(_registry_projects())
         try:
-            written = _write(changes)
+            undo = _write(changes)
         except registry_owner.RegistryOwnerError as error:
             raise SpaceWindowError(409, "registry", str(error), reason=error.code) from error
-        after = _registry_projects() if written else before
         try:
             _commit(conn)
         except sqlite3.Error as error:
-            if written:
+            if undo is not None:
                 try:
-                    registry_owner.update(*_registry(), [_touched(before, after)])
-                except registry_owner.RegistryOwnerError as undo:
+                    registry_owner.update(*_registry(), [undo])
+                except registry_owner.RegistryOwnerError as refused:
                     raise SpaceWindowError(
                         500,
                         "registry_diverged",
                         f"the store refused the change ({error}) and the registry could not"
-                        f" be put back ({undo}): run valkama projects check",
+                        f" be put back ({refused}): run valkama projects check",
                     ) from error
             raise SpaceWindowError(
                 500, "store_refused", f"the store refused the change: {error}"
@@ -352,7 +342,7 @@ def _registry_first(
         scope,
         operation,
         None if operation == "removed" else space_id,
-        {"status": "written" if written else "unchanged"},
+        {"status": "unchanged" if undo is None else "written"},
     )
 
 

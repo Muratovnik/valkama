@@ -763,9 +763,11 @@ class Restore(NamedTuple):
     """Put back the entries an earlier write of the caller's own changed, and only those.
 
     `after` is how that write left each project it touched, `before` how it found
-    them; a project in `after` and not in `before` was added by it and goes. Any of
-    them changed since is refused, as is a result that breaks a rule: this undoes one
+    them; a project in `after` and not in `before` was added by it and goes, one in
+    `before` and not in `after` was removed by it and comes back. Any of them changed
+    since is refused, naming it, as is a result that breaks a rule: this undoes one
     caller's write, where `rollback` undoes the last write, whoever made it.
+    `update_with_undo` hands back the one that undoes its own write.
     """
 
     after: Sequence[Mapping[str, Any]]
@@ -849,15 +851,21 @@ def _apply(projects: list[dict[str, Any]], change: Change) -> list[dict[str, Any
         now = {entry["project_id"]: entry for entry in projects}
         left = {entry["project_id"]: dict(entry) for entry in change.after}
         found = {entry["project_id"]: dict(entry) for entry in change.before}
-        if any(now.get(project_id) != entry for project_id, entry in left.items()):
+        gone = [project_id for project_id in found if project_id not in left]
+        changed = sorted(
+            [project_id for project_id, entry in left.items() if now.get(project_id) != entry]
+            + [project_id for project_id in gone if project_id in now]
+        )
+        if changed:
             raise RegistryOwnerError(
-                "the projects changed since the write being undone", code="changed_meanwhile"
+                "the projects changed since the write being undone: " + ", ".join(changed),
+                code="changed_meanwhile",
             )
         projects = [
             found.get(entry["project_id"], entry)
             for entry in projects
             if entry["project_id"] not in left or entry["project_id"] in found
-        ]
+        ] + [found[project_id] for project_id in gone]
     else:
         entry = _registered(projects, change.project_id)
         _leaving_default(projects, entry)
@@ -912,12 +920,38 @@ def update(inventory: Path, target: Path, changes: Sequence[Change] = ()) -> boo
     change named, republish the inventory.
     """
 
+    return update_with_undo(inventory, target, changes) is not None
+
+
+def _undo(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> Restore:
+    """The `Restore` that takes the projects from `after` back to `before`."""
+
+    found = {entry["project_id"]: entry for entry in before}
+    left = {entry["project_id"] for entry in after}
+    changed = [entry for entry in after if found.get(entry["project_id"]) != entry]
+    touched = {entry["project_id"] for entry in changed} | (found.keys() - left)
+    return Restore(
+        after=changed, before=[entry for entry in before if entry["project_id"] in touched]
+    )
+
+
+def update_with_undo(
+    inventory: Path, target: Path, changes: Sequence[Change] = ()
+) -> Restore | None:
+    """`update`, answering with the `Restore` that undoes this write alone, or `None`
+    when it wrote nothing.
+
+    The projects it found and left are both read under the lock the write holds, so a
+    write another command makes before or after it is no part of the undo.
+    """
+
     _safe_state(inventory, target)
     with _lock(target):
         before_inventory = _read(inventory)
         before_target = _read(target)
+        found = [] if before_inventory is None else parse_inventory(before_inventory)
         projects, first = _planned(before_inventory, before_target, inventory, changes)
-        return _publish(
+        written = _publish(
             inventory,
             target,
             before_inventory,
@@ -926,6 +960,7 @@ def update(inventory: Path, target: Path, changes: Sequence[Change] = ()) -> boo
             render_projection(projects),
             first=first,
         )
+        return _undo(found, projects) if written else None
 
 
 def check(inventory: Path, target: Path, primary_db: str) -> dict[str, Any]:

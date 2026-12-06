@@ -849,11 +849,15 @@ the name and the projects commits the store, then writes the registry once; when
 the registry refuses, the space stands as saved and the answer's `registry` says
 `refused` with its `reason`, so the same save naming the space writes the projects
 again. A change of key, or a removal, writes the registry first and commits the store
-after it, putting back what that write changed if the commit fails. Before either
-commits, the registry's changes are tried, so a missing folder refuses the whole
-save. The answer is `operation` (`created`, `edited` or `removed`), the space's
-record as `GET /api/planning/spaces` lists it with its `space_ref` (both `null` once
-removed), and `registry`, whose `status` is `written`, `unchanged` or `refused`.
+after it, putting back what that write changed if the commit fails, and only that:
+the answer's `code` is then `store_refused`. A project another command changed before
+or after that write keeps its change. When that write changed the same project, the
+registry is left as it stands rather than overwritten: the store keeps its former
+state, and the answer's `code` is `registry_diverged`, its message naming the project
+and `valkama projects check`. Before either commits, the registry's changes are
+tried, so a missing folder refuses the whole save. The answer is `operation`
+(`created`, `edited` or `removed`), the space's record as `GET /api/planning/spaces`
+lists it with its `space_ref` (both `null` once removed), and `registry`, whose `status` is `written`, `unchanged` or `refused`.
 
 A refusal changes nothing and carries a `code`: `name_taken`, `key_taken`,
 `key_invalid`, `key_underivable` (a name with no Latin letter), `key_issued`,
