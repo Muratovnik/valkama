@@ -26,6 +26,7 @@ import datetime
 import math
 import os
 import platform
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -1028,23 +1029,62 @@ def copy_store(source: str, directory: str) -> str:
     commit. A read-only connection to it would create the journal and its index and,
     unable to checkpoint, leave both beside the source, so it is read as immutable
     instead; a store that was opened or written while that copy was taken refuses it.
+
+    The pictures are files beside the rows, and nothing here holds the source's
+    writers off: the copy must leave the store in use as it is. So the pictures
+    copied are those the copied rows name, read from the copy. A picture added after
+    the rows were copied is then not carried without its row, and one its row names
+    that is gone from the source is asked about again: a source that no longer names
+    it took it back while the copy was made, and the copy is refused, while one that
+    still names it lacked it already, and the copy lacks it as its source does. A
+    refused copy leaves nothing in `directory`.
     """
 
     os.makedirs(directory, exist_ok=True)
     destination = os.path.join(directory, f"{DATA_PREFIX}.sqlite3")
     if os.path.exists(destination):
         raise FileExistsError(f"{destination} already exists")
+    copies = planning_images.directory_beside(destination)
     unopened = not os.path.lexists(f"{source}-wal")
     before = _stamp(source) if unopened else None
     with read_only(source, immutable=unopened) as conn:
         conn.execute("VACUUM INTO ?", (destination,))
-    if unopened and (os.path.lexists(f"{source}-wal") or _stamp(source) != before):
+    try:
+        with read_only(destination, immutable=True) as copied:
+            named = _pictures_named(copied)
+        missing = set(
+            store_backups.copy_pictures(
+                planning_images.directory_beside(source), copies, names=named
+            )
+        )
+        if missing:
+            with read_only(source, immutable=unopened) as conn:
+                taken_back = missing - _pictures_named(conn)
+            if taken_back:
+                raise RuntimeError(
+                    f"{source} took back {len(taken_back)} picture(s) while it was copied;"
+                    " copy it again"
+                )
+        if unopened and (os.path.lexists(f"{source}-wal") or _stamp(source) != before):
+            raise RuntimeError(f"{source} was opened while it was copied; copy it again")
+    except BaseException:
         os.remove(destination)
-        raise RuntimeError(f"{source} was opened while it was copied; copy it again")
-    store_backups.copy_pictures(
-        planning_images.directory_beside(source), planning_images.directory_beside(destination)
-    )
+        shutil.rmtree(copies, ignore_errors=True)
+        raise
     return destination
+
+
+def _pictures_named(conn: sqlite3.Connection) -> set[str]:
+    """The pictures the rows of a store name; none for a store without their table."""
+
+    if (
+        conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'work_item_images'"
+        ).fetchone()
+        is None
+    ):
+        return set()
+    return {str(row[0]) for row in conn.execute("SELECT DISTINCT sha256 FROM work_item_images")}
 
 
 #: The oldest SQLite the work-model migration runs on. On SQLite 3.45.1 the process
