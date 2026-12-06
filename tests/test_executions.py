@@ -941,37 +941,61 @@ class ExecutionRecordTests(LaunchHarness):
                     planning.get_work_item(self.conn, reference)["comments"][-1]["body"],
                 )
 
-    def test_a_stop_whose_kill_raises_is_unconfirmed_and_the_end_after_it_is_the_stops(
+    def test_a_stop_whose_kill_raises_is_unconfirmed_and_the_end_keeps_what_the_client_left(
         self,
     ) -> None:
-        reference = self.item("the kill raises")
-        started = executions.launch_work_item(self.conn, self.packet(reference))
-        refused = mock.patch.object(
-            runner.processes, "stop_process_tree", side_effect=OSError("access denied")
-        )
-        with refused, contextlib.redirect_stderr(io.StringIO()) as logged:
-            stopped = executions.stop_work_item(self.conn, reference)
-        self.assertEqual(
-            (False, None, False), (stopped["stopped"], stopped["exit_code"], stopped["tree"])
-        )
-        self.assertIn("OSError: access denied", logged.getvalue())
-        self.assertEqual("running", self.attempts(reference)[0]["status"])
-        self.assertIn(
-            "stop not confirmed",
-            planning.get_work_item(self.conn, reference)["comments"][-1]["body"],
-        )
-        self.assertEqual([reference], [live["reference"] for live in runner.RUNNER.running()])
+        # The kill raises: the stop is unconfirmed whatever the process did meanwhile, and
+        # the reap records its end. A client that ends with no result of its own ended of
+        # the stop; one that had delivered its result and exited as the kill failed keeps
+        # the verdict it delivered.
+        for delivered in (False, True):
+            with self.subTest(delivered=delivered):
+                reference = self.item(f"the kill raises, delivered={delivered}")
+                started = executions.launch_work_item(self.conn, self.packet(reference))
+                process = self.processes[-1]
+                if delivered:
+                    self.deliver(reference)
 
-        # The kill landed after all, and the client ends with no result of its own.
-        self.processes[0].code = 1
-        executions.reap_launches(self.conn)
-        attempt = self.attempts(reference)[0]
-        self.assertEqual(
-            ("cancelled", "cancelled", 1),
-            (attempt["status"], attempt["outcome"], attempt["exit_code"]),
-        )
-        session = sessions.session_context(self.conn, started["client_session_id"])
-        self.assertEqual("ended", session["status"])
+                def raises(stopping, *, wait_timeout: float, exits: bool = delivered) -> bool:  # noqa: ARG001
+                    if exits:
+                        stopping.code = 0
+                    raise OSError("access denied")
+
+                refused = mock.patch.object(
+                    runner.processes, "stop_process_tree", side_effect=raises
+                )
+                with refused, contextlib.redirect_stderr(io.StringIO()) as logged:
+                    stopped = executions.stop_work_item(self.conn, reference)
+                self.assertEqual(
+                    (False, None, False, True),
+                    (
+                        stopped["stopped"],
+                        stopped["exit_code"],
+                        stopped["tree"],
+                        stopped.get("failed"),
+                    ),
+                )
+                self.assertIn("OSError: access denied", logged.getvalue())
+                self.assertEqual("running", self.attempts(reference)[0]["status"])
+                self.assertEqual(
+                    "stop not confirmed: stopping the launch's processes failed; stop it again,"
+                    " or its ending is recorded when it exits",
+                    planning.get_work_item(self.conn, reference)["comments"][-1]["body"],
+                )
+                self.assertEqual(
+                    [reference], [live["reference"] for live in runner.RUNNER.running()]
+                )
+
+                if not delivered:
+                    process.code = 1  # the kill landed after all
+                executions.reap_launches(self.conn)
+                attempt = self.attempts(reference)[0]
+                self.assertEqual(
+                    ("complete", "complete", 0) if delivered else ("cancelled", "cancelled", 1),
+                    (attempt["status"], attempt["outcome"], attempt["exit_code"]),
+                )
+                session = sessions.session_context(self.conn, started["client_session_id"])
+                self.assertEqual("ended", session["status"])
 
     def test_a_launch_during_a_stop_is_refused_and_the_stop_closes_once(self) -> None:
         reference = self.item("stop then resume")
