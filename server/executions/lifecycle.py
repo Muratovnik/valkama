@@ -186,53 +186,60 @@ def _launch_reserved(
         raise
 
     session_identity = session.session_id
-    # The ingest opens its own transaction, so it runs before any statement
-    # here leaves one open: sqlite3 refuses a nested BEGIN.
-    op_ingest_session_event(
-        conn,
-        {
-            "session_id": session_identity,
-            "client": packet.client,
-            "event": "session_start",
-            "cwd": started["cwd"],
-            "label": f"{reference} {record['title']}"[:200],
-            "work_item": reference,
-            "detail": {
-                "role": packet.role,
-                "environment": packet.environment,
-                "expected_effect": packet.expected_effect,
-                "review_mode": packet.review_mode,
-                "interface_version": packet.interface_version,
-                "launch_id": started["launch_id"],
-                "resumed_from": started["resumed_from"],
+    # The session's start and the attempt's link to it commit together. An earlier
+    # attempt's end, which a resume's session may share, reads that link in the
+    # transaction it writes in (`_end_sessions`), so it lands before this start,
+    # which opens the session again, or sees the link and leaves the session be.
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        op_ingest_session_event(
+            conn,
+            {
+                "session_id": session_identity,
+                "client": packet.client,
+                "event": "session_start",
+                "cwd": started["cwd"],
+                "label": f"{reference} {record['title']}"[:200],
+                "work_item": reference,
+                "detail": {
+                    "role": packet.role,
+                    "environment": packet.environment,
+                    "expected_effect": packet.expected_effect,
+                    "review_mode": packet.review_mode,
+                    "interface_version": packet.interface_version,
+                    "launch_id": started["launch_id"],
+                    "resumed_from": started["resumed_from"],
+                },
             },
-        },
-    )
-    execution_service.mark_running(
-        conn,
-        execution_id,
-        launch_id=started["launch_id"],
-        cwd=started["cwd"],
-        resumed_from=resume_session_id,
-    )
-    execution_service.link_session(
-        conn,
-        execution_id,
-        session_identity,
-        "resumed" if resume_session_id else "launched",
-    )
-    planning_service.attach_ref(
-        conn,
-        reference,
-        "session",
-        session_identity,
-        label=f"{packet.client} {packet.role}",
-        author=actor,
-    )
-    planning_service.comment_work_item(
-        conn, reference, _start_note(packet, started, resume_session_id), author=actor
-    )
-    conn.commit()
+        )
+        execution_service.mark_running(
+            conn,
+            execution_id,
+            launch_id=started["launch_id"],
+            cwd=started["cwd"],
+            resumed_from=resume_session_id,
+        )
+        execution_service.link_session(
+            conn,
+            execution_id,
+            session_identity,
+            "resumed" if resume_session_id else "launched",
+        )
+        planning_service.attach_ref(
+            conn,
+            reference,
+            "session",
+            session_identity,
+            label=f"{packet.client} {packet.role}",
+            author=actor,
+        )
+        planning_service.comment_work_item(
+            conn, reference, _start_note(packet, started, resume_session_id), author=actor
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     return started
 
 
@@ -289,36 +296,6 @@ def stop_work_item(conn: sqlite3.Connection, reference: str) -> dict:
         )
         conn.commit()
         return stopped
-    recorded = False
-    if stopped.get("execution_id"):
-        # `cancelled` whether or not the process was still alive: either the
-        # owner ended it, or it had already ended without being reaped, and in
-        # neither case did the attempt deliver a verdict of its own. Unless a
-        # reap got there first — then the attempt already has a real verdict,
-        # the guarded close refuses, and this says so rather than overwriting it.
-        recorded = execution_service.close_execution(
-            conn,
-            str(stopped["execution_id"]),
-            status="cancelled",
-            outcome="cancelled",
-            exit_code=stopped.get("exit_code"),
-            result={
-                "outcome": "cancelled",
-                "delivery": "",
-                "oracle": "stopped from the platform before the client reported",
-                "unresolved": "whatever the attempt had already changed is in the checkout",
-                "structured": False,
-            },
-            final_artifact=execution_service.observe_outcome(
-                str(stopped.get("cwd") or ""), _base_artifact(conn, str(stopped["execution_id"]))
-            )
-            if stopped.get("cwd")
-            else None,
-        )
-        conn.commit()
-    client = _client_of(conn, str(stopped.get("execution_id") or ""))
-    _end_sessions(conn, stopped, client, status="stopped" if stopped["stopped"] else "ended")
-    _keep_announced_session(conn, stopped, client)
     note = (
         "launch stopped from the platform"
         if stopped["stopped"]
@@ -326,11 +303,56 @@ def stop_work_item(conn: sqlite3.Connection, reference: str) -> dict:
     )
     if stopped["stopped"] and not stopped.get("tree"):
         note += "; its client ended, but not every process it started was seen to end"
-    if stopped.get("execution_id") and not recorded:
-        note += "; its attempt was already recorded and was left as it stood"
-    planning_service.comment_work_item(conn, reference, note, author="runner")
-    conn.commit()
+    _record_stop(conn, stopped, status="stopped" if stopped["stopped"] else "ended", note=note)
     return stopped
+
+
+#: The verdict of an attempt the owner stopped before its client reported.
+_STOPPED_RESULT: dict = {
+    "outcome": "cancelled",
+    "delivery": "",
+    "oracle": "stopped from the platform before the client reported",
+    "unresolved": "whatever the attempt had already changed is in the checkout",
+    "structured": False,
+}
+
+
+def _record_stop(conn: sqlite3.Connection, ended: dict, *, status: str, note: str) -> None:
+    """Record a launch the owner stopped: its attempt, its sessions and a note on its item.
+
+    From the stop itself, or from the reap that saw its process end after a stop
+    could not (`Runner.stop`). The attempt is `cancelled` whether or not the
+    process was still alive when the stop came: either the owner ended it, or it
+    had already ended without being reaped, and in neither case did the attempt
+    deliver a verdict of its own. Unless a reap got there first — then the
+    attempt already has a real verdict, the guarded close refuses, and the note
+    says so rather than overwriting it.
+    """
+
+    recorded = False
+    if ended.get("execution_id"):
+        execution_id = str(ended["execution_id"])
+        recorded = execution_service.close_execution(
+            conn,
+            execution_id,
+            status="cancelled",
+            outcome="cancelled",
+            exit_code=ended.get("exit_code"),
+            result=dict(_STOPPED_RESULT),
+            final_artifact=execution_service.observe_outcome(
+                str(ended["cwd"]), _base_artifact(conn, execution_id)
+            )
+            if ended.get("cwd")
+            else None,
+        )
+        conn.commit()
+    client = _client_of(conn, str(ended.get("execution_id") or ""))
+    _end_sessions(conn, ended, client, status=status)
+    _keep_announced_session(conn, ended, client)
+    if ended.get("execution_id") and not recorded:
+        note += "; its attempt was already recorded and was left as it stood"
+    planning_service.comment_work_item(conn, str(ended["reference"]), note, author="runner")
+    conn.commit()
 
 
 def reap_launches(conn: sqlite3.Connection) -> list[dict]:
@@ -356,6 +378,17 @@ def reap_launches(conn: sqlite3.Connection) -> list[dict]:
 def _record_ending(conn: sqlite3.Connection, item: dict) -> None:
     """Everything one finished launch owes its work item."""
 
+    if item.get("stop_asked"):
+        # A stop was asked and could not see the end come: the owner ended this
+        # attempt, whatever exit code the kill left behind.
+        _record_stop(
+            conn,
+            item,
+            status="stopped",
+            note="launch stopped from the platform; its process ended after the stop"
+            f" (exit {item['exit_code']})",
+        )
+        return
     result = item["result"]
     reference = str(item["reference"])
     failed = result["outcome"] in results.FAILED_OUTCOMES
@@ -422,13 +455,14 @@ def _end_sessions(
     As the client that ran them: an event may create its session's row, and a row
     created under another name is a session no client can open again. A session
     a newer attempt already runs under, as a resume does, is left to that
-    attempt's end, with the claim that follows it.
+    attempt's end, with the claim that follows it (`_carried_by_another_attempt`).
+    That is read and the end written in one transaction, and a launch links its
+    session in the one it records its start in (`_launch_reserved`), so no start
+    falls between them.
     """
 
     execution_id = str(item.get("execution_id") or "")
     for session_id in _ended_sessions(item):
-        if execution_service.carried_by_another_attempt(conn, session_id, execution_id):
-            continue
         event: dict[str, object] = {
             "session_id": session_id,
             "client": client,
@@ -438,7 +472,31 @@ def _end_sessions(
         }
         if detail is not None:
             event["detail"] = detail
-        op_ingest_session_event(conn, event)
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if not _carried_by_another_attempt(conn, session_id, execution_id):
+                op_ingest_session_event(conn, event)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+
+
+def _carried_by_another_attempt(
+    conn: sqlite3.Connection, session_id: str, execution_id: str
+) -> bool:
+    """Whether another attempt still runs under this session: linked to it, its row
+    open, and its launch registered with the runner.
+
+    The runner registers a launch before the launch records its start and link,
+    so an attempt linked by then is already held. A row left open with no launch
+    behind it, as one is whose ending could not be recorded, carries nothing.
+    """
+
+    return any(
+        runner.RUNNER.holds(other)
+        for other in execution_service.open_attempts_on(conn, session_id, execution_id)
+    )
 
 
 def _keep_announced_session(conn: sqlite3.Connection, item: dict, client: str) -> None:
@@ -498,13 +556,17 @@ def _report_ending_failure(conn: sqlite3.Connection, item: dict, failure: BaseEx
     execution_id = str(item.get("execution_id") or "")
     if not execution_id:
         return
-    result = item["result"]
+    if item.get("stop_asked"):
+        result, status = dict(_STOPPED_RESULT), "cancelled"
+    else:
+        result = item["result"]
+        status = execution_service.status_for_outcome(result["outcome"])
     with contextlib.suppress(Exception):
         conn.rollback()
         execution_service.close_execution(
             conn,
             execution_id,
-            status=execution_service.status_for_outcome(result["outcome"]),
+            status=status,
             outcome=result["outcome"],
             exit_code=item["exit_code"],
             result=result,

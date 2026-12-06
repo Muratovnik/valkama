@@ -147,24 +147,21 @@ def link_session(
     )
 
 
-def carried_by_another_attempt(
-    conn: sqlite3.Connection, session_id: str, execution_id: str
-) -> bool:
-    """Whether an attempt other than `execution_id` that has not ended carries this session.
+def open_attempts_on(conn: sqlite3.Connection, session_id: str, besides: str) -> list[str]:
+    """The attempts other than `besides` linked to this session whose rows have not ended.
 
-    A resume runs under the session the attempt before it ran under, so that
-    attempt's end, reaped after the resume started, is not the session's end.
+    A resume runs under the session the attempt before it ran under. An open row
+    is not a running process, though: one whose ending could not be recorded stays
+    open with nothing behind it, so the caller asks the runner which of these runs.
     """
 
-    return (
-        conn.execute(
-            "SELECT 1 FROM execution_sessions l"
-            " JOIN executions e ON e.execution_id = l.execution_id"
-            " WHERE l.session_id = ? AND l.execution_id != ? AND e.ended_at IS NULL LIMIT 1",
-            (session_id, execution_id),
-        ).fetchone()
-        is not None
-    )
+    rows = conn.execute(
+        "SELECT l.execution_id FROM execution_sessions l"
+        " JOIN executions e ON e.execution_id = l.execution_id"
+        " WHERE l.session_id = ? AND l.execution_id != ? AND e.ended_at IS NULL",
+        (session_id, besides),
+    ).fetchall()
+    return [str(row[0]) for row in rows]
 
 
 def resumable_session(conn: sqlite3.Connection, work_item_id: str, client: str) -> str | None:
@@ -402,7 +399,6 @@ def observe_outcome(repo: str, base: dict | None) -> dict:
 
 __all__ = [
     "DEFAULT_HISTORY",
-    "carried_by_another_attempt",
     "close_execution",
     "close_open_executions",
     "execution_for_session",
@@ -412,6 +408,7 @@ __all__ = [
     "new_execution_id",
     "observe_baseline",
     "observe_outcome",
+    "open_attempts_on",
     "open_execution",
     "record_baseline",
     "resumable_session",
