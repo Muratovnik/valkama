@@ -286,6 +286,18 @@ over the rows that arrived since a second before then and no others, as
 [Order](#what-an-event-does-to-a-session) says: for a row written directly, the few of
 that moment.
 
+**A clock set back.** Every time here is the machine's wall clock, and a time sync can
+set it back. Until the clock again reaches the time of the last event stamped before
+such a step, that event reads as later than everything recorded since: `last_seen` keeps
+its later time, so the events of those seconds change no state of the row, and when it
+is a notice that waits, the map shows the session asking and every tool call records
+another `resume`. Both end by themselves, at most as many seconds later as the clock
+was set back. The order the rows arrived in cannot tell the difference: a notice that
+took the store's lock before a resume that happened earlier, as above, is a real wait,
+and the resume recorded after it ends nothing. Only the store's own arrival stamps
+running backwards show a step, and the hook, the map and the reply's list would all
+have to read them; Valkama leaves this limit as it is.
+
 **What it costs.** Every Claude Code tool call makes two reads, on a read-only
 connection of its own; a call with nothing waiting writes nothing and loads no store
 module. The first walks `execution_events_session` from the session's newest row back
