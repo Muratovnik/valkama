@@ -285,6 +285,9 @@ class Ledger:
         self.seen = seen
         self.fallback = fallback
         self.context = context
+        #: Who hears the item the time since the last write or turn is placed under, each
+        #: time a write or a new turn places it for good (`usage_timeline`); nobody by default.
+        self.on_close: Callable[[str | None], None] | None = None
 
     def memo(self) -> dict:
         """What the next chunk goes on from, the provisional rows' splits among it: taken
@@ -376,6 +379,8 @@ class Ledger:
 
         if last is not None and self.open_placement:
             self.place_open_turn(last)
+        if self.on_close is not None:
+            self.on_close(self.item)
         # A skill's window ends with its turn.
         self.skills = []
         self.closed.extend(self.rows)
@@ -406,6 +411,8 @@ class Ledger:
 
     def wrote(self, item: str) -> None:
         self._repoint(item, ladder.NEXT_WRITE)
+        if self.on_close is not None:
+            self.on_close(item)
         self.closed.extend(self.rows)
         for row in self.rows:
             row.provisional = False

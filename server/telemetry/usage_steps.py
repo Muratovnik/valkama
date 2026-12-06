@@ -84,9 +84,14 @@ What a step says for the timeline (`usage_timeline`), and nothing of it is text 
   argv) or an MCP call (`McpToolCall`), with its own start and end, inside the call that
   runs it;
 - a `Compaction`: a Claude `compact_boundary` is `[t - compactMetadata.durationMs, t]`, and
-  a Codex `ContextCompaction` runs from `started_at_ms` to `completed_at_ms`.
+  a Codex `ContextCompaction` runs from `started_at_ms` to `completed_at_ms`;
+- a `Spawned` is a Codex turn's `item_completed` record of a child thread it started
+  (`SubAgentActivity` of kind `started`): the id of the call that started it, which is the
+  item's own, and the child's thread.
 
-A record that is no step hands these to the next step, as it does its sources.
+A record that is no step hands these to the next step, as it does its sources. What the
+last records of a chunk hand over waits in the run's state for the next chunk's first step
+(`saved_marks`), so where a chunk ends changes no step's marks.
 
 A keep-warm wake is a hook's message that starts with the literal `keepwarm:` (`WAKE_PREFIX`),
 and the record that hands it to the model is a step with `wake` set. Each client hands it over
@@ -281,6 +286,13 @@ class Compaction(NamedTuple):
     end: float
 
 
+class Spawned(NamedTuple):
+    """A child thread a call started: the call's id and the child's thread."""
+
+    call: str
+    thread: str
+
+
 class Hook(NamedTuple):
     """One hook that ran, from the record written when it ended (see the module)."""
 
@@ -364,7 +376,7 @@ class Step:
     tools: tuple[Call, ...] = ()
     #: The hooks, whole calls and compactions this record and the records before it that
     #: are no step report, in order (see the module).
-    marks: tuple[Hook | Ran | Compaction, ...] = ()
+    marks: tuple[Hook | Ran | Compaction | Spawned, ...] = ()
     #: The kinds of context edit the request a reply answers asked for, as its
     #: `context_management.edits` name them without their date (`clear_thinking`).
     edits: tuple[str, ...] = ()
@@ -379,8 +391,42 @@ def _take_marks(step: Step, memo: SourceMemo) -> None:
     Called only when there is something to hand: most steps have none.
     """
 
-    step.marks = (*cast("list[Hook | Ran | Compaction]", memo.marks), *step.marks)
+    step.marks = (*cast("list[Hook | Ran | Compaction | Spawned]", memo.marks), *step.marks)
     memo.marks = []
+
+
+def saved_marks(marks: Sequence[object]) -> list[list[object]]:
+    """Marks no step took yet, as JSON for the run's state (`restored_marks`)."""
+
+    saved: list[list[object]] = []
+    for mark in marks:
+        if isinstance(mark, Hook):
+            saved.append(["hook", *mark])
+        elif isinstance(mark, Ran):
+            saved.append(["ran", mark.ident, *mark.call, mark.start, mark.end])
+        elif isinstance(mark, Compaction):
+            saved.append(["compaction", *mark])
+        elif isinstance(mark, Spawned):
+            saved.append(["spawned", *mark])
+    return saved
+
+
+def restored_marks(saved: object) -> list[object]:
+    """The marks `saved_marks` kept; none for anything else."""
+
+    marks: list[object] = []
+    for entry in saved if isinstance(saved, list) else []:
+        kind, values = entry[0], entry[1:]
+        if kind == "hook" and len(values) == len(Hook._fields):
+            marks.append(Hook(*values))
+        elif kind == "ran" and len(values) == 6:
+            ident, tool, klass, program, start, end = values
+            marks.append(Ran(ident, Call(tool, klass, program), start, end))
+        elif kind == "compaction" and len(values) == 2:
+            marks.append(Compaction(*values))
+        elif kind == "spawned" and len(values) == 2:
+            marks.append(Spawned(*values))
+    return marks
 
 
 def claude_hook(line: bytes, own: bytes, start: int | None = None) -> Hook | None:
@@ -1002,8 +1048,9 @@ def codex_step(
     return step
 
 
-def _codex_item(payload: Mapping[str, object]) -> Ran | Compaction | None:
-    """What a finished item says for the timeline: a command, an MCP call or a compaction."""
+def _codex_item(payload: Mapping[str, object]) -> Ran | Compaction | Spawned | None:
+    """What a finished item says for the timeline: a command, an MCP call, a compaction or
+    a child thread started."""
 
     item = payload.get("item")
     started = _number(payload.get("started_at_ms"))
@@ -1023,6 +1070,9 @@ def _codex_item(payload: Mapping[str, object]) -> Ran | Compaction | None:
     if kind == "McpToolCall":
         tool = subject(f"mcp:{item.get('server')}/{item.get('tool')}")
         return Ran(ident, Call(tool), start, end)
+    thread = item.get("agent_thread_id")
+    if kind == "SubAgentActivity" and item.get("kind") == "started" and isinstance(thread, str):
+        return Spawned(ident, thread)
     return None
 
 
