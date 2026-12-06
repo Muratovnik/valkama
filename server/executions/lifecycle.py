@@ -293,13 +293,18 @@ def stop_work_item(conn: sqlite3.Connection, reference: str) -> dict:
         _record_handed_over(conn, ending)
         return stopped
     if not stopped["stopped"]:
-        # The process still runs: the runner keeps it, so a second stop can try
-        # again and the reap records its end. Nothing about the attempt has ended.
+        # The process still runs, or its stop failed: the runner keeps it, so a second
+        # stop can try again and the reap records its end. Nothing about the attempt
+        # has ended.
+        seen = (
+            "stopping the launch's processes failed"
+            if stopped.get("failed")
+            else "the launch's process is still running"
+        )
         planning_service.comment_work_item(
             conn,
             reference,
-            "stop not confirmed: the launch's process is still running;"
-            " stop it again, or its ending is recorded when it exits",
+            f"stop not confirmed: {seen}; stop it again, or its ending is recorded when it exits",
             author="runner",
         )
         conn.commit()

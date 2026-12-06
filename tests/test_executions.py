@@ -892,7 +892,7 @@ class ExecutionRecordTests(LaunchHarness):
                 reference = self.item(case)
                 executions.launch_work_item(self.conn, self.packet(reference))
                 with mock.patch.object(runner.processes, "stop_process_tree", **stop):
-                    with contextlib.suppress(OSError):
+                    with contextlib.redirect_stderr(io.StringIO()):
                         executions.stop_work_item(self.conn, reference)
                 self.assertEqual("running", self.attempts(reference)[0]["status"])
                 self.deliver(reference)
@@ -907,6 +907,38 @@ class ExecutionRecordTests(LaunchHarness):
                     "launch outcome=complete",
                     planning.get_work_item(self.conn, reference)["comments"][-1]["body"],
                 )
+
+    def test_a_stop_whose_kill_raises_is_unconfirmed_and_the_end_after_it_is_the_stops(
+        self,
+    ) -> None:
+        reference = self.item("the kill raises")
+        started = executions.launch_work_item(self.conn, self.packet(reference))
+        refused = mock.patch.object(
+            runner.processes, "stop_process_tree", side_effect=OSError("access denied")
+        )
+        with refused, contextlib.redirect_stderr(io.StringIO()) as logged:
+            stopped = executions.stop_work_item(self.conn, reference)
+        self.assertEqual(
+            (False, None, False), (stopped["stopped"], stopped["exit_code"], stopped["tree"])
+        )
+        self.assertIn("OSError: access denied", logged.getvalue())
+        self.assertEqual("running", self.attempts(reference)[0]["status"])
+        self.assertIn(
+            "stop not confirmed",
+            planning.get_work_item(self.conn, reference)["comments"][-1]["body"],
+        )
+        self.assertEqual([reference], [live["reference"] for live in runner.RUNNER.running()])
+
+        # The kill landed after all, and the client ends with no result of its own.
+        self.processes[0].code = 1
+        executions.reap_launches(self.conn)
+        attempt = self.attempts(reference)[0]
+        self.assertEqual(
+            ("cancelled", "cancelled", 1),
+            (attempt["status"], attempt["outcome"], attempt["exit_code"]),
+        )
+        session = sessions.session_context(self.conn, started["client_session_id"])
+        self.assertEqual("ended", session["status"])
 
     def test_a_launch_during_a_stop_is_refused_and_the_stop_closes_once(self) -> None:
         reference = self.item("stop then resume")

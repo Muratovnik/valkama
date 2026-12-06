@@ -884,7 +884,8 @@ class Runner:
         member ended, and the client is the one member this launch holds and can
         watch. `tree` keeps the tree stop's own answer. A process
         that still runs stays registered, `stopped` False with no exit code, so a
-        second stop can try again and the reap sees its own end. A launch this
+        second stop can try again and the reap sees its own end; so does one whose
+        tree stop raised, with `failed` True. A launch this
         stop releases is handed over to its caller, who records its ending and
         says so (`recorded`). So is one that had already ended unseen when the stop
         came, `stopped` False with its exit code, and with `ending`, what a reap hands
@@ -924,26 +925,38 @@ class Runner:
                 raise
             identity["client_session_id"] = ending["client_session_id"]
             return {**identity, "stopped": False, "exit_code": code, "ending": ending}
+        failed = False
         try:
             # A client spawns its own children; terminating it alone leaves them.
             stopped_tree = processes.stop_process_tree(live.process, wait_timeout=10)
+        except Exception as failure:  # noqa: BLE001 -- whatever the kill raised, the stop is unconfirmed
+            # Unconfirmed, as a tree stop that answers False is, with its cause kept
+            # here rather than handed to the caller.
+            print(  # noqa: T201
+                f"warning: could not stop launch {live.launch_id!r} on {reference}:"
+                f" {type(failure).__name__}: {failure}",
+                file=sys.stderr,
+            )
+            failed, stopped_tree = True, False
         except BaseException:
-            # Left registered, so the reap still sees its end. `stop_asked` stays: the
-            # kill may have landed before the failure, and an end without a result is
-            # then the stop's, while a client that ran on to its result keeps that.
             with self._lock:
                 self._stopping.discard(reference)
             raise
         with self._lock:
             self._stopping.discard(reference)
-            ended = live.process.poll() is not None
+            # One whose kill raised stays registered whatever it polls, so it can be
+            # stopped again and the reap sees its end. `stop_asked` stays: the kill may
+            # have landed before the failure, and an end without a result is then the
+            # stop's, while a client that ran on to its result keeps that.
+            ended = not failed and live.process.poll() is not None
             if ended:
                 del self._running[reference]
                 self._ending[live.launch_id] = reference
         # Read once the tree is down, so an identity announced meanwhile is included.
         identity["client_session_id"] = live.capture.client_session_id
         if not ended:
-            return {**identity, "stopped": False, "exit_code": None, "tree": False}
+            unconfirmed = {**identity, "stopped": False, "exit_code": None, "tree": False}
+            return {**unconfirmed, "failed": True} if failed else unconfirmed
         self._clear_handed_over(live)
         return {**identity, "stopped": True, "cwd": live.cwd, "tree": stopped_tree}
 
