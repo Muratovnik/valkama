@@ -7,8 +7,15 @@ import {
   launchWorkItem,
   stopLaunch,
 } from '@/shared/api/executionApi.ts'
+import { isLiveAttempt } from '@/shared/api/executionModel.ts'
 import type { Execution, ExecutionCapabilities } from '@/shared/api/executionModel.ts'
 import type { LaunchPacket } from '@/shared/types/launch.ts'
+
+/** How a stop that did not end the launch is worded; the catalog is the caller's. */
+export interface StopWords {
+  unconfirmed: string
+  refused: (message: string) => string
+}
 
 /**
  * The attempts at one work item, and the two writes that change them.
@@ -41,6 +48,12 @@ export function useWorkItemExecutions(
   const capabilities = ref<ExecutionCapabilities | null>(null)
   const launchOpen = ref(false)
   const launchError = ref('')
+  /**
+   * What the last stop said when it did not end the launch: refused, or not
+   * confirmed. Empty once a stop ends it, another item is shown, or no attempt is
+   * live any more, since a launch that ended is no longer still being watched.
+   */
+  const stopNotice = ref('')
 
   // A serial rather than a cancellation: a slow answer for the item that was
   // open a moment ago must not overwrite the one that is open now.
@@ -63,6 +76,7 @@ export function useWorkItemExecutions(
     if (first) {
       loading.value = true
       error.value = ''
+      stopNotice.value = ''
     }
     try {
       const payload = await fetchExecutionHistory(asked)
@@ -70,6 +84,7 @@ export function useWorkItemExecutions(
       executions.value = payload.executions
       error.value = ''
       shown = asked
+      if (!payload.executions.some((attempt) => isLiveAttempt(attempt))) stopNotice.value = ''
     } catch (error_) {
       if (mine !== serial || !first) return
       executions.value = []
@@ -111,11 +126,20 @@ export function useWorkItemExecutions(
     }
   }
 
-  async function stop() {
+  /**
+   * A refusal and an unconfirmed stop are answers, not failures: the launch is as
+   * it was, or still watched and can be stopped again, and the owner is told so
+   * where they pressed Stop. A stop that saw the launch end, or found it ended,
+   * says nothing more: the attempt's record says how it ended.
+   */
+  async function stop(words: StopWords) {
     if (busy.value) return
     busy.value = true
+    stopNotice.value = ''
     try {
-      await stopLaunch(reference())
+      const answer = await stopLaunch(reference())
+      if ('error' in answer) stopNotice.value = words.refused(answer.message)
+      else if (!answer.stopped && answer.exit_code == null) stopNotice.value = words.unconfirmed
       await Promise.all([load(), onChanged()])
     } catch (error_) {
       error.value = error_ instanceof Error ? error_.message : String(error_)
@@ -142,5 +166,6 @@ export function useWorkItemExecutions(
     openLaunch,
     start,
     stop,
+    stopNotice,
   }
 }

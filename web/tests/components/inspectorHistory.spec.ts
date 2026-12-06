@@ -1,6 +1,7 @@
+import { defineComponent, h, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import HistoryFilterBar from '@/widgets/work-item-inspector/components/HistoryFilterBar.vue'
@@ -10,14 +11,17 @@ import {
   groupHistory,
   matchesRecorded,
 } from '@/widgets/work-item-inspector/utils/historyRecords.ts'
+import { useInspectorExecution } from '@/widgets/work-item-inspector/utils/useInspectorExecution.ts'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
 
+import { fetchExecutionHistory, stopLaunch } from '@/shared/api/executionApi.ts'
 import { validateHistory } from '@/shared/api/executionModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { activityMessages } from '@/shared/i18n/activityMessages.ts'
 import { messages } from '@/shared/i18n/index.ts'
 import { useSettingsStore } from '@/shared/stores/settingsStore.ts'
+import type { LaunchRefused, LaunchStopped } from '@/shared/types/launch.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -28,6 +32,13 @@ import { workItemFixture } from '../fixtures/workItem.ts'
 import { textBefore } from '../support/documentOrder.ts'
 import { present } from '../support/present.ts'
 import { root } from '../support/threadCard.ts'
+
+// The stop and the read of the attempts answer as the test says; nothing else here calls them.
+vi.mock('@/shared/api/executionApi.ts', async (original) => ({
+  ...(await original<typeof import('@/shared/api/executionApi.ts')>()),
+  fetchExecutionHistory: vi.fn(),
+  stopLaunch: vi.fn(),
+}))
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -311,6 +322,74 @@ describe('recorded history', () => {
     await wrapper.setProps({ loading: false, error: 'Unavailable record', writable: false })
     expect(wrapper.get('[role="alert"]').text()).toBe('Unavailable record')
     expect(wrapper.find('.execution-actions').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('says where Stop was pressed when the stop was refused or is not confirmed, and nothing more when it ended', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 200 })),
+    )
+    const history = validateHistory(executionHistory)
+    const attempt = present(history.executions[0], 'execution')
+    const live = { ...history, executions: [{ ...attempt, presence: 'live' as const }] }
+    const ended = { ...history, executions: [{ ...attempt, presence: 'terminal' as const }] }
+    vi.mocked(fetchExecutionHistory).mockResolvedValue(live)
+    const token = ref(0)
+    const Host = defineComponent({
+      setup() {
+        const { running, submitStop } = useInspectorExecution({
+          busy: ref(false),
+          changed: async () => {},
+          offered: () => true,
+          readFor: () => `item:${token.value}`,
+          reference: () => 'MAIN-12',
+        })
+        return () =>
+          h(InspectorExecution, {
+            busy: false,
+            error: '',
+            executions: running.executions.value,
+            loading: false,
+            stopNotice: running.stopNotice.value,
+            writable: true,
+            onStop: submitStop,
+          })
+      },
+    })
+    const wrapper = mount(Host, { global: { plugins: plugins() } })
+    await flushPromises()
+    const notice = () => wrapper.find('[role="alert"]')
+    async function pressStop(answer: LaunchStopped | LaunchRefused) {
+      vi.mocked(stopLaunch).mockResolvedValueOnce(answer)
+      const stop = wrapper
+        .findAll('button')
+        .filter((button) => button.text() === messages.en.execution.stop)
+      expect(stop).toHaveLength(1)
+      await present(stop[0], 'the Stop button').trigger('click')
+      await flushPromises()
+    }
+
+    await pressStop({ reference: 'MAIN-12', stopped: false, exit_code: null, tree: false })
+    expect(notice().text()).toBe(
+      'The stop is not confirmed: the launch is still being watched, and you can stop it again.',
+    )
+    await pressStop({ error: 'launch_refused', message: 'work item MAIN-12 is being stopped' })
+    expect(notice().text()).toBe('The stop was refused: work item MAIN-12 is being stopped')
+    // A stop that ended the launch, or found it ended, says nothing beside the record.
+    await pressStop({ reference: 'MAIN-12', stopped: true, exit_code: -9, tree: true })
+    expect(notice().exists()).toBe(false)
+    await pressStop({ reference: 'MAIN-12', stopped: false, exit_code: 0 })
+    expect(notice().exists()).toBe(false)
+
+    // An unconfirmed stop whose launch then ends no longer says it is being watched.
+    const failed = { reference: 'MAIN-12', stopped: false, exit_code: null, failed: true }
+    await pressStop({ ...failed, tree: false })
+    expect(notice().exists()).toBe(true)
+    vi.mocked(fetchExecutionHistory).mockResolvedValue(ended)
+    token.value += 1
+    await flushPromises()
+    expect(notice().exists()).toBe(false)
     wrapper.unmount()
   })
 })

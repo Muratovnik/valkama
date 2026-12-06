@@ -54,6 +54,13 @@ export interface LaunchRefused {
   message: string
 }
 
+/**
+ * What a stop answered (`docs/connection-contract.md`, "Stopping a launch").
+ * `stopped` false with no exit code is a stop that could not see the launch end:
+ * it is still watched and can be stopped again, and `failed` says stopping its
+ * processes raised. `stopped` false with an exit code is a launch that had already
+ * ended, which kept its own verdict.
+ */
 export interface LaunchStopped {
   reference: string
   stopped: boolean
@@ -61,6 +68,7 @@ export interface LaunchStopped {
   cwd?: string
   execution_id?: string
   exit_code?: number | null
+  failed?: boolean
   launch_id?: string
   tree?: boolean
 }
