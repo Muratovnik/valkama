@@ -105,6 +105,27 @@ Schema 27 added what each segment's tokens were in the model's context
   launched meanwhile runs within it from its first record to its last (`usage_ledger`). A
   window overlaps the parts and other windows, so it adds up with neither.
 
+Schema 28 added each run's timeline (`usage_timeline`), all empty in an upgraded store until
+its runs are read again, and two columns to a run:
+
+- `usage_run_states`, the state track: one row per stretch of a run with one state (a closed
+  vocabulary: `model`, `tool`, `compaction`, the person's `human.*` pauses and the clock's
+  classes), with its work item and `provisional` by the ledger's rule. A run's rows do not
+  overlap and cover its time from its first record to its last with no hole; `ordinal`
+  orders them.
+- `usage_run_calls`, the call track: one row per call, or per hook that ran for no call
+  still open (`kind`), with the client's id of the call, its tool, a command's class (a
+  closed vocabulary, `usage_commands`) and program, a hook's event (a closed vocabulary;
+  NULL for one the vocabulary lacks) and matcher, the seconds it held of `tool` and of
+  `background`, how long it ran, the milliseconds of its own hooks before and after it, and
+  its item. A hook of a call whose row is already settled keeps a row of its own with that
+  call's id, since a settled row is not written again: a call's hooks are its own fields
+  and the hook rows that name it.
+- to a run, `parent_run_id`, the run of the agent that launched a subagent's or a child
+  thread's run (NULL for a session's own run and until the parent is read), and
+  `launch_call_id`, the parent's call that launched it, where the parent's records name
+  one.
+
 A subject, a skill and an advisor's model are short labels as the client wrote them (a
 skill's, a tool's or an MCP server's name), checked to be a short plain word and NULL
 otherwise: none is a person's or an account's name, so the rule above, that no e-mail,
@@ -117,8 +138,11 @@ A run is stale while `reading` is below `READING`, and the reader reads it again
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Sequence
 
+from .usage_commands import CLASSES as COMMAND_CLASSES
 from .usage_sources import LISTING, PART_CLASSES, PARTS, SKILL
+from .usage_states import CALL, HOOK, HOOK_EVENTS, STATES
 
 #: The reading the current reader gives. Raise it with any change that makes rows an
 #: earlier reader wrote incomplete or wrong: every run read before is then stale and is
@@ -186,7 +210,7 @@ CREATE INDEX IF NOT EXISTS usage_yields_request ON usage_yields(request);"""
 
 #: Columns appended to a table an older store already has, in the order the tables above
 #: declare them last: schema 16's, then schema 26's `parent_seconds` and
-#: `background_seconds`.
+#: `background_seconds`, then schema 28's `parent_run_id` and `launch_call_id`.
 _ADDED_COLUMNS = {
     "usage_runs": (
         ("launch_class", "TEXT"),
@@ -197,6 +221,8 @@ _ADDED_COLUMNS = {
         ("priced_with", "TEXT"),
         ("parent_seconds", "REAL NOT NULL DEFAULT 0"),
         ("background_seconds", "REAL NOT NULL DEFAULT 0"),
+        ("parent_run_id", "INTEGER REFERENCES usage_runs(id) ON DELETE SET NULL"),
+        ("launch_call_id", "TEXT"),
     ),
     "usage_segments": (
         ("organization", "TEXT"),
@@ -235,6 +261,8 @@ CREATE TABLE IF NOT EXISTS usage_runs(
     priced_with TEXT,
     parent_seconds REAL NOT NULL DEFAULT 0,
     background_seconds REAL NOT NULL DEFAULT 0,
+    parent_run_id INTEGER REFERENCES usage_runs(id) ON DELETE SET NULL,
+    launch_call_id TEXT,
     UNIQUE(session_id, agent_id)
 );
 CREATE TABLE IF NOT EXISTS usage_segments(
@@ -321,6 +349,51 @@ CREATE INDEX IF NOT EXISTS usage_skill_windows_segment ON usage_skill_windows(se
 """
 SCHEMA += CONTEXT_SCHEMA
 
+#: Schema 28's tables, which every store gains whole: a fresh one from `SCHEMA`, an upgraded
+#: one from the step that creates them (`store.USAGE_TIMELINE`). Each is keyed by the run
+#: and the row's place in its track (`usage_timeline.write_chunk`).
+TIMELINE_SCHEMA = f"""
+CREATE TABLE IF NOT EXISTS usage_run_states(
+    run_id INTEGER NOT NULL REFERENCES usage_runs(id) ON DELETE CASCADE,
+    ordinal INTEGER NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ({_listed(frozenset(STATES))})),
+    started_at TEXT NOT NULL,
+    ended_at TEXT NOT NULL,
+    seconds REAL NOT NULL,
+    work_item_id TEXT,
+    provisional INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(run_id, ordinal)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS usage_run_states_item
+    ON usage_run_states(work_item_id, started_at) WHERE work_item_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS usage_run_calls(
+    run_id INTEGER NOT NULL REFERENCES usage_runs(id) ON DELETE CASCADE,
+    ordinal INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('{CALL}', '{HOOK}')),
+    call_id TEXT,
+    started_at TEXT NOT NULL,
+    ended_at TEXT,
+    tool TEXT,
+    command_class TEXT
+        CHECK(command_class IS NULL OR command_class IN ({_listed(COMMAND_CLASSES)})),
+    program TEXT,
+    hook_event TEXT CHECK(hook_event IS NULL OR hook_event IN ({_listed(HOOK_EVENTS)})),
+    hook_matcher TEXT,
+    held_seconds REAL NOT NULL DEFAULT 0,
+    held_background_seconds REAL NOT NULL DEFAULT 0,
+    ran_seconds REAL,
+    hook_before_ms INTEGER NOT NULL DEFAULT 0,
+    hook_after_ms INTEGER NOT NULL DEFAULT 0,
+    hook_timed_out INTEGER NOT NULL DEFAULT 0,
+    work_item_id TEXT,
+    provisional INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(run_id, ordinal)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS usage_run_calls_item
+    ON usage_run_calls(work_item_id, started_at) WHERE work_item_id IS NOT NULL;
+"""
+SCHEMA += TIMELINE_SCHEMA
+
 #: The segments from `:since` on whose parts do not add up to them, kind by kind or in
 #: whole millionths of their cost; each `(id, run_id)`. None, while the reader writes them.
 #: The parts hold the cost rounded to millionths half to even (`usage_ledger.micros`), so
@@ -380,7 +453,16 @@ GROUP BY 1, 2 ORDER BY 3 DESC
 
 #: Schema 27's tables, in the order `CONTEXT_SCHEMA` declares them.
 CONTEXT_TABLES = ("usage_context_parts", "usage_skill_listing_shares", "usage_skill_windows")
-SCHEMA_TABLES = ("usage_runs", "usage_segments", "usage_requests", "usage_yields", *CONTEXT_TABLES)
+#: Schema 28's tables, in the order `TIMELINE_SCHEMA` declares them.
+TIMELINE_TABLES = ("usage_run_states", "usage_run_calls")
+SCHEMA_TABLES = (
+    "usage_runs",
+    "usage_segments",
+    "usage_requests",
+    "usage_yields",
+    *CONTEXT_TABLES,
+    *TIMELINE_TABLES,
+)
 
 #: The requests one run counts, where several runs counted it before schema 16: the row
 #: of the run `usage_claims.Claimant.key` puts first. A main transcript's run before a
@@ -451,25 +533,25 @@ def migrate(conn: sqlite3.Connection) -> None:
     conn.execute(_REQUESTS_INDEX)
 
 
-def context_tables_missing(conn: sqlite3.Connection) -> list[str]:
-    """Schema 27's tables (`CONTEXT_TABLES`) a store lacks."""
+def tables_missing(conn: sqlite3.Connection, tables: Sequence[str]) -> list[str]:
+    """Which of `tables` (`CONTEXT_TABLES`, `TIMELINE_TABLES`) a store lacks."""
 
     present = {
         str(row[0]) for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
     }
-    return [table for table in CONTEXT_TABLES if table not in present]
+    return [table for table in tables if table not in present]
 
 
-def add_context_tables(conn: sqlite3.Connection) -> list[str]:
-    """Create schema 27's tables and their indexes, empty; the tables it created.
+def add_tables(conn: sqlite3.Connection, schema: str, tables: Sequence[str]) -> list[str]:
+    """Create the tables and indexes `schema` declares, empty; which of `tables` it created.
 
-    Inside the caller's transaction: the statements are `CONTEXT_SCHEMA`'s, so a store
-    that gains them declares them as a fresh one does. Their rows come from reading the
-    runs again, which `READING` asks for.
+    Inside the caller's transaction: the statements are the schema's own (`CONTEXT_SCHEMA`,
+    `TIMELINE_SCHEMA`), so a store that gains them declares them as a fresh one does. Their
+    rows come from reading the runs again.
     """
 
-    missing = context_tables_missing(conn)
-    for statement in CONTEXT_SCHEMA.split(";"):
+    missing = tables_missing(conn, tables)
+    for statement in schema.split(";"):
         if statement.strip():
             conn.execute(statement)
     return missing
@@ -494,13 +576,15 @@ __all__ = [
     "READING",
     "SCHEMA",
     "SCHEMA_TABLES",
+    "TIMELINE_SCHEMA",
+    "TIMELINE_TABLES",
     "UNATTRIBUTED_BY_CLIENT",
     "UNPRICED_BY_MODEL",
     "UNPRICED_RUNS",
     "add_columns",
-    "add_context_tables",
+    "add_tables",
     "assert_current",
     "columns_missing",
-    "context_tables_missing",
     "migrate",
+    "tables_missing",
 ]

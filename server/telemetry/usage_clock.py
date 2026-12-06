@@ -67,6 +67,9 @@ from collections.abc import Callable, Iterable
 
 from . import liveness
 from .usage_ledger import Ledger
+
+# The classes of time are named with the timeline's words (`usage_states`).
+from .usage_states import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT, WORK
 from .usage_steps import (
     AGENT,
     FAILURE,
@@ -82,13 +85,6 @@ from .usage_steps import (
     Step,
 )
 
-WORK = "work"
-HUMAN = "human"
-SUBAGENT = "subagent"
-PARENT = "parent"
-BACKGROUND = "background"
-EXTERNAL = "external"
-GAP = "gap"
 LEFT_OUT = (HUMAN, SUBAGENT, PARENT, BACKGROUND, EXTERNAL, GAP)
 
 #: A model wait longer than this is a failure outside the work. Of 272 waits over 100 s,

@@ -21,6 +21,14 @@ What the step parser needs of earlier records (`usage_sources.SourceMemo`) and t
 each request by what its context holds (`usage_context.Context`) go on from one chunk to
 the next in the same row, so a tool's result read in a later chunk than its call keeps the
 tool's name.
+
+The run's timeline (`usage_timeline`) is written in the same transaction as its segments:
+what settled is final, and the open part a chunk before wrote is written again in its place.
+A run read before its tracks were kept has none until it is read again whole (`TIMELINE`).
+
+Which run launched a subagent's or a child thread's run, and by which call, is told from the
+launching run's records (`LAUNCHES`) and from a Codex child's first line (`Target`): written
+to the child's row when the launching run's chunk is read, or when the child's row is new.
 """
 
 from __future__ import annotations
@@ -37,7 +45,7 @@ from typing import BinaryIO
 from .. import transcripts
 from ..hooks.turns import ASKS
 from ..planning import agents, calls, ladder
-from . import liveness, rollouts, usage_claims
+from . import liveness, rollouts, usage_claims, usage_timeline
 from .usage_claims import Claimant
 from .usage_clock import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT, Clock
 from .usage_context import Context
@@ -56,19 +64,24 @@ from .usage_ledger import (
 from .usage_prices import PRICE_BOOK
 from .usage_sources import SourceMemo, unparsed
 from .usage_steps import (
+    AGENT,
     ATTACHMENT_HEAD,
     ENVIRONMENT,
     HOOK_KEY,
+    Spawned,
     Step,
     claude_hook,
     claude_step,
     codex_step,
     environment,
     launch_class,
+    restored_marks,
+    saved_marks,
     worth_parsing,
 )
 from .usage_store import READING
 from .usage_targets import CLAUDE, CODEX, Finder, Target
+from .usage_timeline import Timeline, Tracks, call_id
 
 #: How long one pass may keep starting work. The server has more to do than this: a
 #: second of parsing in six is what its other threads can spare, and the whole history
@@ -87,6 +100,22 @@ FOLDER = "folder"
 #: The key of a run's state that holds the last client version its records named, which
 #: `valkama doctor` reads by (`usage_store.UNATTRIBUTED_BY_CLIENT`).
 CLIENT_VERSION = "client_version"
+#: The keys of a run's state that hold the marks no step took yet (`usage_steps.saved_marks`),
+#: the open part of its timeline (`Timeline.saved`), and the runs its calls launched, each
+#: agent's or thread's id with the id of the call that launched it (None when the call's id
+#: is no short plain token).
+MARKS = "marks"
+TIMELINE = "timeline"
+LAUNCHES = "launches"
+
+#: A new run's launching run and call, from the runs of its session that launched it.
+_LAUNCHED_BY = """
+UPDATE usage_runs SET (parent_run_id, launch_call_id) = (
+    SELECT run.id, launch.value FROM usage_runs AS run, json_each(run.state, '$.launches') AS launch
+    WHERE run.session_id = :session AND run.id != usage_runs.id AND launch.key = :agent
+    ORDER BY run.id LIMIT 1
+) WHERE session_id = :session AND agent_id = :agent AND parent_run_id IS NULL
+"""
 
 
 @dataclass
@@ -141,6 +170,10 @@ class Parsed:
     #: The context composition of the run as this chunk left it: the parts are on the
     #: ledger's rows, the listing versions it made in `versions`.
     context: Context | None = None
+    #: The run's timeline as this chunk left it; None for a run read before tracks were kept.
+    timeline: Timeline | None = None
+    #: The runs this chunk's calls launched, by agent or thread (`LAUNCHES`).
+    launches: dict[str, str | None] = field(default_factory=dict)
 
 
 @dataclass
@@ -157,6 +190,8 @@ class Reading:
     yielded: set[int] = field(default_factory=set)
     #: Every listing version the reading made, each with its skills' characters.
     versions: list[tuple[int, dict[str, int]]] = field(default_factory=list)
+    #: Both tracks of the run's timeline, settled and open.
+    tracks: Tracks = field(default_factory=Tracks)
 
 
 @dataclass
@@ -178,6 +213,7 @@ class Rereading:
     counted: dict[int, int | None] = field(default_factory=dict)
     yielded: set[int] = field(default_factory=set)
     versions: list[tuple[int, dict[str, int]]] = field(default_factory=list)
+    tracks: Tracks = field(default_factory=Tracks)
     last: Parsed | None = None
 
     @classmethod
@@ -195,13 +231,58 @@ class Rereading:
     def reading(self) -> Reading:
         """What the whole reading gave, once `done`."""
 
+        tracks = Tracks(list(self.tracks.states), list(self.tracks.calls))
+        if self.last is not None and self.last.timeline is not None:
+            tracks.extend(self.last.timeline.tail())
         return Reading(
             [*self.rows, *self.progress.provisional],
             self.counted,
             self.last,
             self.yielded,
             self.versions,
+            tracks,
         )
+
+
+def _launched(step: Step, found: dict[str, str | None]) -> None:
+    """The runs a step says its calls launched, into `found` by agent or thread: a Claude
+    subagent by the result of the call that ran it, at once or in the background, and a Codex
+    child thread by the record of the call that started it. The first call that names a run
+    launched it: a later one that names it again does not replace it."""
+
+    for call, agent in zip(step.closed, step.agents, strict=False):
+        found.setdefault(agent, call_id(call))
+    for call, entry in step.background.items():
+        task = entry.get("task")
+        if entry.get("kind") == AGENT and task:
+            found.setdefault(str(task), call_id(call))
+    for mark in step.marks:
+        if isinstance(mark, Spawned):
+            found.setdefault(mark.thread, call_id(mark.call))
+
+
+def write_launches(
+    conn: sqlite3.Connection, run_id: int, session: str, launches: dict[str, str | None]
+) -> None:
+    """Name `run_id` and its call on the runs of `session` its calls launched, inside the
+    caller's transaction; a run not read yet is named when its row is made (`_LAUNCHED_BY`)."""
+
+    if launches:
+        conn.executemany(
+            "UPDATE usage_runs SET parent_run_id = ?, launch_call_id = ?"
+            " WHERE session_id = ? AND agent_id = ? AND agent_id != '' AND id != ?",
+            [(run_id, call, session, agent, run_id) for agent, call in launches.items()],
+        )
+
+
+def _spawner(target: Target) -> tuple[str, str] | None:
+    """The run a Codex child thread's first line names as the one that spawned it, as
+    `(session, agent)`: the session's own run when that is the session's own thread."""
+
+    if target.client != CODEX or not target.agent or not target.parent_thread:
+        return None
+    thread = target.parent_thread
+    return (target.session, "" if thread == target.session else thread)
 
 
 def source(target: Target) -> str | None:
@@ -359,6 +440,8 @@ class Collector:
             " ON CONFLICT(session_id, agent_id) DO UPDATE SET path = excluded.path",
             (target.session, target.agent, target.client, path, READING, PRICE_BOOK),
         )
+        if found is None and target.agent:
+            conn.execute(_LAUNCHED_BY, {"session": target.session, "agent": target.agent})
         return conn.execute(*select).fetchone()
 
     def _mark(self, target: Target, status: str) -> None:
@@ -425,7 +508,7 @@ class Collector:
         conn.execute("BEGIN IMMEDIATE")
         try:
             # A claim lost since parsing fails the chunk; the next pass reads it again.
-            if not self.record(run_id, run["read_offset"], reached, parsed) or not (
+            if not self.record(run_id, run["read_offset"], reached, parsed, target) or not (
                 usage_claims.write(
                     conn,
                     parsed.claimant,
@@ -439,6 +522,9 @@ class Collector:
             parsed.ledger.flush(conn, run_id, target.session, target.agent)
             if parsed.context is not None:
                 write_listing_shares(conn, run_id, parsed.context.versions)
+            if parsed.timeline is not None:
+                usage_timeline.write_chunk(conn, run_id, parsed.timeline)
+            write_launches(conn, run_id, target.session, parsed.launches)
             mark_inheritors(conn, target.session, parsed.ledger.launched)
             conn.execute("COMMIT")
         except BaseException:
@@ -480,6 +566,8 @@ class Collector:
                 again.yielded |= last.yielded
                 if last.context is not None:
                     again.versions.extend(last.context.versions)
+                if last.timeline is not None:
+                    again.tracks.extend(last.timeline.settled())
                 again.progress, again.last, again.offset = last.progress, last, reached
                 if time.monotonic() >= deadline:
                     break
@@ -510,6 +598,7 @@ class Collector:
         packet = {"item": start.packet_item}
         yielded: set[int] = set()
         joins = SourceMemo.restored(state.get("sources"))
+        joins.marks = restored_marks(state.get(MARKS))
         # A run read before its context was kept goes on with none of what it held.
         context = Context(
             state.get("context"), target.client, cold="clock" in state and "context" not in state
@@ -550,6 +639,13 @@ class Collector:
             self._keeps(target),
             child=bool(target.agent),
         )
+        # A run read before its tracks were kept has none until it is read again whole.
+        timeline = (
+            Timeline(clock, state.get(TIMELINE))
+            if "clock" not in state or TIMELINE in state
+            else None
+        )
+        launches: dict[str, str | None] = {}
         steps = self._steps(lines, target, state, joins)
         context.inherited = context.inherited or joins.inherited
         events = self._events(target, start.events_after)
@@ -560,19 +656,33 @@ class Collector:
                 packet["item"] = ladder.first_named_item(self.conn, step.packet)
             step.packet = None
             while cursor < len(events) and events[cursor][0] <= step.at:
-                self._mark_event(clock, events[cursor])
+                self._mark_event(clock, timeline, events[cursor])
                 after = events[cursor][1]
                 cursor += 1
             if step.version is not None:
                 state[CLIENT_VERSION] = step.version
             context.see(step)
+            if timeline is not None:
+                timeline.before(step)
             clock.feed(step)
+            if timeline is not None:
+                timeline.step(step)
+            _launched(step, launches)
         if clock.high is not None:
             # A turn placed by `fallback` is placed again at the latest moment read.
             ledger.place_open_turn(clock.high)
         # The context first: its flush charges the rows, whose splits the ledger's memo keeps.
         state["sources"], state["context"] = joins.saved(), context.state()
         state["clock"], state["ledger"] = clock.state(), ledger.memo()
+        state[MARKS] = saved_marks(joins.marks)
+        if timeline is not None:
+            state[TIMELINE] = timeline.saved()
+        # A run an earlier chunk named keeps the call that named it first.
+        launches = {
+            agent: call for agent, call in launches.items() if agent not in state.get(LAUNCHES, {})
+        }
+        if launches:
+            state[LAUNCHES] = {**state.get(LAUNCHES, {}), **launches}
         return Parsed(
             Progress(state, packet["item"], after, ledger.rows),
             ledger,
@@ -581,9 +691,13 @@ class Collector:
             yielded,
             self._launch_class(target),
             context,
+            timeline,
+            launches,
         )
 
-    def record(self, run_id: int, read_from: object, reached: int, parsed: Parsed) -> bool:
+    def record(
+        self, run_id: int, read_from: object, reached: int, parsed: Parsed, target: Target
+    ) -> bool:
         """Move a run's row to what `parsed` leaves, inside the caller's transaction.
 
         Only while the row still stands at `read_from`: whether it moved. A reader that
@@ -591,6 +705,8 @@ class Collector:
         """
 
         clock = parsed.clock
+        # A Codex child thread's spawner, from its first line, while no launch named one.
+        spawner = _spawner(target) or (None, None)
         return (
             self.conn.execute(
                 "UPDATE usage_runs SET read_offset = ?, events_after = ?, state = ?, status = ?,"
@@ -598,7 +714,9 @@ class Collector:
                 " launch_class = COALESCE(launch_class, ?), human_seconds = ?,"
                 " subagent_seconds = ?, parent_seconds = ?, background_seconds = ?,"
                 " external_seconds = ?, gap_seconds = ?, first_at = ?,"
-                " last_at = ?, read_at = ? WHERE id = ? AND read_offset = ?",
+                " last_at = ?, read_at = ?, parent_run_id = COALESCE(parent_run_id,"
+                " (SELECT id FROM usage_runs WHERE session_id = ? AND agent_id = ?))"
+                " WHERE id = ? AND read_offset = ?",
                 (
                     reached,
                     parsed.progress.events_after,
@@ -615,6 +733,7 @@ class Collector:
                     stamp(clock.first) if clock.first is not None else None,
                     stamp(clock.high) if clock.high is not None else None,
                     stamp(time.time()),
+                    *spawner,
                     run_id,
                     read_from,
                 ),
@@ -660,11 +779,17 @@ class Collector:
         ]
 
     @staticmethod
-    def _mark_event(clock: Clock, event: tuple[float, int, str, str | None, str | None]) -> None:
+    def _mark_event(
+        clock: Clock,
+        timeline: Timeline | None,
+        event: tuple[float, int, str, str | None, str | None],
+    ) -> None:
         at, _identity, kind, item, reason = event
         if kind == calls.KIND and item is not None:
             clock.mark_write(at, item)
         elif kind == "attention" and (reason is None or reason in ASKS):
+            if timeline is not None:
+                timeline.attention(reason)
             clock.mark_attention(at)
 
     # -- what places a stretch of work ----------------------------------------

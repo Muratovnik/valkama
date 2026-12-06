@@ -86,15 +86,25 @@ class ReleaseMigrationTests(unittest.TestCase):
         self.assertEqual({"from": 25, "to": store.STORE_SCHEMA_VERSION}, report["schema"])
         steps = {step["name"]: step for step in report["steps"]}
         self.assertEqual(
-            ["rows-before", "usage-columns", "usage-context", "analytics-kinds"], list(steps)
+            ["rows-before", "usage-columns", "usage-context", "analytics-kinds", "usage-timeline"],
+            list(steps),
         )
         self.assertEqual(
-            ["usage_runs.parent_seconds", "usage_runs.background_seconds"],
+            [
+                "usage_runs.parent_seconds",
+                "usage_runs.background_seconds",
+                "usage_runs.parent_run_id",
+                "usage_runs.launch_call_id",
+            ],
             steps["usage-columns"]["result"]["columns"],
         )
         self.assertEqual(
             list(usage_store.CONTEXT_TABLES), steps["usage-context"]["result"]["tables"]
         )
+        self.assertEqual(
+            ["usage_run_states", "usage_run_calls"], steps["usage-timeline"]["result"]["tables"]
+        )
+        self.assertEqual([(28,)], self.read("PRAGMA user_version"))
         self.assertEqual(
             {"kinds": ["context_open"], "counts": 1}, steps["analytics-kinds"]["result"]
         )
@@ -112,8 +122,12 @@ class ReleaseMigrationTests(unittest.TestCase):
         self.assertEqual(
             [(40, 7)], self.read("SELECT input_tokens, output_tokens FROM usage_segments")
         )
-        for table in usage_store.CONTEXT_TABLES:
+        for table in (*usage_store.CONTEXT_TABLES, "usage_run_states", "usage_run_calls"):
             self.assertEqual([(0,)], self.read(f"SELECT COUNT(*) FROM {table}"))
+        # The run read before keeps its place and its rows, with no launching run named.
+        self.assertEqual(
+            [(None, None)], self.read("SELECT parent_run_id, launch_call_id FROM usage_runs")
+        )
 
         conn = store.connect()
         self.addCleanup(conn.close)
@@ -143,6 +157,21 @@ class ReleaseMigrationTests(unittest.TestCase):
         self.assertEqual("3.0", store.store_generation(self.path))
         self.assertEqual(before, self.read("SELECT * FROM usage_segments"))
         self.assertEqual([(DAY, "page_open", 3)], self.read("SELECT * FROM analytics_surface_uses"))
+
+    def test_a_store_at_27_is_refused_untouched(self) -> None:
+        """A store a build at 27 made lacks the timeline's tracks; this build refuses it rather
+        than read it as current. Only a store 3.0 left is migrated: 27 was never released."""
+
+        os.remove(self.path)
+        store.connect().close()
+        with contextlib.closing(sqlite3.connect(self.path)) as conn:
+            for table in ("usage_run_states", "usage_run_calls"):
+                conn.execute(f"DROP TABLE IF EXISTS {table}")
+            conn.execute("PRAGMA user_version = 27")
+        before = self.digest()
+        with self.assertRaises(store.StoreTooOldError):
+            store.connect()
+        self.assertEqual(before, self.digest())
 
     def test_a_second_run_finds_the_store_current(self) -> None:
         store.migrate_release_3_1()

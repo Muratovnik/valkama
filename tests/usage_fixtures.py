@@ -472,6 +472,20 @@ class CodexRun:
     def output(self, at: float, ident: str) -> None:
         self._row(at, "response_item", {"type": "custom_tool_call_output", "call_id": ident})
 
+    def spawned(self, at: float, ident: str, thread: str) -> None:
+        """The record of a child thread the call `ident` started, as a turn writes it."""
+
+        item = {"type": "SubAgentActivity", "id": ident, "kind": "started"}
+        payload = {
+            "type": "item_completed",
+            "thread_id": self._thread,
+            "turn_id": "turn-1",
+            "item": {**item, "agent_thread_id": thread, "agent_path": "/main/worker"},
+            "started_at_ms": int(epoch(at) * 1000),
+            "completed_at_ms": int(epoch(at) * 1000),
+        }
+        self._row(at, "event_msg", payload)
+
     def message(self, at: float, role: str = "assistant", text: str = "") -> None:
         self._row(
             at,

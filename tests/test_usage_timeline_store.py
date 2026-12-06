@@ -1,0 +1,524 @@
+"""A run's timeline as the store keeps it: both tracks, written with the run's segments.
+
+The transcripts are the made-up ones of `test_usage_timeline` and `usage_fixtures`, read by
+the collector into a store of their own, so what is checked is what a reader of the store
+finds: the state track against the segments and the run's row, the call track against the
+state track, and the rows a second reading gives against the first.
+"""
+
+from __future__ import annotations
+
+import itertools
+import json
+import sqlite3
+from pathlib import Path
+from unittest import mock
+
+from server.telemetry import usage_collect, usage_rebuild
+from server.telemetry.usage_commands import CLASSES, PROGRAM
+from server.telemetry.usage_ledger import moment
+from server.telemetry.usage_states import (
+    BACKGROUND,
+    COMPACTION,
+    EXTERNAL,
+    GAP,
+    HOOK,
+    HUMAN_PARENT,
+    MODEL,
+    STATES,
+    SUBAGENT,
+    TOOL,
+)
+from server.telemetry.usage_timeline import CALL_ID
+from tests.test_usage_timeline import (
+    _WORD,
+    CLAUDE_ATTENTION,
+    CLAUDE_STATES,
+    CODEX_STATES,
+    MARKER,
+    SESSION,
+    THREAD,
+    Claude,
+    Codex,
+    claude_run,
+    codex_run,
+)
+from tests.usage_fixtures import START, Case, ClaudeRun, CodexRun, stamp
+
+#: The states that are work: the segments' time, laid over by hooks.
+WORK = (MODEL, TOOL, COMPACTION)
+#: The column of a run's row that holds each state's time, a person's states together.
+COLUMNS = {
+    SUBAGENT: "subagent_seconds",
+    BACKGROUND: "background_seconds",
+    EXTERNAL: "external_seconds",
+    GAP: "gap_seconds",
+    HUMAN_PARENT: "parent_seconds",
+}
+
+
+def relative(text: str) -> float:
+    return round(moment(text) - START.timestamp(), 3)
+
+
+class TimelineCase(Case):
+    def setUp(self) -> None:
+        super().setUp()
+        self.ticks((-3600, 1200), (1700, 3000))
+
+    def claude(self, run: Claude, session: str = SESSION) -> Path:
+        """`run`'s lines as the transcript of a session of its own."""
+
+        path = self.session(session).path
+        path.write_bytes(b"".join(line + b"\n" for line in run.lines))
+        return path
+
+    def attention(self, session: str, marks: list[tuple[float, str | None]]) -> None:
+        for number, (seconds, reason) in enumerate(marks):
+            self.conn.execute(
+                "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
+                " session_id, received_at, reason)"
+                " VALUES (?, 'attention', 'confirmed', 'hook', ?, ?, ?)",
+                (f"notice-{session}-{number}", session, stamp(seconds), reason),
+            )
+        self.conn.commit()
+
+    def codex(self, run: Codex, thread: str = THREAD) -> Path:
+        path = self.root / "codex" / "2030/03/04" / f"rollout-{thread}.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"".join(line + b"\n" for line in run.lines))
+        self.conn.execute(
+            "INSERT INTO sessions(id, client, transcript_path, status, started_at, last_seen)"
+            " VALUES (?, 'codex', ?, 'active', ?, ?)",
+            (thread, str(path), stamp(0), stamp(0)),
+        )
+        self.conn.commit()
+        return path
+
+    def run_id(self, session: str, agent: str = "") -> int:
+        return int(self.run_row(session, agent)["id"])
+
+    def states(self, session: str, agent: str = "") -> list[sqlite3.Row]:
+        self.reader.row_factory = sqlite3.Row
+        return self.reader.execute(
+            "SELECT * FROM usage_run_states WHERE run_id = ? ORDER BY ordinal",
+            (self.run_id(session, agent),),
+        ).fetchall()
+
+    def calls(self, session: str, agent: str = "") -> list[sqlite3.Row]:
+        self.reader.row_factory = sqlite3.Row
+        return self.reader.execute(
+            "SELECT * FROM usage_run_calls WHERE run_id = ? ORDER BY ordinal",
+            (self.run_id(session, agent),),
+        ).fetchall()
+
+    def track(self, session: str, agent: str = "") -> list[tuple[float, float, str]]:
+        return [
+            (relative(row["started_at"]), relative(row["ended_at"]), row["state"])
+            for row in self.states(session, agent)
+        ]
+
+    def both(self, session: str, agent: str = "") -> tuple[list[tuple], list[tuple]]:
+        """Both tracks as they are, but for the run's id."""
+
+        return (
+            [tuple(row)[1:] for row in self.states(session, agent)],
+            [tuple(row)[1:] for row in self.calls(session, agent)],
+        )
+
+    def seconds_in(self, session: str, agent: str, states: tuple[str, ...]) -> float:
+        return sum(
+            float(row["seconds"]) for row in self.states(session, agent) if row["state"] in states
+        )
+
+    def assert_covers(self, session: str, agent: str = "") -> None:
+        """O3: the rows do not overlap and cover the run's first record to its last."""
+
+        rows = self.states(session, agent)
+        run = self.run_row(session, agent)
+        self.assertGreater(len(rows), 1)
+        self.assertEqual(rows[0]["started_at"], run["first_at"])
+        self.assertEqual(rows[-1]["ended_at"], run["last_at"])
+        for before, after in itertools.pairwise(rows):
+            self.assertEqual(before["ended_at"], after["started_at"])
+            self.assertLessEqual(before["started_at"], before["ended_at"])
+
+    def assert_work_is_the_segments(self, session: str, agent: str = "") -> None:
+        """O1: the work states, with the hooks laid over them, are the segments' time."""
+
+        work = self.seconds_in(session, agent, WORK)
+        rows = self.calls(session, agent)
+        hooks = sum((row["hook_before_ms"] + row["hook_after_ms"]) / 1000.0 for row in rows)
+        hooks += sum(float(row["ran_seconds"]) for row in rows if row["kind"] == HOOK)
+        # Laid over `model` and `tool`, a hook takes its time from them and adds none.
+        self.assertLessEqual(hooks, work)
+        self.assertAlmostEqual(self.seconds(session, agent), work, delta=0.001)
+
+    def assert_left_out_is_the_run_s(self, session: str, agent: str = "") -> None:
+        """O2: each state that is no work is its column of the run's row."""
+
+        run = self.run_row(session, agent)
+        people = tuple(
+            state for state in STATES if state.startswith("human.") and state != HUMAN_PARENT
+        )
+        self.assertAlmostEqual(
+            float(run["human_seconds"]), self.seconds_in(session, agent, people), delta=0.001
+        )
+        for state, column in COLUMNS.items():
+            with self.subTest(state=state):
+                self.assertAlmostEqual(
+                    float(run[column]), self.seconds_in(session, agent, (state,)), delta=0.001
+                )
+
+
+class TracksAddUpTests(TimelineCase):
+    """O1, O2 and O3 for a main run of each client and for a child run."""
+
+    def test_a_claude_session_s_tracks_are_its_segments_and_its_row(self) -> None:
+        self.claude(claude_run())
+        self.attention(SESSION, CLAUDE_ATTENTION)
+        self.read()
+        self.assertEqual(CLAUDE_STATES, self.track(SESSION))
+        self.assert_covers(SESSION)
+        self.assert_work_is_the_segments(SESSION)
+        self.assert_left_out_is_the_run_s(SESSION)
+        # The background pause and the subagent's wait are in the row, not only in the track.
+        self.assertEqual(280, self.run_row(SESSION)["background_seconds"])
+        self.assertEqual(260, self.run_row(SESSION)["subagent_seconds"])
+
+    def test_a_codex_thread_s_tracks_are_its_segments_and_its_row(self) -> None:
+        self.codex(codex_run())
+        self.read()
+        self.assertEqual(CODEX_STATES, self.track(THREAD))
+        self.assert_covers(THREAD)
+        self.assert_work_is_the_segments(THREAD)
+        self.assert_left_out_is_the_run_s(THREAD)
+
+    def test_a_child_thread_s_wait_for_its_parent_is_its_row_s(self) -> None:
+        parent = CodexRun(self.root / "codex" / "2030/03/04" / "rollout-sess-1.jsonl", "sess-1")
+        self.conn.execute(
+            "INSERT INTO sessions(id, client, transcript_path, status, started_at, last_seen)"
+            " VALUES ('sess-1', 'codex', ?, 'active', ?, ?)",
+            (str(parent.path), stamp(0), stamp(0)),
+        )
+        self.conn.commit()
+        parent.started(1)
+        parent.complete(10)
+        child = CodexRun(self.root / "codex" / "2030/03/04" / "rollout-kid.jsonl", "kid", "sess-1")
+        child.started(1, initiator="/main", parent_turn="turn-p1")
+        child.usage_record(5, input_tokens=9, cached=0, output=1)
+        child.complete(20)
+        child.started(620, initiator="/main", parent_turn="turn-p2")
+        child.usage_record(625, input_tokens=9, cached=0, output=1)
+        child.complete(640)
+        self.read()
+        self.assertEqual(
+            [(1, 20, MODEL), (20, 620, HUMAN_PARENT), (620, 640, MODEL)],
+            self.track("sess-1", "kid"),
+        )
+        self.assert_covers("sess-1", "kid")
+        self.assert_work_is_the_segments("sess-1", "kid")
+        self.assert_left_out_is_the_run_s("sess-1", "kid")
+        self.assertEqual(600, self.run_row("sess-1", "kid")["parent_seconds"])
+
+    def test_a_claude_subagent_s_tracks_are_its_segments_and_its_row(self) -> None:
+        main = ClaudeRun(self.session("sess-1").path, "sess-1")
+        child = self.subagent("sess-1", "a1b2c3")
+        main.prompt(0)
+        main.reply(10, tools=(("call-run", "Agent"),))
+        main.agent_done(60, "call-run", "a1b2c3")
+        main.end_turn(70)
+        child.prompt(12, origin=None)
+        child.reply(20, tools=(("call-read", "Read"),))
+        child.result(30, "call-read")
+        child.end_turn(50)
+        self.read()
+        self.assertEqual(
+            [(12, 20, MODEL), (20, 30, TOOL), (30, 50, MODEL)], self.track("sess-1", "a1b2c3")
+        )
+        for agent in ("", "a1b2c3"):
+            with self.subTest(agent=agent):
+                self.assert_covers("sess-1", agent)
+                self.assert_work_is_the_segments("sess-1", agent)
+                self.assert_left_out_is_the_run_s("sess-1", agent)
+        self.assertEqual(50, self.run_row("sess-1")["subagent_seconds"])
+
+
+class CallsHoldTests(TimelineCase):
+    """O4: what the calls held adds up to the time of `tool` and of `background`."""
+
+    def test_the_calls_hold_the_tool_time_and_the_background_time(self) -> None:
+        self.claude(claude_run())
+        self.attention(SESSION, CLAUDE_ATTENTION)
+        self.read()
+        calls = [row for row in self.calls(SESSION) if row["kind"] == "call"]
+        # Summed over the rows themselves: keyed by id, two rows of one id would count once.
+        self.assertEqual(len(calls), len({row["call_id"] for row in calls}))
+        self.assertNotIn(None, [row["call_id"] for row in calls])
+        self.assertAlmostEqual(
+            sum(float(row["held_seconds"]) for row in calls),
+            self.seconds_in(SESSION, "", (TOOL,)),
+            delta=0.001,
+        )
+        self.assertAlmostEqual(
+            sum(float(row["held_background_seconds"]) for row in calls),
+            self.seconds_in(SESSION, "", (BACKGROUND,)),
+            delta=0.001,
+        )
+        rows = {row["call_id"]: row for row in calls}
+        self.assertEqual(280, rows["call-wait"]["held_background_seconds"])
+        self.assertEqual(
+            (500, 300, 1),
+            tuple(
+                rows["call-test"][key]
+                for key in ("hook_before_ms", "hook_after_ms", "hook_timed_out")
+            ),
+        )
+
+    def test_of_two_parallel_calls_the_one_that_ends_later_holds_both(self) -> None:
+        run = Claude()
+        run.prompt(0)
+        run.reply(10, ("long", "Bash", {"command": "sleep 40"}), ("short", "Read", {}))
+        run.result(20, "short")
+        run.result(50, "long")
+        run.end_turn(60)
+        self.claude(run)
+        self.read()
+        rows = {row["call_id"]: row for row in self.calls(SESSION)}
+        self.assertEqual(
+            {"long": (40.0, 40.0, "wait", "sleep"), "short": (0.0, 10.0, None, None)},
+            {
+                ident: (
+                    row["held_seconds"],
+                    row["ran_seconds"],
+                    row["command_class"],
+                    row["program"],
+                )
+                for ident, row in rows.items()
+            },
+        )
+        self.assertEqual(40.0, self.seconds_in(SESSION, "", (TOOL,)))
+
+
+class ReadAgainTests(TimelineCase):
+    """O7: two readings that reach the same place give the same rows, and what a later
+    record says changes no row already settled."""
+
+    def test_a_reading_in_small_chunks_and_passes_gives_the_rows_of_a_whole_one(self) -> None:
+        whole, parts = (
+            "0b0b0b0b-0000-4000-8000-00000000000b",
+            "0c0c0c0c-0000-4000-8000-00000000000c",
+        )
+        lines = claude_run().lines
+        for session in (whole, parts):
+            self.attention(session, CLAUDE_ATTENTION)
+        self.claude(_as_session(lines, whole), whole)
+        self.read()
+        path = self.claude(_as_session(lines[:9], parts), parts)
+        with mock.patch.object(usage_collect, "CHUNK_BYTES", 1):
+            self.read()
+            with path.open("ab") as handle:
+                handle.write(b"".join(line + b"\n" for line in _as_session(lines, parts).lines[9:]))
+            self.read()
+        self.assertEqual(self.both(whole), self.both(parts))
+        self.assertEqual(CLAUDE_STATES, self.track(parts))
+
+        usage_rebuild.rebuild(self.reader, self.store_path, session=parts)
+        self.assertEqual(self.both(whole), self.both(parts))
+
+    def test_a_late_notice_of_a_background_command_rewrites_no_settled_row(self) -> None:
+        run = ClaudeRun(self.session("sess-1").path, "sess-1")
+        run.prompt(0)
+        run.reply(10, tools=(("bg1", "Bash"), ("bg2", "Bash")), background=True)
+        run.background_result(11, "bg1", "task-1")
+        run.background_result(12, "bg2", "task-2")
+        run.end_turn(20)
+        run.notice(100, tool="Bash", task="task-1")
+        run.end_turn(110)
+        run.prompt(400)
+        run.end_turn(410)
+        self.read()
+        settled, settled_calls = json.loads(self.run_row()["state"])["timeline"]["numbered"]
+        self.assertGreater(settled, 0)
+        self.assertGreater(settled_calls, 0)
+        before = self.both("sess-1")
+        background = self.run_row()["background_seconds"]
+        run.notice(900, tool="Bash", task="task-2")
+        run.end_turn(910)
+        self.read()
+        after = self.both("sess-1")
+        self.assertEqual(before[0][:settled], after[0][:settled])
+        self.assertEqual(before[1][:settled_calls], after[1][:settled_calls])
+        # The figures agree with the tracks after the late notice as well, and the pause
+        # before it stays a person's: the run gains the late command's own wait alone.
+        self.assert_work_is_the_segments("sess-1")
+        self.assert_left_out_is_the_run_s("sess-1")
+        self.assertEqual((80.0, 570.0), (background, self.run_row()["background_seconds"]))
+        # The first command held the pause its notice ended, and the late one only what
+        # came after its own turn.
+        held = {row["call_id"]: row["held_background_seconds"] for row in self.calls("sess-1")}
+        self.assertEqual({"bg1": 80.0, "bg2": 490.0}, held)
+
+    def test_a_run_read_before_tracks_were_kept_has_none_until_it_is_read_again(self) -> None:
+        self.claude(claude_run())
+        self.attention(SESSION, CLAUDE_ATTENTION)
+        self.read()
+        expected = self.both(SESSION)
+        # As a build before the tracks left it: its state names no timeline.
+        run_id = self.run_id(SESSION)
+        self.conn.execute(
+            "UPDATE usage_runs SET state = json_remove(state, '$.timeline') WHERE id = ?", (run_id,)
+        )
+        self.conn.execute("DELETE FROM usage_run_states WHERE run_id = ?", (run_id,))
+        self.conn.execute("DELETE FROM usage_run_calls WHERE run_id = ?", (run_id,))
+        self.conn.commit()
+        segments = self.seconds(SESSION)
+        more = Claude()
+        more.prompt(2900)
+        more.end_turn(2910)
+        with (self.root / "projects" / f"{SESSION}.jsonl").open("ab") as handle:
+            handle.write(b"".join(line + b"\n" for line in more.lines))
+        self.read()
+        self.assertEqual(([], []), self.both(SESSION))
+        self.assertGreater(self.seconds(SESSION), segments)
+
+        report = usage_rebuild.rebuild(self.reader, self.store_path, session=SESSION)
+        self.assertEqual([usage_rebuild.REBUILT], [line.outcome for line in report.runs])
+        states, calls = self.both(SESSION)
+        # The same rows but for `provisional`: the turn read later placed the last ones.
+        self.assertEqual(
+            [row[:-1] for row in expected[0][:-1]],
+            [row[:-1] for row in states[: len(expected[0]) - 1]],
+        )
+        self.assertEqual(len(expected[1]), len(calls))
+        self.assert_covers(SESSION)
+        self.assert_work_is_the_segments(SESSION)
+
+
+class NoTextTests(TimelineCase):
+    """O10: no text of a record is in any table, and every word kept passes its pattern."""
+
+    def test_no_table_holds_a_records_text(self) -> None:
+        self.claude(claude_run())
+        self.attention(SESSION, CLAUDE_ATTENTION)
+        self.codex(codex_run())
+        self.read()
+        self.assertGreater(len(self.calls(SESSION)), 3)
+        tables = [
+            str(row[0])
+            for row in self.reader.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        ]
+        for table in tables:
+            for row in self.reader.execute(f"SELECT * FROM {table}"):
+                for value in tuple(row):
+                    if isinstance(value, str):
+                        self.assertNotIn(MARKER, value, table)
+        for session in (SESSION, THREAD):
+            for row in self.calls(session):
+                with self.subTest(session=session, ordinal=row["ordinal"]):
+                    for word in (row["tool"], row["hook_matcher"]):
+                        if word is not None:
+                            self.assertRegex(word, _WORD)
+                    if row["call_id"] is not None:
+                        self.assertRegex(row["call_id"], CALL_ID)
+                    if row["command_class"] is not None:
+                        self.assertIn(row["command_class"], CLASSES)
+                    if row["program"] is not None:
+                        self.assertRegex(row["program"], PROGRAM)
+
+
+class LaunchTests(TimelineCase):
+    """D6: a subagent's or a child thread's run names the run and the call that launched it."""
+
+    def launched(self, session: str, agent: str) -> tuple[int | None, str | None]:
+        row = self.run_row(session, agent)
+        return row["parent_run_id"], row["launch_call_id"]
+
+    def test_a_claude_subagent_names_the_call_that_ran_it_in_either_order(self) -> None:
+        for first in ("parent", "child"):
+            with self.subTest(first=first):
+                session = f"sess-{first}"
+                main = ClaudeRun(self.session(session).path, session)
+                children = (self.subagent(session, "a1b2c3"), self.subagent(session, "d4e5f6"))
+                for name in (first, "child" if first == "parent" else "parent"):
+                    if name == "parent":
+                        _launch_both(main)
+                    else:
+                        for child, ends in zip(children, (50, 40), strict=True):
+                            child.prompt(12, origin=None)
+                            child.end_turn(ends)
+                    self.read()
+                main_id = self.run_id(session)
+                self.assertEqual((main_id, "call-run"), self.launched(session, "a1b2c3"))
+                self.assertEqual((main_id, "call-bg"), self.launched(session, "d4e5f6"))
+                self.assertEqual((None, None), self.launched(session, ""))
+
+    def test_a_subagent_named_again_by_a_later_result_keeps_the_call_that_launched_it(
+        self,
+    ) -> None:
+        for chunks in (False, True):
+            with self.subTest(chunks=chunks):
+                session = f"sess-{int(chunks)}"
+                main = ClaudeRun(self.session(session).path, session)
+                child = self.subagent(session, "a1b2c3")
+                child.prompt(12, origin=None)
+                child.end_turn(50)
+                main.prompt(0)
+                main.reply(10, tools=(("call-first", "Agent"),))
+                main.agent_done(60, "call-first", "a1b2c3")
+                main.end_turn(70)
+                if chunks:
+                    self.read()
+                main.prompt(100)
+                main.reply(110, tools=(("call-again", "Agent"),))
+                main.agent_done(160, "call-again", "a1b2c3")
+                main.end_turn(170)
+                self.read()
+                self.assertEqual(
+                    (self.run_id(session), "call-first"), self.launched(session, "a1b2c3")
+                )
+
+    def test_a_codex_child_names_its_parent_by_its_first_line_and_the_call_by_the_parents(
+        self,
+    ) -> None:
+        parent = CodexRun(self.root / "codex" / "2030/03/04" / "rollout-sess-1.jsonl", "sess-1")
+        self.conn.execute(
+            "INSERT INTO sessions(id, client, transcript_path, status, started_at, last_seen)"
+            " VALUES ('sess-1', 'codex', ?, 'active', ?, ?)",
+            (str(parent.path), stamp(0), stamp(0)),
+        )
+        self.conn.commit()
+        parent.started(1)
+        parent.call(2, "call-spawn", "spawn_agent")
+        parent.spawned(3, "call-spawn", "kid")
+        parent.output(4, "call-spawn")
+        parent.complete(10)
+        for thread in ("kid", "stray"):
+            child = CodexRun(
+                self.root / "codex" / "2030/03/04" / f"rollout-{thread}.jsonl", thread, "sess-1"
+            )
+            child.started(2, initiator="/main")
+            child.complete(8)
+        self.read()
+        main_id = self.run_id("sess-1")
+        self.assertEqual((main_id, "call-spawn"), self.launched("sess-1", "kid"))
+        # A child no record of its parent's names: the parent its first line names, no call.
+        self.assertEqual((main_id, None), self.launched("sess-1", "stray"))
+
+
+def _launch_both(main: ClaudeRun) -> None:
+    """A turn that runs one subagent to its end and launches another in the background."""
+
+    main.prompt(0)
+    main.reply(10, tools=(("call-run", "Agent"), ("call-bg", "Agent")))
+    main.agent_launched(11, "call-bg", "d4e5f6")
+    main.agent_done(60, "call-run", "a1b2c3")
+    main.end_turn(70)
+
+
+def _as_session(lines: list[bytes], session: str) -> Claude:
+    """`lines` of `SESSION` written as another session's."""
+
+    run = Claude(session)
+    run.lines = [line.replace(SESSION.encode(), session.encode()) for line in lines]
+    return run

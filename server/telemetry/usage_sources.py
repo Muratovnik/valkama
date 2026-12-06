@@ -288,9 +288,9 @@ class SourceMemo:
     #: starts with what that session held.
     inherited: bool = False
     #: What records that are no step say for the timeline, in order, until the next step
-    #: takes it (`usage_steps.Hook`, `usage_steps.Ran`, a compaction): no text, as above.
-    #: Not in `saved`: the timeline is built in memory from one read (`usage_timeline`), so
-    #: what a chunk's last records left goes with that chunk.
+    #: takes it (`usage_steps.Hook`, `usage_steps.Ran`, a compaction, a child thread
+    #: started): no text, as above. Not in `saved`, which knows none of these kinds: the
+    #: collector keeps them in the run's state itself (`usage_steps.saved_marks`).
     marks: list[object] = field(default_factory=list)
     #: The skill the last Claude prompt ran as a `/` command, whose body the next record brings.
     command: str | None = None
