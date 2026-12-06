@@ -260,6 +260,13 @@ a subagent's tool call never answers its parent's wait; a parent with a live
 subagent is at work by that subagent anyway. The next call finds the `resume` last
 and records nothing.
 
+Last means last to happen, by `occurred_at`. The newest row is that event unless the
+spool delivered it late: a prompt that waited in the spool reaches the store after
+the permission request that followed it. So when the newest counted row came from
+the spool, the read also takes the counted rows recorded before it that happened
+after it, and the latest of them is the last event. Only the rows that arrived since
+that row happened can be such, so the read walks back over them alone.
+
 **What it costs.** Every Claude Code tool call makes that one read, on a read-only
 connection of its own, through `execution_events_session` from the session's newest
 row back to its last counted event; a call with nothing waiting writes nothing and
