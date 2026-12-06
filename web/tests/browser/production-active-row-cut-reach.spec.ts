@@ -135,12 +135,9 @@ async function inWindow(page: Page) {
 
 /** The finder open on the three titles, its field and its rows. */
 async function finder(page: Page, lang: Lang, width: number) {
-  const dialog = await openFinder(
-    page,
-    width,
-    [FIRST_TITLE, NEXT_TITLE, SHORT_TITLE],
-    messages[lang].finder.title,
-  )
+  const dialog = await openFinder(page, width, [FIRST_TITLE, NEXT_TITLE, SHORT_TITLE], {
+    name: messages[lang].finder.title,
+  })
   const field = dialog.getByRole('combobox')
   const rows = dialog.getByRole('option')
   await page.evaluate(() => document.fonts.ready)
