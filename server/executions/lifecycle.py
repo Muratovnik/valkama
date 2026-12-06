@@ -316,16 +316,9 @@ def stop_work_item(conn: sqlite3.Connection, reference: str) -> dict:
             else None,
         )
         conn.commit()
-    for session_id in _ended_sessions(stopped):
-        op_ingest_session_event(
-            conn,
-            {
-                "session_id": session_id,
-                "client": "runner",
-                "event": "session_end",
-                "status": "stopped" if stopped["stopped"] else "ended",
-            },
-        )
+    client = _client_of(conn, str(stopped.get("execution_id") or ""))
+    _end_sessions(conn, stopped, client, status="stopped" if stopped["stopped"] else "ended")
+    _keep_announced_session(conn, stopped, client)
     note = (
         "launch stopped from the platform"
         if stopped["stopped"]
@@ -366,44 +359,22 @@ def _record_ending(conn: sqlite3.Connection, item: dict) -> None:
     result = item["result"]
     reference = str(item["reference"])
     failed = result["outcome"] in results.FAILED_OUTCOMES
-    for session_id in _ended_sessions(item):
-        op_ingest_session_event(
-            conn,
-            {
-                "session_id": session_id,
-                "client": item["client"],
-                "event": "session_end",
-                "work_item": reference,
-                "status": "error" if failed else result["outcome"],
-                "detail": {
-                    "exit_code": item["exit_code"],
-                    "launch_id": item["launch_id"],
-                    "outcome": result["outcome"],
-                    "expected_effect": result["expected_effect"],
-                    "structured": result["structured"],
-                },
-            },
-        )
-    if item["client_session_id"]:
-        planning_service.attach_ref(
-            conn,
-            reference,
-            "session",
-            item["client_session_id"],
-            label=f"{item['client']} exact task",
-            author="runner",
-        )
+    _end_sessions(
+        conn,
+        item,
+        str(item["client"]),
+        status="error" if failed else result["outcome"],
+        detail={
+            "exit_code": item["exit_code"],
+            "launch_id": item["launch_id"],
+            "outcome": result["outcome"],
+            "expected_effect": result["expected_effect"],
+            "structured": result["structured"],
+        },
+    )
+    _keep_announced_session(conn, item, str(item["client"]))
     if item.get("execution_id"):
         execution_id = str(item["execution_id"])
-        # The identity a client mints arrives on its own output, so this is
-        # the first moment a Codex attempt can be bound to the client's own
-        # session, the one a resume reattaches to (`_resumable_session`); the
-        # session the launch ran under was linked at its start. The link is
-        # idempotent, so a client that assigned its identity up front is
-        # simply linked once.
-        execution_service.link_session(
-            conn, execution_id, str(item["client_session_id"] or ""), "launched"
-        )
         execution_service.close_execution(
             conn,
             execution_id,
@@ -436,6 +407,68 @@ def _ended_sessions(item: dict) -> list[str]:
 
     named = (str(item.get("session_id") or ""), str(item.get("client_session_id") or ""))
     return [session_id for session_id in dict.fromkeys(named) if session_id]
+
+
+def _end_sessions(
+    conn: sqlite3.Connection,
+    item: dict,
+    client: str,
+    *,
+    status: str,
+    detail: dict | None = None,
+) -> None:
+    """End the sessions a launch's end ends (`_ended_sessions`), reaped or stopped alike.
+
+    As the client that ran them: an event may create its session's row, and a row
+    created under another name is a session no client can open again.
+    """
+
+    for session_id in _ended_sessions(item):
+        event: dict[str, object] = {
+            "session_id": session_id,
+            "client": client,
+            "event": "session_end",
+            "work_item": str(item["reference"]),
+            "status": status,
+        }
+        if detail is not None:
+            event["detail"] = detail
+        op_ingest_session_event(conn, event)
+
+
+def _keep_announced_session(conn: sqlite3.Connection, item: dict, client: str) -> None:
+    """Bind the session the client announced to its attempt and its item.
+
+    The identity a client mints arrives on its own output, so a launch's end, a
+    reap or a stop, is the first moment a Codex attempt can be bound to the
+    client's own session, the one a resume reattaches to (`_resumable_session`);
+    the session the launch ran under was linked at its start. A client hook that
+    started that session's row links nothing. The link is idempotent, so a client
+    that assigned its identity up front is simply linked once.
+    """
+
+    announced = str(item.get("client_session_id") or "")
+    if not announced:
+        return
+    planning_service.attach_ref(
+        conn,
+        str(item["reference"]),
+        "session",
+        announced,
+        label=f"{client} exact task",
+        author="runner",
+    )
+    if item.get("execution_id"):
+        execution_service.link_session(conn, str(item["execution_id"]), announced, "launched")
+
+
+def _client_of(conn: sqlite3.Connection, execution_id: str) -> str:
+    """The client an attempt ran, as its row recorded it before the spawn."""
+
+    row = conn.execute(
+        "SELECT client_family FROM executions WHERE execution_id = ?", (execution_id,)
+    ).fetchone()
+    return str(row[0]) if row is not None and row[0] else "runner"
 
 
 def _report_ending_failure(conn: sqlite3.Connection, item: dict, failure: BaseException) -> None:
