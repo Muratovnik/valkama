@@ -7,9 +7,9 @@
  * carries none. Close up and far out alike, down to the zoom at which a block's fill says work
  * going on: past it no line carries one, nor a dot, from the moment a wheel crosses it. Where
  * another line runs within 10 pixels of the place a chevron would stand, as in a bundle, none
- * stands there; nor where its arms would come within 5 pixels of those of a chevron that rule
- * leaves on a line before it in the lines' order, or on a line of the card in hand. A line
- * drawn to or from the card in hand keeps every chevron.
+ * stands there; nor where its arms would come within 5 pixels of those of a chevron that
+ * stands, as if no card were in hand, on a line before it in the lines' order, or of one on a
+ * line of the card in hand. A line drawn to or from the card in hand keeps every chevron.
  *
  * Served the broad synthetic space with one card worked on (`blockLiveSpace`), so a live line
  * is among those measured, the camera wheeled in over that card from the whole field; and its
@@ -157,8 +157,9 @@ const inView = (view: { height: number; width: number; x: number; y: number }, p
  * pointing back, an arm off its size, a stroke not the line's; one standing anywhere but a whole
  * spacing and a half on from its line's source, or, on a line not drawn to or from the card
  * `chosen`, where another line runs within `CLEAR` of it or its arms come within `APART` of a
- * chevron that rule leaves on a line that comes first: one before it in the lines' order, or
- * the chosen card's. And a place in view the rule gives a chevron with none on it. A line
+ * chevron that stands on a line before it in the lines' order, as if no card were in hand, or
+ * of one on a line of the chosen card. And a place in view the rule gives a chevron with none
+ * on it. A line
  * shorter than a spacing has no place for one. With them, whether another line crowds a place
  * in view: on a line not the chosen card's, on one of the chain it lights that is not its own,
  * and on its own; and whether a place clear of other lines gives way to another line's chevron,
@@ -204,28 +205,68 @@ async function measured(page: Page, chosen: string | null = null) {
     }),
   )
   const near = 2 * ARM * STRAY + APART
+  type Place = (typeof every)[number]
+  const close = (one: Place, other: Place) =>
+    other.line !== one.line &&
+    Math.abs(other.point.x - one.point.x) * zoom < near &&
+    Math.abs(other.point.y - one.point.y) * zoom < near
   /**
-   * How near, in pixels, the arms of the chevron `place` would come to those of one that a line
-   * coming first keeps by `CLEAR`; and whether that is sure: no measure it rests on within
-   * `SURE` of its bound.
+   * How a chevron stands with no card in hand: whether it does, how near its arms come to one
+   * that does, and whether that is sure.
    */
-  const beside = (place: (typeof every)[number]) => {
+  type Standing = { gap: number; stands: boolean; sure: boolean }
+  const resting = new Map<Place, Standing>()
+  /**
+   * How near, in pixels, the arms of the chevron `place` come to those of one that stands as if
+   * no card were in hand on a line before it in the lines' order, and whether that is sure: no
+   * measure it rests on within `SURE` of its bound, nor the standing of such a chevron.
+   */
+  function restingBefore(place: Place) {
     let gap = Number.POSITIVE_INFINITY
     let sure = true
     for (const other of every) {
-      const first = other.line.own || other.line.id < place.line.id
-      const close =
-        Math.abs(other.point.x - place.point.x) * zoom < near &&
-        Math.abs(other.point.y - place.point.y) * zoom < near
-      if (other.line !== place.line && first && close) {
-        const apart = armsApart(place.arms, other.arms) * zoom
-        const clear = other.line.own
-          ? Number.POSITIVE_INFINITY
-          : clearance(other.line.id, other.point)
-        if (Math.abs(apart - APART) <= SURE || Math.abs(clear - CLEAR) <= SURE) sure = false
-        if (clear > CLEAR) gap = Math.min(gap, apart)
-      }
+      const apart =
+        other.line.id < place.line.id && close(place, other)
+          ? armsApart(place.arms, other.arms) * zoom
+          : Number.POSITIVE_INFINITY
+      if (apart > APART + SURE) continue
+      const before = rests(other)
+      if (!before.sure || (before.stands && apart >= APART - SURE)) sure = false
+      if (before.stands) gap = Math.min(gap, apart)
     }
+    return { gap, sure }
+  }
+  /**
+   * Whether the chevron `place` stands as if no card were in hand: `CLEAR` from other lines and
+   * `APART` from one that does on a line before it.
+   */
+  function rests(place: Place): Standing {
+    const known = resting.get(place)
+    if (known) return known
+    const clear = clearance(place.line.id, place.point)
+    const before =
+      clear > CLEAR ? restingBefore(place) : { gap: Number.POSITIVE_INFINITY, sure: true }
+    const told = {
+      gap: before.gap,
+      stands: clear > CLEAR && before.gap > APART,
+      sure: before.sure && Math.abs(clear - CLEAR) > SURE,
+    }
+    resting.set(place, told)
+    return told
+  }
+  /**
+   * How near, in pixels, the arms of the chevron `place` would come to those of one that stands
+   * on a line before it with no card in hand, or to those of one on a line of the chosen card;
+   * and whether that is sure.
+   */
+  const beside = (place: Place) => {
+    let { gap, sure } = rests(place)
+    for (const other of every)
+      if (other.line.own && close(place, other)) {
+        const apart = armsApart(place.arms, other.arms) * zoom
+        if (Math.abs(apart - APART) <= SURE) sure = false
+        gap = Math.min(gap, apart)
+      }
     return { gap, sure }
   }
   const places = every

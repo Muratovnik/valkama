@@ -15,8 +15,9 @@
  * `CHEVRON_CLEAR` pixels of a chevron's point, as the lines of a bundle do a few pixels apart,
  * the chevron is left out: its arms reach across onto its neighbours, and a bundle's chevrons
  * ran together into slanting bars pointing both ways. Two lines a little farther apart could
- * still set their chevrons side by side, arms all but touching: of two whose arms come within
- * `CHEVRON_APART` pixels, the one of the line later in the lines' order is left out. A line
+ * still set their chevrons side by side, arms all but touching: of two that both stand and whose
+ * arms come within `CHEVRON_APART` pixels, the one of the line later in the lines' order is left
+ * out, so in a bundle a little more than 10 pixels apart every other line says its way. A line
  * drawn to or from the card in hand keeps every chevron, and another line's gives way to it.
  */
 import type { ElkPoint } from 'elkjs/lib/elk-api'
@@ -119,14 +120,36 @@ function placesAlong(run: CrowdRun, step: number, point: FieldPoint, reach: numb
 }
 
 /**
+ * Which chevrons stand with no card in hand, by line and place, for one crowd at one step and
+ * zoom: a line's answer rests on those of the lines before it, and each is worked out once while
+ * the crowd, the step and the zoom stay. A new crowd, as a new layout files, keeps its own; a new
+ * step or zoom, as the camera comes to rest again, starts the crowd's afresh.
+ */
+const resting = new WeakMap<LineCrowd, { key: string; stands: Map<string, boolean> }>()
+
+/** The answers `resting` keeps for `crowd` at `scale` and `zoom`. */
+function restingOf(crowd: LineCrowd, scale: number, zoom: number) {
+  const key = `${scale} ${zoom}`
+  const kept = resting.get(crowd)
+  if (kept?.key === key) return kept.stands
+  const stands = new Map<string, boolean>()
+  resting.set(crowd, { key, stands })
+  return stands
+}
+
+/**
  * Whether a chevron of `line` stands at a place on it, among the lines of `crowd`, while
  * `chosen` is the card in hand, a pixel on the screen is `scale` of the field's units at the
  * marks' step and the camera's zoom is `zoom`. On a line drawn to or from that card, everywhere.
- * Elsewhere, where no other line runs within `CHEVRON_CLEAR` pixels of the chevron's point, and
- * its arms come no nearer than `CHEVRON_APART` to those of a chevron that rule leaves on a line
- * before it in the lines' order, or on a line of the card in hand. Whether that chevron itself
- * gives way to another does not count: which of two stands is the two lines' to say, so a pan
- * that brings a third into sight changes nothing.
+ *
+ * Elsewhere, first as if no card were in hand: where no other line runs within `CHEVRON_CLEAR`
+ * pixels of the chevron's point, and its arms come no nearer than `CHEVRON_APART` to those of a
+ * chevron that stands so on a line before it in the lines' order. A chevron that gave way itself
+ * is passed over: in a bundle the second line gives way to the first and the third stands. The
+ * lines are taken in their order over the whole field, whatever is in sight, so a pan changes
+ * nothing. Then, with a card in hand, such a chevron gives way to one of that card's lines,
+ * whatever the order, and nothing more: a card taken in hand takes chevrons from the lines beside
+ * its own and gives none back to the lines beyond them.
  */
 export function chevronStands(
   crowd: LineCrowd,
@@ -140,21 +163,42 @@ export function chevronStands(
   const step = CHEVRON_SPACING * scale
   // Two chevrons' arms come within `apart` only where their points do within this.
   const near = 2 * Math.SQRT2 * arm + apart
-  return (place) => {
-    if (!crowd.clearOf(line.id, place, reach)) return false
+  const known = restingOf(crowd, scale, zoom)
+  /** Whether the arms `arms` at `place` come within `apart` of a chevron of `run` that `kept` keeps. */
+  const crowds = (
+    arms: [FieldPoint, FieldPoint][],
+    place: RoutePlace,
+    run: CrowdRun,
+    kept: (other: RoutePlace) => boolean,
+  ) =>
+    placesAlong(run, step, place, near).some(
+      (other) => armsApart(arms, armsOf(other, arm)) < apart && kept(other),
+    )
+  /** Whether a chevron of the line `id` stands at `place` with no card in hand. */
+  const rests = (id: string, place: RoutePlace): boolean => {
+    const key = `${id} ${Math.round(place.x * 100)} ${Math.round(place.y * 100)}`
+    const told = known.get(key)
+    if (told !== undefined) return told
     const arms = armsOf(place, arm)
-    return crowd.runsNear(place, near).every((run) => {
-      const first = drawnFromChosen(run, chosen)
-      return (
-        run.id === line.id ||
-        (!first && run.id > line.id) ||
-        placesAlong(run, step, place, near).every(
-          (other) =>
-            armsApart(arms, armsOf(other, arm)) >= apart ||
-            (!first && !crowd.clearOf(run.id, other, reach)),
-        )
+    const stands =
+      crowd.clearOf(id, place, reach) &&
+      !crowd
+        .runsNear(place, near)
+        .some((run) => run.id < id && crowds(arms, place, run, (other) => rests(run.id, other)))
+    known.set(key, stands)
+    return stands
+  }
+  return (place) => {
+    if (!rests(line.id, place)) return false
+    const arms = armsOf(place, arm)
+    return !crowd
+      .runsNear(place, near)
+      .some(
+        (run) =>
+          run.id !== line.id &&
+          drawnFromChosen(run, chosen) &&
+          crowds(arms, place, run, () => true),
       )
-    })
   }
 }
 

@@ -4,7 +4,8 @@
  * reaching 5 pixels back and 5 across; a line under 200 pixels on the screen carries none;
  * only those in sight are drawn, where the same spacing from the source puts them; none
  * where another line runs within 10 pixels of its point, and none whose arms come within 5
- * pixels of a chevron an earlier line keeps; and every one on a line of the card in hand.
+ * pixels of a chevron that stands on an earlier line with no card in hand; and every one on a
+ * line of the card in hand, whose neighbours' chevrons give way to it and no others change.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -169,11 +170,22 @@ describe('chevrons of lines side by side', () => {
     expect(drawn([along('a', 0), along('b', 12, 100)])).toEqual({ a: 4, b: 3 })
   })
 
-  it('give way to a chevron the earlier line keeps by the rule of 10 pixels, even one that gives way in turn', () => {
-    // b gives way to a, and c to b though b draws none: a pan that brings a in changes nothing for c.
-    expect(drawn([along('a', 0), along('b', 12), along('c', 24)])).toEqual({ a: 4, b: 0, c: 0 })
-    // z runs 6 from a, so a keeps none by that rule, and b has nothing to give way to.
+  it('give way only to a chevron that stands on the earlier line, so every other line of a bundle keeps its own', () => {
+    // b gives way to a; c stands, since b draws none beside it, and d gives way to c.
+    const bundle = [along('a', 0), along('b', 13), along('c', 26), along('d', 39)]
+    expect(drawn(bundle)).toEqual({ a: 4, b: 0, c: 4, d: 0 })
+    // Given in another order, the lines' own order still says which stands.
+    expect(drawn([...bundle].reverse())).toEqual({ d: 0, c: 4, b: 0, a: 4 })
+    // z runs 6 from a, so a keeps none by the rule of 10 pixels, and b has nothing to give way to.
     expect(drawn([along('a', 0), along('z', -6), along('b', 12)])).toEqual({ a: 0, z: 0, b: 4 })
+  })
+
+  it('beside the card in hand give way to its lines, and beyond them stand as with none in hand', () => {
+    const bundle = [along('a', 0), along('b', 13), along('c', 26), along('d', 39)]
+    // a and c give way to b's; d stays without, as with no card in hand, though c now draws none.
+    expect(drawn(bundle, 'b-to')).toEqual({ a: 0, b: 4, c: 0, d: 0 })
+    // c's lines stand as they did; their neighbours had none to give.
+    expect(drawn(bundle, 'c-from')).toEqual({ a: 4, b: 0, c: 4, d: 0 })
   })
 
   it("give way to an earlier line's chevrons where its route has bent before them, counted from its source", () => {
