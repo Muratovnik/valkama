@@ -886,7 +886,9 @@ class Runner:
         that still runs stays registered, `stopped` False with no exit code, so a
         second stop can try again and the reap sees its own end. A launch this
         stop releases is handed over to its caller, who records its ending and
-        says so (`recorded`).
+        says so (`recorded`). So is one that had already ended unseen when the stop
+        came, `stopped` False with its exit code, and with `ending`, what a reap hands
+        over of it (`reap`): the stop did not end it, and its verdict is its own.
         """
 
         with self._lock:
@@ -913,8 +915,15 @@ class Runner:
             "client_session_id": live.capture.client_session_id,
         }
         if code is not None:
-            self._clear_handed_over(live)
-            return {**identity, "stopped": False, "exit_code": code}
+            # Read as the reap reads it, before its runtime, where a client may have
+            # left its result, is cleared.
+            try:
+                ending = self._ending_of(reference, live, code)
+            except BaseException:
+                self.recorded(live.launch_id)
+                raise
+            identity["client_session_id"] = ending["client_session_id"]
+            return {**identity, "stopped": False, "exit_code": code, "ending": ending}
         try:
             # A client spawns its own children; terminating it alone leaves them.
             stopped_tree = processes.stop_process_tree(live.process, wait_timeout=10)

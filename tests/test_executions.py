@@ -549,6 +549,53 @@ class LaunchLifecycleTests(LaunchHarness):
                 self.processes[spawned + 1].code = 0
                 executions.reap_launches(self.conn)
 
+    def test_a_stop_after_the_launch_ended_keeps_the_result_its_client_delivered(self) -> None:
+        # The client delivered its result and exited, and Stop came before the watcher
+        # saw it: the attempt's verdict is the one it delivered, on Claude's output or in
+        # the file Codex writes, read before that file is cleared away.
+        for client in ("claude", "codex"):
+            with self.subTest(client=client):
+                reference = self.item(f"delivered by {client}, then stopped")
+                if client == "codex":
+                    self.launch_codex(reference)
+                    self.announce(reference, "thread-done")
+                    live = runner.RUNNER._running[reference]
+                    with open(live.result_path, "w", encoding="utf-8") as handle:
+                        json.dump(
+                            {
+                                "outcome": "complete",
+                                "expected_effect": "change_required",
+                                "delivery": "owned change",
+                                "oracle": "focused tests passed",
+                                "unresolved": "none",
+                            },
+                            handle,
+                        )
+                else:
+                    executions.launch_work_item(self.conn, self.packet(reference))
+                    self.deliver(reference)
+                self.processes[-1].code = 0
+
+                stopped = executions.stop_work_item(self.conn, reference)
+                self.assertEqual((False, 0), (stopped["stopped"], stopped["exit_code"]))
+                self.assertNotIn("ending", stopped, "the answer carries no client output")
+                detail = planning.get_work_item(self.conn, reference)
+                attempt = execution_service.executions_for_work_item(
+                    self.conn, str(detail["work_item_id"])
+                )[0]
+                self.assertEqual(
+                    ("complete", "complete", 0),
+                    (attempt["status"], attempt["outcome"], attempt["exit_code"]),
+                )
+                self.assertIn("launch outcome=complete", detail["comments"][-1]["body"])
+                self.assertEqual([], executions.reap_launches(self.conn), "the stop recorded it")
+                if client == "codex":
+                    self.assertFalse(os.path.exists(os.path.dirname(live.result_path)))
+                    resumed = self.launch_codex(reference, resume=True)
+                    self.assertEqual("thread-done", resumed["resumed_from"])
+                    self.processes[-1].code = 0
+                    executions.reap_launches(self.conn)
+
     def test_a_codex_launch_stopped_before_its_thread_offers_no_resume(self) -> None:
         # An older attempt announced a thread; the newest was stopped before its own
         # did. Neither the launch's own id nor the older thread is this attempt's.

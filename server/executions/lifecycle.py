@@ -286,7 +286,13 @@ def stop_work_item(conn: sqlite3.Connection, reference: str) -> dict:
     """Stop a launch this platform owns; the item keeps its claim and history."""
 
     stopped = runner.RUNNER.stop(reference)
-    if not stopped["stopped"] and stopped.get("exit_code") is None:
+    ending = stopped.pop("ending", None)
+    if ending is not None:
+        # It had ended before the stop came, unseen: it keeps the verdict it reached,
+        # a result its client delivered included, recorded as the reap records it.
+        _record_handed_over(conn, ending)
+        return stopped
+    if not stopped["stopped"]:
         # The process still runs: the runner keeps it, so a second stop can try
         # again and the reap records its end. Nothing about the attempt has ended.
         planning_service.comment_work_item(
@@ -298,39 +304,27 @@ def stop_work_item(conn: sqlite3.Connection, reference: str) -> dict:
         )
         conn.commit()
         return stopped
-    note = (
-        "launch stopped from the platform"
-        if stopped["stopped"]
-        else f"launch had already ended (exit {stopped.get('exit_code')})"
-    )
-    if stopped["stopped"] and not stopped.get("tree"):
+    note = "launch stopped from the platform"
+    if not stopped.get("tree"):
         note += "; its client ended, but not every process it started was seen to end"
     # The runner handed the launch over, and launches its item again once this is recorded.
     try:
-        _record_stop(
-            conn,
-            stopped,
-            results.stopped(),
-            status="stopped" if stopped["stopped"] else "ended",
-            note=note,
-        )
+        _record_stop(conn, stopped, results.stopped(), note=note)
     finally:
         runner.RUNNER.recorded(str(stopped["launch_id"]))
     return stopped
 
 
-def _record_stop(
-    conn: sqlite3.Connection, ended: dict, result: dict, *, status: str, note: str
-) -> None:
+def _record_stop(conn: sqlite3.Connection, ended: dict, result: dict, *, note: str) -> None:
     """Record a launch the owner stopped: its attempt, its sessions and a note on its item.
 
-    From the stop itself, or from the reap that saw its process end after a stop
-    could not (`Runner.stop`), with `result`, the stopped verdict (`results.stopped`).
-    The attempt is `cancelled` whether or not the process was still alive when the
-    stop came: either the owner ended it, or it had already ended without being
-    reaped, and in neither case did the attempt deliver a verdict of its own.
-    Unless a reap got there first — then the attempt already has a real verdict,
-    the guarded close refuses, and the note says so rather than overwriting it.
+    From the stop that saw its process end, or from the reap that saw it end after
+    a stop could not (`Runner.stop`), with `result`, the stopped verdict
+    (`results.stopped`): the owner ended the attempt before its client reported, so
+    it is `cancelled`. A launch that had already ended when the stop came is not
+    one of these; it is recorded as the reap records it (`stop_work_item`). An
+    attempt that already has a verdict keeps it: the guarded close refuses, and the
+    note says so rather than overwriting it.
     """
 
     recorded = False
@@ -351,7 +345,7 @@ def _record_stop(
         )
         conn.commit()
     client = _client_of(conn, str(ended.get("execution_id") or ""))
-    _end_sessions(conn, ended, client, status=status)
+    _end_sessions(conn, ended, client, status="stopped")
     _keep_announced_session(conn, ended, client)
     if ended.get("execution_id") and not recorded:
         note += "; its attempt was already recorded and was left as it stood"
@@ -375,16 +369,26 @@ def reap_launches(conn: sqlite3.Connection) -> list[dict]:
     ended = runner.RUNNER.reap()
     try:
         for item in ended:
-            try:
-                _record_ending(conn, item)
-            except Exception as failure:  # noqa: BLE001 -- one item's failure is not the batch's
-                _report_ending_failure(conn, item, failure)
-            finally:
-                runner.RUNNER.recorded(str(item["launch_id"]))
+            _record_handed_over(conn, item)
     finally:
         for item in ended:
             runner.RUNNER.recorded(str(item["launch_id"]))
     return ended
+
+
+def _record_handed_over(conn: sqlite3.Connection, item: dict) -> None:
+    """Record one ending the runner handed over, then let it launch its item again.
+
+    A failure is confined to it and reported (`_report_ending_failure`): nothing
+    offers that ending again.
+    """
+
+    try:
+        _record_ending(conn, item)
+    except Exception as failure:  # noqa: BLE001 -- one item's failure is not the batch's
+        _report_ending_failure(conn, item, failure)
+    finally:
+        runner.RUNNER.recorded(str(item["launch_id"]))
 
 
 def _record_ending(conn: sqlite3.Connection, item: dict) -> None:
@@ -398,7 +402,6 @@ def _record_ending(conn: sqlite3.Connection, item: dict) -> None:
             conn,
             item,
             result,
-            status="stopped",
             note="launch stopped from the platform; its process ended after the stop"
             f" (exit {item['exit_code']})",
         )
