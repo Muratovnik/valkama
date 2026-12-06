@@ -3844,7 +3844,10 @@ their keys while they are read, so the read that lands moves nothing; one that b
 key drops its key, and the chart then stands a legend line higher. When either could not be read
 the chart draws no such mark and the bar says the read failed, so nothing under the chart moves
 and nothing stands empty there. Stacked by task it named a few per cent of the time, the rest «Other», and the tasks have their own section; and under the chart one row of cards: the four tasks that grew or fell the most, each its name over its
-change, then the first five tasks, models and projects, each card opening its section. The
+change, with «Nothing before» or «Nothing now» for a side that had nothing beside the change or,
+where the words do not fit there, whole on a line of their own under it, so that card, and the row
+with it, may stand a line taller, a line the chart's room gives up as it gives up any growth of the
+row; then the first five tasks, models and projects, each card opening its section. The
 roles have no card: there are two, and their rail tile says both. A cell not chosen takes the
 hovered ground under the pointer, and nothing moves. The overview may scroll: the chart's
 drawing field, where its columns stand without the scale and the steps' names, is never lower
