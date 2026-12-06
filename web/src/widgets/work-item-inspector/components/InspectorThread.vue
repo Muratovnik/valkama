@@ -214,6 +214,7 @@ defineExpose({ revealQuestion })
     v-if="shown.length"
     ref="thread"
     class="thread"
+    data-hint-walk
   >
     <template
       v-for="row in shown"
