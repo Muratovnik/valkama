@@ -1207,7 +1207,12 @@ def main(argv: list[str] | None = None) -> None:
         else:
             for scope in listing["scopes"]:
                 mark = "primary" if scope["primary"] else "attached"
-                state = "ok" if scope["available"] else f"UNAVAILABLE: {scope['detail']}"
+                if scope["available"]:
+                    state = "ok"
+                elif scope["reason"] == "store_ambiguous":
+                    state = f"SET ASIDE: {scope['detail']}"
+                else:
+                    state = f"UNAVAILABLE: {scope['detail']}"
                 print(f"{scope['name']:<16} {mark:<9} {state}  {scope['path']}")
             for space in listing["planning_spaces"]:
                 print(

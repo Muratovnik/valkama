@@ -136,6 +136,60 @@ class ScopeTests(CliTestCase):
         self.assertIn("other#ELS", self.invoke("scopes"))
         self.assertEqual([scopes.PRIMARY_SCOPE], json.loads(self.invoke("detach", "other")))
 
+    def test_a_copy_of_a_store_on_the_list_is_marked_set_aside_and_hides_nothing(self) -> None:
+        """A list written before `attach` refused a copy may still carry one.
+
+        The copy carries the identity of the store it was taken from, so it is set aside:
+        the listing says so in its place of "ok" and lists none of its spaces, and the
+        spaces of the store read in its place stay listed, a space the copy lacks too.
+        """
+
+        other = self.second_store()
+        copy_of_primary = store.copy_store(self.database, os.path.join(self.home.name, "a"))
+        copy_of_other = store.copy_store(other, os.path.join(self.home.name, "b"))
+        service.create_planning_space(self.conn, name="Later", key="LAT")
+        self.conn.commit()
+        scopes.save(
+            self.database,
+            [
+                {"name": "mine", "path": copy_of_primary},
+                {"name": "other", "path": other},
+                {"name": "theirs", "path": copy_of_other},
+            ],
+        )
+
+        lines = {line.split()[0]: line for line in self.invoke("scopes").splitlines()}
+        self.assertIn("SET ASIDE: copy of the 'personal' store, not read", lines["mine"])
+        self.assertIn("SET ASIDE: copy of the 'other' store, not read", lines["theirs"])
+        self.assertIn(" ok ", lines["other"])
+        self.assertNotIn("SET ASIDE", lines[scopes.PRIMARY_SCOPE])
+        self.assertEqual(
+            {"personal#COM:", "personal#LAT:", "other#ELS:"},
+            {key for key in lines if "#" in key},
+        )
+
+        payload = json.loads(self.invoke("scopes", "--json"))
+        by_name = {scope["name"]: scope for scope in payload["scopes"]}
+        self.assertEqual(["personal", "mine", "other", "theirs"], list(by_name))
+        self.assertEqual(
+            (False, "store_ambiguous", "copy of the 'personal' store, not read"),
+            (by_name["mine"]["available"], by_name["mine"]["reason"], by_name["mine"]["detail"]),
+        )
+        self.assertEqual(
+            (False, "store_ambiguous", "copy of the 'other' store, not read"),
+            (
+                by_name["theirs"]["available"],
+                by_name["theirs"]["reason"],
+                by_name["theirs"]["detail"],
+            ),
+        )
+        for name in (scopes.PRIMARY_SCOPE, "other"):
+            self.assertEqual((True, None), (by_name[name]["available"], by_name[name]["reason"]))
+        self.assertEqual(
+            {("personal", "COM"), ("personal", "LAT"), ("other", "ELS")},
+            {(space["scope"], space["key"]) for space in payload["planning_spaces"]},
+        )
+
 
 class ConfigurationReportTests(CliTestCase):
     """The report names the author in use, not only the layer it came from."""

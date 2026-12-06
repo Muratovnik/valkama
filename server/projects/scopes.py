@@ -68,16 +68,21 @@ def _validate_entry(entry: object) -> dict:
     }
 
 
-def load(primary_db: str) -> list[dict]:
-    """Every scope, primary first. A missing registry means only the primary."""
-    primary_path = os.path.abspath(primary_db)
-    primary = {
+def primary_scope(primary_db: str) -> dict:
+    """The primary store's scope, the one `load` lists first."""
+    return {
         "name": PRIMARY_SCOPE,
-        "path": primary_path,
+        "path": os.path.abspath(primary_db),
         "stream_retention_days": DEFAULT_STREAM_RETENTION_DAYS,
         "label": PRIMARY_SCOPE,
         "primary": True,
     }
+
+
+def load(primary_db: str) -> list[dict]:
+    """Every scope, primary first. A missing registry means only the primary."""
+    primary = primary_scope(primary_db)
+    primary_path = primary["path"]
     path = registry_path(primary_db)
     if not os.path.isfile(path):
         return [primary]
@@ -220,6 +225,28 @@ def open_readonly(scope: dict) -> sqlite3.Connection:
         connection.close()
         raise ScopeError(f"scope {scope['name']!r} is not a Valkama store: {error}") from error
     return connection
+
+
+def read_from(readers: dict[str, dict], scope: dict, identity: str) -> dict | None:
+    """Record `scope` as the file `identity` is read from, or name the scope already read.
+
+    One identity is one store, read from one file: the first scope in `load`'s order,
+    the primary first, whose file was read and carries it. A later file carrying the
+    same identity is a copy of that store -- `store.copy_store` makes one, identity and
+    all -- and is set aside rather than read; the scope returned is the one read in its
+    place, and `readers`, identity to scope, is left as it was. Every reader that walks
+    the list calls this with the scopes in that order, so each sets aside the same file.
+    """
+
+    holder = readers.get(identity)
+    if holder is None:
+        readers[identity] = scope
+    return holder
+
+
+def set_aside_detail(holder: dict) -> str:
+    """What a file set aside by `read_from` is, naming the scope read in its place."""
+    return f"copy of the {holder['name']!r} store, not read"
 
 
 def _identity(scope: dict) -> str | None:

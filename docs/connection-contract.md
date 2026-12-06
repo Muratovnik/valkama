@@ -5396,7 +5396,9 @@ attached stores could not be read), `store_ambiguous` (only a second attached fi
 holds the space, one that carries the identity of a store already read, as a copy
 of that store does: one identity is read from one file, the primary store or else
 the first on the list of attached stores, and the directory and every read take
-that one), `space_missing` (the store holds no such space), `search_failed` (the
+that one; `GET /api/scopes` and `valkama scopes --json` give that file
+`available: false` with the same code in `reason` and list none of its spaces),
+`space_missing` (the store holds no such space), `search_failed` (the
 store opened but the search failed there) or `requests_unavailable` (an attached
 store predates human requests). The exact reads and writes name one space by
 `scope_kind=space` with `data_scope_id` and `space_key`; a read may narrow it with

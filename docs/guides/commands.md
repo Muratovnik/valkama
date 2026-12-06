@@ -44,7 +44,7 @@ python valkama.py <command> [options]
 | `migrate work-model [--item-projects FILE] [--dry-run [--into DIR]]` | carry a store Valkama 2.9 left to the work model, once, with every session stopped; see [Migrating a 2.9 store](store-upgrades.md#migrating-a-29-store) |
 | `attach NAME PATH [--label TEXT]` | attach another database file as a scope. A copy of the main store or of an attached one carries that store's identity and is refused, since one store is read from one file. One attach or detach changes the list at a time: one that finds another under way waits for it, up to five seconds, and then refuses with "try again" and changes nothing |
 | `detach NAME` | drop a scope from every view; the file is untouched. Waits for another attach or detach as `attach` does |
-| `scopes [--json]` | list attached scopes and their Planning spaces |
+| `scopes [--json]` | list attached scopes and their Planning spaces. A file that is a copy of a store already read, the main store or the first attached file that carries the same identity, is set aside: it shows `SET ASIDE: copy of the 'X' store, not read` in place of `ok`, and none of its spaces are listed. With `--json` each scope carries `available`, `reason` (`null`, `store_unreadable`, or `store_ambiguous` for such a copy) and `detail` |
 
 ## `released`
 

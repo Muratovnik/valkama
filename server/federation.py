@@ -25,11 +25,14 @@ def federated_spaces() -> dict:
     Each space carries the projects the registry binds to it in its own store. A
     store this build cannot read -- one an earlier build wrote answers without the
     columns asked for -- is marked unavailable with the reason, and the others are
-    listed as they are.
+    listed as they are. `reason` names why as a stable code: `store_unreadable`, or
+    `store_ambiguous` for a copy of a store already read, which is set aside as the
+    planning reads set it aside (`scopes.read_from`) and lists none of its spaces.
     """
 
     result: dict[str, list[dict]] = {"scopes": [], "planning_spaces": []}
     listing = project_registry.read_registry()
+    readers: dict[str, dict] = {}
     for scope in scopes.load(db_path()):
         entry = {
             "name": scope["name"],
@@ -37,23 +40,30 @@ def federated_spaces() -> dict:
             "primary": bool(scope.get("primary")),
             "path": scope["path"],
             "available": True,
+            "reason": None,
             "detail": "",
         }
         try:
             connection = connect() if scope.get("primary") else scopes.open_readonly(scope)
         except (scopes.ScopeError, sqlite3.Error) as error:
-            entry["available"] = False
-            entry["detail"] = str(error)
+            entry.update(available=False, reason="store_unreadable", detail=str(error))
             result["scopes"].append(entry)
             continue
         try:
             spaces = planning_service.list_planning_spaces(connection)
             data_scope_id = str(read_store_metadata(connection)["data_scope_id"])
+            holder = scopes.read_from(readers, scope, data_scope_id)
+            if holder is not None:
+                entry.update(
+                    available=False,
+                    reason="store_ambiguous",
+                    detail=scopes.set_aside_detail(holder),
+                )
+                spaces = []
             for space in planning_item_projects.with_projects(spaces, listing, data_scope_id):
                 result["planning_spaces"].append({**space, "scope": scope["name"]})
         except (sqlite3.Error, planning_model.StoreSchemaError, ContractError) as error:
-            entry["available"] = False
-            entry["detail"] = str(error)
+            entry.update(available=False, reason="store_unreadable", detail=str(error))
         finally:
             connection.close()
         result["scopes"].append(entry)

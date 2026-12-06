@@ -142,9 +142,9 @@ class PlanningRouting:
         # unreadable would read as the same absence.
         self.attached_list_unreadable = False
         self.unopened_attached = 0
-        # The one attached file each identity is read from, and the space keys of the
-        # files set aside because an identity they carry was already read.
-        self._attached_at: dict[str, dict] = {}
+        # The one file each identity is read from (`scopes.read_from`), and the space
+        # keys of the files set aside because an identity they carry was already read.
+        self._read_from: dict[str, dict] = {}
         self._set_aside: dict[str, set[str]] = {}
         self.projects_result = project_registry.read_registry(reader=registry_reader)
         self.projects = self.projects_result["projects"]
@@ -158,15 +158,17 @@ class PlanningRouting:
     def _present_stores(self) -> dict[str, dict[str, str]]:
         """Each readable store's planning spaces, name by key, keyed by its `data_scope_id`.
 
-        One identity is one store, read from one file: the primary store's own, then the
-        first attached file on the list that names it. A later file naming an identity
-        already read is a copy of that store -- `store.copy_store` makes one, identity
-        and all -- and is set aside rather than read in its place, so the directory and
-        every read answer from the same file; a space only that copy holds is named
-        `store_ambiguous` (`unavailable_reason`).
+        One identity is one store, read from one file, as `scopes.read_from` decides: a
+        later file naming an identity already read is a copy of that store and is set
+        aside rather than read in its place, so the directory and every read answer from
+        the same file; a space only that copy holds is named `store_ambiguous`
+        (`unavailable_reason`).
         """
 
         present = {self.metadata["data_scope_id"]: _space_names(self.conn)}
+        scopes.read_from(
+            self._read_from, scopes.primary_scope(self.primary_db), self.metadata["data_scope_id"]
+        )
         try:
             attached = scopes.load(self.primary_db)
         except scopes.ScopeError:
@@ -187,11 +189,10 @@ class PlanningRouting:
                 # is one unread source; the walk goes on to the next.
                 self.unopened_attached += 1
                 continue
-            if data_scope_id in present:
+            if scopes.read_from(self._read_from, item, data_scope_id) is not None:
                 self._set_aside.setdefault(data_scope_id, set()).update(names)
                 continue
             present[data_scope_id] = names
-            self._attached_at[data_scope_id] = item
         return present
 
     @property
@@ -371,7 +372,7 @@ class PlanningRouting:
             yield self.conn
             return
         unavailable = PlatformHttpError(409, "unavailable", "Exact attached store is unavailable")
-        item = self._attached_at.get(space_ref["data_scope_id"])
+        item = self._read_from.get(space_ref["data_scope_id"])
         if item is None:
             raise unavailable
         try:

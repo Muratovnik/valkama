@@ -373,6 +373,7 @@ describe('global task finder', () => {
     const codes = [
       'store_not_attached',
       'store_unreadable',
+      'store_ambiguous',
       'attached_list_unreadable',
       'space_missing',
       'binding_conflict',
@@ -388,8 +389,11 @@ describe('global task finder', () => {
     const text = wrapper.get('.finder-feedback').text()
     expect(text).not.toContain('finder.reasons')
     expect(text).not.toContain('a raw server sentence')
-    // Seven codes name a reason of their own, and the raw sentence falls in `other`.
-    expect(wrapper.findAll('.finder-skipped-line')).toHaveLength(8)
+    // Eight codes name a reason of their own, and the raw sentence falls in `other`.
+    const lines = wrapper.findAll('.finder-skipped-line').map((line) => line.text())
+    expect(lines).toHaveLength(9)
+    // A space only a set-aside copy of a store holds says so, not «Could not be read».
+    expect(lines).toContain('Only in a set-aside copy of a store already read: K2')
     expect(text).toContain(globalFinderMessages.en.finder.reasons.requests_unavailable)
     expect(text).toContain(globalFinderMessages.en.finder.reasons.other)
   })
