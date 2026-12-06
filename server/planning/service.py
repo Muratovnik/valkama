@@ -941,6 +941,12 @@ def create_work_item(
     a triage review's group, which the same write proposes (`groups.propose`): the
     setting `proposed_goal` is read for the group there, so the goal lies in triage
     here and nobody is asked about it yet.
+
+    The write lock is taken before the space and the parent are read, so what the
+    item is decided from still holds when it is inserted. Read first and locked at
+    the number, a close of the parent that committed in between left an open item
+    under closed work; now whichever of the two comes second sees the other and is
+    refused, a refused creation before it spends a number.
     """
 
     named_kind = model.public_kind(kind)
@@ -949,6 +955,7 @@ def create_work_item(
         raise model.PlanningError("a stage is a container under a parent; without one it is a goal")
     changes = item_projects.named(projects) or []
     item_projects.require_nameable(changes, container=stored_kind == model.CONTAINER_KIND)
+    _write_lock(conn)
     space_row = _placed_space(conn, space, changes, parent)
     space_id = str(space_row["planning_space_id"])
     workflow = store.workflow_for_space(conn, space_id)
