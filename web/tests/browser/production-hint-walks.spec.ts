@@ -76,7 +76,7 @@ async function tabPast(page: Page, start: Locator, past: Locator, most = 300) {
       ([first, ends]) => {
         const active = document.activeElement
         if (!(active instanceof HTMLElement) || active === document.body || !first) return null
-        const after = (mark: Element) =>
+        const after = (mark: Node) =>
           mark !== active &&
           !mark.contains(active) &&
           (mark.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0

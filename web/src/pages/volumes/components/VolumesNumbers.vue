@@ -153,8 +153,8 @@ function press(number: VolumesNumber) {
 <template>
   <ul
     class="volumes-numbers"
-    data-hint-walk
     :aria-label="t('volumes.numbers.label')"
+    data-hint-walk
   >
     <li
       v-for="number in numbers"
