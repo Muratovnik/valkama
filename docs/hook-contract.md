@@ -201,8 +201,11 @@ time.
 **Order.** `last_seen` becomes the later of its current value and the event's
 `occurred_at`, kept to the second. It is never set to the delivery time.
 An event older than the row's `last_seen` changes no other column and no state,
-so it is recorded as history only. Draining old events therefore cannot make an
-ended session look live.
+so it is recorded as history only. Inside the second `last_seen` names, the
+events' own times decide, to the millisecond: an event is history as well when a
+hook event of the session already recorded happened after it. Draining old events
+therefore cannot make an ended session look live, even a start from the same
+second as the end.
 
 **Tool calls.** A confirmed Planning write call is a sign of life as well: it
 moves `last_seen` of its top-level session forward the same way, to the time
