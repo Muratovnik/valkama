@@ -66,6 +66,8 @@ LINT_DEAD: Step = ("npm-run-lint-dead", ["C:/node/npm.CMD", "run", "lint:dead"],
 BUILD: Step = ("npm-run-build", ["C:/node/npm.CMD", "run", "build"], "web", 0, "")
 NPM_TEST: Step = ("npm-test", ["C:/node/npm.CMD", "test"], "web", 0, "")
 FAILED_NPM_TEST: Step = ("npm-test", ["C:/node/npm.CMD", "test"], "web", 1, "")
+#: The desktop package's own tests: the same words as the web's `npm test`, in `desktop/`.
+DESKTOP_TEST: Step = ("desktop-test", ["C:/node/npm.CMD", "test"], "desktop", 0, "")
 RUFF: Step = ("ruff", [sys.executable, "-m", "ruff", "check", "."], "", 0, "")
 MYPY: Step = ("mypy", ["C:/env/mypy.exe"], "", 0, "")
 VULTURE: Step = (
@@ -879,6 +881,80 @@ class NpmTestTests(ChainCase):
         self.assertEqual(run_record.PASSED, self.judged(linted, full)[0])
 
 
+#: What the desktop tests read: a module, the installer script and lockfile of its package, the
+#: two fixtures they read outside it and the icon its build names.
+DESKTOP_INPUTS = (
+    "desktop/main.js",
+    "desktop/build/installer.nsh",
+    "desktop/package-lock.json",
+    "tests/fixtures/folder-samples.json",
+    "tests/fixtures/scheme-command-samples.json",
+    "windows/valkama.ico",
+)
+#: What they do not read: the web, the server, a document, and a fixture beside the two read.
+NOT_DESKTOP_INPUTS = (
+    "web/src/App.vue",
+    "server/app.py",
+    "docs/rules.md",
+    "tests/fixtures/other-samples.json",
+)
+
+
+class DesktopTests(ChainCase):
+    """The desktop package's `npm test` reads its own directory and the files it names outside."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        for path in (*DESKTOP_INPUTS, *NOT_DESKTOP_INPUTS):
+            if not (self.repo / path).exists():
+                self.write(path, "// one\n")
+        self.commit("test(desktop): the desktop package and what it reads")
+
+    def test_a_change_the_desktop_tests_do_not_read_leaves_their_run_as_true_as_it_was(
+        self,
+    ) -> None:
+        for path in NOT_DESKTOP_INPUTS:
+            with self.subTest(path=path):
+                run = path.replace("/", "-")
+                full = self.record(f"full-{run}", [TYPOS, SUBJECTS, DESKTOP_TEST])
+                self.change(path)
+
+                small = self.record(f"small-{run}", [TYPOS, SUBJECTS])
+                code, said = self.judged(small, full, required=["typos"])
+
+                self.assertEqual(run_record.PASSED, code, said)
+                self.assertRegex(said, rf"full-{run}\S* made in .*: desktop-test exit=0")
+
+    def test_a_change_the_desktop_tests_read_needs_them_again_naming_the_path(self) -> None:
+        for path in DESKTOP_INPUTS:
+            with self.subTest(path=path):
+                run = path.replace("/", "-")
+                full = self.record(f"full-{run}", [TYPOS, SUBJECTS, DESKTOP_TEST, NPM_TEST])
+                made_at = self.change(path)
+
+                code, said = self.judged(self.record(f"small-{run}", [TYPOS, SUBJECTS]), full)
+
+                self.assertEqual(run_record.REFUSED, code, said)
+                self.assertIn(
+                    f"{full}: step desktop-test reads {path}, which changed since {made_at},"
+                    " and no record has it untouched",
+                    said,
+                )
+                self.assertNotIn("step npm-test ", said, "the web's npm test reads none of them")
+                # The control: the desktop tests again at this commit complete the chain.
+                again = self.record(f"again-{run}", [TYPOS, SUBJECTS, DESKTOP_TEST])
+                self.assertEqual(run_record.PASSED, self.judged(again, full)[0])
+
+    def test_the_web_s_npm_test_does_not_stand_for_the_desktop_s(self) -> None:
+        full = self.record("full", [TYPOS, SUBJECTS, DESKTOP_TEST])
+        self.change("desktop/main.js")
+
+        code, said = self.judged(self.record("web", [TYPOS, SUBJECTS, NPM_TEST]), full)
+
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn("step desktop-test reads desktop/main.js, which changed since", said)
+
+
 class PlacementTests(ChainCase):
     def test_a_path_no_rule_places_touches_every_step_of_the_earlier_record(self) -> None:
         full = self.record("full", [TYPOS, SUBJECTS, UNIT, LINT])
@@ -1400,6 +1476,47 @@ class ThisCheckoutTests(unittest.TestCase):
                     others = {name for name in named_by if name != "with a store"}
                     self.assertTrue(all(map(record_chain.is_server_spec, others)), others)
 
+    def test_every_file_a_desktop_source_climbs_out_of_desktop_to_is_one_the_desktop_rule_reads(
+        self,
+    ) -> None:
+        # A module or test there reads outside its package as `path.join(__dirname, '..', ...)`,
+        # and the package's build names a file outside it as a `../` path; other `../` text in
+        # a test is a request it makes up, not a read.
+        desktop = ROOT / "desktop"
+        joined = re.compile(r"path\.join\(\s*__dirname,\s*'\.\.'((?:,\s*'[^']+')+)\s*\)")
+        tracked = record_chain._git(str(ROOT), "ls-files", "-z", "--", "desktop")
+        names = record_chain.Names(str(ROOT))
+        found: dict[str, set[str]] = {}
+        for source in tracked:
+            text = (ROOT / source).read_text(encoding="utf-8")
+            climbs = [
+                "/".join(["..", *re.findall(r"'([^']+)'", parts[1])])
+                for parts in joined.finditer(text)
+            ]
+            if source == "desktop/package.json":
+                climbs += re.findall(r"(?:\.\./)+[\w.][\w./-]*", text)
+            for climb in climbs:
+                path = (desktop / climb).resolve().relative_to(ROOT).as_posix()
+                found.setdefault(path, set()).add(source)
+        self.assertLessEqual(
+            {
+                "tests/fixtures/folder-samples.json",
+                "tests/fixtures/scheme-command-samples.json",
+                "windows/valkama.ico",
+            },
+            set(found),
+            "two tests read their fixtures and the build and the source run name the icon",
+        )
+        for path, named_by in found.items():
+            with self.subTest(path=path, sources=sorted(named_by)):
+                self.assertTrue((ROOT / path).is_file(), "a climb names a tracked file")
+                self.assertTrue(record_chain.reads(record_chain.DESKTOP, path, names))
+        # The controls: the rule reads its own package whole, and not a fixture beside those.
+        self.assertTrue(record_chain.reads(record_chain.DESKTOP, "desktop/build/x.nsh", names))
+        self.assertFalse(
+            record_chain.reads(record_chain.DESKTOP, "tests/fixtures/other.json", names)
+        )
+
     def test_every_import_of_a_file_of_web_tests_is_a_name_the_spec_reach_follows(self) -> None:
         # An independent reading of an import: a statement's relative specifier, or a dynamic
         # import's, and the module it resolves to. Text that only quotes an import is no import.
@@ -1537,6 +1654,14 @@ class PlaceTests(unittest.TestCase):
         )
         browser = ["C:/node/npm.CMD", "run", "test:browser:allowed", "--", SPECS]
         self.assertEqual(record_chain.BROWSER, self.placed(browser, "C:/tree/web").kind)
+        for argv in (["C:/node/npm.CMD", "test"], ["C:/node/node.exe", "--test", "x.test.js"]):
+            with self.subTest(argv=argv):
+                self.assertEqual(record_chain.DESKTOP, self.placed(argv, "C:/tree/desktop").kind)
+        # The control: below `desktop/` is not the package's directory.
+        self.assertEqual(
+            record_chain.NEWEST,
+            self.placed(["C:/node/npm.CMD", "test"], "C:/tree/desktop/build").kind,
+        )
 
     def test_a_ruff_or_vulture_step_is_placed_with_the_paths_it_names(self) -> None:
         python = "C:/Python315/python.exe"
