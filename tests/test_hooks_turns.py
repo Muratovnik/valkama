@@ -463,6 +463,99 @@ class ToolCallTests(StoreCase):
         self.assertEqual("a1", resumed["agent_id"])
         self.assertEqual("", self.attention(sessions.subagent_session_id(SESSION, "a1")))
 
+    def drained(self, *records: normalize.HookEvent) -> None:
+        """Deliver these events as a later drain of the spool does, after what is there."""
+
+        directory = spool.directory(self.path)
+        for index, record in enumerate(records):
+            spool.write(
+                directory,
+                record,
+                occurred_ns=index + 1,
+                spooled_at="2026-10-31T11:00:00.000Z",
+                reason="busy",
+            )
+        conn = ingest.open_light(self.path, store.STORE_SCHEMA_VERSION)
+        try:
+            self.assertEqual(len(records), ingest.drain(conn, directory).inserted)
+        finally:
+            conn.close()
+
+    def resumes(self, session: str = SESSION) -> list:
+        return [row for row in self.rows(turns.RESUME) if row["session_id"] == session]
+
+    def test_a_prompt_drained_after_the_permission_it_preceded_leaves_the_wait(self) -> None:
+        """The prompt of 10:01 reaches the store after the permission request of 10:02."""
+
+        for hook in sorted(normalize.RESUME_HOOKS):
+            with self.subTest(hook=hook):
+                session = f"late-prompt-{hook}"
+                self.write(
+                    event("user-prompt-submit", self.uid(), minute(0), session=session),
+                    event(
+                        "notification",
+                        self.uid(),
+                        minute(2),
+                        session=session,
+                        notification_type="permission_prompt",
+                    ),
+                )
+                self.drained(event("user-prompt-submit", self.uid(), minute(1), session=session))
+                self.call(hook, session_id=session)
+                self.assertEqual(1, len(self.resumes(session)))
+                self.assertEqual("", self.attention(session))
+                self.call(hook, session_id=session)
+                self.assertEqual(1, len(self.resumes(session)), "the next call finds the resume")
+
+    def test_a_subagents_start_drained_after_its_permission_leaves_the_wait(self) -> None:
+        self.write(
+            event("user-prompt-submit", self.uid(), minute(0)),
+            event("notification", self.uid(), minute(2), notification_type="permission_prompt"),
+            event(
+                "notification",
+                self.uid(),
+                minute(3),
+                agent="a1",
+                notification_type="permission_prompt",
+            ),
+        )
+        self.drained(event("subagent-start", self.uid(), minute(1), agent="a1"))
+        self.call(agent_id="a1", agent_type="Explore")
+        (resumed,) = self.resumes()
+        self.assertEqual("a1", resumed["agent_id"])
+        self.assertEqual("blocked", self.attention(), "the parent's own wait is its own")
+        self.call()
+        self.assertEqual(["a1", None], [row["agent_id"] for row in self.resumes()])
+
+    def test_a_newer_prompt_or_resume_still_ends_the_wait_whatever_arrives_late(self) -> None:
+        for newer in ("user-prompt-submit", turns.RESUME):
+            with self.subTest(newer=newer):
+                session = f"newer-{newer}"
+                if newer == turns.RESUME:
+                    answer = normalize.resume_event(
+                        "post-tool-use",
+                        {"session_id": session},
+                        event_uid=self.uid(),
+                        occurred_at=minute(3),
+                    )
+                    assert answer is not None
+                else:
+                    answer = event(newer, self.uid(), minute(3), session=session)
+                self.write(
+                    event(
+                        "notification",
+                        self.uid(),
+                        minute(2),
+                        session=session,
+                        notification_type="permission_prompt",
+                    ),
+                    answer,
+                )
+                before = len(self.resumes(session))
+                self.drained(event("user-prompt-submit", self.uid(), minute(1), session=session))
+                self.call(session_id=session)
+                self.assertEqual(before, len(self.resumes(session)))
+
     def test_codex_and_a_protected_store_record_nothing(self) -> None:
         self.lived("user-prompt-submit", "notification", notification_type="permission_prompt")
         self.call(client="codex")

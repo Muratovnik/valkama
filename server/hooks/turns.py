@@ -20,7 +20,9 @@ records one `resume`, which reads as a turn going on (`waits`). Every other tool
 reads one indexed row and writes nothing. The read walks the session's events back
 from the newest to the agent's last counted one: for the session's own agent its last
 prompt or turn end, for a subagent its `subagent_start`, as a subagent records no
-prompt and no turn end of its own.
+prompt and no turn end of its own. Last means last to happen: when the spool delivered
+that row late, the rows that arrived since it happened are read as well, for one
+that happened after it.
 
 Imports nothing: the tool hooks load this on every call.
 """
@@ -93,14 +95,31 @@ TURN_EVENT = (
     f"e.kind IN ('session_start', 'prompt', 'turn_end', 'session_end') AND {_NOT_COMPACTED}"
 )
 
-#: The last counted event of one session and agent, by `execution_events_session`
-#: walked back from the newest row: the one read a tool call makes. A subagent's own
-#: start counts, and is no wait, so its walk stops there and not at the session's end.
-_LAST = (
-    "SELECT e.kind, e.reason FROM execution_events e"  # noqa: S608 - constant text
-    " WHERE e.session_id = ? AND e.session_id IS NOT NULL AND COALESCE(e.agent_id, '') = ?"
+#: SQL over `execution_events e`: an event a tool call counts for session `?1`
+#: and agent `?2`. A subagent's own start counts, and is no wait.
+_COUNTED = (
+    "e.session_id = ?1 AND e.session_id IS NOT NULL AND COALESCE(e.agent_id, '') = ?2"
     f" AND ({LAST_EVENT} OR (e.kind = 'subagent_start' AND COALESCE(e.agent_id, '') != ''))"
-    " ORDER BY e.id DESC LIMIT 1"
+)
+
+#: The last counted event of one session and agent, by `execution_events_session`
+#: walked back from the newest row: the one read a tool call makes. A subagent's start
+#: counts, so its walk stops there and not at the session's end.
+_LAST = (
+    "SELECT e.id, e.kind, e.reason, e.occurred_at, e.delivery"  # noqa: S608 - constant text
+    f" FROM execution_events e WHERE {_COUNTED} ORDER BY e.id DESC LIMIT 1"
+)
+
+#: The latest counted event that happened after `?4` though it was recorded before
+#: row `?3`, which the spool delivered late. A row cannot arrive before it happened,
+#: so only the rows that arrived since `?4` are read, walking the same index back.
+_HAPPENED_LATER = (
+    "SELECT e.kind, e.reason FROM execution_events e"  # noqa: S608 - constant text
+    f" WHERE {_COUNTED} AND e.id < ?3 AND e.occurred_at > ?4"
+    " AND e.id > COALESCE((SELECT x.id FROM execution_events x"
+    "  WHERE x.session_id = ?1 AND x.session_id IS NOT NULL AND x.id < ?3"
+    "  AND x.received_at < ?4 ORDER BY x.id DESC LIMIT 1), 0)"
+    " ORDER BY e.occurred_at DESC, e.id DESC LIMIT 1"
 )
 
 
@@ -115,6 +134,10 @@ def waits(conn: sqlite3.Connection, session_id: object, agent_id: object) -> boo
 
     The key is the lifecycle read's: the session and the agent, `''` for the session's
     own conversation, so a subagent's tool call never answers its parent's wait.
+
+    The last event is the one that happened last. The newest row is that event unless
+    the spool delivered it, late: then an event recorded before it may have happened
+    after it, as a permission request does after the prompt whose delivery waited.
     """
 
     if not isinstance(session_id, str) or not 0 < len(session_id) <= _ID_LIMIT:
@@ -123,4 +146,11 @@ def waits(conn: sqlite3.Connection, session_id: object, agent_id: object) -> boo
     if len(agent) > _ID_LIMIT:
         return False
     row = conn.execute(_LAST, (session_id, agent)).fetchone()
-    return row is not None and asks(str(row[0]), row[1])
+    if row is None:
+        return False
+    kind, reason = str(row[1]), row[2]
+    if row[4] == "spooled" and row[3] is not None:
+        later = conn.execute(_HAPPENED_LATER, (session_id, agent, row[0], row[3])).fetchone()
+        if later is not None:
+            kind, reason = str(later[0]), later[1]
+    return asks(kind, reason)
