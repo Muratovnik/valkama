@@ -1041,6 +1041,67 @@ class ExecutionRecordTests(LaunchHarness):
         )
         self.assertEqual("ended", sessions.session_context(self.conn, shared)["status"])
 
+    def test_a_resume_waits_for_every_end_of_its_item_one_reap_hands_over(self) -> None:
+        # The earlier attempt ended unseen, the resume that found it so ended too, and
+        # one reap hands over both. The earlier end recorded frees nothing: a resume
+        # before the later end is recorded would have that end end its claim's session.
+        reference = self.item("two ends in one reap")
+        first = executions.launch_work_item(self.conn, self.packet(reference))
+        self.processes[-1].code = 0
+        second = executions.launch_work_item(self.conn, self.packet(reference, resume=True))
+        self.processes[-1].code = 0
+        record = executions._record_ending
+        refused: list[str] = []
+
+        def resume_then_record(conn: sqlite3.Connection, item: dict) -> None:
+            if item["execution_id"] == second["execution_id"]:
+                other = store.connect()
+                try:
+                    executions.launch_work_item(other, self.packet(reference, resume=True))
+                except runner.LaunchError as error:
+                    refused.append(str(error))
+                finally:
+                    other.close()
+            record(conn, item)
+
+        with mock.patch.object(executions, "_record_ending", side_effect=resume_then_record):
+            reaped = executions.reap_launches(self.conn)
+        self.assertEqual(
+            [first["execution_id"], second["execution_id"]],
+            [item["execution_id"] for item in reaped],
+        )
+        self.assertEqual([f"work item {reference} is still ending; launch it again"], refused)
+        self.assertEqual(2, len(self.processes), "the refused resume spawned nothing")
+
+        third = executions.launch_work_item(self.conn, self.packet(reference, resume=True))
+        shared = first["client_session_id"]
+        self.assertEqual(shared, third["client_session_id"])
+        self.assertEqual("active", sessions.session_context(self.conn, shared)["status"])
+        claim = planning.get_work_item(self.conn, reference)["claim"]
+        self.assertEqual(("live", shared), (claim["state"], claim["session_id"]))
+        self.processes[-1].code = 0
+        executions.reap_launches(self.conn)
+
+    def test_an_escape_from_one_ends_record_holds_no_other_item(self) -> None:
+        # Not an Exception, so the batch stops at the first end. Nothing records the
+        # rest later, and their items are launched again rather than held to a restart.
+        class Escape(BaseException):
+            pass
+
+        escaped, left = self.item("escapes"), self.item("left unrecorded")
+        for reference in (escaped, left):
+            executions.launch_work_item(self.conn, self.packet(reference))
+            self.processes[-1].code = 0
+        with (
+            mock.patch.object(executions, "_record_ending", side_effect=Escape()),
+            self.assertRaises(Escape),
+        ):
+            executions.reap_launches(self.conn)
+        self.assertEqual([], runner.RUNNER.running())
+        for reference in (escaped, left):
+            with runner.RUNNER.reserve(reference):
+                pass
+
     def test_an_attempt_left_open_with_no_process_does_not_keep_a_session_running(self) -> None:
         # An attempt whose ending could not be recorded, nor its row closed, stays open
         # with no process behind it. The resume of its session ends that session all the same.

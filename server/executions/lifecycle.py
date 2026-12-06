@@ -315,7 +315,7 @@ def stop_work_item(conn: sqlite3.Connection, reference: str) -> dict:
             note=note,
         )
     finally:
-        runner.RUNNER.recorded(reference)
+        runner.RUNNER.recorded(str(stopped["launch_id"]))
     return stopped
 
 
@@ -368,17 +368,22 @@ def reap_launches(conn: sqlite3.Connection) -> list[dict]:
     with it, leaving rows that said `running` for processes that had finished.
     Now a failure is confined to the attempt it happened on, and even that one is
     given its verdict where the store will still take it. Then the runner may
-    launch its item again (`Runner.recorded`).
+    launch its item again (`Runner.recorded`), and does so for every ending a
+    failure that escapes the loop leaves unrecorded, since nothing records it later.
     """
 
     ended = runner.RUNNER.reap()
-    for item in ended:
-        try:
-            _record_ending(conn, item)
-        except Exception as failure:  # noqa: BLE001 -- one item's failure is not the batch's
-            _report_ending_failure(conn, item, failure)
-        finally:
-            runner.RUNNER.recorded(str(item["reference"]))
+    try:
+        for item in ended:
+            try:
+                _record_ending(conn, item)
+            except Exception as failure:  # noqa: BLE001 -- one item's failure is not the batch's
+                _report_ending_failure(conn, item, failure)
+            finally:
+                runner.RUNNER.recorded(str(item["launch_id"]))
+    finally:
+        for item in ended:
+            runner.RUNNER.recorded(str(item["launch_id"]))
     return ended
 
 

@@ -596,7 +596,9 @@ class Runner:
     An ending a reap or a stop has handed over is held in `_ending` until its
     caller has recorded it (`recorded`), and its item is not launched again
     meanwhile, as a reap holds back an ending while its item is launching: a
-    launch and the recording of the ending before it never overlap.
+    launch and the recording of the ending before it never overlap. One item can
+    have two such endings at once, an attempt a relaunch found ended unseen and
+    the relaunch's own, so each is held by its launch rather than by its item.
     """
 
     def __init__(self, spawn=None) -> None:
@@ -604,7 +606,8 @@ class Runner:
         self._running: dict[str, RunningLaunch] = {}
         self._starting: dict[str, object] = {}
         self._stopping: set[str] = set()
-        self._ending: set[str] = set()
+        #: launch id -> item reference, of each ending handed over and not yet recorded.
+        self._ending: dict[str, str] = {}
         self._finished: deque[tuple[str, RunningLaunch, int]] = deque()
         # Reentrant because `launch` polls through its own accessor while
         # holding it, and a plain lock would deadlock on the second acquire.
@@ -627,7 +630,7 @@ class Runner:
             live = self._running.get(reference)
             if reference in self._stopping:
                 raise LaunchError(f"work item {reference} is being stopped")
-            if reference in self._ending:
+            if reference in self._ending.values():
                 raise LaunchError(f"work item {reference} is still ending; launch it again")
             if reference in self._starting:
                 raise LaunchError(f"work item {reference} already has a running launch")
@@ -901,7 +904,7 @@ class Runner:
                 live.stop_asked = True
             else:
                 del self._running[reference]
-                self._ending.add(reference)
+                self._ending[live.launch_id] = reference
         identity = {
             "reference": reference,
             "launch_id": live.launch_id,
@@ -910,7 +913,7 @@ class Runner:
             "client_session_id": live.capture.client_session_id,
         }
         if code is not None:
-            self._clear_handed_over(reference, live)
+            self._clear_handed_over(live)
             return {**identity, "stopped": False, "exit_code": code}
         try:
             # A client spawns its own children; terminating it alone leaves them.
@@ -927,15 +930,15 @@ class Runner:
             ended = live.process.poll() is not None
             if ended:
                 del self._running[reference]
-                self._ending.add(reference)
+                self._ending[live.launch_id] = reference
         # Read once the tree is down, so an identity announced meanwhile is included.
         identity["client_session_id"] = live.capture.client_session_id
         if not ended:
             return {**identity, "stopped": False, "exit_code": None, "tree": False}
-        self._clear_handed_over(reference, live)
+        self._clear_handed_over(live)
         return {**identity, "stopped": True, "cwd": live.cwd, "tree": stopped_tree}
 
-    def _clear_handed_over(self, reference: str, live: RunningLaunch) -> None:
+    def _clear_handed_over(self, live: RunningLaunch) -> None:
         """Clear the runtime of a launch a stop hands over; one that raised hands nothing over."""
 
         if live.runtime is None:
@@ -943,7 +946,7 @@ class Runner:
         try:
             live.runtime.cleanup()
         except BaseException:
-            self.recorded(reference)
+            self.recorded(live.launch_id)
             raise
 
     def reap(self) -> list[dict]:
@@ -974,24 +977,25 @@ class Runner:
                     continue
                 claimed.append((reference, live, code))
                 self._running.pop(reference, None)
-            self._ending.update(reference for reference, _live, _code in claimed)
+            self._ending.update((live.launch_id, reference) for reference, live, _code in claimed)
         try:
             return [self._ending_of(reference, live, code) for reference, live, code in claimed]
         except BaseException:
             # A reap that raised hands nothing over, so nothing will record these.
-            for reference, _live, _code in claimed:
-                self.recorded(reference)
+            for _reference, live, _code in claimed:
+                self.recorded(live.launch_id)
             raise
 
-    def recorded(self, reference: str) -> None:
-        """The ending of this item that a reap or a stop handed over is recorded.
+    def recorded(self, launch_id: str) -> None:
+        """The ending of this launch that a reap or a stop handed over is recorded.
 
-        The item may be launched again. The caller says so whether its record
-        succeeded or not: an ending it could not record nobody records later.
+        Its item may be launched again once no other ending of it is unrecorded.
+        The caller says so whether its record succeeded or not: an ending it could
+        not record nobody records later. Saying so twice frees nothing else.
         """
 
         with self._lock:
-            self._ending.discard(reference)
+            self._ending.pop(launch_id, None)
 
     def _ending_of(self, reference: str, live: RunningLaunch, code: int) -> dict:
         """What a reap hands over of one launch that ended."""

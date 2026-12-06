@@ -346,22 +346,32 @@ class RunnerLifecycleTests(unittest.TestCase):
         self.assertEqual([], self.runner.reap(), "an ending is reported once")
 
     def test_an_ending_handed_over_holds_its_item_until_it_is_recorded(self) -> None:
-        for path in ("reap", "stop"):
+        for path in ("reap", "stop", "stop after the end"):
             with self.subTest(path=path):
                 self.process = FakeProcess()
                 self.runner.launch("QA-20", self.packet())
                 if path == "reap":
                     self.process._code = 0
-                    self.assertEqual(["QA-20"], [item["reference"] for item in self.runner.reap()])
+                    handed = self.runner.reap()
+                    self.assertEqual(["QA-20"], [item["reference"] for item in handed])
+                    launch_id = handed[0]["launch_id"]
+                elif path == "stop":
+                    stopped = self.runner.stop("QA-20")
+                    self.assertTrue(stopped["stopped"])
+                    launch_id = stopped["launch_id"]
                 else:
-                    self.assertTrue(self.runner.stop("QA-20")["stopped"])
+                    self.process._code = 0
+                    stopped = self.runner.stop("QA-20")
+                    self.assertEqual((False, 0), (stopped["stopped"], stopped["exit_code"]))
+                    launch_id = stopped["launch_id"]
                 with self.assertRaisesRegex(runner.LaunchError, "is still ending"):
                     self.runner.launch("QA-20", self.packet())
-                self.runner.recorded("QA-20")
+                self.runner.recorded(launch_id)
                 self.process = FakeProcess(code=0)
                 self.runner.launch("QA-20", self.packet())
-                self.assertEqual(["QA-20"], [item["reference"] for item in self.runner.reap()])
-                self.runner.recorded("QA-20")
+                handed = self.runner.reap()
+                self.assertEqual(["QA-20"], [item["reference"] for item in handed])
+                self.runner.recorded(handed[0]["launch_id"])
 
         # A reap that raised hands nothing over, so nothing is left to record.
         self.process = FakeProcess(code=0)
@@ -372,6 +382,60 @@ class RunnerLifecycleTests(unittest.TestCase):
         with unreadable, self.assertRaises(OSError):
             self.runner.reap()
         self.runner.launch("QA-20", self.packet())
+
+    def test_each_ending_of_one_item_holds_it_until_that_ending_is_recorded(self) -> None:
+        # A relaunch keeps the earlier attempt's unseen end for the reap, so one item
+        # can have two endings handed over and unrecorded: that one and the relaunch's
+        # own, in one reap or two. Recording one, even twice over, leaves the other's.
+        for together in (True, False):
+            with self.subTest(reaped="together" if together else "apart"):
+                reference = "QA-21" if together else "QA-22"
+                self.process = FakeProcess()
+                first = self.runner.launch(reference, self.packet())
+                self.process._code = 0
+                self.process = FakeProcess()
+                second = self.runner.launch(reference, self.packet())
+                handed = [] if together else self.runner.reap()
+                self.process._code = 0
+                handed += self.runner.reap()
+                self.assertEqual(
+                    [first["launch_id"], second["launch_id"]],
+                    [item["launch_id"] for item in handed],
+                )
+                recorded_first, other = (first, second) if together else (second, first)
+                self.runner.recorded(recorded_first["launch_id"])
+                self.runner.recorded(recorded_first["launch_id"])
+                with self.assertRaisesRegex(runner.LaunchError, "is still ending"):
+                    self.runner.launch(reference, self.packet())
+                self.runner.recorded(other["launch_id"])
+                self.process = FakeProcess()
+                self.runner.launch(reference, self.packet())
+
+    def test_a_stop_that_cannot_clear_the_runtime_leaves_nothing_to_record(self) -> None:
+        # The stop raises and hands nothing over, so nobody records that ending and
+        # nothing may keep the item from being launched again.
+        os.environ["VALKAMA_CODEX_BIN"] = sys.executable
+        self.addCleanup(os.environ.pop, "VALKAMA_CODEX_BIN", None)
+        in_scratch = mock.patch.object(tempfile, "tempdir", self._dir.name)
+        for ended in (False, True):
+            with self.subTest(ended_before_the_stop=ended), in_scratch:
+                reference = "QA-40" if ended else "QA-39"
+                self.process = FakeProcess()
+                self.runner.launch(reference, self.packet(client="codex"))
+                if ended:
+                    self.process._code = 0
+                live = self.runner._running[reference]
+                uncleared = mock.patch.object(
+                    live.runtime, "cleanup", side_effect=OSError("in use")
+                )
+                with uncleared, self.assertRaisesRegex(OSError, "in use"):
+                    self.runner.stop(reference)
+                self.assertNotIn(reference, [r["reference"] for r in self.runner.running()])
+                self.process = FakeProcess()
+                self.runner.launch(reference, self.packet(client="codex"))
+                live.runtime.cleanup()
+                self.process._code = 0
+                self.assertEqual([reference], [item["reference"] for item in self.runner.reap()])
 
     def test_a_spawn_failure_is_a_launch_error_not_a_crash(self) -> None:
         def refuse(_argv, _cwd, _environment):
@@ -520,7 +584,7 @@ class RunnerLifecycleTests(unittest.TestCase):
         self.assertTrue(stopped["stopped"])
         self.assertEqual([], self.runner.running())
         self.assertEqual([], self.runner.reap())
-        self.runner.recorded("QA-38")
+        self.runner.recorded(stopped["launch_id"])
         self.runner.launch("QA-38", self.packet())
         self.assertEqual(2, len(self.spawned), "the item launches again once its stop is recorded")
 
