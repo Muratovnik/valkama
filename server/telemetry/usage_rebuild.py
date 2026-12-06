@@ -11,8 +11,9 @@ it still can is named below:
   `usage_requests` are not taken as seen: only what this reading counted is, and a
   request another run counts goes as `usage_claims` says.
 - Parsing happens outside the write transaction. The transaction only deletes the run's
-  segments, their context parts and skill windows with them, its claims and its listing's
-  shares, inserts the new ones, makes stale a subagent run read with other windows than the
+  segments, their context parts and skill windows with them, its claims, its listing's
+  shares and its timeline's tracks, inserts the new ones, names the run and call on the runs
+  its calls launched (`usage_collect.write_launches`), makes stale a subagent run read with other windows than the
   reading says its launch was made in (`usage_ledger.mark_inheritors`) and moves the run's
   row, and the move names
   the `read_offset` the rebuild started from, as the reader's does. A reader pass that
@@ -55,7 +56,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .. import store, store_backups
-from . import liveness, rollouts, usage_claims, usage_collect
+from . import liveness, rollouts, usage_claims, usage_collect, usage_timeline
 from .usage_clock import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT
 from .usage_collect import Collector, Reading, Rereading
 from .usage_ledger import (
@@ -398,7 +399,7 @@ def _replace(collector: Collector, run: sqlite3.Row, target: Target, reading: Re
             or (
                 reading.last is not None
                 and not collector.record(
-                    run_id, run["read_offset"], int(run["read_offset"]), reading.last
+                    run_id, run["read_offset"], int(run["read_offset"]), reading.last, target
                 )
             )
         ):
@@ -414,6 +415,13 @@ def _replace(collector: Collector, run: sqlite3.Row, target: Target, reading: Re
             conn.execute("DELETE FROM usage_skill_listing_shares WHERE run_id = ?", (run_id,))
             write_rows(conn, run_id, target.session, target.agent, reading.rows)
             write_listing_shares(conn, run_id, reading.versions)
+            usage_timeline.replace(conn, run_id, reading.tracks)
+            usage_collect.write_launches(
+                conn,
+                run_id,
+                target.session,
+                reading.last.progress.state.get(usage_collect.LAUNCHES, {}),
+            )
             mark_inheritors(conn, target.session, reading.last.ledger.launched)
             if not usage_claims.write(
                 conn, reading.last.claimant, reading.requests, reading.yielded, whole=True

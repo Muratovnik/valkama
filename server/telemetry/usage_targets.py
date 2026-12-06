@@ -75,6 +75,8 @@ class Target:
     parent: str = ""
     #: The folder a Codex thread's rollout names, which places a thread no session row does.
     folder: str = ""
+    #: The thread a Codex child thread's rollout names as the one that spawned it.
+    parent_thread: str = ""
 
 
 @dataclass(frozen=True)
@@ -355,7 +357,8 @@ class Finder:
         if path or archive:
             yield Target(session, "", CODEX, path, archive, path, folder)
         for thread in threads:
-            yield Target(session, thread, CODEX, walk.files[thread], "", path, folder)
+            spawner = walk.heads[thread].parent
+            yield Target(session, thread, CODEX, walk.files[thread], "", path, folder, spawner)
 
     def _archives(self) -> dict[str, dict[str, str]]:
         found: dict[str, dict[str, str]] = {}
