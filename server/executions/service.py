@@ -112,11 +112,15 @@ def mark_running(
     cwd: str,
     resumed_from: str = "",
 ) -> None:
-    """The process exists; record what the runner had to spawn it to learn."""
+    """The process exists; record what the runner had to spawn it to learn.
+
+    Guarded like `close_execution`: an attempt already closed stays closed, so a
+    late start never turns a verdict back into `running`.
+    """
 
     conn.execute(
         "UPDATE executions SET status='running', launch_id=?, cwd=?, resumed_from=?,"
-        " revision = revision + 1 WHERE execution_id = ?",
+        " revision = revision + 1 WHERE execution_id = ? AND ended_at IS NULL",
         (launch_id, cwd, resumed_from, execution_id),
     )
 

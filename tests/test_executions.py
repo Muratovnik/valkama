@@ -17,6 +17,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from datetime import timedelta
@@ -788,6 +789,75 @@ class ExecutionRecordTests(LaunchHarness):
             1,
             sum("launch stopped" in comment["body"] for comment in after["comments"]),
             "the stop is recorded once",
+        )
+
+    def test_a_launch_that_ends_before_its_start_is_recorded_ends_once(self) -> None:
+        # The process is registered before the launch records its start. The watcher
+        # reaps on a thread and a connection of its own, and a person may press Stop:
+        # here either runs in that moment, after a client that exited at once.
+        for path in ("reap", "stop"):
+            with self.subTest(path=path):
+                self.end_in_the_launch_gap(path)
+
+    def end_in_the_launch_gap(self, path: str) -> None:
+        reference = self.item(f"gone at once by {path}")
+        ingest = executions.op_ingest_session_event
+        in_the_gap: list[str] = []
+
+        def elsewhere() -> None:
+            other = store.connect()
+            try:
+                if path == "reap":
+                    in_the_gap.extend(i["reference"] for i in executions.reap_launches(other))
+                else:
+                    executions.stop_work_item(other, reference)
+                    in_the_gap.append("stopped")
+            except runner.LaunchError as error:
+                self.assertIn("is still starting", str(error))
+            finally:
+                other.close()
+
+        def start_then_end(conn: sqlite3.Connection, event: dict) -> object:
+            answer = ingest(conn, event)
+            if event["event"] == "session_start":
+                self.processes[-1].code = 0
+                thread = threading.Thread(target=elsewhere)
+                thread.start()
+                thread.join(10)
+            return answer
+
+        with mock.patch.object(executions, "op_ingest_session_event", side_effect=start_then_end):
+            started = executions.launch_work_item(self.conn, self.packet(reference))
+        self.assertEqual([], in_the_gap, "the launch was ended before its start was recorded")
+        self.assertEqual("running", self.attempts(reference)[0]["status"])
+
+        self.assertEqual(
+            [reference], [item["reference"] for item in executions.reap_launches(self.conn)]
+        )
+        attempt = self.attempts(reference)[0]
+        self.assertEqual(
+            ("partial", "unexpected_no_change"), (attempt["status"], attempt["outcome"])
+        )
+        self.assertIsNotNone(attempt["ended_at"])
+        session = sessions.session_context(self.conn, started["client_session_id"])
+        self.assertEqual("ended", session["status"])
+        self.assertEqual([], runner.RUNNER.running())
+        self.assertEqual([], executions.reap_launches(self.conn))
+
+    def test_a_closed_attempt_is_not_marked_running_again(self) -> None:
+        reference = self.item("closed first")
+        started = executions.launch_work_item(self.conn, self.packet(reference))
+        self.processes[0].code = 0
+        executions.reap_launches(self.conn)
+        closed = self.attempts(reference)[0]
+        execution_service.mark_running(
+            self.conn, started["execution_id"], launch_id=started["launch_id"], cwd=self.repo
+        )
+        self.conn.commit()
+        after = self.attempts(reference)[0]
+        self.assertEqual(
+            (closed["status"], closed["ended_at"], closed["revision"]),
+            (after["status"], after["ended_at"], after["revision"]),
         )
 
     def test_a_restart_closes_attempts_it_can_no_longer_see(self) -> None:
