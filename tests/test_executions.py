@@ -236,8 +236,29 @@ class LaunchLifecycleTests(LaunchHarness):
         self.assertEqual([self.processes[0]], self.stopped, "the stop was not requested")
         detail = planning.get_work_item(self.conn, reference)
         self.assertIn("launch stopped from the platform", detail["comments"][-1]["body"])
+        self.assertNotIn("not every process", detail["comments"][-1]["body"])
         row = sessions.session_context(self.conn, started["client_session_id"])
         self.assertEqual("ended", row["status"])
+
+    def test_a_stop_that_ends_the_client_but_not_its_tree_says_so(self) -> None:
+        def client_only(process, *, wait_timeout: float) -> bool:  # noqa: ARG001
+            process.kill()
+            return False
+
+        reference = self.item("children left over")
+        executions.launch_work_item(self.conn, self.packet(reference))
+        with mock.patch.object(runner.processes, "stop_process_tree", side_effect=client_only):
+            stopped = executions.stop_work_item(self.conn, reference)
+        self.assertEqual((True, False), (stopped["stopped"], stopped["tree"]))
+        detail = planning.get_work_item(self.conn, reference)
+        attempt = execution_service.executions_for_work_item(
+            self.conn, str(detail["work_item_id"])
+        )[0]
+        self.assertEqual("cancelled", attempt["status"])
+        self.assertIn(
+            "; its client ended, but not every process it started was seen to end",
+            detail["comments"][-1]["body"],
+        )
 
     def test_a_finished_launch_leaves_its_item_where_its_agent_left_it(self) -> None:
         # Work enters review only with what the owner is to check, which the agent
@@ -550,12 +571,19 @@ class LaunchLifecycleTests(LaunchHarness):
                 executions.reap_launches(self.conn)
 
     def test_a_stop_after_the_launch_ended_keeps_the_result_its_client_delivered(self) -> None:
-        # The client delivered its result and exited, and Stop came before the watcher
-        # saw it: the attempt's verdict is the one it delivered, on Claude's output or in
-        # the file Codex writes, read before that file is cleared away.
-        for client in ("claude", "codex"):
-            with self.subTest(client=client):
-                reference = self.item(f"delivered by {client}, then stopped")
+        # The client delivered its result and was on its way out when Stop came: it had
+        # exited before the watcher saw it, or it exits while the stop is under way, of
+        # itself or of the kill. Either way the attempt's verdict is the one it delivered,
+        # on Claude's output or in the file Codex writes, read before that file is cleared
+        # away.
+        def exits(process, *, wait_timeout: float) -> bool:  # noqa: ARG001
+            process.code = 0
+            return True
+
+        cases = [(c, e) for c in ("claude", "codex") for e in ("before", "during")]
+        for client, ended in cases:
+            with self.subTest(client=client, ended=f"{ended} the stop"):
+                reference = self.item(f"delivered by {client}, then stopped {ended} its end")
                 if client == "codex":
                     self.launch_codex(reference)
                     self.announce(reference, "thread-done")
@@ -574,11 +602,11 @@ class LaunchLifecycleTests(LaunchHarness):
                 else:
                     executions.launch_work_item(self.conn, self.packet(reference))
                     self.deliver(reference)
-                self.processes[-1].code = 0
+                if ended == "before":
+                    self.processes[-1].code = 0
 
-                stopped = executions.stop_work_item(self.conn, reference)
-                self.assertEqual((False, 0), (stopped["stopped"], stopped["exit_code"]))
-                self.assertNotIn("ending", stopped, "the answer carries no client output")
+                with mock.patch.object(runner.processes, "stop_process_tree", side_effect=exits):
+                    stopped = executions.stop_work_item(self.conn, reference)
                 detail = planning.get_work_item(self.conn, reference)
                 attempt = execution_service.executions_for_work_item(
                     self.conn, str(detail["work_item_id"])
@@ -588,6 +616,11 @@ class LaunchLifecycleTests(LaunchHarness):
                     (attempt["status"], attempt["outcome"], attempt["exit_code"]),
                 )
                 self.assertIn("launch outcome=complete", detail["comments"][-1]["body"])
+                # Stopped is whether this stop saw the process end; the exit code is its own.
+                self.assertEqual(
+                    (ended == "during", 0), (stopped["stopped"], stopped.get("exit_code"))
+                )
+                self.assertNotIn("ending", stopped, "the answer carries no client output")
                 self.assertEqual([], executions.reap_launches(self.conn), "the stop recorded it")
                 if client == "codex":
                     self.assertFalse(os.path.exists(os.path.dirname(live.result_path)))

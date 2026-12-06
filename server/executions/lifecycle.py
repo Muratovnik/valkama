@@ -288,8 +288,9 @@ def stop_work_item(conn: sqlite3.Connection, reference: str) -> dict:
     stopped = runner.RUNNER.stop(reference)
     ending = stopped.pop("ending", None)
     if ending is not None:
-        # It had ended before the stop came, unseen: it keeps the verdict it reached,
-        # a result its client delivered included, recorded as the reap records it.
+        # Its process ended, before the stop came or under it, and the runner handed the
+        # launch over. Recorded as the reap records it, so a result its client delivered
+        # on its way out keeps its verdict, and an end without one is the stop's.
         _record_handed_over(conn, ending)
         return stopped
     if not stopped["stopped"]:
@@ -308,26 +309,16 @@ def stop_work_item(conn: sqlite3.Connection, reference: str) -> dict:
             author="runner",
         )
         conn.commit()
-        return stopped
-    note = "launch stopped from the platform"
-    if not stopped.get("tree"):
-        note += "; its client ended, but not every process it started was seen to end"
-    # The runner handed the launch over, and launches its item again once this is recorded.
-    try:
-        _record_stop(conn, stopped, results.stopped(), note=note)
-    finally:
-        runner.RUNNER.recorded(str(stopped["launch_id"]))
     return stopped
 
 
 def _record_stop(conn: sqlite3.Connection, ended: dict, result: dict, *, note: str) -> None:
     """Record a launch the owner stopped: its attempt, its sessions and a note on its item.
 
-    From the stop that saw its process end, or from the reap that saw it end after
-    a stop could not (`Runner.stop`), with `result`, the stopped verdict
-    (`results.stopped`): the owner ended the attempt before its client reported, so
-    it is `cancelled`. A launch that had already ended when the stop came is not
-    one of these; it is recorded as the reap records it (`stop_work_item`). An
+    From an ending whose verdict is the stopped one (`results.stopped`), which
+    `results.classify` gives a launch a stop was asked of and whose client did not
+    report: the owner ended the attempt, so it is `cancelled`. A launch whose client
+    reported first is not one of these; it keeps its verdict (`_record_ending`). An
     attempt that already has a verdict keeps it: the guarded close refuses, and the
     note says so rather than overwriting it.
     """
@@ -400,15 +391,21 @@ def _record_ending(conn: sqlite3.Connection, item: dict) -> None:
     """Everything one finished launch owes its work item."""
 
     result = item["result"]
+    # Only a stop that saw its process end knows whether the whole tree went (`tree`).
+    leftover = (
+        "its client ended, but not every process it started was seen to end"
+        if item.get("tree") is False
+        else ""
+    )
     if result["outcome"] == results.STOPPED:
-        # A stop was asked and could not see the end come: the owner ended this
+        # A stop was asked and the client ended without reporting: the owner ended this
         # attempt, whatever exit code the kill left behind (`results.classify`).
         _record_stop(
             conn,
             item,
             result,
             note="launch stopped from the platform; its process ended after the stop"
-            f" (exit {item['exit_code']})",
+            f" (exit {item['exit_code']})" + (f"; {leftover}" if leftover else ""),
         )
         return
     reference = str(item["reference"])
@@ -444,9 +441,8 @@ def _record_ending(conn: sqlite3.Connection, item: dict) -> None:
     # The ending moves nothing. Work goes to review only with the question of what the
     # owner is to check, which the agent that did it asks; the result contract tells it
     # so. A task the agent left at work waits for its lease to lapse, with this note.
-    planning_service.comment_work_item(
-        conn, reference, _note(item, result, failed), author="runner"
-    )
+    note = _note(item, result, failed) + (f"\n{leftover}" if leftover else "")
+    planning_service.comment_work_item(conn, reference, note, author="runner")
     conn.commit()  # finish this attempt before the next session-end ingest
 
 

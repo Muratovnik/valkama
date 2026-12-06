@@ -885,11 +885,12 @@ class Runner:
         watch. `tree` keeps the tree stop's own answer. A process
         that still runs stays registered, `stopped` False with no exit code, so a
         second stop can try again and the reap sees its own end; so does one whose
-        tree stop raised, with `failed` True. A launch this
-        stop releases is handed over to its caller, who records its ending and
-        says so (`recorded`). So is one that had already ended unseen when the stop
-        came, `stopped` False with its exit code, and with `ending`, what a reap hands
-        over of it (`reap`): the stop did not end it, and its verdict is its own.
+        tree stop raised, with `failed` True. A launch that ended, with its exit
+        code, is handed over to its caller with `ending`, what a reap hands over of
+        it (`reap`), and the caller records it and says so (`recorded`). `stopped`
+        True is one this stop saw end, and its `ending` carries `tree`; False is one
+        that had already ended unseen when the stop came. Either keeps a result its
+        client delivered before it went, which no stop discards.
         """
 
         with self._lock:
@@ -916,13 +917,7 @@ class Runner:
             "client_session_id": live.capture.client_session_id,
         }
         if code is not None:
-            # Read as the reap reads it, before its runtime, where a client may have
-            # left its result, is cleared.
-            try:
-                ending = self._ending_of(reference, live, code)
-            except BaseException:
-                self.recorded(live.launch_id)
-                raise
+            ending = self._hand_over(reference, live, code)
             identity["client_session_id"] = ending["client_session_id"]
             return {**identity, "stopped": False, "exit_code": code, "ending": ending}
         failed = False
@@ -948,25 +943,37 @@ class Runner:
             # stopped again and the reap sees its end. `stop_asked` stays: the kill may
             # have landed before the failure, and an end without a result is then the
             # stop's, while a client that ran on to its result keeps that.
-            ended = not failed and live.process.poll() is not None
-            if ended:
+            code = None if failed else live.process.poll()
+            if code is not None:
                 del self._running[reference]
                 self._ending[live.launch_id] = reference
-        # Read once the tree is down, so an identity announced meanwhile is included.
-        identity["client_session_id"] = live.capture.client_session_id
-        if not ended:
+        if code is None:
+            identity["client_session_id"] = live.capture.client_session_id
             unconfirmed = {**identity, "stopped": False, "exit_code": None, "tree": False}
             return {**unconfirmed, "failed": True} if failed else unconfirmed
-        self._clear_handed_over(live)
-        return {**identity, "stopped": True, "cwd": live.cwd, "tree": stopped_tree}
+        # Read once the tree is down, so an identity announced meanwhile is included. The
+        # client may have delivered its result on its way out, before or under the kill:
+        # `stop_asked` makes an end without one the stop's, and one with it keeps it.
+        ending = {**self._hand_over(reference, live, code), "tree": stopped_tree}
+        identity["client_session_id"] = ending["client_session_id"]
+        return {
+            **identity,
+            "stopped": True,
+            "cwd": live.cwd,
+            "exit_code": code,
+            "tree": stopped_tree,
+            "ending": ending,
+        }
 
-    def _clear_handed_over(self, live: RunningLaunch) -> None:
-        """Clear the runtime of a launch a stop hands over; one that raised hands nothing over."""
+    def _hand_over(self, reference: str, live: RunningLaunch, code: int) -> dict:
+        """The ending of a launch a stop claimed, read as the reap reads it.
 
-        if live.runtime is None:
-            return
+        Read before its runtime, where a client may have left its result, is cleared.
+        One that raised hands nothing over, so nothing will record it.
+        """
+
         try:
-            live.runtime.cleanup()
+            return self._ending_of(reference, live, code)
         except BaseException:
             self.recorded(live.launch_id)
             raise
