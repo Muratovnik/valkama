@@ -171,9 +171,9 @@ class RegistryTests(ScopeCase):
         opened: list[str] = []
         real_open = scopes.open_readonly
 
-        def counted(scope: dict, *args: object) -> sqlite3.Connection:
+        def counted(scope: dict, wait: float = 5.0) -> sqlite3.Connection:
             opened.append(scope["name"])
-            return real_open(scope, *args)
+            return real_open(scope, wait)
 
         with mock.patch.object(scopes, "open_readonly", side_effect=counted):
             scopes.attach(self.primary, "fresh", fresh)
