@@ -206,6 +206,7 @@ defineExpose({ askOutcome, readQuestions: questions.readNow, revealChecklist, re
       <ul
         class="checklist"
         data-hint-list="wide-rows"
+        data-hint-walk
       >
         <!-- The step, its one action at the row's end, and who holds or closed
              it directly under the step's own text. The action used to be a full

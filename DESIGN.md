@@ -1681,7 +1681,11 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   arrows, Home and End walk its texts in reading order and stop at its ends, and Tab comes back to
   the text last walked to. A walk inside one is a part of it, so the card's agents, with their
   dates, ids and figures of usage, are one stop, and so are a goal's participants, its watchers,
-  the usage lines and the commits under the Volumes numbers. A text in a table's row no walk holds
+  the usage lines and the commits under the Volumes numbers. A walk's list may hold controls
+  between its texts, as a discussion holds a Reply on every comment: Tab still stops at each
+  control where it stands and at the walk's one text where that stands, so the sessions of a
+  discussion or of the activity, the holders of a checklist's steps and the bars of the quota's
+  windows cost one stop each list, not one a row. A text in a table's row no walk holds
   is the row's and no stop of its own. Before, an agent's dates and id were out of the keyboard's
   reach, and a stop each would have been forty on a task of ten agents. At rest nothing changes:
   a stop shows only by its focus ring.

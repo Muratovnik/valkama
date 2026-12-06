@@ -149,7 +149,10 @@ function selectEditor(value: string) {
 </script>
 
 <template>
-  <SettingsGroup :title="t('open.settings.title')">
+  <SettingsGroup
+    :title="t('open.settings.title')"
+    data-hint-walk
+  >
     <template
       v-if="placesUnknown"
       #note
