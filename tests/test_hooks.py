@@ -778,6 +778,73 @@ class IngestTests(StoreCase):
                     many, few + 20, f"{few} steps behind 100 rows, {many} behind 10 000"
                 )
 
+    def test_a_long_running_agents_stop_reads_no_more_for_how_long_it_ran(self) -> None:
+        """An agent started at 08:00 stops at 10:00, after its session wrote many rows.
+
+        Its start is known, so the stop's time cannot be its earliest: the stop must not
+        read what the session wrote while the agent ran to learn that.
+        """
+
+        def steps(session: str, earlier: int) -> int:
+            self.write(
+                lifecycle(
+                    event="subagent-start",
+                    session_id=session,
+                    uid=numbered_uid(earlier, 0),
+                    at="2026-10-31T08:00:00.000Z",
+                    agent_id="a1",
+                    agent_type="Explore",
+                    cwd="C:/work",
+                )
+            )
+            self.conn.executemany(
+                "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
+                " received_at, occurred_at, session_id)"
+                " VALUES (?, 'turn_end', 'confirmed', 'hook', ?, ?, ?)",
+                [
+                    (
+                        f"{session}-{n}",
+                        "2026-10-31T09:00:00.000Z",
+                        "2026-10-31T09:00:00.000Z",
+                        session,
+                    )
+                    for n in range(earlier)
+                ],
+            )
+            self.conn.commit()
+            counted = [0]
+
+            def step() -> int:
+                counted[0] += 1
+                return 0
+
+            self.conn.set_progress_handler(step, 1)
+            try:
+                current = sessions.touch(
+                    self.conn,
+                    sessions.subagent_session_id(session, "a1"),
+                    client="claude",
+                    at="2026-10-31T10:00:00.500Z",
+                    parent_session_id=session,
+                    agent_id="a1",
+                )
+            finally:
+                self.conn.set_progress_handler(None, 1)
+            self.conn.commit()
+            self.assertTrue(current)
+            row = self.session(sessions.subagent_session_id(session, "a1"))
+            assert row is not None
+            self.assertEqual(
+                ("2026-10-31T08:00:00Z", "2026-10-31T10:00:00Z"),
+                (row["started_at"], row["last_seen"]),
+            )
+            return counted[0]
+
+        few = steps("long-100", 100)
+        many = steps("long-10000", 10_000)
+        self.assertGreater(few, 0)
+        self.assertLessEqual(many, few + 20, f"{few} steps behind 100 rows, {many} behind 10 000")
+
     def test_a_subagent_has_its_own_row_under_its_parent(self) -> None:
         self.write(lifecycle(event="session-start", uid=UID_A, at="2026-10-31T10:00:00.000Z"))
         self.write(

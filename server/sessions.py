@@ -348,12 +348,16 @@ def touch(
     an event is current unless one of the agent's own hook events happened after it,
     a current one sets `last_seen` to its own time, and `started_at` is the
     earliest time any of them gave: the parent's time stands only until the first of
-    them is known.
+    them is known. The label writes none of the columns an event describes, so one of
+    them set says an own event made or moved the row and the store holds it: then the
+    rows the session wrote since the agent started are not read to learn that.
     """
 
     second = _second(at)
     row = conn.execute(
-        "SELECT last_seen, started_at FROM sessions WHERE id = ?", (session_id,)
+        "SELECT last_seen, started_at,"
+        " cwd <> '' OR transcript_path <> '' OR client_version <> '' FROM sessions WHERE id = ?",
+        (session_id,),
     ).fetchone()
     described = {
         "cwd": cwd,
@@ -375,8 +379,10 @@ def touch(
         current = not _happened_later(conn, parent_session_id, at, agent_id)
         updates = ["last_seen = ?" if current else "last_seen = MAX(last_seen, ?)"]
         started_at = str(row[1])
-        replaces = second > started_at and not _own_event_known(
-            conn, parent_session_id, agent_id, at, started_at
+        replaces = (
+            second > started_at
+            and not row[2]
+            and not _own_event_known(conn, parent_session_id, agent_id, at, started_at)
         )
         updates.append("started_at = ?" if replaces else "started_at = MIN(started_at, ?)")
         values.append(second)
