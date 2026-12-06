@@ -2498,17 +2498,7 @@ def _transition(
         # What was put off until this item comes back in the same transaction.
         how = "cancelled" if target["category"] == "cancelled" else "completed"
         brought_back += _return_waiting(conn, [identity], how)
-    asked = None
-    if into_review:
-        asked = questions.ask(
-            conn,
-            identity,
-            kind="question",
-            prompt=check,
-            fields=request_model.fields(list(request_model.REVIEW_FIELDS)),
-            author=author,
-            purpose=transitions.REVIEW,
-        )
+    asked = _ask_review(conn, identity, check, author) if into_review else None
     # Out of triage or deferred the item had no basis, so the move that accepts it gave one.
     if opened and gives is not None and current["category"] in model.UNACCEPTED_CATEGORIES:
         # The order of bases for what is under it, read with the item now accepted.
@@ -3441,6 +3431,26 @@ def _cancelled_summary(row: sqlite3.Row, served: str, why: str) -> dict:
     if why:
         summary["why"] = why
     return summary
+
+
+def _ask_review(conn: sqlite3.Connection, identity: str, check: str, author: str | None) -> str:
+    """Ask the owner the question of review `check` on the item, and answer its id.
+
+    An item has one live question of review, the latest it asked: any older one still
+    pending, as a merge by an earlier build could leave on its survivor, ends withdrawn
+    first, so the owner is offered one confirmation of the work.
+    """
+
+    questions.end(conn, identity, "withdrawn", author, purpose=transitions.REVIEW)
+    return questions.ask(
+        conn,
+        identity,
+        kind="question",
+        prompt=check,
+        fields=request_model.fields(list(request_model.REVIEW_FIELDS)),
+        author=author,
+        purpose=transitions.REVIEW,
+    )
 
 
 def _to_check(value: object, into_review: bool, target: sqlite3.Row) -> str:
@@ -5176,7 +5186,8 @@ def merge_work_items(
     that would now tie the survivor to itself. A question whether to take up
     again a merged item put off ends withdrawn unless the survivor is put off too, and
     a merged item's question of review always does: only the survivor's own review
-    completes or returns the survivor.
+    completes or returns the survivor. A survivor in review that takes in work in review
+    ends its own question too and asks one that holds every to_check (`_joined_review`).
 
     Each write is one a single tool makes, with that tool's event, so a build
     that knows nothing of merging reads the result as links, checklists
@@ -5208,6 +5219,7 @@ def merge_work_items(
             )
         cancels.append(target)
     note = model.text_field(reason, "reason", limit=MERGE_REASON_LIMIT, required=False)
+    review = _joined_review(conn, survivor, merged)
     conn.execute("SAVEPOINT planning_merge")
     try:
         answer = _fold(
@@ -5220,6 +5232,7 @@ def merge_work_items(
             note=note,
             force=force,
             author=author,
+            review=review,
         )
     except BaseException:
         conn.execute("ROLLBACK TO planning_merge")
@@ -5347,8 +5360,10 @@ def _fold(
     note: str,
     force: bool,
     author: str | None,
+    review: str | None,
 ) -> dict:
-    """The writes of a merge, in order, once every refusal has had its say."""
+    """The writes of a merge, in order, once every refusal has had its say; `review` is the
+    question of review the survivor asks once the merged items are folded in."""
 
     survivor_id = str(survivor["work_item_id"])
     survivor_ref = read_model.reference(conn, survivor)
@@ -5388,7 +5403,9 @@ def _fold(
         )
         _return_without_subject(conn, identity, survivor_state, author)
         if _review_without_subject(conn, identity, author):
-            warnings.append(_review_ended(reference, survivor_ref, survivor_state))
+            warnings.append(
+                _review_ended(reference, survivor_ref, survivor_state, joined=review is not None)
+            )
         # Only a question to the owner is said to wait on the survivor: a list waits for
         # nobody, and a request asked of an agent session waits for that session.
         waiting_on = conn.execute(
@@ -5485,6 +5502,14 @@ def _fold(
                 "moved": moved,
             }
         )
+    if review is not None:
+        # The survivor's own question asked about its work alone: it ends, as history, and
+        # one question asks about the merged work, as entering review asks it.
+        _ask_review(conn, survivor_id, review, author)
+        warnings.append(
+            f"{survivor_ref} asks one new review question that holds the to_check of each item"
+            " in review, under its reference; its earlier one ended withdrawn"
+        )
     totals = {name: sum(entry["moved"][name] for entry in report) for name in report[0]["moved"]}
     body = (
         f"Merged {', '.join(entry['reference'] for entry in report)} into this item:"
@@ -5522,17 +5547,56 @@ def _review_without_subject(conn: sqlite3.Connection, identity: str, author: str
     The question asks about the work as it stood in review in its own item, and that item
     closes as a duplicate. Moved pending, its answer would complete or return the survivor,
     which did not enter review with that work, and a survivor in review would offer two
-    confirmations of one change. It moves to the survivor ended, as history; the
-    survivor's own review, if it is in one, is what the owner answers for the merged work.
+    confirmations of one change. It moves to the survivor ended, as history; a survivor in
+    review asks one question for the merged work instead (`_joined_review`).
     """
 
     return bool(questions.end(conn, identity, "withdrawn", author, purpose=transitions.REVIEW))
 
 
-def _review_ended(reference: str, survivor_ref: str, survivor_state: sqlite3.Row) -> str:
+def _joined_review(
+    conn: sqlite3.Connection, survivor: sqlite3.Row, merged: list[sqlite3.Row]
+) -> str | None:
+    """The `to_check` of the one question of review a survivor in review asks when work in
+    review merges into it; None when the merge asks none.
+
+    Each item in review gives the `to_check` of its live question, the latest it asked,
+    under its reference, the survivor's first. Refused when they would not fit one question.
+    """
+
+    if read_model.state_by_id(conn, str(survivor["state_id"]))["category"] != transitions.REVIEW:
+        return None
+    parts = []
+    joined = False
+    for row in [survivor, *merged]:
+        if read_model.state_by_id(conn, str(row["state_id"]))["category"] != transitions.REVIEW:
+            continue
+        live = questions.latest_asked(conn, str(row["work_item_id"]), transitions.REVIEW)
+        if live is not None and live["status"] == "pending":
+            parts.append(f"{read_model.reference(conn, row)}:\n{live['prompt']}")
+            joined = joined or row is not survivor
+    if not joined:
+        return None
+    check = "\n\n".join(parts)
+    if len(check) > TO_CHECK_LIMIT:
+        survivor_ref = read_model.reference(conn, survivor)
+        raise model.PlanningError(
+            f"the to_check of the items in review would take {len(check)} characters in"
+            f" {survivor_ref}'s one review question, which holds at most {TO_CHECK_LIMIT}:"
+            f" move {survivor_ref} out of review, merge, and enter review again with a"
+            " to_check that covers the merged work"
+        )
+    return check
+
+
+def _review_ended(
+    reference: str, survivor_ref: str, survivor_state: sqlite3.Row, *, joined: bool
+) -> str:
     """The warning that a merged item's question of review ended in the merge."""
 
-    if survivor_state["category"] == "review":
+    if joined:
+        then = f"its to_check stands in {survivor_ref}'s new review question"
+    elif survivor_state["category"] == "review":
         then = f"{survivor_ref}'s own review is the one the owner answers for the merged work"
     else:
         then = f"move {survivor_ref} to review to ask the owner about the merged work"

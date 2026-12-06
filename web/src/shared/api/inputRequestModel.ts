@@ -2,6 +2,7 @@ import { promptMessageSchema } from '@/shared/api/composedTextModel.ts'
 import { boundedList, boundedText, positiveInt, strictObject, z } from '@/shared/api/contract.ts'
 import { ACTION_OUTCOMES, actionSchema } from '@/shared/api/inputRequestAction.ts'
 import { WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
+import { serverText } from '@/shared/api/planningText.ts'
 import { otherSpaceSchema } from '@/shared/api/planningSpaceModel.ts'
 import {
   planningCoverageSchema,
@@ -195,6 +196,8 @@ const requestSchema = strictObject({
   /** The write the question is about, which waits for the owner; only on such a question. */
   action: actionSchema.optional(),
   carried_out: carriedOutSchema.optional(),
+  /** Why an answer carried nothing out, on the answer's own record only: a review question that no longer applies. */
+  warnings: z.array(serverText()).optional(),
 })
   .refine(
     (request) => new Set(request.fields.map((field) => field.id)).size === request.fields.length,

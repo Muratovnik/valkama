@@ -769,7 +769,9 @@ and withdrawn only by the session that asked (`not_asker`); while the session as
 has ended or gone quiet, it reads expired with `session_gone`. The question a move
 into review asks is the owner's to answer (`owner_only` refuses an agent); the
 answer completes the item or returns it to ready, and withdrawing it, which only the
-asking session does, returns it to ready too. The question Valkama asks to confirm a
+asking session does, returns it to ready too. Only the latest such question, while the
+item stands in review, moves it: entering review ends an older one still pending, and
+an answer to any other moves nothing and comes back with `warnings`. The question Valkama asks to confirm a
 goal or stage nobody confirmed (purpose `confirm`) is the owner's too, and nobody
 withdraws it; the owner's answer completes it or leaves it to the next session that
 takes work in its space. So is every question of purpose `goal`, `task`, `cancel` or
@@ -869,7 +871,9 @@ strongest source: named, then commits, then migrated); `moved.comments` counts
 the comment rows, replies included. A list goes with the comment it stands
 under. A merged item's question of review ends withdrawn and moves as history:
 only the survivor's own review is answered for the merged work, so a survivor
-not in review goes there with a `to_check` that covers it. What stays on a merged
+not in review goes there with a `to_check` that covers it. A survivor in review
+that takes in work in review ends its own question too and asks one new one that
+holds each item's `to_check` under its reference. What stays on a merged
 item: its history, reports with their threads and
 lists, description, labels and parent. Each merged item is linked `duplicates`
 to the survivor, gets a summary naming it, is released and closes in its
