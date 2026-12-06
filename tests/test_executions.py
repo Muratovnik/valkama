@@ -1003,8 +1003,21 @@ class ExecutionRecordTests(LaunchHarness):
             },
             statuses,
         )
+        # The note is written only when the earlier attempt's end is recorded: an end
+        # that failed still closes its row with the same verdict (`reap_launches`).
+        earlier_note = (
+            "launch outcome=unexpected_no_change exit_code=0"
+            if path == "reap"
+            else "launch stopped from the platform"
+        )
+        item = planning.get_work_item(self.conn, reference)
+        self.assertEqual(
+            1,
+            sum(comment["body"].startswith(earlier_note) for comment in item["comments"]),
+            "the earlier attempt's end is recorded once",
+        )
         self.assertEqual("active", sessions.session_context(self.conn, shared)["status"])
-        claim = planning.get_work_item(self.conn, reference)["claim"]
+        claim = item["claim"]
         self.assertEqual(("live", shared), (claim["state"], claim["session_id"]))
 
         # The resume's own end is the session's end.
