@@ -20,6 +20,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -474,6 +475,60 @@ class ToolCallTests(StoreCase):
         self.assertEqual("", self.attention())
         self.call()
         self.assertEqual(1, len(self.rows(turns.RESUME)), "nothing waits any more")
+
+    def test_two_parallel_calls_after_one_permission_record_one_resume(self) -> None:
+        """Both calls read the wait before either writes; each opens its own connections."""
+
+        self.lived("user-prompt-submit", "notification", notification_type="permission_prompt")
+        read = turns.waits
+        both_read = threading.Barrier(2, timeout=10)
+        local = threading.local()
+
+        def waits(conn: sqlite3.Connection, session_id: object, agent_id: object) -> bool:
+            answer = read(conn, session_id, agent_id)
+            if not getattr(local, "read", False):
+                local.read = True
+                both_read.wait()
+            return answer
+
+        payload = json.dumps(
+            {
+                "session_id": SESSION,
+                "hook_event_name": "PostToolUse",
+                "tool_name": "Bash",
+                "tool_input": {"command": "ls"},
+            }
+        ).encode()
+        codes: list[int] = []
+
+        def call() -> None:
+            codes.append(entry.main(["claude", "post-tool-use"], io.BytesIO(payload), io.BytesIO()))
+
+        err = io.StringIO()
+        with mock.patch.object(turns, "waits", waits), mock.patch.object(sys, "stderr", err):
+            calls = [threading.Thread(target=call) for _ in range(2)]
+            for thread in calls:
+                thread.start()
+            for thread in calls:
+                thread.join(30)
+        self.assertEqual(([0, 0], ""), (codes, err.getvalue()))
+        self.assertEqual([], spool.pending(spool.directory(self.path)))
+        self.assertEqual(1, len(self.rows(turns.RESUME)))
+
+    def test_a_resume_the_spool_delivers_after_the_wait_ended_adds_none(self) -> None:
+        """A call's resume waits in the spool; the next call ends the same wait directly."""
+
+        self.lived("user-prompt-submit", "notification", notification_type="permission_prompt")
+        with mock.patch.object(ingest, "open_light", side_effect=ingest.UnwritableError("busy")):
+            self.call()
+        self.call()
+        conn = ingest.open_light(self.path, store.STORE_SCHEMA_VERSION)
+        try:
+            self.assertEqual(0, ingest.drain(conn, spool.directory(self.path)).inserted)
+        finally:
+            conn.close()
+        self.assertEqual([], spool.pending(spool.directory(self.path)))
+        self.assertEqual(1, len(self.rows(turns.RESUME)))
 
     def test_a_late_tool_call_after_the_turn_ended_reopens_nothing(self) -> None:
         self.write(

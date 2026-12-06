@@ -267,7 +267,10 @@ one `resume`, which the live reading takes as its last event as it takes a promp
 the session and the input's `agent_id`, `''` for the session's own conversation, so
 a subagent's tool call never answers its parent's wait; a parent with a live
 subagent is at work by that subagent anyway. The next call finds the `resume` last
-and records nothing.
+and records nothing. The write reads the wait again in its own transaction, which holds
+the store's lock, and records the `resume` only if the agent still waits: two calls in
+parallel after one permission can both read the wait, and the one that writes second
+finds the other's `resume` and records nothing.
 
 Last means last to happen, by `occurred_at`, and the newest row need not be that
 event. The spool delivers an event late: a prompt that waited in the spool reaches the
@@ -302,7 +305,8 @@ the first: no difference past the noise. That run predates the second read, whic
 adds about 10 µs at the median. Codex has no `Notification`, so its tool calls read nothing for this.
 
 **The spool.** A `resume` that cannot be written now is spooled as any event is, as
-a version 1 line. A build from before it sets such a line aside as `*.rejected`, as
+a version 1 line. Delivered later, it is recorded only if its agent still waits then:
+one whose wait another call or a newer event ended in the meantime is dropped. A build from before it sets such a line aside as `*.rejected`, as
 it does an event it does not know; a typed notification is a line it still reads,
 and it keeps the type without reading it.
 

@@ -56,8 +56,16 @@ _SAME_RUN_SOURCES = frozenset({sessions.COMPACTED_START, "clear"})
 def record(
     conn: sqlite3.Connection, event: HookEvent, *, delivery: str, spooled_at: str | None = None
 ) -> bool:
-    """Record one event inside the caller's transaction; false when it was already there."""
+    """Record one event inside the caller's transaction; false when it was already there.
 
+    A `resume` is recorded only while its agent still waits (`turns.waits`), read in
+    this transaction, which holds the store's write lock: of two tool calls that read
+    the same wait before either wrote, the second finds the first one's resume and
+    records nothing, and so does one the spool delivers after the wait ended.
+    """
+
+    if event.kind == turns.RESUME and not turns.waits(conn, event.session_id, event.agent_id):
+        return False
     cursor = conn.execute(
         "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
         " delivery, occurred_at, spooled_at, client, hook_event, session_id, agent_id,"
