@@ -901,7 +901,9 @@ whole while the row has room for it, and shown whole in its hint, its «…» ag
 folder in every row: given the whole room before the last folder, the cut start hid whole
 letters and left what was left of one empty after its «…», from none to some 8px; a last
 folder cut too leaves the start its first letter and the whole «…», which a fixed share drew as
-the letter and one dot; and its remove. A focused remove that leaves with its row hands the
+the letter and one dot; and its remove. The radio is named by the project's name and described
+by its folder, so a reader walking the radios hears which folder each one is, and focus a key
+brings onto it lays a cut folder whole (Hints). A focused remove that leaves with its row hands the
 focus to the next row's remove, else the one before, else to «Add project», where the page lost
 it. The default has no remove while the space has other
 projects, so the window repeats the server's rule rather than meeting its refusal, and the first
@@ -1167,7 +1169,52 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   hover and does what it does,
   and the pointer anywhere on it holds it up. A width that leaves the text whole takes it down
   without a hover, and one that cuts it again lays it again; a zoom or a move of the graph's
-  camera lays it again on the text, or takes it down where the text went out of sight. A list
+  camera lays it again on the text, or takes it down where the text went out of sight. A cut
+  text that is no control — nothing presses it, it holds no control and stands in none, as the
+  scope's words beside an Analytics section's heading — is a Tab stop while it is cut, by one
+  rule for every such text (`cutTextStops`), and focus a key brings there lays its whole words at
+  once, as on a control; whole, it is none, and Tab passes it by. A name that is a control is
+  reached as that control, one in a list, tree or table its keys walk as that row or cell, and one
+  in what labels or describes a control as that control: focus a key brings onto a press, a row
+  or a cell lays at once the whole words of the first cut text it holds as its own
+  (`focusAnchorOf`), as a chain's row its title, and onto any control those of the first cut text
+  in what labels or describes it — a `<label>` around it or for it, what its `aria-labelledby` or
+  `aria-describedby` names — as a question's radio its option's cut excerpt and a space's radio
+  its project's cut folder, unless it has a hint of its own; a text in a control inside it is that
+  control's. A tree's row lays its title, and → to the holder's cell lays the holder's name; a
+  field's words are its label's alone, and a list and a landing hold none of their own. Before,
+  focus on a row of a goal's contents stood on the row while its cut title lay in the row's cell,
+  and focus on a question's radio while its option's cut excerpt lay in the label around it, and
+  neither showed anything. A field that keeps focus over its list and names the highlighted row
+  (`aria-activedescendant`), as the task finder's, the `@` list's and the Work filter's menu do,
+  stands on that row and holds no words of its own while it names one: a key that moves the
+  highlight lays at once the whole words of the cut text the row holds as its own, where and in
+  the type the pointer's rest lays them, and takes the old row's down; a row whose words
+  are whole lays none, and Escape takes them down and goes no further. Only the keys that move a
+  highlight (the arrows, Home, End, Page Up and Page Down) lay a row's words, and only for the
+  highlight the list puts in answer to that key. Focus arriving on the field lays nothing, and a
+  highlight the pointer moves lays nothing and takes a key's words down, and so does one the page
+  puts on rows that arrive, for a typed word or after a key that opened the list again, as a key
+  that acts brings no hint: the pointer raises a row's cut words as before, and the list the page
+  brought is its answer. Ctrl+K stood for a move, so the task finder reopened on its words laid
+  its first row's, and the first Escape took them down instead of the finder. Before, the keys
+  walked those rows with focus in the field, and no row's cut words ever showed. A control, or a
+  highlighted row, that cuts several texts of its own lays them on one surface over it
+  (`cutTogetherOf`): every one from the first it cuts to the last, a whole one between them
+  too, in reading order and
+  whole, from the first one's first letter and in its type, joined by what the control shows
+  between them, as a side panel's link its «›», or by a space where nothing stands there; the
+  cells of a row its keys walk lay theirs one by one, as above. The pointer still lays each over
+  itself. For every text after the first this departs, by the owner's decision, from whole
+  words lying over their own cut text in its place. Before, focus laid the first alone, and a
+  link that cut its goal kept its cut title from the keys. The stops are settled as each Tab
+  goes down, either way, and a press of the pointer ends the
+  walk and takes them away before anything takes focus, so a press gives focus where it gave it
+  before. Focus stays on such a text when a width leaves it whole, which takes its words down, and
+  a width that cuts it again lays them again, unless Escape took them down there. A reader is told
+  it by its own words, whole in the page, with no name or description added, so they are heard
+  once. Before, Tab went from a section heading's «ⓘ» past a long space name cut at its second line
+  to the section's choice, and a keyboard reader who sees never read the name. A list
   declares itself once on
   its container (`data-hint-list`), and its rows say nothing: in it every other hint stands
   aside of the list, level with its row's

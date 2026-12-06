@@ -6,7 +6,7 @@
  * The directive files the text against the element and marks it with the words, as
  * `data-tooltip`, and nothing more: no wrapper, no listener, no popup per element. The hint
  * manager (`hintManager.ts`) hears the pointer and the focus for every hint, and finds the marked
- * element through the rules below (`pointerAnchorOf`, `focusAnchorOf`).
+ * element through the rule below (`pointerAnchorOf`) and what focus shows (`focusWords.ts`).
  *
  *     <button v-tooltip.name="t('refresh.title')">       an icon's name, always
  *     <a v-tooltip.clipped="name">{{ name }}</a>          only while its text is cut
@@ -62,7 +62,11 @@
  * For assistive technology it does what `title` did. With nothing else naming the element
  * the hint is its name, as `aria-label`; otherwise it is its description, through
  * `aria-describedby` and a hidden copy of the words the host keeps, unless it says nothing
- * the name does not, which would only be heard twice.
+ * the name does not, which would only be heard twice. A cut text that is no control is reached
+ * from the keyboard by one rule, `cutTextStops.ts`: a Tab stop while it is cut. One a control
+ * holds as its own, as a tree's row its title or a radio the excerpt in its `<label>`, is reached as
+ * that control: focus on it shows the whole words (`focusAnchorOf`), and adds nothing to what a
+ * reader hears of it.
  */
 import { shallowReactive } from 'vue'
 import type { Directive, DirectiveBinding } from 'vue'
@@ -333,12 +337,13 @@ const pickerOf = (element: Element) => {
 }
 
 /** The area the element stands in, which speaks with the one hint it holds, if any. */
-const areaOf = (element: Element) => element.closest<HTMLElement>('[data-tooltip-area]')
+export const tooltipAreaOf = (element: Element) =>
+  element.closest<HTMLElement>('[data-tooltip-area]')
 
 /** The element an event happened on or in, if it shows a hint: its area's, inside one. */
 export function tooltipAnchorOf(target: EventTarget | null): HTMLElement | null {
   if (!(target instanceof Element)) return null
-  const area = areaOf(target)
+  const area = tooltipAreaOf(target)
   return area
     ? area.querySelector<HTMLElement>('[data-tooltip]')
     : target.closest<HTMLElement>('[data-tooltip]')
@@ -367,23 +372,14 @@ export function pointerAnchorOf(
   return speaker ?? element
 }
 
-/**
- * The element whose hint focus on `target` shows: its own, its area's, or, for a control with no
- * hint of its own inside an element whose hint is its words whole (`clipped`), that element's,
- * since the control's words are a part of the words it cuts: a table's row name with an id after
- * it holds that hint on the line, and focus on the name's press showed nothing of what the
- * pointer saw there. A control inside an element with any other hint shows none: it is not that
- * element, and what the element's hint says is not its own.
- */
-export function focusAnchorOf(target: EventTarget | null): HTMLElement | null {
-  const anchor = tooltipAnchorOf(target)
-  if (!anchor || !(target instanceof Element)) return null
-  if (anchor === target || areaOf(target)?.contains(anchor)) return anchor
-  return tooltipOf(anchor)?.kind === 'clipped' ? anchor : null
+/** Whether the element's hint says its words whole while they are cut: `clipped`, or `words`. */
+export function saysCutWords(element: Element) {
+  const tooltip = tooltipOf(element)
+  return tooltip !== undefined && (tooltip.clipped || tooltip.words !== '')
 }
 
 /** The element whose hover holds `anchor`'s hint up: its area, or itself. */
-export const tooltipReachOf = (anchor: HTMLElement) => areaOf(anchor) ?? anchor
+export const tooltipReachOf = (anchor: HTMLElement) => tooltipAreaOf(anchor) ?? anchor
 
 /**
  * Whether the pointer at `x`, `y` on `anchor` reaches its words: anywhere on it, or only over the
@@ -399,14 +395,14 @@ export function onTooltipWords(anchor: HTMLElement, x: number, y: number): boole
 }
 
 /** Whether the element stands in an area, which speaks with the one hint it holds. */
-export const inTooltipArea = (element: Element) => areaOf(element) !== null
+export const inTooltipArea = (element: Element) => tooltipAreaOf(element) !== null
 
 /**
  * The key of the main row of `anchor`'s hint that `part` stands for (`data-tooltip-row`): only
  * a part of the area `anchor` speaks for, and none for the area's own ground.
  */
 export function tooltipRowOf(anchor: HTMLElement, part: Element | null): string | null {
-  const area = areaOf(anchor)
+  const area = tooltipAreaOf(anchor)
   const row = part?.closest<HTMLElement>('[data-tooltip-row]')
   return area && row && area.contains(row) ? (row.dataset.tooltipRow ?? null) : null
 }
