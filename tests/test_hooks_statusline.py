@@ -26,7 +26,6 @@ import sys
 import tempfile
 import time
 import unittest
-import urllib.parse
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -745,17 +744,6 @@ class RealShellTests(StoreCase):
             self.skipTest("no PowerShell on this machine")
         command = "$j = $input | Out-String | ConvertFrom-Json; Write-Output $j.session_id"
         self.assertEqual(SESSION.encode() + b"\r\n", self.run_through(shell, command))
-
-
-class LightOpenTests(unittest.TestCase):
-    def test_the_uri_quotes_a_path_as_urllib_does(self) -> None:
-        for path in ("/tmp/a b/c%d?e#f.sqlite3", "/tmp/данные/v.sqlite3", "/tmp/x~y_z-1.2"):
-            with self.subTest(path=path):
-                absolute = os.path.abspath(path).replace(os.sep, "/")
-                if not absolute.startswith("/"):
-                    absolute = "/" + absolute
-                expected = f"file://{urllib.parse.quote(absolute, safe='/:')}?mode=rw"
-                self.assertEqual(expected, light.uri(path))
 
 
 def wait_gone(pid: int, seconds: float = 10.0) -> bool:

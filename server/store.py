@@ -44,6 +44,7 @@ from .planning import words as planning_words
 from .platform import core as platform_core
 from .platform import migrations as platform_migrations
 from .quota import store as quota_store
+from .sqlite_uri import file_uri
 from .store_identity import metadata as store_metadata
 from .telemetry import liveness, usage_store
 
@@ -683,7 +684,7 @@ def open_read_only() -> sqlite3.Connection:
     `sqlite3.OperationalError` too, and the short timeout makes a busy one a refusal.
     """
 
-    conn = sqlite3.connect(_uri(db_path(), "ro"), uri=True, timeout=0.25)
+    conn = sqlite3.connect(file_uri(db_path(), "ro"), uri=True, timeout=0.25)
     try:
         stored_version = int(conn.execute("PRAGMA user_version").fetchone()[0])
         if stored_version != STORE_SCHEMA_VERSION:
@@ -692,15 +693,6 @@ def open_read_only() -> sqlite3.Connection:
         conn.close()
         raise
     return conn
-
-
-def _uri(path: str, mode: str) -> str:
-    """The store's file as an SQLite URI that opens it in `mode` and never creates it."""
-
-    absolute = os.path.abspath(path).replace(os.sep, "/")
-    escaped = absolute.replace("%", "%25").replace("?", "%3f").replace("#", "%23")
-    prefix = "file:" if escaped.startswith("/") else "file:/"
-    return f"{prefix}{escaped}?mode={mode}"
 
 
 @contextlib.contextmanager
@@ -716,8 +708,7 @@ def read_only(path: str, *, immutable: bool = False) -> Iterator[sqlite3.Connect
     answers for that being so.
     """
 
-    uri = _uri(path, "ro") + ("&immutable=1" if immutable else "")
-    conn = sqlite3.connect(uri, uri=True)
+    conn = sqlite3.connect(file_uri(path, "ro", immutable=immutable), uri=True)
     try:
         yield conn
     finally:
@@ -742,7 +733,7 @@ def connect_for_read() -> sqlite3.Connection:
     """
 
     try:
-        conn = sqlite3.connect(_uri(db_path(), "rw"), uri=True, timeout=5)
+        conn = sqlite3.connect(file_uri(db_path(), "rw"), uri=True, timeout=5)
     except sqlite3.OperationalError:
         return connect()
     try:

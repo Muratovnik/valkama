@@ -18,6 +18,7 @@ import re
 import sqlite3
 
 from .. import atomic_files
+from ..sqlite_uri import file_uri
 from ..store_identity import metadata as store_metadata
 from ..store_identity.primitives import ContractError
 
@@ -164,8 +165,7 @@ def open_readonly(scope: dict) -> sqlite3.Connection:
     """
     if not os.path.isfile(scope["path"]):
         raise ScopeError(f"scope {scope['name']!r} file is not present: {scope['path']}")
-    uri = "file:" + scope["path"].replace("?", "%3f").replace("#", "%23") + "?mode=ro"
-    connection = sqlite3.connect(uri, uri=True, timeout=5)
+    connection = sqlite3.connect(file_uri(scope["path"], "ro"), uri=True, timeout=5)
     connection.row_factory = sqlite3.Row
     try:
         connection.execute("SELECT 1 FROM planning_spaces LIMIT 1")
