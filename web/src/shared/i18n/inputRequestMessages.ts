@@ -91,6 +91,8 @@ export const inputRequestMessages = {
       expired: 'Closed — no longer waiting',
       resolvedBy: 'Resolved by {actor}',
       youAnswered: 'You answered',
+      answerMovedNothing:
+        'This question no longer applies to {reference}: your answer is recorded and changed nothing.',
       youDeclined: 'You declined',
       agentAnswered: 'Answered by agent {actor}',
       answeredBy: 'Answered by {actor}',
@@ -196,6 +198,8 @@ export const inputRequestMessages = {
       expired: 'Закрыт — ответ больше не ожидается',
       resolvedBy: 'Завершил: {actor}',
       youAnswered: 'Вы ответили',
+      answerMovedNothing:
+        'Этот вопрос больше не относится к {reference}: ответ записан, но ничего не изменил.',
       youDeclined: 'Вы отклонили',
       agentAnswered: 'Ответил агент {actor}',
       answeredBy: 'Ответил: {actor}',
