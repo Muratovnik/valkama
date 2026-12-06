@@ -42,5 +42,13 @@ export function useInspectorExecution(options: ExecutionOptions) {
     void running.start(packet, (message) => t('execution.launchFailed', { message }))
   }
 
-  return { running, submitLaunch }
+  /** A stop that did not end the launch is worded here too. */
+  function submitStop() {
+    void running.stop({
+      unconfirmed: t('execution.stopUnconfirmed'),
+      refused: (message) => t('execution.stopRefused', { message }),
+    })
+  }
+
+  return { running, submitLaunch, submitStop }
 }

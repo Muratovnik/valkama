@@ -23,6 +23,7 @@ import {
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
 
+import { isLiveAttempt } from '@/shared/api/executionModel.ts'
 import type { Execution } from '@/shared/api/executionModel.ts'
 import { actorName } from '@/shared/lib/actor.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
@@ -41,6 +42,8 @@ const props = defineProps<{
   loading: boolean
   writable: boolean
   identity?: string
+  /** What the last stop said when it did not end the launch, under the button pressed. */
+  stopNotice?: string
 }>()
 
 const emit = defineEmits<{
@@ -113,8 +116,7 @@ function commits(attempt: Execution) {
   return attempt.final_artifact?.commits.join(' · ') ?? ''
 }
 
-/** A live attempt is the one a stop applies to; there is at most one. */
-const live = computed(() => props.executions.find((attempt) => attempt.presence !== 'terminal'))
+const live = computed(() => props.executions.find((attempt) => isLiveAttempt(attempt)))
 
 const canLaunch = computed(() => props.writable && !props.busy && live.value === undefined)
 
@@ -179,6 +181,13 @@ function evidence(attempt: Execution): string {
         {{ t('execution.stop') }}
       </VButton>
     </div>
+    <p
+      v-if="stopNotice"
+      class="stop-notice"
+      role="alert"
+    >
+      {{ stopNotice }}
+    </p>
 
     <p
       v-if="waitHeld"
@@ -356,6 +365,14 @@ function evidence(attempt: Execution): string {
   margin: 0;
   color: var(--color-danger);
   font: var(--font-detail);
+}
+
+/* The stop did not happen, or not yet: a caution about the live attempt, not a failure. */
+.stop-notice {
+  margin: 0;
+  color: var(--color-warning);
+  font: var(--font-detail);
+  overflow-wrap: anywhere;
 }
 
 .execution-actions {

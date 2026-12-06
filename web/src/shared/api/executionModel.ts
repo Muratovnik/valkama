@@ -241,6 +241,11 @@ export type ExecutionCapabilities = z.infer<typeof capabilitiesSchema>
 export type Execution = z.infer<typeof executionSchema>
 export type ExecutionHistory = z.infer<typeof historySchema>
 
+/** An attempt that has not ended, which a stop applies to; an item has at most one. */
+export function isLiveAttempt(attempt: Execution): boolean {
+  return attempt.presence !== 'terminal'
+}
+
 export function validateCapabilities(value: unknown): ExecutionCapabilities {
   return parseContract(capabilitiesSchema, value, 'execution capabilities', invalid)
 }

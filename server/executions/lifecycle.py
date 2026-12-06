@@ -187,9 +187,11 @@ def _launch_reserved(
 
     session_identity = session.session_id
     # The session's start and the attempt's link to it commit together. An earlier
-    # attempt's end, which a resume's session may share, reads that link in the
-    # transaction it writes in (`_end_sessions`), so it lands before this start,
-    # which opens the session again, or sees the link and leaves the session be.
+    # attempt's end, which a resume's session may share, is recorded before this
+    # launch's reservation, which the runner refuses until it is (`Runner.reserve`),
+    # or after the reservation, when it reads that link in the transaction it writes
+    # in (`_end_sessions`) and leaves the session be. Between the claim and this
+    # start it would end the session and leave the claim abandoned to any caller.
     conn.execute("BEGIN IMMEDIATE")
     try:
         op_ingest_session_event(
@@ -284,49 +286,41 @@ def stop_work_item(conn: sqlite3.Connection, reference: str) -> dict:
     """Stop a launch this platform owns; the item keeps its claim and history."""
 
     stopped = runner.RUNNER.stop(reference)
-    if not stopped["stopped"] and stopped.get("exit_code") is None:
-        # The process still runs: the runner keeps it, so a second stop can try
-        # again and the reap records its end. Nothing about the attempt has ended.
+    ending = stopped.pop("ending", None)
+    if ending is not None:
+        # Its process ended, before the stop came or under it, and the runner handed the
+        # launch over. Recorded as the reap records it, so a result its client delivered
+        # on its way out keeps its verdict, and an end without one is the stop's.
+        _record_handed_over(conn, ending)
+        return stopped
+    if not stopped["stopped"]:
+        # The process still runs, or its stop failed: the runner keeps it, so a second
+        # stop can try again and the reap records its end. Nothing about the attempt
+        # has ended.
+        seen = (
+            "stopping the launch's processes failed"
+            if stopped.get("failed")
+            else "the launch's process is still running"
+        )
         planning_service.comment_work_item(
             conn,
             reference,
-            "stop not confirmed: the launch's process is still running;"
-            " stop it again, or its ending is recorded when it exits",
+            f"stop not confirmed: {seen}; stop it again, or its ending is recorded when it exits",
             author="runner",
         )
         conn.commit()
-        return stopped
-    note = (
-        "launch stopped from the platform"
-        if stopped["stopped"]
-        else f"launch had already ended (exit {stopped.get('exit_code')})"
-    )
-    if stopped["stopped"] and not stopped.get("tree"):
-        note += "; its client ended, but not every process it started was seen to end"
-    _record_stop(conn, stopped, status="stopped" if stopped["stopped"] else "ended", note=note)
     return stopped
 
 
-#: The verdict of an attempt the owner stopped before its client reported.
-_STOPPED_RESULT: dict = {
-    "outcome": "cancelled",
-    "delivery": "",
-    "oracle": "stopped from the platform before the client reported",
-    "unresolved": "whatever the attempt had already changed is in the checkout",
-    "structured": False,
-}
-
-
-def _record_stop(conn: sqlite3.Connection, ended: dict, *, status: str, note: str) -> None:
+def _record_stop(conn: sqlite3.Connection, ended: dict, result: dict, *, note: str) -> None:
     """Record a launch the owner stopped: its attempt, its sessions and a note on its item.
 
-    From the stop itself, or from the reap that saw its process end after a stop
-    could not (`Runner.stop`). The attempt is `cancelled` whether or not the
-    process was still alive when the stop came: either the owner ended it, or it
-    had already ended without being reaped, and in neither case did the attempt
-    deliver a verdict of its own. Unless a reap got there first — then the
-    attempt already has a real verdict, the guarded close refuses, and the note
-    says so rather than overwriting it.
+    From an ending whose verdict is the stopped one (`results.stopped`), which
+    `results.classify` gives a launch a stop was asked of and whose client did not
+    report: the owner ended the attempt, so it is `cancelled`. A launch whose client
+    reported first is not one of these; it keeps its verdict (`_record_ending`). An
+    attempt that already has a verdict keeps it: the guarded close refuses, and the
+    note says so rather than overwriting it.
     """
 
     recorded = False
@@ -335,10 +329,10 @@ def _record_stop(conn: sqlite3.Connection, ended: dict, *, status: str, note: st
         recorded = execution_service.close_execution(
             conn,
             execution_id,
-            status="cancelled",
-            outcome="cancelled",
+            status=execution_service.status_for_outcome(result["outcome"]),
+            outcome=result["outcome"],
             exit_code=ended.get("exit_code"),
-            result=dict(_STOPPED_RESULT),
+            result=result,
             final_artifact=execution_service.observe_outcome(
                 str(ended["cwd"]), _base_artifact(conn, execution_id)
             )
@@ -347,7 +341,7 @@ def _record_stop(conn: sqlite3.Connection, ended: dict, *, status: str, note: st
         )
         conn.commit()
     client = _client_of(conn, str(ended.get("execution_id") or ""))
-    _end_sessions(conn, ended, client, status=status)
+    _end_sessions(conn, ended, client, status="stopped")
     _keep_announced_session(conn, ended, client)
     if ended.get("execution_id") and not recorded:
         note += "; its attempt was already recorded and was left as it stood"
@@ -363,33 +357,57 @@ def reap_launches(conn: sqlite3.Connection) -> list[dict]:
     offer it again: an exception on the third of five used to take the other two
     with it, leaving rows that said `running` for processes that had finished.
     Now a failure is confined to the attempt it happened on, and even that one is
-    given its verdict where the store will still take it.
+    given its verdict where the store will still take it. Then the runner may
+    launch its item again (`Runner.recorded`), and does so for every ending a
+    failure that escapes the loop leaves unrecorded, since nothing records it later.
     """
 
     ended = runner.RUNNER.reap()
-    for item in ended:
-        try:
-            _record_ending(conn, item)
-        except Exception as failure:  # noqa: BLE001 -- one item's failure is not the batch's
-            _report_ending_failure(conn, item, failure)
+    try:
+        for item in ended:
+            _record_handed_over(conn, item)
+    finally:
+        for item in ended:
+            runner.RUNNER.recorded(str(item["launch_id"]))
     return ended
+
+
+def _record_handed_over(conn: sqlite3.Connection, item: dict) -> None:
+    """Record one ending the runner handed over, then let it launch its item again.
+
+    A failure is confined to it and reported (`_report_ending_failure`): nothing
+    offers that ending again.
+    """
+
+    try:
+        _record_ending(conn, item)
+    except Exception as failure:  # noqa: BLE001 -- one item's failure is not the batch's
+        _report_ending_failure(conn, item, failure)
+    finally:
+        runner.RUNNER.recorded(str(item["launch_id"]))
 
 
 def _record_ending(conn: sqlite3.Connection, item: dict) -> None:
     """Everything one finished launch owes its work item."""
 
-    if item.get("stop_asked"):
-        # A stop was asked and could not see the end come: the owner ended this
-        # attempt, whatever exit code the kill left behind.
+    result = item["result"]
+    # Only a stop that saw its process end knows whether the whole tree went (`tree`).
+    leftover = (
+        "its client ended, but not every process it started was seen to end"
+        if item.get("tree") is False
+        else ""
+    )
+    if result["outcome"] == results.STOPPED:
+        # A stop was asked and the client ended without reporting: the owner ended this
+        # attempt, whatever exit code the kill left behind (`results.classify`).
         _record_stop(
             conn,
             item,
-            status="stopped",
+            result,
             note="launch stopped from the platform; its process ended after the stop"
-            f" (exit {item['exit_code']})",
+            f" (exit {item['exit_code']})" + (f"; {leftover}" if leftover else ""),
         )
         return
-    result = item["result"]
     reference = str(item["reference"])
     failed = result["outcome"] in results.FAILED_OUTCOMES
     _end_sessions(
@@ -423,9 +441,8 @@ def _record_ending(conn: sqlite3.Connection, item: dict) -> None:
     # The ending moves nothing. Work goes to review only with the question of what the
     # owner is to check, which the agent that did it asks; the result contract tells it
     # so. A task the agent left at work waits for its lease to lapse, with this note.
-    planning_service.comment_work_item(
-        conn, reference, _note(item, result, failed), author="runner"
-    )
+    note = _note(item, result, failed) + (f"\n{leftover}" if leftover else "")
+    planning_service.comment_work_item(conn, reference, note, author="runner")
     conn.commit()  # finish this attempt before the next session-end ingest
 
 
@@ -556,17 +573,13 @@ def _report_ending_failure(conn: sqlite3.Connection, item: dict, failure: BaseEx
     execution_id = str(item.get("execution_id") or "")
     if not execution_id:
         return
-    if item.get("stop_asked"):
-        result, status = dict(_STOPPED_RESULT), "cancelled"
-    else:
-        result = item["result"]
-        status = execution_service.status_for_outcome(result["outcome"])
+    result = item["result"]
     with contextlib.suppress(Exception):
         conn.rollback()
         execution_service.close_execution(
             conn,
             execution_id,
-            status=status,
+            status=execution_service.status_for_outcome(result["outcome"]),
             outcome=result["outcome"],
             exit_code=item["exit_code"],
             result=result,

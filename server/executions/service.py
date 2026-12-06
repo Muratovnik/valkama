@@ -34,6 +34,7 @@ _OUTCOME_STATUS = {
     "partial": "partial",
     "refused": "refused",
     "launch_failed": "failed",
+    "cancelled": "cancelled",
 }
 
 
