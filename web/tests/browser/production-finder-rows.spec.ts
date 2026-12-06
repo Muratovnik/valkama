@@ -220,7 +220,10 @@ const detailLinesOf = (results: Locator) =>
       for (let node = texts.nextNode(); node; node = texts.nextNode()) {
         const inked = node.parentElement
         if (!inked || inked.closest('.visually-hidden')) continue
-        for (const [at, char] of [...(node.textContent ?? '')].entries()) {
+        // By the text's own offsets, which a range takes: a letter is one of them here.
+        const text = node.textContent ?? ''
+        for (let at = 0; at < text.length; at += 1) {
+          const char = text.charAt(at)
           range.setStart(node, at)
           range.setEnd(node, at + 1)
           const box = range.getBoundingClientRect()
@@ -248,8 +251,11 @@ const detailLinesOf = (results: Locator) =>
 const LONG_SPACE =
   'Field operations planning store, read through the archive the regional teams share'
 
-/** The start of the long name as the detail draws it, its letters without the spaces between. */
-const LONG_SPACE_START = LONG_SPACE.slice(0, 16).replaceAll(' ', '')
+/**
+ * The long name's first word, which the detail draws even beside the longest state: after
+ * «Ждёт подтверждения оценки владельцем проекта» a 1440px row has some 60px left for the name.
+ */
+const LONG_SPACE_START = LONG_SPACE.split(' ')[0]
 
 const LOCALES = [
   {
