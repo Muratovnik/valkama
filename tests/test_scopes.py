@@ -7,12 +7,14 @@ import os
 import sqlite3
 import sys
 import tempfile
+import threading
 import unittest
+from collections.abc import Callable
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from server import federation, store
+from server import federation, store, store_lock
 from server.planning import service as planning_service
 from server.projects import scopes
 from tests import SUITE_STORE, schema9
@@ -141,6 +143,155 @@ class RegistryTests(ScopeCase):
         for bad in ("WOR-12", "work#", ""):
             with self.subTest(value=bad), self.assertRaises(scopes.ScopeError):
                 scopes.split_qualified(bad)
+
+
+class ConcurrentChangeTests(ScopeCase):
+    """An attach or a detach changes the list another one is changing only after it.
+
+    Each change reads the whole list, changes it and writes it whole, so a second
+    change that read the list before the first one wrote it would write its own copy
+    over the first one's. The first change is stopped just before it writes, and the
+    second one runs in that gap.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.second = os.path.join(self._dir.name, "second.sqlite3")
+        os.environ["VALKAMA_DB"] = self.second
+        store.connect().close()
+        os.environ["VALKAMA_DB"] = self.primary
+
+    def names(self) -> list[str]:
+        return [item["name"] for item in scopes.load(self.primary)]
+
+    def in_the_gap(self, first: Callable[[], object], second: Callable[[], object]) -> dict:
+        """Run `first`, and `second` once `first` has read the list and not yet written it."""
+
+        real_save = scopes.save
+        seen: dict = {}
+
+        def save_after_second(primary_db: str, listed: list[dict]) -> str:
+            if "second" not in seen:
+                seen["second"] = "running"
+                # A reader in the gap still finds the whole list the first change read.
+                seen["read_in_gap"] = self.names()
+                try:
+                    second()
+                except scopes.ScopeError as error:
+                    seen["second"] = error
+                else:
+                    seen["second"] = None
+            return real_save(primary_db, listed)
+
+        with (
+            mock.patch.object(scopes, "save", side_effect=save_after_second),
+            mock.patch.object(scopes, "REGISTRY_CHANGE_WAIT_SECONDS", 0.0),
+        ):
+            first()
+        return seen
+
+    def assert_refused_for_retry(self, outcome: object) -> None:
+        self.assertIsInstance(
+            outcome,
+            scopes.ScopeError,
+            f"the change in the gap reported success and the list is now {self.names()}",
+        )
+        self.assertRegex(str(outcome), "try again")
+
+    def test_an_attach_in_the_gap_of_another_is_refused_and_kept_when_tried_again(self) -> None:
+        seen = self.in_the_gap(
+            lambda: scopes.attach(self.primary, "work", self.work),
+            lambda: scopes.attach(self.primary, "second", self.second),
+        )
+        self.assertEqual(["personal"], seen["read_in_gap"])
+        self.assert_refused_for_retry(seen["second"])
+        self.assertEqual(["personal", "work"], self.names())
+        scopes.attach(self.primary, "second", self.second)
+        self.assertEqual(["personal", "work", "second"], self.names())
+
+    def test_a_detach_in_the_gap_of_an_attach_is_refused_and_kept_when_tried_again(self) -> None:
+        scopes.attach(self.primary, "work", self.work)
+        seen = self.in_the_gap(
+            lambda: scopes.attach(self.primary, "second", self.second),
+            lambda: scopes.detach(self.primary, "work"),
+        )
+        self.assertEqual(["personal", "work"], seen["read_in_gap"])
+        self.assert_refused_for_retry(seen["second"])
+        self.assertEqual(["personal", "work", "second"], self.names())
+        scopes.detach(self.primary, "work")
+        self.assertEqual(["personal", "second"], self.names())
+
+    def test_an_attach_in_the_gap_of_a_detach_is_refused_and_kept_when_tried_again(self) -> None:
+        scopes.attach(self.primary, "work", self.work)
+        seen = self.in_the_gap(
+            lambda: scopes.detach(self.primary, "work"),
+            lambda: scopes.attach(self.primary, "second", self.second),
+        )
+        self.assert_refused_for_retry(seen["second"])
+        self.assertEqual(["personal"], self.names())
+        scopes.attach(self.primary, "second", self.second)
+        self.assertEqual(["personal", "second"], self.names())
+
+    def test_the_refusal_still_holds_a_duplicate_name_or_path(self) -> None:
+        scopes.attach(self.primary, "work", self.work)
+        with self.assertRaisesRegex(scopes.ScopeError, "already attached"):
+            scopes.attach(self.primary, "work", self.second)
+        with self.assertRaisesRegex(scopes.ScopeError, "another name"):
+            scopes.attach(self.primary, "again", self.work)
+        self.assertEqual(["personal", "work"], self.names())
+
+    def test_a_change_waits_for_another_and_both_are_kept(self) -> None:
+        """Two changes from two processes at once: the later one waits its turn."""
+
+        real_save = scopes.save
+        real_try_lock = store_lock.try_lock
+        first_paused = threading.Event()
+        resume_first = threading.Event()
+        second_waits = threading.Event()
+
+        def save_paused(primary_db: str, listed: list[dict]) -> str:
+            if threading.current_thread().name == "first":
+                first_paused.set()
+                resume_first.wait(10)
+            return real_save(primary_db, listed)
+
+        def try_lock_noting_a_wait(handle) -> bool:
+            taken = real_try_lock(handle)
+            if not taken and threading.current_thread().name == "second":
+                second_waits.set()
+            return taken
+
+        errors: list[BaseException] = []
+
+        def run(action: Callable[[], object]) -> Callable[[], None]:
+            def body() -> None:
+                try:
+                    action()
+                except BaseException as error:  # noqa: BLE001 -- reported by the test
+                    errors.append(error)
+
+            return body
+
+        first = threading.Thread(
+            target=run(lambda: scopes.attach(self.primary, "work", self.work)), name="first"
+        )
+        second = threading.Thread(
+            target=run(lambda: scopes.attach(self.primary, "second", self.second)), name="second"
+        )
+        with (
+            mock.patch.object(scopes, "save", side_effect=save_paused),
+            mock.patch.object(store_lock, "try_lock", side_effect=try_lock_noting_a_wait),
+        ):
+            first.start()
+            self.assertTrue(first_paused.wait(10))
+            second.start()
+            waited = second_waits.wait(10)
+            resume_first.set()
+            first.join(10)
+            second.join(10)
+        self.assertTrue(waited, f"the second change did not wait; the list is {self.names()}")
+        self.assertEqual([], errors)
+        self.assertEqual(["personal", "work", "second"], self.names())
 
 
 class FederatedSearchTests(ScopeCase):
