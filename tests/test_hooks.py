@@ -370,6 +370,24 @@ class SessionTouchTests(StoreCase):
         assert row is not None
         self.assertEqual(("2026-10-31T10:00:07Z", "C:/w"), (row["last_seen"], row["cwd"]))
 
+    def test_an_event_the_stores_clock_stamped_before_its_time_still_counts(self) -> None:
+        """The store's clock reads behind a hook's: an end of .900 is stamped .400.
+
+        A start of .600 the spool delivers next happened before that end, though the end
+        arrived, by the store's clock, before the start happened. The start is history.
+        """
+
+        sessions.touch(self.conn, "S", client="claude", at="2026-10-31T10:00:00.000Z")
+        self.conn.execute(
+            "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
+            " occurred_at, received_at, session_id)"
+            " VALUES (?, 'session_end', 'confirmed', 'hook', ?, ?, 'S')",
+            (UID_A, "2026-10-31T10:00:00.900Z", "2026-10-31T10:00:00.400Z"),
+        )
+        self.assertFalse(
+            sessions.touch(self.conn, "S", client="claude", at="2026-10-31T10:00:00.600Z")
+        )
+
     def test_a_time_that_is_not_a_timestamp_is_refused(self) -> None:
         with self.assertRaises(ValueError):
             sessions.touch(self.conn, "S", client="claude", at="now")
@@ -585,6 +603,23 @@ class IngestTests(StoreCase):
                 again = self.session(session)
                 assert again is not None
                 self.assertEqual(tuple(row), tuple(again))
+
+    def test_an_end_reported_from_inside_a_subagent_is_the_sessions_own(self) -> None:
+        """A session's end carries the agent that was running when it came, at .900.
+
+        A start is the session's whatever agent it names, and so is an end: a start of
+        .500 the spool delivers next happened before the end, and reopens nothing.
+        """
+
+        self.write(
+            lifecycle(event="session-start", uid=UID_A, at="2026-10-31T10:00:00.100Z"),
+            lifecycle(event="session-end", uid=UID_B, at="2026-10-31T10:00:00.900Z", agent_id="a1"),
+        )
+        self.spool_event(lifecycle(event="session-start", uid=UID_C, at="2026-10-31T10:00:00.500Z"))
+        self.assertEqual(1, ingest.drain(self.light(), self.spool).inserted)
+        row = self.session()
+        assert row is not None
+        self.assertEqual(("ended", "2026-10-31T10:00:00Z"), (row["status"], row["ended_at"]))
 
     def test_a_new_start_after_the_end_reopens_the_session_in_its_second_too(self) -> None:
         for round_, resumed_at in enumerate(
