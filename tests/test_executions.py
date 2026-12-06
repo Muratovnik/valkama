@@ -669,6 +669,75 @@ class ExecutionRecordTests(LaunchHarness):
         self.assertEqual("cancelled", attempt["status"])
         self.assertIsNotNone(attempt["ended_at"])
 
+    def test_an_unconfirmed_stop_leaves_the_attempt_live_until_its_end_is_seen(self) -> None:
+        reference = self.item("hard to stop")
+        started = executions.launch_work_item(self.conn, self.packet(reference))
+        with mock.patch.object(runner.processes, "stop_process_tree", return_value=False):
+            stopped = executions.stop_work_item(self.conn, reference)
+
+        # The process still runs, so nothing about the attempt has ended.
+        self.assertEqual((False, False), (stopped["stopped"], stopped["tree"]))
+        attempt = self.attempts(reference)[0]
+        self.assertEqual(("running", None), (attempt["status"], attempt["ended_at"]))
+        session = started["client_session_id"]
+        self.assertEqual("active", sessions.session_context(self.conn, session)["status"])
+        detail = planning.get_work_item(self.conn, reference)
+        self.assertIn("not confirmed", detail["comments"][-1]["body"])
+        self.assertEqual(
+            ("live", session), (detail["claim"]["state"], detail["claim"]["session_id"])
+        )
+        with self.assertRaisesRegex(runner.LaunchError, "already has a running launch"):
+            executions.launch_work_item(self.conn, self.packet(reference, resume=True))
+
+        # It ends on its own: the reap records that ending once, and Stop finds nothing.
+        self.processes[0].code = 0
+        self.assertEqual(
+            [reference], [item["reference"] for item in executions.reap_launches(self.conn)]
+        )
+        attempt = self.attempts(reference)[0]
+        self.assertEqual(
+            ("partial", "unexpected_no_change"), (attempt["status"], attempt["outcome"])
+        )
+        with self.assertRaisesRegex(runner.LaunchError, "no launch in this platform"):
+            executions.stop_work_item(self.conn, reference)
+        self.assertEqual(attempt["revision"], self.attempts(reference)[0]["revision"])
+        self.assertEqual(1, len(self.processes))
+
+    def test_a_launch_during_a_stop_is_refused_and_the_stop_closes_once(self) -> None:
+        reference = self.item("stop then resume")
+        executions.launch_work_item(self.conn, self.packet(reference))
+        before = planning.get_work_item(self.conn, reference)
+        refused: list[str] = []
+
+        def stopping(process, *, wait_timeout: float) -> bool:  # noqa: ARG001
+            process.kill()
+            other = store.connect()
+            try:
+                executions.launch_work_item(other, self.packet(reference, resume=True))
+            except runner.LaunchError as error:
+                refused.append(str(error))
+            finally:
+                other.close()
+            executions.reap_launches(self.conn)
+            return True
+
+        with mock.patch.object(runner.processes, "stop_process_tree", side_effect=stopping):
+            stopped = executions.stop_work_item(self.conn, reference)
+
+        self.assertTrue(stopped["stopped"])
+        self.assertEqual(1, len(refused), "a second launch started while the first was stopping")
+        self.assertIn("is being stopped", refused[0])
+        self.assertEqual(1, len(self.processes))
+        attempts = self.attempts(reference)
+        self.assertEqual(["cancelled"], [attempt["status"] for attempt in attempts])
+        after = planning.get_work_item(self.conn, reference)
+        self.assertEqual(before["claim"]["session_id"], after["claim"]["session_id"])
+        self.assertEqual(
+            1,
+            sum("launch stopped" in comment["body"] for comment in after["comments"]),
+            "the stop is recorded once",
+        )
+
     def test_a_restart_closes_attempts_it_can_no_longer_see(self) -> None:
         reference = self.item("orphan me")
         executions.launch_work_item(self.conn, self.packet(reference))

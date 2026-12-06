@@ -584,12 +584,18 @@ class Runner:
     had already collected and then report a cancellation over its real verdict.
     The lock makes the claim atomic instead: whichever path removes a launch from
     `_running` owns its ending, and the other one finds nothing and says so.
+
+    A stop holds a launch in `_stopping` while its tree goes down, which takes
+    seconds: the launch stays registered, since only a process seen to end is
+    released, and nothing else may take it meanwhile — no reap, no second stop
+    and no new launch of its item.
     """
 
     def __init__(self, spawn=None) -> None:
         self._spawn = spawn or self._default_spawn
         self._running: dict[str, RunningLaunch] = {}
         self._starting: dict[str, object] = {}
+        self._stopping: set[str] = set()
         self._finished: deque[tuple[str, RunningLaunch, int]] = deque()
         # Reentrant because `launch` polls through its own accessor while
         # holding it, and a plain lock would deadlock on the second acquire.
@@ -602,6 +608,8 @@ class Runner:
         token = object()
         with self._lock:
             live = self._running.get(reference)
+            if reference in self._stopping:
+                raise LaunchError(f"work item {reference} is being stopped")
             if reference in self._starting:
                 raise LaunchError(f"work item {reference} already has a running launch")
             if live is not None:
@@ -830,46 +838,64 @@ class Runner:
         return out
 
     def stop(self, reference: str) -> dict:
-        """Take this launch out of the registry and end its process tree.
+        """End this launch's process tree, and release the launch once it has ended.
 
-        Removed first and killed afterwards: the removal is the claim, so a reap
-        running at the same moment either finds the launch and owns its ending or
-        finds nothing at all. Removing it after the kill left a window in which
-        both paths reported the same launch, and the later of the two wrote its
-        own account over the other's.
+        Claimed first and killed afterwards: the claim is taken under the lock, so
+        a reap running at the same moment either finds the launch and owns its
+        ending or finds it claimed and leaves it. Claiming it after the kill left a
+        window in which both paths reported the same launch, and the later of the
+        two wrote its own account over the other's.
+
+        Whether it ended is what the process answers afterwards, not what the
+        tree stop said: that one answers False whenever it cannot confirm every
+        member ended, and the client is the one member this launch holds and can
+        watch. `tree` keeps the tree stop's own answer. A process
+        that still runs stays registered, `stopped` False with no exit code, so a
+        second stop can try again and the reap sees its own end.
         """
 
         with self._lock:
-            live = self._running.pop(reference, None)
-        if live is None:
-            raise LaunchError(f"work item {reference} has no launch in this platform process")
-        code = live.process.poll()
+            live = self._running.get(reference)
+            if live is None:
+                raise LaunchError(f"work item {reference} has no launch in this platform process")
+            if reference in self._stopping:
+                raise LaunchError(f"work item {reference} is being stopped")
+            code = live.process.poll()
+            if code is None:
+                self._stopping.add(reference)
+            else:
+                del self._running[reference]
+        identity = {
+            "reference": reference,
+            "launch_id": live.launch_id,
+            "execution_id": live.execution_id,
+            "session_id": live.session_id,
+            "client_session_id": live.capture.client_session_id,
+        }
         if code is not None:
             if live.runtime is not None:
                 live.runtime.cleanup()
-            return {
-                "reference": reference,
-                "stopped": False,
-                "exit_code": code,
-                "launch_id": live.launch_id,
-                "execution_id": live.execution_id,
-                "session_id": live.session_id,
-                "client_session_id": live.capture.client_session_id,
-            }
-        # A client spawns its own children; terminating it alone leaves them.
-        stopped_tree = processes.stop_process_tree(live.process, wait_timeout=10)
+            return {**identity, "stopped": False, "exit_code": code}
+        try:
+            # A client spawns its own children; terminating it alone leaves them.
+            stopped_tree = processes.stop_process_tree(live.process, wait_timeout=10)
+        except BaseException:
+            # Left registered, so the reap still sees its end.
+            with self._lock:
+                self._stopping.discard(reference)
+            raise
+        with self._lock:
+            self._stopping.discard(reference)
+            ended = live.process.poll() is not None
+            if ended:
+                del self._running[reference]
+        # Read once the tree is down, so an identity announced meanwhile is included.
+        identity["client_session_id"] = live.capture.client_session_id
+        if not ended:
+            return {**identity, "stopped": False, "exit_code": None, "tree": False}
         if live.runtime is not None:
             live.runtime.cleanup()
-        return {
-            "reference": reference,
-            "stopped": True,
-            "launch_id": live.launch_id,
-            "execution_id": live.execution_id,
-            "cwd": live.cwd,
-            "session_id": live.session_id,
-            "client_session_id": live.capture.client_session_id,
-            "tree": stopped_tree,
-        }
+        return {**identity, "stopped": True, "cwd": live.cwd, "tree": stopped_tree}
 
     def reap(self) -> list[dict]:
         """Launches that ended since the last look, with their exit codes.
@@ -884,6 +910,8 @@ class Runner:
             claimed = list(self._finished)
             self._finished.clear()
             for reference, live in list(self._running.items()):
+                if reference in self._stopping:
+                    continue  # the stop in progress decides this ending
                 code = live.process.poll()
                 if code is None:
                     continue

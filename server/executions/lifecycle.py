@@ -277,6 +277,18 @@ def stop_work_item(conn: sqlite3.Connection, reference: str) -> dict:
     """Stop a launch this platform owns; the item keeps its claim and history."""
 
     stopped = runner.RUNNER.stop(reference)
+    if not stopped["stopped"] and stopped.get("exit_code") is None:
+        # The process still runs: the runner keeps it, so a second stop can try
+        # again and the reap records its end. Nothing about the attempt has ended.
+        planning_service.comment_work_item(
+            conn,
+            reference,
+            "stop not confirmed: the launch's process is still running;"
+            " stop it again, or its ending is recorded when it exits",
+            author="runner",
+        )
+        conn.commit()
+        return stopped
     recorded = False
     if stopped.get("execution_id"):
         # `cancelled` whether or not the process was still alive: either the
@@ -319,6 +331,8 @@ def stop_work_item(conn: sqlite3.Connection, reference: str) -> dict:
         if stopped["stopped"]
         else f"launch had already ended (exit {stopped.get('exit_code')})"
     )
+    if stopped["stopped"] and not stopped.get("tree"):
+        note += "; its client ended, but not every process it started was seen to end"
     if stopped.get("execution_id") and not recorded:
         note += "; its attempt was already recorded and was left as it stood"
     planning_service.comment_work_item(conn, reference, note, author="runner")
