@@ -36,24 +36,47 @@ def _present_in(conn: sqlite3.Connection, pairs: list[tuple[str, int]]) -> set[s
     return {f"{row[0]}-{row[1]}" for row in rows}
 
 
-def _attached_present(primary_db: str, pairs: list[tuple[str, int]]) -> set[str]:
-    """What the attached stores hold of these pairs; one unreadable holds nothing."""
+def _attached_present(
+    primary: sqlite3.Connection, primary_db: str, pairs: list[tuple[str, int]]
+) -> set[str]:
+    """What the attached stores hold of these pairs, each file placed as every read places it.
+
+    `scopes.place` decides which file a store is read from: a copy of a store, or a file
+    that now carries another store than it was attached for, answers nothing here, so no
+    link leads to a card its read would refuse. One that cannot be read holds nothing.
+    """
 
     try:
-        attached = [item for item in scopes.load(primary_db) if not item.get("primary")]
+        listed = scopes.load(primary_db)
     except scopes.ScopeError:
         return set()
-    found: set[str] = set()
-    for item in attached:
-        try:
-            store = scopes.open_readonly(item)
+    observed: list[tuple[dict, str | None]] = []
+    held: list[set[str]] = []
+    for scope in listed:
+        identity: str | None = None
+        found: set[str] = set()
+        if scope.get("primary"):
+            identity = scopes.identity_in(primary)
+        else:
             try:
-                found |= _present_in(store, pairs)
-            finally:
-                store.close()
-        except (sqlite3.Error, scopes.ScopeError, ScopeError):
-            continue
-    return found
+                store = scopes.open_readonly(scope)
+                try:
+                    identity = scopes.identity_in(store)
+                    if identity is not None:
+                        found = _present_in(store, pairs)
+                finally:
+                    store.close()
+            except (sqlite3.Error, scopes.ScopeError, ScopeError):
+                identity, found = None, set()
+        observed.append((scope, identity))
+        held.append(found)
+    placements = scopes.place(observed)
+    return {
+        reference
+        for found, placement in zip(held, placements, strict=True)
+        if placement.status == scopes.READ
+        for reference in found
+    }
 
 
 def existing_references(
@@ -79,5 +102,5 @@ def existing_references(
     found = _present_in(primary, pairs)
     outstanding = [pair for pair in pairs if f"{pair[0]}-{pair[1]}" not in found]
     if outstanding:
-        found |= _attached_present(primary_db, outstanding)
+        found |= _attached_present(primary, primary_db, outstanding)
     return found

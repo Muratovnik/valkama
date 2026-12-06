@@ -22,24 +22,37 @@ afterEach(() => {
   forgetShell()
 })
 
-/** A store attached beside the main one, which the read could not open. */
+/**
+ * A store attached beside the main one, which the read could not open, and a space only a
+ * set-aside file holds, one that carries a store the read takes from another file.
+ */
 const SKIPPED = [
   {
     space_ref: { data_scope_id: '00000000-0000-4000-8000-0000000000bb', space_key: 'BETA' },
     reason: 'store_unreadable',
+  },
+  {
+    space_ref: { data_scope_id: '00000000-0000-4000-8000-0000000000cc', space_key: 'GAMMA' },
+    reason: 'store_ambiguous',
   },
 ]
 
 const WORDS = {
   en: {
     incomplete: 'Results are incomplete. Some sources are unavailable.',
-    source: 'BETA: Store could not be opened',
+    sources: [
+      'BETA: Store could not be opened',
+      'GAMMA: Only in a set-aside file; another file with the same store is read instead',
+    ],
     ownStore:
       'Goals, work outside goals, the flow and the estimates count the main store’s spaces only.',
   },
   ru: {
     incomplete: 'Результаты неполные. Некоторые источники недоступны.',
-    source: 'BETA: Хранилище не открылось',
+    sources: [
+      'BETA: Хранилище не открылось',
+      'GAMMA: Только в отложенном файле; вместо него читается другой файл того же хранилища',
+    ],
     ownStore:
       'Цели, работа вне целей, поток и оценки считают только пространства основного хранилища.',
   },
@@ -75,7 +88,7 @@ describe('what the top of the Volumes page covers', () => {
       const sources = notes(page, 'source')
       expect(incomplete).toHaveLength(1)
       expect(incomplete[0]?.text()).toBe(WORDS[locale].incomplete)
-      expect(sources.map((line) => line.text())).toEqual([WORDS[locale].source])
+      expect(sources.map((line) => line.text())).toEqual(WORDS[locale].sources)
       // Over the numbers, which count without the source.
       expect(
         before(
