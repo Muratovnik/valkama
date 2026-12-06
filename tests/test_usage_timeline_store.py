@@ -419,6 +419,31 @@ class LaunchTests(TimelineCase):
                 self.assertEqual((main_id, "call-bg"), self.launched(session, "d4e5f6"))
                 self.assertEqual((None, None), self.launched(session, ""))
 
+    def test_a_subagent_named_again_by_a_later_result_keeps_the_call_that_launched_it(
+        self,
+    ) -> None:
+        for chunks in (False, True):
+            with self.subTest(chunks=chunks):
+                session = f"sess-{int(chunks)}"
+                main = ClaudeRun(self.session(session).path, session)
+                child = self.subagent(session, "a1b2c3")
+                child.prompt(12, origin=None)
+                child.end_turn(50)
+                main.prompt(0)
+                main.reply(10, tools=(("call-first", "Agent"),))
+                main.agent_done(60, "call-first", "a1b2c3")
+                main.end_turn(70)
+                if chunks:
+                    self.read()
+                main.prompt(100)
+                main.reply(110, tools=(("call-again", "Agent"),))
+                main.agent_done(160, "call-again", "a1b2c3")
+                main.end_turn(170)
+                self.read()
+                self.assertEqual(
+                    (self.run_id(session), "call-first"), self.launched(session, "a1b2c3")
+                )
+
     def test_a_codex_child_names_its_parent_by_its_first_line_and_the_call_by_the_parents(
         self,
     ) -> None:

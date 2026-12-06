@@ -247,17 +247,18 @@ class Rereading:
 def _launched(step: Step, found: dict[str, str | None]) -> None:
     """The runs a step says its calls launched, into `found` by agent or thread: a Claude
     subagent by the result of the call that ran it, at once or in the background, and a Codex
-    child thread by the record of the call that started it."""
+    child thread by the record of the call that started it. The first call that names a run
+    launched it: a later one that names it again does not replace it."""
 
     for call, agent in zip(step.closed, step.agents, strict=False):
-        found[agent] = call_id(call)
+        found.setdefault(agent, call_id(call))
     for call, entry in step.background.items():
         task = entry.get("task")
         if entry.get("kind") == AGENT and task:
-            found[str(task)] = call_id(call)
+            found.setdefault(str(task), call_id(call))
     for mark in step.marks:
         if isinstance(mark, Spawned):
-            found[mark.thread] = call_id(mark.call)
+            found.setdefault(mark.thread, call_id(mark.call))
 
 
 def write_launches(
@@ -676,6 +677,10 @@ class Collector:
         state[MARKS] = saved_marks(joins.marks)
         if timeline is not None:
             state[TIMELINE] = timeline.saved()
+        # A run an earlier chunk named keeps the call that named it first.
+        launches = {
+            agent: call for agent, call in launches.items() if agent not in state.get(LAUNCHES, {})
+        }
         if launches:
             state[LAUNCHES] = {**state.get(LAUNCHES, {}), **launches}
         return Parsed(
