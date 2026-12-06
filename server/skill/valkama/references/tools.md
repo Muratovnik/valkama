@@ -417,7 +417,8 @@ substring, so with `open: true` it finds the open items naming a path. `space`,
 
 - `queries` asks several wordings in one call, such as a topic in both languages,
   several references or several paths, each with the same filters and page: each
-  row comes once, and its `found_by` names the queries that found it.
+  row comes once across all the pages, on the page of its best place in any query,
+  and its `found_by` names every query that found it.
 - When every word of a query of several words finds fewer than three items, the
   answer's `any_word` adds up to five items whose title or description holds any of
   its words, best first. It is a looser pick to read, not a match.

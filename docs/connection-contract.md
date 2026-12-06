@@ -194,9 +194,15 @@ phrase finds an item when it stands in the id of one of its projects as well.
 
 `search_work_items` takes `queries`, a list of at most 10, as well as or instead
 of `query`, which is then the first of them; one of the two is required. Each is
-read with the same filters, `limit` and `offset`, and each item comes once, in
-the order of the first query finding it, with `found_by` naming every query that
-found it when there were several. The page is `truncated` when any query's was.
+read with the same filters, and `limit` and `offset` count places in each
+query's own order, as for one query. An item's place is the best one any query
+gives it: it comes once, on the page holding that place, with `found_by` naming
+every query that found it when there were several, a query placing it on a later
+page included. On a page the items stand in the order of the first query finding
+them there, each query's in its own order, so walking every `next_offset` until
+it is `null` returns each item once. The page is `truncated` when any query's
+was, and the next page may then hold fewer items, or none, where the later places
+hold items already returned.
 When every word of a query of several words finds fewer than three items on a
 first page, the answer adds `any_word`: up to five rows a query, none already on
 the page, of the items whose title or description holds any of its words, best
