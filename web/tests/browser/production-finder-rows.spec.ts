@@ -174,27 +174,137 @@ const marked = (states: readonly [string, string, string]): FinderResult[] => [
   },
 ]
 
-for (const { locale, dialogName, states } of [
+/**
+ * The letters each row's detail draws, line by line from the top, as a reader sees them: a
+ * letter counts where at least half of it stands inside every box between it and the detail
+ * that cuts what passes its edges, the detail's own included. A box drawn whole in a line (an
+ * inline block or an inline flex) that stands past the end of a box ending its lines in an
+ * ellipsis is not drawn at all, whatever of it stands inside: the ellipsis hides such a box whole
+ * (CSS Overflow, `text-overflow`). The copy kept for assistive technology is never drawn, and an
+ * ellipsis is the browser's, not a letter.
+ */
+const detailLinesOf = (results: Locator) =>
+  results.evaluateAll((options) =>
+    options.map((option) => {
+      const detail = option.querySelector('.command-detail')
+      if (!detail) return []
+      // This body is serialized and evaluated in the page, so a module-scope helper would not be
+      // in scope there.
+      const drawn = (letter: DOMRect, inked: Element) => {
+        let [left, top, right, bottom] = [letter.left, letter.top, letter.right, letter.bottom]
+        // The outermost box drawn whole in a line between the letter and the box being read.
+        let atom: Element | null = null
+        let hidden = false
+        for (
+          let box: Element | null = inked;
+          box;
+          box = box === detail ? null : box.parentElement
+        ) {
+          const { display, overflowX, overflowY, textOverflow } = getComputedStyle(box)
+          const edges = box.getBoundingClientRect()
+          if (overflowX !== 'visible')
+            [left, right] = [Math.max(left, edges.left), Math.min(right, edges.right)]
+          if (overflowY !== 'visible')
+            [top, bottom] = [Math.max(top, edges.top), Math.min(bottom, edges.bottom)]
+          if (atom && overflowX !== 'visible' && textOverflow === 'ellipsis') {
+            hidden ||= atom.getBoundingClientRect().right > edges.right + 1 / 128
+            atom = null
+          }
+          if (display.startsWith('inline-')) atom = box
+        }
+        return !hidden && right - left >= letter.width / 2 && bottom - top >= letter.height / 2
+      }
+      const letters: { box: DOMRect; char: string }[] = []
+      const range = document.createRange()
+      const texts = document.createTreeWalker(detail, NodeFilter.SHOW_TEXT)
+      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        const inked = node.parentElement
+        if (!inked || inked.closest('.visually-hidden')) continue
+        for (const [at, char] of [...(node.textContent ?? '')].entries()) {
+          range.setStart(node, at)
+          range.setEnd(node, at + 1)
+          const box = range.getBoundingClientRect()
+          if (char.trim() && box.width > 0 && drawn(box, inked)) letters.push({ char, box })
+        }
+      }
+      const middle = ({ box }: { box: DOMRect }) => (box.top + box.bottom) / 2
+      const lines: (typeof letters)[] = []
+      for (const letter of letters.toSorted((a, b) => middle(a) - middle(b))) {
+        const line = lines.at(-1)
+        if (line && Math.abs(middle(letter) - middle(line[0])) < letter.box.height / 2)
+          line.push(letter)
+        else lines.push([letter])
+      }
+      return lines.map((line) =>
+        line
+          .toSorted((a, b) => a.box.left - b.box.left)
+          .map(({ char }) => char)
+          .join(''),
+      )
+    }),
+  )
+
+/** A project's name of 80-odd letters, as a long-lived space gets. */
+const LONG_SPACE =
+  'Field operations planning store, read through the archive the regional teams share'
+
+/** The start of the long name as the detail draws it, its letters without the spaces between. */
+const LONG_SPACE_START = LONG_SPACE.slice(0, 16).replaceAll(' ', '')
+
+const LOCALES = [
   {
     locale: 'en-US',
     dialogName: 'Go to a task',
     states: ['In development', 'Not triaged', 'Waiting on the owner'] as const,
+    longState: 'Waiting on the owner to confirm the estimate',
   },
   {
     locale: 'ru-RU',
     dialogName: 'Перейти к задаче',
     states: ['Разработка', 'Не разобрано', 'Ждёт владельца'] as const,
+    longState: 'Ждёт подтверждения оценки владельцем проекта',
   },
-])
+]
+
+for (const { locale, dialogName, states, longState } of LOCALES)
   test.describe(locale, () => {
     test.use({ locale })
+
+    // A space's long name is cut where the row ends, in an ellipsis whose hint has the whole
+    // words, and never hidden whole: drawn as one box, it stood past the detail's end and the row
+    // read «Done · …». On a phone it takes the next line whole, cut there, and no dot stands
+    // alone at the start or the end of a line: a state cut by its own ellipsis left the dot alone
+    // on the line under it.
+    for (const width of [1440, 1280, 1024, 390])
+      test(`at ${width}px a result cuts a long project name rather than hiding it, no dot at a line's edge`, async ({
+        page,
+      }) => {
+        const results = marked([longState, states[1], states[2]])
+        const dialog = await openFinder(page, width, results, {
+          name: dialogName,
+          spaceName: LONG_SPACE,
+        })
+        const options = dialog.getByRole('option')
+        const lines = await detailLinesOf(options)
+        expect(lines).toHaveLength(results.length)
+        for (const drawn of lines) {
+          expect(drawn.length).toBeGreaterThan(0)
+          expect.soft(drawn.some((line) => line.includes(LONG_SPACE_START))).toBe(true)
+          expect
+            .soft(drawn.filter((line) => line.startsWith('·') || line.endsWith('·')))
+            .toEqual([])
+        }
+        // Cut, the detail opens its whole words.
+        const cut = await cutsOf(options)
+        expect(cut.map(({ detailCut }) => detailCut)).toEqual(results.map(() => true))
+      })
 
     for (const width of [1440, 1024, 390])
       test(`at ${width}px a result reads its reference, title, state and project in that order, none of them cut`, async ({
         page,
       }) => {
         const results = marked(states)
-        const dialog = await openFinder(page, width, results, dialogName)
+        const dialog = await openFinder(page, width, results, { name: dialogName })
         const options = dialog.getByRole('option')
         const rows = await partsOf(options)
         expect(rows).toHaveLength(results.length)

@@ -10,7 +10,7 @@ import type { Page } from '@playwright/test'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
-import { spaceRef, spaceScope, workItem } from './planningFixtures.ts'
+import { shellSpaceFor, spaceRef, spaceScope, workItem } from './planningFixtures.ts'
 
 /** A result with its marks. */
 export type FinderResult = {
@@ -48,16 +48,22 @@ const resultsFor = (results: readonly (string | FinderResult)[]) =>
 
 /**
  * Opens the finder over the board in a window this wide and returns it, its results listed. The
- * dialog is found by `name`, its title in the page's language.
+ * dialog is found by `name`, its title in the page's language. Given `spaceName`, the shell
+ * names the results' space so, the name a row's detail ends in.
  */
 export async function openFinder(
   page: Page,
   width: number,
   results: readonly (string | FinderResult)[],
-  name = 'Go to a task',
+  { name = 'Go to a task', spaceName }: { name?: string; spaceName?: string } = {},
 ) {
   await page.setViewportSize({ width, height: 900 })
-  await installBackend(page)
+  await installBackend(
+    page,
+    spaceName === undefined
+      ? {}
+      : { contextSpaces: [{ ...shellSpaceFor(spaceRef), name: spaceName }] },
+  )
   await page.route('**/api/modules/planning/search?*', (route) =>
     route.fulfill({
       json: {
