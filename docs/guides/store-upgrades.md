@@ -8,7 +8,7 @@ earlier build.
 
 ## Migrating an older store
 
-This build opens only a store at its own schema, 27, and migrates none as it opens
+This build opens only a store at its own schema, 28, and migrates none as it opens
 it. A store Valkama 3.0 left, at schema 25, is refused with "run `valkama migrate 3.1`
 once" and left as it was. A store Valkama 2.9 left -- schema 18 with its word index, or
 17 with it from a 2.9 build before schema 18 -- is refused with "run `valkama migrate
@@ -32,15 +32,19 @@ Before its first write it takes a verified snapshot labelled `pre3.1` in `backup
 beside the store, with the pictures beside it and a copy of the liveness file, which
 reading usage again needs. Then, in one transaction, it counts every table's rows,
 appends schema 26's two columns to the usage runs (`parent_seconds` and
-`background_seconds`, 0 on every run), creates the empty tables of the context
-composition and builds the table of the Analytics open counts again, every count kept,
-so that it takes the context composition section's kind. Its postconditions hold the
+`background_seconds`, 0 on every run) and schema 28's two (the run that launched a
+subagent's or a child thread's run and the call that did, empty on every run), creates
+the empty tables of the context composition, builds the table of the Analytics open
+counts again, every count kept, so that it takes the context composition section's
+kind, and creates the two empty tracks of each run's timeline: what each stretch of its
+time was, and its calls and hooks. Its postconditions hold the
 store to the shape of a fresh one, every row to where it was, the keys and pages to
 SQLite's checks, a second run to having nothing to do and the snapshot to holding the
 store as it was.
 
 Every usage run is then read again from its transcript, which fills the new tables and
-the new columns. The command does that itself before it lets the store go, pass after
+the new columns. A run not read again has no timeline: what it reads later adds none until
+it is read again whole. The command does that itself before it lets the store go, pass after
 pass with no pause, and the `pre3.1` snapshot is the recovery point for it, so no
 `usagerebuild` snapshot is taken. Like the server's reader, it first reads what no build
 has read yet, such as the Codex threads this build reads and 3.0 did not; its lines
@@ -55,7 +59,7 @@ ended. A server started after a reading that ran to the end finds no run waiting
 takes no snapshot.
 
 Each run is read again in a transaction of its own. Ctrl+C or a failure part way stops
-the reading and not the migration: the store stays at 27 and consistent, the runs read
+the reading and not the migration: the store stays at 28 and consistent, the runs read
 so far stay current, the one being read keeps the rows it had, the command says how
 many are left, and the server's background reader reads those at its own pace, about a
 second of work in six, after a `usagerebuild` snapshot of its own. Without the liveness file beside the store no run is read again,
@@ -66,7 +70,7 @@ To go back to Valkama 3.0, stop every process that holds the store, delete the `
 and `-shm` files beside it, put the `pre3.1` snapshot in place of the database and its
 `.images` folder in place of `images`, as [Restoring a snapshot](#restoring-a-snapshot)
 describes, and pin the 3.0 release with `launcher install --revision <commit>`.
-Everything written since the migration is lost. A 3.0 build refuses a store at 27.
+Everything written since the migration is lost. A 3.0 build refuses a store at 28.
 
 ## Migrating a 2.9 store
 
@@ -163,8 +167,8 @@ format `projects upgrade` wrote, and the downgrade returns the bytes it replaced
 ([Project registry](configuration.md#project-registry)). Only then pin the 2.9
 release with `launcher install --revision <commit>`; everything written since the
 migration, and every registry change since the upgrade, is lost. A 2.9 build
-refuses a store at 27. The work-model migration takes the steps of the 3.0 store's
-migration as well, so a 2.9 store reaches 27 in one run.
+refuses a store at 28. The work-model migration takes the steps of the 3.0 store's
+migration as well, so a 2.9 store reaches 28 in one run.
 
 The sections below describe the snapshots the earlier upgrades took and how to go
 back from them.

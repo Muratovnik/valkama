@@ -31,7 +31,7 @@ import sqlite3
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any
 
 from . import store_adoption, store_backups, store_lock, store_rename, store_steps
@@ -324,7 +324,17 @@ CREATE TABLE IF NOT EXISTS owner_alert_settings(
 # carries a store at 18 straight to 27. A store Valkama 3.0 left, at 25, is refused with
 # `ReleaseMigrationRequiredError` until `migrate 3.1` carries it to 27 with schema 26's
 # columns and the same steps (`migrate_release_3_1`).
-STORE_SCHEMA_VERSION = 27
+#
+# 28 keeps each run's timeline: its state track (`usage_run_states`) and its call track
+# (`usage_run_calls`), written in the transaction that writes the run's segments, and on a
+# run the run that launched it and the call that did (`usage_runs.parent_run_id`,
+# `usage_runs.launch_call_id`). A build at 27 would go on writing segments with no tracks
+# beside them and leave a stale open part of a track standing; the ratchet makes it refuse a
+# store at 28. Both migrations create the tables in a step of their own (`USAGE_TIMELINE`)
+# and append the columns with `USAGE_COLUMNS`: the work-model migration carries a store at
+# 18 straight to 28, and `migrate 3.1` one at 25. The reading stays 6: a run read before
+# has empty tracks until it is read again whole, and its new records add none.
+STORE_SCHEMA_VERSION = 28
 
 
 class StoreTooNewError(RuntimeError):
@@ -1293,32 +1303,40 @@ USAGE_COLUMNS = store_steps.Step(
 )
 
 
-def _context_tables_missing(conn: sqlite3.Connection, context: store_steps.Context) -> bool:
-    del context
-    return bool(usage_store.context_tables_missing(conn))
+def _usage_tables(name: str, title: str, schema: str, tables: Sequence[str]) -> store_steps.Step:
+    """A step that creates usage tables a store lacks, empty, from their fresh declaration."""
 
+    def missing(conn: sqlite3.Connection, context: store_steps.Context) -> bool:
+        del context
+        return bool(usage_store.tables_missing(conn, tables))
 
-def _create_context_tables(
-    conn: sqlite3.Connection, context: store_steps.Context
-) -> Mapping[str, Any]:
-    del context
-    return {"tables": usage_store.add_context_tables(conn)}
+    def create(conn: sqlite3.Connection, context: store_steps.Context) -> Mapping[str, Any]:
+        del context
+        return {"tables": usage_store.add_tables(conn, schema, tables)}
 
+    def present(conn: sqlite3.Connection, context: store_steps.Context) -> None:
+        del context
+        lacking = usage_store.tables_missing(conn, tables)
+        if lacking:
+            raise store_steps.UnmetError(f"the store lacks {', '.join(lacking)}")
 
-def _context_tables_present(conn: sqlite3.Connection, context: store_steps.Context) -> None:
-    del context
-    missing = usage_store.context_tables_missing(conn)
-    if missing:
-        raise store_steps.UnmetError(f"the store lacks {', '.join(missing)}")
+    return store_steps.Step(name, title, create, missing, present)
 
 
 #: Schema 27's tables of the context composition, empty: reading the runs again fills them.
-USAGE_CONTEXT = store_steps.Step(
+USAGE_CONTEXT = _usage_tables(
     "usage-context",
     "the tables of the context composition",
-    _create_context_tables,
-    _context_tables_missing,
-    _context_tables_present,
+    usage_store.CONTEXT_SCHEMA,
+    usage_store.CONTEXT_TABLES,
+)
+
+#: Schema 28's tracks of each run's timeline, empty: reading the runs again fills them.
+USAGE_TIMELINE = _usage_tables(
+    "usage-timeline",
+    "the tracks of each run's timeline",
+    usage_store.TIMELINE_SCHEMA,
+    usage_store.TIMELINE_TABLES,
 )
 
 
@@ -1349,10 +1367,10 @@ ANALYTICS_KINDS = store_steps.Step(
     _kinds_taken,
 )
 
-#: The steps every store before schema 27 takes to reach it, after the steps of its own
-#: release: schema 26's columns and schema 27's tables and kinds. A later raise of the 3.1
-#: line appends its step here, and both migrations take it.
-LINE_3_1_STEPS = (USAGE_COLUMNS, USAGE_CONTEXT, ANALYTICS_KINDS)
+#: The steps every store before schema 28 takes to reach it, after the steps of its own
+#: release: the columns of schemas 26 and 28, schema 27's tables and kinds and schema 28's
+#: tables. A later raise of the 3.1 line appends its step here, and both migrations take it.
+LINE_3_1_STEPS = (USAGE_COLUMNS, USAGE_CONTEXT, ANALYTICS_KINDS, USAGE_TIMELINE)
 
 
 def migrate_work_model(

@@ -58,6 +58,7 @@ STEP_NAMES = [
     "usage-columns",
     "usage-context",
     "analytics-kinds",
+    "usage-timeline",
     "oracle",
     "states",
     "history",
@@ -829,15 +830,43 @@ class MigratedStoreTests(StoreCase):
         self.assertEqual(definition(fresh), definition(self.path))
 
     def test_the_usage_columns_since_2_9_are_appended_last_in_their_order(self) -> None:
-        """A 2.9 store's runs have no `parent_seconds` and no `background_seconds`: the step
-        appends exactly those two, after every column the store had, as a fresh store
-        declares them, and `fresh-shape` holds the table to that declaration."""
+        """A 2.9 store's runs have no `parent_seconds`, `background_seconds`, `parent_run_id`
+        or `launch_call_id`: the step appends exactly those, after every column the store
+        had, as a fresh store declares them, and `fresh-shape` holds the table to that
+        declaration."""
 
         [step] = [step for step in self.report["steps"] if step["name"] == "usage-columns"]
-        appended = ["usage_runs.parent_seconds", "usage_runs.background_seconds"]
+        appended = [
+            "usage_runs.parent_seconds",
+            "usage_runs.background_seconds",
+            "usage_runs.parent_run_id",
+            "usage_runs.launch_call_id",
+        ]
         self.assertEqual((True, {"columns": appended}), (step["needed"], step["result"]))
         columns = [str(row[1]) for row in self.read("PRAGMA table_info(usage_runs)")]
-        self.assertEqual(["priced_with", "parent_seconds", "background_seconds"], columns[-3:])
+        self.assertEqual(
+            [
+                "priced_with",
+                "parent_seconds",
+                "background_seconds",
+                "parent_run_id",
+                "launch_call_id",
+            ],
+            columns[-5:],
+        )
+
+    def test_the_timeline_s_tracks_are_created_empty(self) -> None:
+        """A 2.9 store reaches schema 28 with both tracks of the timeline, empty, as a fresh
+        store declares them: reading the runs again fills them."""
+
+        [step] = [step for step in self.report["steps"] if step["name"] == "usage-timeline"]
+        tables = ["usage_run_states", "usage_run_calls"]
+        self.assertEqual((True, {"tables": tables}), (step["needed"], step["result"]))
+        self.assertEqual([(28,)], [tuple(row) for row in self.read("PRAGMA user_version")])
+        for table in tables:
+            self.assertEqual(
+                [(0,)], [tuple(row) for row in self.read(f"SELECT COUNT(*) FROM {table}")]
+            )
 
     def test_states_gives_the_default_workflow_the_eight_categories_and_the_service_state(
         self,

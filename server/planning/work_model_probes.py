@@ -130,6 +130,15 @@ _ROWS: dict[str, dict[str, object]] = {
     "session_events": {"session_id": _NEW, "klass": "analytics", "kind": "probe"},
     "sessions": {"id": _NEW, "client": "probe"},
     "usage_context_parts": {"segment_id": 0, "class": "tool"},
+    "usage_run_calls": {"run_id": 0, "ordinal": 0, "kind": "call", "started_at": "probe"},
+    "usage_run_states": {
+        "run_id": 0,
+        "ordinal": 0,
+        "state": "model",
+        "started_at": "probe",
+        "ended_at": "probe",
+        "seconds": 0.0,
+    },
     "usage_runs": {"session_id": _NEW, "client": "probe", "path": "probe"},
     "usage_segments": {
         "run_id": 0,
