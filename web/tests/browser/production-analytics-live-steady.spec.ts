@@ -158,8 +158,9 @@ async function refreshOf(
   const double = await serveLive(page, refresh.from)
   // The page's time stops before it opens, so a slow open cannot move the pause into the past.
   await page.clock.pauseAt(new Date(NOW.getTime() + 10_000))
-  const measure = refresh.measure ? { measure: refresh.measure } : {}
-  const analytics = await openReport(page, 1440, pageAt({ period: 'now', by, ...measure }))
+  const state: Record<string, string> = { period: 'now', by }
+  if (refresh.measure) state.measure = refresh.measure
+  const analytics = await openReport(page, 1440, pageAt(state))
   await page.setViewportSize({ width: 1440, height: 900 })
   await settled(count, double)
   const time = analytics.locator('.tile-figure[data-measure="time"]')
