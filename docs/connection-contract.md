@@ -3305,6 +3305,35 @@ is never without a source between the two. When the shell turns out to show a pa
 with no space stream, the same stream stays open as that page's. The start happens
 once per tab: a space stream that drops and reconnects does not open it again.
 
+### Stopping a launch
+
+`POST /api/execution/stop` with `{"work_item": "MAIN-12"}` asks to end the agent
+client this server launched on that item, with every process it started. The item
+keeps its claim and its history. A refused stop is a 422 with `"error":
+"launch_refused"` and a `message` that says why, and changes nothing: the item has no
+launch in this process, its launch is still starting, or another stop of it is under
+way. Anything else is a 200 with the launch's `reference`, `launch_id`,
+`execution_id`, `session_id` and `client_session_id`, and the fields that say what
+came of it:
+
+| `stopped` | `exit_code` | Meaning |
+|---|---|---|
+| `true` | the code it exited with | The stop saw the process end. Its attempt is recorded `cancelled`, unless its client had delivered its result before it went: then the attempt is judged by that result, as an ending the server sees by itself is. `tree` is `false` when not every process the client started was seen to end, and the item's note says so. |
+| `false` | the code it exited with | The process had already ended when the stop came, before the server saw it. The stop did not end it, and the attempt keeps its own verdict, recorded as if the server had seen it end by itself. |
+| `false` | `null` | Not confirmed: the process was not seen to end. `failed` is `true` when stopping its processes raised, and absent when they were asked to stop and the client still runs. Nothing about the attempt has ended. The server still watches the launch: it can be stopped again, and its end is recorded when it comes, as the stop's unless its client delivered a result first. The item gets a note that the stop is not confirmed. |
+
+An unconfirmed stop whose kill raised, with the identifiers shortened:
+
+```json
+{"reference": "MAIN-12", "launch_id": "launch-…", "execution_id": "…",
+ "session_id": "…", "client_session_id": "…",
+ "stopped": false, "exit_code": null, "tree": false, "failed": true}
+```
+
+A stop that ended the process also carries the `cwd` it ran in. The web client tells
+the owner beside the Stop button when a stop was refused or is not confirmed; a stop
+with an exit code needs no word there, since the attempt's record says how it ended.
+
 ### Pins
 
 A person pins an item to keep it in the side panel whether or not anyone is
