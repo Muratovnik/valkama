@@ -108,7 +108,9 @@ the refs table is rebuilt to refuse the kind `commit`, as a fresh store's does.
 
 `--dry-run` migrates a copy instead and only reads the store: `--into <directory>`
 keeps the copy and its snapshot there, and without it the copy goes when the run
-ends. The copy has no liveness file, so a dry run needs no server stopped. To go
+ends. The copy has no liveness file, so a dry run needs no server stopped. The copy
+takes the pictures its rows name; when one of them is taken back while the copy is
+made, the dry run stops before it migrates anything and asks to be run again. To go
 back to Valkama 2.9 after the migration, stop every process that holds the store,
 delete the `-wal` and `-shm` files beside it, put the `pre3.0` snapshot in place of
 the database and its `.images` folder in place of `images`, as
