@@ -37,6 +37,7 @@ from collections.abc import Callable, Iterator
 from hashlib import sha256
 from typing import NamedTuple
 
+from .sqlite_uri import file_uri
 from .store_identity import metadata as store_metadata
 
 
@@ -245,7 +246,7 @@ def logical_identity(conn: sqlite3.Connection) -> str:
 def snapshot_identity(path: str) -> str:
     """Integrity-check one snapshot file and hash what it logically holds."""
 
-    snapshot = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    snapshot = sqlite3.connect(file_uri(path, "ro"), uri=True)
     try:
         integrity_check(snapshot, source="snapshot")
         return logical_identity(snapshot)

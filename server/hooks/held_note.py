@@ -330,14 +330,13 @@ def _open(path: str) -> sqlite3.Connection | None:
     import sqlite3
 
     from .. import store
+    from ..sqlite_uri import file_uri
     from . import light
 
     if not os.path.isfile(path):
         return None
     try:
-        conn = sqlite3.connect(
-            light.uri(path, mode="ro"), uri=True, timeout=light.BUSY_TIMEOUT_SECONDS
-        )
+        conn = sqlite3.connect(file_uri(path, "ro"), uri=True, timeout=light.BUSY_TIMEOUT_SECONDS)
     except sqlite3.Error:
         return None
     try:

@@ -340,14 +340,10 @@ def connect(store: str) -> sqlite3.Connection | None:
         return None
     import _sqlite3
 
-    absolute = os.path.abspath(store).replace(os.sep, "/")
-    if not absolute.startswith("/"):
-        absolute = "/" + absolute
-    path = absolute.replace("%", "%25").replace("?", "%3f").replace("#", "%23")
+    from ..sqlite_uri import file_uri
+
     try:
-        return _sqlite3.connect(
-            f"file://{path}?mode=ro", uri=True, timeout=0.2, isolation_level=None
-        )
+        return _sqlite3.connect(file_uri(store, "ro"), uri=True, timeout=0.2, isolation_level=None)
     except _sqlite3.Error:
         return None
 
