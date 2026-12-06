@@ -1418,7 +1418,11 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   layer and shifts nothing. A period that acts when pressed is never
   narrower than the 24px target WCAG 2.5.8 asks (`--period-reach`), and a span whose periods
   all fit the chart at that width never scrolls: an inline action's 28px scrolled four weeks
-  beside the rail by a few pixels. A span that takes more room than the chart scrolls sideways
+  beside the rail by a few pixels. A span that scrolls does so by a column at least, never by a
+  sliver: one short of its room by less than that fits instead, each period narrowed by half its
+  gap and still the 24px target with its half of the gap on either side, and one shorter than
+  that scrolls by a column or more; the hours of «Today» beside the rail scrolled by 1 to 22px in
+  frames of 636 to 657px. A span that takes more room than the chart scrolls sideways
   inside the plot and never moves the page. A past span — a week, days chosen, an earlier
   day — opens on its first periods. A live one, «Now» or «Today», opens on its running period,
   scrolled on only as far as that period needs to stand at the frame's end — one period in from
