@@ -114,10 +114,13 @@ its runs are read again, and two columns to a run:
   overlap and cover its time from its first record to its last with no hole; `ordinal`
   orders them.
 - `usage_run_calls`, the call track: one row per call, or per hook that ran for no call
-  (`kind`), with the client's id of the call, its tool, a command's class (a closed
-  vocabulary, `usage_commands`) and program, a hook's event (a closed vocabulary; NULL for
-  one the vocabulary lacks) and matcher, the seconds it held of `tool` and of `background`,
-  how long it ran, the milliseconds of its own hooks before and after it, and its item.
+  still open (`kind`), with the client's id of the call, its tool, a command's class (a
+  closed vocabulary, `usage_commands`) and program, a hook's event (a closed vocabulary;
+  NULL for one the vocabulary lacks) and matcher, the seconds it held of `tool` and of
+  `background`, how long it ran, the milliseconds of its own hooks before and after it, and
+  its item. A hook of a call whose row is already settled keeps a row of its own with that
+  call's id, since a settled row is not written again: a call's hooks are its own fields
+  and the hook rows that name it.
 - to a run, `parent_run_id`, the run of the agent that launched a subagent's or a child
   thread's run (NULL for a session's own run and until the parent is read), and
   `launch_call_id`, the parent's call that launched it, where the parent's records name
