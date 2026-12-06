@@ -6,6 +6,7 @@ and nothing else, whatever its place in the list of attached stores.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sqlite3
 import tempfile
@@ -14,7 +15,7 @@ from pathlib import Path
 from unittest import mock
 
 from server import store
-from server.planning import exact_api, service
+from server.planning import exact_api, references_present, service
 from server.projects import scopes
 from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
@@ -88,6 +89,19 @@ class RoutingCase(unittest.TestCase):
             },
         )
         return answer["state"]["payload"]["work_item"]
+
+    def linked(self, references: list[str]) -> set[str]:
+        """Which of these references a text would draw as a link to a card."""
+
+        with (
+            mock.patch.object(
+                references_present.project_registry,
+                "read_registry",
+                return_value={"status": "available"},
+            ),
+            contextlib.closing(store.connect()) as conn,
+        ):
+            return references_present.existing_references(conn, str(self.primary), references)
 
     @staticmethod
     def coverage(answer: dict) -> dict[tuple[str, str], tuple[str, str | None]]:
@@ -235,6 +249,11 @@ class OneIdentityInTwoFilesTests(RoutingCase):
                 # The space only the set-aside file holds is named, not silently dropped.
                 self.assertEqual(("unavailable", "store_ambiguous"), coverage[self.at(aside)])
                 self.assertEqual(read_title, self.card(read, f"{read['space_key']}-1")["title"])
+                # A text links only what that read opens: never the set-aside file's item.
+                self.assertEqual(
+                    {"MAIN-1", "SHARED-1", f"{read['space_key']}-1"},
+                    self.linked(["MAIN-1", "SHARED-1", "FIRST-1", "COPY-1"]),
+                )
                 with self.assertRaises(PlatformHttpError) as refused:
                     self.card(aside, f"{aside['space_key']}-1")
                 self.assertEqual(409, refused.exception.status)

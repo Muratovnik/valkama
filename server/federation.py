@@ -22,14 +22,6 @@ from .store_identity.primitives import ContractError
 _SET_ASIDE_REASONS = {scopes.SET_ASIDE: "store_ambiguous", scopes.REPLACED: "store_replaced"}
 
 
-def _identity(connection: sqlite3.Connection) -> str | None:
-    """The store a file carries, or None when it names none."""
-    try:
-        return str(read_store_metadata(connection)["data_scope_id"])
-    except (sqlite3.Error, ContractError):
-        return None
-
-
 def federated_spaces() -> dict:
     """Every planning space in every attached scope, labelled by where it lives.
 
@@ -110,7 +102,7 @@ def federated_search(query: str) -> dict:
             skipped_at[scope["name"]] = str(error)
             searched.append((scope, None, None))
             continue
-        identity = _identity(connection)
+        identity = scopes.identity_in(connection)
         found: list[dict] = []
         try:
             # One search per store rather than one per space: the reference

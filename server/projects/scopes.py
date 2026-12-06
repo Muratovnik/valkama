@@ -334,11 +334,18 @@ def _identity(scope: dict) -> str | None:
     except (ScopeError, sqlite3.Error):
         return None
     try:
+        return identity_in(connection)
+    finally:
+        connection.close()
+
+
+def identity_in(connection: sqlite3.Connection) -> str | None:
+    """The `data_scope_id` an open store carries, or None when it holds no identity."""
+
+    try:
         return str(store_metadata.read_store_metadata(connection)["data_scope_id"])
     except (sqlite3.Error, ContractError):
         return None
-    finally:
-        connection.close()
 
 
 def data_scope_ids(primary_db: str) -> tuple[frozenset[str], int]:
