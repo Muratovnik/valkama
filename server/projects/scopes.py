@@ -36,6 +36,10 @@ DEFAULT_STREAM_RETENTION_DAYS = 14
 # Each change takes well under a second, so only a holder that is stuck is waited out
 # this long, and the change that gave up says it may be tried again.
 REGISTRY_CHANGE_WAIT_SECONDS = 5.0
+# How long an attach, holding the list, waits for one file it reads the store of. A file
+# that stays locked longer is taken as unreadable, so one busy file does not make every
+# other attach or detach give up.
+IDENTITY_READ_WAIT_SECONDS = 0.5
 
 
 class ScopeError(ValueError):
@@ -68,14 +72,17 @@ def _validate_entry(entry: object) -> dict:
         "stream_retention_days": retention,
         "label": str(entry.get("label", "")).strip()[:60] or name,
     }
-    # The store the file carried when it was attached (`attach`). A list an earlier build
-    # wrote has none, and a build before this one drops the key when it reads the list.
-    recorded = entry.get("data_scope_id")
-    if recorded is not None:
-        try:
-            validated["data_scope_id"] = validate_data_scope_id(recorded)
-        except ContractError as error:
-            raise ScopeError(f"scope {name!r} records no valid store identity") from error
+    # What `attach` recorded of the file's store, in three states: no key, the entry was
+    # written before records existed or saved by a build that drops them; null, the file
+    # could not be read when it was attached; an identity, the store it carried then. A
+    # value that is no identity, as a hand edit may leave, counts as no key.
+    if "data_scope_id" in entry:
+        recorded = entry["data_scope_id"]
+        if recorded is None:
+            validated["data_scope_id"] = None
+        else:
+            with contextlib.suppress(ContractError):
+                validated["data_scope_id"] = validate_data_scope_id(recorded)
     return validated
 
 
@@ -131,7 +138,7 @@ def save(primary_db: str, scopes: list[dict]) -> str:
                 "stream_retention_days": scope.get(
                     "stream_retention_days", DEFAULT_STREAM_RETENTION_DAYS
                 ),
-                **({"data_scope_id": scope["data_scope_id"]} if scope.get("data_scope_id") else {}),
+                **({"data_scope_id": scope["data_scope_id"]} if "data_scope_id" in scope else {}),
             }
             for scope in scopes
             if scope["name"] != PRIMARY_SCOPE
@@ -172,14 +179,26 @@ def _changing(primary_db: str) -> Iterator[None]:
 
 
 def attach(primary_db: str, name: str, path: str, label: str = "") -> list[dict]:
-    """Add a file to the list, recording the store it carries now.
+    """Add a file to the list, recording the store it carries now where that is certain.
 
-    The record is what `place` reads a store by, so a copy of a store already on the
-    list -- one that carries its identity -- is refused, and a file that names no store
-    yet is attached with no record. The same change fills in the record of each entry
-    that has none and whose file now carries a store no other entry records, so a list
-    an earlier build wrote gains its records; a copy is never given one. Only the main
-    store, those entries and the new file are opened.
+    The record is what `place` reads a store by. A file's content cannot tell a copy from
+    the store it was taken from, so a record is made only where the choice is unambiguous:
+
+    - A file that carries the identity of a store already on the list -- the main store,
+      an entry that records it, or a readable entry that records none -- is a copy of it
+      and is refused.
+    - The new file records its store only while every file the list holds without a
+      record (no key) and the main store can be read now: one of those could be the store
+      it was copied from. Otherwise it is saved without a record, and the order of the
+      list decides between it and such a store. A file that cannot be read itself records
+      null, and a null entry holds back no later attach.
+    - Under the same condition, an entry that records no store gains the record of the
+      store its file carries when no other file on the list carries that store; two files
+      with one identity both stay without a record, and the list's order decides.
+
+    Only the main store, the entries that record no store and the new file are opened,
+    each with a short wait (`IDENTITY_READ_WAIT_SECONDS`), so a locked file is taken as
+    unreadable rather than holding the list for others.
     """
 
     entry = _validate_entry({"name": name, "path": path, "label": label})
@@ -191,27 +210,43 @@ def attach(primary_db: str, name: str, path: str, label: str = "") -> list[dict]
             raise ScopeError(f"scope {entry['name']!r} is already attached")
         if any(scope["path"].lower() == entry["path"].lower() for scope in scopes):
             raise ScopeError("that database file is already attached under another name")
+        primary_identity = _identity(scopes[0], IDENTITY_READ_WAIT_SECONDS)
+        # Each store on the list and the first file it is known to be read from.
         holders: dict[str, dict] = {}
-        primary_identity = _identity(scopes[0])
         if primary_identity is not None:
             holders[primary_identity] = scopes[0]
         for scope in scopes[1:]:
             if scope.get("data_scope_id"):
                 holders.setdefault(scope["data_scope_id"], scope)
-        for scope in scopes[1:]:
-            if scope.get("data_scope_id"):
-                continue
-            found = _identity(scope)
-            if found is not None and found not in holders:
-                scope["data_scope_id"] = found
-                holders[found] = scope
-        identity = _identity(entry)
+        recorded = set(holders)
+        unrecorded = [
+            (scope, _identity(scope, IDENTITY_READ_WAIT_SECONDS))
+            for scope in scopes[1:]
+            if not scope.get("data_scope_id")
+        ]
+        # A file that cannot be read now and was never looked at may be the store any
+        # readable file was copied from, and so may the main store.
+        certain = primary_identity is not None and not any(
+            found is None and "data_scope_id" not in scope for scope, found in unrecorded
+        )
+        carriers: dict[str, list[dict]] = {}
+        for scope, found in unrecorded:
+            if found is not None:
+                carriers.setdefault(found, []).append(scope)
+                holders.setdefault(found, scope)
+        if certain:
+            for found, carrying in carriers.items():
+                if len(carrying) == 1 and found not in recorded:
+                    carrying[0]["data_scope_id"] = found
+        identity = _identity(entry, IDENTITY_READ_WAIT_SECONDS)
         if identity is not None and identity in holders:
             raise ScopeError(
                 f"that database file is a copy of the {holders[identity]['name']!r} store: it"
                 " carries the same identity, and one store is read from one file"
             )
-        if identity is not None:
+        if identity is None:
+            entry["data_scope_id"] = None
+        elif certain:
             entry["data_scope_id"] = identity
         entry["primary"] = False
         scopes.append(entry)
@@ -241,8 +276,8 @@ def find(primary_db: str, name: str) -> dict:
     raise ScopeError(f"no attached scope named {name!r}")
 
 
-def open_readonly(scope: dict) -> sqlite3.Connection:
-    """Read a scope without creating or upgrading it.
+def open_readonly(scope: dict, wait: float = 5.0) -> sqlite3.Connection:
+    """Read a scope without creating or upgrading it, waiting up to `wait` seconds for a lock.
 
     A file that is missing or not a board store is reported by the caller as an
     unavailable scope, never as a crash: an external drive can be unplugged.
@@ -250,7 +285,7 @@ def open_readonly(scope: dict) -> sqlite3.Connection:
     if not os.path.isfile(scope["path"]):
         raise ScopeError(f"scope {scope['name']!r} file is not present: {scope['path']}")
     uri = "file:" + scope["path"].replace("?", "%3f").replace("#", "%23") + "?mode=ro"
-    connection = sqlite3.connect(uri, uri=True, timeout=5)
+    connection = sqlite3.connect(uri, uri=True, timeout=wait)
     connection.row_factory = sqlite3.Row
     try:
         connection.execute("SELECT 1 FROM planning_spaces LIMIT 1")
@@ -322,15 +357,15 @@ def placement_detail(scope: dict, placement: Placement) -> str:
     return f"the file holds another store than the one attached as {scope['name']!r}, not read"
 
 
-def _identity(scope: dict) -> str | None:
+def _identity(scope: dict, wait: float = 5.0) -> str | None:
     """The `data_scope_id` the store a scope names carries, or None when it names none.
 
-    A file that is missing, is not a store or holds no identity names none, so nothing
-    can be compared with it.
+    A file that is missing, is not a store, holds no identity or stays locked longer than
+    `wait` seconds names none, so nothing can be compared with it.
     """
 
     try:
-        connection = open_readonly(scope)
+        connection = open_readonly(scope, wait)
     except (ScopeError, sqlite3.Error):
         return None
     try:

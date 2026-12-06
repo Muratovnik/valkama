@@ -292,8 +292,13 @@ class RecordedIdentityTests(RoutingCase):
         only_copy = self.make_store(copy, "COPY", "copy needle")
         other = self.root / "other.sqlite3"
         self.make_store(other, "OTHER", "other needle")
-        # A list written before identities were recorded, and one attach since.
-        self.attach_in_order(("first", first), ("copy", copy))
+        # The store records its identity when attached; its copy joins the list with no
+        # record, as an older build or a hand edit leaves it, and one attach follows.
+        scopes.attach(str(self.primary), "first", str(first))
+        scopes.save(
+            str(self.primary),
+            [*scopes.load(str(self.primary)), {"name": "copy", "path": str(copy)}],
+        )
         scopes.attach(str(self.primary), "other", str(other))
         real_open = scopes.open_readonly
 
@@ -377,8 +382,8 @@ class RecordedIdentityTests(RoutingCase):
         only_copy = self.make_store(copy, "COPY", "copy needle")
         self.attach_in_order(("first", first), ("copy", copy))
         self.assertEqual(
-            [None, None, None],
-            [entry.get("data_scope_id") for entry in scopes.load(str(self.primary))],
+            [False, False],
+            ["data_scope_id" in entry for entry in scopes.load(str(self.primary))[1:]],
         )
 
         found = self.get(SEARCH, {"q": ["needle"]})

@@ -8,6 +8,7 @@ import sqlite3
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from collections.abc import Callable
 from unittest import mock
@@ -19,6 +20,9 @@ from server.planning import service as planning_service
 from server.projects import scopes
 from server.store_identity.metadata import read_store_metadata
 from tests import SUITE_STORE, schema9
+
+# The key a list entry lacks, told apart from a null record.
+ABSENT = object()
 
 
 class ScopeCase(unittest.TestCase):
@@ -99,54 +103,204 @@ class RegistryTests(ScopeCase):
             ["personal", "work", "later"], [item["name"] for item in scopes.load(self.primary)]
         )
 
-    def test_attach_records_each_store_and_fills_in_the_entries_that_lack_one(self) -> None:
-        """An entry records the store its file carried when attached; the next attach fills
-        in an earlier list's entries, and leaves a copy of a recorded store without one."""
+    def make_store(self, name: str) -> str:
+        path = os.path.join(self._dir.name, f"{name}.sqlite3")
+        os.environ["VALKAMA_DB"] = path
+        store.connect().close()
+        os.environ["VALKAMA_DB"] = self.primary
+        return path
 
-        copy = store.copy_store(self.work, os.path.join(self._dir.name, "c"))
-        # A list an earlier build wrote, which recorded no store.
-        scopes.save(
-            self.primary, [{"name": "work", "path": self.work}, {"name": "copy", "path": copy}]
-        )
-        connection = scopes.open_readonly({"name": "work", "path": self.work})
+    @staticmethod
+    def identity_of(path: str) -> str | None:
         try:
-            work_id = read_store_metadata(connection)["data_scope_id"]
+            connection = scopes.open_readonly({"name": "probe", "path": path})
+        except scopes.ScopeError:
+            return None
+        try:
+            return str(read_store_metadata(connection)["data_scope_id"])
         finally:
             connection.close()
-        fresh = os.path.join(self._dir.name, "fresh.sqlite3")
-        os.environ["VALKAMA_DB"] = fresh
-        connection = store.connect()
-        connection.close()
-        os.environ["VALKAMA_DB"] = self.primary
+
+    def written(self) -> dict[str, object]:
+        """Each entry of the list as the file holds it: its record, or ABSENT for no key."""
+
+        with open(scopes.registry_path(self.primary), encoding="utf-8") as handle:
+            return {
+                item["name"]: item.get("data_scope_id", ABSENT)
+                for item in json.load(handle)["scopes"]
+            }
+
+    def placed(self) -> dict[str, str]:
+        listed = scopes.load(self.primary)
+        observed = [(scope, self.identity_of(scope["path"])) for scope in listed]
+        return {
+            scope["name"]: placement.status
+            for scope, placement in zip(listed, scopes.place(observed), strict=True)
+        }
+
+    def test_attach_records_each_store_and_fills_in_the_entries_that_lack_one(self) -> None:
+        """An entry records the store its file carried when attached; the next attach fills
+        in an earlier list's entries where one file carries the store, and leaves a store
+        two files carry without a record."""
+
+        copy = store.copy_store(self.work, os.path.join(self._dir.name, "c"))
+        second = self.make_store("second")
+        # A list an earlier build wrote, which recorded no store.
+        scopes.save(
+            self.primary,
+            [
+                {"name": "work", "path": self.work},
+                {"name": "copy", "path": copy},
+                {"name": "second", "path": second},
+            ],
+        )
+        fresh = self.make_store("fresh")
 
         opened: list[str] = []
         real_open = scopes.open_readonly
 
-        def counted(scope: dict) -> sqlite3.Connection:
+        def counted(scope: dict, *args: object) -> sqlite3.Connection:
             opened.append(scope["name"])
-            return real_open(scope)
+            return real_open(scope, *args)
 
         with mock.patch.object(scopes, "open_readonly", side_effect=counted):
             scopes.attach(self.primary, "fresh", fresh)
-        recorded = {item["name"]: item.get("data_scope_id") for item in scopes.load(self.primary)}
-        self.assertEqual(work_id, recorded["work"])
-        self.assertIsNone(recorded["copy"])
-        self.assertIsNotNone(recorded["fresh"])
-        self.assertNotEqual(work_id, recorded["fresh"])
+        self.assertEqual(
+            {
+                "work": ABSENT,
+                "copy": ABSENT,
+                "second": self.identity_of(second),
+                "fresh": self.identity_of(fresh),
+            },
+            self.written(),
+        )
+        self.assertEqual(["copy", "fresh", "personal", "second", "work"], sorted(opened))
 
-        # The next attach opens only what records no store yet, besides its own file.
+        # The next attach opens only what records no store yet, besides its own file; a
+        # file not present yet records that it could not be read.
         opened.clear()
         later = os.path.join(self._dir.name, "absent.sqlite3")
         with mock.patch.object(scopes, "open_readonly", side_effect=counted):
             scopes.attach(self.primary, "later", later)
-        self.assertEqual(["copy", "later", "personal"], sorted(opened))
+        self.assertEqual(["copy", "later", "personal", "work"], sorted(opened))
+        self.assertIsNone(self.written()["later"])
         # A detach keeps what the others record.
+        before = self.written()
         scopes.detach(self.primary, "later")
-        with open(scopes.registry_path(self.primary), encoding="utf-8") as handle:
-            written = {
-                item["name"]: item.get("data_scope_id") for item in json.load(handle)["scopes"]
-            }
-        self.assertEqual({"work": work_id, "copy": None, "fresh": recorded["fresh"]}, written)
+        del before["later"]
+        self.assertEqual(before, self.written())
+
+    def test_an_attach_records_no_copy_listed_before_its_store(self) -> None:
+        """A list without records may hold a copy before its store, as one an older build
+        saved does. An attach records neither, so the order of the list still decides and
+        the store is read again once it stands first."""
+
+        copy = store.copy_store(self.work, os.path.join(self._dir.name, "c"))
+        scopes.save(
+            self.primary, [{"name": "copy", "path": copy}, {"name": "work", "path": self.work}]
+        )
+        scopes.attach(self.primary, "fresh", self.make_store("fresh"))
+        written = self.written()
+        self.assertEqual((ABSENT, ABSENT), (written["copy"], written["work"]))
+        self.assertEqual(scopes.SET_ASIDE, self.placed()["work"])
+
+        # A person puts the store first.
+        listed = scopes.load(self.primary)[1:]
+        scopes.save(self.primary, [listed[1], listed[0], listed[2]])
+        self.assertEqual(
+            {
+                "personal": scopes.READ,
+                "work": scopes.READ,
+                "copy": scopes.SET_ASIDE,
+                "fresh": scopes.READ,
+            },
+            self.placed(),
+        )
+
+    def test_a_store_that_cannot_be_read_gives_its_copy_no_record(self) -> None:
+        """While a listed store with no record cannot be read, a copy of it attached then
+        records nothing and a further copy is refused, so the store is read once it is
+        back."""
+
+        scopes.save(self.primary, [{"name": "work", "path": self.work}])
+        copy = store.copy_store(self.work, os.path.join(self._dir.name, "c"))
+        other_copy = store.copy_store(self.work, os.path.join(self._dir.name, "d"))
+        away = self.work + ".away"
+        os.replace(self.work, away)  # the drive is unplugged
+        scopes.attach(self.primary, "copy", copy)
+        fresh = self.make_store("fresh")
+        scopes.attach(self.primary, "fresh", fresh)
+        self.assertEqual({"work": ABSENT, "copy": ABSENT, "fresh": ABSENT}, self.written())
+        with self.assertRaisesRegex(scopes.ScopeError, "copy of the 'copy' store"):
+            scopes.attach(self.primary, "again", other_copy)
+
+        os.replace(away, self.work)
+        self.assertEqual(
+            {
+                "personal": scopes.READ,
+                "work": scopes.READ,
+                "copy": scopes.SET_ASIDE,
+                "fresh": scopes.READ,
+            },
+            self.placed(),
+        )
+        # Every file reads again: the next attach records the stores one file carries.
+        scopes.attach(self.primary, "later", os.path.join(self._dir.name, "absent.sqlite3"))
+        self.assertEqual(
+            {"work": ABSENT, "copy": ABSENT, "fresh": self.identity_of(fresh), "later": None},
+            self.written(),
+        )
+
+    def test_a_file_attached_while_unreadable_holds_back_no_later_attach(self) -> None:
+        scopes.attach(self.primary, "later", os.path.join(self._dir.name, "absent.sqlite3"))
+        self.assertEqual({"later": None}, self.written())
+        scopes.attach(self.primary, "work", self.work)
+        self.assertEqual({"later": None, "work": self.identity_of(self.work)}, self.written())
+
+    def test_a_record_that_is_no_identity_counts_as_none(self) -> None:
+        """A hand edit can leave anything in a record; the list still loads, and that
+        entry is read as one that records no store."""
+
+        work_id = self.identity_of(self.work)
+        assert work_id is not None
+        second = self.make_store("second")
+        with open(scopes.registry_path(self.primary), "w", encoding="utf-8") as handle:
+            json.dump(
+                {
+                    "scopes": [
+                        {"name": "work", "path": self.work, "data_scope_id": work_id.upper()},
+                        {"name": "second", "path": second, "data_scope_id": "not an id"},
+                    ]
+                },
+                handle,
+            )
+        listed = scopes.load(self.primary)
+        self.assertEqual(["personal", "work", "second"], [scope["name"] for scope in listed])
+        self.assertEqual([False, False], ["data_scope_id" in scope for scope in listed[1:]])
+        self.assertEqual(
+            {"personal": scopes.READ, "work": scopes.READ, "second": scopes.READ}, self.placed()
+        )
+
+    def test_a_locked_file_holds_the_list_only_briefly(self) -> None:
+        """An attach reads each file without a record under the list's lock; one that stays
+        locked is taken as unreadable after a short wait, not the five seconds another
+        attach or detach waits for the list."""
+
+        locked = self.make_store("locked")
+        scopes.save(self.primary, [{"name": "locked", "path": locked}])
+        # A store in WAL mode lets readers in beside a writer; a rollback journal does not.
+        holder = sqlite3.connect(locked, isolation_level=None)
+        try:
+            holder.execute("PRAGMA journal_mode=DELETE")
+            holder.execute("BEGIN EXCLUSIVE")
+            started = time.monotonic()
+            scopes.attach(self.primary, "work", self.work)
+            took = time.monotonic() - started
+        finally:
+            holder.close()
+        self.assertLess(took, scopes.REGISTRY_CHANGE_WAIT_SECONDS / 2)
+        # The locked file may be the store the new file was copied from.
+        self.assertEqual({"locked": ABSENT, "work": ABSENT}, self.written())
 
     def test_bad_names_and_paths_are_refused(self) -> None:
         for name in ("9lives", "", "a" * 40, "with space"):

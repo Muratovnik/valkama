@@ -5392,15 +5392,21 @@ as one stable code: `store_not_attached` (a project's space lives in a store thi
 server neither owns nor has attached), `store_unreadable` (an attached store could
 not be opened, or opened and named no identity, or its file now holds another store
 than the one it held when attached: such a store costs its own spaces alone,
-wherever it stands on the list, and a copy of it is not read in its place),
+wherever it stands on the list, and a copy of it is not read in its place while
+the main store or an entry that recorded it stands for it),
 `attached_list_unreadable` (the list of attached stores could not be read),
 `store_ambiguous` (only a copy of the store holds the space: another file that
 carries the same identity, as `store.copy_store` makes one, is set aside). One
 identity is read from one file: the main store for its own; else the attached
 entry that recorded that identity when it was attached, first on the list, whether
-its file can be read now or not; else, among the entries that record none (attached
-before identities were recorded, or while their file was absent), the first readable
-file on the list that carries it. Every other file
+its file can be read now or not; else, among the entries that record none, the
+first readable file on the list that carries it. An entry records none when it was
+attached before identities were recorded, while its file could not be read, or
+while a listed file that records none could not be read and so might be the store
+it was copied from; an attach later records the store of such an entry once every
+listed file that records none can be read and no other listed file carries that
+store. Two files on the list that carry one identity and record none therefore
+keep none, and the order of the list decides between them. Every other file
 carrying the identity is set aside, and the directory and every read take the same
 file. `GET /api/scopes` and `valkama scopes --json` give a set-aside file
 `available: false` with `store_ambiguous` in `reason`, or `store_replaced` for a
