@@ -142,6 +142,10 @@ class PlanningRouting:
         # unreadable would read as the same absence.
         self.attached_list_unreadable = False
         self.unopened_attached = 0
+        # The one attached file each identity is read from, and the space keys of the
+        # files set aside because an identity they carry was already read.
+        self._attached_at: dict[str, dict] = {}
+        self._set_aside: dict[str, set[str]] = {}
         self.projects_result = project_registry.read_registry(reader=registry_reader)
         self.projects = self.projects_result["projects"]
         # The space a binding names reaches the browser in the context payload, so
@@ -152,7 +156,15 @@ class PlanningRouting:
         self._stores = self._present_stores()
 
     def _present_stores(self) -> dict[str, dict[str, str]]:
-        """Each readable store's planning spaces, name by key, keyed by its `data_scope_id`."""
+        """Each readable store's planning spaces, name by key, keyed by its `data_scope_id`.
+
+        One identity is one store, read from one file: the primary store's own, then the
+        first attached file on the list that names it. A later file naming an identity
+        already read is a copy of that store -- `store.copy_store` makes one, identity
+        and all -- and is set aside rather than read in its place, so the directory and
+        every read answer from the same file; a space only that copy holds is named
+        `store_ambiguous` (`unavailable_reason`).
+        """
 
         present = {self.metadata["data_scope_id"]: _space_names(self.conn)}
         try:
@@ -167,7 +179,7 @@ class PlanningRouting:
                 store = scopes.open_readonly(item)
                 try:
                     data_scope_id = read_store_metadata(store)["data_scope_id"]
-                    present[data_scope_id] = _space_names(store)
+                    names = _space_names(store)
                 finally:
                     store.close()
             except (sqlite3.Error, scopes.ScopeError, ContractError):
@@ -175,6 +187,11 @@ class PlanningRouting:
                 # is one unread source; the walk goes on to the next.
                 self.unopened_attached += 1
                 continue
+            if data_scope_id in present:
+                self._set_aside.setdefault(data_scope_id, set()).update(names)
+                continue
+            present[data_scope_id] = names
+            self._attached_at[data_scope_id] = item
         return present
 
     @property
@@ -200,10 +217,16 @@ class PlanningRouting:
         and of one they could not, why (`unavailable_reason`). An attached store that does not
         open names no identity, so a space the registry binds there is all that can be said of
         it. The primary store's spaces come first, so its item leads a search before an attached
-        store's item of the same reference.
+        store's item of the same reference. A space only a set-aside copy of a store holds is
+        named among the absent ones, so a read across every space says what it left out.
         """
 
-        absent: list[dict] = []
+        absent: list[dict] = [
+            {"data_scope_id": data_scope_id, "space_key": key}
+            for data_scope_id, keys in self._set_aside.items()
+            for key in keys
+            if key not in self._stores[data_scope_id]
+        ]
         for project in self.projects:
             binding = project.get("planning_binding")
             if binding is None:
@@ -263,6 +286,8 @@ class PlanningRouting:
         `store_unreadable`: an attached store could not be opened, and it may be the
         space's -- an unopened store names no `data_scope_id` to tell.
         `attached_list_unreadable`: the list of attached stores could not be read.
+        `store_ambiguous`: only a second attached file carrying the store's identity, a
+        copy of it, holds the space, and that file is not read in the store's place.
         `space_missing`: the store holds no such space.
         """
 
@@ -272,6 +297,8 @@ class PlanningRouting:
                 return "attached_list_unreadable"
             return "store_unreadable" if self.unopened_attached else "store_not_attached"
         if space_ref["space_key"] not in names:
+            if space_ref["space_key"] in self._set_aside.get(space_ref["data_scope_id"], ()):
+                return "store_ambiguous"
             return "space_missing"
         return None
 
@@ -333,37 +360,34 @@ class PlanningRouting:
 
     @contextlib.contextmanager
     def store_connection(self, space_ref: dict) -> Iterator[sqlite3.Connection]:
-        """The primary connection, or the attached store holding this exact space."""
+        """The primary connection, or the attached store holding this exact space.
+
+        An attached store is opened from the one file this routing read its spaces from
+        (`_present_stores`), and only while that file still names the same identity, so
+        what the directory lists and what a read answers come from one file.
+        """
 
         if space_ref["data_scope_id"] == self.metadata["data_scope_id"]:
             yield self.conn
             return
+        unavailable = PlatformHttpError(409, "unavailable", "Exact attached store is unavailable")
+        item = self._attached_at.get(space_ref["data_scope_id"])
+        if item is None:
+            raise unavailable
         try:
-            candidates = scopes.load(self.primary_db)
-        except scopes.ScopeError as error:
-            raise PlatformHttpError(
-                409, "unavailable", "Attached store registry is unavailable"
-            ) from error
-        for item in candidates:
-            if item.get("primary"):
-                continue
+            attached = scopes.open_readonly(item)
+        except (scopes.ScopeError, sqlite3.Error) as error:
+            raise unavailable from error
+        try:
             try:
-                attached = scopes.open_readonly(item)
-            except (scopes.ScopeError, sqlite3.Error):
-                continue
-            try:
-                try:
-                    data_scope_id = read_store_metadata(attached)["data_scope_id"]
-                except (sqlite3.Error, ContractError):
-                    # Another store on the list that names no identity is not this
-                    # space's, and costs this read nothing.
-                    continue
-                if data_scope_id == space_ref["data_scope_id"]:
-                    yield attached
-                    return
-            finally:
-                attached.close()
-        raise PlatformHttpError(409, "unavailable", "Exact attached store is unavailable")
+                data_scope_id = read_store_metadata(attached)["data_scope_id"]
+            except (sqlite3.Error, ContractError) as error:
+                raise unavailable from error
+            if data_scope_id != space_ref["data_scope_id"]:
+                raise unavailable
+            yield attached
+        finally:
+            attached.close()
 
     @contextlib.contextmanager
     def attached_stores(self) -> Iterator[tuple[sqlite3.Connection, ...]]:

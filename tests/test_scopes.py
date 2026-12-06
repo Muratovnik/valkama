@@ -82,6 +82,22 @@ class RegistryTests(ScopeCase):
             scopes.attach(self.primary, "work2", self.work)
         scopes.attach(self.primary, "work2", other)
 
+    def test_a_copy_of_an_attached_store_is_refused(self) -> None:
+        """A copy carries the identity of its store, and one identity is read from one file."""
+
+        copy_of_primary = store.copy_store(self.primary, os.path.join(self._dir.name, "a"))
+        with self.assertRaisesRegex(scopes.ScopeError, "copy of the 'personal' store"):
+            scopes.attach(self.primary, "mine", copy_of_primary)
+        scopes.attach(self.primary, "work", self.work)
+        copy_of_work = store.copy_store(self.work, os.path.join(self._dir.name, "b"))
+        with self.assertRaisesRegex(scopes.ScopeError, "copy of the 'work' store"):
+            scopes.attach(self.primary, "work2", copy_of_work)
+        # A file not present yet names no identity to compare, and is attached as before.
+        scopes.attach(self.primary, "later", os.path.join(self._dir.name, "absent.sqlite3"))
+        self.assertEqual(
+            ["personal", "work", "later"], [item["name"] for item in scopes.load(self.primary)]
+        )
+
     def test_bad_names_and_paths_are_refused(self) -> None:
         for name in ("9lives", "", "a" * 40, "with space"):
             with self.subTest(name=name), self.assertRaises(scopes.ScopeError):

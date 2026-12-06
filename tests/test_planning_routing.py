@@ -18,6 +18,7 @@ from server.planning import exact_api, service
 from server.projects import scopes
 from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
+from server.ui_state import PlatformHttpError
 from tests.registry_fixtures import project_entry, registry_bytes
 
 SEARCH = "/api/modules/planning/search"
@@ -162,6 +163,99 @@ class UnreadableAttachedStoreTests(RoutingCase):
                         for space in listed["state"]["payload"]["spaces"]
                     ],
                 )
+
+
+class OneIdentityInTwoFilesTests(RoutingCase):
+    """A copy of a store carries its identity: one identity is still read from one file."""
+
+    def spaces(self) -> dict[str, list[str]]:
+        """Each space the directory lists, by key, with the titles its own read gives."""
+
+        listed = self.get(exact_api.PORTFOLIO_PATH, {"scope_kind": ["global"]})["state"]
+        counts = {
+            space["space_ref"]["space_key"]: space["work_item_count"]
+            for space in listed["payload"]["spaces"]
+        }
+        titles = {
+            space["space_ref"]["space_key"]: sorted(item["title"] for item in space["work_items"])
+            for space in listed["payload"]["planning_spaces"]
+        }
+        self.assertEqual({key: len(found) for key, found in titles.items()}, counts)
+        return titles
+
+    def test_a_copy_of_the_primary_store_hides_none_of_its_spaces(self) -> None:
+        old = self.make_store(self.primary, "OLD", "old needle")
+        copy = store.copy_store(str(self.primary), str(self.root / "copy"))
+        new = self.make_store(self.primary, "NEW", "new needle")
+        self.attach_in_order(("copy", Path(copy)))
+
+        self.assertEqual({"NEW": ["new needle"], "OLD": ["old needle"]}, self.spaces())
+        found = self.get(SEARCH, {"q": ["needle"]})
+        self.assertEqual(
+            ["new needle", "old needle"],
+            sorted(entry["item"]["title"] for entry in found["items"]),
+        )
+        self.assertEqual(
+            {self.at(old): ("searched", None), self.at(new): ("searched", None)},
+            self.coverage(found),
+        )
+        self.assertEqual("new needle", self.card(new, "NEW-1")["title"])
+
+    def test_two_attached_files_with_one_identity_are_read_from_the_first(self) -> None:
+        self.make_store(self.primary, "MAIN", "main needle")
+        first = self.root / "first.sqlite3"
+        shared = self.make_store(first, "SHARED", "shared needle")
+        copy = Path(store.copy_store(str(first), str(self.root / "copy")))
+        # The two files part ways after the copy: each gains a space the other lacks.
+        only_first = self.make_store(first, "FIRST", "first needle")
+        only_copy = self.make_store(copy, "COPY", "copy needle")
+        for order, read, aside in (
+            ((("first", first), ("copy", copy)), only_first, only_copy),
+            ((("copy", copy), ("first", first)), only_copy, only_first),
+        ):
+            with self.subTest(first=order[0][0]):
+                self.attach_in_order(*order)
+                read_title = f"{read['space_key'].lower()} needle"
+                self.assertEqual(
+                    {
+                        "MAIN": ["main needle"],
+                        "SHARED": ["shared needle"],
+                        read["space_key"]: [read_title],
+                    },
+                    self.spaces(),
+                )
+                found = self.get(SEARCH, {"q": ["needle"]})
+                self.assertEqual(
+                    sorted(["main needle", "shared needle", read_title]),
+                    sorted(entry["item"]["title"] for entry in found["items"]),
+                )
+                coverage = self.coverage(found)
+                self.assertEqual(("searched", None), coverage[self.at(shared)])
+                self.assertEqual(("searched", None), coverage[self.at(read)])
+                # The space only the set-aside file holds is named, not silently dropped.
+                self.assertEqual(("unavailable", "store_ambiguous"), coverage[self.at(aside)])
+                self.assertEqual(read_title, self.card(read, f"{read['space_key']}-1")["title"])
+                with self.assertRaises(PlatformHttpError) as refused:
+                    self.card(aside, f"{aside['space_key']}-1")
+                self.assertEqual(409, refused.exception.status)
+
+    def test_two_stores_with_one_space_key_are_each_read(self) -> None:
+        main = self.make_store(self.primary, "SAME", "main needle")
+        other_path = self.root / "other.sqlite3"
+        other = self.make_store(other_path, "SAME", "other needle")
+        self.attach_in_order(("other", other_path))
+
+        found = self.get(SEARCH, {"q": ["needle"]})
+        self.assertEqual(
+            ["main needle", "other needle"],
+            sorted(entry["item"]["title"] for entry in found["items"]),
+        )
+        self.assertEqual(
+            {self.at(main): ("searched", None), self.at(other): ("searched", None)},
+            self.coverage(found),
+        )
+        self.assertEqual("main needle", self.card(main, "SAME-1")["title"])
+        self.assertEqual("other needle", self.card(other, "SAME-1")["title"])
 
 
 if __name__ == "__main__":

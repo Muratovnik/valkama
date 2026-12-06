@@ -164,6 +164,17 @@ def attach(primary_db: str, name: str, path: str, label: str = "") -> list[dict]
             raise ScopeError(f"scope {entry['name']!r} is already attached")
         if any(scope["path"].lower() == entry["path"].lower() for scope in scopes):
             raise ScopeError("that database file is already attached under another name")
+        identity = _identity(entry)
+        holder = (
+            None
+            if identity is None
+            else next((scope for scope in scopes if _identity(scope) == identity), None)
+        )
+        if holder is not None:
+            raise ScopeError(
+                f"that database file is a copy of the {holder['name']!r} store: it carries"
+                " the same identity, and one store is read from one file"
+            )
         entry["primary"] = False
         scopes.append(entry)
         save(primary_db, scopes)
@@ -211,6 +222,25 @@ def open_readonly(scope: dict) -> sqlite3.Connection:
     return connection
 
 
+def _identity(scope: dict) -> str | None:
+    """The `data_scope_id` the store a scope names carries, or None when it names none.
+
+    A file that is missing, is not a store or holds no identity names none, so nothing
+    can be compared with it.
+    """
+
+    try:
+        connection = open_readonly(scope)
+    except (ScopeError, sqlite3.Error):
+        return None
+    try:
+        return str(store_metadata.read_store_metadata(connection)["data_scope_id"])
+    except (sqlite3.Error, ContractError):
+        return None
+    finally:
+        connection.close()
+
+
 def data_scope_ids(primary_db: str) -> tuple[frozenset[str], int]:
     """The identity of the main store and of each attached store, and how many could not be read.
 
@@ -225,14 +255,11 @@ def data_scope_ids(primary_db: str) -> tuple[frozenset[str], int]:
     known: set[str] = set()
     unreadable = 0
     for scope in scopes:
-        try:
-            connection = open_readonly(scope)
-            try:
-                known.add(store_metadata.read_store_metadata(connection)["data_scope_id"])
-            finally:
-                connection.close()
-        except (sqlite3.Error, ScopeError, ContractError):
+        identity = _identity(scope)
+        if identity is None:
             unreadable += 1
+        else:
+            known.add(identity)
     return frozenset(known), unreadable
 
 

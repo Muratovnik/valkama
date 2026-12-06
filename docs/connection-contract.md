@@ -5391,8 +5391,12 @@ coverage and a truncation flag. A source that was not read says why in `reason`,
 as one stable code: `store_not_attached` (a project's space lives in a store this
 server neither owns nor has attached), `store_unreadable` (an attached store could
 not be opened, or opened and named no identity: such a store costs its own spaces
-alone, wherever it stands on the list), `attached_list_unreadable` (the list of attached stores could not
-be read), `space_missing` (the store holds no such space), `search_failed` (the
+alone, wherever it stands on the list), `attached_list_unreadable` (the list of
+attached stores could not be read), `store_ambiguous` (only a second attached file
+holds the space, one that carries the identity of a store already read, as a copy
+of that store does: one identity is read from one file, the primary store or else
+the first on the list of attached stores, and the directory and every read take
+that one), `space_missing` (the store holds no such space), `search_failed` (the
 store opened but the search failed there) or `requests_unavailable` (an attached
 store predates human requests). The exact reads and writes name one space by
 `scope_kind=space` with `data_scope_id` and `space_key`; a read may narrow it with
