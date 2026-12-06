@@ -153,14 +153,16 @@ def classify(
     nothing here has to import the runner and the runner does not have to hand
     over its own record of a live launch to learn what it meant.
 
-    `stop_asked` is whether the owner asked to stop it: then its end is the stop's,
-    whatever exit code the kill left, and every reader of the verdict, the record
-    and the owner's alert alike, takes it as stopped rather than failed.
+    `stop_asked` is whether the owner asked to stop it. A client that still delivered
+    its structured result has its own verdict, as one does whose stop failed to end
+    it. Without one, its end is the stop's, whatever exit code the kill left, and
+    every reader of the verdict, the record and the owner's alert alike, takes it
+    as stopped rather than failed.
     """
 
-    if stop_asked:
-        return stopped(expected_effect)
     candidate = _candidate(client, lines, result_path)
+    if candidate is None and stop_asked:
+        return stopped(expected_effect)
     if candidate is None:
         outcome = (
             "refused"

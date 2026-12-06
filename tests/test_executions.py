@@ -831,6 +831,36 @@ class ExecutionRecordTests(LaunchHarness):
             (attempt["status"], attempt["outcome"], attempt["exit_code"]),
         )
 
+    def test_a_client_that_delivers_after_a_stop_that_left_it_running_keeps_its_verdict(
+        self,
+    ) -> None:
+        # The stop's kill fails, or cannot see the client end, and the client runs on
+        # to the result it delivers: that result is the attempt's verdict, not the stop.
+        left_running = {
+            "the kill failed": {"side_effect": OSError("access denied")},
+            "the kill was not seen to work": {"return_value": False},
+        }
+        for case, stop in left_running.items():
+            with self.subTest(case=case):
+                reference = self.item(case)
+                executions.launch_work_item(self.conn, self.packet(reference))
+                with mock.patch.object(runner.processes, "stop_process_tree", **stop):
+                    with contextlib.suppress(OSError):
+                        executions.stop_work_item(self.conn, reference)
+                self.assertEqual("running", self.attempts(reference)[0]["status"])
+                self.deliver(reference)
+                self.processes[-1].code = 0
+                executions.reap_launches(self.conn)
+                attempt = self.attempts(reference)[0]
+                self.assertEqual(
+                    ("complete", "complete", 0),
+                    (attempt["status"], attempt["outcome"], attempt["exit_code"]),
+                )
+                self.assertIn(
+                    "launch outcome=complete",
+                    planning.get_work_item(self.conn, reference)["comments"][-1]["body"],
+                )
+
     def test_a_launch_during_a_stop_is_refused_and_the_stop_closes_once(self) -> None:
         reference = self.item("stop then resume")
         executions.launch_work_item(self.conn, self.packet(reference))

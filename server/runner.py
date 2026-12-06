@@ -902,7 +902,9 @@ class Runner:
             # A client spawns its own children; terminating it alone leaves them.
             stopped_tree = processes.stop_process_tree(live.process, wait_timeout=10)
         except BaseException:
-            # Left registered, so the reap still sees its end.
+            # Left registered, so the reap still sees its end. `stop_asked` stays: the
+            # kill may have landed before the failure, and an end without a result is
+            # then the stop's, while a client that ran on to its result keeps that.
             with self._lock:
                 self._stopping.discard(reference)
             raise
