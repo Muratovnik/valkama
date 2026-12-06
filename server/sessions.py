@@ -104,7 +104,12 @@ def _work_item_id(conn: sqlite3.Connection, reference: str) -> str | None:
 
 
 def op_ingest_session_event(conn: sqlite3.Connection, payload: dict) -> dict:
-    """Store one normalized client event and keep the session row honest."""
+    """Store one normalized client event and keep the session row honest.
+
+    In a transaction of its own, or in the caller's when one is open, which the
+    caller then commits: a launch writes its session's start with the attempt it
+    belongs to, and an attempt's end decides and writes in one.
+    """
     if not isinstance(payload, dict):
         raise ValueError("session event must be a JSON object")
     kind = str(payload.get("event", "")).strip()
@@ -131,8 +136,10 @@ def op_ingest_session_event(conn: sqlite3.Connection, payload: dict) -> dict:
             detail = json.dumps({"truncated": True}, ensure_ascii=False, separators=(",", ":"))
     klass = SESSION_EVENT_KINDS[kind]
 
+    began = not conn.in_transaction
     try:
-        conn.execute("BEGIN IMMEDIATE")
+        if began:
+            conn.execute("BEGIN IMMEDIATE")
         # Events may arrive before session_start (an adapter attached
         # mid-session), so every event may create the row.
         conn.execute(
@@ -204,9 +211,11 @@ def op_ingest_session_event(conn: sqlite3.Connection, payload: dict) -> dict:
             " VALUES (?,?,?,?,?,?,?)",
             (session_id, klass, kind, tool, server, status, detail),
         )
-        conn.commit()
+        if began:
+            conn.commit()
     except Exception:
-        conn.rollback()
+        if began:
+            conn.rollback()
         raise
     return {"session": session_id, "event": kind, "klass": klass, "id": cursor.lastrowid}
 

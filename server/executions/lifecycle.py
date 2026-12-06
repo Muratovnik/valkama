@@ -186,53 +186,60 @@ def _launch_reserved(
         raise
 
     session_identity = session.session_id
-    # The ingest opens its own transaction, so it runs before any statement
-    # here leaves one open: sqlite3 refuses a nested BEGIN.
-    op_ingest_session_event(
-        conn,
-        {
-            "session_id": session_identity,
-            "client": packet.client,
-            "event": "session_start",
-            "cwd": started["cwd"],
-            "label": f"{reference} {record['title']}"[:200],
-            "work_item": reference,
-            "detail": {
-                "role": packet.role,
-                "environment": packet.environment,
-                "expected_effect": packet.expected_effect,
-                "review_mode": packet.review_mode,
-                "interface_version": packet.interface_version,
-                "launch_id": started["launch_id"],
-                "resumed_from": started["resumed_from"],
+    # The session's start and the attempt's link to it commit together. An earlier
+    # attempt's end, which a resume's session may share, reads that link in the
+    # transaction it writes in (`_end_sessions`), so it lands before this start,
+    # which opens the session again, or sees the link and leaves the session be.
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        op_ingest_session_event(
+            conn,
+            {
+                "session_id": session_identity,
+                "client": packet.client,
+                "event": "session_start",
+                "cwd": started["cwd"],
+                "label": f"{reference} {record['title']}"[:200],
+                "work_item": reference,
+                "detail": {
+                    "role": packet.role,
+                    "environment": packet.environment,
+                    "expected_effect": packet.expected_effect,
+                    "review_mode": packet.review_mode,
+                    "interface_version": packet.interface_version,
+                    "launch_id": started["launch_id"],
+                    "resumed_from": started["resumed_from"],
+                },
             },
-        },
-    )
-    execution_service.mark_running(
-        conn,
-        execution_id,
-        launch_id=started["launch_id"],
-        cwd=started["cwd"],
-        resumed_from=resume_session_id,
-    )
-    execution_service.link_session(
-        conn,
-        execution_id,
-        session_identity,
-        "resumed" if resume_session_id else "launched",
-    )
-    planning_service.attach_ref(
-        conn,
-        reference,
-        "session",
-        session_identity,
-        label=f"{packet.client} {packet.role}",
-        author=actor,
-    )
-    planning_service.comment_work_item(
-        conn, reference, _start_note(packet, started, resume_session_id), author=actor
-    )
-    conn.commit()
+        )
+        execution_service.mark_running(
+            conn,
+            execution_id,
+            launch_id=started["launch_id"],
+            cwd=started["cwd"],
+            resumed_from=resume_session_id,
+        )
+        execution_service.link_session(
+            conn,
+            execution_id,
+            session_identity,
+            "resumed" if resume_session_id else "launched",
+        )
+        planning_service.attach_ref(
+            conn,
+            reference,
+            "session",
+            session_identity,
+            label=f"{packet.client} {packet.role}",
+            author=actor,
+        )
+        planning_service.comment_work_item(
+            conn, reference, _start_note(packet, started, resume_session_id), author=actor
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     return started
 
 
@@ -422,13 +429,13 @@ def _end_sessions(
     As the client that ran them: an event may create its session's row, and a row
     created under another name is a session no client can open again. A session
     a newer attempt already runs under, as a resume does, is left to that
-    attempt's end, with the claim that follows it.
+    attempt's end, with the claim that follows it. That is read and the end
+    written in one transaction, and a launch links its session in the one it
+    records its start in (`_launch_reserved`), so no start falls between them.
     """
 
     execution_id = str(item.get("execution_id") or "")
     for session_id in _ended_sessions(item):
-        if execution_service.carried_by_another_attempt(conn, session_id, execution_id):
-            continue
         event: dict[str, object] = {
             "session_id": session_id,
             "client": client,
@@ -438,7 +445,14 @@ def _end_sessions(
         }
         if detail is not None:
             event["detail"] = detail
-        op_ingest_session_event(conn, event)
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if not execution_service.carried_by_another_attempt(conn, session_id, execution_id):
+                op_ingest_session_event(conn, event)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
 
 
 def _keep_announced_session(conn: sqlite3.Connection, item: dict, client: str) -> None:
