@@ -17,12 +17,12 @@ one thing:
 A tool call that ends after such a wait is the client at work again. So a Claude Code
 `PostToolUse` or `PostToolUseFailure` whose session's last counted event is a wait
 records one `resume`, which reads as a turn going on (`waits`). Every other tool call
-reads one indexed row and writes nothing. The read walks the session's events back
-from the newest to the agent's last counted one: for the session's own agent its last
-prompt or turn end, for a subagent its `subagent_start`, as a subagent records no
-prompt and no turn end of its own. Last means last to happen: when the spool delivered
-that row late, the rows that arrived since it happened are read as well, for one
-that happened after it.
+reads and writes nothing. The read walks the session's events back from the newest to
+the agent's newest counted one: for the session's own agent its last prompt or turn
+end, for a subagent its `subagent_start`, as a subagent records no prompt and no turn
+end of its own. Last means last to happen: the rows that arrived since a second before
+that row happened are read as well, for one that happened after it but was recorded
+first; the second covers the store's clock and the hook's reading a little apart.
 
 Imports nothing: the tool hooks load this on every call.
 """
@@ -63,6 +63,11 @@ ATTENTION = "attention"
 RESUME = "resume"
 #: The one `source` of a session start that starts nothing (`sessions.COMPACTED_START`).
 COMPACTED_START = "compact"
+#: The status an Agent call answers with, kept in the `reason` of its `agent_launch`:
+#: `completed` once the agent it waited for stopped, `async_launched` when the agent
+#: went on in the background. Any other status is not kept.
+LAUNCH_COMPLETED = "completed"
+LAUNCH_STATUSES = frozenset({LAUNCH_COMPLETED, "async_launched"})
 
 #: The longest id a hook keeps (`normalize.LIMITS`), so a longer one names no row.
 _ID_LIMIT = 128
@@ -95,31 +100,114 @@ TURN_EVENT = (
     f"e.kind IN ('session_start', 'prompt', 'turn_end', 'session_end') AND {_NOT_COMPACTED}"
 )
 
-#: SQL over `execution_events e`: an event a tool call counts for session `?1`
-#: and agent `?2`. A subagent's own start counts, and is no wait.
-_COUNTED = (
-    "e.session_id = ?1 AND e.session_id IS NOT NULL AND COALESCE(e.agent_id, '') = ?2"
-    f" AND ({LAST_EVENT} OR (e.kind = 'subagent_start' AND COALESCE(e.agent_id, '') != ''))"
-)
 
-#: The last counted event of one session and agent, by `execution_events_session`
-#: walked back from the newest row: the one read a tool call makes. A subagent's start
-#: counts, so its walk stops there and not at the session's end.
+def _moment(row: str) -> str:
+    """SQL: when the row of `execution_events` with id `row` happened, or arrived for one with no time."""
+
+    return (
+        "(SELECT COALESCE(moment.occurred_at, moment.received_at)"  # noqa: S608 - SQL of this code only
+        f" FROM execution_events moment WHERE moment.id = {row})"
+    )
+
+
+def arrived_before(session: str, at: str, below: str = "", *, margin: bool = True) -> str:
+    """SQL: the id of the last row of session `session` that arrived before `at`, or 0.
+
+    `below`, when given, is a row id the walk starts under. A row cannot arrive before it
+    happened, so every row of the session that happened at `at` or later has a higher
+    id. The store stamps an arrival by its own clock and a hook its time by the
+    process's, and the two can read a little apart, so with `margin` the walk takes the
+    rows that arrived since a second before `at`, and none of them is missed. It goes
+    back through `execution_events_session`: for a time just past, over the few rows of
+    that moment.
+    """
+
+    under = f" AND arrived.id < {below}" if below else ""
+    bound = f"strftime('%Y-%m-%dT%H:%M:%fZ', {at}, '-1 seconds')" if margin else at
+    return (
+        "COALESCE((SELECT arrived.id FROM execution_events arrived"  # noqa: S608 - SQL of this code only
+        f" WHERE arrived.session_id = {session} AND arrived.session_id IS NOT NULL{under}"
+        f" AND arrived.received_at < {bound} ORDER BY arrived.id DESC LIMIT 1), 0)"
+    )
+
+
+def happened_since(session: str, row: str) -> str:
+    """SQL: an id above which is every row of session `session` that happened since row `row`.
+
+    That is the last row of the session that arrived a second before `row` happened, or
+    0 (`arrived_before`), walking back from `row`: for a row written at once, over the
+    few rows of that moment.
+    """
+
+    return arrived_before(session, _moment(row), row)
+
+
+def happened_after(session: str, row: str) -> str:
+    """SQL over `execution_events e`: a row of session `session` that happened after row `row`.
+
+    One that arrived after it did, or one recorded before it that happened at its time
+    or later, as a call made after a prompt the spool delivered late is. Every row of the
+    session when `row` is NULL. The range is `happened_since`'s.
+    """
+
+    return (
+        f"e.id > {happened_since(session, row)} AND ({row} IS NULL OR e.id > {row}"
+        f" OR COALESCE(e.occurred_at, e.received_at) >= {_moment(row)})"
+    )
+
+
+def placed(session: str, row: str) -> str:
+    """SQL: where row `row` stands among the session's ids by when it happened.
+
+    Half past the last row that arrived before it happened: as if it had arrived then. A
+    row written at once stands where it is; one the spool delivered late, among the rows
+    that happened after it.
+    """
+
+    return f"({arrived_before(session, _moment(row), row, margin=False)} + 0.5)"
+
+
+def happened_last(session: str, newest: str, where: str) -> str:
+    """SQL: the id of the row of session `session` matching `where` that happened last.
+
+    `where` is over `execution_events e`, and `newest` is the id of the newest row it
+    matches. The table is in the order rows arrived, not the order they happened: the
+    spool delivers an event late, and two hooks waiting on the store's lock commit in
+    either order. The row that happened last happened no earlier than `newest`, so it
+    is among the rows up to `newest` that arrived since a second before `newest`
+    happened (`happened_since`), and only those are read.
+    """
+
+    return (
+        "(SELECT e.id FROM execution_events e"  # noqa: S608 - SQL of this code only
+        f" WHERE e.session_id = {session}"
+        f" AND e.session_id IS NOT NULL AND e.id <= {newest}"
+        f" AND e.id > {happened_since(session, newest)} AND {where}"
+        " ORDER BY COALESCE(e.occurred_at, e.received_at) DESC, e.id DESC LIMIT 1)"
+    )
+
+
+#: SQL over `execution_events e`: an event a tool call counts for agent `?2`. A
+#: subagent's own start counts, and is no wait.
+_COUNTED_OF_AGENT = (
+    f"COALESCE(e.agent_id, '') = ?2 AND ({LAST_EVENT}"
+    " OR (e.kind = 'subagent_start' AND COALESCE(e.agent_id, '') != ''))"
+)
+#: SQL over `execution_events e`: an event a tool call counts for session `?1` and agent `?2`.
+_COUNTED = f"e.session_id = ?1 AND e.session_id IS NOT NULL AND {_COUNTED_OF_AGENT}"
+
+#: The newest counted event of one session and agent, by `execution_events_session`
+#: walked back from the newest row. A subagent's start counts, so its walk stops
+#: there and not at the session's end.
 _LAST = (
-    "SELECT e.id, e.kind, e.reason, e.occurred_at, e.delivery"  # noqa: S608 - constant text
-    f" FROM execution_events e WHERE {_COUNTED} ORDER BY e.id DESC LIMIT 1"
+    "SELECT e.id FROM execution_events e"  # noqa: S608 - constant text
+    f" WHERE {_COUNTED} ORDER BY e.id DESC LIMIT 1"
 )
 
-#: The latest counted event that happened after `?4` though it was recorded before
-#: row `?3`, which the spool delivered late. A row cannot arrive before it happened,
-#: so only the rows that arrived since `?4` are read, walking the same index back.
-_HAPPENED_LATER = (
+#: Of the counted events up to row `?3`, the newest, the one that happened last.
+_HAPPENED_LAST = (
     "SELECT e.kind, e.reason FROM execution_events e"  # noqa: S608 - constant text
-    f" WHERE {_COUNTED} AND e.id < ?3 AND e.occurred_at > ?4"
-    " AND e.id > COALESCE((SELECT x.id FROM execution_events x"
-    "  WHERE x.session_id = ?1 AND x.session_id IS NOT NULL AND x.id < ?3"
-    "  AND x.received_at < ?4 ORDER BY x.id DESC LIMIT 1), 0)"
-    " ORDER BY e.occurred_at DESC, e.id DESC LIMIT 1"
+    f" WHERE e.id = {happened_last('?1', '?3', _COUNTED_OF_AGENT)}"
 )
 
 
@@ -135,9 +223,10 @@ def waits(conn: sqlite3.Connection, session_id: object, agent_id: object) -> boo
     The key is the lifecycle read's: the session and the agent, `''` for the session's
     own conversation, so a subagent's tool call never answers its parent's wait.
 
-    The last event is the one that happened last. The newest row is that event unless
-    the spool delivered it, late: then an event recorded before it may have happened
-    after it, as a permission request does after the prompt whose delivery waited.
+    The last event is the one that happened last, which the newest row need not be: a
+    permission request recorded before a prompt the spool delivered late happened after
+    it, and so does a notice that took the store's lock before a resume that happened
+    first (`happened_last`).
     """
 
     if not isinstance(session_id, str) or not 0 < len(session_id) <= _ID_LIMIT:
@@ -145,12 +234,8 @@ def waits(conn: sqlite3.Connection, session_id: object, agent_id: object) -> boo
     agent = agent_id if isinstance(agent_id, str) else ""
     if len(agent) > _ID_LIMIT:
         return False
-    row = conn.execute(_LAST, (session_id, agent)).fetchone()
-    if row is None:
+    newest = conn.execute(_LAST, (session_id, agent)).fetchone()
+    if newest is None:
         return False
-    kind, reason = str(row[1]), row[2]
-    if row[4] == "spooled" and row[3] is not None:
-        later = conn.execute(_HAPPENED_LATER, (session_id, agent, row[0], row[3])).fetchone()
-        if later is not None:
-            kind, reason = str(later[0]), later[1]
-    return asks(kind, reason)
+    row = conn.execute(_HAPPENED_LAST, (session_id, agent, newest[0])).fetchone()
+    return row is not None and asks(str(row[0]), row[1])

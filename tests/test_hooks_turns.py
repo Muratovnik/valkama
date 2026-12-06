@@ -20,6 +20,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -346,14 +347,18 @@ class WaitsTests(StoreCase):
         self.assertTrue(self.waits(), "the parent's own wait stands beside the subagent's")
 
     def steps(self, earlier: int) -> int:
-        """SQLite's VM steps for a subagent's read, `earlier` parent rows before its start."""
+        """SQLite's VM steps for a subagent's read, `earlier` parent rows before its start.
+
+        Those rows arrived before the subagent started, as a real run has them: the read
+        takes the rows that arrived since its start happened.
+        """
 
         session = f"S-{earlier}"
         self.write(event("user-prompt-submit", self.uid(), minute(0), session=session))
         self.conn.executemany(
             "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
-            " session_id) VALUES (?, 'planning_call', 'confirmed', 'hook', ?)",
-            [(self.uid(), session) for _ in range(earlier)],
+            " session_id, received_at) VALUES (?, 'planning_call', 'confirmed', 'hook', ?, ?)",
+            [(self.uid(), session, "2026-10-31T10:00:30.000Z") for _ in range(earlier)],
         )
         self.conn.commit()
         self.write(event("subagent-start", self.uid(), minute(1), session=session, agent="a1"))
@@ -373,6 +378,42 @@ class WaitsTests(StoreCase):
             conn.close()
         return counted[0]
 
+    def test_a_notice_the_stores_clock_stamped_before_its_time_is_still_read(self) -> None:
+        """The store's clock reads behind a hook's: a notice of .300 is stamped .290.
+
+        A prompt of .295 that the spool delivers next is then the newest row, though the
+        notice happened after it, and arrived, by the store's clock, before it happened.
+        """
+
+        self.conn.executemany(
+            "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
+            " occurred_at, received_at, session_id, reason, delivery)"
+            " VALUES (?, ?, 'confirmed', 'hook', ?, ?, ?, ?, ?)",
+            [
+                (self.uid(), "prompt", minute(0), minute(0), SESSION, None, "direct"),
+                (
+                    self.uid(),
+                    "attention",
+                    "2026-10-31T10:05:00.300Z",
+                    "2026-10-31T10:05:00.290Z",
+                    SESSION,
+                    "permission_prompt",
+                    "direct",
+                ),
+                (
+                    self.uid(),
+                    "prompt",
+                    "2026-10-31T10:05:00.295Z",
+                    "2026-10-31T10:05:01.000Z",
+                    SESSION,
+                    None,
+                    "spooled",
+                ),
+            ],
+        )
+        self.conn.commit()
+        self.assertTrue(self.waits())
+
     def test_a_subagents_read_stops_at_its_start_however_long_the_session(self) -> None:
         few, many = self.steps(100), self.steps(10_000)
         self.assertGreater(few, 0)
@@ -384,6 +425,17 @@ class WaitsTests(StoreCase):
         self.assertEqual(1, len(plan), details)
         self.assertIn("USING INDEX execution_events_session", details)
         self.assertNotIn("SCAN", details)
+
+    def test_the_read_of_what_happened_last_scans_no_table(self) -> None:
+        plan = self.conn.execute(
+            "EXPLAIN QUERY PLAN " + turns._HAPPENED_LAST, (SESSION, "", 1)
+        ).fetchall()
+        searches = [str(row[-1]) for row in plan if str(row[-1]).startswith(("SEARCH", "SCAN"))]
+        self.assertEqual(4, len(searches), searches)
+        for detail in searches:
+            self.assertRegex(
+                detail, r"^SEARCH \w+ USING (INDEX execution_events_session|INTEGER PRIMARY KEY)"
+            )
 
 
 class ToolCallTests(StoreCase):
@@ -423,6 +475,60 @@ class ToolCallTests(StoreCase):
         self.assertEqual("", self.attention())
         self.call()
         self.assertEqual(1, len(self.rows(turns.RESUME)), "nothing waits any more")
+
+    def test_two_parallel_calls_after_one_permission_record_one_resume(self) -> None:
+        """Both calls read the wait before either writes; each opens its own connections."""
+
+        self.lived("user-prompt-submit", "notification", notification_type="permission_prompt")
+        read = turns.waits
+        both_read = threading.Barrier(2, timeout=10)
+        local = threading.local()
+
+        def waits(conn: sqlite3.Connection, session_id: object, agent_id: object) -> bool:
+            answer = read(conn, session_id, agent_id)
+            if not getattr(local, "read", False):
+                local.read = True
+                both_read.wait()
+            return answer
+
+        payload = json.dumps(
+            {
+                "session_id": SESSION,
+                "hook_event_name": "PostToolUse",
+                "tool_name": "Bash",
+                "tool_input": {"command": "ls"},
+            }
+        ).encode()
+        codes: list[int] = []
+
+        def call() -> None:
+            codes.append(entry.main(["claude", "post-tool-use"], io.BytesIO(payload), io.BytesIO()))
+
+        err = io.StringIO()
+        with mock.patch.object(turns, "waits", waits), mock.patch.object(sys, "stderr", err):
+            calls = [threading.Thread(target=call) for _ in range(2)]
+            for thread in calls:
+                thread.start()
+            for thread in calls:
+                thread.join(30)
+        self.assertEqual(([0, 0], ""), (codes, err.getvalue()))
+        self.assertEqual([], spool.pending(spool.directory(self.path)))
+        self.assertEqual(1, len(self.rows(turns.RESUME)))
+
+    def test_a_resume_the_spool_delivers_after_the_wait_ended_adds_none(self) -> None:
+        """A call's resume waits in the spool; the next call ends the same wait directly."""
+
+        self.lived("user-prompt-submit", "notification", notification_type="permission_prompt")
+        with mock.patch.object(ingest, "open_light", side_effect=ingest.UnwritableError("busy")):
+            self.call()
+        self.call()
+        conn = ingest.open_light(self.path, store.STORE_SCHEMA_VERSION)
+        try:
+            self.assertEqual(0, ingest.drain(conn, spool.directory(self.path)).inserted)
+        finally:
+            conn.close()
+        self.assertEqual([], spool.pending(spool.directory(self.path)))
+        self.assertEqual(1, len(self.rows(turns.RESUME)))
 
     def test_a_late_tool_call_after_the_turn_ended_reopens_nothing(self) -> None:
         self.write(
@@ -506,6 +612,38 @@ class ToolCallTests(StoreCase):
                 self.assertEqual("", self.attention(session))
                 self.call(hook, session_id=session)
                 self.assertEqual(1, len(self.resumes(session)), "the next call finds the resume")
+
+    def test_a_notice_committed_before_the_resume_it_followed_is_still_the_wait(self) -> None:
+        """Two hooks waiting on the store's lock commit in either order, both directly.
+
+        A tool call ends after a granted permission and records its resume at
+        10:02:00.100; a parallel call asks for another at 10:02:00.300, and that notice
+        takes the lock first. The newest row is then the resume, though the notice
+        happened after it.
+        """
+
+        resumed = normalize.resume_event(
+            "post-tool-use",
+            {"session_id": SESSION},
+            event_uid=self.uid(),
+            occurred_at="2026-10-31T10:02:00.100Z",
+        )
+        assert resumed is not None
+        self.write(
+            event("user-prompt-submit", self.uid(), minute(0)),
+            event("notification", self.uid(), minute(1), notification_type="permission_prompt"),
+            event(
+                "notification",
+                self.uid(),
+                "2026-10-31T10:02:00.300Z",
+                notification_type="permission_prompt",
+            ),
+        )
+        self.write(resumed)
+        self.assertEqual(["direct"] * 2, [row["delivery"] for row in self.rows("attention")])
+        self.call()
+        self.assertEqual(2, len(self.resumes()))
+        self.assertEqual("", self.attention())
 
     def test_a_subagents_start_drained_after_its_permission_leaves_the_wait(self) -> None:
         self.write(

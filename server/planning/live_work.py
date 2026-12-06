@@ -89,10 +89,12 @@ every change of state. `long` is no time: it turns once, when the session has be
 silent for `WAITING_LONG`.
 
 A subagent's own events carry its parent's session id and are about the subagent, so
-only the session's own events count as its last one. A subagent a client restart cut
-off leaves no end, so only one started since the session's last real start is taken
-to run. One that fell with the client running leaves no end either, and its row's
-`last_seen` cannot tell: between a start and a stop nothing moves it, so an hour
+only the session's own events count as its last one. Last means last to happen, as for
+a tool call (`hooks.turns`): an event the spool delivered late is not the last for
+arriving last, and what was written after it happened counts as after it. A subagent a
+client restart cut off leaves no end, so only one started since the session's last
+real start is taken to run. One that fell with the client running leaves no end
+either, and its row's `last_seen` cannot tell: between a start and a stop nothing moves it, so an hour
 behind is what a subagent working for an hour looks like. What does move is its
 transcript, whose time is read as `agents` reads it. So a subagent runs for
 `SUBAGENT_SILENT` past the later of its last start and that time. With no such file
@@ -215,33 +217,43 @@ _SESSIONS = (
     " AND parent_session_id IN (SELECT id FROM top)"
 )
 
+#: SQL over `execution_events e`: each kind of a session's own events the lifecycle read
+#: takes the last of. A compacted context is no real start.
+_OWN = "COALESCE(e.agent_id, '') = ''"
+_LAST_OF = {
+    "last_event": f"{turns.LAST_EVENT} AND {_OWN}",
+    "turn_event": f"{turns.TURN_EVENT} AND {_OWN}",
+    "last_start": f"e.kind = 'session_start' AND COALESCE(e.source, '') != ?4 AND {_OWN}",
+    "last_prompt": f"e.kind = 'prompt' AND {_OWN}",
+}
+#: The newest of each by arrival, walking `execution_events_session` back from the
+#: session's newest row; then of each the one that happened last (`turns.happened_last`).
+_NEWEST_OF = ", ".join(
+    "(SELECT e.id FROM execution_events e"  # noqa: S608 - constant text
+    f" WHERE e.session_id = j.value AND e.session_id IS NOT NULL AND {where}"
+    f" ORDER BY e.id DESC LIMIT 1) AS {name}"
+    for name, where in _LAST_OF.items()
+)
+_HAPPENED_LAST_OF = ", ".join(
+    f"{turns.happened_last('newest.session_id', f'newest.{name}', where)} AS {name}"
+    for name, where in _LAST_OF.items()
+)
+
 #: One row per session: its last lifecycle event of its own, a notice included, and the
 #: last that opens or ends a turn, each with its time; when it last really started, a
-#: compacted context being neither; and whether it was ever given a prompt. Then, in
-#: the order they happened, each item its own confirmed write calls named since its
-#: last prompt. Then, in that order too, each start of a subagent of it and each of
-#: their writes since that real start: what a subagent wrote before it last started is
-#: not what it is doing now. Each subquery walks `execution_events_session` back from
-#: the newest event, and the writes are ranges of that index.
+#: compacted context being neither; and whether it was ever given a prompt. Last means
+#: last to happen, as a tool call reads it. Then, in the order they happened, each item
+#: its own confirmed write calls named since its last prompt. Then, in that order too,
+#: each start of a subagent of it and each of their writes since that real start: what a
+#: subagent wrote before it last started is not what it is doing now. A write call is
+#: recorded as it is made, so it happened where it arrived; a start the spool delivered
+#: late stands among the rows that happened after it (`turns.placed`), and what happened
+#: since an event is read as `turns.happened_after` reads it. Each subquery walks
+#: `execution_events_session`, and the writes are ranges of that index.
 _LIFECYCLE = (
-    "WITH last AS (SELECT j.value AS session_id,"  # noqa: S608 - constant text
-    " (SELECT e.id FROM execution_events e"
-    "  WHERE e.session_id = j.value AND e.session_id IS NOT NULL"
-    f"  AND {turns.LAST_EVENT}"
-    "  AND COALESCE(e.agent_id, '') = '' ORDER BY e.id DESC LIMIT 1) AS last_event,"
-    " (SELECT e.id FROM execution_events e"
-    "  WHERE e.session_id = j.value AND e.session_id IS NOT NULL"
-    f"  AND {turns.TURN_EVENT}"
-    "  AND COALESCE(e.agent_id, '') = '' ORDER BY e.id DESC LIMIT 1) AS turn_event,"
-    " (SELECT e.id FROM execution_events e"
-    "  WHERE e.session_id = j.value AND e.session_id IS NOT NULL"
-    "  AND e.kind = 'session_start' AND COALESCE(e.source, '') != ?4"
-    "  AND COALESCE(e.agent_id, '') = '' ORDER BY e.id DESC LIMIT 1) AS last_start,"
-    " (SELECT e.id FROM execution_events e"
-    "  WHERE e.session_id = j.value AND e.session_id IS NOT NULL"
-    "  AND e.kind = 'prompt' AND COALESCE(e.agent_id, '') = ''"
-    "  ORDER BY e.id DESC LIMIT 1) AS last_prompt"
-    " FROM json_each(?1) j)"
+    "WITH newest AS MATERIALIZED (SELECT j.value AS session_id,"  # noqa: S608 - constant text
+    f" {_NEWEST_OF} FROM json_each(?1) j),"
+    f" last AS MATERIALIZED (SELECT newest.session_id, {_HAPPENED_LAST_OF} FROM newest)"
     " SELECT l.session_id, a.kind AS last_kind,"
     " COALESCE(a.occurred_at, a.received_at) AS last_at, t.kind AS turn_kind,"
     " COALESCE(t.occurred_at, t.received_at) AS turn_at,"
@@ -252,15 +264,17 @@ _LIFECYCLE = (
     " LEFT JOIN execution_events t ON t.id = l.turn_event"
     " UNION ALL"
     " SELECT l.session_id, NULL, NULL, NULL, NULL, NULL, 0, e.work_item_id, '', e.id"
-    " FROM last l"
-    " JOIN execution_events e ON e.session_id = l.session_id AND e.id > l.last_prompt"
+    " FROM last l CROSS JOIN execution_events e"
+    " ON e.session_id = l.session_id AND l.last_prompt IS NOT NULL"
+    f" AND {turns.happened_after('l.session_id', 'l.last_prompt')}"
     " WHERE e.kind = ?2 AND e.identity_state = ?3 AND e.work_item_id IS NOT NULL"
     " AND COALESCE(e.agent_id, '') = ''"
     " UNION ALL"
-    " SELECT l.session_id, NULL, NULL, NULL, NULL, NULL, 0, e.work_item_id, e.agent_id, e.id"
-    " FROM last l"
-    " JOIN execution_events e ON e.session_id = l.session_id"
-    " AND e.id > COALESCE(l.last_start, 0)"
+    " SELECT l.session_id, NULL, NULL, NULL, NULL, NULL, 0, e.work_item_id, e.agent_id,"
+    " CASE WHEN e.kind = 'subagent_start'"
+    f" THEN {turns.placed('e.session_id', 'e.id')} ELSE e.id END"
+    " FROM last l CROSS JOIN execution_events e ON e.session_id = l.session_id"
+    f" AND {turns.happened_after('l.session_id', 'l.last_start')}"
     " WHERE COALESCE(e.agent_id, '') != '' AND (e.kind = 'subagent_start'"
     " OR (e.kind = ?2 AND e.identity_state = ?3 AND e.work_item_id IS NOT NULL))"
     " ORDER BY happened"

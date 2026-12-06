@@ -91,6 +91,7 @@ something else.
 | `notification_type` | `Notification` only, kept in `reason`: one of the types Claude Code documents as it came, `other` for any other value; nothing when the input has none | the list in [A notification and the tool call after it](#a-notification-and-the-tool-call-after-it) |
 | `agent_transcript_path` | `SubagentStop` only | 4096 |
 | `agent_id`, `agent_type`, `label` | `PostToolUse` of the Agent tool only; see [Naming an agent](#naming-an-agent) | 128, 128, 120 |
+| `tool_response.status` | `PostToolUse` of the Agent tool only, kept in `reason`: `completed` or `async_launched` as it came, nothing for any other value | the two values |
 
 Paths lose the Windows extended-length prefix: `\\?\C:\x` is kept as `C:\x`, and
 `\\?\UNC\host\share` as `\\host\share`.
@@ -192,8 +193,8 @@ reader uses, with the same lifecycle as events posted to `/api/ingest`:
 | `prompt` | attention cleared, only while active |
 | `resume` | attention cleared, only while active |
 | `compact` | heartbeat only |
-| `subagent_start`, `subagent_stop` | the subagent's own row becomes `active` or `ended` |
-| `agent_launch` | the started agent's row takes its label; see [Naming an agent](#naming-an-agent) |
+| `subagent_start`, `subagent_stop` | the subagent's own row becomes `active` or `ended`; a start its call's `completed` answer happened after changes no state |
+| `agent_launch` | the started agent's row takes its label; after a `completed` answer a row it creates is `ended`, and so is a running one none of whose own events happened after the answer; see [Naming an agent](#naming-an-agent) |
 
 A missing row is created, and `started_at` and `last_seen` are set to the event's
 time.
@@ -203,9 +204,16 @@ time.
 An event older than the row's `last_seen` changes no other column and no state,
 so it is recorded as history only. Inside the second `last_seen` names, the
 events' own times decide, to the millisecond: an event is history as well when a
-hook event of the session already recorded happened after it. Draining old events
-therefore cannot make an ended session look live, even a start from the same
-second as the end.
+hook event that acts on the same row, already recorded, happened after it. For the
+session's own row those are the events of its own conversation and its start and
+end; a subagent's event, a launch it reported and a row Valkama writes itself, such
+as a transcript copy stamped with the time it was made, say nothing of where its
+own conversation stands. Draining old events therefore cannot make an ended session
+look live, even a start from the same second as the end, and a subagent's hook that
+commits first in the same second cannot keep its parent's turn end from making it
+wait. The read walks only the rows that arrived since a second before the event
+happened: the store stamps an arrival by its own clock and a hook its time by the
+process's, and the two can read a little apart.
 
 **Tool calls.** A confirmed Planning write call is a sign of life as well: it
 moves `last_seen` of its top-level session forward the same way, to the time
@@ -223,8 +231,8 @@ only), then the subagent's own row, `<session_id>:<agent_id>`, with
 `parent_session_id` and `agent_id` set. The event's transition applies to the
 subagent row. `SubagentStop` ends that row and records the subagent's
 transcript path. `session_start` and `session_end` always apply to the
-top-level session. The order on a subagent's row is that of its own events, as
-[Naming an agent](#naming-an-agent) says.
+top-level session. The order on a subagent's row is that of its own hook events, as
+[Naming an agent](#naming-an-agent) says: a copy of its transcript is none of them.
 
 ### A notification and the tool call after it
 
@@ -259,32 +267,58 @@ one `resume`, which the live reading takes as its last event as it takes a promp
 the session and the input's `agent_id`, `''` for the session's own conversation, so
 a subagent's tool call never answers its parent's wait; a parent with a live
 subagent is at work by that subagent anyway. The next call finds the `resume` last
-and records nothing.
+and records nothing. The write reads the wait again in its own transaction, which holds
+the store's lock, and records the `resume` only if the agent still waits: two calls in
+parallel after one permission can both read the wait, and the one that writes second
+finds the other's `resume` and records nothing.
 
-Last means last to happen, by `occurred_at`. The newest row is that event unless the
-spool delivered it late: a prompt that waited in the spool reaches the store after
-the permission request that followed it. So when the newest counted row came from
-the spool, the read also takes the counted rows recorded before it that happened
-after it, and the latest of them is the last event. Only the rows that arrived since
-that row happened can be such, so the read walks back over them alone.
+Last means last to happen, by `occurred_at`, and the newest row need not be that
+event. The spool delivers an event late: a prompt that waited in the spool reaches the
+store after the permission request that followed it. Two events written directly can
+commit out of order as well, because each hook waits up to a second for the store's
+lock ([Directly into the store](#directly-into-the-store)) and SQLite does not grant
+it in the order the hooks asked. A tool call that ends after a granted permission
+records its `resume`, a parallel call asks for another permission in the same moment,
+and that notice can take the lock first. So the read also takes the counted rows
+recorded before the newest one that happened after it, and the latest of them is the
+last event. Such a row arrived after the newest one happened, so the read walks back
+over the rows that arrived since a second before then and no others, as
+[Order](#what-an-event-does-to-a-session) says: for a row written directly, the few of
+that moment.
 
-**What it costs.** Every Claude Code tool call makes that one read, on a read-only
-connection of its own, through `execution_events_session` from the session's newest
-row back to its last counted event; a call with nothing waiting writes nothing and
-loads no store module. For the session's own agent that event is no further back
+**A clock set back.** Every time here is the machine's wall clock, and a time sync can
+set it back. Until the clock again reaches the time of the last event stamped before
+such a step, that event reads as later than everything recorded since: `last_seen` keeps
+its later time, so the events of those seconds change no state of the row, and when it
+is a notice that waits, the map shows the session asking and every tool call records
+another `resume`. Both end by themselves, at most as many seconds later as the clock
+was set back. The order the rows arrived in cannot tell the difference: a notice that
+took the store's lock before a resume that happened earlier, as above, is a real wait,
+and the resume recorded after it ends nothing. Only the store's own arrival stamps
+running backwards show a step, and the hook, the map and the reply's list would all
+have to read them; Valkama leaves this limit as it is.
+
+**What it costs.** Every Claude Code tool call makes two reads, on a read-only
+connection of its own; a call with nothing waiting writes nothing and loads no store
+module. The first walks `execution_events_session` from the session's newest row back
+to its newest counted event. For the session's own agent that event is no further back
 than its last start, prompt or turn end. A subagent records neither, so for it the walk stops at its own
 `subagent_start` and reads the rows the session wrote since that subagent started,
 however long the session ran before; a subagent whose start was never recorded walks
-the whole session. On a store in daily use the read took 6 µs at the median and 72
-µs at most over 300 reads of 60 recent sessions, whose last counted event was at most
-15 rows back; opening the connection and loading the schema took about 1.6 ms on a
-store of 200 000 events. From process start to exit, 60 runs each, interleaved, on a
-small store with notices on, `python -I -S valkama.py hook claude post-tool-use` took
-52.5 ms at the median before this and 51.7 ms after it: no difference past the
-noise. Codex has no `Notification`, so its tool calls read nothing for this.
+the whole session. The second takes that event by its id and reads the rows that
+arrived since a second before it happened, through the same index. Over 300 reads of
+60 recent sessions on a store of 60 000 events in daily use, the first took 7 µs at
+the median and 284 µs at most, and the second 10 µs and 205 µs; the second read took
+one row at the median and two at most. Opening the connection and loading the schema
+took about 1.6 ms on a store of 200 000 events. From process start to exit, 60 runs
+each, interleaved, on a small store with notices on, `python -I -S valkama.py hook
+claude post-tool-use` took 52.5 ms at the median without these reads and 51.7 ms with
+the first: no difference past the noise. That run predates the second read, which
+adds about 10 µs at the median. Codex has no `Notification`, so its tool calls read nothing for this.
 
 **The spool.** A `resume` that cannot be written now is spooled as any event is, as
-a version 1 line. A build from before it sets such a line aside as `*.rejected`, as
+a version 1 line. Delivered later, it is recorded only if its agent still waits then:
+one whose wait another call or a newer event ended in the meantime is dropped. A build from before it sets such a line aside as `*.rejected`, as
 it does an event it does not know; a typed notification is a line it still reads,
 and it keeps the type without reading it.
 
@@ -304,11 +338,11 @@ background agent, which is what Claude Code starts from a main conversation unle
 told otherwise, and at the end for an agent the session waits for. Until then the
 agent has no label.
 
-The input is read for these three things and nothing else: `tool_input.description`,
-`tool_input.subagent_type` and `tool_response.agentId`. The prompt is in the same
-input twice and is never read, and neither is the rest of the answer. An input over
-the hook's 1 MiB limit, which a foreground agent's long answer can reach, is not
-read at all and leaves the agent without a label.
+The input is read for these four things and nothing else: `tool_input.description`,
+`tool_input.subagent_type`, `tool_response.agentId` and `tool_response.status`. The
+prompt is in the same input twice and is never read, and neither is the rest of the
+answer. An input over the hook's 1 MiB limit, which a foreground agent's long answer
+can reach, is not read at all and leaves the agent without a label.
 
 The description becomes one line: a line break or a control becomes a space, a
 format mark goes, repeated space collapses. Past 120 characters it is cut and ends
@@ -318,24 +352,41 @@ what it said.
 The label is the description the coordinating model wrote, so it can hold personal
 data or data under NDA. It is stored in one place, `sessions.label` of the agent's
 row, and drawn on the work item's card. It is not in `execution_events`, which
-records the launch by the agent's id alone because that table can never be edited.
-It is not in the installation export, `doctor` or any log. Two copies follow from
+records the launch by the agent's id and the answer's status alone because that table
+can never be edited. It is not in the installation export, `doctor` or any log. Two copies follow from
 what a store is: a store snapshot holds the database, and a spool file holds the
 event until it is delivered, or for good if it is set aside as `*.rejected`, in the
 same directory and with the same owner as the paths a spool file already holds.
 
 The event moves `last_seen` of the top-level session and creates the agent's row if
-its own events have not. It changes no time and no state of an agent's row that
-exists: a foreground agent's answer comes after its stop, and that answer is not a
-sign of its life. A label is written whatever the event's time, because it says the
-same thing however late it is delivered.
+its own events have not. It changes no time of an agent's row that exists: a
+foreground agent's answer comes after its stop, and that answer is not a sign of its
+life. A label is written whatever the event's time, because it says the same thing
+however late it is delivered.
+
+The status says what the answer is evidence of, and it is kept in the launch's
+`reason` when it is one of these two; any other status, or none, is not kept:
+
+| Status | Comes | Says |
+| --- | --- | --- |
+| `completed` | when the session waited for the agent, after its stop | the agent had stopped by the answer's time |
+| `async_launched` | at a background launch, or when a waited-for agent is moved to the background | the agent was launched and runs |
 
 A row the launch created carries the launch's time until the agent's own events
-arrive, and that time is no evidence of the agent's run. An agent's row is placed by
-its own events alone: one of them is history only when another of the agent's own
-events happened after it, the latest of them sets `last_seen`, and `started_at` is
-the earliest. So a foreground agent whose start and stop the spool delivers after
-its label still reads as ended, at its own times.
+arrive, and that time is no evidence of the agent's run. A `completed` answer makes
+the row ended, at the answer's time, so the agent never reads as running on its
+label alone; any other answer makes it active. An agent's row is placed by its own
+events alone: one of them is history only when another of the agent's own events
+happened after it, the latest of them sets `last_seen`, and `started_at` is the
+earliest of them, the launch's time no longer counting once one has arrived. Its start does not make it active again when a `completed` answer of its
+call happened after that start: the run the start opened was over by then. So a
+foreground agent whose start and stop the spool delivers after its label reads as
+ended throughout, and at its own times once its stop arrives; one whose stop is lost
+stays ended at the answer's time. A row the agent's start made active ends at the
+answer's time as well, unless one of the agent's own events happened after the
+answer: its stop was lost or still waits in the spool, and a stop delivered later
+still sets `ended_at` to its own time. A start that happened after the answer, an
+agent continued later, runs again.
 
 ## Where a session is open
 
@@ -1698,7 +1749,10 @@ list. A payload without a `session_id` gets none either.
 Since when: the listener keeps, in memory and for at most 256 sessions, the newest
 call each session's list has covered, and the next list starts after it. With no
 such place, on a session's first message or after the listener restarted, the list
-starts after the session's latest prompt. A session with no recorded prompt gets no
+starts after the session's latest prompt: the one that happened last, and a call made
+after it counts even when the spool delivered the prompt after that call
+([The tool call after a wait](#a-notification-and-the-tool-call-after-it) says how the
+read finds it). A session with no recorded prompt gets no
 list on that message, and its next list starts from there. The place moves forward
 only when a list is shown or there was nothing to list.
 

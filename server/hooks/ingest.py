@@ -26,7 +26,7 @@ from .normalize import AGENT_LAUNCH, HookEvent
 
 #: A hook event is the client's own report about its own session.
 IDENTITY_STATE = "confirmed"
-IDENTITY_SOURCE = "hook"
+IDENTITY_SOURCE = sessions.HOOK_SOURCE
 
 #: What a hook drains after its own write, so the client is not kept waiting
 #: behind a backlog; the server's start-up drain takes the rest.
@@ -56,8 +56,16 @@ _SAME_RUN_SOURCES = frozenset({sessions.COMPACTED_START, "clear"})
 def record(
     conn: sqlite3.Connection, event: HookEvent, *, delivery: str, spooled_at: str | None = None
 ) -> bool:
-    """Record one event inside the caller's transaction; false when it was already there."""
+    """Record one event inside the caller's transaction; false when it was already there.
 
+    A `resume` is recorded only while its agent still waits (`turns.waits`), read in
+    this transaction, which holds the store's write lock: of two tool calls that read
+    the same wait before either wrote, the second finds the first one's resume and
+    records nothing, and so does one the spool delivers after the wait ended.
+    """
+
+    if event.kind == turns.RESUME and not turns.waits(conn, event.session_id, event.agent_id):
+        return False
     cursor = conn.execute(
         "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
         " delivery, occurred_at, spooled_at, client, hook_event, session_id, agent_id,"
@@ -132,6 +140,7 @@ def _apply_to_sessions(conn: sqlite3.Connection, event: HookEvent) -> None:
             client=event.client,
             at=event.occurred_at,
             label=event.label,
+            completed=event.reason == turns.LAUNCH_COMPLETED,
         )
         return
     target = top
@@ -156,6 +165,14 @@ def _apply_to_sessions(conn: sqlite3.Connection, event: HookEvent) -> None:
         # Only a notice that waits for the person blocks; the other types say nothing
         # of the turn. `idle_prompt` follows the `turn_end` that already said it is
         # over, and saying it again would ring an inbox entry the person has seen.
+        name = None
+    elif (
+        name == "start"
+        and target != top
+        and sessions.answered_stopped_after(conn, top, str(event.agent_id), event.occurred_at)
+    ):
+        # The agent's call answered after this start that the agent had stopped: the
+        # run it opened was over by then, however late the spool delivers the start.
         name = None
     if name is not None and current:
         sessions.transition(conn, target, name, at=event.occurred_at, client=event.client)

@@ -245,30 +245,80 @@ def subagent_session_id(session_id: str, agent_id: str) -> str:
     return f"{session_id}:{agent_id}"
 
 
-#: Whether a hook event of session `:session` that happened after `:at` is recorded,
-#: by the event's own time to the millisecond. A row cannot have arrived before it
-#: happened, so the read walks the session's index back only over the rows that
-#: arrived since `:at` -- for an event written at once, the few of that moment.
-#: `:agent` narrows it to one subagent's own events: not the launch its parent
-#: reported, nor a session start or end, which are the parent's. `''` takes every
-#: event of the session, as each of them moves its heartbeat.
+#: SQL over `execution_events e`: a row of session `:session` that arrived at a second
+#: before `:since` or later. A row cannot have arrived before it happened, so a read for
+#: the rows that happened since a time walks the session's index only over the rows that
+#: arrived since a second before it -- for an event written at once, the few of that
+#: moment. The second covers the store's clock and the hook's reading a little apart
+#: (`turns.arrived_before`).
+_ARRIVED_SINCE = (
+    "e.session_id = :session AND e.session_id IS NOT NULL"
+    f" AND e.id > {turns.arrived_before(':session', ':since')}"
+)
+#: SQL over `execution_events e`: an event of session `:session` that happened after
+#: `:at`, by the event's own time to the millisecond, `:since` being `:at`.
+_HAPPENED_AFTER = f"{_ARRIVED_SINCE} AND e.occurred_at > :at"
+#: How a row a hook wrote names its source (`identity_source`). Valkama's own rows,
+#: a transcript copied or purged among them, carry their own time and are no event
+#: of a session's run; a Planning call names its channel and keeps no `occurred_at`.
+HOOK_SOURCE = "hook"
+
+#: SQL over `execution_events e`: a hook event that acts on the row of `:agent` of
+#: the session, `''` naming the session's own row. The session's own events are
+#: those of its own conversation (no agent) and its start and end. A subagent's own
+#: events carry its id, except the launch its parent reported and a session start
+#: or end, which are the parent's. Each row's transition applies to that row alone
+#: (`hooks.ingest`), so only these say where in its run a row stands.
+_ACTS_ON_ROW = (
+    f"e.identity_source = '{HOOK_SOURCE}' AND CASE WHEN :agent = ''"
+    " THEN COALESCE(e.agent_id, '') = '' OR e.kind IN ('session_start', 'session_end')"
+    " ELSE e.agent_id = :agent"
+    " AND e.kind NOT IN ('agent_launch', 'session_start', 'session_end') END"
+)
+#: Whether a hook event acting on the row happened after `:at` (`_HAPPENED_AFTER`).
 _HAPPENED_LATER = (
-    "SELECT 1 FROM execution_events e"
-    " WHERE e.session_id = :session AND e.session_id IS NOT NULL"
-    " AND e.id > COALESCE((SELECT x.id FROM execution_events x"
-    "  WHERE x.session_id = :session AND x.session_id IS NOT NULL"
-    "  AND x.received_at < :at ORDER BY x.id DESC LIMIT 1), 0)"
-    " AND e.occurred_at > :at"
-    " AND (:agent = '' OR (e.agent_id = :agent"
-    "  AND e.kind NOT IN ('agent_launch', 'session_start', 'session_end')))"
-    " LIMIT 1"
+    f"SELECT 1 FROM execution_events e WHERE {_HAPPENED_AFTER} AND {_ACTS_ON_ROW} LIMIT 1"
+)
+#: Whether a hook event of the subagent `:agent`, other than one that happened at `:at`,
+#: arrived since `:since` (`_ARRIVED_SINCE`).
+_OWN_EVENT_SINCE = (
+    f"SELECT 1 FROM execution_events e WHERE {_ARRIVED_SINCE} AND {_ACTS_ON_ROW}"
+    " AND e.occurred_at <> :at LIMIT 1"
 )
 
 
 def _happened_later(conn: sqlite3.Connection, session_id: str, at: str, agent_id: str = "") -> bool:
-    """Whether an event of this session, or of this subagent of it, happened after `at`."""
+    """Whether an event of this session's own row, or of this subagent's, happened after `at`.
 
-    found = conn.execute(_HAPPENED_LATER, {"session": session_id, "at": at, "agent": agent_id})
+    A subagent's event or a transcript copied in the same second says nothing of where
+    the session's own conversation stands, and a copy's time is when it was made.
+    """
+
+    found = conn.execute(
+        _HAPPENED_LATER, {"session": session_id, "at": at, "since": at, "agent": agent_id}
+    )
+    return found.fetchone() is not None
+
+
+def _own_event_known(
+    conn: sqlite3.Connection, parent_session_id: str, agent_id: str, at: str, started_at: str
+) -> bool:
+    """Whether the store holds one of the agent's own events besides the one at `at`.
+
+    Each one the store holds took part in the row's `started_at`, so it happened no
+    earlier than that second and arrived no earlier either: only the rows that arrived
+    since a second before it are read (`_ARRIVED_SINCE`).
+    """
+
+    found = conn.execute(
+        _OWN_EVENT_SINCE,
+        {
+            "session": parent_session_id,
+            "agent": agent_id,
+            "at": at,
+            "since": started_at[:_SECOND],
+        },
+    )
     return found.fetchone() is not None
 
 
@@ -297,21 +347,29 @@ def touch(
     state; an older one is history.
 
     `last_seen` keeps the second, so within the second it names the events' own
-    times decide: one with milliseconds is history when an event of the session
-    recorded already happened after it. A start drained from the spool after its
+    times decide: one with milliseconds is history when a hook event of the
+    session's own conversation, or its start or end, recorded already happened
+    after it. A start drained from the spool after its
     session's end, both in one second, therefore reopens nothing. A time to the
     second alone (a call's) cannot be placed inside its second and stays current.
 
     A subagent's row (`parent_session_id` and `agent_id` given) is placed by its
     own events alone. Its parent can make it before them, naming it (`name_agent`)
     at a time that says nothing of the agent's run, so its times are no evidence:
-    an event is current unless one of the agent's own events happened after it,
+    an event is current unless one of the agent's own hook events happened after it,
     a current one sets `last_seen` to its own time, and `started_at` is the
-    earliest time any of them gave.
+    earliest time any of them gave: the parent's time stands only until the first of
+    them is known. The label writes none of the columns an event describes, so one of
+    them set says an own event made or moved the row and the store holds it: then the
+    rows the session wrote since the agent started are not read to learn that.
     """
 
     second = _second(at)
-    row = conn.execute("SELECT last_seen FROM sessions WHERE id = ?", (session_id,)).fetchone()
+    row = conn.execute(
+        "SELECT last_seen, started_at,"
+        " cwd <> '' OR transcript_path <> '' OR client_version <> '' FROM sessions WHERE id = ?",
+        (session_id,),
+    ).fetchone()
     described = {
         "cwd": cwd,
         "transcript_path": transcript_path,
@@ -331,7 +389,13 @@ def touch(
     if parent_session_id and agent_id:
         current = not _happened_later(conn, parent_session_id, at, agent_id)
         updates = ["last_seen = ?" if current else "last_seen = MAX(last_seen, ?)"]
-        updates.append("started_at = MIN(started_at, ?)")
+        started_at = str(row[1])
+        replaces = (
+            second > started_at
+            and not row[2]
+            and not _own_event_known(conn, parent_session_id, agent_id, at, started_at)
+        )
+        updates.append("started_at = ?" if replaces else "started_at = MIN(started_at, ?)")
         values.append(second)
     else:
         last_seen = str(row[0])
@@ -506,6 +570,7 @@ def name_agent(
     client: str,
     at: str,
     label: str | None,
+    completed: bool = False,
 ) -> None:
     """Say what an agent was started for, inside the caller's transaction.
 
@@ -518,24 +583,62 @@ def name_agent(
     launch's, which say nothing of the agent's run: `touch` places the row by the
     agent's own events, so a start and a stop the spool delivers after the label
     still say when it ran and that it ended.
+
+    A call that answered `completed` says one more thing: by `at` the agent had
+    stopped. A row made here for it is therefore made ended, at `at`, and a start of
+    the agent that happened before `at` reopens nothing (`answered_stopped_after`). A
+    row that exists and still runs ends at `at` too, unless one of the agent's own
+    events happened after the answer: its stop was lost or is still in the spool, and
+    a stop delivered later still says when it ended. An agent continued after the
+    answer runs on. A background launch says the agent runs, and its row is made active.
     """
 
+    row_id = subagent_session_id(parent_session_id, agent_id)
+    row = conn.execute("SELECT status FROM sessions WHERE id = ?", (row_id,)).fetchone()
+    if row is not None:
+        if label:
+            conn.execute("UPDATE sessions SET label = ? WHERE id = ?", (label, row_id))
+        if (
+            completed
+            and row[0] == "active"
+            and not _happened_later(conn, parent_session_id, at, agent_id)
+        ):
+            transition(conn, row_id, "end", at=at)
+        return
     second = _second(at)
     conn.execute(
         "INSERT INTO sessions(id, client, started_at, last_seen, label, parent_session_id,"
-        " agent_id) VALUES (?,?,?,?,?,?,?)"
-        " ON CONFLICT(id) DO UPDATE SET label = CASE WHEN excluded.label != ''"
-        " THEN excluded.label ELSE label END",
-        (
-            subagent_session_id(parent_session_id, agent_id),
-            client,
-            second,
-            second,
-            label or "",
-            parent_session_id,
-            agent_id,
-        ),
+        " agent_id) VALUES (?,?,?,?,?,?,?)",
+        (row_id, client, second, second, label or "", parent_session_id, agent_id),
     )
+    if completed:
+        transition(conn, row_id, "end", at=at)
+
+
+#: Whether the Agent call that started `:agent` of session `:session` answered
+#: `completed` after `:at` (`_HAPPENED_AFTER`).
+_ANSWERED_STOPPED_AFTER = (
+    f"SELECT 1 FROM execution_events e WHERE {_HAPPENED_AFTER}"
+    " AND e.kind = 'agent_launch' AND e.agent_id = :agent"
+    f" AND e.reason = '{turns.LAUNCH_COMPLETED}'"
+    " LIMIT 1"
+)
+
+
+def answered_stopped_after(
+    conn: sqlite3.Connection, parent_session_id: str, agent_id: str, at: str
+) -> bool:
+    """Whether the agent's own call answered, after `at`, that the agent had stopped.
+
+    A start of the agent that happened before such an answer opened a run that was
+    over when the answer came, however late the spool delivers it: it reopens nothing.
+    """
+
+    found = conn.execute(
+        _ANSWERED_STOPPED_AFTER,
+        {"session": parent_session_id, "agent": agent_id, "at": at, "since": at},
+    )
+    return found.fetchone() is not None
 
 
 def resume(conn: sqlite3.Connection, session_id: str, *, at: str) -> bool:
