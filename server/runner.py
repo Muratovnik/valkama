@@ -565,7 +565,7 @@ class RunningLaunch:
     result_path: str = ""
     resumed_from: str = ""
     #: Whether a stop was asked for this launch. One the stop could not see end stays
-    #: registered, and the reap that sees it end later hands this over with it.
+    #: registered, and the reap that sees it end later classifies its ending with it.
     stop_asked: bool = False
 
     @property
@@ -959,6 +959,7 @@ class Runner:
                 exit_code=code,
                 lines=list(live.capture.lines),
                 result_path=live.result_path,
+                stop_asked=live.stop_asked,
             )
             detail = "\n".join(live.capture.lines)[-2000:]
             finished.append(
@@ -974,7 +975,6 @@ class Runner:
                     "client_session_id": live.capture.client_session_id,
                     "resumed_from": live.resumed_from,
                     "result": result,
-                    "stop_asked": live.stop_asked,
                 }
             )
             if live.runtime is not None:

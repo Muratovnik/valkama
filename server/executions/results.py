@@ -41,6 +41,9 @@ OUTCOMES = (
 #: The outcomes that are a failure of the launch itself. A client that exits non-zero
 #: without a result is `refused`, so `launch_failed` alone would miss every crash.
 FAILED_OUTCOMES = frozenset({"launch_failed", "refused"})
+#: The outcome of an attempt the owner stopped. Not one a client may return
+#: (`OUTCOMES`): only a stop decides it, and it is not a failure of the launch.
+STOPPED = "cancelled"
 #: What the packet asked the attempt to do, which is what makes a no-op either
 #: a delivery or a miss. Repeated back by the client so the two can disagree
 #: visibly instead of silently.
@@ -142,14 +145,21 @@ def classify(
     exit_code: int,
     lines: Sequence[str],
     result_path: str = "",
+    stop_asked: bool = False,
 ) -> dict:
     """The verdict on one finished attempt, from what it actually returned.
 
     Takes what the process left behind rather than the launch that owns it, so
     nothing here has to import the runner and the runner does not have to hand
     over its own record of a live launch to learn what it meant.
+
+    `stop_asked` is whether the owner asked to stop it: then its end is the stop's,
+    whatever exit code the kill left, and every reader of the verdict, the record
+    and the owner's alert alike, takes it as stopped rather than failed.
     """
 
+    if stop_asked:
+        return stopped(expected_effect)
     candidate = _candidate(client, lines, result_path)
     if candidate is None:
         outcome = (
@@ -214,6 +224,21 @@ def classify(
     }
 
 
+def stopped(expected_effect: str = "") -> dict:
+    """The verdict on an attempt the owner stopped before its client reported."""
+
+    return {
+        "outcome": STOPPED,
+        "expected_effect": expected_effect,
+        "delivery": "",
+        "oracle": "stopped from the platform before the client reported",
+        "unresolved": "whatever the attempt had already changed is in the checkout",
+        "review_verdict": "",
+        "dispositions": [],
+        "structured": False,
+    }
+
+
 def _candidate(client: str, lines: Sequence[str], result_path: str) -> dict | None:
     """The structured result this attempt returned, wherever its client puts one.
 
@@ -257,7 +282,9 @@ __all__ = [
     "RESULT_SCHEMA",
     "REVIEW_MODES",
     "REVIEW_VERDICTS",
+    "STOPPED",
     "classify",
     "contract_prompt",
     "result_schema",
+    "stopped",
 ]

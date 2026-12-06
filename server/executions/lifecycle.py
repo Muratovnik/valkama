@@ -303,30 +303,28 @@ def stop_work_item(conn: sqlite3.Connection, reference: str) -> dict:
     )
     if stopped["stopped"] and not stopped.get("tree"):
         note += "; its client ended, but not every process it started was seen to end"
-    _record_stop(conn, stopped, status="stopped" if stopped["stopped"] else "ended", note=note)
+    _record_stop(
+        conn,
+        stopped,
+        results.stopped(),
+        status="stopped" if stopped["stopped"] else "ended",
+        note=note,
+    )
     return stopped
 
 
-#: The verdict of an attempt the owner stopped before its client reported.
-_STOPPED_RESULT: dict = {
-    "outcome": "cancelled",
-    "delivery": "",
-    "oracle": "stopped from the platform before the client reported",
-    "unresolved": "whatever the attempt had already changed is in the checkout",
-    "structured": False,
-}
-
-
-def _record_stop(conn: sqlite3.Connection, ended: dict, *, status: str, note: str) -> None:
+def _record_stop(
+    conn: sqlite3.Connection, ended: dict, result: dict, *, status: str, note: str
+) -> None:
     """Record a launch the owner stopped: its attempt, its sessions and a note on its item.
 
     From the stop itself, or from the reap that saw its process end after a stop
-    could not (`Runner.stop`). The attempt is `cancelled` whether or not the
-    process was still alive when the stop came: either the owner ended it, or it
-    had already ended without being reaped, and in neither case did the attempt
-    deliver a verdict of its own. Unless a reap got there first — then the
-    attempt already has a real verdict, the guarded close refuses, and the note
-    says so rather than overwriting it.
+    could not (`Runner.stop`), with `result`, the stopped verdict (`results.stopped`).
+    The attempt is `cancelled` whether or not the process was still alive when the
+    stop came: either the owner ended it, or it had already ended without being
+    reaped, and in neither case did the attempt deliver a verdict of its own.
+    Unless a reap got there first — then the attempt already has a real verdict,
+    the guarded close refuses, and the note says so rather than overwriting it.
     """
 
     recorded = False
@@ -335,10 +333,10 @@ def _record_stop(conn: sqlite3.Connection, ended: dict, *, status: str, note: st
         recorded = execution_service.close_execution(
             conn,
             execution_id,
-            status="cancelled",
-            outcome="cancelled",
+            status=execution_service.status_for_outcome(result["outcome"]),
+            outcome=result["outcome"],
             exit_code=ended.get("exit_code"),
-            result=dict(_STOPPED_RESULT),
+            result=result,
             final_artifact=execution_service.observe_outcome(
                 str(ended["cwd"]), _base_artifact(conn, execution_id)
             )
@@ -378,18 +376,19 @@ def reap_launches(conn: sqlite3.Connection) -> list[dict]:
 def _record_ending(conn: sqlite3.Connection, item: dict) -> None:
     """Everything one finished launch owes its work item."""
 
-    if item.get("stop_asked"):
+    result = item["result"]
+    if result["outcome"] == results.STOPPED:
         # A stop was asked and could not see the end come: the owner ended this
-        # attempt, whatever exit code the kill left behind.
+        # attempt, whatever exit code the kill left behind (`results.classify`).
         _record_stop(
             conn,
             item,
+            result,
             status="stopped",
             note="launch stopped from the platform; its process ended after the stop"
             f" (exit {item['exit_code']})",
         )
         return
-    result = item["result"]
     reference = str(item["reference"])
     failed = result["outcome"] in results.FAILED_OUTCOMES
     _end_sessions(
@@ -556,17 +555,13 @@ def _report_ending_failure(conn: sqlite3.Connection, item: dict, failure: BaseEx
     execution_id = str(item.get("execution_id") or "")
     if not execution_id:
         return
-    if item.get("stop_asked"):
-        result, status = dict(_STOPPED_RESULT), "cancelled"
-    else:
-        result = item["result"]
-        status = execution_service.status_for_outcome(result["outcome"])
+    result = item["result"]
     with contextlib.suppress(Exception):
         conn.rollback()
         execution_service.close_execution(
             conn,
             execution_id,
-            status=status,
+            status=execution_service.status_for_outcome(result["outcome"]),
             outcome=result["outcome"],
             exit_code=item["exit_code"],
             result=result,
