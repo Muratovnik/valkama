@@ -5773,7 +5773,10 @@ How a switch goes:
 
 1. The front reads the launcher manifest before every request it forwards, and
    every 2 seconds while the client is idle. A launcher that is not `installed`
-   names no release, and the session keeps the one it has.
+   names no release, and the session keeps the one it has. A read that names no
+   release, or that fails, is made again at the next check even when the
+   manifest has not changed since, so a file that could not be read for a
+   moment does not hold the session back.
 2. A switch waits for the request in flight to be answered: one lock covers a
    request's round trip and a switch, so a request finishes on the backend that
    received it and is never sent twice.
