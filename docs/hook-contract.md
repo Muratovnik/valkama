@@ -350,7 +350,7 @@ the row ended, at the answer's time, so the agent never reads as running on its
 label alone; any other answer makes it active. An agent's row is placed by its own
 events alone: one of them is history only when another of the agent's own events
 happened after it, the latest of them sets `last_seen`, and `started_at` is the
-earliest. Its start does not make it active again when a `completed` answer of its
+earliest of them, the launch's time no longer counting once one has arrived. Its start does not make it active again when a `completed` answer of its
 call happened after that start: the run the start opened was over by then. So a
 foreground agent whose start and stop the spool delivers after its label reads as
 ended throughout, and at its own times once its stop arrives; one whose stop is lost

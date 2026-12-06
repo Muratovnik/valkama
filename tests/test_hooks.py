@@ -714,14 +714,23 @@ class IngestTests(StoreCase):
         )
 
     def test_the_second_is_settled_by_reading_only_what_arrived_since(self) -> None:
-        """The read walks the rows that arrived since the event happened, not the session.
+        """The reads walk the rows that arrived since the time they ask about, not the session.
 
         Rows are given the arrival time a real run gives them, an hour before the
-        event; the read's cost must not grow with how many there are.
+        event; a read's cost must not grow with how many there are. The second read is
+        a subagent's row whose start its launch set, before any of its own events.
         """
 
-        def steps(earlier: int) -> int:
-            session = f"long-{earlier}"
+        reads = {
+            "happened later": lambda session: sessions._happened_later(
+                self.conn, session, "2026-10-31T10:00:00.500Z"
+            ),
+            "own event known": lambda session: sessions._own_event_known(
+                self.conn, session, "a1", "2026-10-31T10:00:00.500Z", "2026-10-31T10:00:00Z"
+            ),
+        }
+
+        def steps(session: str, earlier: int, read) -> int:
             self.conn.executemany(
                 "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
                 " received_at, occurred_at, session_id)"
@@ -745,16 +754,19 @@ class IngestTests(StoreCase):
 
             self.conn.set_progress_handler(step, 1)
             try:
-                self.assertFalse(
-                    sessions._happened_later(self.conn, session, "2026-10-31T10:00:00.500Z")
-                )
+                self.assertFalse(read(session))
             finally:
                 self.conn.set_progress_handler(None, 1)
             return counted[0]
 
-        few, many = steps(100), steps(10_000)
-        self.assertGreater(few, 0)
-        self.assertLessEqual(many, few + 20, f"{few} steps behind 100 rows, {many} behind 10 000")
+        for name, read in reads.items():
+            with self.subTest(read=name):
+                few = steps(f"{name}-100", 100, read)
+                many = steps(f"{name}-10000", 10_000, read)
+                self.assertGreater(few, 0)
+                self.assertLessEqual(
+                    many, few + 20, f"{few} steps behind 100 rows, {many} behind 10 000"
+                )
 
     def test_a_subagent_has_its_own_row_under_its_parent(self) -> None:
         self.write(lifecycle(event="session-start", uid=UID_A, at="2026-10-31T10:00:00.000Z"))
@@ -1897,6 +1909,58 @@ class AgentLaunchIngestTests(StoreCase):
             ("Проверить экспорт", "ended", "2026-10-31T10:00:00Z", "2026-10-31T10:03:00Z"),
             (row["label"], row["status"], row["started_at"], row["ended_at"]),
         )
+
+    def test_an_agents_start_is_its_own_earliest_event_not_its_labels_time(self) -> None:
+        """A background launch at 09:59:59.950 names an agent that starts at 10:00:00.050.
+
+        The launch's second says when the parent reported it, not when the agent ran:
+        it stands only until one of the agent's own events is known. Taken in each order
+        the launch and the start reach the store: a stop after a known start leaves the
+        start's time, and a start the spool held behind its stop still moves it back.
+        """
+
+        agent = "a4d2c8f1e0b3a297"
+        orders = (
+            ("launch", "start", "stop"),
+            ("start", "launch"),
+            ("launch", "stop", "start"),
+        )
+        for round_, order in enumerate(orders):
+            with self.subTest(order=order):
+                session = f"early-{round_}"
+                records = {
+                    "launch": launch_event(
+                        numbered_uid(round_, 0), at="2026-10-31T09:59:59.950Z", session_id=session
+                    ),
+                    "start": lifecycle(
+                        event="subagent-start",
+                        session_id=session,
+                        uid=numbered_uid(round_, 1),
+                        at="2026-10-31T10:00:00.050Z",
+                        agent_id=agent,
+                        agent_type="Explore",
+                    ),
+                    "stop": lifecycle(
+                        event="subagent-stop",
+                        session_id=session,
+                        uid=numbered_uid(round_, 2),
+                        at="2026-10-31T10:03:00.000Z",
+                        agent_id=agent,
+                    ),
+                }
+                row_id = sessions.subagent_session_id(session, agent)
+                started = []
+                for name in order:
+                    self.write(records[name])
+                    row = self.session(row_id)
+                    assert row is not None
+                    started.append(row["started_at"])
+                if order[0] == "launch":
+                    # Before any of its own events, the launch's time is all there is.
+                    self.assertEqual("2026-10-31T09:59:59Z", started[0])
+                self.assertEqual(
+                    ("Проверить экспорт", "2026-10-31T10:00:00Z"), (row["label"], started[-1])
+                )
 
     def test_a_launch_is_a_sign_of_life_of_the_parent(self) -> None:
         self.write(launch_event())
