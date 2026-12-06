@@ -3,12 +3,14 @@
  * What changed from the period before, a card in the overview's row of cards: the tasks whose
  * figure in the page's measure rose most and fell most (`mostMoved`), the `SHOWN` that moved by
  * the most of either way, each its name on a line of its own and under it an arrow, the amount in
- * the measure's own units, «+6 h 11 min», and words where a side had nothing at all. Two lines an
- * entry and four entries stand as high as a card's five rows, so the row stays one height and the
- * name has the card's whole width. Work on no task is among them, by its name, as it is a large
- * part of what a period spends. Narrowed to accounts, a task whose work on no account of their
- * organizations outweighed their own before moved by nothing anybody can say (`LineChange`), and
- * is not among them. The arrow says the way; the headings of the ways are for a screen reader.
+ * the measure's own units, «+6 h 11 min», and words where a side had nothing at all, «Nothing
+ * before», beside the amount or, where they do not fit there, whole on a line of their own under
+ * it. Two lines an entry and four entries stand as high as a card's five rows, so the name has the
+ * card's whole width; an entry whose words take their own line is three, and the card may then
+ * stand taller than the others of its row, which grows with it. Work on no task is among them, by
+ * its name, as it is a large part of what a period spends. Narrowed to accounts, a task whose work
+ * on no account of their organizations outweighed their own before moved by nothing anybody can
+ * say (`LineChange`), and is not among them. The arrow says the way; the headings of the ways are for a screen reader.
  *
  * A name cut at the card's edge is whole in the line's hint, under the pointer and in the keyboard's
  * focus, and a name the card holds whole has none.
@@ -285,7 +287,8 @@ function pressAside(key: string, event: MouseEvent) {
 }
 
 /* An entry: the name on its line, cut to it, and under it the arrow, the amount in tabular
-   figures and the words for a side with nothing, which give way before the amount does. A control
+   figures and the words for a side with nothing, which go whole onto a line of their own when
+   they do not fit beside the amount: the line wraps rather than cut them. A control
    is the line it stands for, across the card's width and as tall as its two lines: a button's
    floor of a control's row made work with no task a pixel taller than a task's link, and the card
    taller than a card of five rows. */
@@ -321,9 +324,12 @@ function pressAside(key: string, event: MouseEvent) {
   }
 }
 
+/* The words wrap as one item, by the width they take whole, so they move under the amount before
+   they would shrink; only words wider than the whole card still end in an ellipsis. */
 .overview-changes-by {
   display: flex;
-  gap: var(--space-1);
+  flex-wrap: wrap;
+  gap: 0 var(--space-1);
   align-items: center;
   min-width: 0;
   white-space: nowrap;
