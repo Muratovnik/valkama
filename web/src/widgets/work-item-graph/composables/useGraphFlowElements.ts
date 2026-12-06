@@ -10,8 +10,7 @@
  * Frames lie under the lines and the cards over them: a line runs across the
  * frame it crosses and into the card it ends on. A frame inside a frame lies
  * one step above the one it stands in. An edge in the lit lineage takes the
- * accent, and the rest recede while one is lit. A line drawn to or from the card
- * in hand says so, and keeps every chevron in a bundle (`GraphEdge`).
+ * accent, and the rest recede while one is lit.
  */
 
 import { computed } from 'vue'
@@ -44,8 +43,6 @@ export interface GraphLiveLine {
 interface FlowElementsInput {
   focusSet: Ref<ReturnType<typeof neighborhood> | null>
   placed: Ref<GraphLayout | null>
-  /** The card in hand (`useGraphProjection`): a line drawn to or from it is its own. */
-  chosen?: Ref<string | null>
   /** The items whose live work moves now; a line any of its links touches runs. */
   moving?: Ref<ReadonlySet<string>>
 }
@@ -124,10 +121,8 @@ export function useGraphFlowElements(input: FlowElementsInput) {
     if (!input.placed.value) return []
     const focusedEdges = input.focusSet.value?.edges
     const moving = input.moving?.value ?? new Set<string>()
-    const chosen = input.chosen?.value ?? null
     return input.placed.value.edges.map((edge) => {
       const lit = focusedEdges?.has(edge.id) ?? false
-      const own = chosen !== null && (edge.source === chosen || edge.target === chosen)
       const recessed = focusedEdges != null && !lit
       const live = runs(edge, moving)
       const markerColor = edgeMarkerColor(lit, edge.kind, live)
@@ -135,7 +130,7 @@ export function useGraphFlowElements(input: FlowElementsInput) {
       return {
         ...descriptor,
         class: live ? [...descriptor.class, 'live'] : descriptor.class,
-        data: { ...descriptor.data, live, own },
+        data: { ...descriptor.data, live },
         markerEnd: { ...descriptor.markerEnd, type: MarkerType.ArrowClosed },
         sourcePosition: Position.Right,
         targetPosition: Position.Left,

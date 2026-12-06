@@ -129,6 +129,27 @@ describe('another line near a point', () => {
       lineCrowdOf([own, long]).clearOf(own.id, { x: 300, y: 0 }, 7),
     ]).toEqual([false, false])
   })
+
+  it("names each run passing within the reach once, the asking line's too, with how far along its route it starts", () => {
+    // Down 94, then right along y 100 across the squares' edge at 128: the second run is filed twice.
+    const bent = line('R', 'S', [
+      { x: 0, y: 6 },
+      { x: 0, y: 100 },
+      { x: 1000, y: 100 },
+    ])
+    const crowd = lineCrowdOf([own, bent])
+    const near = (point: { x: number; y: number }, reach: number) =>
+      crowd
+        .runsNear(point, reach)
+        .map(({ id, from, routeLength }) => [id, from, routeLength])
+        .sort()
+    expect(near({ x: 300, y: 0 }, 7)).toEqual([[own.id, 0, 1000]])
+    expect(near({ x: 4, y: 4 }, 7)).toEqual([
+      [own.id, 0, 1000],
+      [bent.id, 0, 1094],
+    ])
+    expect(near({ x: 130, y: 96 }, 7)).toEqual([[bent.id, 94, 1094]])
+  })
 })
 
 const boxOf = (node: PlacedNode) => ({

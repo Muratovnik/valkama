@@ -246,7 +246,7 @@ const {
 provideGraphFarDash(farDash)
 provideGraphLiveScale(GRAPH_FLOW_ID)
 provideGraphCameraRest(GRAPH_FLOW_ID)
-provideGraphLineCrowd(() => drawnField.value?.edges)
+provideGraphLineCrowd(() => drawnField.value?.edges, inHand)
 
 /** The chain has closed members, so the key keeps the place «Done» comes and goes from. */
 const keepDone = computed(() => inChain.value && hiddenDone.value > 0)
@@ -290,7 +290,6 @@ const {
   edges: flowEdges,
   liveLines,
 } = useGraphFlowElements({
-  chosen: inHand,
   focusSet,
   placed: drawnField,
   moving,
@@ -474,6 +473,8 @@ function toggleFrame(frameId: string) {
         <template #edge="edgeProps">
           <GraphEdge
             :id="edgeProps.id"
+            :source="edgeProps.source"
+            :target="edgeProps.target"
             :data="edgeProps.data"
             :marker-end="edgeProps.markerEnd"
           />
