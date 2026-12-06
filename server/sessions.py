@@ -233,10 +233,38 @@ def _second(at: str) -> str:
     return at[:_SECOND] + "Z"
 
 
+def _has_fraction(at: str) -> bool:
+    """Whether `at` places its event inside its second, as a hook's time does."""
+
+    return at[_SECOND : _SECOND + 1] == "."
+
+
 def subagent_session_id(session_id: str, agent_id: str) -> str:
     """The row id of a subagent: its parent session and its own agent id."""
 
     return f"{session_id}:{agent_id}"
+
+
+#: Whether a hook event of session `:session` that happened after `:at` is recorded,
+#: by the event's own time to the millisecond. A row cannot have arrived before it
+#: happened, so the read walks the session's index back only over the rows that
+#: arrived since `:at` -- for an event written at once, the few of that moment.
+_HAPPENED_LATER = (
+    "SELECT 1 FROM execution_events e"
+    " WHERE e.session_id = :session AND e.session_id IS NOT NULL"
+    " AND e.id > COALESCE((SELECT x.id FROM execution_events x"
+    "  WHERE x.session_id = :session AND x.session_id IS NOT NULL"
+    "  AND x.received_at < :at ORDER BY x.id DESC LIMIT 1), 0)"
+    " AND e.occurred_at > :at"
+    " LIMIT 1"
+)
+
+
+def _happened_later(conn: sqlite3.Connection, session_id: str, at: str) -> bool:
+    """Whether an event of this session recorded already happened after `at`."""
+
+    found = conn.execute(_HAPPENED_LATER, {"session": session_id, "at": at})
+    return found.fetchone() is not None
 
 
 def touch(
@@ -262,6 +290,12 @@ def touch(
     whether `at` is current: a new row, or not older than the row's
     `last_seen`. Only a current event may change the row's other columns or its
     state; an older one is history.
+
+    `last_seen` keeps the second, so within the second it names the events' own
+    times decide: one with milliseconds is history when an event of the session
+    recorded already happened after it. A start drained from the spool after its
+    session's end, both in one second, therefore reopens nothing. A time to the
+    second alone (a call's) cannot be placed inside its second and stays current.
     """
 
     second = _second(at)
@@ -280,7 +314,10 @@ def touch(
             (session_id, client, second, second, *described.values()),
         )
         return True
-    current = second >= str(row[0])
+    last_seen = str(row[0])
+    current = second > last_seen or (
+        second == last_seen and not (_has_fraction(at) and _happened_later(conn, session_id, at))
+    )
     updates = ["last_seen = MAX(last_seen, ?)"]
     values: list[str] = [second]
     if current:

@@ -536,6 +536,90 @@ class IngestTests(StoreCase):
         assert row is not None
         self.assertEqual("ended", row["status"])
 
+    def test_within_one_second_the_order_the_events_happened_in_decides(self) -> None:
+        """A start queued in the spool and drained after its session's end is history."""
+
+        start_at, end_at = "2026-10-31T10:00:00.100Z", "2026-10-31T10:00:00.900Z"
+        for round_, order in enumerate(("end first", "start first")):
+            with self.subTest(order=order):
+                session = f"order-{round_}"
+                start = lifecycle(
+                    event="session-start",
+                    session_id=session,
+                    uid=numbered_uid(round_, 0),
+                    at=start_at,
+                    source="startup",
+                )
+                end = lifecycle(
+                    event="session-end",
+                    session_id=session,
+                    uid=numbered_uid(round_, 1),
+                    at=end_at,
+                    reason="prompt_input_exit",
+                )
+                if order == "end first":
+                    self.write(end)
+                    self.spool_event(start)
+                    self.assertEqual(1, ingest.drain(self.light(), self.spool).inserted)
+                else:
+                    self.write(start)
+                    self.write(end)
+                row = self.session(session)
+                assert row is not None
+                self.assertEqual(
+                    ("ended", "2026-10-31T10:00:00Z", "ended", "2026-10-31T10:00:00Z"),
+                    (row["status"], row["ended_at"], row["attention"], row["last_seen"]),
+                )
+                kept = self.conn.execute(
+                    "SELECT kind, occurred_at FROM execution_events WHERE session_id = ?"
+                    " ORDER BY occurred_at",
+                    (session,),
+                ).fetchall()
+                self.assertEqual(
+                    [("session_start", start_at), ("session_end", end_at)],
+                    [tuple(event) for event in kept],
+                    "the old start stays in the history",
+                )
+                # The same end delivered again inserts nothing and changes nothing.
+                self.assertEqual(0, self.write(end))
+                again = self.session(session)
+                assert again is not None
+                self.assertEqual(tuple(row), tuple(again))
+
+    def test_a_new_start_after_the_end_reopens_the_session_in_its_second_too(self) -> None:
+        for round_, resumed_at in enumerate(
+            ("2026-10-31T10:00:00.950Z", "2026-10-31T10:00:03.000Z")
+        ):
+            with self.subTest(resumed_at=resumed_at):
+                session = f"resumed-{round_}"
+                self.write(
+                    lifecycle(
+                        event="session-start",
+                        session_id=session,
+                        uid=numbered_uid(round_, 0),
+                        at="2026-10-31T10:00:00.100Z",
+                    ),
+                    lifecycle(
+                        event="session-end",
+                        session_id=session,
+                        uid=numbered_uid(round_, 1),
+                        at="2026-10-31T10:00:00.900Z",
+                    ),
+                    lifecycle(
+                        event="session-start",
+                        session_id=session,
+                        uid=numbered_uid(round_, 2),
+                        at=resumed_at,
+                        source="resume",
+                    ),
+                )
+                row = self.session(session)
+                assert row is not None
+                self.assertEqual(
+                    ("active", None, resumed_at[:19] + "Z"),
+                    (row["status"], row["ended_at"], row["last_seen"]),
+                )
+
     def test_a_subagent_has_its_own_row_under_its_parent(self) -> None:
         self.write(lifecycle(event="session-start", uid=UID_A, at="2026-10-31T10:00:00.000Z"))
         self.write(
