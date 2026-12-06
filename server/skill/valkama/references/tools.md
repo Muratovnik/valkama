@@ -867,7 +867,10 @@ questions with their replies, refs and attached commits the survivor lacks,
 links in their own direction, and projects (a project more than one of them names keeps the
 strongest source: named, then commits, then migrated); `moved.comments` counts
 the comment rows, replies included. A list goes with the comment it stands
-under. What stays on a merged item: its history, reports with their threads and
+under. A merged item's question of review ends withdrawn and moves as history:
+only the survivor's own review is answered for the merged work, so a survivor
+not in review goes there with a `to_check` that covers it. What stays on a merged
+item: its history, reports with their threads and
 lists, description, labels and parent. Each merged item is linked `duplicates`
 to the survivor, gets a summary naming it, is released and closes in its
 cancelled state. Refused, writing nothing: the survivor in `items`, an item

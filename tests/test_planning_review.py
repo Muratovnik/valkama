@@ -485,5 +485,113 @@ class TheQuestionGuardTests(ReviewHarness):
         self.assertEqual("item_completed", self.request(confirm)["expired_reason"])
 
 
+class MergingReviewTests(ReviewHarness):
+    """A merge folds work in review into another item: only the survivor's own review stands.
+
+    The question of review asks about the work as it stood in its own item. The
+    merged item closes, so its question ends withdrawn and moves to the survivor as
+    history; an answer to it moves nothing, and only a review the survivor entered
+    itself completes or returns the survivor.
+    """
+
+    MERGE = "/api/planning/work-item/merge"
+
+    def in_ready(self, title: str) -> str:
+        """A task in ready with nothing left open on it, which a completing move would pass."""
+
+        reference = str(
+            service.create_work_item(
+                self.conn, space="ALPHA", title=title, state="ready", acceptance="assignment"
+            )["reference"]
+        )
+        self.write(A, APPLY, {"id": reference, "summary": {"done": "planned", "next": "the work"}})
+        return reference
+
+    def merge(self, survivor: str, *merged: str) -> dict:
+        return self.write(A, self.MERGE, {"id": survivor, "items": list(merged)})
+
+    def pending_review(self, reference: str) -> list[str]:
+        return [
+            str(row[0])
+            for row in self.conn.execute(
+                "SELECT request_id FROM work_item_requests WHERE work_item_id = ?"
+                " AND purpose = 'review' AND status = 'pending' ORDER BY created_at, request_id",
+                (self.item(reference)["work_item_id"],),
+            )
+        ]
+
+    def assert_withdrawn_on(self, request_id: str, reference: str) -> None:
+        ended = self.request(request_id)
+        self.assertEqual(
+            ("expired", "withdrawn", self.item(reference)["work_item_id"]),
+            (ended["status"], ended["expired_reason"], ended["work_item_id"]),
+            "it ends withdrawn and stays in the survivor's history",
+        )
+
+    def test_a_merge_into_work_in_ready_leaves_no_review_to_answer(self) -> None:
+        theirs = self.to_review()
+        survivor = self.in_ready("The same change")
+
+        merged = self.merge(survivor, self.ref)
+
+        # The owner's accept finds nothing to answer and leaves the survivor in ready.
+        status, error = self.refused(
+            PERSON, ANSWER, self.answer(theirs, answers={"answer": "accept"})
+        )
+        self.assertEqual(409, status)
+        self.assertIn("no longer pending", error["message"])
+        self.assertEqual("ready", self.state(survivor))
+        self.assert_withdrawn_on(theirs, survivor)
+        self.assertEqual([], self.pending_review(survivor))
+        self.assertEqual(0, self.questions(survivor)["open"])
+        self.assertIn(f"{self.ref}'s review question ended withdrawn", " ".join(merged["warnings"]))
+
+    def test_a_merge_of_two_reviews_keeps_only_the_survivors_own(self) -> None:
+        theirs = self.to_review()
+        survivor = self.done_at_work("The same change")
+        own = self.to_review(survivor)
+
+        merged = self.merge(survivor, self.ref)
+
+        # The source's accept finds nothing to answer.
+        status, error = self.refused(
+            PERSON, ANSWER, self.answer(theirs, answers={"answer": "accept"})
+        )
+        self.assertEqual(409, status)
+        self.assertIn("no longer pending", error["message"])
+        self.assertEqual("review", self.state(survivor))
+        self.assert_withdrawn_on(theirs, survivor)
+        self.assertEqual([own], self.pending_review(survivor), "one confirmation is offered")
+        self.assertEqual(1, self.questions(survivor)["open"])
+        # The survivor's own review decides the merged work.
+        answered = self.write(PERSON, ANSWER, self.answer(own, answers={"answer": "return"}))
+        self.assertEqual("ready", answered["carried_out"])
+        self.assertEqual("ready", self.state(survivor))
+        self.assertIn(f"{self.ref}'s review question ended withdrawn", " ".join(merged["warnings"]))
+
+    def test_a_review_question_left_on_work_out_of_review_moves_nothing(self) -> None:
+        # The state an earlier merge left: a pending review question on work in ready.
+        for given in ({"answers": {"answer": "accept"}}, None):
+            with self.subTest(given=given):
+                reference = self.done_at_work(f"Reviewed {given is None}")
+                asked = self.to_review(reference)
+                survivor = self.in_ready(f"Kept {given is None}")
+                self.conn.execute(
+                    "UPDATE work_item_requests SET work_item_id = ? WHERE request_id = ?",
+                    (self.item(survivor)["work_item_id"], asked),
+                )
+                self.conn.commit()
+                if given is None:
+                    ended = self.write(A, EXPIRE, self.answer(asked))
+                    self.assertEqual(
+                        ("expired", "withdrawn"), (ended["status"], ended["expired_reason"])
+                    )
+                else:
+                    ended = self.write(PERSON, ANSWER, self.answer(asked, **given))
+                    self.assertEqual("answered", ended["status"])
+                self.assertNotIn("carried_out", ended)
+                self.assertEqual("ready", self.state(survivor))
+
+
 if __name__ == "__main__":
     unittest.main()

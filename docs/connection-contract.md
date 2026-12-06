@@ -3677,7 +3677,15 @@ What moves to the survivor:
 - the discussion comments, including those bound to a step;
 - the requests, so a pending one goes on standing on the survivor and can be
   answered there; a [list](#a-list-on-a-comment) goes with the comment it stands
-  under, so the list of a report stays with the report on the merged item;
+  under, so the list of a report stays with the report on the merged item.
+  A merged item's [question of review](#review-asks-the-owner) is the exception:
+  it asks about the work as it stood in review in the merged item, so the merge
+  ends it `expired` with `expired_reason: withdrawn` and it moves to the survivor
+  closed, as history. Only a review the survivor entered itself completes or
+  returns it: a survivor in review keeps its own question, the one confirmation
+  the owner answers for the merged work, and a survivor elsewhere is asked when
+  it enters review with a `to_check` that covers the merged work. A warning names
+  each question the merge ended this way;
 - **since 2.5**, comments move by thread: a comment root moves with its replies
   and its resolved mark, a report's thread stays with the report on the merged
   item, and the replies under a question move with the question. `moved.comments`
@@ -3733,8 +3741,9 @@ and `warnings` and `overridden` when there are any:
  "warnings": ["MAIN-13 stays under MAIN-4; MAIN-12 keeps its own parent"]}
 ```
 
-A warning names a merged item that had another parent than the survivor, and one
-whose pending requests now wait on the survivor. The HTTP write answers with the full survivor and the same
+A warning names a merged item that had another parent than the survivor, one
+whose question of review the merge ended, and one whose pending requests now wait
+on the survivor. The HTTP write answers with the full survivor and the same
 `merged`, `warnings` and `overridden`; the tool answers with the acknowledgement
 unless `verbose` is true. Why it moves what it moves is
 [ADR 0013](decisions/0013-merging-work-items.md).
@@ -4621,7 +4630,10 @@ answer's record says which as `carried_out`, `completed` or `ready`. Only the
 session that asked withdraws the question (`not_asker`, 403, for anyone else, a
 person included); the withdrawal, `expired` with `expired_reason: withdrawn`,
 returns the item to `ready` with the reason `review withdrawn`, and its record
-says `carried_out: ready`. A returned item keeps `started_at`.
+says `carried_out: ready`. A returned item keeps `started_at`. A question of review
+still pending on work that no longer stands in review, as a merge by an earlier
+build could leave one on its survivor, moves nothing: its answer or withdrawal is recorded with
+no `carried_out`.
 
 Leaving review by any other move ends the question: a close as
 [a close ends the claims](#a-close-ends-the-claims) says, and a move to an open

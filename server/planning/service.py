@@ -5174,7 +5174,9 @@ def merge_work_items(
     itself stays with it: its history, its reports with their threads, its
     description, its parent, a ref the survivor already has, and the links
     that would now tie the survivor to itself. A question whether to take up
-    again a merged item put off ends withdrawn unless the survivor is put off too.
+    again a merged item put off ends withdrawn unless the survivor is put off too, and
+    a merged item's question of review always does: only the survivor's own review
+    completes or returns the survivor.
 
     Each write is one a single tool makes, with that tool's event, so a build
     that knows nothing of merging reads the result as links, checklists
@@ -5385,6 +5387,8 @@ def _fold(
             author=author,
         )
         _return_without_subject(conn, identity, survivor_state, author)
+        if _review_without_subject(conn, identity, author):
+            warnings.append(_review_ended(reference, survivor_ref, survivor_state))
         # Only a question to the owner is said to wait on the survivor: a list waits for
         # nobody, and a request asked of an agent session waits for that session.
         waiting_on = conn.execute(
@@ -5509,6 +5513,30 @@ def _return_without_subject(
 
     if survivor_state["category"] != "deferred":
         questions.end(conn, identity, "withdrawn", author, purpose=deferral.RETURN)
+
+
+def _review_without_subject(conn: sqlite3.Connection, identity: str, author: str | None) -> bool:
+    """End, withdrawn, the question of review of the merged item `identity` before the merge
+    moves it, and say whether there was one.
+
+    The question asks about the work as it stood in review in its own item, and that item
+    closes as a duplicate. Moved pending, its answer would complete or return the survivor,
+    which did not enter review with that work, and a survivor in review would offer two
+    confirmations of one change. It moves to the survivor ended, as history; the
+    survivor's own review, if it is in one, is what the owner answers for the merged work.
+    """
+
+    return bool(questions.end(conn, identity, "withdrawn", author, purpose=transitions.REVIEW))
+
+
+def _review_ended(reference: str, survivor_ref: str, survivor_state: sqlite3.Row) -> str:
+    """The warning that a merged item's question of review ended in the merge."""
+
+    if survivor_state["category"] == "review":
+        then = f"{survivor_ref}'s own review is the one the owner answers for the merged work"
+    else:
+        then = f"move {survivor_ref} to review to ask the owner about the merged work"
+    return f"{reference}'s review question ended withdrawn: {then}"
 
 
 def _moving_roots(conn: sqlite3.Connection, identity: str) -> list[int]:

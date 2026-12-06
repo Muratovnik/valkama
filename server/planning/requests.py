@@ -1120,8 +1120,9 @@ def carry_out(
     The owner's note is the move's reason when it fits the event that records the
     move; the answer keeps it whole either way. The answer to confirm a goal or
     stage is carried out by `_confirmed`, and the answer about put-off work that came
-    back by `_returned`. Answers what the move did: the category it reached,
-    `deferred` or `left_for_next_session`; None for a question with no purpose.
+    back by `_returned`. A review answer on work no longer in review moves nothing.
+    Answers what the move did: the category it reached, `deferred` or
+    `left_for_next_session`; None for a question with no purpose or a move not made.
     """
 
     action = pending.of_request(row)
@@ -1143,8 +1144,13 @@ def carry_out(
             f"[purpose] answer is {request_model.REVIEW_ACCEPT} or {request_model.REVIEW_RETURN}:"
             " an own variant carries nothing out; say more in note"
         )
-    category = "completed" if given == request_model.REVIEW_ACCEPT else "ready"
     item = read_model.item_by_id(conn, str(row["work_item_id"]))
+    if read_model.state_by_id(conn, str(item["state_id"]))["category"] != "review":
+        # The question of review is about work standing in review. One left pending on work
+        # elsewhere, as a merge before this one carried a merged item's question to its
+        # survivor, has no subject: its answer is recorded and moves nothing.
+        return None
+    category = "completed" if given == request_model.REVIEW_ACCEPT else "ready"
     key = _first_state(conn, item, category)
     reason = _said(note if answers is not None else "review withdrawn", key)
     service.transition_work_item(
