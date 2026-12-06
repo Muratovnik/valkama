@@ -208,9 +208,12 @@ describe('what is not a control', () => {
     const lines = byModel.findAll('.spending-bars .ranked-line')
     const plain = lines.filter((line) => line.element.tagName === 'DIV')
     expect(plain.map((line) => line.get('.ranked-label').text())).toEqual(['Unknown'])
+    // A line that acts on nothing is no control, but still a mark of the rows' one walk: the
+    // arrows reach it, Tab does not stop on it apart (`useMarkWalk`).
     for (const line of plain) {
-      expect(line.attributes('tabindex')).toBeUndefined()
       expect(line.attributes('role')).toBeUndefined()
+      expect(line.attributes('data-walk')).toBeDefined()
+      expect(line.attributes('tabindex')).toBe('-1')
     }
     expect(lines.filter((line) => line.element.tagName === 'BUTTON')).toHaveLength(10)
     const tableUnknown = byModel
