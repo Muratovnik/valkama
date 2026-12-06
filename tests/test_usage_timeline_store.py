@@ -571,6 +571,61 @@ class LaunchTests(TimelineCase):
                     (self.run_id(session), "call-first"), self.launched(session, "a1b2c3")
                 )
 
+    def test_a_subagent_whose_launch_never_returned_is_named_by_the_call_its_metadata_names(
+        self,
+    ) -> None:
+        for first in ("parents", "children"):
+            with self.subTest(first=first):
+                session = f"sess-{first}"
+                main = ClaudeRun(self.session(session).path, session)
+                outer, inner, stray = (
+                    self.subagent(session, agent) for agent in ("a1b2c3", "d4e5f6", "a7b8c9")
+                )
+                # A subagent the main run launched, and one that subagent launched in turn:
+                # neither call returned, and only the client's metadata names each.
+                _meta(outer, "call-out")
+                _meta(inner, "call-in")
+                for name in (first, "children" if first == "parents" else "parents"):
+                    if name == "parents":
+                        main.prompt(0)
+                        main.reply(10, tools=(("call-out", "Agent"),))
+                        outer.prompt(12, origin=None)
+                        outer.reply(20, tools=(("call-in", "Agent"),))
+                    else:
+                        inner.prompt(22, origin=None)
+                        inner.end_turn(40)
+                        stray.prompt(22, origin=None)
+                        stray.end_turn(30)
+                    self.read()
+                expected = {
+                    "a1b2c3": (self.run_id(session), "call-out"),
+                    "d4e5f6": (self.run_id(session, "a1b2c3"), "call-in"),
+                    # Nothing names the call that launched it: its parent stays unknown.
+                    "a7b8c9": (None, None),
+                }
+                self.assertEqual(
+                    expected, {agent: self.launched(session, agent) for agent in expected}
+                )
+                # Read again whole, as `migrate 3.1` reads a store whose runs name no parent.
+                self.conn.execute(
+                    "UPDATE usage_runs SET parent_run_id = NULL, launch_call_id = NULL"
+                    " WHERE session_id = ?",
+                    (session,),
+                )
+                self.conn.commit()
+                # The main run first, then its subagents the latest first (`usage_reread`).
+                for (agent,) in self.reader.execute(
+                    "SELECT agent_id FROM usage_runs WHERE session_id = ?"
+                    " ORDER BY agent_id != '', id DESC",
+                    (session,),
+                ).fetchall():
+                    usage_rebuild.rebuild(
+                        self.reader, self.store_path, session=session, agent=agent
+                    )
+                self.assertEqual(
+                    expected, {agent: self.launched(session, agent) for agent in expected}
+                )
+
     def test_a_codex_child_names_its_parent_by_its_first_line_and_the_call_by_the_parents(
         self,
     ) -> None:
@@ -630,6 +685,15 @@ def _strings(value: object) -> Iterator[str]:
     elif isinstance(value, list):
         for inner in value:
             yield from _strings(inner)
+
+
+def _meta(run: ClaudeRun, call: str) -> None:
+    """The metadata the client keeps beside a subagent's transcript, naming the call that
+    launched it."""
+
+    meta = {"agentType": "general-purpose", "description": "do it", "toolUseId": call}
+    run.path.parent.mkdir(parents=True, exist_ok=True)
+    run.path.with_name(f"{run.path.stem}.meta.json").write_text(json.dumps(meta), encoding="utf-8")
 
 
 def _launch_both(main: ClaudeRun) -> None:

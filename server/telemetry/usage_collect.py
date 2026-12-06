@@ -31,6 +31,12 @@ and so has a run whose state keeps them in a layout this build does not read
 Which run launched a subagent's or a child thread's run, and by which call, is told from the
 launching run's records (`LAUNCHES`) and from a Codex child's first line (`Target`): written
 to the child's row when the launching run's chunk is read, or when the child's row is new.
+A Claude subagent whose launching call never returned is named by no record of its parent:
+the client's metadata beside its transcript names that call (`Parsed.launch_call`), and the
+run of the session whose call track holds it launched the subagent. A subagent may launch
+subagents of its own, so that run may be any of the session's. The child finds it when its
+chunk is read (`Collector.record`), and the launching run its children when its tracks are
+written (`write_launches`), so the order the runs are read in does not matter.
 """
 
 from __future__ import annotations
@@ -65,6 +71,7 @@ from .usage_ledger import (
 )
 from .usage_prices import PRICE_BOOK
 from .usage_sources import SourceMemo, unparsed
+from .usage_states import CALL
 from .usage_steps import (
     AGENT,
     ATTACHMENT_HEAD,
@@ -119,6 +126,27 @@ UPDATE usage_runs SET (parent_run_id, launch_call_id) = (
 ) WHERE session_id = :session AND agent_id = :agent AND parent_run_id IS NULL
 """
 
+#: A Claude subagent's launching call as the client's metadata names it, and while no launch
+#: named its parent, the run of its session whose call track holds that call.
+_LAUNCHED_AT = """
+UPDATE usage_runs SET launch_call_id = COALESCE(launch_call_id, :call),
+parent_run_id = COALESCE(parent_run_id, (
+    SELECT calls.run_id FROM usage_run_calls AS calls JOIN usage_runs AS run
+    ON run.id = calls.run_id WHERE run.session_id = :session AND run.id != :run
+    AND calls.kind = :kind AND calls.call_id = :call ORDER BY calls.run_id LIMIT 1
+)) WHERE id = :run
+"""
+
+#: The runs of a session with no parent yet whose launching call is one of `:run`'s calls.
+_ADOPTED = """
+UPDATE usage_runs SET parent_run_id = :run
+WHERE session_id = :session AND agent_id != '' AND id != :run AND parent_run_id IS NULL
+AND launch_call_id IS NOT NULL AND EXISTS (
+    SELECT 1 FROM usage_run_calls AS calls WHERE calls.run_id = :run
+    AND calls.kind = :kind AND calls.call_id = usage_runs.launch_call_id
+)
+"""
+
 
 @dataclass
 class _Pass:
@@ -169,6 +197,8 @@ class Parsed:
     yielded: set[int] = field(default_factory=set)
     #: The class a subagent's launch declared, when anything says it (`launch_class`).
     launch_class: str | None = None
+    #: The call that launched a Claude subagent as the client's metadata names it.
+    launch_call: str | None = None
     #: The context composition of the run as this chunk left it: the parts are on the
     #: ledger's rows, the listing versions it made in `versions`.
     context: Context | None = None
@@ -270,7 +300,9 @@ def write_launches(
     conn: sqlite3.Connection, run_id: int, session: str, launches: dict[str, str | None]
 ) -> None:
     """Name `run_id` and its call on the runs of `session` its calls launched, inside the
-    caller's transaction; a run not read yet is named when its row is made (`_LAUNCHED_BY`)."""
+    caller's transaction and after its tracks are written: the runs its records name, and
+    those with no parent yet whose launching call is on its call track (`_ADOPTED`). A run
+    not read yet is named when its row is made (`_LAUNCHED_BY`) or read (`record`)."""
 
     if launches:
         conn.executemany(
@@ -278,6 +310,7 @@ def write_launches(
             " WHERE session_id = ? AND agent_id = ? AND agent_id != '' AND id != ?",
             [(run_id, call, session, agent, run_id) for agent, call in launches.items()],
         )
+    conn.execute(_ADOPTED, {"run": run_id, "session": session, "kind": CALL})
 
 
 def _spawner(target: Target) -> tuple[str, str] | None:
@@ -302,18 +335,18 @@ def source(target: Target) -> str | None:
     return target.archive if target.archive and os.path.isfile(target.archive) else None
 
 
-def _meta_description(transcript: str) -> object:
-    """The launch `description` in the metadata file a client keeps beside a subagent's
-    transcript (`agent-<id>.meta.json`), or None when there is none to read."""
+def _meta(transcript: str) -> dict:
+    """The metadata file a client keeps beside a subagent's transcript
+    (`agent-<id>.meta.json`), or an empty one when there is none to read."""
 
     if not transcript.endswith(_TRANSCRIPT_SUFFIX):
-        return None
+        return {}
     try:
         with open(transcript[: -len(_TRANSCRIPT_SUFFIX)] + _META_SUFFIX, "rb") as handle:
             found = json.loads(handle.read(_MOST_META_BYTES))
     except OSError, ValueError, RecursionError:
-        return None
-    return found.get("description") if isinstance(found, dict) else None
+        return {}
+    return found if isinstance(found, dict) else {}
 
 
 def _read_lines(handle: BinaryIO, offset: int, limit: int) -> tuple[list[bytes], int, bool]:
@@ -701,17 +734,19 @@ class Collector:
         }
         if launches:
             state[LAUNCHES] = {**state.get(LAUNCHES, {}), **launches}
+        declared, launched_by = self._launch(target)
         return Parsed(
             Progress(state, packet["item"], after, ledger.rows),
             ledger,
             clock,
             claimant(),
             yielded,
-            self._launch_class(target),
-            context,
-            timeline,
-            launches,
-            refused,
+            launch_class=declared,
+            launch_call=launched_by,
+            context=context,
+            timeline=timeline,
+            launches=launches,
+            refused_timeline=refused,
         )
 
     def record(
@@ -726,7 +761,7 @@ class Collector:
         clock = parsed.clock
         # A Codex child thread's spawner, from its first line, while no launch named one.
         spawner = _spawner(target) or (None, None)
-        return (
+        moved = (
             self.conn.execute(
                 "UPDATE usage_runs SET read_offset = ?, events_after = ?, state = ?, status = ?,"
                 " packet_item = COALESCE(?, packet_item),"
@@ -759,6 +794,17 @@ class Collector:
             ).rowcount
             == 1
         )
+        if moved and parsed.launch_call is not None:
+            self.conn.execute(
+                _LAUNCHED_AT,
+                {
+                    "run": run_id,
+                    "session": target.session,
+                    "call": parsed.launch_call,
+                    "kind": CALL,
+                },
+            )
+        return moved
 
     def _steps(
         self, lines: list[bytes], target: Target, state: dict, sources: SourceMemo
@@ -849,24 +895,27 @@ class Collector:
 
         return for_agent
 
-    def _launch_class(self, target: Target) -> str | None:
-        """The class a Claude subagent's launch declared in front of its description.
+    def _launch(self, target: Target) -> tuple[str | None, str | None]:
+        """The class a Claude subagent's launch declared in front of its description,
+        and the call that launched it.
 
         The description is the one in the client's metadata file beside the transcript
-        while it is there, else the one the hooks recorded as the subagent's label. A
-        Codex child thread declares none.
+        while it is there, else the one the hooks recorded as the subagent's label. The
+        call is the one that file names (`toolUseId`), kept when it is a short plain
+        token (`call_id`). A Codex child thread declares neither.
         """
 
         if not target.agent or target.client != CLAUDE:
-            return None
-        declared = launch_class(_meta_description(target.path))
+            return None, None
+        meta = _meta(target.path)
+        declared = launch_class(meta.get("description"))
         if declared is None:
             row = self.conn.execute(
                 "SELECT label FROM sessions WHERE parent_session_id = ? AND agent_id = ?",
                 (target.session, target.agent),
             ).fetchone()
             declared = launch_class(row[0]) if row else None
-        return declared
+        return declared, call_id(meta.get("toolUseId"))
 
     def _keeps(self, target: Target) -> Callable[[str], bool]:
         """Whether a subagent this run started keeps a transcript of its own.

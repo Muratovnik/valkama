@@ -124,7 +124,10 @@ its runs are read again, and two columns to a run:
 - to a run, `parent_run_id`, the run of the agent that launched a subagent's or a child
   thread's run (NULL for a session's own run and until the parent is read), and
   `launch_call_id`, the parent's call that launched it, where the parent's records name
-  one.
+  one or the client's metadata beside a Claude subagent's transcript does. A subagent
+  whose launching call never returned is named by that call alone: its parent is the
+  run of the session whose call track holds it, a subagent's run too, and the call may
+  stand on its row before that run is read.
 
 A subject, a skill and an advisor's model are short labels as the client wrote them (a
 skill's, a tool's or an MCP server's name), checked to be a short plain word and NULL
