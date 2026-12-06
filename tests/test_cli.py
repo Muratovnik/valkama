@@ -212,12 +212,20 @@ class ScopeTests(CliTestCase):
             (entry["available"], entry["reason"], entry["detail"]),
         )
 
-    def test_a_refused_attach_or_detach_is_a_message_not_a_traceback(self) -> None:
+    def test_a_refused_attach_detach_or_listing_is_a_message_not_a_traceback(self) -> None:
         copy = store.copy_store(self.database, os.path.join(self.home.name, "a"))
-        for argv, message in (
-            (("attach", "mine", copy), "copy of the 'personal' store"),
-            (("detach", "nowhere"), "no attached scope named 'nowhere'"),
+
+        def broken_list() -> None:
+            with open(scopes.registry_path(self.database), "w", encoding="utf-8") as handle:
+                handle.write("{not json")
+
+        for argv, message, before in (
+            (("attach", "mine", copy), "copy of the 'personal' store", None),
+            (("detach", "nowhere"), "no attached scope named 'nowhere'", None),
+            (("scopes",), "scopes: cannot read the scope registry", broken_list),
         ):
+            if before is not None:
+                before()
             with self.subTest(command=argv[0]), self.assertRaises(SystemExit) as refused:
                 self.invoke(*argv)
             self.assertIsInstance(refused.exception.code, str)

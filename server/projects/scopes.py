@@ -384,24 +384,26 @@ def identity_in(connection: sqlite3.Connection) -> str | None:
 
 
 def data_scope_ids(primary_db: str) -> tuple[frozenset[str], int]:
-    """The identity of the main store and of each attached store, and how many could not be read.
+    """The stores the planning reads answer from, and how many listed stores they cannot read.
 
-    A store that cannot be opened names no identity to compare a binding with, so the
-    count is what a caller reports beside a binding it cannot place.
+    The files are placed as the planning reads place them (`place`): a copy of a store
+    adds nothing, and the store a replaced file recorded, like one whose file cannot be
+    opened, names no identity to compare a binding with. The count is what a caller
+    reports beside a binding it cannot place.
     """
 
     try:
         scopes = load(primary_db)
     except ScopeError:
         return frozenset(), 1
-    known: set[str] = set()
-    unreadable = 0
-    for scope in scopes:
-        identity = _identity(scope)
-        if identity is None:
-            unreadable += 1
-        else:
-            known.add(identity)
+    observed = [(scope, _identity(scope)) for scope in scopes]
+    placements = place(observed)
+    known = {
+        identity
+        for (_scope, identity), placement in zip(observed, placements, strict=True)
+        if placement.status == READ and identity is not None
+    }
+    unreadable = sum(placement.status in (UNREADABLE, REPLACED) for placement in placements)
     return frozenset(known), unreadable
 
 

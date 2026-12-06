@@ -281,6 +281,35 @@ class RegistryTests(ScopeCase):
             {"personal": scopes.READ, "work": scopes.READ, "second": scopes.READ}, self.placed()
         )
 
+    def test_the_stores_answered_from_are_those_place_reads(self) -> None:
+        """A copy of a store that cannot be read adds nothing, and a replaced file adds
+        neither store; both count with the stores that cannot be read."""
+
+        primary_id = self.identity_of(self.primary)
+        work_id = self.identity_of(self.work)
+        gone = self.make_store("gone")
+        gone_id = self.identity_of(gone)
+        copy_of_gone = store.copy_store(gone, os.path.join(self._dir.name, "c"))
+        os.remove(gone)
+        replaced = self.make_store("replaced")
+        replaced_now = self.identity_of(replaced)
+        scopes.save(
+            self.primary,
+            [
+                {"name": "work", "path": self.work, "data_scope_id": work_id},
+                {"name": "gone", "path": gone, "data_scope_id": gone_id},
+                {"name": "copy", "path": copy_of_gone},
+                {
+                    "name": "replaced",
+                    "path": replaced,
+                    "data_scope_id": "00000000-0000-4000-8000-000000000001",
+                },
+            ],
+        )
+        self.assertEqual((frozenset({primary_id, work_id}), 2), scopes.data_scope_ids(self.primary))
+        self.assertNotIn(gone_id, scopes.data_scope_ids(self.primary)[0])
+        self.assertNotIn(replaced_now, scopes.data_scope_ids(self.primary)[0])
+
     def test_a_locked_file_holds_the_list_only_briefly(self) -> None:
         """An attach reads each file without a record under the list's lock; one that stays
         locked is taken as unreadable after a short wait, not the five seconds another

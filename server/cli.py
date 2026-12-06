@@ -1201,7 +1201,10 @@ def main(argv: list[str] | None = None) -> None:
     elif options.command == "released":
         _released_main(options)
     elif options.command == "scopes":
-        listing = federated_spaces()
+        try:
+            listing = federated_spaces()
+        except scopes.ScopeError as error:
+            raise SystemExit(f"scopes: {error}") from error
         if options.json:
             print(json.dumps(listing, ensure_ascii=False, indent=1))
         else:

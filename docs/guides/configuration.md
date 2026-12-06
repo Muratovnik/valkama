@@ -90,8 +90,11 @@ its root to an existing directory, even if the old root is gone.
 Planning store untouched. `projects check` compares the inventory and
 projection; `projects doctor` reports the same health result. Both also list
 in `foreign_bindings` each planning binding whose space lives in neither the
-main store nor an attached one, and `unreadable_stores` counts the stores, main
-or attached, that could not be read. A foreign binding leaves `ok` unchanged,
+main store nor an attached one that the planning reads answer from: a store
+whose only file on the list is a set-aside copy counts as not attached.
+`unreadable_stores` counts the stores, main or attached, that could not be read,
+with each attached file that now holds another store than the one it recorded
+when attached. A foreign binding leaves `ok` unchanged,
 since the inventory and projection still agree. `projects apply`
 republishes the current inventory, and `projects rollback` restores the exact
 inventory and projection bytes saved before the preceding change. It never
