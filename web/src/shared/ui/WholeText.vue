@@ -551,11 +551,11 @@ useEventListener(window, 'resize', relay, { passive: true })
   font: var(--font-note);
   overflow-wrap: break-word;
   white-space: pre-line;
+  clip-path: inset(0 -24px -24px);
   border-radius: 0 0 var(--radius-status) var(--radius-status);
   box-shadow:
     inset 0 0 0 1px var(--color-tooltip-border),
     0 4px 12px var(--color-shadow);
-  clip-path: inset(0 -24px -24px);
   pointer-events: none;
 
   &:not([style]) {
