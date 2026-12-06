@@ -78,7 +78,12 @@ const chevronsOf = (path: string) =>
     }
   })
 
-/** Each line's chevrons on the screen at `zoom`: where each stands along its line and off it. */
+/**
+ * Each line's chevrons on the screen at `zoom`: where each stands along its line and off it, and
+ * how far its point leads the middle of its arms' ends the way the line runs where it stands.
+ * That way is the run's the point stands on, not a nearest point of the route found for the
+ * middle: a chevron just past a bend has its arms' ends off the route, nearest the bend.
+ */
 function placedOn(line: { chevrons: string; route: string }, zoom: number) {
   const route = pointsOf(line.route)
   return {
@@ -86,11 +91,11 @@ function placedOn(line: { chevrons: string; route: string }, zoom: number) {
     marks: chevronsOf(line.chevrons).map(({ tip, ends }) => {
       const point = nearestOn(route, tip)
       const [a = tip, b = tip] = ends
-      const back = nearestOn(route, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+      const way = pointAlong(route, point.along)
       return {
         along: point.along * zoom,
         off: point.off * zoom,
-        ahead: (point.along - back.along) * zoom,
+        ahead: ((tip.x - (a.x + b.x) / 2) * way.dx + (tip.y - (a.y + b.y) / 2) * way.dy) * zoom,
         arms: ends.map((end) => Math.hypot(end.x - tip.x, end.y - tip.y) * zoom),
       }
     }),
@@ -130,11 +135,20 @@ async function measured(page: Page, chosen: string | null = null) {
     ...placedOn(line, zoom),
     route: pointsOf(line.route),
   }))
-  // A line's chevrons stand a whole number of spacings apart: the least gap is one.
+  // A line's chevrons stand a whole number of spacings apart: the least gap is one, near enough
+  // to count the spacings to each chevron, which stands a whole number and a half of them from
+  // its line's source. Their sum over every chevron gives the spacing itself: the least gap,
+  // taken between points rounded in the path, falls a tenth of a pixel short, a pixel short a
+  // few thousand pixels along.
   const gaps = lines.flatMap((line) =>
     line.marks.slice(1).map((mark, index) => mark.along - (line.marks[index]?.along ?? 0)),
   )
-  const spacing = Math.min(...gaps.filter((gap) => gap > 0))
+  const roughly = Math.min(...gaps.filter((gap) => gap > 0))
+  const marks = lines.flatMap((line) => line.marks)
+  const spacing = Number.isFinite(roughly)
+    ? marks.reduce((sum, mark) => sum + mark.along, 0) /
+      marks.reduce((sum, mark) => sum + Math.round(mark.along / roughly - 0.5) + 0.5, 0)
+    : roughly
   /** How far, in pixels, the nearest line but `own` runs from `point`. */
   const clearance = (own: string, point: Point) =>
     Math.min(
