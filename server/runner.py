@@ -603,7 +603,11 @@ class Runner:
 
     @contextlib.contextmanager
     def reserve(self, reference: str) -> Iterator[object]:
-        """Keep one launch per item from claim through process registration."""
+        """Keep one launch per item from claim until the caller has recorded its start.
+
+        Neither a reap nor a stop takes the item's process while it is held
+        (`reap`, `stop`), so the caller writes its start before anything ends it.
+        """
 
         token = object()
         with self._lock:
@@ -858,6 +862,9 @@ class Runner:
             live = self._running.get(reference)
             if live is None:
                 raise LaunchError(f"work item {reference} has no launch in this platform process")
+            if reference in self._starting:
+                # Its launch has not recorded its start, which would come after this stop.
+                raise LaunchError(f"work item {reference} is still starting; stop it again")
             if reference in self._stopping:
                 raise LaunchError(f"work item {reference} is being stopped")
             code = live.process.poll()
@@ -904,14 +911,21 @@ class Runner:
         neither blocks — so a launch this reap is about to report cannot also be
         stopped from a request thread halfway through. Reading the result and
         clearing the runtime happen outside it, because those touch the disk.
+
+        An item still under its launch reservation waits for the next look: its
+        launch has not recorded its start yet, and an ending recorded first would
+        be overwritten by that start, nor would an earlier attempt's ending know
+        which session the new launch runs under.
         """
 
         with self._lock:
-            claimed = list(self._finished)
+            claimed = [entry for entry in self._finished if entry[0] not in self._starting]
+            waiting = [entry for entry in self._finished if entry[0] in self._starting]
             self._finished.clear()
+            self._finished.extend(waiting)
             for reference, live in list(self._running.items()):
-                if reference in self._stopping:
-                    continue  # the stop in progress decides this ending
+                if reference in self._stopping or reference in self._starting:
+                    continue  # a stop or a launch in progress decides this ending
                 code = live.process.poll()
                 if code is None:
                     continue
