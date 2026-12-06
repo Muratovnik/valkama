@@ -592,6 +592,11 @@ class Runner:
     seconds: the launch stays registered, since only a process seen to end is
     released, and nothing else may take it meanwhile — no reap, no second stop
     and no new launch of its item.
+
+    An ending a reap or a stop has handed over is held in `_ending` until its
+    caller has recorded it (`recorded`), and its item is not launched again
+    meanwhile, as a reap holds back an ending while its item is launching: a
+    launch and the recording of the ending before it never overlap.
     """
 
     def __init__(self, spawn=None) -> None:
@@ -599,6 +604,7 @@ class Runner:
         self._running: dict[str, RunningLaunch] = {}
         self._starting: dict[str, object] = {}
         self._stopping: set[str] = set()
+        self._ending: set[str] = set()
         self._finished: deque[tuple[str, RunningLaunch, int]] = deque()
         # Reentrant because `launch` polls through its own accessor while
         # holding it, and a plain lock would deadlock on the second acquire.
@@ -610,6 +616,10 @@ class Runner:
 
         Neither a reap nor a stop takes the item's process while it is held
         (`reap`, `stop`), so the caller writes its start before anything ends it.
+        Nor is it held while an ending of the item they handed over is unrecorded
+        (`recorded`): that ending, written after this launch's claim, could end
+        the session the launch resumes before its start opened it again, and the
+        claim would read as abandoned to anybody asking for the item.
         """
 
         token = object()
@@ -617,6 +627,8 @@ class Runner:
             live = self._running.get(reference)
             if reference in self._stopping:
                 raise LaunchError(f"work item {reference} is being stopped")
+            if reference in self._ending:
+                raise LaunchError(f"work item {reference} is still ending; launch it again")
             if reference in self._starting:
                 raise LaunchError(f"work item {reference} already has a running launch")
             if live is not None:
@@ -869,7 +881,9 @@ class Runner:
         member ended, and the client is the one member this launch holds and can
         watch. `tree` keeps the tree stop's own answer. A process
         that still runs stays registered, `stopped` False with no exit code, so a
-        second stop can try again and the reap sees its own end.
+        second stop can try again and the reap sees its own end. A launch this
+        stop releases is handed over to its caller, who records its ending and
+        says so (`recorded`).
         """
 
         with self._lock:
@@ -887,6 +901,7 @@ class Runner:
                 live.stop_asked = True
             else:
                 del self._running[reference]
+                self._ending.add(reference)
         identity = {
             "reference": reference,
             "launch_id": live.launch_id,
@@ -895,8 +910,7 @@ class Runner:
             "client_session_id": live.capture.client_session_id,
         }
         if code is not None:
-            if live.runtime is not None:
-                live.runtime.cleanup()
+            self._clear_handed_over(reference, live)
             return {**identity, "stopped": False, "exit_code": code}
         try:
             # A client spawns its own children; terminating it alone leaves them.
@@ -913,13 +927,24 @@ class Runner:
             ended = live.process.poll() is not None
             if ended:
                 del self._running[reference]
+                self._ending.add(reference)
         # Read once the tree is down, so an identity announced meanwhile is included.
         identity["client_session_id"] = live.capture.client_session_id
         if not ended:
             return {**identity, "stopped": False, "exit_code": None, "tree": False}
-        if live.runtime is not None:
-            live.runtime.cleanup()
+        self._clear_handed_over(reference, live)
         return {**identity, "stopped": True, "cwd": live.cwd, "tree": stopped_tree}
+
+    def _clear_handed_over(self, reference: str, live: RunningLaunch) -> None:
+        """Clear the runtime of a launch a stop hands over; one that raised hands nothing over."""
+
+        if live.runtime is None:
+            return
+        try:
+            live.runtime.cleanup()
+        except BaseException:
+            self.recorded(reference)
+            raise
 
     def reap(self) -> list[dict]:
         """Launches that ended since the last look, with their exit codes.
@@ -932,7 +957,8 @@ class Runner:
         An item still under its launch reservation waits for the next look: its
         launch has not recorded its start yet, and an ending recorded first would
         be overwritten by that start, nor would an earlier attempt's ending know
-        which session the new launch runs under.
+        which session the new launch runs under. What it hands over its caller
+        records and says so (`recorded`), and until then its item is not launched.
         """
 
         with self._lock:
@@ -948,40 +974,57 @@ class Runner:
                     continue
                 claimed.append((reference, live, code))
                 self._running.pop(reference, None)
-        finished = []
-        for reference, live, code in claimed:
-            if live.reader is not None:
-                live.reader.join(timeout=1)
-            # What the ending meant is `executions.results`; this hands over the
-            # output and the exit code and forms no opinion about either.
-            result = results.classify(
-                client=live.packet.client,
-                expected_effect=live.packet.expected_effect,
-                review_mode=live.packet.review_mode,
-                exit_code=code,
-                lines=list(live.capture.lines),
-                result_path=live.result_path,
-                stop_asked=live.stop_asked,
-            )
-            detail = "\n".join(live.capture.lines)[-2000:]
-            finished.append(
-                {
-                    "reference": reference,
-                    "launch_id": live.launch_id,
-                    "execution_id": live.execution_id,
-                    "cwd": live.cwd,
-                    "exit_code": code,
-                    "client": live.packet.client,
-                    "detail": detail,
-                    "session_id": live.session_id,
-                    "client_session_id": live.capture.client_session_id,
-                    "resumed_from": live.resumed_from,
-                    "result": result,
-                }
-            )
-            if live.runtime is not None:
-                live.runtime.cleanup()
-        return finished
+            self._ending.update(reference for reference, _live, _code in claimed)
+        try:
+            return [self._ending_of(reference, live, code) for reference, live, code in claimed]
+        except BaseException:
+            # A reap that raised hands nothing over, so nothing will record these.
+            for reference, _live, _code in claimed:
+                self.recorded(reference)
+            raise
+
+    def recorded(self, reference: str) -> None:
+        """The ending of this item that a reap or a stop handed over is recorded.
+
+        The item may be launched again. The caller says so whether its record
+        succeeded or not: an ending it could not record nobody records later.
+        """
+
+        with self._lock:
+            self._ending.discard(reference)
+
+    def _ending_of(self, reference: str, live: RunningLaunch, code: int) -> dict:
+        """What a reap hands over of one launch that ended."""
+
+        if live.reader is not None:
+            live.reader.join(timeout=1)
+        # What the ending meant is `executions.results`; this hands over the
+        # output and the exit code and forms no opinion about either.
+        result = results.classify(
+            client=live.packet.client,
+            expected_effect=live.packet.expected_effect,
+            review_mode=live.packet.review_mode,
+            exit_code=code,
+            lines=list(live.capture.lines),
+            result_path=live.result_path,
+            stop_asked=live.stop_asked,
+        )
+        detail = "\n".join(live.capture.lines)[-2000:]
+        if live.runtime is not None:
+            live.runtime.cleanup()
+        return {
+            "reference": reference,
+            "launch_id": live.launch_id,
+            "execution_id": live.execution_id,
+            "cwd": live.cwd,
+            "exit_code": code,
+            "client": live.packet.client,
+            "detail": detail,
+            "session_id": live.session_id,
+            "client_session_id": live.capture.client_session_id,
+            "resumed_from": live.resumed_from,
+            "result": result,
+        }
 
 
 # One launcher for the whole process. A read reports whether a work item is

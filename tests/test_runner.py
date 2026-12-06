@@ -345,6 +345,34 @@ class RunnerLifecycleTests(unittest.TestCase):
         self.assertEqual(1, ended[0]["exit_code"])
         self.assertEqual([], self.runner.reap(), "an ending is reported once")
 
+    def test_an_ending_handed_over_holds_its_item_until_it_is_recorded(self) -> None:
+        for path in ("reap", "stop"):
+            with self.subTest(path=path):
+                self.process = FakeProcess()
+                self.runner.launch("QA-20", self.packet())
+                if path == "reap":
+                    self.process._code = 0
+                    self.assertEqual(["QA-20"], [item["reference"] for item in self.runner.reap()])
+                else:
+                    self.assertTrue(self.runner.stop("QA-20")["stopped"])
+                with self.assertRaisesRegex(runner.LaunchError, "is still ending"):
+                    self.runner.launch("QA-20", self.packet())
+                self.runner.recorded("QA-20")
+                self.process = FakeProcess(code=0)
+                self.runner.launch("QA-20", self.packet())
+                self.assertEqual(["QA-20"], [item["reference"] for item in self.runner.reap()])
+                self.runner.recorded("QA-20")
+
+        # A reap that raised hands nothing over, so nothing is left to record.
+        self.process = FakeProcess(code=0)
+        self.runner.launch("QA-20", self.packet())
+        unreadable = mock.patch.object(
+            runner.results, "classify", side_effect=OSError("unreadable")
+        )
+        with unreadable, self.assertRaises(OSError):
+            self.runner.reap()
+        self.runner.launch("QA-20", self.packet())
+
     def test_a_spawn_failure_is_a_launch_error_not_a_crash(self) -> None:
         def refuse(_argv, _cwd, _environment):
             raise OSError("no such executable")
@@ -492,8 +520,9 @@ class RunnerLifecycleTests(unittest.TestCase):
         self.assertTrue(stopped["stopped"])
         self.assertEqual([], self.runner.running())
         self.assertEqual([], self.runner.reap())
+        self.runner.recorded("QA-38")
         self.runner.launch("QA-38", self.packet())
-        self.assertEqual(2, len(self.spawned), "the item launches again once the stop is done")
+        self.assertEqual(2, len(self.spawned), "the item launches again once its stop is recorded")
 
 
 class SpawnGroupTests(unittest.TestCase):

@@ -947,20 +947,23 @@ class ExecutionRecordTests(LaunchHarness):
         self.assertEqual([], runner.RUNNER.running())
         self.assertEqual([], executions.reap_launches(self.conn))
 
-    def test_an_earlier_attempts_end_amid_its_resumes_start_leaves_the_session_running(
-        self,
-    ) -> None:
-        # A resume runs under the session the earlier attempt ran under. That attempt's
-        # end is recorded on another thread, here just after the resume recorded its
-        # session's start: the watcher took the ended process just before the resume
-        # reserved the item, or a stop let the item go and was still recording.
+    def test_a_resume_and_the_earlier_attempts_end_never_interleave(self) -> None:
+        # A resume runs under the session the earlier attempt ran under, and that
+        # attempt's end ends the session unless an attempt still running carries it.
+        # Recorded between the resume's claim and its start, the end would end the
+        # session the claim names, and anybody asking for the item would take it over
+        # as abandoned. The watcher's reap or a stop hands that end over before the
+        # resume, which is then refused until the end is recorded, or after it.
         for path in ("reap", "stop"):
-            with self.subTest(path=path):
-                self.end_amid_the_resumes_start(path)
+            with self.subTest(handed="before the resume", path=path):
+                self.resume_while_ending(path)
+        with self.subTest(handed="after the resume's start"):
+            self.end_after_the_resumes_start()
 
-    def end_amid_the_resumes_start(self, path: str) -> None:
+    def resume_while_ending(self, path: str) -> None:
         reference = self.item(f"resumed while ending by {path}")
         first = executions.launch_work_item(self.conn, self.packet(reference))
+        shared = first["client_session_id"]
         if path == "reap":
             self.processes[-1].code = 0
             taken = runner.RUNNER.reap()
@@ -970,44 +973,54 @@ class ExecutionRecordTests(LaunchHarness):
             released = runner.RUNNER.stop(reference)
             self.assertTrue(released["stopped"])
             handed = mock.patch.object(runner.RUNNER, "stop", return_value=released)
-        ingest = executions.op_ingest_session_event
 
-        def earlier_end(other: sqlite3.Connection) -> list[str]:
-            with handed:
-                if path == "reap":
-                    executions.reap_launches(other)
-                else:
-                    executions.stop_work_item(other, reference)
-            return ["recorded"]
+        spawned = len(self.processes)
+        with self.assertRaisesRegex(runner.LaunchError, "is still ending; launch it again"):
+            executions.launch_work_item(self.conn, self.packet(reference, resume=True))
+        self.assertEqual(spawned, len(self.processes), "the refused resume spawned nothing")
+        self.assertEqual(
+            [first["execution_id"]], [a["execution_id"] for a in self.attempts(reference)]
+        )
+        claim = planning.get_work_item(self.conn, reference)["claim"]
+        self.assertEqual(("live", shared), (claim["state"], claim["session_id"]))
 
-        elsewhere = Elsewhere(earlier_end)
+        # The end is recorded as the watcher or the stop would, and the item is free.
+        with handed:
+            if path == "reap":
+                executions.reap_launches(self.conn)
+            else:
+                executions.stop_work_item(self.conn, reference)
+        self.assertEqual("ended", sessions.session_context(self.conn, shared)["status"])
+        second = executions.launch_work_item(self.conn, self.packet(reference, resume=True))
+        self.assert_resumed(reference, first, second, "partial" if path == "reap" else "cancelled")
 
-        def start_then_end(conn: sqlite3.Connection, event: dict) -> object:
-            answer = ingest(conn, event)
-            if event["event"] == "session_start" and event["session_id"] == shared:
-                # Time for the end to be recorded, unless it waits for this start.
-                elsewhere.act(wait=1)
-            return answer
+    def end_after_the_resumes_start(self) -> None:
+        # The earlier process ended unseen: the resume keeps its ending for the next
+        # reap, which hands it over once the resume has recorded its start.
+        reference = self.item("resumed before its end was seen")
+        first = executions.launch_work_item(self.conn, self.packet(reference))
+        self.processes[-1].code = 0
+        second = executions.launch_work_item(self.conn, self.packet(reference, resume=True))
+        self.assertEqual(
+            [first["execution_id"]],
+            [item["execution_id"] for item in executions.reap_launches(self.conn)],
+        )
+        self.assert_resumed(reference, first, second, "partial")
+
+    def assert_resumed(self, reference: str, first: dict, second: dict, earlier: str) -> None:
+        """The resume runs under the shared session, which the earlier end left running."""
 
         shared = first["client_session_id"]
-        with mock.patch.object(executions, "op_ingest_session_event", side_effect=start_then_end):
-            second = executions.launch_work_item(self.conn, self.packet(reference, resume=True))
-        self.assertEqual(["recorded"], elsewhere.finish(self))
-
         self.assertEqual(shared, second["client_session_id"], "a resume shares the session")
         statuses = {a["execution_id"]: a["status"] for a in self.attempts(reference)}
         self.assertEqual(
-            {
-                first["execution_id"]: "partial" if path == "reap" else "cancelled",
-                second["execution_id"]: "running",
-            },
-            statuses,
+            {first["execution_id"]: earlier, second["execution_id"]: "running"}, statuses
         )
         # The note is written only when the earlier attempt's end is recorded: an end
         # that failed still closes its row with the same verdict (`reap_launches`).
         earlier_note = (
             "launch outcome=unexpected_no_change exit_code=0"
-            if path == "reap"
+            if earlier == "partial"
             else "launch stopped from the platform"
         )
         item = planning.get_work_item(self.conn, reference)

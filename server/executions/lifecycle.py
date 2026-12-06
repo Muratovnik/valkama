@@ -187,9 +187,11 @@ def _launch_reserved(
 
     session_identity = session.session_id
     # The session's start and the attempt's link to it commit together. An earlier
-    # attempt's end, which a resume's session may share, reads that link in the
-    # transaction it writes in (`_end_sessions`), so it lands before this start,
-    # which opens the session again, or sees the link and leaves the session be.
+    # attempt's end, which a resume's session may share, is recorded before this
+    # launch's reservation, which the runner refuses until it is (`Runner.reserve`),
+    # or after the reservation, when it reads that link in the transaction it writes
+    # in (`_end_sessions`) and leaves the session be. Between the claim and this
+    # start it would end the session and leave the claim abandoned to any caller.
     conn.execute("BEGIN IMMEDIATE")
     try:
         op_ingest_session_event(
@@ -303,13 +305,17 @@ def stop_work_item(conn: sqlite3.Connection, reference: str) -> dict:
     )
     if stopped["stopped"] and not stopped.get("tree"):
         note += "; its client ended, but not every process it started was seen to end"
-    _record_stop(
-        conn,
-        stopped,
-        results.stopped(),
-        status="stopped" if stopped["stopped"] else "ended",
-        note=note,
-    )
+    # The runner handed the launch over, and launches its item again once this is recorded.
+    try:
+        _record_stop(
+            conn,
+            stopped,
+            results.stopped(),
+            status="stopped" if stopped["stopped"] else "ended",
+            note=note,
+        )
+    finally:
+        runner.RUNNER.recorded(reference)
     return stopped
 
 
@@ -361,7 +367,8 @@ def reap_launches(conn: sqlite3.Connection) -> list[dict]:
     offer it again: an exception on the third of five used to take the other two
     with it, leaving rows that said `running` for processes that had finished.
     Now a failure is confined to the attempt it happened on, and even that one is
-    given its verdict where the store will still take it.
+    given its verdict where the store will still take it. Then the runner may
+    launch its item again (`Runner.recorded`).
     """
 
     ended = runner.RUNNER.reap()
@@ -370,6 +377,8 @@ def reap_launches(conn: sqlite3.Connection) -> list[dict]:
             _record_ending(conn, item)
         except Exception as failure:  # noqa: BLE001 -- one item's failure is not the batch's
             _report_ending_failure(conn, item, failure)
+        finally:
+            runner.RUNNER.recorded(str(item["reference"]))
     return ended
 
 
