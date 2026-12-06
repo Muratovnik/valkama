@@ -411,31 +411,47 @@ class RunnerLifecycleTests(unittest.TestCase):
                 self.process = FakeProcess()
                 self.runner.launch(reference, self.packet())
 
-    def test_a_stop_that_cannot_clear_the_runtime_leaves_nothing_to_record(self) -> None:
-        # The stop raises and hands nothing over, so nobody records that ending and
-        # nothing may keep the item from being launched again.
+    def test_a_runtime_that_cannot_be_cleared_loses_no_ending(self) -> None:
+        # Its result was read before the clearing failed, so the ending is handed over
+        # with it, and the failure is only logged: a stop does not fail, and a reap does
+        # not drop the other endings it holds. The item waits for its ending's record.
         os.environ["VALKAMA_CODEX_BIN"] = sys.executable
         self.addCleanup(os.environ.pop, "VALKAMA_CODEX_BIN", None)
         in_scratch = mock.patch.object(tempfile, "tempdir", self._dir.name)
-        for ended in (False, True):
-            with self.subTest(ended_before_the_stop=ended), in_scratch:
-                reference = "QA-40" if ended else "QA-39"
-                self.process = FakeProcess()
-                self.runner.launch(reference, self.packet(client="codex"))
-                if ended:
-                    self.process._code = 0
-                live = self.runner._running[reference]
+        for path in ("stop", "stop after the end", "reap"):
+            with self.subTest(path=path), in_scratch, io.StringIO() as log:
+                references = {"stop": ["QA-39"], "stop after the end": ["QA-40"]}.get(
+                    path, ["QA-41", "QA-42"]
+                )
+                launched = []
+                for reference in references:
+                    self.process = FakeProcess()
+                    self.runner.launch(reference, self.packet(client="codex"))
+                    launched.append((self.runner._running[reference], self.process))
+                live = launched[0][0]
                 uncleared = mock.patch.object(
                     live.runtime, "cleanup", side_effect=OSError("in use")
                 )
-                with uncleared, self.assertRaisesRegex(OSError, "in use"):
-                    self.runner.stop(reference)
-                self.assertNotIn(reference, [r["reference"] for r in self.runner.running()])
-                self.process = FakeProcess()
-                self.runner.launch(reference, self.packet(client="codex"))
+                with uncleared, mock.patch.object(sys, "stderr", log):
+                    if path == "reap":
+                        for _live, process in launched:
+                            process._code = 0
+                        handed = self.runner.reap()
+                    else:
+                        if path == "stop after the end":
+                            self.process._code = 0
+                        handed = [self.runner.stop(references[0])["ending"]]
+                self.assertEqual(references, [item["reference"] for item in handed])
+                self.assertIn("in use", log.getvalue())
+                self.assertEqual([], self.runner.running())
+                with self.assertRaisesRegex(runner.LaunchError, "is still ending"):
+                    self.runner.launch(references[0], self.packet(client="codex"))
+                for item in handed:
+                    self.runner.recorded(item["launch_id"])
+                self.process = FakeProcess(code=0)
+                self.runner.launch(references[0], self.packet(client="codex"))
+                self.assertEqual([references[0]], [i["reference"] for i in self.runner.reap()])
                 live.runtime.cleanup()
-                self.process._code = 0
-                self.assertEqual([reference], [item["reference"] for item in self.runner.reap()])
 
     def test_a_spawn_failure_is_a_launch_error_not_a_crash(self) -> None:
         def refuse(_argv, _cwd, _environment):

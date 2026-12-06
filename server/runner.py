@@ -1044,7 +1044,16 @@ class Runner:
         )
         detail = "\n".join(live.capture.lines)[-2000:]
         if live.runtime is not None:
-            live.runtime.cleanup()
+            # The result is read, so a directory left behind costs disk, not the ending:
+            # raising here lost it, and every other ending the same reap held.
+            try:
+                live.runtime.cleanup()
+            except OSError as failure:
+                print(  # noqa: T201
+                    f"warning: could not clear the runtime of launch {live.launch_id!r}"
+                    f" on {reference}: {failure}",
+                    file=sys.stderr,
+                )
         return {
             "reference": reference,
             "launch_id": live.launch_id,
