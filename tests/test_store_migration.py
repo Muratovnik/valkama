@@ -450,7 +450,9 @@ class StoreAdoptionTests(unittest.TestCase):
         with mock.patch("os.rename", side_effect=rename):
             with self.assertRaises((OSError, RuntimeError)):
                 store.connect()
-            with self.assertRaisesRegex(RuntimeError, "hub.sqlite3"):
+            with self.assertRaisesRegex(
+                RuntimeError, r"hub\.sqlite3.*valkama\.sqlite3-wal.*either file alone"
+            ):
                 store.connect()
 
         self.assertFalse(os.path.exists(legacy))

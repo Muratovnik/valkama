@@ -178,6 +178,33 @@ class CopiedPicturesTests(unittest.TestCase):
 
         self.assertEqual(({self.kept, self.taken}, {self.kept, self.taken}), self.copied(copy))
 
+    def test_a_copy_into_the_source_s_own_directory_is_refused_and_removes_nothing(
+        self,
+    ) -> None:
+        """A store kept under another name shares its directory's pictures with a copy there."""
+
+        named = self.source.parent / "main.sqlite3"
+        self.writer.close()
+        self.source.rename(named)
+        before = sorted(path.name for path in self.pictures.iterdir())
+
+        with self.assertRaises(FileExistsError):
+            store.copy_store(str(named), str(self.source.parent))
+
+        self.assertEqual(before, sorted(path.name for path in self.pictures.iterdir()))
+        self.assertFalse(self.source.exists(), "no copy was left beside the source")
+
+    def test_a_pictures_directory_already_in_the_target_is_refused_and_kept(self) -> None:
+        kept = self.target / planning_images.DIRECTORY
+        kept.mkdir(parents=True)
+        (kept / "someone-else-s").write_bytes(b"not the copy's")
+
+        with self.assertRaises(FileExistsError):
+            store.copy_store(str(self.source), str(self.target))
+
+        self.assertEqual(["someone-else-s"], sorted(path.name for path in kept.iterdir()))
+        self.assertEqual([planning_images.DIRECTORY], [p.name for p in self.target.iterdir()])
+
     def test_a_picture_the_source_itself_lacks_is_carried_as_the_source_has_it(self) -> None:
         """Not a write during the copy: the copy is as whole as its source, and no less."""
 
