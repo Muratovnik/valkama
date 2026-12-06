@@ -996,12 +996,16 @@ clock for the whole list; it changes words only and never the order. A row in a 
 pinned row keep to one line: the sign, the number, the goal's title, muted, before the
 item's own, which gives way first, down to three letters and never more than two fifths of
 the row, and a closed item's state at the row's end, never more than half of it, cut with an
-ellipsis. The row's hint and its accessible name say the whole row in a sentence: what it
+ellipsis. The row's accessible name says the whole row in a sentence: what it
 is, its goal or folder, the state with what it means (asking: the session stopped in the
 middle of a turn for a permission or an answer; waiting: its turn is over; held: its session
 is at work on another item; silent: since which day), how long as a sentence says it
 («ждёт уже 2 ч», "waiting for 2 h", where the second line says «ждёт 2 ч»), and the agents on
-it.
+it. The row has no hint of its own: on a one-line row the lead, the mark of its state, stands
+first in the row's link and says what the row does not draw, the state with how long and a
+session's folder, beside the rail under the pointer, and focus on the link shows it under the
+link's cut words (Hints). On the row, which focus never reaches, it was the pointer's alone; the
+lead keeps its column, and the number and the title stand where they stood.
 
 A session's row is named by its title, else its folder, else «Сессия без названия», and a
 terminal glyph stands in the number's column where an item's number would. Pressing it opens
@@ -1215,7 +1219,16 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   cells of a row its keys walk lay theirs one by one, as above. The pointer still lays each over
   itself. For every text after the first this departs, by the owner's decision, from whole
   words lying over their own cut text in its place. Before, focus laid the first alone, and a
-  link that cut its goal kept its cut title from the keys. The stops are settled as each Tab
+  link that cut its goal kept its cut title from the keys. A control, or a highlighted row,
+  that holds details or names as its own, as a side panel row's link holds its state's, shows
+  them all on focus a key brings, in reading order, on one surface (`focusDetailsOf`), by the
+  owner's decision: where it cuts words of its own, their line is laid as above, in place, in
+  its own type and with its «›», and the details stand directly under that line, on its ground
+  and inside its rim, the two as wide as the wider; where it cuts none, they stand alone in a
+  hint against the control, each under the one before. A control with a hint of its own shows
+  that hint, a control inside it is a stop of its own, and a row shows the details of the cell
+  it shows the words of. The pointer still raises one hint, that of the element under it.
+  Before, focus showed none of them. The stops are settled as each Tab
   goes down, either way, and a press of the pointer ends the
   walk and takes them away before anything takes focus, so a press gives focus where it gave it
   before. Focus stays on such a text when a width leaves it whole, which takes its words down, and

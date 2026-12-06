@@ -17,9 +17,11 @@
  *
  * The first line is a row of one line, whatever follows it: the sign, the number, the title
  * and the controls at the end stand where they stand on a row that has no second line. The
- * row's accessible name says the whole row in a sentence (`rowSentence`). Its hint says only what
- * the row does not draw (`rowHidden`): a one-line row's state with how long. The title's own hint
- * (`NavWorkLink`) says it while the row cuts it.
+ * row's accessible name says the whole row in a sentence (`rowSentence`). The row has no hint of
+ * its own: the lead, the state's mark, says what the row does not draw (`rowHidden`) — a one-line
+ * row's state with how long — and stands in the link, so focus on the link shows it together with
+ * the cut words of its title (`hintsTogetherOf`). Its hint on the row, which focus never reaches,
+ * kept it from the keys. The title's own hint (`NavWorkLink`) says it while the row cuts it.
  *
  * The sign is the session's (`SessionSign`). An item pinned with no work, or gone from the
  * frame, has none. Quiet, pinned idle and gone rows are muted; a pinned item that has closed
@@ -105,8 +107,8 @@ const goal = computed(() =>
 const detail = computed(() => (props.lines === 2 ? secondLine(t, props.entry, now.value) : ''))
 const sentence = computed(() => rowSentence(words, props.entry, now.value))
 const hidden = computed(() => rowHidden(words, props.entry, now.value, props.lines))
-/** The hint beside the rail: what the row does not draw. None where nothing is left out. */
-const rowHint = computed(() =>
+/** The lead's hint beside the rail: what the row does not draw. None where nothing is left out. */
+const stateHint = computed(() =>
   props.size === 'touch' || hidden.value === '' ? null : { text: hidden.value },
 )
 
@@ -185,7 +187,6 @@ function press(event: MouseEvent) {
   <!-- The pointer and focus on a row hold it while it fades; they are no input of its own. -->
   <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
   <div
-    v-tooltip.detail="rowHint"
     class="nav-row reveal-row"
     :class="rowClass"
     :style="depthStyle"
@@ -194,30 +195,32 @@ function press(event: MouseEvent) {
     @focusin="hold(true)"
     @focusout="hold(false)"
   >
-    <span
-      v-if="!leadless"
-      class="nav-row-lead"
-    >
-      <span
-        v-if="sign !== null"
-        class="nav-row-sign"
-        aria-hidden="true"
-      >
-        <SessionSign :sign="sign" />
-      </span>
-    </span>
     <NavWorkLink
       v-bind="link"
       class="nav-row-link"
       :aria-label="sentence"
       :detail="detail"
       :goal="goal"
+      :led="!leadless"
       :meta="meta"
       :number="number"
       :title="title"
       :widest="widest"
       @click="press"
-    />
+    >
+      <span
+        v-tooltip.detail="stateHint"
+        class="nav-row-lead"
+      >
+        <span
+          v-if="sign !== null"
+          class="nav-row-sign"
+          aria-hidden="true"
+        >
+          <SessionSign :sign="sign" />
+        </span>
+      </span>
+    </NavWorkLink>
     <NavWorkOpen
       v-if="row && opens"
       :executor="opens"
@@ -287,8 +290,10 @@ function press(event: MouseEvent) {
   }
 }
 
-/* The sign stands in the lead's one cell, as tall as the first line. */
+/* The sign stands in the lead's one cell, as tall as the first line. The lead paints over the
+   link's box (`position: relative`), so the pointer reaches its hint, not the link under it. */
 .nav-row-lead {
+  position: relative;
   display: grid;
   grid-template-areas: 'lead';
   align-items: center;

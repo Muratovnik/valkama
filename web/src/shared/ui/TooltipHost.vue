@@ -25,6 +25,11 @@
  *   show no letter to lay them from, and are drawn here, placed as a name. A name and a detail
  *   always show. A detail on an element whose own words are cut says them whole first, on a line
  *   of their own, measured as it would show; uncut, it is the detail.
+ * - Focus a key brings onto a control that holds several details and names of its own and lays
+ *   no cut words shows them all here, in reading order, each a part under the one before it, the
+ *   first with its own words whole first while they are cut, placed against the control as a
+ *   detail is (`focusDetailsOf`). Where the control lays cut words, its details stand under that
+ *   line on the whole text's surface (`WholeText`). The pointer still raises each over itself.
  * - A reference's preview wins on a reference: no hint is found there. The card is a surface of
  *   the same manager, so it and a hint replace each other as any two hints do.
  * - A hint the pointer raised can be entered by the pointer. One the keyboard holds up lets a
@@ -47,7 +52,7 @@ import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { HoverCardContent, HoverCardPortal, HoverCardRoot, VisuallyHidden } from 'reka-ui'
 
 import { useCutTextStops } from '@/shared/ui/cutTextStops.ts'
-import { cutTogetherOf, focusAnchorOf } from '@/shared/ui/focusWords.ts'
+import { cutTogetherOf, focusAnchorOf, focusDetailsOf } from '@/shared/ui/focusWords.ts'
 import { focusedPart, pointedPart, shownHint, useHintKind } from '@/shared/ui/hintManager.ts'
 import { EDGE, hintPlaceOf, OFFSET } from '@/shared/ui/hintPlacement.ts'
 import { previewAnchorOf } from '@/shared/ui/referencePreviewAnchors.ts'
@@ -124,6 +129,27 @@ const passedThrough = computed(() => {
 })
 /** The shown element's own words are cut, so its hint says them first. */
 const whole = ref(false)
+
+/** One of the details focus on a control shows together: its words, its text and its note. */
+interface DetailPart {
+  key: number
+  note: string
+  text: string
+  /** Its own words, said whole before its text while they are cut, or empty. */
+  words: string
+}
+/** The details focus on a control shows together here, while it does (`focusDetailsOf`). */
+const together = shallowRef<readonly DetailPart[]>([])
+
+/** What a detail shows among others: its words whole while cut, its text and its note. */
+function partOf(text: HTMLElement, key: number): DetailPart {
+  const tooltip = tooltipOf(text)
+  const words = tooltip?.words && textIsClipped(text) ? tooltip.words : ''
+  return { key, note: tooltip?.note ?? '', text: tooltip?.text ?? '', words }
+}
+
+/** The shown hint's structure, drawn as a grid; none for details shown together, which read on. */
+const body = computed(() => (together.value.length ? null : (hint.value?.body ?? null)))
 /**
  * What stands between the words and the detail, as an expression: the template compiler drops a
  * space that ends an element, and the hint's text, which assistive technology reads too, read a
@@ -139,14 +165,14 @@ const apart = ' '
  */
 const copy = computed(() => {
   const now = hint.value
-  if (!now?.body) return ''
+  if (!now || !body.value) return ''
   const said = whole.value && now.words ? `${now.words}${apart}${now.text}` : now.text
   return [said, now.note].filter(Boolean).join('\n')
 })
 /** A hint of words is the tooltip itself; a grid's tooltip is its copy. */
-const role = computed(() => (hint.value?.body ? undefined : 'tooltip'))
+const role = computed(() => (body.value ? undefined : 'tooltip'))
 /** A grid's note is in its copy, so as drawn it is for the eye alone. */
-const noteHidden = computed(() => (hint.value?.body ? 'true' : undefined))
+const noteHidden = computed(() => (body.value ? 'true' : undefined))
 
 /**
  * The key of the main row the part under the pointer stands for, while the pointer is in the
@@ -235,28 +261,47 @@ function measureDrawn() {
 // what it says changes while it shows.
 watch([place, hint], measureDrawn, { flush: 'post' })
 
-// As a hint opens on an element, measured then: whether its words are cut, and where it stands.
-// Where it stands is asked again while it shows, on the mark as drawn then, whenever the mark
-// changes — a ring's point following the pointer round a sector, a reading's dot drawn larger
-// under the pointer after the hint was placed — once the page's faces have loaded, since a width
-// measured in a face not yet loaded is another face's, and once it came out too tall beside it.
+/**
+ * The details focus on a control shows together with `element`'s hint, and the control they
+ * stand against: while focus a key brought raised it, and the control holds more than it.
+ */
+function detailsWith(element: HTMLElement) {
+  const at = mine.value?.by === 'focus' ? focusedPart.value : null
+  const details = at ? focusDetailsOf(at) : null
+  return details && details.texts.length > 1 && details.texts.includes(element) ? details : null
+}
+
+// As a hint opens on an element, measured then: whether its words are cut, what focus shows
+// together with it, and where it stands. Where it stands is asked again while it shows, on the
+// mark as drawn then, whenever the mark changes — a ring's point following the pointer round a
+// sector, a reading's dot drawn larger under the pointer after the hint was placed — once the
+// page's faces have loaded, since a width measured in a face not yet loaded is another face's,
+// and once it came out too tall beside it.
 watch(shown, (element) => {
   markWatch?.disconnect()
   markWatch = null
   tall = false
   held.value = false
   placeAgain = null
+  together.value = []
   const tooltip = element ? tooltipOf(element) : undefined
   if (!element || !tooltip) return
-  whole.value = Boolean(tooltip.words) && textIsClipped(element)
-  const words = whole.value ? [tooltip.words] : []
-  const lines = [...words, ...tooltip.text.split('\n'), tooltip.note]
-  // Words hidden whole name an icon that stands alone, as a name does.
-  const kind = tooltip.clipped ? 'name' : tooltip.kind
+  const details = detailsWith(element)
+  together.value = details ? details.texts.map((text, key) => partOf(text, key)) : []
+  whole.value = !details && Boolean(tooltip.words) && textIsClipped(element)
+  const lines = details
+    ? together.value.flatMap((part) => [part.words, ...part.text.split('\n'), part.note])
+    : [...(whole.value ? [tooltip.words] : []), ...tooltip.text.split('\n'), tooltip.note]
+  // Details shown together stand against the control focus is on, as its detail would; words
+  // hidden whole name an icon that stands alone, as a name does.
+  const control = details?.control instanceof HTMLElement ? details.control : null
+  const [against, asked, kind] = control
+    ? [control, null, 'detail' as const]
+    : [element, tooltip.asked, tooltip.clipped ? ('name' as const) : tooltip.kind]
   const placeNow = () => {
     if (shown.value !== element) return
-    const width = tooltip.body ? bodyWidth(tooltip.body) : hintWidth(lines)
-    place.value = hintPlaceOf(element, { asked: tooltip.asked, kind, tall }, width)
+    const width = body.value ? bodyWidth(body.value) : hintWidth(lines)
+    place.value = hintPlaceOf(against, { asked, kind, tall }, width)
   }
   placeAgain = placeNow
   placeNow()
@@ -278,7 +323,7 @@ onScopeDispose(() => markWatch?.disconnect())
       <HoverCardContent
         v-if="hint"
         class="tooltip-hint"
-        :class="{ 'tooltip-hint-body': hint.body, 'tooltip-hint-through': passedThrough }"
+        :class="{ 'tooltip-hint-body': body, 'tooltip-hint-through': passedThrough }"
         :reference="reference"
         :align="place?.align"
         :side="place?.side"
@@ -292,23 +337,39 @@ onScopeDispose(() => markWatch?.disconnect())
         hide-when-detached
       >
         <TooltipBody
-          v-if="hint.body"
+          v-if="body"
           aria-hidden="true"
-          :body="hint.body"
+          :body="body"
           :current="current"
         />
+        <template v-else-if="together.length">
+          <span
+            v-for="part in together"
+            :key="part.key"
+            class="tooltip-part"
+            data-tooltip-part
+            ><template v-if="part.words">
+              <span class="tooltip-words">{{ part.words }}</span>{{ apart }} </template
+            >{{ part.text
+            }}<span
+              v-if="part.note"
+              class="tooltip-note"
+              >{{ apart }}{{ part.note }}</span
+            >{{ apart }}</span
+          >
+        </template>
         <template v-else>
           <template v-if="whole && hint.words">
             <span class="tooltip-words">{{ hint.words }}</span>{{ apart }} </template
           >{{ hint.text }}</template
         ><span
-          v-if="hint.note"
+          v-if="hint.note && !together.length"
           class="tooltip-note"
           :aria-hidden="noteHidden"
         >
           {{ hint.note }}</span
         ><VisuallyHidden
-          v-if="hint.body"
+          v-if="body"
           role="tooltip"
           >{{ copy }}</VisuallyHidden
         >
@@ -390,6 +451,11 @@ onScopeDispose(() => markWatch?.disconnect())
 
 /* The element's own words, whole while it shows them cut: their own line, over the detail. */
 .tooltip-words {
+  display: block;
+}
+
+/* One of the details focus shows together: its own lines, under the one before it. */
+.tooltip-part {
   display: block;
 }
 

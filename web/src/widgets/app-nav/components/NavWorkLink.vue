@@ -14,6 +14,11 @@
  *
  * Its inks are the row's (`NavWorkRow`): the words beside the title take `--nav-row-aside-ink`
  * and the title `--nav-row-title-ink`, muted by default and the title the row's own colour.
+ *
+ * The row's lead, the mark of its state, stands first in it (`led`, its default slot): what focus
+ * on the link shows of the row is what the link holds (`hintsTogetherOf`). The link then takes the
+ * row's lead column too, and keeps the lead's width and the row's gap after it, so the number and
+ * the words stand where they stood beside a lead of the row's own.
  */
 import { computed } from 'vue'
 
@@ -36,6 +41,8 @@ const props = defineProps<{
   title: string
   /** A number as wide as the list's longest, which sizes the number's column. */
   widest: string
+  /** It holds the row's lead, in its default slot, before the number. */
+  led?: boolean
 }>()
 
 /** How many letters the goal's title has: a short one keeps no more room than its letters. */
@@ -46,7 +53,9 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
   <component
     :is="tag"
     class="nav-row-link"
+    :class="{ led }"
   >
+    <slot v-if="led" />
     <span class="nav-row-numeral">
       <VIcon
         v-if="glyph"
@@ -142,6 +151,15 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
   background: none;
   cursor: pointer;
 
+  /* The row's lead column and the gap after it, then its own: the gap after the lead is the
+     row's (`--space-1`), and the lead stands its width into the link's wider gap. */
+  &.led {
+    grid-template-columns:
+      calc(var(--nav-row-lead) + var(--space-1) - var(--space-2)) auto
+      minmax(0, 1fr);
+    grid-column: span 2;
+  }
+
   &::before {
     content: '';
     position: absolute;
@@ -189,7 +207,7 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
    the title and starting where it does, tucked up to it (`--nav-row-tuck`). */
 .nav-row-detail {
   position: relative;
-  grid-column: 2;
+  grid-column: -2;
   padding-block-end: calc(var(--nav-row-tuck));
   margin-block-start: calc(-1 * var(--nav-row-tuck));
   color: var(--nav-row-aside-ink, var(--color-navigation-text-muted));
