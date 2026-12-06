@@ -116,8 +116,20 @@ export const GraphSurface = defineComponent({
               onInit,
             },
             {
-              edge: (edge: { data: never; id: string; markerEnd: string }) =>
-                h(GraphEdge, { id: edge.id, data: edge.data, markerEnd: edge.markerEnd }),
+              edge: (edge: {
+                data: never
+                id: string
+                markerEnd: string
+                source: string
+                target: string
+              }) =>
+                h(GraphEdge, {
+                  id: edge.id,
+                  source: edge.source,
+                  target: edge.target,
+                  data: edge.data,
+                  markerEnd: edge.markerEnd,
+                }),
               frame: ({ data }: { data: { id: string } }) =>
                 frameAt(data.id).map((frame) =>
                   h(GraphFrame, {

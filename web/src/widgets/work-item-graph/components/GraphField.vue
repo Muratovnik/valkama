@@ -84,10 +84,12 @@ const emit = defineEmits<{
     @init="emit('init')"
     @node-click="({ node }) => emit('node-click', node.id)"
   >
-    <template #edge-routed="{ id, data, markerEnd }">
+    <template #edge-routed="{ id, source, target, data, markerEnd }">
       <slot
         :id="id"
         name="edge"
+        :source="source"
+        :target="target"
         :data="data"
         :marker-end="markerEnd"
       />
