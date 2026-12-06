@@ -636,7 +636,8 @@ class IngestTests(StoreCase):
 
         A subagent's hook, its launch or a transcript copy can commit while the parent's
         hook waits for the lock. None of them says where the parent's own turn stands,
-        so the turn end still makes it wait, and the end still ends it.
+        so the turn end still makes it wait, a permission notice still blocks it, and
+        the end still ends it.
         """
 
         at = "2026-10-31T10:00:05.320Z"
@@ -657,12 +658,20 @@ class IngestTests(StoreCase):
             "a transcript copy": lambda session, uid: self.copied(session, at, uid=uid),
         }
         for round_, (name, other) in enumerate(others.items()):
-            for step, (event, expected) in enumerate(
-                (("stop", ("active", "waiting")), ("session-end", ("ended", "ended")))
+            for step, (event, fields, expected) in enumerate(
+                (
+                    ("stop", {}, ("active", "waiting")),
+                    (
+                        "notification",
+                        {"notification_type": "permission_prompt"},
+                        ("active", "blocked"),
+                    ),
+                    ("session-end", {}, ("ended", "ended")),
+                )
             ):
                 with self.subTest(other=name, event=event):
                     session = f"second-{round_}-{step}"
-                    case = round_ * 2 + step
+                    case = round_ * 3 + step
                     self.write(
                         lifecycle(
                             event="session-start",
@@ -684,6 +693,7 @@ class IngestTests(StoreCase):
                             session_id=session,
                             uid=numbered_uid(case, 3),
                             at="2026-10-31T10:00:05.300Z",
+                            **fields,
                         )
                     )
                     row = self.session(session)
