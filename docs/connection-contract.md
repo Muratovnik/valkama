@@ -5390,14 +5390,23 @@ of the coverage is one space, by `space_ref`. Their list envelopes include sourc
 coverage and a truncation flag. A source that was not read says why in `reason`,
 as one stable code: `store_not_attached` (a project's space lives in a store this
 server neither owns nor has attached), `store_unreadable` (an attached store could
-not be opened, or opened and named no identity: such a store costs its own spaces
-alone, wherever it stands on the list), `attached_list_unreadable` (the list of
-attached stores could not be read), `store_ambiguous` (only a second attached file
-holds the space, one that carries the identity of a store already read, as a copy
-of that store does: one identity is read from one file, the primary store or else
-the first on the list of attached stores, and the directory and every read take
-that one; `GET /api/scopes` and `valkama scopes --json` give that file
-`available: false` with the same code in `reason` and list none of its spaces),
+not be opened, or opened and named no identity, or its file now holds another store
+than the one it held when attached: such a store costs its own spaces alone,
+wherever it stands on the list, and a copy of it is not read in its place),
+`attached_list_unreadable` (the list of attached stores could not be read),
+`store_ambiguous` (only a copy of the store holds the space: another file that
+carries the same identity, as `store.copy_store` makes one, is set aside). One
+identity is read from one file: the main store for its own; else the attached
+entry that recorded that identity when it was attached, first on the list, whether
+its file can be read now or not; else, among the entries that record none (attached
+before identities were recorded, or while their file was absent), the first readable
+file on the list that carries it. Every other file
+carrying the identity is set aside, and the directory and every read take the same
+file. `GET /api/scopes` and `valkama scopes --json` give a set-aside file
+`available: false` with `store_ambiguous` in `reason`, or `store_replaced` for a
+file that holds another store than the one it recorded, and list none of its
+spaces; the search across scopes (`GET /api/search?scope=all`) names either in
+`skipped` and returns none of its hits. Further codes:
 `space_missing` (the store holds no such space), `search_failed` (the
 store opened but the search failed there) or `requests_unavailable` (an attached
 store predates human requests). The exact reads and writes name one space by

@@ -190,6 +190,39 @@ class ScopeTests(CliTestCase):
             {(space["scope"], space["key"]) for space in payload["planning_spaces"]},
         )
 
+    def test_a_file_replaced_by_another_store_is_marked_and_read_as_neither(self) -> None:
+        other = self.second_store()
+        self.invoke("attach", "other", other)
+        replacement = os.path.join(self.home.name, "replacement.sqlite3")
+        with mock.patch.dict(os.environ, {"VALKAMA_DB": replacement}):
+            connection = store.connect()
+            service.create_planning_space(connection, name="Newcomer")
+            connection.commit()
+            connection.close()
+        os.replace(replacement, other)
+
+        detail = "the file holds another store than the one attached as 'other', not read"
+        lines = {line.split()[0]: line for line in self.invoke("scopes").splitlines()}
+        self.assertIn(f"SET ASIDE: {detail}", lines["other"])
+        self.assertEqual({"personal#COM:"}, {key for key in lines if "#" in key})
+        payload = json.loads(self.invoke("scopes", "--json"))
+        [entry] = [scope for scope in payload["scopes"] if scope["name"] == "other"]
+        self.assertEqual(
+            (False, "store_replaced", detail),
+            (entry["available"], entry["reason"], entry["detail"]),
+        )
+
+    def test_a_refused_attach_or_detach_is_a_message_not_a_traceback(self) -> None:
+        copy = store.copy_store(self.database, os.path.join(self.home.name, "a"))
+        for argv, message in (
+            (("attach", "mine", copy), "copy of the 'personal' store"),
+            (("detach", "nowhere"), "no attached scope named 'nowhere'"),
+        ):
+            with self.subTest(command=argv[0]), self.assertRaises(SystemExit) as refused:
+                self.invoke(*argv)
+            self.assertIsInstance(refused.exception.code, str)
+            self.assertIn(message, str(refused.exception.code))
+
 
 class ConfigurationReportTests(CliTestCase):
     """The report names the author in use, not only the layer it came from."""

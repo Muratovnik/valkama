@@ -18,6 +18,17 @@ from .store import connect, db_path
 from .store_identity.metadata import read_store_metadata
 from .store_identity.primitives import ContractError
 
+# The stable code of each file `scopes.place` sets aside, as the listing names it.
+_SET_ASIDE_REASONS = {scopes.SET_ASIDE: "store_ambiguous", scopes.REPLACED: "store_replaced"}
+
+
+def _identity(connection: sqlite3.Connection) -> str | None:
+    """The store a file carries, or None when it names none."""
+    try:
+        return str(read_store_metadata(connection)["data_scope_id"])
+    except (sqlite3.Error, ContractError):
+        return None
+
 
 def federated_spaces() -> dict:
     """Every planning space in every attached scope, labelled by where it lives.
@@ -25,14 +36,16 @@ def federated_spaces() -> dict:
     Each space carries the projects the registry binds to it in its own store. A
     store this build cannot read -- one an earlier build wrote answers without the
     columns asked for -- is marked unavailable with the reason, and the others are
-    listed as they are. `reason` names why as a stable code: `store_unreadable`, or
-    `store_ambiguous` for a copy of a store already read, which is set aside as the
-    planning reads set it aside (`scopes.read_from`) and lists none of its spaces.
+    listed as they are. `reason` names why as a stable code: `store_unreadable`;
+    `store_ambiguous` for a copy of a store, or `store_replaced` for a file that
+    carries another store than the one it recorded when attached. Those two are set
+    aside as the planning reads set them aside (`scopes.place`), and none of their
+    spaces is listed.
     """
 
     result: dict[str, list[dict]] = {"scopes": [], "planning_spaces": []}
     listing = project_registry.read_registry()
-    readers: dict[str, dict] = {}
+    observed: list[tuple[dict, dict, str | None, list[dict]]] = []
     for scope in scopes.load(db_path()):
         entry = {
             "name": scope["name"],
@@ -47,25 +60,28 @@ def federated_spaces() -> dict:
             connection = connect() if scope.get("primary") else scopes.open_readonly(scope)
         except (scopes.ScopeError, sqlite3.Error) as error:
             entry.update(available=False, reason="store_unreadable", detail=str(error))
-            result["scopes"].append(entry)
+            observed.append((scope, entry, None, []))
             continue
         try:
             spaces = planning_service.list_planning_spaces(connection)
             data_scope_id = str(read_store_metadata(connection)["data_scope_id"])
-            holder = scopes.read_from(readers, scope, data_scope_id)
-            if holder is not None:
-                entry.update(
-                    available=False,
-                    reason="store_ambiguous",
-                    detail=scopes.set_aside_detail(holder),
-                )
-                spaces = []
-            for space in planning_item_projects.with_projects(spaces, listing, data_scope_id):
-                result["planning_spaces"].append({**space, "scope": scope["name"]})
+            observed.append((scope, entry, data_scope_id, spaces))
         except (sqlite3.Error, planning_model.StoreSchemaError, ContractError) as error:
             entry.update(available=False, reason="store_unreadable", detail=str(error))
+            observed.append((scope, entry, None, []))
         finally:
             connection.close()
+    placements = scopes.place([(scope, identity) for scope, _entry, identity, _ in observed])
+    for (scope, entry, identity, found), placement in zip(observed, placements, strict=True):
+        if placement.status in _SET_ASIDE_REASONS:
+            entry.update(
+                available=False,
+                reason=_SET_ASIDE_REASONS[placement.status],
+                detail=scopes.placement_detail(scope, placement),
+            )
+        elif identity is not None:
+            for space in planning_item_projects.with_projects(found, listing, identity):
+                result["planning_spaces"].append({**space, "scope": scope["name"]})
         result["scopes"].append(entry)
     return result
 
@@ -76,20 +92,25 @@ def federated_search(query: str) -> dict:
     A scope that cannot be opened or searched costs its own hits and nothing
     else: an attached store is read as it is, never migrated, so one an earlier
     or later build wrote may not answer the way this build asks. It is named in
-    `skipped` with the reason, so a missing hit is never silent.
+    `skipped` with the reason, so a missing hit is never silent. A copy of a store, or a
+    file that carries another store than the one it recorded, is set aside as the
+    planning reads set it aside (`scopes.place`): its hits are left out and it is named
+    in `skipped`. A store that names no identity is searched as it is.
     """
 
     text = query.strip()
     if not text:
         return {"query": "", "work_items": [], "documents": [], "skipped": []}
-    work_items: list[dict] = []
-    skipped: list[dict] = []
+    searched: list[tuple[dict, str | None, list[dict] | None]] = []
+    skipped_at: dict[str, str] = {}
     for scope in scopes.load(db_path()):
         try:
             connection = connect() if scope.get("primary") else scopes.open_readonly(scope)
         except (scopes.ScopeError, sqlite3.Error) as error:
-            skipped.append({"scope": scope["name"], "detail": str(error)})
+            skipped_at[scope["name"]] = str(error)
+            searched.append((scope, None, None))
             continue
+        identity = _identity(connection)
         found: list[dict] = []
         try:
             # One search per store rather than one per space: the reference
@@ -109,11 +130,24 @@ def federated_search(query: str) -> dict:
                 if isinstance(error, sqlite3.Error)
                 else (f"{type(error).__name__}: {error}")
             )
-            skipped.append({"scope": scope["name"], "detail": detail})
+            skipped_at[scope["name"]] = detail
+            searched.append((scope, identity, None))
             continue
         finally:
             connection.close()
-        work_items.extend(found)
+        searched.append((scope, identity, found))
+    placements = scopes.place([(scope, identity) for scope, identity, _ in searched])
+    work_items: list[dict] = []
+    skipped: list[dict] = []
+    for (scope, _identity_now, found_in), placement in zip(searched, placements, strict=True):
+        if placement.status in _SET_ASIDE_REASONS:
+            skipped.append(
+                {"scope": scope["name"], "detail": scopes.placement_detail(scope, placement)}
+            )
+        elif found_in is None:
+            skipped.append({"scope": scope["name"], "detail": skipped_at[scope["name"]]})
+        else:
+            work_items.extend(found_in)
     # Each scope already puts the item a reference names first; across scopes
     # it leads as well, the primary's ahead of an attached one's, because
     # `scopes.load` lists the primary first and the sort keeps that order. A

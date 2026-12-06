@@ -18,11 +18,13 @@ import os
 import re
 import sqlite3
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 
 from .. import atomic_files, store_lock
 from ..store_identity import metadata as store_metadata
 from ..store_identity.primitives import ContractError
+from ..store_identity.refs import validate_data_scope_id
 
 REGISTRY_NAME = "scopes.json"
 # The store that existed before federation. It is always present, always first,
@@ -60,12 +62,21 @@ def _validate_entry(entry: object) -> dict:
     retention = entry.get("stream_retention_days", DEFAULT_STREAM_RETENTION_DAYS)
     if type(retention) is not int or retention < 0:
         raise ScopeError(f"scope {name!r} retention must be a nonnegative integer")
-    return {
+    validated = {
         "name": name,
         "path": os.path.abspath(path),
         "stream_retention_days": retention,
         "label": str(entry.get("label", "")).strip()[:60] or name,
     }
+    # The store the file carried when it was attached (`attach`). A list an earlier build
+    # wrote has none, and a build before this one drops the key when it reads the list.
+    recorded = entry.get("data_scope_id")
+    if recorded is not None:
+        try:
+            validated["data_scope_id"] = validate_data_scope_id(recorded)
+        except ContractError as error:
+            raise ScopeError(f"scope {name!r} records no valid store identity") from error
+    return validated
 
 
 def primary_scope(primary_db: str) -> dict:
@@ -120,6 +131,7 @@ def save(primary_db: str, scopes: list[dict]) -> str:
                 "stream_retention_days": scope.get(
                     "stream_retention_days", DEFAULT_STREAM_RETENTION_DAYS
                 ),
+                **({"data_scope_id": scope["data_scope_id"]} if scope.get("data_scope_id") else {}),
             }
             for scope in scopes
             if scope["name"] != PRIMARY_SCOPE
@@ -160,6 +172,16 @@ def _changing(primary_db: str) -> Iterator[None]:
 
 
 def attach(primary_db: str, name: str, path: str, label: str = "") -> list[dict]:
+    """Add a file to the list, recording the store it carries now.
+
+    The record is what `place` reads a store by, so a copy of a store already on the
+    list -- one that carries its identity -- is refused, and a file that names no store
+    yet is attached with no record. The same change fills in the record of each entry
+    that has none and whose file now carries a store no other entry records, so a list
+    an earlier build wrote gains its records; a copy is never given one. Only the main
+    store, those entries and the new file are opened.
+    """
+
     entry = _validate_entry({"name": name, "path": path, "label": label})
     if entry["name"] == PRIMARY_SCOPE:
         raise ScopeError(f"{PRIMARY_SCOPE!r} is the primary scope and is always attached")
@@ -169,17 +191,28 @@ def attach(primary_db: str, name: str, path: str, label: str = "") -> list[dict]
             raise ScopeError(f"scope {entry['name']!r} is already attached")
         if any(scope["path"].lower() == entry["path"].lower() for scope in scopes):
             raise ScopeError("that database file is already attached under another name")
+        holders: dict[str, dict] = {}
+        primary_identity = _identity(scopes[0])
+        if primary_identity is not None:
+            holders[primary_identity] = scopes[0]
+        for scope in scopes[1:]:
+            if scope.get("data_scope_id"):
+                holders.setdefault(scope["data_scope_id"], scope)
+        for scope in scopes[1:]:
+            if scope.get("data_scope_id"):
+                continue
+            found = _identity(scope)
+            if found is not None and found not in holders:
+                scope["data_scope_id"] = found
+                holders[found] = scope
         identity = _identity(entry)
-        holder = (
-            None
-            if identity is None
-            else next((scope for scope in scopes if _identity(scope) == identity), None)
-        )
-        if holder is not None:
+        if identity is not None and identity in holders:
             raise ScopeError(
-                f"that database file is a copy of the {holder['name']!r} store: it carries"
-                " the same identity, and one store is read from one file"
+                f"that database file is a copy of the {holders[identity]['name']!r} store: it"
+                " carries the same identity, and one store is read from one file"
             )
+        if identity is not None:
+            entry["data_scope_id"] = identity
         entry["primary"] = False
         scopes.append(entry)
         save(primary_db, scopes)
@@ -227,26 +260,66 @@ def open_readonly(scope: dict) -> sqlite3.Connection:
     return connection
 
 
-def read_from(readers: dict[str, dict], scope: dict, identity: str) -> dict | None:
-    """Record `scope` as the file `identity` is read from, or name the scope already read.
+READ = "read"
+UNREADABLE = "unreadable"
+SET_ASIDE = "set_aside"
+REPLACED = "replaced"
 
-    One identity is one store, read from one file: the first scope in `load`'s order,
-    the primary first, whose file was read and carries it. A later file carrying the
-    same identity is a copy of that store -- `store.copy_store` makes one, identity and
-    all -- and is set aside rather than read; the scope returned is the one read in its
-    place, and `readers`, identity to scope, is left as it was. Every reader that walks
-    the list calls this with the scopes in that order, so each sets aside the same file.
+
+@dataclass(frozen=True)
+class Placement:
+    """Whether one file on the list is read, and if not, why.
+
+    `status` is `READ`; `UNREADABLE`, the file named no store when it was looked at;
+    `SET_ASIDE`, it is a copy of the store `holder` is read from; or `REPLACED`, it
+    carries another store than the one recorded when it was attached.
     """
 
-    holder = readers.get(identity)
-    if holder is None:
-        readers[identity] = scope
-    return holder
+    status: str
+    holder: dict | None = None
 
 
-def set_aside_detail(holder: dict) -> str:
-    """What a file set aside by `read_from` is, naming the scope read in its place."""
-    return f"copy of the {holder['name']!r} store, not read"
+def place(observed: Sequence[tuple[dict, str | None]]) -> list[Placement]:
+    """Which file each store is read from, for the scopes in `load`'s order.
+
+    `observed` pairs each scope with the identity its file carries now, or None when it
+    could not be read. One identity is one store, read from one file, its authority: the
+    main store for its own identity; else the first entry that recorded the identity when
+    it was attached (`attach`), readable now or not; else, among entries that record
+    none, the first whose file carries it. Every other file carrying the identity is a
+    copy -- `store.copy_store` makes one, identity and all -- and is set aside, so a copy
+    is never read in place of its store, even while the store's own file cannot be read.
+    A file that carries another store than the one it recorded was replaced, and is read
+    as neither. Every reader of the list -- the planning reads, the listing and the
+    search across scopes -- places its files here, so each sets aside the same ones.
+    """
+
+    authority: dict[str, dict] = {}
+    for scope, identity in observed:
+        if scope.get("primary") and identity is not None:
+            authority.setdefault(identity, scope)
+    for scope, _now in observed:
+        recorded = None if scope.get("primary") else scope.get("data_scope_id")
+        if recorded:
+            authority.setdefault(recorded, scope)
+    placements: list[Placement] = []
+    for scope, identity in observed:
+        recorded = None if scope.get("primary") else scope.get("data_scope_id")
+        if identity is None:
+            placements.append(Placement(UNREADABLE))
+        elif recorded and identity != recorded:
+            placements.append(Placement(REPLACED))
+        else:
+            holder = authority.setdefault(identity, scope)
+            placements.append(Placement(READ) if holder is scope else Placement(SET_ASIDE, holder))
+    return placements
+
+
+def placement_detail(scope: dict, placement: Placement) -> str:
+    """What a file `place` does not read is, for a person, naming the store read instead."""
+    if placement.status == SET_ASIDE and placement.holder is not None:
+        return f"copy of the {placement.holder['name']!r} store, not read"
+    return f"the file holds another store than the one attached as {scope['name']!r}, not read"
 
 
 def _identity(scope: dict) -> str | None:

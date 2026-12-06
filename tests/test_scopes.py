@@ -17,6 +17,7 @@ sys.path.insert(0, ROOT)
 from server import federation, store, store_lock
 from server.planning import service as planning_service
 from server.projects import scopes
+from server.store_identity.metadata import read_store_metadata
 from tests import SUITE_STORE, schema9
 
 
@@ -97,6 +98,55 @@ class RegistryTests(ScopeCase):
         self.assertEqual(
             ["personal", "work", "later"], [item["name"] for item in scopes.load(self.primary)]
         )
+
+    def test_attach_records_each_store_and_fills_in_the_entries_that_lack_one(self) -> None:
+        """An entry records the store its file carried when attached; the next attach fills
+        in an earlier list's entries, and leaves a copy of a recorded store without one."""
+
+        copy = store.copy_store(self.work, os.path.join(self._dir.name, "c"))
+        # A list an earlier build wrote, which recorded no store.
+        scopes.save(
+            self.primary, [{"name": "work", "path": self.work}, {"name": "copy", "path": copy}]
+        )
+        connection = scopes.open_readonly({"name": "work", "path": self.work})
+        try:
+            work_id = read_store_metadata(connection)["data_scope_id"]
+        finally:
+            connection.close()
+        fresh = os.path.join(self._dir.name, "fresh.sqlite3")
+        os.environ["VALKAMA_DB"] = fresh
+        connection = store.connect()
+        connection.close()
+        os.environ["VALKAMA_DB"] = self.primary
+
+        opened: list[str] = []
+        real_open = scopes.open_readonly
+
+        def counted(scope: dict) -> sqlite3.Connection:
+            opened.append(scope["name"])
+            return real_open(scope)
+
+        with mock.patch.object(scopes, "open_readonly", side_effect=counted):
+            scopes.attach(self.primary, "fresh", fresh)
+        recorded = {item["name"]: item.get("data_scope_id") for item in scopes.load(self.primary)}
+        self.assertEqual(work_id, recorded["work"])
+        self.assertIsNone(recorded["copy"])
+        self.assertIsNotNone(recorded["fresh"])
+        self.assertNotEqual(work_id, recorded["fresh"])
+
+        # The next attach opens only what records no store yet, besides its own file.
+        opened.clear()
+        later = os.path.join(self._dir.name, "absent.sqlite3")
+        with mock.patch.object(scopes, "open_readonly", side_effect=counted):
+            scopes.attach(self.primary, "later", later)
+        self.assertEqual(["copy", "later", "personal"], sorted(opened))
+        # A detach keeps what the others record.
+        scopes.detach(self.primary, "later")
+        with open(scopes.registry_path(self.primary), encoding="utf-8") as handle:
+            written = {
+                item["name"]: item.get("data_scope_id") for item in json.load(handle)["scopes"]
+            }
+        self.assertEqual({"work": work_id, "copy": None, "fresh": recorded["fresh"]}, written)
 
     def test_bad_names_and_paths_are_refused(self) -> None:
         for name in ("9lives", "", "a" * 40, "with space"):
@@ -384,6 +434,21 @@ class FederatedSearchTests(ScopeCase):
         self.assertEqual(
             [("personal", "PER-1"), ("work", "WOR-1")],
             [(item["scope"], item["reference"]) for item in found["work_items"][:2]],
+        )
+
+    def test_a_copy_of_a_store_on_the_list_is_skipped_and_named(self) -> None:
+        """A copy is set aside as the planning reads set it aside, and its hits with it."""
+
+        scopes.attach(self.primary, "work", self.work)
+        copy = store.copy_store(self.work, os.path.join(self._dir.name, "c"))
+        scopes.save(self.primary, [*scopes.load(self.primary), {"name": "copy", "path": copy}])
+        found = federation.federated_search("item")
+        self.assertEqual(
+            ["work"],
+            [item["scope"] for item in found["work_items"] if item["scope"] != "personal"],
+        )
+        self.assertEqual(
+            [{"scope": "copy", "detail": "copy of the 'work' store, not read"}], found["skipped"]
         )
 
     def test_an_unavailable_scope_is_named_too(self) -> None:

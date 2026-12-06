@@ -258,5 +258,117 @@ class OneIdentityInTwoFilesTests(RoutingCase):
         self.assertEqual("other needle", self.card(other, "SAME-1")["title"])
 
 
+class RecordedIdentityTests(RoutingCase):
+    """The list records which store a file was when it was attached, and the store is
+    read from that entry: a copy is never read in its place, wherever it stands."""
+
+    def titles(self, found: dict) -> list[str]:
+        return sorted(entry["item"]["title"] for entry in found["items"])
+
+    def test_a_copy_is_not_read_while_the_first_file_cannot_be(self) -> None:
+        self.make_store(self.primary, "MAIN", "main needle")
+        first = self.root / "first.sqlite3"
+        shared = self.make_store(first, "SHARED", "shared needle")
+        copy = Path(store.copy_store(str(first), str(self.root / "copy")))
+        only_copy = self.make_store(copy, "COPY", "copy needle")
+        other = self.root / "other.sqlite3"
+        self.make_store(other, "OTHER", "other needle")
+        # A list written before identities were recorded, and one attach since.
+        self.attach_in_order(("first", first), ("copy", copy))
+        scopes.attach(str(self.primary), "other", str(other))
+        real_open = scopes.open_readonly
+
+        def busy(scope: dict) -> sqlite3.Connection:
+            if scope["name"] == "first":
+                raise scopes.ScopeError("database is locked")
+            return real_open(scope)
+
+        with mock.patch.object(scopes, "open_readonly", side_effect=busy):
+            found = self.get(SEARCH, {"q": ["needle"]})
+            self.assertEqual(["main needle", "other needle"], self.titles(found))
+            coverage = self.coverage(found)
+            # The store's spaces wait for its own file; the copy answers for none of them.
+            self.assertEqual(("unavailable", "store_unreadable"), coverage[self.at(shared)])
+            self.assertEqual(("unavailable", "store_unreadable"), coverage[self.at(only_copy)])
+            with self.assertRaises(PlatformHttpError) as refused:
+                self.card(shared, "SHARED-1")
+            self.assertEqual(409, refused.exception.status)
+
+        # The first file reads again: it answers, and the copy stays aside.
+        found = self.get(SEARCH, {"q": ["needle"]})
+        self.assertEqual(["main needle", "other needle", "shared needle"], self.titles(found))
+        self.assertEqual(("searched", None), self.coverage(found)[self.at(shared)])
+        self.assertEqual(
+            ("unavailable", "store_ambiguous"), self.coverage(found)[self.at(only_copy)]
+        )
+
+    def test_a_copy_that_appears_at_a_path_attached_earlier_is_set_aside(self) -> None:
+        self.make_store(self.primary, "MAIN", "main needle")
+        later = self.root / "later" / "valkama.sqlite3"
+        # Attached while nothing is there yet, so it records no store.
+        scopes.attach(str(self.primary), "later", str(later))
+        work = self.root / "work.sqlite3"
+        shared = self.make_store(work, "SHARED", "shared needle")
+        scopes.attach(str(self.primary), "work", str(work))
+        store.copy_store(str(work), str(later.parent))
+        stale = self.make_store(later, "STALE", "stale needle")
+        fresh = self.make_store(work, "FRESH", "fresh needle")
+        # An attach since fills in what each file is, and does not give the copy the store.
+        other = self.root / "other.sqlite3"
+        self.make_store(other, "OTHER", "other needle")
+        scopes.attach(str(self.primary), "other", str(other))
+
+        found = self.get(SEARCH, {"q": ["needle"]})
+        self.assertEqual(
+            ["fresh needle", "main needle", "other needle", "shared needle"], self.titles(found)
+        )
+        coverage = self.coverage(found)
+        self.assertEqual(("searched", None), coverage[self.at(shared)])
+        self.assertEqual(("searched", None), coverage[self.at(fresh)])
+        self.assertEqual(("unavailable", "store_ambiguous"), coverage[self.at(stale)])
+        self.assertEqual("fresh needle", self.card(fresh, "FRESH-1")["title"])
+
+    def test_a_file_replaced_by_another_store_is_read_as_neither(self) -> None:
+        main = self.make_store(self.primary, "MAIN", "main needle")
+        work = self.root / "work.sqlite3"
+        was = self.make_store(work, "WAS", "was needle")
+        scopes.attach(str(self.primary), "work", str(work))
+        other = self.root / "other.sqlite3"
+        self.make_store(other, "NOW", "now needle")
+        os.replace(other, work)
+        entry = project_entry("was-project", self.root / "was")
+        entry["planning_binding"] = planning_space_entity(was)
+        self.registry = registry_bytes([entry])
+
+        found = self.get(SEARCH, {"q": ["needle"]})
+        self.assertEqual(["main needle"], self.titles(found))
+        self.assertEqual(
+            {self.at(main): ("searched", None), self.at(was): ("unavailable", "store_unreadable")},
+            self.coverage(found),
+        )
+
+    def test_a_list_that_records_no_store_is_read_in_its_own_order(self) -> None:
+        """A list an earlier build wrote loads as it is: the first file read is the store's."""
+
+        self.make_store(self.primary, "MAIN", "main needle")
+        first = self.root / "first.sqlite3"
+        self.make_store(first, "SHARED", "shared needle")
+        copy = Path(store.copy_store(str(first), str(self.root / "copy")))
+        only_first = self.make_store(first, "FIRST", "first needle")
+        only_copy = self.make_store(copy, "COPY", "copy needle")
+        self.attach_in_order(("first", first), ("copy", copy))
+        self.assertEqual(
+            [None, None, None],
+            [entry.get("data_scope_id") for entry in scopes.load(str(self.primary))],
+        )
+
+        found = self.get(SEARCH, {"q": ["needle"]})
+        self.assertEqual(["first needle", "main needle", "shared needle"], self.titles(found))
+        self.assertEqual(("searched", None), self.coverage(found)[self.at(only_first)])
+        self.assertEqual(
+            ("unavailable", "store_ambiguous"), self.coverage(found)[self.at(only_copy)]
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

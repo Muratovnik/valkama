@@ -1209,7 +1209,7 @@ def main(argv: list[str] | None = None) -> None:
                 mark = "primary" if scope["primary"] else "attached"
                 if scope["available"]:
                     state = "ok"
-                elif scope["reason"] == "store_ambiguous":
+                elif scope["reason"] in ("store_ambiguous", "store_replaced"):
                     state = f"SET ASIDE: {scope['detail']}"
                 else:
                     state = f"UNAVAILABLE: {scope['detail']}"
@@ -1220,10 +1220,16 @@ def main(argv: list[str] | None = None) -> None:
                     f" {space['open']} open, {space['active']} active"
                 )
     elif options.command == "attach":
-        attached = scopes.attach(db_path(), options.name, options.path, options.label)
+        try:
+            attached = scopes.attach(db_path(), options.name, options.path, options.label)
+        except scopes.ScopeError as error:
+            raise SystemExit(f"attach: {error}") from error
         print(json.dumps([item["name"] for item in attached]))
     elif options.command == "detach":
-        remaining = scopes.detach(db_path(), options.name)
+        try:
+            remaining = scopes.detach(db_path(), options.name)
+        except scopes.ScopeError as error:
+            raise SystemExit(f"detach: {error}") from error
         print(json.dumps([item["name"] for item in remaining]))
     elif options.command == "transcripts":
         with contextlib.closing(connect()) as conn:
