@@ -37,11 +37,13 @@ import { spokenRequest } from '@/features/input-requests/utils/spokenFields.ts'
 import { endedByClose } from '@/shared/api/inputRequestModel.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { actorName } from '@/shared/lib/actor.ts'
+import { titleRuns } from '@/shared/lib/titleRuns.ts'
 import { unbroken } from '@/shared/lib/unbroken.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
 import MetaLine from '@/shared/ui/MetaLine.vue'
 import RichText from '@/shared/ui/RichText.vue'
+import { vTextRuns } from '@/shared/ui/textRuns.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = withDefaults(
@@ -86,6 +88,10 @@ const replier = computed(() => {
   const signed = person === false ? 'requests.agentAnswered' : 'requests.answeredBy'
   return t(signed, { actor: actorName(by) })
 })
+/** The warning's sentence, its task's number one word no line breaks at its hyphen. */
+const warningRuns = computed(() =>
+  titleRuns(t('requests.answerMovedNothing', { reference: props.request.reference })),
+)
 const structured = computed(() => isStructured(props.request.fields))
 /** One text field reads as the sentence it is, with nothing to tell it from. */
 const bareText = computed(() => props.request.fields.length === 1)
@@ -141,7 +147,7 @@ const closing = computed(() => {
           name="alert"
           :size="16"
         />
-        <span>{{ t('requests.answerMovedNothing', { reference: request.reference }) }}</span>
+        <span v-text-runs="warningRuns" />
       </p>
       <RequestSummary
         v-if="structured"
