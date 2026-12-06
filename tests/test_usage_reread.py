@@ -841,6 +841,68 @@ class FourthReadingTests(RereadCase):
         self.assertNotIn("pending", json.loads(self.run_row("waited")["state"])["clock"])
 
 
+class SeventhReadingTests(RereadCase):
+    """The runs reading 6 wrote: no tracks of their timeline and no parent for a subagent
+    whose launching call never returned. Read again in the background, as `migrate 3.1`
+    reads them, each gets the tracks and the parent a fresh reading gives."""
+
+    def timeline(self) -> tuple[list[tuple], list[tuple], list[tuple]]:
+        """Both tracks of every run, and each run's parent and launching call."""
+
+        return (
+            [
+                tuple(row)
+                for row in self.reader.execute(
+                    "SELECT * FROM usage_run_states ORDER BY run_id, ordinal"
+                )
+            ],
+            [
+                tuple(row)
+                for row in self.reader.execute(
+                    "SELECT * FROM usage_run_calls ORDER BY run_id, ordinal"
+                )
+            ],
+            [
+                tuple(row)
+                for row in self.reader.execute(
+                    "SELECT agent_id, parent_run_id, launch_call_id FROM usage_runs ORDER BY id"
+                )
+            ],
+        )
+
+    def test_a_run_read_at_six_reads_again_into_both_tracks_and_finds_its_parent(
+        self,
+    ) -> None:
+        run = self.session("tracked")
+        run.prompt(0)
+        run.reply(10, tools=(("call-out", "Agent"),))
+        worker = self.subagent("tracked", "w1")
+        worker.path.parent.mkdir(parents=True, exist_ok=True)
+        worker.path.with_name("agent-w1.meta.json").write_text(
+            json.dumps({"description": "do it", "toolUseId": "call-out"}), encoding="utf-8"
+        )
+        worker.prompt(12, "build it", origin=None)
+        worker.reply(14, tools=(("call-read", "Read"),))
+        worker.result(16, "call-read")
+        worker.end_turn(18)
+        self.read()
+        fresh = self.timeline()
+        main = int(self.run_row("tracked")["id"])
+        self.assertEqual([("", None, None), ("w1", main, "call-out")], fresh[2])
+        self.assertEqual({main, main + 1}, {row[0] for row in fresh[0]})
+        # As reading 6 left them: no timeline in the state, no tracks and no parent.
+        self.reader.execute(
+            "UPDATE usage_runs SET reading = 6, state = json_remove(state, '$.timeline'),"
+            " parent_run_id = NULL, launch_call_id = NULL"
+        )
+        self.reader.execute("DELETE FROM usage_run_states")
+        self.reader.execute("DELETE FROM usage_run_calls")
+        self.assertEqual({main, main + 1}, self.stale())
+        drain(self.history)
+        self.assertEqual(set(), self.stale())
+        self.assertEqual(fresh, self.timeline())
+
+
 class OrganizationShareTests(RereadCase):
     def check(self) -> dict:
         (found,) = [c for c in doctor._store_checks() if c["id"] == "usage-organization"]

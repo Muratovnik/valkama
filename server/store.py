@@ -332,8 +332,10 @@ CREATE TABLE IF NOT EXISTS owner_alert_settings(
 # beside them and leave a stale open part of a track standing; the ratchet makes it refuse a
 # store at 28. Both migrations create the tables in a step of their own (`USAGE_TIMELINE`)
 # and append the columns with `USAGE_COLUMNS`: the work-model migration carries a store at
-# 18 straight to 28, and `migrate 3.1` one at 25. The reading stays 6: a run read before
-# has empty tracks until it is read again whole, and its new records add none.
+# 18 straight to 28, and `migrate 3.1` one at 25. Reading 7 makes every run read before
+# stale: `migrate 3.1` reads each again into both tracks before it lets the store go, and
+# the server's reader does so for a store already at 28. Until then a run read before has
+# empty tracks, and its new records add none.
 STORE_SCHEMA_VERSION = 28
 
 

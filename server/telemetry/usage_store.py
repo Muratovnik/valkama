@@ -173,8 +173,12 @@ from .usage_states import CALL, HOOK, HOOK_EVENTS, STATES
 #: were in the model's context (`usage_context_parts`) and each skill's share of a run's
 #: listing (`usage_skill_listing_shares`): a run read at 4 has segments with no parts. 6
 #: keeps what the requests made while a skill ran spent (`usage_skill_windows`): a run read
-#: at 5 has segments with no windows.
-READING = 6
+#: at 5 has segments with no windows. 7 keeps each run's timeline (`usage_run_states`,
+#: `usage_run_calls`) and the run and call that launched it, a subagent whose launching
+#: call never returned too, and keeps each id a record names as a short token or its
+#: stand-in (`usage_sources.kept_id`): a run read at 6 has no tracks, and its state may
+#: hold an id as its record wrote it.
+READING = 7
 
 #: The usage rows with tokens and no cost, by model, the most tokens first. A row's
 #: tokens are its priced kinds; `reasoning_tokens` is part of `output_tokens`.
