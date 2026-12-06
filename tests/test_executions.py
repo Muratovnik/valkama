@@ -802,7 +802,9 @@ class ExecutionRecordTests(LaunchHarness):
     def end_in_the_launch_gap(self, path: str) -> None:
         reference = self.item(f"gone at once by {path}")
         ingest = executions.op_ingest_session_event
+        # What the other thread saw, asserted here: a failure on that thread is only printed.
         in_the_gap: list[str] = []
+        threads: list[threading.Thread] = []
 
         def elsewhere() -> None:
             other = store.connect()
@@ -813,7 +815,9 @@ class ExecutionRecordTests(LaunchHarness):
                     executions.stop_work_item(other, reference)
                     in_the_gap.append("stopped")
             except runner.LaunchError as error:
-                self.assertIn("is still starting", str(error))
+                in_the_gap.append(f"refused: {error}")
+            except Exception as error:  # noqa: BLE001 -- reported on the test's thread
+                in_the_gap.append(f"{type(error).__name__}: {error}")
             finally:
                 other.close()
 
@@ -822,13 +826,21 @@ class ExecutionRecordTests(LaunchHarness):
             if event["event"] == "session_start":
                 self.processes[-1].code = 0
                 thread = threading.Thread(target=elsewhere)
+                threads.append(thread)
                 thread.start()
                 thread.join(10)
             return answer
 
         with mock.patch.object(executions, "op_ingest_session_event", side_effect=start_then_end):
             started = executions.launch_work_item(self.conn, self.packet(reference))
-        self.assertEqual([], in_the_gap, "the launch was ended before its start was recorded")
+        self.assertEqual(1, len(threads))
+        self.assertFalse(threads[0].is_alive(), "the reap or stop in the gap did not finish")
+        if path == "reap":
+            self.assertEqual([], in_the_gap, "the launch was ended before its start was recorded")
+        else:
+            self.assertEqual(
+                [f"refused: work item {reference} is still starting; stop it again"], in_the_gap
+            )
         self.assertEqual("running", self.attempts(reference)[0]["status"])
 
         self.assertEqual(
