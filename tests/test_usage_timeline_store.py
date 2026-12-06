@@ -221,6 +221,28 @@ class TracksAddUpTests(TimelineCase):
         self.assert_left_out_is_the_run_s("sess-1", "kid")
         self.assertEqual(600, self.run_row("sess-1", "kid")["parent_seconds"])
 
+    def test_a_claude_subagent_s_tracks_are_its_segments_and_its_row(self) -> None:
+        main = ClaudeRun(self.session("sess-1").path, "sess-1")
+        child = self.subagent("sess-1", "a1b2c3")
+        main.prompt(0)
+        main.reply(10, tools=(("call-run", "Agent"),))
+        main.agent_done(60, "call-run", "a1b2c3")
+        main.end_turn(70)
+        child.prompt(12, origin=None)
+        child.reply(20, tools=(("call-read", "Read"),))
+        child.result(30, "call-read")
+        child.end_turn(50)
+        self.read()
+        self.assertEqual(
+            [(12, 20, MODEL), (20, 30, TOOL), (30, 50, MODEL)], self.track("sess-1", "a1b2c3")
+        )
+        for agent in ("", "a1b2c3"):
+            with self.subTest(agent=agent):
+                self.assert_covers("sess-1", agent)
+                self.assert_work_is_the_segments("sess-1", agent)
+                self.assert_left_out_is_the_run_s("sess-1", agent)
+        self.assertEqual(50, self.run_row("sess-1")["subagent_seconds"])
+
 
 class CallsHoldTests(TimelineCase):
     """O4: what the calls held adds up to the time of `tool` and of `background`."""
@@ -229,17 +251,21 @@ class CallsHoldTests(TimelineCase):
         self.claude(claude_run())
         self.attention(SESSION, CLAUDE_ATTENTION)
         self.read()
-        rows = {row["call_id"]: row for row in self.calls(SESSION) if row["kind"] == "call"}
+        calls = [row for row in self.calls(SESSION) if row["kind"] == "call"]
+        # Summed over the rows themselves: keyed by id, two rows of one id would count once.
+        self.assertEqual(len(calls), len({row["call_id"] for row in calls}))
+        self.assertNotIn(None, [row["call_id"] for row in calls])
         self.assertAlmostEqual(
-            sum(float(row["held_seconds"]) for row in rows.values()),
+            sum(float(row["held_seconds"]) for row in calls),
             self.seconds_in(SESSION, "", (TOOL,)),
             delta=0.001,
         )
         self.assertAlmostEqual(
-            sum(float(row["held_background_seconds"]) for row in rows.values()),
+            sum(float(row["held_background_seconds"]) for row in calls),
             self.seconds_in(SESSION, "", (BACKGROUND,)),
             delta=0.001,
         )
+        rows = {row["call_id"]: row for row in calls}
         self.assertEqual(280, rows["call-wait"]["held_background_seconds"])
         self.assertEqual(
             (500, 300, 1),
@@ -312,14 +338,22 @@ class ReadAgainTests(TimelineCase):
         run.prompt(400)
         run.end_turn(410)
         self.read()
-        settled = int(json.loads(self.run_row()["state"])["timeline"]["numbered"][0])
+        settled, settled_calls = json.loads(self.run_row()["state"])["timeline"]["numbered"]
         self.assertGreater(settled, 0)
+        self.assertGreater(settled_calls, 0)
         before = self.both("sess-1")
+        background = self.run_row()["background_seconds"]
         run.notice(900, tool="Bash", task="task-2")
         run.end_turn(910)
         self.read()
         after = self.both("sess-1")
         self.assertEqual(before[0][:settled], after[0][:settled])
+        self.assertEqual(before[1][:settled_calls], after[1][:settled_calls])
+        # The figures agree with the tracks after the late notice as well, and the pause
+        # before it stays a person's: the run gains the late command's own wait alone.
+        self.assert_work_is_the_segments("sess-1")
+        self.assert_left_out_is_the_run_s("sess-1")
+        self.assertEqual((80.0, 570.0), (background, self.run_row()["background_seconds"]))
         # The first command held the pause its notice ended, and the late one only what
         # came after its own turn.
         held = {row["call_id"]: row["held_background_seconds"] for row in self.calls("sess-1")}
