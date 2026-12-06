@@ -666,7 +666,9 @@ in its active state unless one of its steps is still claimed. A task at work sta
 held: with no ready state to requeue it in, a release, the tick or release of its
 last held step and a takeover of its stale claim are refused, and its lapsed lease
 is not released at all. Any transition but to an active or blocked state ends the
-item's claims, as a close does.
+item's claims, as a close does. The same close sent to an item closed in that state
+already writes nothing: its `closed_at` and `last_claim_ref` stay those of the close,
+and `warnings` says it is there already.
 `list_work_items` with `owner` set to a holder exactly as `claim_ref` spells it
 lists that holder's items.
 

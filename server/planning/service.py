@@ -2372,9 +2372,12 @@ def _transition(
     followed = _following(conn, row, following, cancel)
     gate = _cancel_point(conn, row, followed) if gated and cancel else None
     opened = target["category"] == model.SERVICE_CATEGORY
-    if opened and current["state_id"] == target["state_id"]:
+    if (opened or target["is_terminal"]) and current["state_id"] == target["state_id"]:
+        # Not an entry: a finished item closed when it entered its finished state, and a
+        # second close would move that moment, drop its last holder and read as a new close.
         answer = read_model.present(conn, row, full=True)
-        answer["warnings"] = [f"{read_model.reference(conn, row)} is accepted and open already"]
+        stands = "accepted and open" if opened else f"in {target['name']}"
+        answer["warnings"] = [f"{read_model.reference(conn, row)} is {stands} already"]
         return answer
     into_review = (
         target["category"] == transitions.REVIEW and current["category"] != transitions.REVIEW
