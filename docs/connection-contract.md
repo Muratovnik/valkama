@@ -4395,7 +4395,11 @@ cancelled.`; one with a summary keeps its `done` and gets `next` `Nothing: cance
 with MAIN-3, the goal or stage it served.`, the summary before staying a report in
 its comments. The goal's or stage's `reason`, when the move gives one, is each
 summary's `why`. Their claims and step claims end and their requests end as
-[a close ends the claims](#a-close-ends-the-claims) says. An item of the list whose
+[a close ends the claims](#a-close-ends-the-claims) says. What was put off until an
+item of the list comes back as that item closes, as [putting work off](#putting-work-off)
+says, unless the cancel closes it too: the goal or stage itself, or another item of the
+list, put off until its own work is cancelled where it stands, and the cancel ends its
+condition. An item of the list whose
 workflow reaches no `cancelled` state refuses the whole cancel, before any list is
 handed over: `[transition] MAIN-14 is under MAIN-3 and cannot be cancelled from where
 it stands`. `cancels` with any other move, a task's cancel among them, is refused with

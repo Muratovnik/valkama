@@ -2356,11 +2356,13 @@ def _transition(
     gated: bool = False,
     agreed: composed.Text | str | None = None,
     decided: Decided | None = None,
+    closing_with: frozenset[str] = frozenset(),
 ) -> dict:
     """`transition_work_item`, sparing the refusals named in `spared`; `ruled` is the
     label whose rule accepts the item on this move (`label_rule`); `agreed` is the line
     of the summary of decisions a cancel the sessions agreed to marks (`cancel_agreed`);
-    `decided` the agent's own decision the move carries out (`decided_move`)."""
+    `decided` the agent's own decision the move carries out (`decided_move`);
+    `closing_with` the items the same cancel closes, which this close brings none of back."""
 
     row = _row_for_write(conn, reference, expected_revision)
     # The agent's own decision names its basis, as an assignment does.
@@ -2445,7 +2447,7 @@ def _transition(
         closing.note(conn, identity, author)
     brought_back: list[str] = []
     if cancelling is not None:
-        warnings += _cancel_under(conn, cancelling, note, author, brought_back)
+        warnings += _cancel_under(conn, identity, cancelling, note, author, brought_back)
     _write(conn, row, updates, parameters)
     if gives is not None:
         _accepted(
@@ -2500,7 +2502,7 @@ def _transition(
     if target["is_terminal"] and not current["is_terminal"]:
         # What was put off until this item comes back in the same transaction.
         how = "cancelled" if target["category"] == "cancelled" else "completed"
-        brought_back += _return_waiting(conn, [identity], how)
+        brought_back += _return_waiting(conn, [identity], how, closing_with)
     asked = None
     if into_review:
         asked = questions.ask(
@@ -2717,13 +2719,20 @@ def _return_counted_now(conn: sqlite3.Connection, identity: str) -> None:
         return_deferred(conn, due)
 
 
-def _return_waiting(conn: sqlite3.Connection, items: list[str], because: str) -> list[str]:
+def _return_waiting(
+    conn: sqlite3.Connection,
+    items: list[str],
+    because: str,
+    closing_with: frozenset[str] = frozenset(),
+) -> list[str]:
     """Bring back what was put off until one of `items`, which closed or goes; the
-    references of those whose condition came with it."""
+    references of those whose condition came with it. What `closing_with` names stays:
+    the write closes it too, and that move out of deferred ends its condition."""
 
     found = (
         return_deferred(conn, deferral.Due(waiting_id, because, until_id, None))
         for waiting_id, until_id in deferral.waiting(conn, items)
+        if waiting_id not in closing_with
     )
     return [reference for reference in found if reference is not None]
 
@@ -3392,6 +3401,7 @@ _CASCADE_SPARES = frozenset({"person_spoke"})
 
 def _cancel_under(
     conn: sqlite3.Connection,
+    served_id: str,
     cancelling: _Cancelling,
     why: str,
     author: str | None,
@@ -3406,10 +3416,18 @@ def _cancel_under(
     keeps what it did and says nothing comes next. The new summary is a new report,
     and the one before stays in the comments. `why`, the reason the goal or stage was
     cancelled for, is each summary's `why` when there is one.
+
+    Nothing the cancel closes comes back on the way: a goal or stage `served_id`, or one
+    of the list, put off until an item of the list, is cancelled in this write, and
+    bringing it back first would move it, and the goal's own write, read before, would
+    meet a revision it never read.
     """
 
     warnings: list[str] = []
     served = cancelling.listing.reference
+    closing_with = frozenset(
+        [served_id, *(str(found["work_item_id"]) for found in cancelling.listing.rows)]
+    )
     reason = f"cancelled with {served}"
     for found, target in zip(cancelling.listing.rows, cancelling.targets, strict=True):
         identity = str(found["work_item_id"])
@@ -3421,6 +3439,7 @@ def _cancel_under(
             reason=reason,
             author=author,
             spared=_CASCADE_SPARES,
+            closing_with=closing_with,
         )
         warnings += moved["warnings"]
         brought_back += moved.get("brought_back", [])
