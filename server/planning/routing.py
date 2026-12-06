@@ -170,7 +170,9 @@ class PlanningRouting:
                     present[data_scope_id] = _space_names(store)
                 finally:
                     store.close()
-            except (sqlite3.Error, scopes.ScopeError, ScopeError):
+            except (sqlite3.Error, scopes.ScopeError, ContractError):
+                # A store that does not open, or opens and names no valid identity,
+                # is one unread source; the walk goes on to the next.
                 self.unopened_attached += 1
                 continue
         return present
@@ -347,11 +349,16 @@ class PlanningRouting:
                 continue
             try:
                 attached = scopes.open_readonly(item)
-            except scopes.ScopeError:
+            except (scopes.ScopeError, sqlite3.Error):
                 continue
             try:
-                metadata = read_store_metadata(attached)
-                if metadata["data_scope_id"] == space_ref["data_scope_id"]:
+                try:
+                    data_scope_id = read_store_metadata(attached)["data_scope_id"]
+                except (sqlite3.Error, ContractError):
+                    # Another store on the list that names no identity is not this
+                    # space's, and costs this read nothing.
+                    continue
+                if data_scope_id == space_ref["data_scope_id"]:
                     yield attached
                     return
             finally:

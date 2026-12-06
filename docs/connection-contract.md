@@ -2391,7 +2391,7 @@ spaces» lists: those of the store this service writes and of each attached stor
 opens, as the directory of spaces and the read of every source's questions take them
 ([The panel of open questions](#the-panel-of-open-questions)). Each `oldest` is chosen
 across the stores. A source those reads could not reach is named in `coverage` with
-their reason and counted nowhere: an attached store that does not open
+their reason and counted nowhere: an attached store that does not open, or opens and names no identity
 (`store_unreadable`), which names no identity, so only a space the registry binds there
 is named; an attached store with no questions (`requests_unavailable`); and a space the
 registry binds in a store this service neither writes nor has attached. A store an earlier build wrote counts its questions alone, since its
@@ -5390,7 +5390,8 @@ of the coverage is one space, by `space_ref`. Their list envelopes include sourc
 coverage and a truncation flag. A source that was not read says why in `reason`,
 as one stable code: `store_not_attached` (a project's space lives in a store this
 server neither owns nor has attached), `store_unreadable` (an attached store could
-not be opened), `attached_list_unreadable` (the list of attached stores could not
+not be opened, or opened and named no identity: such a store costs its own spaces
+alone, wherever it stands on the list), `attached_list_unreadable` (the list of attached stores could not
 be read), `space_missing` (the store holds no such space), `search_failed` (the
 store opened but the search failed there) or `requests_unavailable` (an attached
 store predates human requests). The exact reads and writes name one space by
