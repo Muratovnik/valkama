@@ -46,11 +46,13 @@
  * between periods, and up and down between a period and its segments that act.
  *
  * A period is never narrower than a pointer can hit, and no wider than that forces a span to be:
- * one that fits the chart at that width never scrolls. A span wider than the chart scrolls
- * sideways inside it, the scale staying in view, and fades toward an edge past which periods are
- * hidden. A past span opens on its first periods; a `live` one, whose last periods move on with
- * the clock, opens on its running period at the frame's end and keeps it there until the reader
- * scrolls away (`usePlotFrame`). The plot's x scale is one share of its width per period, from
+ * one that fits the chart at that width never scrolls, and one short of the chart's room by less
+ * than a column fits too, each period with its half of the gaps beside it still a target. A span
+ * wider than that scrolls by a column at least, never by a sliver, sideways inside the chart,
+ * the scale staying in view, and fades toward an edge past which periods are hidden
+ * (`periodPlot.css`). A past span opens on its first periods; a `live` one, whose last periods
+ * move on with the clock, opens on its running period at the frame's end and keeps it there until
+ * the reader scrolls away (`usePlotFrame`). The plot's x scale is one share of its width per period, from
  * the field's start (`field`, `--period-count`).
  *
  * A chart that `frames` takes a span of its periods as well as one: a frame dragged along the
