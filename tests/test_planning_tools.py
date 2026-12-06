@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
@@ -865,6 +866,51 @@ class PlanningCompactReadTests(unittest.TestCase):
                 self.assertRaisesRegex(planning_api.PlanningHttpError, said),
             ):
                 self.call("search_work_items", **arguments)
+
+    def test_paging_several_queries_answers_each_item_once_through_both_entries(self) -> None:
+        """An item two queries rank differently comes once over the whole walk, naming
+        both queries, whether the tool or the HTTP read pages it."""
+
+        for title in ("Cedar", "Cedar birch"):
+            self.call("create_work_item", space="QA", title=title)
+
+        def by_tool(queries: list[str], offset: int) -> dict:
+            return self.call("search_work_items", queries=queries, limit=1, offset=offset)
+
+        def by_http(queries: list[str], offset: int) -> dict:
+            status, answer = planning_api.handle_get(
+                self.conn,
+                "/api/planning/search",
+                {"q": queries, "limit": ["1"], "offset": [str(offset)]},
+            )
+            self.assertEqual(200, status)
+            return answer
+
+        def walk(read: Callable[[list[str], int], dict], queries: list[str]) -> list[dict]:
+            rows: list[dict] = []
+            offset: int | None = 0
+            while offset is not None:
+                answer = read(queries, offset)
+                rows.extend(answer["work_items"])
+                offset = answer["next_offset"]
+            return rows
+
+        for entry, read in (("tool", by_tool), ("http", by_http)):
+            with self.subTest(entry):
+                # The controls: each query alone.
+                alone = {
+                    query: [row["reference"] for row in walk(read, [query])]
+                    for query in ("cedar", "birch")
+                }
+                self.assertEqual(2, len(alone["cedar"]))
+                self.assertEqual(1, len(alone["birch"]))
+                rows = walk(read, ["cedar", "birch"])
+                self.assertEqual(sorted(alone["cedar"]), sorted(row["reference"] for row in rows))
+                self.assertEqual(
+                    {reference: ["cedar"] for reference in alone["cedar"]}
+                    | {alone["birch"][0]: ["cedar", "birch"]},
+                    {row["reference"]: row["found_by"] for row in rows},
+                )
 
     def test_a_search_adds_the_pick_by_any_word_as_rows(self) -> None:
         answer = self.call("search_work_items", query="umbrella stand")

@@ -280,6 +280,59 @@ class SearchPageTests(_Store):
         self.assertEqual((False, None), (rest["truncated"], rest["next_offset"]))
         self.assertEqual(1, len(rest["work_items"]))
 
+    def walk(self, query: object, **options: object) -> list[list[dict]]:
+        """Every page of a search, read from each `next_offset` until it is None."""
+
+        pages: list[list[dict]] = []
+        offset: int | None = 0
+        while offset is not None:
+            answer = self.page(query, offset=offset, **options)
+            pages.append(answer["work_items"])
+            offset = answer["next_offset"]
+        return pages
+
+    def test_a_walk_of_several_queries_answers_each_item_once_on_its_best_page(self) -> None:
+        """The queries rank an item at different places, and each page used to answer
+        the items of every query's own slice of it: an item first in one query and
+        second in another came again on the next page, and each page named only the
+        queries that found it there."""
+
+        self.item("Cedar")
+        self.item("Cedar birch")
+        self.item("Cedar fence post")
+        # Last for `cedar`, which only its description holds, and first or second for
+        # `birch`: its page is read before `cedar`'s reaches it.
+        self.item("Birch bark", description="stacked beside the cedar")
+        queries = ["cedar", "birch"]
+        # The controls: each query alone, paged as one query always was.
+        alone = {
+            query: [row["reference"] for page in self.walk(query, limit=1) for row in page]
+            for query in queries
+        }
+        self.assertEqual(4, len(alone["cedar"]))
+        self.assertEqual(2, len(alone["birch"]))
+        pages = self.walk(queries, limit=1)
+        walked = [row["reference"] for page in pages for row in page]
+        self.assertEqual(sorted(set(alone["cedar"]) | set(alone["birch"])), sorted(walked))
+        self.assertEqual(len(set(walked)), len(walked), walked)
+        for number, page in enumerate(pages):
+            for row in page:
+                with self.subTest(row=row["reference"]):
+                    # Every query that found it, whichever page that query had it on.
+                    self.assertEqual(
+                        [query for query in queries if row["reference"] in alone[query]],
+                        row["found_by"],
+                    )
+                    # It stands on the page of its best place among the queries.
+                    self.assertEqual(
+                        min(
+                            alone[query].index(row["reference"])
+                            for query in queries
+                            if row["reference"] in alone[query]
+                        ),
+                        number,
+                    )
+
     def test_too_many_queries_or_none_are_refused(self) -> None:
         with self.assertRaisesRegex(ValueError, f"at most {service.MAX_QUERIES} queries"):
             self.page([f"word{number}" for number in range(service.MAX_QUERIES + 1)])
