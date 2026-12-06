@@ -429,9 +429,10 @@ def _end_sessions(
     As the client that ran them: an event may create its session's row, and a row
     created under another name is a session no client can open again. A session
     a newer attempt already runs under, as a resume does, is left to that
-    attempt's end, with the claim that follows it. That is read and the end
-    written in one transaction, and a launch links its session in the one it
-    records its start in (`_launch_reserved`), so no start falls between them.
+    attempt's end, with the claim that follows it (`_carried_by_another_attempt`).
+    That is read and the end written in one transaction, and a launch links its
+    session in the one it records its start in (`_launch_reserved`), so no start
+    falls between them.
     """
 
     execution_id = str(item.get("execution_id") or "")
@@ -447,12 +448,29 @@ def _end_sessions(
             event["detail"] = detail
         conn.execute("BEGIN IMMEDIATE")
         try:
-            if not execution_service.carried_by_another_attempt(conn, session_id, execution_id):
+            if not _carried_by_another_attempt(conn, session_id, execution_id):
                 op_ingest_session_event(conn, event)
             conn.commit()
         except Exception:
             conn.rollback()
             raise
+
+
+def _carried_by_another_attempt(
+    conn: sqlite3.Connection, session_id: str, execution_id: str
+) -> bool:
+    """Whether another attempt still runs under this session: linked to it, its row
+    open, and its launch registered with the runner.
+
+    The runner registers a launch before the launch records its start and link,
+    so an attempt linked by then is already held. A row left open with no launch
+    behind it, as one is whose ending could not be recorded, carries nothing.
+    """
+
+    return any(
+        runner.RUNNER.holds(other)
+        for other in execution_service.open_attempts_on(conn, session_id, execution_id)
+    )
 
 
 def _keep_announced_session(conn: sqlite3.Connection, item: dict, client: str) -> None:

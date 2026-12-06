@@ -811,6 +811,17 @@ class Runner:
             + [item for item in argv[1:] if item.startswith("-") or item in ("exec", "resume")],
         }
 
+    def holds(self, execution_id: str) -> bool:
+        """Whether a launch of this attempt is registered here.
+
+        From its spawn until a reap or a stop takes it, so its process runs or has
+        just ended unseen; an attempt whose launch was never here, or was taken,
+        has no process this platform could still be running.
+        """
+
+        with self._lock:
+            return any(live.execution_id == execution_id for live in self._running.values())
+
     def poll(self, reference: str) -> int | None:
         with self._lock:
             live = self._running.get(reference)

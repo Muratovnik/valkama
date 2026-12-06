@@ -956,6 +956,29 @@ class ExecutionRecordTests(LaunchHarness):
         )
         self.assertEqual("ended", sessions.session_context(self.conn, shared)["status"])
 
+    def test_an_attempt_left_open_with_no_process_does_not_keep_a_session_running(self) -> None:
+        # An attempt whose ending could not be recorded, nor its row closed, stays open
+        # with no process behind it. The resume of its session ends that session all the same.
+        reference = self.item("left open")
+        first = executions.launch_work_item(self.conn, self.packet(reference))
+        self.processes[-1].code = 1
+        refused = sqlite3.OperationalError("disk I/O error")
+        with (
+            mock.patch.object(execution_service, "close_execution", side_effect=refused),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            executions.reap_launches(self.conn)
+        left = {a["execution_id"]: a["ended_at"] for a in self.attempts(reference)}
+        self.assertEqual({first["execution_id"]: None}, left, "the row stays open")
+
+        second = executions.launch_work_item(self.conn, self.packet(reference, resume=True))
+        shared = first["client_session_id"]
+        self.assertEqual(shared, second["client_session_id"])
+        self.assertEqual("active", sessions.session_context(self.conn, shared)["status"])
+        self.processes[-1].code = 0
+        executions.reap_launches(self.conn)
+        self.assertEqual("ended", sessions.session_context(self.conn, shared)["status"])
+
     def test_a_closed_attempt_is_not_marked_running_again(self) -> None:
         reference = self.item("closed first")
         started = executions.launch_work_item(self.conn, self.packet(reference))
