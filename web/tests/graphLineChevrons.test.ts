@@ -176,6 +176,14 @@ describe('chevrons of lines side by side', () => {
     expect(drawn([along('a', 0), along('z', -6), along('b', 12)])).toEqual({ a: 0, z: 0, b: 4 })
   })
 
+  it("give way to an earlier line's chevrons where its route has bent before them, counted from its source", () => {
+    // a comes down 200 and turns right along 0: its chevrons stand at 100, 300, 500 and 700 along
+    // it, on the turn's run at x 100, 300, 500 and 700, beside b's 12 below; counted from the
+    // turn instead, they would stand at x 200, 400 and 600, clear of b's.
+    const a = { ...along('a', 0), points: [{ x: 0, y: -200 }, ...along('a', 0).points] }
+    expect(drawn([a, along('b', 12)])).toEqual({ a: 5, b: 0 })
+  })
+
   it('all stand on a line of the card in hand, and another line gives way to them whatever the order', () => {
     expect(drawn([along('a', 0), along('b', 12)], 'b-to')).toEqual({ a: 0, b: 4 })
     expect(drawn([along('a', 0), along('b', 12)], 'a-from')).toEqual({ a: 4, b: 0 })
