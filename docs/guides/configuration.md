@@ -91,7 +91,8 @@ Planning store untouched. `projects check` compares the inventory and
 projection; `projects doctor` reports the same health result. Both also list
 in `foreign_bindings` each planning binding whose space lives in neither the
 main store nor an attached one that the planning reads answer from: a store
-whose only file on the list is a set-aside copy counts as not attached.
+whose file they answer from cannot be read counts as not attached, even while
+another file on the list that carries it, set aside, can be.
 `unreadable_stores` counts the stores, main or attached, that could not be read,
 with each attached file that now holds another store than the one it recorded
 when attached. A foreign binding leaves `ok` unchanged,

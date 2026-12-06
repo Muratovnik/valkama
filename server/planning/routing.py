@@ -300,8 +300,9 @@ class PlanningRouting:
         `store_unreadable`: an attached store could not be opened, and it may be the
         space's -- an unopened store names no `data_scope_id` to tell.
         `attached_list_unreadable`: the list of attached stores could not be read.
-        `store_ambiguous`: only a second attached file carrying the store's identity, a
-        copy of it, holds the space, and that file is not read in the store's place.
+        `store_ambiguous`: only a set-aside file carrying the store's identity, usually a
+        copy, holds the space, and it is not read in place of the file the store is
+        read from.
         `space_missing`: the store holds no such space.
         """
 

@@ -29,8 +29,9 @@ def federated_spaces() -> dict:
     store this build cannot read -- one an earlier build wrote answers without the
     columns asked for -- is marked unavailable with the reason, and the others are
     listed as they are. `reason` names why as a stable code: `store_unreadable`;
-    `store_ambiguous` for a copy of a store, or `store_replaced` for a file that
-    carries another store than the one it recorded when attached. Those two are set
+    `store_ambiguous` for a file carrying a store read from another file, usually a
+    copy, or `store_replaced` for a file that carries another store than the one it
+    recorded when attached. Those two are set
     aside as the planning reads set them aside (`scopes.place`), and none of their
     spaces is listed.
     """

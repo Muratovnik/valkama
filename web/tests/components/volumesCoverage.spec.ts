@@ -24,7 +24,7 @@ afterEach(() => {
 
 /**
  * A store attached beside the main one, which the read could not open, and a space only a
- * second copy of a store already read holds, which the read set aside.
+ * set-aside file holds, one that carries a store the read takes from another file.
  */
 const SKIPPED = [
   {
@@ -42,7 +42,7 @@ const WORDS = {
     incomplete: 'Results are incomplete. Some sources are unavailable.',
     sources: [
       'BETA: Store could not be opened',
-      'GAMMA: Only in a set-aside copy of a store already read',
+      'GAMMA: Only in a set-aside file; another file with the same store is read instead',
     ],
     ownStore:
       'Goals, work outside goals, the flow and the estimates count the main store’s spaces only.',
@@ -51,7 +51,7 @@ const WORDS = {
     incomplete: 'Результаты неполные. Некоторые источники недоступны.',
     sources: [
       'BETA: Хранилище не открылось',
-      'GAMMA: Только в копии уже прочитанного хранилища, а копия не читается',
+      'GAMMA: Только в файле, который не читается; вместо него читается другой файл с тем же хранилищем',
     ],
     ownStore:
       'Цели, работа вне целей, поток и оценки считают только пространства основного хранилища.',

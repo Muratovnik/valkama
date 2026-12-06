@@ -158,9 +158,18 @@ class ScopeTests(CliTestCase):
             ],
         )
 
+        # Neither detail calls the file a copy: an original can be set aside behind its
+        # copy, and the files cannot tell which is which.
+        behind_primary = (
+            "carries the same store as the main store 'personal', which is read instead"
+        )
+        behind_other = (
+            "carries the same store as 'other', which is read instead;"
+            " if 'other' is the copy, detach it"
+        )
         lines = {line.split()[0]: line for line in self.invoke("scopes").splitlines()}
-        self.assertIn("SET ASIDE: copy of the 'personal' store, not read", lines["mine"])
-        self.assertIn("SET ASIDE: copy of the 'other' store, not read", lines["theirs"])
+        self.assertIn(f"SET ASIDE: {behind_primary}  ", lines["mine"])
+        self.assertIn(f"SET ASIDE: {behind_other}  ", lines["theirs"])
         self.assertIn(" ok ", lines["other"])
         self.assertNotIn("SET ASIDE", lines[scopes.PRIMARY_SCOPE])
         self.assertEqual(
@@ -172,11 +181,11 @@ class ScopeTests(CliTestCase):
         by_name = {scope["name"]: scope for scope in payload["scopes"]}
         self.assertEqual(["personal", "mine", "other", "theirs"], list(by_name))
         self.assertEqual(
-            (False, "store_ambiguous", "copy of the 'personal' store, not read"),
+            (False, "store_ambiguous", behind_primary),
             (by_name["mine"]["available"], by_name["mine"]["reason"], by_name["mine"]["detail"]),
         )
         self.assertEqual(
-            (False, "store_ambiguous", "copy of the 'other' store, not read"),
+            (False, "store_ambiguous", behind_other),
             (
                 by_name["theirs"]["available"],
                 by_name["theirs"]["reason"],
@@ -220,7 +229,7 @@ class ScopeTests(CliTestCase):
                 handle.write("{not json")
 
         for argv, message, before in (
-            (("attach", "mine", copy), "copy of the 'personal' store", None),
+            (("attach", "mine", copy), "attach: that database file carries the same store", None),
             (("detach", "nowhere"), "no attached scope named 'nowhere'", None),
             (("scopes",), "scopes: cannot read the scope registry", broken_list),
         ):

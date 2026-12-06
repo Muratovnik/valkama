@@ -5395,20 +5395,20 @@ than the one it held when attached: such a store costs its own spaces alone,
 wherever it stands on the list, and a copy of it is not read in its place while
 the main store or an entry that recorded it stands for it),
 `attached_list_unreadable` (the list of attached stores could not be read),
-`store_ambiguous` (only a copy of the store holds the space: another file that
-carries the same identity, as `store.copy_store` makes one, is set aside). One
-identity is read from one file: the main store for its own; else the attached
-entry that recorded that identity when it was attached, first on the list, whether
-its file can be read now or not; else, among the entries that record none, the
-first readable file on the list that carries it. An entry records none when it was
-attached before identities were recorded, while its file could not be read, or
-while a listed file that records none could not be read and so might be the store
-it was copied from; an attach later records the store of such an entry once every
-listed file that records none can be read and no other listed file carries that
-store. Two files on the list that carry one identity and record none therefore
-keep none, and the order of the list decides between them. Every other file
-carrying the identity is set aside, and the directory and every read take the same
-file. `GET /api/scopes` and `valkama scopes --json` give a set-aside file
+`store_ambiguous` (only a set-aside file holds the space: a file that carries the
+identity of a store read from another file on the list). One identity is read from
+one file: the main store for its own; else the attached entry that recorded that
+identity when it was attached, first on the list, whether its file can be read now
+or not; else, among the entries that record none, the first readable file on the
+list that carries it. Every other file carrying the identity is set aside, and the
+directory and every read take the same file. The set-aside file is usually a copy,
+as `store.copy_store` makes one, but the files cannot tell a copy from its store:
+an entry attached while its file could not be read records none, so a copy of that
+store attached while the file still could not be read records the identity, and
+the store's own file is set aside once it is back. A set-aside file's `detail`
+therefore names the entry read instead without calling either file a copy, and,
+when that entry is attached rather than the main store, says to detach it if it is
+the copy. `GET /api/scopes` and `valkama scopes --json` give a set-aside file
 `available: false` with `store_ambiguous` in `reason`, or `store_replaced` for a
 file that holds another store than the one it recorded, and list none of its
 spaces; the search across scopes (`GET /api/search?scope=all`) names either in
@@ -5424,6 +5424,19 @@ store's ahead of an attached store's, before it cuts the page; a query that is a
 first the same way. A request detail or mutation returns the confirmed request with
 its target; attached stores remain read-only. Existing Planning searches and
 the complete space read model keep their existing scope and limits.
+
+Each entry of the list of attached stores records the store its file carried, in
+one of three forms: no `data_scope_id` key (attached before identities were
+recorded), `null` (its file could not be read when it was attached) or the
+identity its file carried then. An attach records the identity of
+the new file only while the main store and every listed entry without the key can
+be read, since such a file might be the store it was copied from; it records the
+identity of an entry that has none, in either form, under the same condition, when
+that entry's file can be read and no other listed file carries the identity. An
+entry recorded `null` holds back no attach: its file named no store when attached,
+and it may be a path a store is created at later. Two files on the list that carry
+one identity and record none therefore keep none, and the order of the list
+decides between them.
 
 An attached store is read as it is and never migrated, so one another build wrote
 may lack a table or a column a read names. The stamp does not tell, since an added

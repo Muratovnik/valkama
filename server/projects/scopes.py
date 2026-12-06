@@ -185,8 +185,8 @@ def attach(primary_db: str, name: str, path: str, label: str = "") -> list[dict]
     the store it was taken from, so a record is made only where the choice is unambiguous:
 
     - A file that carries the identity of a store already on the list -- the main store,
-      an entry that records it, or a readable entry that records none -- is a copy of it
-      and is refused.
+      an entry that records it, or a readable entry that records none -- is refused: one of
+      the two is a copy, and the refusal names the other without saying which.
     - The new file records its store only while every file the list holds without a
       record (no key) and the main store can be read now: one of those could be the store
       it was copied from. Otherwise it is saved without a record, and the order of the
@@ -241,8 +241,8 @@ def attach(primary_db: str, name: str, path: str, label: str = "") -> list[dict]
         identity = _identity(entry, IDENTITY_READ_WAIT_SECONDS)
         if identity is not None and identity in holders:
             raise ScopeError(
-                f"that database file is a copy of the {holders[identity]['name']!r} store: it"
-                " carries the same identity, and one store is read from one file"
+                "that database file "
+                + _same_store(holders[identity], "and one store is read from one file")
             )
         if identity is None:
             entry["data_scope_id"] = None
@@ -306,7 +306,7 @@ class Placement:
     """Whether one file on the list is read, and if not, why.
 
     `status` is `READ`; `UNREADABLE`, the file named no store when it was looked at;
-    `SET_ASIDE`, it is a copy of the store `holder` is read from; or `REPLACED`, it
+    `SET_ASIDE`, it carries the store `holder` is read from; or `REPLACED`, it
     carries another store than the one recorded when it was attached.
     """
 
@@ -321,9 +321,12 @@ def place(observed: Sequence[tuple[dict, str | None]]) -> list[Placement]:
     could not be read. One identity is one store, read from one file, its authority: the
     main store for its own identity; else the first entry that recorded the identity when
     it was attached (`attach`), readable now or not; else, among entries that record
-    none, the first whose file carries it. Every other file carrying the identity is a
-    copy -- `store.copy_store` makes one, identity and all -- and is set aside, so a copy
-    is never read in place of its store, even while the store's own file cannot be read.
+    none, the first whose file carries it. Every other file carrying the identity is set
+    aside: usually a copy -- `store.copy_store` makes one, identity and all -- though the
+    files cannot tell which one is. A file is never read in place of an entry that recorded
+    its store, even while that entry's file cannot be read; the main store stands for its
+    store only while its identity is read, so a caller that reads it from the open main
+    store, as routing does, never reads another file in its place.
     A file that carries another store than the one it recorded was replaced, and is read
     as neither. Every reader of the list -- the planning reads, the listing and the
     search across scopes -- places its files here, so each sets aside the same ones.
@@ -351,10 +354,27 @@ def place(observed: Sequence[tuple[dict, str | None]]) -> list[Placement]:
 
 
 def placement_detail(scope: dict, placement: Placement) -> str:
-    """What a file `place` does not read is, for a person, naming the store read instead."""
+    """What a file `place` does not read is, for a person, naming the file read instead.
+
+    A set-aside file is not called a copy: an original attached while it could not be read
+    can be set aside behind a copy attached while it still could not be, and nothing in the
+    files tells the two apart. So the detail names the entry read instead and, where that
+    entry can be detached, says what to do if it is the copy.
+    """
     if placement.status == SET_ASIDE and placement.holder is not None:
-        return f"copy of the {placement.holder['name']!r} store, not read"
+        return _same_store(placement.holder, "which is read instead")
     return f"the file holds another store than the one attached as {scope['name']!r}, not read"
+
+
+def _same_store(holder: dict, then: str) -> str:
+    """That a file carries the store `holder` is read from, without saying which is a copy.
+
+    The main store cannot be detached, so only an attached entry gets the advice.
+    """
+    if holder.get("primary"):
+        return f"carries the same store as the main store {holder['name']!r}, {then}"
+    name = repr(holder["name"])
+    return f"carries the same store as {name}, {then}; if {name} is the copy, detach it"
 
 
 def _identity(scope: dict, wait: float = 5.0) -> str | None:

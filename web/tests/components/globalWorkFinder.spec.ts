@@ -392,8 +392,10 @@ describe('global task finder', () => {
     // Eight codes name a reason of their own, and the raw sentence falls in `other`.
     const lines = wrapper.findAll('.finder-skipped-line').map((line) => line.text())
     expect(lines).toHaveLength(9)
-    // A space only a set-aside copy of a store holds says so, not «Could not be read».
-    expect(lines).toContain('Only in a set-aside copy of a store already read: K2')
+    // A space only a set-aside file holds says so, not «Could not be read».
+    expect(lines).toContain(
+      'Only in a set-aside file; another file with the same store is read instead: K2',
+    )
     expect(text).toContain(globalFinderMessages.en.finder.reasons.requests_unavailable)
     expect(text).toContain(globalFinderMessages.en.finder.reasons.other)
   })

@@ -18,7 +18,8 @@ export const globalFinderMessages = {
       reasons: {
         store_not_attached: 'Store not attached',
         store_unreadable: 'Store could not be opened',
-        store_ambiguous: 'Only in a set-aside copy of a store already read',
+        store_ambiguous:
+          'Only in a set-aside file; another file with the same store is read instead',
         attached_list_unreadable: 'List of attached stores could not be read',
         space_missing: 'Planning space missing from its store',
         binding_conflict: 'Space bound to another project',
@@ -60,7 +61,8 @@ export const globalFinderMessages = {
       reasons: {
         store_not_attached: 'Хранилище не подключено',
         store_unreadable: 'Хранилище не открылось',
-        store_ambiguous: 'Только в копии уже прочитанного хранилища, а копия не читается',
+        store_ambiguous:
+          'Только в файле, который не читается; вместо него читается другой файл с тем же хранилищем',
         attached_list_unreadable: 'Не удалось прочитать список подключённых хранилищ',
         space_missing: 'Пространства нет в его хранилище',
         binding_conflict: 'Пространство привязано к другому проекту',

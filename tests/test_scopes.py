@@ -91,12 +91,24 @@ class RegistryTests(ScopeCase):
         """A copy carries the identity of its store, and one identity is read from one file."""
 
         copy_of_primary = store.copy_store(self.primary, os.path.join(self._dir.name, "a"))
-        with self.assertRaisesRegex(scopes.ScopeError, "copy of the 'personal' store"):
+        # The refusal names the file the store is read from without calling either a copy:
+        # the files cannot tell which one is.
+        with self.assertRaises(scopes.ScopeError) as refused:
             scopes.attach(self.primary, "mine", copy_of_primary)
+        self.assertEqual(
+            "that database file carries the same store as the main store 'personal',"
+            " and one store is read from one file",
+            str(refused.exception),
+        )
         scopes.attach(self.primary, "work", self.work)
         copy_of_work = store.copy_store(self.work, os.path.join(self._dir.name, "b"))
-        with self.assertRaisesRegex(scopes.ScopeError, "copy of the 'work' store"):
+        with self.assertRaises(scopes.ScopeError) as refused:
             scopes.attach(self.primary, "work2", copy_of_work)
+        self.assertEqual(
+            "that database file carries the same store as 'work', and one store is read from"
+            " one file; if 'work' is the copy, detach it",
+            str(refused.exception),
+        )
         # A file not present yet names no identity to compare, and is attached as before.
         scopes.attach(self.primary, "later", os.path.join(self._dir.name, "absent.sqlite3"))
         self.assertEqual(
@@ -231,7 +243,7 @@ class RegistryTests(ScopeCase):
         fresh = self.make_store("fresh")
         scopes.attach(self.primary, "fresh", fresh)
         self.assertEqual({"work": ABSENT, "copy": ABSENT, "fresh": ABSENT}, self.written())
-        with self.assertRaisesRegex(scopes.ScopeError, "copy of the 'copy' store"):
+        with self.assertRaisesRegex(scopes.ScopeError, "same store as 'copy',"):
             scopes.attach(self.primary, "again", other_copy)
 
         os.replace(away, self.work)
@@ -256,6 +268,72 @@ class RegistryTests(ScopeCase):
         self.assertEqual({"later": None}, self.written())
         scopes.attach(self.primary, "work", self.work)
         self.assertEqual({"later": None, "work": self.identity_of(self.work)}, self.written())
+
+    def test_a_store_set_aside_behind_its_copy_is_described_without_calling_it_a_copy(
+        self,
+    ) -> None:
+        """A store attached while its file could not be read records none, so a copy
+        attached while it still cannot be records the store, and the store's own file is
+        set aside once it is back. The files cannot tell that from a copy appearing at a
+        path attached before its file existed, so the detail calls neither a copy: it names
+        the entry read instead and says to detach that entry if it is the copy, after which
+        the store is read from its own file."""
+
+        away = self.work + ".away"
+        os.replace(self.work, away)  # the drive is unplugged
+        scopes.attach(self.primary, "work", self.work)
+        copy = store.copy_store(away, os.path.join(self._dir.name, "c"))
+        scopes.attach(self.primary, "copy", copy)
+        os.replace(away, self.work)
+
+        listed = scopes.load(self.primary)
+        observed = [(scope, self.identity_of(scope["path"])) for scope in listed]
+        placements = scopes.place(observed)
+        self.assertEqual(
+            [scopes.READ, scopes.SET_ASIDE, scopes.READ], [item.status for item in placements]
+        )
+        self.assertEqual(
+            "carries the same store as 'copy', which is read instead;"
+            " if 'copy' is the copy, detach it",
+            scopes.placement_detail(listed[1], placements[1]),
+        )
+        scopes.detach(self.primary, "copy")
+        self.assertEqual({"personal": scopes.READ, "work": scopes.READ}, self.placed())
+
+    def test_a_copy_without_a_record_never_takes_the_record_of_a_store_listed_after_it(
+        self,
+    ) -> None:
+        """An attach fills in an entry without a record only for a store no entry records,
+        so a copy an older list holds before its recorded store stays set aside."""
+
+        work_id = self.identity_of(self.work)
+        copy = store.copy_store(self.work, os.path.join(self._dir.name, "c"))
+        scopes.save(
+            self.primary,
+            [
+                {"name": "copy", "path": copy},
+                {"name": "work", "path": self.work, "data_scope_id": work_id},
+            ],
+        )
+        scopes.attach(self.primary, "fresh", self.make_store("fresh"))
+        written = self.written()
+        self.assertEqual((ABSENT, work_id), (written["copy"], written["work"]))
+        placed = self.placed()
+        self.assertEqual((scopes.SET_ASIDE, scopes.READ), (placed["copy"], placed["work"]))
+
+    def test_while_the_main_store_cannot_be_read_an_attach_records_nothing(self) -> None:
+        """The new file may be a copy of the main store, so it is attached without a record,
+        and the main store is read in its place once it is back."""
+
+        copy_of_primary = store.copy_store(self.primary, os.path.join(self._dir.name, "a"))
+        away = self.primary + ".away"
+        os.replace(self.primary, away)
+        try:
+            scopes.attach(self.primary, "mine", copy_of_primary)
+        finally:
+            os.replace(away, self.primary)
+        self.assertEqual({"mine": ABSENT}, self.written())
+        self.assertEqual({"personal": scopes.READ, "mine": scopes.SET_ASIDE}, self.placed())
 
     def test_a_record_that_is_no_identity_counts_as_none(self) -> None:
         """A hand edit can leave anything in a record; the list still loads, and that
@@ -630,9 +708,11 @@ class FederatedSearchTests(ScopeCase):
             ["work"],
             [item["scope"] for item in found["work_items"] if item["scope"] != "personal"],
         )
-        self.assertEqual(
-            [{"scope": "copy", "detail": "copy of the 'work' store, not read"}], found["skipped"]
+        detail = (
+            "carries the same store as 'work', which is read instead;"
+            " if 'work' is the copy, detach it"
         )
+        self.assertEqual([{"scope": "copy", "detail": detail}], found["skipped"])
 
     def test_an_unavailable_scope_is_named_too(self) -> None:
         scopes.attach(self.primary, "work", self.work)
