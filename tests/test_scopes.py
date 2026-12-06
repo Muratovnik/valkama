@@ -409,6 +409,42 @@ class RegistryTests(ScopeCase):
         # The locked file may be the store the new file was copied from.
         self.assertEqual({"locked": ABSENT, "work": ABSENT}, self.written())
 
+    def test_many_locked_files_hold_the_list_no_longer_than_one_attach_may(self) -> None:
+        """The short wait is per file, so enough locked files would add up to the wait
+        another attach or detach gives up after; the attach reads them all within one
+        budget, and still reads its own file first, so a copy is still refused."""
+
+        count = int(scopes.REGISTRY_CHANGE_WAIT_SECONDS / scopes.IDENTITY_READ_WAIT_SECONDS) + 1
+        locked = [self.make_store(f"locked{index}") for index in range(count)]
+        scopes.save(
+            self.primary,
+            [{"name": f"locked{index}", "path": path} for index, path in enumerate(locked)],
+        )
+        holders = []
+        try:
+            for path in locked:
+                holder = sqlite3.connect(path, isolation_level=None)
+                holders.append(holder)
+                holder.execute("PRAGMA journal_mode=DELETE")
+                holder.execute("BEGIN EXCLUSIVE")
+            copy_of_primary = store.copy_store(self.primary, os.path.join(self._dir.name, "a"))
+            started = time.monotonic()
+            with self.assertRaisesRegex(scopes.ScopeError, "'personal'"):
+                scopes.attach(self.primary, "mine", copy_of_primary)
+            refused_in = time.monotonic() - started
+            started = time.monotonic()
+            scopes.attach(self.primary, "work", self.work)
+            took = time.monotonic() - started
+        finally:
+            for holder in holders:
+                holder.close()
+        self.assertLess(max(refused_in, took), scopes.REGISTRY_CHANGE_WAIT_SECONDS / 2)
+        # Files the budget left unread count as unreadable, so nothing is recorded.
+        self.assertEqual(
+            {**{f"locked{index}": ABSENT for index in range(count)}, "work": ABSENT},
+            self.written(),
+        )
+
     def test_bad_names_and_paths_are_refused(self) -> None:
         for name in ("9lives", "", "a" * 40, "with space"):
             with self.subTest(name=name), self.assertRaises(scopes.ScopeError):

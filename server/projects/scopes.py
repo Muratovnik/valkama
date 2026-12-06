@@ -40,6 +40,10 @@ REGISTRY_CHANGE_WAIT_SECONDS = 5.0
 # that stays locked longer is taken as unreadable, so one busy file does not make every
 # other attach or detach give up.
 IDENTITY_READ_WAIT_SECONDS = 0.5
+# How long all the reads of one attach may take together, well under
+# `REGISTRY_CHANGE_WAIT_SECONDS`, so several busy files cannot add up to that wait either.
+# A file left unread when it runs out is taken as unreadable.
+IDENTITY_READS_BUDGET_SECONDS = 1.0
 
 
 class ScopeError(ValueError):
@@ -196,9 +200,10 @@ def attach(primary_db: str, name: str, path: str, label: str = "") -> list[dict]
       store its file carries when no other file on the list carries that store; two files
       with one identity both stay without a record, and the list's order decides.
 
-    Only the main store, the entries that record no store and the new file are opened,
-    each with a short wait (`IDENTITY_READ_WAIT_SECONDS`), so a locked file is taken as
-    unreadable rather than holding the list for others.
+    Only the new file, the main store and the entries that record no store are opened, in
+    that order, each with a short wait (`IDENTITY_READ_WAIT_SECONDS`) and all within one
+    budget (`IDENTITY_READS_BUDGET_SECONDS`), so locked files are taken as unreadable
+    rather than holding the list for others.
     """
 
     entry = _validate_entry({"name": name, "path": path, "label": label})
@@ -210,7 +215,14 @@ def attach(primary_db: str, name: str, path: str, label: str = "") -> list[dict]
             raise ScopeError(f"scope {entry['name']!r} is already attached")
         if any(scope["path"].lower() == entry["path"].lower() for scope in scopes):
             raise ScopeError("that database file is already attached under another name")
-        primary_identity = _identity(scopes[0], IDENTITY_READ_WAIT_SECONDS)
+        deadline = time.monotonic() + IDENTITY_READS_BUDGET_SECONDS
+
+        def read(scope: dict) -> str | None:
+            left = deadline - time.monotonic()
+            return None if left <= 0 else _identity(scope, min(IDENTITY_READ_WAIT_SECONDS, left))
+
+        identity = read(entry)
+        primary_identity = read(scopes[0])
         # Each store on the list and the first file it is known to be read from.
         holders: dict[str, dict] = {}
         if primary_identity is not None:
@@ -220,9 +232,7 @@ def attach(primary_db: str, name: str, path: str, label: str = "") -> list[dict]
                 holders.setdefault(scope["data_scope_id"], scope)
         recorded = set(holders)
         unrecorded = [
-            (scope, _identity(scope, IDENTITY_READ_WAIT_SECONDS))
-            for scope in scopes[1:]
-            if not scope.get("data_scope_id")
+            (scope, read(scope)) for scope in scopes[1:] if not scope.get("data_scope_id")
         ]
         # A file that cannot be read now and was never looked at may be the store any
         # readable file was copied from, and so may the main store.
@@ -238,7 +248,6 @@ def attach(primary_db: str, name: str, path: str, label: str = "") -> list[dict]
             for found, carrying in carriers.items():
                 if len(carrying) == 1 and found not in recorded:
                     carrying[0]["data_scope_id"] = found
-        identity = _identity(entry, IDENTITY_READ_WAIT_SECONDS)
         if identity is not None and identity in holders:
             raise ScopeError(
                 "that database file "

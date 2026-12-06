@@ -5436,7 +5436,9 @@ that entry's file can be read and no other listed file carries the identity. An
 entry recorded `null` holds back no attach: its file named no store when attached,
 and it may be a path a store is created at later. Two files on the list that carry
 one identity and record none therefore keep none, and the order of the list
-decides between them.
+decides between them. An attach reads the files it needs, the new one first, and
+spends about a second on them in all, so locked files do not hold the list for
+long; a file it has not read by then counts as one that cannot be read.
 
 An attached store is read as it is and never migrated, so one another build wrote
 may lack a table or a column a read names. The stamp does not tell, since an added
