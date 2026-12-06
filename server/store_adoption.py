@@ -61,9 +61,11 @@ def _finish_move(current_root: str, legacy: str, legacy_prefix: str, current_pre
     except OSError as error:
         raise RuntimeError(
             f"the store moved from {legacy} to {current_root} still has its database there"
-            f" as {legacy_prefix}.sqlite3: {error}. Close anything still holding it open and"
+            f" as {legacy_prefix}.sqlite3, and its journal may already be named"
+            f" {current_prefix}.sqlite3-wal: {error}. Close anything still holding it open and"
             " start again: the next start finishes the move, and no store is opened"
-            " in its place until it has."
+            " in its place until it has. Do not copy or restore either file alone:"
+            " the latest commits may be in the journal."
         ) from error
     # Appended, not overwritten: a store that has been through both renames
     # keeps both hops, and the oldest path stays readable.

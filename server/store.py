@@ -1023,7 +1023,8 @@ def copy_store(source: str, directory: str) -> str:
 
     `VACUUM INTO` through a read-only connection: a store in WAL mode keeps its latest
     commits in its journal, which a copy of the file alone would miss, and the source
-    is never opened for writing. `directory` must not hold a store already.
+    is never opened for writing. `directory` must hold neither a store nor a pictures'
+    directory already.
 
     A store with no journal beside it is open nowhere, and its file holds every
     commit. A read-only connection to it would create the journal and its index and,
@@ -1045,6 +1046,15 @@ def copy_store(source: str, directory: str) -> str:
     if os.path.exists(destination):
         raise FileExistsError(f"{destination} already exists")
     copies = planning_images.directory_beside(destination)
+    # A refused copy removes the pictures' directory it made, so it must make it:
+    # one already there, the source's own among them when `directory` holds the
+    # source, is never the copy's to remove.
+    if os.path.lexists(copies):
+        raise FileExistsError(f"{copies} already exists")
+    if os.path.normcase(os.path.realpath(copies)) == os.path.normcase(
+        os.path.realpath(planning_images.directory_beside(source))
+    ):
+        raise FileExistsError(f"{directory} holds the store it would copy")
     unopened = not os.path.lexists(f"{source}-wal")
     before = _stamp(source) if unopened else None
     with read_only(source, immutable=unopened) as conn:
