@@ -130,14 +130,17 @@ export function useWorkItemExecutions(
    * A refusal and an unconfirmed stop are answers, not failures: the launch is as
    * it was, or still watched and can be stopped again, and the owner is told so
    * where they pressed Stop. A stop that saw the launch end, or found it ended,
-   * says nothing more: the attempt's record says how it ended.
+   * says nothing more: the attempt's record says how it ended. An answer that
+   * lands after the card moved to another item says nothing there.
    */
   async function stop(words: StopWords) {
     if (busy.value) return
     busy.value = true
     stopNotice.value = ''
     try {
-      const answer = await stopLaunch(reference())
+      const asked = reference()
+      const answer = await stopLaunch(asked)
+      if (asked !== reference()) return
       if ('error' in answer) stopNotice.value = words.refused(answer.message)
       else if (!answer.stopped && answer.exit_code == null) stopNotice.value = words.unconfirmed
       await Promise.all([load(), onChanged()])

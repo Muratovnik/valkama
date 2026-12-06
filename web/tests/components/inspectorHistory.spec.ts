@@ -336,14 +336,15 @@ describe('recorded history', () => {
     const ended = { ...history, executions: [{ ...attempt, presence: 'terminal' as const }] }
     vi.mocked(fetchExecutionHistory).mockResolvedValue(live)
     const token = ref(0)
+    const item = ref('MAIN-12')
     const Host = defineComponent({
       setup() {
         const { running, submitStop } = useInspectorExecution({
           busy: ref(false),
           changed: async () => {},
           offered: () => true,
-          readFor: () => `item:${token.value}`,
-          reference: () => 'MAIN-12',
+          readFor: () => `${item.value}:${token.value}`,
+          reference: () => item.value,
         })
         return () =>
           h(InspectorExecution, {
@@ -388,6 +389,23 @@ describe('recorded history', () => {
     expect(notice().exists()).toBe(true)
     vi.mocked(fetchExecutionHistory).mockResolvedValue(ended)
     token.value += 1
+    await flushPromises()
+    expect(notice().exists()).toBe(false)
+
+    // An answer that lands after the card moved to another item says nothing there.
+    vi.mocked(fetchExecutionHistory).mockResolvedValue(live)
+    token.value += 1
+    await flushPromises()
+    let answer!: (stopped: LaunchStopped) => void
+    vi.mocked(stopLaunch).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    await present(
+      wrapper.findAll('button').find((button) => button.text() === messages.en.execution.stop),
+      'the Stop button',
+    ).trigger('click')
+    item.value = 'MAIN-13'
+    token.value += 1
+    await flushPromises()
+    answer({ ...failed, tree: false })
     await flushPromises()
     expect(notice().exists()).toBe(false)
     wrapper.unmount()
