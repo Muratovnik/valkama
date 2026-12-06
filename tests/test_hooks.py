@@ -620,6 +620,142 @@ class IngestTests(StoreCase):
                     (row["status"], row["ended_at"], row["last_seen"]),
                 )
 
+    def copied(self, session: str, at: str, agent: str | None = None, uid: str = UID_C) -> None:
+        """A transcript copy Valkama recorded, stamped with the time it was made."""
+
+        self.conn.execute(
+            "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
+            " occurred_at, client, session_id, agent_id)"
+            " VALUES (?, 'transcript_archived', 'confirmed', 'valkama', ?, 'claude', ?, ?)",
+            (uid, at, session, agent),
+        )
+        self.conn.commit()
+
+    def test_what_is_not_the_sessions_own_event_leaves_its_second_to_it(self) -> None:
+        """A parent's turn end at .300 lands after a row of .320 that is not its own.
+
+        A subagent's hook, its launch or a transcript copy can commit while the parent's
+        hook waits for the lock. None of them says where the parent's own turn stands,
+        so the turn end still makes it wait, and the end still ends it.
+        """
+
+        at = "2026-10-31T10:00:05.320Z"
+        others = {
+            "a subagent's start": lambda session, uid: self.write(
+                lifecycle(
+                    event="subagent-start",
+                    session_id=session,
+                    uid=uid,
+                    at=at,
+                    agent_id="a1",
+                    agent_type="Explore",
+                )
+            ),
+            "a launch it reported": lambda session, uid: self.write(
+                launch_event(uid, at=at, session_id=session)
+            ),
+            "a transcript copy": lambda session, uid: self.copied(session, at, uid=uid),
+        }
+        for round_, (name, other) in enumerate(others.items()):
+            for step, (event, expected) in enumerate(
+                (("stop", ("active", "waiting")), ("session-end", ("ended", "ended")))
+            ):
+                with self.subTest(other=name, event=event):
+                    session = f"second-{round_}-{step}"
+                    case = round_ * 2 + step
+                    self.write(
+                        lifecycle(
+                            event="session-start",
+                            session_id=session,
+                            uid=numbered_uid(case, 0),
+                            at="2026-10-31T10:00:00.000Z",
+                        ),
+                        lifecycle(
+                            event="user-prompt-submit",
+                            session_id=session,
+                            uid=numbered_uid(case, 1),
+                            at="2026-10-31T10:00:05.100Z",
+                        ),
+                    )
+                    other(session, numbered_uid(case, 2))
+                    self.write(
+                        lifecycle(
+                            event=event,
+                            session_id=session,
+                            uid=numbered_uid(case, 3),
+                            at="2026-10-31T10:00:05.300Z",
+                        )
+                    )
+                    row = self.session(session)
+                    assert row is not None
+                    self.assertEqual(expected, (row["status"], row["attention"]))
+
+    def test_a_copy_of_its_transcript_does_not_make_a_subagents_stop_history(self) -> None:
+        self.write(
+            lifecycle(
+                event="subagent-start",
+                uid=UID_A,
+                at="2026-10-31T10:00:00.000Z",
+                agent_id="a1",
+                agent_type="Explore",
+            )
+        )
+        self.copied("S", "2026-10-31T10:00:09.000Z", agent="a1")
+        self.write(
+            lifecycle(
+                event="subagent-stop", uid=UID_B, at="2026-10-31T10:00:05.000Z", agent_id="a1"
+            )
+        )
+        row = self.session(sessions.subagent_session_id("S", "a1"))
+        assert row is not None
+        self.assertEqual(
+            ("ended", "2026-10-31T10:00:05Z", "2026-10-31T10:00:05Z"),
+            (row["status"], row["ended_at"], row["last_seen"]),
+        )
+
+    def test_the_second_is_settled_by_reading_only_what_arrived_since(self) -> None:
+        """The read walks the rows that arrived since the event happened, not the session.
+
+        Rows are given the arrival time a real run gives them, an hour before the
+        event; the read's cost must not grow with how many there are.
+        """
+
+        def steps(earlier: int) -> int:
+            session = f"long-{earlier}"
+            self.conn.executemany(
+                "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
+                " received_at, occurred_at, session_id)"
+                " VALUES (?, 'turn_end', 'confirmed', 'hook', ?, ?, ?)",
+                [
+                    (
+                        f"{session}-{n}",
+                        "2026-10-31T09:00:00.000Z",
+                        "2026-10-31T09:00:00.000Z",
+                        session,
+                    )
+                    for n in range(earlier)
+                ],
+            )
+            self.conn.commit()
+            counted = [0]
+
+            def step() -> int:
+                counted[0] += 1
+                return 0
+
+            self.conn.set_progress_handler(step, 1)
+            try:
+                self.assertFalse(
+                    sessions._happened_later(self.conn, session, "2026-10-31T10:00:00.500Z")
+                )
+            finally:
+                self.conn.set_progress_handler(None, 1)
+            return counted[0]
+
+        few, many = steps(100), steps(10_000)
+        self.assertGreater(few, 0)
+        self.assertLessEqual(many, few + 20, f"{few} steps behind 100 rows, {many} behind 10 000")
+
     def test_a_subagent_has_its_own_row_under_its_parent(self) -> None:
         self.write(lifecycle(event="session-start", uid=UID_A, at="2026-10-31T10:00:00.000Z"))
         self.write(

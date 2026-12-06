@@ -204,9 +204,14 @@ time.
 An event older than the row's `last_seen` changes no other column and no state,
 so it is recorded as history only. Inside the second `last_seen` names, the
 events' own times decide, to the millisecond: an event is history as well when a
-hook event of the session already recorded happened after it. Draining old events
-therefore cannot make an ended session look live, even a start from the same
-second as the end.
+hook event that acts on the same row, already recorded, happened after it. For the
+session's own row those are the events of its own conversation and its start and
+end; a subagent's event, a launch it reported and a row Valkama writes itself, such
+as a transcript copy stamped with the time it was made, say nothing of where its
+own conversation stands. Draining old events therefore cannot make an ended session
+look live, even a start from the same second as the end, and a subagent's hook that
+commits first in the same second cannot keep its parent's turn end from making it
+wait. The read walks only the rows that arrived since the event happened.
 
 **Tool calls.** A confirmed Planning write call is a sign of life as well: it
 moves `last_seen` of its top-level session forward the same way, to the time
@@ -224,8 +229,8 @@ only), then the subagent's own row, `<session_id>:<agent_id>`, with
 `parent_session_id` and `agent_id` set. The event's transition applies to the
 subagent row. `SubagentStop` ends that row and records the subagent's
 transcript path. `session_start` and `session_end` always apply to the
-top-level session. The order on a subagent's row is that of its own events, as
-[Naming an agent](#naming-an-agent) says.
+top-level session. The order on a subagent's row is that of its own hook events, as
+[Naming an agent](#naming-an-agent) says: a copy of its transcript is none of them.
 
 ### A notification and the tool call after it
 

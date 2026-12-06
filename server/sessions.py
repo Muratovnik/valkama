@@ -247,20 +247,35 @@ _ARRIVED_SINCE = (
     "  AND x.received_at < :at ORDER BY x.id DESC LIMIT 1), 0)"
     " AND e.occurred_at > :at"
 )
-#: Whether a hook event of the session happened after `:at` (`_ARRIVED_SINCE`).
-#: `:agent` narrows it to one subagent's own events: not the launch its parent
-#: reported, nor a session start or end, which are the parent's. `''` takes every
-#: event of the session, as each of them moves its heartbeat.
+#: How a row a hook wrote names its source (`identity_source`). Valkama's own rows,
+#: a transcript copied or purged among them, carry their own time and are no event
+#: of a session's run; a Planning call names its channel and keeps no `occurred_at`.
+HOOK_SOURCE = "hook"
+
+#: SQL over `execution_events e`: a hook event that acts on the row of `:agent` of
+#: the session, `''` naming the session's own row. The session's own events are
+#: those of its own conversation (no agent) and its start and end. A subagent's own
+#: events carry its id, except the launch its parent reported and a session start
+#: or end, which are the parent's. Each row's transition applies to that row alone
+#: (`hooks.ingest`), so only these say where in its run a row stands.
+_ACTS_ON_ROW = (
+    f"e.identity_source = '{HOOK_SOURCE}' AND CASE WHEN :agent = ''"
+    " THEN COALESCE(e.agent_id, '') = '' OR e.kind IN ('session_start', 'session_end')"
+    " ELSE e.agent_id = :agent"
+    " AND e.kind NOT IN ('agent_launch', 'session_start', 'session_end') END"
+)
+#: Whether a hook event acting on the row happened after `:at` (`_ARRIVED_SINCE`).
 _HAPPENED_LATER = (
-    f"SELECT 1 FROM execution_events e WHERE {_ARRIVED_SINCE}"
-    " AND (:agent = '' OR (e.agent_id = :agent"
-    "  AND e.kind NOT IN ('agent_launch', 'session_start', 'session_end')))"
-    " LIMIT 1"
+    f"SELECT 1 FROM execution_events e WHERE {_ARRIVED_SINCE} AND {_ACTS_ON_ROW} LIMIT 1"
 )
 
 
 def _happened_later(conn: sqlite3.Connection, session_id: str, at: str, agent_id: str = "") -> bool:
-    """Whether an event of this session, or of this subagent of it, happened after `at`."""
+    """Whether an event of this session's own row, or of this subagent's, happened after `at`.
+
+    A subagent's event or a transcript copied in the same second says nothing of where
+    the session's own conversation stands, and a copy's time is when it was made.
+    """
 
     found = conn.execute(_HAPPENED_LATER, {"session": session_id, "at": at, "agent": agent_id})
     return found.fetchone() is not None
@@ -291,15 +306,16 @@ def touch(
     state; an older one is history.
 
     `last_seen` keeps the second, so within the second it names the events' own
-    times decide: one with milliseconds is history when an event of the session
-    recorded already happened after it. A start drained from the spool after its
+    times decide: one with milliseconds is history when a hook event of the
+    session's own conversation, or its start or end, recorded already happened
+    after it. A start drained from the spool after its
     session's end, both in one second, therefore reopens nothing. A time to the
     second alone (a call's) cannot be placed inside its second and stays current.
 
     A subagent's row (`parent_session_id` and `agent_id` given) is placed by its
     own events alone. Its parent can make it before them, naming it (`name_agent`)
     at a time that says nothing of the agent's run, so its times are no evidence:
-    an event is current unless one of the agent's own events happened after it,
+    an event is current unless one of the agent's own hook events happened after it,
     a current one sets `last_seen` to its own time, and `started_at` is the
     earliest time any of them gave.
     """

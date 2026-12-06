@@ -26,7 +26,7 @@ from .normalize import AGENT_LAUNCH, HookEvent
 
 #: A hook event is the client's own report about its own session.
 IDENTITY_STATE = "confirmed"
-IDENTITY_SOURCE = "hook"
+IDENTITY_SOURCE = sessions.HOOK_SOURCE
 
 #: What a hook drains after its own write, so the client is not kept waiting
 #: behind a backlog; the server's start-up drain takes the rest.
