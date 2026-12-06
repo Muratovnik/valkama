@@ -346,14 +346,18 @@ class WaitsTests(StoreCase):
         self.assertTrue(self.waits(), "the parent's own wait stands beside the subagent's")
 
     def steps(self, earlier: int) -> int:
-        """SQLite's VM steps for a subagent's read, `earlier` parent rows before its start."""
+        """SQLite's VM steps for a subagent's read, `earlier` parent rows before its start.
+
+        Those rows arrived before the subagent started, as a real run has them: the read
+        takes the rows that arrived since its start happened.
+        """
 
         session = f"S-{earlier}"
         self.write(event("user-prompt-submit", self.uid(), minute(0), session=session))
         self.conn.executemany(
             "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
-            " session_id) VALUES (?, 'planning_call', 'confirmed', 'hook', ?)",
-            [(self.uid(), session) for _ in range(earlier)],
+            " session_id, received_at) VALUES (?, 'planning_call', 'confirmed', 'hook', ?, ?)",
+            [(self.uid(), session, "2026-10-31T10:00:30.000Z") for _ in range(earlier)],
         )
         self.conn.commit()
         self.write(event("subagent-start", self.uid(), minute(1), session=session, agent="a1"))
@@ -384,6 +388,17 @@ class WaitsTests(StoreCase):
         self.assertEqual(1, len(plan), details)
         self.assertIn("USING INDEX execution_events_session", details)
         self.assertNotIn("SCAN", details)
+
+    def test_the_read_of_what_happened_last_scans_no_table(self) -> None:
+        plan = self.conn.execute(
+            "EXPLAIN QUERY PLAN " + turns._HAPPENED_LAST, (SESSION, "", 1)
+        ).fetchall()
+        searches = [str(row[-1]) for row in plan if str(row[-1]).startswith(("SEARCH", "SCAN"))]
+        self.assertEqual(4, len(searches), searches)
+        for detail in searches:
+            self.assertRegex(
+                detail, r"^SEARCH \w+ USING (INDEX execution_events_session|INTEGER PRIMARY KEY)"
+            )
 
 
 class ToolCallTests(StoreCase):
@@ -506,6 +521,38 @@ class ToolCallTests(StoreCase):
                 self.assertEqual("", self.attention(session))
                 self.call(hook, session_id=session)
                 self.assertEqual(1, len(self.resumes(session)), "the next call finds the resume")
+
+    def test_a_notice_committed_before_the_resume_it_followed_is_still_the_wait(self) -> None:
+        """Two hooks waiting on the store's lock commit in either order, both directly.
+
+        A tool call ends after a granted permission and records its resume at
+        10:02:00.100; a parallel call asks for another at 10:02:00.300, and that notice
+        takes the lock first. The newest row is then the resume, though the notice
+        happened after it.
+        """
+
+        resumed = normalize.resume_event(
+            "post-tool-use",
+            {"session_id": SESSION},
+            event_uid=self.uid(),
+            occurred_at="2026-10-31T10:02:00.100Z",
+        )
+        assert resumed is not None
+        self.write(
+            event("user-prompt-submit", self.uid(), minute(0)),
+            event("notification", self.uid(), minute(1), notification_type="permission_prompt"),
+            event(
+                "notification",
+                self.uid(),
+                "2026-10-31T10:02:00.300Z",
+                notification_type="permission_prompt",
+            ),
+        )
+        self.write(resumed)
+        self.assertEqual(["direct"] * 2, [row["delivery"] for row in self.rows("attention")])
+        self.call()
+        self.assertEqual(2, len(self.resumes()))
+        self.assertEqual("", self.attention())
 
     def test_a_subagents_start_drained_after_its_permission_leaves_the_wait(self) -> None:
         self.write(

@@ -267,27 +267,36 @@ a subagent's tool call never answers its parent's wait; a parent with a live
 subagent is at work by that subagent anyway. The next call finds the `resume` last
 and records nothing.
 
-Last means last to happen, by `occurred_at`. The newest row is that event unless the
-spool delivered it late: a prompt that waited in the spool reaches the store after
-the permission request that followed it. So when the newest counted row came from
-the spool, the read also takes the counted rows recorded before it that happened
-after it, and the latest of them is the last event. Only the rows that arrived since
-that row happened can be such, so the read walks back over them alone.
+Last means last to happen, by `occurred_at`, and the newest row need not be that
+event. The spool delivers an event late: a prompt that waited in the spool reaches the
+store after the permission request that followed it. Two events written directly can
+commit out of order as well, because each hook waits up to a second for the store's
+lock ([Directly into the store](#directly-into-the-store)) and SQLite does not grant
+it in the order the hooks asked. A tool call that ends after a granted permission
+records its `resume`, a parallel call asks for another permission in the same moment,
+and that notice can take the lock first. So the read also takes the counted rows
+recorded before the newest one that happened after it, and the latest of them is the
+last event. Such a row arrived after the newest one happened, so the read walks back
+over the rows that arrived since then and no others: for a row written directly, the
+few of that moment.
 
-**What it costs.** Every Claude Code tool call makes that one read, on a read-only
-connection of its own, through `execution_events_session` from the session's newest
-row back to its last counted event; a call with nothing waiting writes nothing and
-loads no store module. For the session's own agent that event is no further back
+**What it costs.** Every Claude Code tool call makes two reads, on a read-only
+connection of its own; a call with nothing waiting writes nothing and loads no store
+module. The first walks `execution_events_session` from the session's newest row back
+to its newest counted event. For the session's own agent that event is no further back
 than its last start, prompt or turn end. A subagent records neither, so for it the walk stops at its own
 `subagent_start` and reads the rows the session wrote since that subagent started,
 however long the session ran before; a subagent whose start was never recorded walks
-the whole session. On a store in daily use the read took 6 µs at the median and 72
-µs at most over 300 reads of 60 recent sessions, whose last counted event was at most
-15 rows back; opening the connection and loading the schema took about 1.6 ms on a
-store of 200 000 events. From process start to exit, 60 runs each, interleaved, on a
-small store with notices on, `python -I -S valkama.py hook claude post-tool-use` took
-52.5 ms at the median before this and 51.7 ms after it: no difference past the
-noise. Codex has no `Notification`, so its tool calls read nothing for this.
+the whole session. The second takes that event by its id and reads the rows that
+arrived since it happened, through the same index. Over 300 reads of 60 recent
+sessions on a store of 60 000 events in daily use, the first took 6 µs at the median
+and 126 µs at most, and the second 8 µs and 130 µs; the second read's rows were the
+counted event alone in every session. Opening the connection and loading the schema
+took about 1.6 ms on a store of 200 000 events. From process start to exit, 60 runs
+each, interleaved, on a small store with notices on, `python -I -S valkama.py hook
+claude post-tool-use` took 52.5 ms at the median without these reads and 51.7 ms with
+the first: no difference past the noise. That run predates the second read, which
+adds about 8 µs at the median. Codex has no `Notification`, so its tool calls read nothing for this.
 
 **The spool.** A `resume` that cannot be written now is spooled as any event is, as
 a version 1 line. A build from before it sets such a line aside as `*.rejected`, as
