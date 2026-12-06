@@ -253,45 +253,120 @@ class PlanningConcurrencyTests(unittest.TestCase):
 
     # -- the take-next queue ------------------------------------------------
 
-    def test_the_queue_takes_the_next_candidate_when_its_pick_is_taken(self) -> None:
-        """Losing the pick must hand out a different item, not the same one.
+    def race_the_queue(self, window: str, ready: int) -> dict[str, str | None]:
+        """What each of two agents was handed when one claims inside the queue's `window`.
 
-        The race is real rather than injected: another connection claims the
-        chosen item and commits in the gap between this caller's pick and its
-        write, so the guard refuses on its own and the loop is what decides what
-        happens next.
+        `agent-two` takes the next task from the queue; `agent-one` claims the task
+        the queue is about to give, by its number, at one of the queue's three
+        gaps: right after choosing it (`chosen`), right after reading its row for
+        the write (`read`), or just before writing it (`write`). The claim is made
+        from the queue's own call, so the order does not depend on the scheduler,
+        and on a connection that does not wait for the lock. A claim the queue's
+        lock keeps out is made again once the queue has committed, the way an
+        agent asks again, now from the queue as well. The answer maps each agent to
+        the item it was handed, or None.
         """
 
-        self.item("First", priority="urgent", **READY)
-        self.item("Second", priority="urgent", **READY)
+        for index in range(ready):
+            self.item(f"Task {index + 1}", priority="urgent", **READY)
         queue = self.open()
         rival = self.open()
-        original = service._write
-        taken_first: list[str] = []
+        rival.execute("PRAGMA busy_timeout=0")
+        handed: dict[str, str | None] = {}
 
-        def claimed_underneath(
+        def claim_inside(identity: str) -> None:
+            if "agent-one" in handed:
+                return
+            try:
+                claimed = service.claim_work_item(rival, identity, author="agent-one")
+                rival.commit()
+                handed["agent-one"] = str(claimed["work_item_id"])
+            except sqlite3.OperationalError:
+                rival.rollback()
+                handed["agent-one"] = None
+
+        next_given = service._next_given
+        item_by_id = read_model.item_by_id
+        write = service._write
+
+        def after_choosing(conn: sqlite3.Connection, scope: service._QueueScope) -> str | None:
+            chosen = next_given(conn, scope)
+            if conn is queue and chosen is not None:
+                claim_inside(chosen)
+            return chosen
+
+        def after_reading(conn: sqlite3.Connection, identity: str) -> sqlite3.Row:
+            row = item_by_id(conn, identity)
+            if conn is queue:
+                claim_inside(identity)
+            return row
+
+        def before_writing(
             conn: sqlite3.Connection,
             row: sqlite3.Row,
             updates: list[str],
             parameters: list[object],
         ) -> None:
-            if not taken_first:
-                taken_first.append(str(row["work_item_id"]))
-                service.claim_work_item(rival, str(row["work_item_id"]), author="agent-one")
-                rival.commit()
-            original(conn, row, updates, parameters)
+            if conn is queue:
+                claim_inside(str(row["work_item_id"]))
+            write(conn, row, updates, parameters)
 
-        with mock.patch.object(service, "_write", claimed_underneath):
+        gaps: dict[str, tuple[object, str, Callable[..., object]]] = {
+            "chosen": (service, "_next_given", after_choosing),
+            "read": (read_model, "item_by_id", after_reading),
+            "write": (service, "_write", before_writing),
+        }
+        owner, name, patched = gaps[window]
+        with mock.patch.object(owner, name, patched):
             taken = service.claim_ready_work_item(
                 queue, space=self.space["key"], author="agent-two"
             )
-        assert taken is not None
-        self.assertEqual("Second", taken["title"])
-        self.assertEqual("agent-two", taken["claim_ref"])
-        self.assertNotEqual(taken_first[0], taken["work_item_id"])
         queue.commit()
-        self.assertEqual("agent-one", self.holder("QA-1"))
-        self.assertEqual("agent-two", self.holder("QA-2"))
+        handed["agent-two"] = None if taken is None else str(taken["work_item_id"])
+        if handed["agent-one"] is None:
+            again = service.claim_ready_work_item(
+                rival, space=self.space["key"], author="agent-one"
+            )
+            rival.commit()
+            handed["agent-one"] = None if again is None else str(again["work_item_id"])
+        return handed
+
+    def test_the_queue_never_hands_out_a_task_claimed_inside_its_call(self) -> None:
+        """Two agents and two tasks end with one task each, whichever gap the claim hits.
+
+        The queue chose its task, then read it, then wrote it. A claim that landed
+        right after the choice was read back as the task's state, and the queue's
+        write, naming that fresh revision, put its own holder over the claim: both
+        agents were handed the same task and the other one stayed free.
+        """
+
+        for window in ("chosen", "read", "write"):
+            with self.subTest(window=window):
+                self.setUp()
+                handed = self.race_the_queue(window, ready=2)
+                self.assertEqual(
+                    2,
+                    len({identity for identity in handed.values() if identity is not None}),
+                    f"each agent is handed a task of its own: {handed}",
+                )
+                for agent, identity in handed.items():
+                    self.assertEqual(
+                        agent, self.holder(str(identity)), f"{agent} still holds what it was handed"
+                    )
+                self.assertEqual(2, self.events("claimed"))
+
+    def test_the_queue_answers_nothing_when_its_one_task_is_claimed_inside_its_call(
+        self,
+    ) -> None:
+        for window in ("chosen", "read", "write"):
+            with self.subTest(window=window):
+                self.setUp()
+                handed = self.race_the_queue(window, ready=1)
+                given = [identity for identity in handed.values() if identity is not None]
+                self.assertEqual(1, len(given), f"one agent is handed the task: {handed}")
+                holder = next(agent for agent, identity in handed.items() if identity is not None)
+                self.assertEqual(holder, self.holder("QA-1"))
+                self.assertEqual(1, self.events("claimed"))
 
     def test_the_queue_reports_the_race_it_keeps_losing(self) -> None:
         """A caller that can never win is told so, rather than looped on.
