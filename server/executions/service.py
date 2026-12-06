@@ -143,6 +143,26 @@ def link_session(
     )
 
 
+def carried_by_another_attempt(
+    conn: sqlite3.Connection, session_id: str, execution_id: str
+) -> bool:
+    """Whether an attempt other than `execution_id` that has not ended carries this session.
+
+    A resume runs under the session the attempt before it ran under, so that
+    attempt's end, reaped after the resume started, is not the session's end.
+    """
+
+    return (
+        conn.execute(
+            "SELECT 1 FROM execution_sessions l"
+            " JOIN executions e ON e.execution_id = l.execution_id"
+            " WHERE l.session_id = ? AND l.execution_id != ? AND e.ended_at IS NULL LIMIT 1",
+            (session_id, execution_id),
+        ).fetchone()
+        is not None
+    )
+
+
 def resumable_session(conn: sqlite3.Connection, work_item_id: str, client: str) -> str | None:
     """The client's own session of the newest attempt a launch ran on this item and client.
 
@@ -378,6 +398,7 @@ def observe_outcome(repo: str, base: dict | None) -> dict:
 
 __all__ = [
     "DEFAULT_HISTORY",
+    "carried_by_another_attempt",
     "close_execution",
     "close_open_executions",
     "execution_for_session",

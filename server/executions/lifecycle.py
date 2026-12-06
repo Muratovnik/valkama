@@ -420,10 +420,15 @@ def _end_sessions(
     """End the sessions a launch's end ends (`_ended_sessions`), reaped or stopped alike.
 
     As the client that ran them: an event may create its session's row, and a row
-    created under another name is a session no client can open again.
+    created under another name is a session no client can open again. A session
+    a newer attempt already runs under, as a resume does, is left to that
+    attempt's end, with the claim that follows it.
     """
 
+    execution_id = str(item.get("execution_id") or "")
     for session_id in _ended_sessions(item):
+        if execution_service.carried_by_another_attempt(conn, session_id, execution_id):
+            continue
         event: dict[str, object] = {
             "session_id": session_id,
             "client": client,
