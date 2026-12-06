@@ -4331,16 +4331,19 @@ def claim_ready_work_item(
     (`model.QueueOffError`) before it writes anything or releases a lease; an item
     there is taken by its number with `claim_work_item`.
 
-    Choosing and writing are two statements, so the item chosen can be taken by
-    somebody else before this claim lands. The guarded write is what catches
-    that, and the loser looks for the next candidate instead of being handed an
-    item that is already held — which is how two agents asking at once end up
-    with two different items. A caller whose own transaction still holds an
-    older view keeps seeing the same candidate, so the attempts are bounded and
-    the last refusal is reported rather than looped on forever.
+    The call takes the write lock before it reads the queue, so the item it
+    chooses is still free when it writes the claim: chosen first and locked
+    second, a claim another agent committed in between was read back as the
+    item's state, and the write, naming that fresh revision, put this holder
+    over it and handed both agents the same item. Two agents asking at once
+    therefore take turns and end up with two different items. The guarded write
+    stays the backstop for a caller whose own transaction holds an older view:
+    the loser looks for the next candidate, the attempts are bounded, and the
+    last refusal is reported rather than looped on forever.
     """
 
     scope = _queue_scope(conn, space, within, label, project)
+    _write_lock(conn)
     settings = participation.load(conn)
     if not settings.on(scope.space_id, "queue"):
         # Before anything is written: the queue that is off releases no lease either.
@@ -6071,11 +6074,21 @@ def _row_for_write(
     written over.
     """
 
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    _write_lock(conn)
     row = read_model.item_row(conn, reference)
     _require_revision(row, expected)
     return row
+
+
+def _write_lock(conn: sqlite3.Connection) -> None:
+    """Take the store's write lock before a write decides from what it reads.
+
+    Nothing another connection commits can then land between the read and the
+    write. A caller already inside a transaction keeps it (`_row_for_write`).
+    """
+
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
 
 
 def _require_revision(row: sqlite3.Row, expected: int | None) -> None:
@@ -6097,8 +6110,8 @@ def _write(
     `_row_for_write` reads it under the write lock, so another connection cannot
     commit in between; naming the revision in the WHERE clause is what still
     makes the write mean "and nothing changed since I looked" wherever that lock
-    is not held — a row read outside it, or by the take-next queue, which picks
-    before it locks. Two agents both saw an unheld item and both wrote their own
+    is not held — a row read outside it, or inside a transaction the caller
+    opened without it. Two agents both saw an unheld item and both wrote their own
     name into it before this clause existed: one UPDATE matches, the other
     matches nothing and is refused here instead of landing on top of a claim.
 
