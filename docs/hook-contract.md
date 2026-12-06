@@ -194,7 +194,7 @@ reader uses, with the same lifecycle as events posted to `/api/ingest`:
 | `resume` | attention cleared, only while active |
 | `compact` | heartbeat only |
 | `subagent_start`, `subagent_stop` | the subagent's own row becomes `active` or `ended`; a start its call's `completed` answer happened after changes no state |
-| `agent_launch` | the started agent's row takes its label, and a row it creates is `ended` after a `completed` answer; see [Naming an agent](#naming-an-agent) |
+| `agent_launch` | the started agent's row takes its label; after a `completed` answer a row it creates is `ended`, and so is a running one none of whose own events happened after the answer; see [Naming an agent](#naming-an-agent) |
 
 A missing row is created, and `started_at` and `last_seen` are set to the event's
 time.
@@ -343,10 +343,10 @@ event until it is delivered, or for good if it is set aside as `*.rejected`, in 
 same directory and with the same owner as the paths a spool file already holds.
 
 The event moves `last_seen` of the top-level session and creates the agent's row if
-its own events have not. It changes no time and no state of an agent's row that
-exists: a foreground agent's answer comes after its stop, and that answer is not a
-sign of its life. A label is written whatever the event's time, because it says the
-same thing however late it is delivered.
+its own events have not. It changes no time of an agent's row that exists: a
+foreground agent's answer comes after its stop, and that answer is not a sign of its
+life. A label is written whatever the event's time, because it says the same thing
+however late it is delivered.
 
 The status says what the answer is evidence of, and it is kept in the launch's
 `reason` when it is one of these two; any other status, or none, is not kept:
@@ -366,8 +366,11 @@ earliest of them, the launch's time no longer counting once one has arrived. Its
 call happened after that start: the run the start opened was over by then. So a
 foreground agent whose start and stop the spool delivers after its label reads as
 ended throughout, and at its own times once its stop arrives; one whose stop is lost
-stays ended at the answer's time. A start that happened after the answer, an agent
-continued later, runs again.
+stays ended at the answer's time. A row the agent's start made active ends at the
+answer's time as well, unless one of the agent's own events happened after the
+answer: its stop was lost or still waits in the spool, and a stop delivered later
+still sets `ended_at` to its own time. A start that happened after the answer, an
+agent continued later, runs again.
 
 ## Where a session is open
 

@@ -1874,6 +1874,72 @@ class AgentLaunchIngestTests(StoreCase):
                     (row["label"], row["status"], row["started_at"], row["last_seen"]),
                 )
 
+    def test_a_foreground_answer_ends_a_running_agent_whose_stop_was_lost(self) -> None:
+        """The agent's start went in directly; its stop is lost or still in the spool.
+
+        The answer of 10:04:02.400 says the agent had stopped by then, so its row ends at
+        that time, and a stop delivered later still says when it ended. An agent one of
+        whose own events happened after the answer was continued, and still runs.
+        """
+
+        agent = "a4d2c8f1e0b3a297"
+        for round_, continued in enumerate((False, True)):
+            with self.subTest(continued=continued):
+                session = f"running-{round_}"
+                row_id = sessions.subagent_session_id(session, agent)
+                self.write(
+                    lifecycle(
+                        event="subagent-start",
+                        session_id=session,
+                        uid=numbered_uid(round_, 0),
+                        at="2026-10-31T10:00:01.000Z",
+                        agent_id=agent,
+                        agent_type="Explore",
+                    )
+                )
+                if continued:
+                    self.write(
+                        lifecycle(
+                            event="notification",
+                            session_id=session,
+                            uid=numbered_uid(round_, 1),
+                            at="2026-10-31T10:04:02.600Z",
+                            agent_id=agent,
+                            notification_type="permission_prompt",
+                        )
+                    )
+                self.write(
+                    launch_event(
+                        numbered_uid(round_, 2),
+                        at="2026-10-31T10:04:02.400Z",
+                        session_id=session,
+                        tool_response=FOREGROUND,
+                    )
+                )
+                row = self.session(row_id)
+                assert row is not None
+                expected = ("active", None) if continued else ("ended", "2026-10-31T10:04:02Z")
+                self.assertEqual(
+                    ("Проверить экспорт", *expected), (row["label"], row["status"], row["ended_at"])
+                )
+                if continued:
+                    continue
+                self.write(
+                    lifecycle(
+                        event="subagent-stop",
+                        session_id=session,
+                        uid=numbered_uid(round_, 3),
+                        at="2026-10-31T10:04:00.000Z",
+                        agent_id=agent,
+                    )
+                )
+                row = self.session(row_id)
+                assert row is not None
+                self.assertEqual(
+                    ("ended", "2026-10-31T10:04:00Z", "2026-10-31T10:00:01Z"),
+                    (row["status"], row["ended_at"], row["started_at"]),
+                )
+
     def test_a_start_after_a_foreground_answer_is_a_run_of_its_own(self) -> None:
         """An agent continued after its call answered runs again: the answer was before it."""
 

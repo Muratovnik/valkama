@@ -570,13 +570,23 @@ def name_agent(
     A call that answered `completed` says one more thing: by `at` the agent had
     stopped. A row made here for it is therefore made ended, at `at`, and a start of
     the agent that happened before `at` reopens nothing (`answered_stopped_after`). A
-    background launch says the agent runs, and its row is made active.
+    row that exists and still runs ends at `at` too, unless one of the agent's own
+    events happened after the answer: its stop was lost or is still in the spool, and
+    a stop delivered later still says when it ended. An agent continued after the
+    answer runs on. A background launch says the agent runs, and its row is made active.
     """
 
     row_id = subagent_session_id(parent_session_id, agent_id)
-    if conn.execute("SELECT 1 FROM sessions WHERE id = ?", (row_id,)).fetchone() is not None:
+    row = conn.execute("SELECT status FROM sessions WHERE id = ?", (row_id,)).fetchone()
+    if row is not None:
         if label:
             conn.execute("UPDATE sessions SET label = ? WHERE id = ?", (label, row_id))
+        if (
+            completed
+            and row[0] == "active"
+            and not _happened_later(conn, parent_session_id, at, agent_id)
+        ):
+            transition(conn, row_id, "end", at=at)
         return
     second = _second(at)
     conn.execute(
