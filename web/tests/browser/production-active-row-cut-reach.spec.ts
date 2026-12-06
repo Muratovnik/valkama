@@ -139,7 +139,7 @@ async function finder(page: Page, lang: Lang, width: number) {
     page,
     width,
     [FIRST_TITLE, NEXT_TITLE, SHORT_TITLE],
-    messages[lang].finder.title,
+    { name: messages[lang].finder.title },
   )
   const field = dialog.getByRole('combobox')
   const rows = dialog.getByRole('option')
