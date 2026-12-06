@@ -29,6 +29,7 @@ from collections.abc import Callable
 from unittest import mock
 
 from server import store
+from server.planning import api as planning_api
 from server.planning import calls, model, read_model, service
 from server.planning import store as planning_store
 
@@ -455,17 +456,24 @@ class ReadThenWriteTests(unittest.TestCase):
         return landed
 
     def test_a_number_read_before_another_writer_commits_is_not_handed_out_twice(self) -> None:
+        """The counter adds to what the space holds when it writes, not to what it read.
+
+        A creation takes the write lock before it reads anything, so it no longer
+        reaches the counter unlocked; the counter is driven alone here, outside any
+        lock, because a writer that reaches it so must still not take a number twice.
+        """
+
         def other_create() -> None:
             service.create_work_item(self.other, space=self.space["key"], title="Theirs")
 
         landed = self.before("UPDATE planning_spaces", other_create)
-        mine = service.create_work_item(self.conn, space=self.space["key"], title="Mine")
+        mine = planning_store.next_number(self.conn, str(self.space["planning_space_id"]))
         self.conn.commit()
         self.conn.set_trace_callback(None)
         self.assertEqual([True], landed)
-        self.assertEqual("QA-2", mine["reference"])
+        self.assertEqual(2, mine)
         self.assertEqual(
-            {1: "Theirs", 2: "Mine"},
+            {1: "Theirs"},
             {
                 row["number"]: row["title"]
                 for row in self.conn.execute("SELECT number, title FROM work_items")
@@ -692,6 +700,136 @@ class ReadThenWriteTests(unittest.TestCase):
         self.assertEqual([True], landed)
         titles = {row[0] for row in self.conn.execute("SELECT title FROM work_items")}
         self.assertEqual({"Parent", "Child"}, titles)
+
+    def test_a_close_in_a_creation_s_gap_leaves_no_open_item_under_closed_work(self) -> None:
+        """A goal or stage closed as a child is created under it ends closed with no child,
+        or open with the child; the creation that is refused spends no number.
+
+        The close lands at the creation's first write, the number it takes, after
+        everything it decided from was read. A creation that read its parent before
+        it locked found it open there, and the child was inserted under the goal the
+        close had just completed or cancelled. A close the creation's lock keeps out
+        is made again once the creation has committed, and is then refused for the
+        open child. A creation with a claim goes through the route that runs its
+        steps in one savepoint, and keeps the same outcome.
+        """
+
+        for kind, close, claim in (
+            ("goal", "done", False),
+            ("goal", "cancelled", False),
+            ("stage", "done", False),
+            ("stage", "cancelled", False),
+            ("goal", "done", True),
+        ):
+            with self.subTest(kind=kind, close=close, claim=claim):
+                self.setUp()
+                container = self.container(kind)
+                numbered = self.next_number()
+
+                def closing(container: str = container, close: str = close) -> None:
+                    service.transition_work_item(self.other, container, close, author="closer")
+
+                landed = self.before("UPDATE planning_spaces", closing)
+                try:
+                    if claim:
+                        payload = {"title": "Child", "parent": container, "claim": True}
+                        planning_api.handle_post(
+                            self.conn, "/api/planning/work-items", {**payload, "author": "agent"}
+                        )
+                    else:
+                        service.create_work_item(
+                            self.conn, space=self.space["key"], title="Child", parent=container
+                        )
+                    self.conn.commit()
+                except model.PlanningError as refused:
+                    self.conn.rollback()
+                    self.assertIn("is closed", str(refused))
+                self.conn.set_trace_callback(None)
+                self.assertEqual(1, len(landed))
+                if not landed[0]:
+                    with self.assertRaises(model.PlanningError):
+                        closing()
+                    self.other.rollback()
+                ended = ("closed" if self.closed(container) else "open", self.under(container))
+                self.assertIn(ended, [("closed", {}), ("open", {"Child": True})])
+                if ended[0] == "closed":
+                    self.assertEqual(numbered, self.next_number())
+
+    def test_a_creation_in_a_close_s_gap_is_refused_for_the_closed_parent(self) -> None:
+        """The other order: the creation arrives while the close is writing.
+
+        The close holds the write lock from before it reads the work under it, so
+        the creation waits for it, then finds its parent closed and is refused
+        without taking a number.
+        """
+
+        for kind in ("goal", "stage"):
+            with self.subTest(kind=kind):
+                self.setUp()
+                container = self.container(kind)
+                numbered = self.next_number()
+
+                def create(container: str = container) -> None:
+                    service.create_work_item(
+                        self.other, space=self.space["key"], title="Child", parent=container
+                    )
+
+                landed = self.before("UPDATE work_items", create)
+                service.transition_work_item(self.conn, container, "done", author="closer")
+                self.conn.commit()
+                self.conn.set_trace_callback(None)
+                self.assertEqual([False], landed)
+                with self.assertRaisesRegex(model.PlanningError, "is closed"):
+                    create()
+                self.other.rollback()
+                self.assertTrue(self.closed(container))
+                self.assertEqual({}, self.under(container))
+                self.assertEqual(numbered, self.next_number())
+
+    def container(self, kind: str) -> str:
+        """An accepted open goal, or a stage under one, with the summary a close asks for."""
+
+        parent = None
+        if kind == "stage":
+            parent = service.create_work_item(
+                self.conn,
+                space=self.space["key"],
+                title="Goal",
+                kind="goal",
+                acceptance="assignment",
+            )["reference"]
+        created = service.create_work_item(
+            self.conn,
+            space=self.space["key"],
+            title=kind.title(),
+            kind=kind,
+            parent=parent,
+            acceptance="assignment",
+        )
+        service.set_summary(self.conn, created["reference"], {"done": "Shipped", "next": "None"})
+        self.conn.commit()
+        return str(created["reference"])
+
+    def next_number(self) -> int:
+        row = self.conn.execute(
+            "SELECT next_number FROM planning_spaces WHERE key = ?", (self.space["key"],)
+        ).fetchone()
+        return int(row[0])
+
+    def closed(self, reference: str) -> bool:
+        return service.get_work_item(self.conn, reference)["open"] is False
+
+    def under(self, reference: str) -> dict[str, bool]:
+        """Each item directly under `reference`, by title, and whether it is open."""
+
+        parent = service.get_work_item(self.conn, reference)["work_item_id"]
+        rows = self.conn.execute(
+            "SELECT title, work_item_id FROM work_items WHERE parent_id = ?", (parent,)
+        ).fetchall()
+        return {
+            str(row["title"]): bool(service.get_work_item(self.conn, row["work_item_id"])["open"])
+            for row in rows
+        }
 
     def twin(self) -> str:
         """A second item with one step, for a merge to fold in.
