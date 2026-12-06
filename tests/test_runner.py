@@ -437,6 +437,63 @@ class RunnerLifecycleTests(unittest.TestCase):
         self.assertEqual(1, len(claims), f"exactly one path owns the ending, got {claims}")
         self.assertEqual([], self.runner.running())
 
+    def test_an_unconfirmed_stop_keeps_the_launch_to_stop_again(self) -> None:
+        # The tree stop answers False and the process still polls as running: the
+        # launch has not ended, so the runner keeps it and says so.
+        self.runner.launch("QA-36", self.packet())
+        with mock.patch.object(runner.processes, "stop_process_tree", return_value=False):
+            stopped = self.runner.stop("QA-36")
+        self.assertEqual(
+            (False, False, None), (stopped["stopped"], stopped["tree"], stopped["exit_code"])
+        )
+        self.assertFalse(self.process.killed)
+        self.assertEqual(
+            [("QA-36", True)], [(r["reference"], r["running"]) for r in self.runner.running()]
+        )
+        self.assertEqual([], self.runner.reap(), "a live process is not an ending")
+
+        again = self.runner.stop("QA-36")
+        self.assertEqual((True, True), (again["stopped"], again["tree"]))
+        self.assertTrue(self.process.killed)
+        self.assertEqual([], self.runner.running())
+        self.assertEqual([], self.runner.reap(), "the stop owned that ending")
+
+    def test_an_unconfirmed_stop_leaves_the_ending_to_the_reap(self) -> None:
+        self.runner.launch("QA-37", self.packet())
+        with mock.patch.object(runner.processes, "stop_process_tree", return_value=False):
+            self.runner.stop("QA-37")
+        self.process._code = 1
+        self.assertEqual(
+            [("QA-37", 1)], [(i["reference"], i["exit_code"]) for i in self.runner.reap()]
+        )
+        self.assertEqual([], self.runner.reap(), "an ending is reported once")
+        with self.assertRaisesRegex(runner.LaunchError, "no launch in this platform"):
+            self.runner.stop("QA-37")
+
+    def test_while_a_tree_is_being_stopped_nothing_else_takes_its_item(self) -> None:
+        self.runner.launch("QA-38", self.packet())
+        during: list[str] = []
+
+        def stopping(process: FakeProcess, *, wait_timeout: float) -> bool:  # noqa: ARG001
+            # The kill has landed and the tree is still going down.
+            process.kill()
+            with self.assertRaisesRegex(runner.LaunchError, "is being stopped"):
+                with self.runner.reserve("QA-38"):
+                    during.append("reserved")
+            with self.assertRaisesRegex(runner.LaunchError, "is being stopped"):
+                self.runner.stop("QA-38")
+            during.extend(item["reference"] for item in self.runner.reap())
+            return True
+
+        with mock.patch.object(runner.processes, "stop_process_tree", side_effect=stopping):
+            stopped = self.runner.stop("QA-38")
+        self.assertEqual([], during, "a launch or a reap took the item mid-stop")
+        self.assertTrue(stopped["stopped"])
+        self.assertEqual([], self.runner.running())
+        self.assertEqual([], self.runner.reap())
+        self.runner.launch("QA-38", self.packet())
+        self.assertEqual(2, len(self.spawned), "the item launches again once the stop is done")
+
 
 class SpawnGroupTests(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "a session is the POSIX process group")
