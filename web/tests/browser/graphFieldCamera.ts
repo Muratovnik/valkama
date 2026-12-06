@@ -91,19 +91,30 @@ export async function settledZoom(page: Page) {
   return zoom
 }
 
+/** A notch of the wheel, and the most notches one turn of it takes the camera in by. */
+const NOTCH = 60
+const NOTCHES_AT_MOST = 4
+
 /**
  * Nearer in with the wheel over `target`, which stays under it, until the camera stands at
- * `zoom`, and say where it stopped. At the whole field a frame's air or a card can be under a
- * pixel, too thin to press by test.
+ * `zoom` or a little past it, and say where it stopped. At the whole field a frame's air or a
+ * card can be under a pixel, too thin to press by test. The first turn is a notch, and each
+ * turn shows how far a pixel of the wheel takes the camera; each after it takes the camera the
+ * rest of the way to 1% past `zoom`, or four notches where that is further. From the whole
+ * field that is a dozen turns, where a notch at a time took fifty and the test's whole time.
  */
 export async function nearerOn(page: Page, target: Locator, zoom: number) {
+  let perPixel = 0
   for (let turn = 0; turn < 60 && (await zoomNow(page)) < zoom; turn += 1) {
     const box = await target.boundingBox()
     if (!box) throw new Error('the target is not drawn')
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     const was = await zoomNow(page)
-    await page.mouse.wheel(0, -60)
+    const rest = Math.log((zoom * 1.01) / was) / perPixel
+    const wheel = perPixel > 0 ? Math.min(NOTCH * NOTCHES_AT_MOST, rest) : NOTCH
+    await page.mouse.wheel(0, -wheel)
     await expect.poll(() => zoomNow(page)).toBeGreaterThan(was)
+    perPixel = Math.log((await zoomNow(page)) / was) / wheel
   }
   return settledZoom(page)
 }
