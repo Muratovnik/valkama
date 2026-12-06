@@ -157,7 +157,10 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
 </script>
 
 <template>
-  <div class="agents">
+  <div
+    class="agents"
+    data-hint-walk
+  >
     <AgentsUsageSummary />
     <div
       v-for="group in groups"

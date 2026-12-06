@@ -113,7 +113,10 @@ const percent = (part: number) => `${part * 100}%`
 </script>
 
 <template>
-  <div class="usage-accounts">
+  <div
+    class="usage-accounts"
+    data-hint-walk
+  >
     <div
       class="account-plot"
       aria-hidden="true"

@@ -34,6 +34,7 @@ import { marksSurface } from './marksSurface.ts'
 import { MenuSurface } from './menuSurface.ts'
 import { now } from './planningFixtures.ts'
 import { PreviewCardsSurface, previewSurface } from './previewSurface.ts'
+import { RefusedChoiceSurface } from './refusedChoiceSurface.ts'
 import { SettingsRowsSurface } from './settingsRowsSurface.ts'
 
 import './harness.css'
@@ -195,6 +196,7 @@ const Harness = defineComponent({
     if (requestedSurface === 'hints') return hintsSurface
     if (requestedSurface === 'marks') return marksSurface
     if (requestedSurface === 'menu') return () => h(MenuSurface)
+    if (requestedSurface === 'refused-choice') return () => h(RefusedChoiceSurface)
     if (requestedSurface === 'preview') return previewSurface
     if (requestedSurface === 'settings-rows')
       return () =>

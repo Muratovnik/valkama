@@ -161,9 +161,11 @@ describe('focus on a control shows the cut words it holds as its own (`focusAnch
       anchorOf('[data-case="field"]'),
       'a row all whole: none, not the field’s label',
     ).toBeNull()
+    // A highlighted row's own detail shows, as focus on the row itself would show it: before,
+    // a Work filter's choice said what it lets through to the pointer alone.
     values.active.value = 'choice'
     await nextTick()
-    expect(anchorOf('[data-case="field"]'), 'a row’s own detail is no cut words of it').toBeNull()
+    expect(anchorOf('[data-case="field"]'), 'a row’s own detail').toBe('choice')
     // The present control: the same field with no highlighted row shows its label's words.
     values.active.value = undefined
     await nextTick()

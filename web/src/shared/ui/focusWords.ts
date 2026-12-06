@@ -29,9 +29,11 @@ import {
  * where they are laid whole together (`cutTogetherOf`).
  *
  * Focus on an element that names a highlighted row (`aria-activedescendant`), as a search field
- * keeps focus over its list, stands on that row: it shows the cut words the row holds as its own
- * and nothing of the field's, so a row whose words are whole shows none. The keys walked the task
- * finder's rows and the `@` list's with focus in the field, and a row's cut title showed nothing.
+ * keeps focus over its list, stands on that row: it shows the row's own detail or name, as focus
+ * on the row itself would, else the cut words the row holds as its own, and nothing of the
+ * field's, so a row with neither whose words are whole shows none. The keys walked the task
+ * finder's rows and the `@` list's with focus in the field, and a row's cut title showed nothing;
+ * a Work filter's choice said what it lets through to the pointer alone.
  */
 export function focusAnchorOf(target: EventTarget | null): HTMLElement | null {
   if (!(target instanceof Element)) return null
@@ -48,7 +50,8 @@ export function focusAnchorOf(target: EventTarget | null): HTMLElement | null {
  */
 function focusedOn(target: Element): { anchor: HTMLElement } | { control: Element } {
   const row = activeRowOf(target)
-  if (row) return { control: row }
+  // A row's own detail or name shows always; its own cut words are among the words it holds.
+  if (row) return tooltipOf(row)?.clipped === false ? { anchor: row } : { control: row }
   const anchor = tooltipAnchorOf(target)
   const speaks =
     anchor !== null &&

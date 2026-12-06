@@ -62,7 +62,8 @@
     background: var(--color-surface-active);
   }
 
-  &[data-disabled] {
+  /* A refused option (`aria-disabled`): Reka's `data-disabled` would take it out of the arrows' reach. */
+  &[aria-disabled='true'] {
     color: var(--color-text-muted);
     opacity: 0.58;
     cursor: not-allowed;

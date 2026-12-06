@@ -1069,7 +1069,12 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   palette across work items, executions, references, and Settings.
 - **Choice controls:** one accessible custom control owns search, icons,
   keyboard behavior, and collision-aware portal positioning. Native selects or
-  local popovers must not reappear in feature code.
+  local popovers must not reappear in feature code. A choice that cannot be made now
+  stays in the keys' reach and refuses, by the owner's decision: its button and an option
+  it cannot take are `aria-disabled`, drawn as disabled, so Tab and the arrows stop on them
+  and their hints show — a bare button's value, an option's reason — while a press, a key
+  or a typed letter opens nothing and chooses nothing. Disabled outright, the button took
+  no focus and the arrows passed the option by, and neither hint reached the keyboard.
 - **Dialogs and drawers:** one overlay host owns focus, Escape, stacking, body
   lock, and restoration. A command dialog layers above an open drawer instead
   of unmounting it. In a window 620px wide or narrower a dialog takes the whole
@@ -1189,8 +1194,11 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   (`aria-activedescendant`), as the task finder's, the `@` list's and the Work filter's menu do,
   stands on that row and holds no words of its own while it names one: a key that moves the
   highlight lays at once the whole words of the cut text the row holds as its own, where and in
-  the type the pointer's rest lays them, and takes the old row's down; a row whose words
-  are whole lays none, and Escape takes them down and goes no further. Only the keys that move a
+  the type the pointer's rest lays them, and takes the old row's down, and a row with a detail or
+  a name of its own shows that hint as focus on the row itself would; a row whose words are
+  whole and that has neither lays none, and Escape takes them down and goes
+  no further. Before, the Work filter's choices said what each lets through to the pointer
+  alone. Only the keys that move a
   highlight (the arrows, Home, End, Page Up and Page Down) lay a row's words, and only for the
   highlight the list puts in answer to that key. Focus arriving on the field lays nothing, and a
   highlight the pointer moves lays nothing and takes a key's words down, and so does one the page
@@ -1265,7 +1273,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   takes the pointer past its words marks the part they stand in (`data-tooltip-words`), and
   focus a key brings still shows them. A hint may carry a note, a second line in the quiet ink, for a
   state that qualifies the action: a session button hints what a press does — «Open in
-  VS Code» — over the session's state, and never the holder's name it shows. A detail on
+  VS Code» — over what the signs beside its name say: whose client, the session's state and
+  that a setting chose the place, and never the holder's name it shows. Focus stands on the
+  button and shows its hint, not the signs', so the client and the setting were the
+  pointer's alone; a button that says its action has the signs' line as its hint. A detail on
   an element whose own words can be cut (a one-line name, a path, a value) is given those
   words too: while they are cut the hint says them whole on a first line, over the
   detail, since a cut word is not on screen; while they are whole it is the detail alone,
@@ -1317,7 +1328,15 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   `PeriodColumns` stands a column per day or hour, stacked by a few series. `SmallMultiples`
   draws one small chart of the span per leading value, all on one scale whose top is written
   once over them, each with its name on one line and its figure; the folded tail shares the
-  scale, while «no task» and «unknown» close the charts by name and figure and set nothing. Each
+  scale, while «no task» and «unknown» close the charts by name and figure and set nothing. The
+  ranked rows, the small charts and a legend's entries are each one Tab stop, a mark that acts
+  and one that only shows alike, walked with the arrows, Home and End and stopping at the ends
+  (`useMarkWalk`), as a ring's sectors are walked round: → and ← go from mark to mark in reading
+  order, and among small charts along a chart's name and then its periods, where the periods are
+  named, while ↓ and ↑ go to the same place of the next chart and the one before; a legend's key
+  held unseen is not walked to. Tab stopped on every row that opened something and on none that
+  only showed, so a keyboard reader never read the hint of a row, a small chart's period or a
+  legend entry that did not act. Each
   has a table twin (`RankedBarsTable`, `PeriodColumnsTable`, `SmallMultiplesTable`) that holds
   every number its chart draws and opens what the chart opens; a page shows it beside the
   chart or instead of it, and a twin wider than its column scrolls sideways in its own frame
@@ -1653,6 +1672,19 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   arrows. Rows that are no part of
   the whole close it by name and figure under the legend, their figures ending with the
   legend's. Its table twin is `RankedBarsTable`.
+- **Details walked from the keyboard:** a text that is no control and whose hint is a detail —
+  a whole id or date where the line prints its start, an exact figure, how a figure is counted —
+  is a Tab stop always, by the rule a cut text follows while it is cut (`cutTextStops`), so focus
+  shows its detail as the pointer does: the Analytics bar's freshness, a quota window's bar, the
+  spending table's summary, a holder's name in the card. Such texts that repeat a row each are
+  one stop for the list that holds them, which declares itself a walk (`data-hint-walk`): the
+  arrows, Home and End walk its texts in reading order and stop at its ends, and Tab comes back to
+  the text last walked to. A walk inside one is a part of it, so the card's agents, with their
+  dates, ids and figures of usage, are one stop, and so are a goal's participants, its watchers,
+  the usage lines and the commits under the Volumes numbers. A text in a table's row no walk holds
+  is the row's and no stop of its own. Before, an agent's dates and id were out of the keyboard's
+  reach, and a stop each would have been forty on a task of ten agents. At rest nothing changes:
+  a stop shows only by its focus ring.
 - **Empty and error states:** one shared state component (`DataEmptyState`)
   explains what is absent, why it matters, and the next valid action when one
   exists. It stands in the middle of the space the data would fill when a whole
@@ -1836,7 +1868,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   control's hover went out and came back. A field whose words under it change as
   it is typed in names every hint and reason it can come to say, and holds the
   room of the tallest from the start, so a reason appearing, or one taking a
-  hint's place on more lines, moves nothing under the field. Six screens
+  hint's place on more lines, moves nothing under the field. A host's detail on
+  a field (`detail`) stands on the control, where focus and the pointer are:
+  written on the field's frame, which focus never reaches, Tab into an account's
+  name showed nothing of where the name is kept. Six screens
   had written their own text field and no two agreed on the fill, the hairline
   or the radius; `check:ui-system` rejects a new `<input>` or `<textarea>`
   outside the primitive, and lets a checkbox, a radio and the search box

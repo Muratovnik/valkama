@@ -273,7 +273,7 @@ describe('period columns whose periods open', () => {
     const chart = mountColumns({ columns: under })
 
     expect(chart.get('[data-cell="2:"]').attributes('tabindex')).toBe('0')
-    expect(chart.findAll('[tabindex="0"]')).toHaveLength(1)
+    expect(chart.findAll('[data-cell][tabindex="0"]')).toHaveLength(1)
   })
 
   it('walk the periods with the arrows, Home and End, and keep the stop where the reader went', async () => {
@@ -319,7 +319,7 @@ describe('period columns whose series act', () => {
     ])
     // The period is no control of its own, and no ancestor of one.
     expect(chart.findAll('[role="img"] a, [role="img"] button')).toHaveLength(0)
-    expect(chart.findAll('[tabindex="0"]')).toHaveLength(1)
+    expect(chart.findAll('[data-cell][tabindex="0"]')).toHaveLength(1)
     expect(chart.get('[data-cell="3:"]').attributes('tabindex')).toBe('0')
   })
 

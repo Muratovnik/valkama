@@ -51,6 +51,7 @@ const figures = computed(() => {
     v-if="figures.length"
     class="goal-spend"
     data-part="goal-spend"
+    data-hint-walk
   >
     <span
       v-for="part in figures"

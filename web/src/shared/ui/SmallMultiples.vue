@@ -18,11 +18,17 @@
  * column, or at its floor where it has none, and may stand over a neighbouring chart. A period
  * takes the pointer over its whole height and its half of the gap to each neighbour, and a little
  * past the plot's ends and under its floor, so a column a pixel wide answers a pointer aimed at it.
+ * The charts are one stop for Tab, walked with the arrows (`useMarkWalk`): → and ← go along a
+ * chart's name and then its periods, where they are named, on to the next chart's name, ↓ and ↑ to
+ * the same place in the next chart and the one before, and Home and End to the first name and the
+ * last place; the names apart close the walk. A period the keyboard stands on is a picture of its
+ * figure, named by its hint. A name that only showed, and every period, was out of the keyboard's
+ * reach, its hint with it, and each name that acted was a stop of its own.
  * Presentational: a name whose value acts (`MarkAction`) is pressed as its value's row is, a link
  * sent out as `follow` with the press, a button as `select` with the key; the rest only show. A
  * name named by what it does is described by its whole words where that names a part of them.
  */
-import { computed, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 
 import { markPartId, markTag, roundAxis } from '@/shared/ui/chartGeometry.ts'
 import type { ValueAxis } from '@/shared/ui/chartGeometry.ts'
@@ -37,6 +43,7 @@ import type {
 } from '@/shared/ui/multiplesGeometry.ts'
 import PairName from '@/shared/ui/PairName.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import { useMarkWalk } from '@/shared/ui/useMarkWalk.ts'
 
 const props = defineProps<{
   /** What the charts show, as their accessible name: "Agent time per day of each, by task". */
@@ -132,10 +139,34 @@ function pressAside(one: PlacedMultiple, event: MouseEvent) {
 }
 
 const columnStyle = (height: number) => ({ blockSize: `${height * 100}%` })
+
+/** The walk's keys of a chart's name and of its period `index`, which never meet. */
+const nameWalk = (one: PlacedMultiple) => `name:${one.key}`
+const periodWalk = (one: PlacedMultiple, index: number) => `period:${one.key}:${index}`
+/** Whether the periods are named, which gives each its hint and makes it a mark of the walk. */
+const named = computed(() => Boolean(props.periods?.length))
+const periodNamed = (index: number) => props.periods?.[index] !== undefined
+const charts = ref<HTMLElement | null>(null)
+/** A chart a line: its name, then its periods where they are named; the names apart after them. */
+const { markAttrs } = useMarkWalk(charts, () => [
+  ...placed.value.shared.map((one) => [
+    nameWalk(one),
+    ...one.heights.flatMap((_, index) => (periodNamed(index) ? [periodWalk(one, index)] : [])),
+  ]),
+  ...placed.value.apart.map((one) => [nameWalk(one)]),
+])
+/** A name as a control where its value acts, and as the mark of the walk whatever it does. */
+const nameMark = (one: PlacedMultiple) => ({ ...nameAttrs(one), ...markAttrs(nameWalk(one)) })
+/** The periods' plot is read through each period where they are named, and hidden where not. */
+const plotHidden = computed(() => (named.value ? undefined : 'true'))
+/** A period the keyboard stands on is a picture its hint names; one with no name is none. */
+const periodAttrs = (one: PlacedMultiple, index: number) =>
+  periodNamed(index) ? { role: 'img', ...markAttrs(periodWalk(one, index)) } : {}
 </script>
 
 <template>
   <figure
+    ref="charts"
     class="small-multiples"
     :aria-label="label"
   >
@@ -159,7 +190,7 @@ const columnStyle = (height: number) => ({ blockSize: `${height * 100}%` })
             :is="markTag(one, 'span')"
             v-tooltip.detail="nameHint(one)"
             class="multiple-name one-line"
-            v-bind="nameAttrs(one)"
+            v-bind="nameMark(one)"
             data-hint-mark
             @click="(event: MouseEvent) => press(one, event)"
             @auxclick="(event: MouseEvent) => pressAside(one, event)"
@@ -172,13 +203,14 @@ const columnStyle = (height: number) => ({ blockSize: `${height * 100}%` })
           <span class="multiple-value">{{ one.valueText }}</span>
           <span
             class="multiple-plot"
-            aria-hidden="true"
+            :aria-hidden="plotHidden"
           >
             <span
               v-for="(height, index) in one.heights"
               :key="index"
               v-tooltip.detail="periodHint(one, index)"
               class="multiple-period"
+              v-bind="periodAttrs(one, index)"
             >
               <span
                 v-if="height"
@@ -212,7 +244,7 @@ const columnStyle = (height: number) => ({ blockSize: `${height * 100}%` })
             :is="markTag(one, 'span')"
             v-tooltip.detail="nameHint(one)"
             class="multiple-name one-line"
-            v-bind="nameAttrs(one)"
+            v-bind="nameMark(one)"
             data-hint-mark
             @click="(event: MouseEvent) => press(one, event)"
             @auxclick="(event: MouseEvent) => pressAside(one, event)"
