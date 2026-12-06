@@ -1,7 +1,7 @@
 # Windows notifications
 
-When an agent asks you a question or asks for a decision, or moves work to review,
-Valkama shows a Windows notification, so you need not watch the board or the chats. It
+When an agent asks you a question or asks for a decision, moves work to review, or merges
+work in review into an item in review, which asks you one new review question, Valkama shows a Windows notification, so you need not watch the board or the chats. It
 works with Valkama's window closed, because the process that wrote the event shows it.
 A launch from Valkama that fails can notify you too; that one is off until you turn it on.
 

@@ -580,6 +580,23 @@ class ReviewTests(EmitHarness):
         self.settle()
         self.assertEqual([self.ref], [message["tag"] for message in self.shown])
 
+    def test_a_merge_that_asks_a_review_question_is_a_review_toast(self) -> None:
+        # Work in review merged into work in review: the survivor asks one new question
+        # without moving, and that question is the news.
+        alert_settings.write(self.conn, {"locale": "en"})
+        survivor = self.item("Rollout plan")
+        self.to_review()
+        self.to_review(survivor)
+        self.settle()
+        self.shown.clear()
+
+        self.agent("merge_work_items", id=survivor, items=[self.ref], force=True)
+        self.settle()
+
+        (message,) = self.shown
+        self.assertEqual(survivor, message["tag"])
+        self.assertIn("ready for review", message["xml"])
+
     def test_review_to_review_is_nothing(self) -> None:
         self.to_review()
         self.settle()

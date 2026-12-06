@@ -179,13 +179,16 @@ def _item_dues(
     reference = read_model.reference(conn, item)
     state = read_model.state_by_id(conn, str(item["state_id"]))
     moves = [int(event["id"]) for event in events if event["action"] == "transitioned"]
-    created = _asked(
+    created, reviews = _asked(
         conn, [str(event["detail"]) for event in events if event["action"] == "request_created"]
     )
     open_rows = questions.open_rows(conn, work_item_id)
     # A decision its recommendation answered in the write that asked it waits for nobody.
     still_open = {str(row["request_id"]) for row in open_rows}
     created = [request_id for request_id in created if request_id in still_open]
+    # Work enters review by a move, which asks its question; a merge into work standing in
+    # review asks one without a move, and that question is the same news.
+    review_asked = any(request_id in still_open for request_id in reviews)
     dues: list[Due] = []
     closing = (moves and state["is_terminal"]) or any(
         event["action"] in _CLOSED_QUESTION for event in events
@@ -198,26 +201,27 @@ def _item_dues(
         if alert_settings.wants(settings, "question"):
             dues.append(_question(conn, item, reference, created[-1], open_rows, settings))
     elif (
-        moves
-        and state["category"] == _REVIEW
+        state["category"] == _REVIEW
         and alert_settings.wants(settings, _REVIEW)
-        and _category_before(conn, item, moves[0]) != _REVIEW
+        and (_category_before(conn, item, moves[0]) != _REVIEW if moves else review_asked)
     ):
         dues.append(_plain(_REVIEW, item, reference, settings))
     return dues
 
 
-def _asked(conn: sqlite3.Connection, created: list[str]) -> list[str]:
-    """The questions a write asked that are news of their own, of the requests it created.
+def _asked(conn: sqlite3.Connection, created: list[str]) -> tuple[list[str], set[str]]:
+    """The questions a write asked that are news of their own, of the requests it created,
+    and apart from them the questions of review it asked.
 
     A move into review asks the owner what to check in the same write, and that
     question is the move's news: the move raises the review toast, which the
-    owner's `review` setting turns on and off. Any other question the write asked
-    is a question toast, and stands above the move.
+    owner's `review` setting turns on and off. A merge that asks one on work already in
+    review raises that toast too. Any other question the write asked is a question toast,
+    and stands above the move.
     """
 
     if not created:
-        return []
+        return [], set()
     review = {
         str(row[0])
         for row in conn.execute(
@@ -226,7 +230,7 @@ def _asked(conn: sqlite3.Connection, created: list[str]) -> list[str]:
             (_REVIEW, json.dumps(created)),
         )
     }
-    return [request_id for request_id in created if request_id not in review]
+    return [request_id for request_id in created if request_id not in review], review
 
 
 #: What a call wrote that can be news for the owner's alert: its moves, and what it did

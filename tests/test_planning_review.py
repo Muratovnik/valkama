@@ -29,6 +29,7 @@ A = calls.Identity(state=calls.CONFIRMED, source=calls.CODEX_META, session_id=SE
 B = calls.Identity(state=calls.CONFIRMED, source=calls.CODEX_META, session_id=SESSION_B)
 PERSON = calls.browser()
 TO_CHECK = "Run the parser over the fixtures and read the three new cases."
+OWN_CHECK = "Open the export and compare it with the sample file."
 APPLY = "/api/planning/work-item/apply"
 TRANSITION = "/api/planning/work-item/transition"
 ANSWER = "/api/planning/request/answer"
@@ -546,28 +547,117 @@ class MergingReviewTests(ReviewHarness):
         self.assertEqual(0, self.questions(survivor)["open"])
         self.assertIn(f"{self.ref}'s review question ended withdrawn", " ".join(merged["warnings"]))
 
-    def test_a_merge_of_two_reviews_keeps_only_the_survivors_own(self) -> None:
+    def left_on(self, request_id: str, reference: str) -> None:
+        """Re-point a pending question to another item, as a merge by an earlier build did:
+        the row moves and its `request_created` stays on the item that asked it."""
+
+        self.conn.execute(
+            "UPDATE work_item_requests SET work_item_id = ? WHERE request_id = ?",
+            (self.item(reference)["work_item_id"], request_id),
+        )
+        self.conn.commit()
+
+    def assert_moved_nothing(self, answered: dict) -> None:
+        self.assertNotIn("carried_out", answered)
+        self.assertEqual(1, len(answered["warnings"]), answered.get("warnings"))
+        self.assertIn("this review question no longer applies", answered["warnings"][0])
+
+    def test_a_merge_of_two_reviews_asks_one_question_for_both(self) -> None:
         theirs = self.to_review()
         survivor = self.done_at_work("The same change")
-        own = self.to_review(survivor)
+        own = self.move(A, "review", survivor, to_check=OWN_CHECK)["applied"]["transition"][
+            "review_request_id"
+        ]
 
         merged = self.merge(survivor, self.ref)
 
-        # The source's accept finds nothing to answer.
-        status, error = self.refused(
-            PERSON, ANSWER, self.answer(theirs, answers={"answer": "accept"})
-        )
-        self.assertEqual(409, status)
-        self.assertIn("no longer pending", error["message"])
-        self.assertEqual("review", self.state(survivor))
+        # Both earlier questions stay, ended, as the survivor's history.
         self.assert_withdrawn_on(theirs, survivor)
-        self.assertEqual([own], self.pending_review(survivor), "one confirmation is offered")
-        self.assertEqual(1, self.questions(survivor)["open"])
-        # The survivor's own review decides the merged work.
-        answered = self.write(PERSON, ANSWER, self.answer(own, answers={"answer": "return"}))
-        self.assertEqual("ready", answered["carried_out"])
-        self.assertEqual("ready", self.state(survivor))
-        self.assertIn(f"{self.ref}'s review question ended withdrawn", " ".join(merged["warnings"]))
+        self.assert_withdrawn_on(own, survivor)
+        (asked,) = self.pending_review(survivor)
+        self.assertNotIn(asked, (theirs, own))
+        self.assertEqual(1, self.questions(survivor)["open"], "one confirmation is offered")
+        self.assertEqual(
+            f"{survivor}:\n{OWN_CHECK}\n\n{self.ref}:\n{TO_CHECK}", self.request(asked)["prompt"]
+        )
+        self.assertEqual("review", self.state(survivor))
+        warned = " ".join(merged["warnings"])
+        self.assertIn(f"{self.ref}'s review question ended withdrawn", warned)
+        self.assertIn(f"{survivor} asks one new review question", warned)
+        for ended in (theirs, own):
+            status, error = self.refused(
+                PERSON, ANSWER, self.answer(ended, answers={"answer": "accept"})
+            )
+            self.assertEqual(409, status)
+            self.assertIn("no longer pending", error["message"])
+        self.assertEqual("review", self.state(survivor))
+        # The one question asked for the merged work decides it.
+        answered = self.write(PERSON, ANSWER, self.answer(asked, answers={"answer": "accept"}))
+        self.assertEqual("completed", answered["carried_out"])
+        self.assertEqual("done", self.state(survivor))
+
+    def test_a_merge_takes_checks_up_to_what_one_question_holds(self) -> None:
+        # The joined to_check is each item's reference, a colon and a line break, then its
+        # to_check, the items apart by a blank line: sized here to the limit and one past it.
+        for over in (0, 1):
+            with self.subTest(over=over):
+                theirs = self.done_at_work(f"Theirs {over}")
+                survivor = self.done_at_work(f"Survivor {over}")
+                frame = len(f"{survivor}:\n") + len("\n\n") + len(f"{theirs}:\n")
+                room = service.TO_CHECK_LIMIT - frame + over
+                self.move(A, "review", theirs, to_check="x" * (room // 2))
+                own = self.move(A, "review", survivor, to_check="y" * (room - room // 2))
+                own_id = own["applied"]["transition"]["review_request_id"]
+                if over:
+                    status, error = self.refused(A, self.MERGE, {"id": survivor, "items": [theirs]})
+                    self.assertEqual(400, status)
+                    self.assertIn("holds at most", error["message"])
+                    self.assertEqual([own_id], self.pending_review(survivor), "nothing written")
+                    self.assertEqual("review", self.state(theirs))
+                else:
+                    self.merge(survivor, theirs)
+                    (asked,) = self.pending_review(survivor)
+                    prompt = self.request(asked)["prompt"]
+                    self.assertEqual(service.TO_CHECK_LIMIT, len(prompt))
+
+    def test_a_merge_of_work_out_of_review_keeps_the_survivors_question(self) -> None:
+        survivor = self.done_at_work("The same change")
+        own = self.move(A, "review", survivor, to_check=OWN_CHECK)["applied"]["transition"][
+            "review_request_id"
+        ]
+        planned = self.in_ready("Planned beside it")
+
+        merged = self.merge(survivor, planned)
+
+        # Nothing in review joined it, so the question the owner has stands as it was asked.
+        self.assertEqual([own], self.pending_review(survivor))
+        self.assertEqual(OWN_CHECK, self.request(own)["prompt"])
+        self.assertNotIn("asks one new review question", " ".join(merged.get("warnings", [])))
+
+    def test_each_merged_items_warning_says_where_its_check_went(self) -> None:
+        survivor = self.done_at_work("The same change")
+        self.move(A, "review", survivor, to_check=OWN_CHECK)
+        self.to_review()
+        # Work in ready carrying a question an earlier merge left on it.
+        planned = self.in_ready("Planned beside it")
+        elsewhere = self.done_at_work("Reviewed elsewhere")
+        self.left_on(self.to_review(elsewhere), planned)
+
+        merged = self.merge(survivor, self.ref, planned)
+
+        (asked,) = self.pending_review(survivor)
+        self.assertNotIn(planned, self.request(asked)["prompt"])
+        warned = merged["warnings"]
+        self.assertIn(
+            f"{self.ref}'s review question ended withdrawn: its to_check stands in"
+            f" {survivor}'s new review question",
+            warned,
+        )
+        self.assertIn(
+            f"{planned}'s review question ended withdrawn: {survivor}'s own review is the one"
+            " the owner answers for the merged work",
+            warned,
+        )
 
     def test_a_review_question_left_on_work_out_of_review_moves_nothing(self) -> None:
         # The state an earlier merge left: a pending review question on work in ready.
@@ -576,11 +666,7 @@ class MergingReviewTests(ReviewHarness):
                 reference = self.done_at_work(f"Reviewed {given is None}")
                 asked = self.to_review(reference)
                 survivor = self.in_ready(f"Kept {given is None}")
-                self.conn.execute(
-                    "UPDATE work_item_requests SET work_item_id = ? WHERE request_id = ?",
-                    (self.item(survivor)["work_item_id"], asked),
-                )
-                self.conn.commit()
+                self.left_on(asked, survivor)
                 if given is None:
                     ended = self.write(A, EXPIRE, self.answer(asked))
                     self.assertEqual(
@@ -589,8 +675,50 @@ class MergingReviewTests(ReviewHarness):
                 else:
                     ended = self.write(PERSON, ANSWER, self.answer(asked, **given))
                     self.assertEqual("answered", ended["status"])
-                self.assertNotIn("carried_out", ended)
+                self.assert_moved_nothing(ended)
                 self.assertEqual("ready", self.state(survivor))
+
+    def test_a_survivor_left_a_question_answers_only_the_one_it_asks_entering_review(
+        self,
+    ) -> None:
+        old = self.to_review()
+        survivor = self.in_ready("Kept")
+        self.left_on(old, survivor)
+
+        self.write(A, APPLY, {"id": survivor, "claim": True})
+        asked = self.move(A, "review", survivor, to_check=OWN_CHECK)["applied"]["transition"][
+            "review_request_id"
+        ]
+
+        # Entering review ended the question left on it, which now moves nothing.
+        self.assertEqual([asked], self.pending_review(survivor))
+        self.assert_withdrawn_on(old, survivor)
+        status, error = self.refused(PERSON, ANSWER, self.answer(old, answers={"answer": "accept"}))
+        self.assertEqual(409, status)
+        self.assertIn("no longer pending", error["message"])
+        self.assertEqual("review", self.state(survivor))
+        answered = self.write(PERSON, ANSWER, self.answer(asked, answers={"answer": "accept"}))
+        self.assertEqual("completed", answered["carried_out"])
+        self.assertEqual("done", self.state(survivor))
+
+    def test_a_survivor_in_review_left_two_questions_answers_only_its_own(self) -> None:
+        survivor = self.done_at_work("The same change")
+        own = self.move(A, "review", survivor, to_check=OWN_CHECK)["applied"]["transition"][
+            "review_request_id"
+        ]
+        # Asked after the survivor's own, so the newer question is the one left on it.
+        theirs = self.to_review()
+        self.left_on(theirs, survivor)
+        self.assertEqual({own, theirs}, set(self.pending_review(survivor)))
+
+        answered = self.write(PERSON, ANSWER, self.answer(theirs, answers={"answer": "accept"}))
+
+        self.assertEqual("answered", answered["status"])
+        self.assert_moved_nothing(answered)
+        self.assertEqual("review", self.state(survivor))
+        answered = self.write(PERSON, ANSWER, self.answer(own, answers={"answer": "accept"}))
+        self.assertEqual("completed", answered["carried_out"])
+        self.assertEqual("done", self.state(survivor))
 
 
 if __name__ == "__main__":

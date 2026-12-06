@@ -3720,11 +3720,15 @@ What moves to the survivor:
   A merged item's [question of review](#review-asks-the-owner) is the exception:
   it asks about the work as it stood in review in the merged item, so the merge
   ends it `expired` with `expired_reason: withdrawn` and it moves to the survivor
-  closed, as history. Only a review the survivor entered itself completes or
-  returns it: a survivor in review keeps its own question, the one confirmation
-  the owner answers for the merged work, and a survivor elsewhere is asked when
-  it enters review with a `to_check` that covers the merged work. A warning names
-  each question the merge ended this way;
+  closed, as history. Only a review the survivor asked itself completes or
+  returns it. When the survivor and a merged item both stand in review, the
+  survivor's own question ends the same way and the merge asks one new question
+  of review on the survivor, as entering review asks one: its `to_check` holds the
+  `to_check` of each item in review under that item's reference, the survivor's
+  first, and a merge whose joined `to_check` would pass 8000 characters is
+  refused, writing nothing. A survivor elsewhere is asked when it enters review
+  with a `to_check` that covers the merged work. A warning names each question
+  the merge ended this way and the one it asked;
 - **since 2.5**, comments move by thread: a comment root moves with its replies
   and its resolved mark, a report's thread stays with the report on the merged
   item, and the replies under a question move with the question. `moved.comments`
@@ -3781,8 +3785,8 @@ and `warnings` and `overridden` when there are any:
 ```
 
 A warning names a merged item that had another parent than the survivor, one
-whose question of review the merge ended, and one whose pending requests now wait
-on the survivor. The HTTP write answers with the full survivor and the same
+whose question of review the merge ended, the survivor's new question of review,
+and one whose pending requests now wait on the survivor. The HTTP write answers with the full survivor and the same
 `merged`, `warnings` and `overridden`; the tool answers with the acknowledgement
 unless `verbose` is true. Why it moves what it moves is
 [ADR 0013](decisions/0013-merging-work-items.md).
@@ -4679,10 +4683,17 @@ answer's record says which as `carried_out`, `completed` or `ready`. Only the
 session that asked withdraws the question (`not_asker`, 403, for anyone else, a
 person included); the withdrawal, `expired` with `expired_reason: withdrawn`,
 returns the item to `ready` with the reason `review withdrawn`, and its record
-says `carried_out: ready`. A returned item keeps `started_at`. A question of review
-still pending on work that no longer stands in review, as a merge by an earlier
-build could leave one on its survivor, moves nothing: its answer or withdrawal is recorded with
-no `carried_out`.
+says `carried_out: ready`. A returned item keeps `started_at`.
+
+An item has one live question of review: the latest one asked on it, by its last
+move into review or by a merge that joined work in review into it while it stood
+there (see [merging](#merging-items-that-are-one-change)), and only while it stands there. Entering review
+ends any older question of review still pending on the item, `expired` with
+`expired_reason: withdrawn`, before it asks the new one. Only the live question
+moves the item. A merge by an earlier build could leave another one pending on its
+survivor, in review or elsewhere; its answer or withdrawal is recorded, moves
+nothing, and its record carries no `carried_out` but `warnings`, one line starting
+`this review question no longer applies`.
 
 Leaving review by any other move ends the question: a close as
 [a close ends the claims](#a-close-ends-the-claims) says, and a move to an open

@@ -1025,8 +1025,8 @@ def resolve(
 
     The first answer is version 1 of the answer; declining or withdrawing gives none.
     A question with a purpose carries its answer, or its withdrawal, out in the same
-    write (`carry_out`), and the record says what it did as `carried_out`; a refusal
-    of that writes neither.
+    write (`carry_out`), and the record says what it did as `carried_out`, or in
+    `warnings` why it did nothing (`Inapplicable`); a refusal of that writes neither.
     """
 
     expected_revision = model.count_field(expected_revision, "expected_revision")
@@ -1048,7 +1048,9 @@ def resolve(
         carried = carry_out(conn, row, parsed, said, author)
     words.bring_current(conn)
     record = get(conn, identity)
-    if carried is not None:
+    if isinstance(carried, Inapplicable):
+        record["warnings"] = [carried.warning]
+    elif carried is not None:
         record["carried_out"] = carried
     return record
 
@@ -1110,7 +1112,7 @@ def _check_purpose(conn: sqlite3.Connection, row: sqlite3.Row, status: str) -> N
 
 def carry_out(
     conn: sqlite3.Connection, row: sqlite3.Row, answers: dict | None, note: str, author: str | None
-) -> str | dict | None:
+) -> str | dict | Inapplicable | None:
     """What the answer to a question with a purpose does, in the write that gives it.
 
     `answers` is the answer as stored, None for a withdrawal. Review's answer
@@ -1120,9 +1122,10 @@ def carry_out(
     The owner's note is the move's reason when it fits the event that records the
     move; the answer keeps it whole either way. The answer to confirm a goal or
     stage is carried out by `_confirmed`, and the answer about put-off work that came
-    back by `_returned`. A review answer on work no longer in review moves nothing.
+    back by `_returned`. Only the item's live question of review moves it
+    (`_review_gone`); an answer to any other moves nothing and says why (`Inapplicable`).
     Answers what the move did: the category it reached, `deferred` or
-    `left_for_next_session`; None for a question with no purpose or a move not made.
+    `left_for_next_session`; None for a question with no purpose.
     """
 
     action = pending.of_request(row)
@@ -1145,11 +1148,9 @@ def carry_out(
             " an own variant carries nothing out; say more in note"
         )
     item = read_model.item_by_id(conn, str(row["work_item_id"]))
-    if read_model.state_by_id(conn, str(item["state_id"]))["category"] != "review":
-        # The question of review is about work standing in review. One left pending on work
-        # elsewhere, as a merge before this one carried a merged item's question to its
-        # survivor, has no subject: its answer is recorded and moves nothing.
-        return None
+    gone = _review_gone(conn, row, item)
+    if gone is not None:
+        return Inapplicable(gone)
     category = "completed" if given == request_model.REVIEW_ACCEPT else "ready"
     key = _first_state(conn, item, category)
     reason = _said(note if answers is not None else "review withdrawn", key)
@@ -1157,6 +1158,39 @@ def carry_out(
         conn, read_model.reference(conn, item), key, reason=reason, author=author
     )
     return category
+
+
+@dataclass(frozen=True)
+class Inapplicable:
+    """An answer, or a withdrawal, of a question that no longer applies: recorded as given,
+    it moved nothing, and `warning` says why, in the answer's `warnings`."""
+
+    warning: str
+
+
+def _review_gone(conn: sqlite3.Connection, row: sqlite3.Row, item: sqlite3.Row) -> str | None:
+    """Why the question of review `row` no longer applies to its item; None while it does.
+
+    An item has one live question of review: the latest asked on it, by its last move into
+    review or by a merge that joined work in review into it, and only while it stands
+    there. Entering review ends any older one still pending, but
+    a store an earlier build wrote may hold more: a merge used to move a merged item's
+    question to its survivor pending, wherever the survivor stood.
+    """
+
+    reference = read_model.reference(conn, item)
+    if read_model.state_by_id(conn, str(item["state_id"]))["category"] != "review":
+        return (
+            f"this review question no longer applies: {reference} is not in review,"
+            " so the answer moved nothing"
+        )
+    live = questions.latest_asked(conn, str(item["work_item_id"]), "review")
+    if live is None or str(live["request_id"]) != str(row["request_id"]):
+        return (
+            f"this review question no longer applies: {reference} answers only the latest"
+            " review question asked on it, so the answer moved nothing"
+        )
+    return None
 
 
 @dataclass(frozen=True)
