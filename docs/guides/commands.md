@@ -42,8 +42,8 @@ python valkama.py <command> [options]
 | `usage pauses [--since WHEN] [--until WHEN] [--client NAME]... [--project ID] [--json]` | how much of the prompt cache model requests read after pauses of each length, per client, role, model and sign-in; reads only; see [`usage pauses`](#usage-pauses) |
 | `quota import --source FILE` | import subscription quota samples from a JSON-lines file, one window a line; importing again keeps nothing twice. The format is in [the connection contract](../connection-contract.md#subscription-quota-samples-and-accounts) |
 | `migrate work-model [--item-projects FILE] [--dry-run [--into DIR]]` | carry a store Valkama 2.9 left to the work model, once, with every session stopped; see [Migrating a 2.9 store](store-upgrades.md#migrating-a-29-store) |
-| `attach NAME PATH [--label TEXT]` | attach another database file as a scope |
-| `detach NAME` | drop a scope from every view; the file is untouched |
+| `attach NAME PATH [--label TEXT]` | attach another database file as a scope. One attach or detach changes the list at a time: one that finds another under way waits for it, up to five seconds, and then refuses with "try again" and changes nothing |
+| `detach NAME` | drop a scope from every view; the file is untouched. Waits for another attach or detach as `attach` does |
 | `scopes [--json]` | list attached scopes and their Planning spaces |
 
 ## `released`

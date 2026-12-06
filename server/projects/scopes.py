@@ -12,12 +12,15 @@ inside one shared database.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import sqlite3
+import time
+from collections.abc import Iterator
 
-from .. import atomic_files
+from .. import atomic_files, store_lock
 from ..store_identity import metadata as store_metadata
 from ..store_identity.primitives import ContractError
 
@@ -27,6 +30,10 @@ REGISTRY_NAME = "scopes.json"
 PRIMARY_SCOPE = "personal"
 NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 DEFAULT_STREAM_RETENTION_DAYS = 14
+# How long an attach or a detach waits for another one to finish changing the list.
+# Each change takes well under a second, so only a holder that is stuck is waited out
+# this long, and the change that gave up says it may be tried again.
+REGISTRY_CHANGE_WAIT_SECONDS = 5.0
 
 
 class ScopeError(ValueError):
@@ -120,18 +127,46 @@ def save(primary_db: str, scopes: list[dict]) -> str:
     return path
 
 
+@contextlib.contextmanager
+def _changing(primary_db: str) -> Iterator[None]:
+    """Hold the list of attached stores for one change: its read, its check and its write.
+
+    A change writes the whole list it read, so two changes that both read it before
+    either wrote would leave only the later one's. The lock is the operating system's,
+    on a file beside the list, so it goes with a process however that process ends;
+    readers take no lock, since the list is always replaced whole.
+    """
+
+    path = registry_path(primary_db)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    lock_path = os.path.join(os.path.dirname(path), f".{REGISTRY_NAME}.lock")
+    deadline = time.monotonic() + REGISTRY_CHANGE_WAIT_SECONDS
+    with open(lock_path, "a+b") as handle:
+        while not store_lock.try_lock(handle):
+            if time.monotonic() >= deadline:
+                raise ScopeError(
+                    "another attach or detach is changing the attached stores; try again"
+                )
+            time.sleep(0.05)
+        try:
+            yield
+        finally:
+            store_lock.unlock(handle)
+
+
 def attach(primary_db: str, name: str, path: str, label: str = "") -> list[dict]:
-    scopes = load(primary_db)
     entry = _validate_entry({"name": name, "path": path, "label": label})
     if entry["name"] == PRIMARY_SCOPE:
         raise ScopeError(f"{PRIMARY_SCOPE!r} is the primary scope and is always attached")
-    if any(scope["name"] == entry["name"] for scope in scopes):
-        raise ScopeError(f"scope {entry['name']!r} is already attached")
-    if any(scope["path"].lower() == entry["path"].lower() for scope in scopes):
-        raise ScopeError("that database file is already attached under another name")
-    entry["primary"] = False
-    scopes.append(entry)
-    save(primary_db, scopes)
+    with _changing(primary_db):
+        scopes = load(primary_db)
+        if any(scope["name"] == entry["name"] for scope in scopes):
+            raise ScopeError(f"scope {entry['name']!r} is already attached")
+        if any(scope["path"].lower() == entry["path"].lower() for scope in scopes):
+            raise ScopeError("that database file is already attached under another name")
+        entry["primary"] = False
+        scopes.append(entry)
+        save(primary_db, scopes)
     return scopes
 
 
@@ -140,11 +175,12 @@ def detach(primary_db: str, name: str) -> list[dict]:
     name = str(name).strip().lower()
     if name == PRIMARY_SCOPE:
         raise ScopeError(f"{PRIMARY_SCOPE!r} is the primary scope and cannot be detached")
-    scopes = load(primary_db)
-    remaining = [scope for scope in scopes if scope["name"] != name]
-    if len(remaining) == len(scopes):
-        raise ScopeError(f"no attached scope named {name!r}")
-    save(primary_db, remaining)
+    with _changing(primary_db):
+        scopes = load(primary_db)
+        remaining = [scope for scope in scopes if scope["name"] != name]
+        if len(remaining) == len(scopes):
+            raise ScopeError(f"no attached scope named {name!r}")
+        save(primary_db, remaining)
     return remaining
 
 
