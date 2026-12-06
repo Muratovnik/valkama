@@ -240,6 +240,9 @@ def subagent_session_id(session_id: str, agent_id: str) -> str:
 #: by the event's own time to the millisecond. A row cannot have arrived before it
 #: happened, so the read walks the session's index back only over the rows that
 #: arrived since `:at` -- for an event written at once, the few of that moment.
+#: `:agent` narrows it to one subagent's own events: not the launch its parent
+#: reported, nor a session start or end, which are the parent's. `''` takes every
+#: event of the session, as each of them moves its heartbeat.
 _HAPPENED_LATER = (
     "SELECT 1 FROM execution_events e"
     " WHERE e.session_id = :session AND e.session_id IS NOT NULL"
@@ -247,14 +250,16 @@ _HAPPENED_LATER = (
     "  WHERE x.session_id = :session AND x.session_id IS NOT NULL"
     "  AND x.received_at < :at ORDER BY x.id DESC LIMIT 1), 0)"
     " AND e.occurred_at > :at"
+    " AND (:agent = '' OR (e.agent_id = :agent"
+    "  AND e.kind NOT IN ('agent_launch', 'session_start', 'session_end')))"
     " LIMIT 1"
 )
 
 
-def _happened_later(conn: sqlite3.Connection, session_id: str, at: str) -> bool:
-    """Whether an event of this session recorded already happened after `at`."""
+def _happened_later(conn: sqlite3.Connection, session_id: str, at: str, agent_id: str = "") -> bool:
+    """Whether an event of this session, or of this subagent of it, happened after `at`."""
 
-    found = conn.execute(_HAPPENED_LATER, {"session": session_id, "at": at})
+    found = conn.execute(_HAPPENED_LATER, {"session": session_id, "at": at, "agent": agent_id})
     return found.fetchone() is not None
 
 
@@ -287,6 +292,13 @@ def touch(
     recorded already happened after it. A start drained from the spool after its
     session's end, both in one second, therefore reopens nothing. A time to the
     second alone (a call's) cannot be placed inside its second and stays current.
+
+    A subagent's row (`parent_session_id` and `agent_id` given) is placed by its
+    own events alone. Its parent can make it before them, naming it (`name_agent`)
+    at a time that says nothing of the agent's run, so its times are no evidence:
+    an event is current unless one of the agent's own events happened after it,
+    a current one sets `last_seen` to its own time, and `started_at` is the
+    earliest time any of them gave.
     """
 
     second = _second(at)
@@ -305,12 +317,19 @@ def touch(
             (session_id, client, second, second, *described.values()),
         )
         return True
-    last_seen = str(row[0])
-    current = second > last_seen or (
-        second == last_seen and not (_has_fraction(at) and _happened_later(conn, session_id, at))
-    )
     updates = ["last_seen = MAX(last_seen, ?)"]
     values: list[str] = [second]
+    if parent_session_id and agent_id:
+        current = not _happened_later(conn, parent_session_id, at, agent_id)
+        updates = ["last_seen = ?" if current else "last_seen = MAX(last_seen, ?)"]
+        updates.append("started_at = MIN(started_at, ?)")
+        values.append(second)
+    else:
+        last_seen = str(row[0])
+        current = second > last_seen or (
+            second == last_seen
+            and not (_has_fraction(at) and _happened_later(conn, session_id, at))
+        )
     if current:
         for column, value in described.items():
             if value:
@@ -486,7 +505,10 @@ def name_agent(
     not a sign of its life. It holds whatever the order, because a label says
     the same thing however late it arrives: a spooled launch delivered after the
     agent's own events still names it. A row the agent's own events have not made
-    yet is made here, and the first of them finds it.
+    yet is made here, and the first of them finds it. Its times are then the
+    launch's, which say nothing of the agent's run: `touch` places the row by the
+    agent's own events, so a start and a stop the spool delivers after the label
+    still say when it ran and that it ended.
     """
 
     second = _second(at)

@@ -223,7 +223,8 @@ only), then the subagent's own row, `<session_id>:<agent_id>`, with
 `parent_session_id` and `agent_id` set. The event's transition applies to the
 subagent row. `SubagentStop` ends that row and records the subagent's
 transcript path. `session_start` and `session_end` always apply to the
-top-level session.
+top-level session. The order on a subagent's row is that of its own events, as
+[Naming an agent](#naming-an-agent) says.
 
 ### A notification and the tool call after it
 
@@ -328,6 +329,13 @@ its own events have not. It changes no time and no state of an agent's row that
 exists: a foreground agent's answer comes after its stop, and that answer is not a
 sign of its life. A label is written whatever the event's time, because it says the
 same thing however late it is delivered.
+
+A row the launch created carries the launch's time until the agent's own events
+arrive, and that time is no evidence of the agent's run. An agent's row is placed by
+its own events alone: one of them is history only when another of the agent's own
+events happened after it, the latest of them sets `last_seen`, and `started_at` is
+the earliest. So a foreground agent whose start and stop the spool delivers after
+its label still reads as ended, at its own times.
 
 ## Where a session is open
 

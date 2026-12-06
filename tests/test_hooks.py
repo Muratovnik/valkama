@@ -1592,6 +1592,85 @@ class AgentLaunchIngestTests(StoreCase):
         self.assertEqual("2026-10-31T10:04:00Z", row["ended_at"])
         self.assertEqual("2026-10-31T10:04:00Z", row["last_seen"])
 
+    def test_a_label_delivered_before_the_agents_own_events_leaves_them_their_say(self) -> None:
+        """A foreground agent's answer names it at 10:04:02; its own start and stop wait.
+
+        The spool delivers them in the order they happened; a direct stop can still
+        land before a start the spool held, so both orders are taken. How an event
+        arrives changes nothing in what it does, so each is written as it comes.
+        """
+
+        agent = "a4d2c8f1e0b3a297"
+        for round_, start_first in enumerate((True, False)):
+            with self.subTest(start_first=start_first):
+                session = f"fore-{round_}"
+                start = lifecycle(
+                    event="subagent-start",
+                    session_id=session,
+                    uid=numbered_uid(round_, 1),
+                    at="2026-10-31T10:00:00.000Z",
+                    agent_id=agent,
+                    agent_type="Explore",
+                )
+                stop = lifecycle(
+                    event="subagent-stop",
+                    session_id=session,
+                    uid=numbered_uid(round_, 2),
+                    at="2026-10-31T10:04:00.000Z",
+                    agent_id=agent,
+                )
+                self.write(
+                    launch_event(
+                        numbered_uid(round_, 0), at="2026-10-31T10:04:02.000Z", session_id=session
+                    )
+                )
+                for record in (start, stop) if start_first else (stop, start):
+                    self.write(record)
+                row = self.session(sessions.subagent_session_id(session, agent))
+                assert row is not None
+                self.assertEqual(
+                    (
+                        "Проверить экспорт",
+                        "ended",
+                        "2026-10-31T10:00:00Z",
+                        "2026-10-31T10:04:00Z",
+                        "2026-10-31T10:04:00Z",
+                    ),
+                    (
+                        row["label"],
+                        row["status"],
+                        row["started_at"],
+                        row["ended_at"],
+                        row["last_seen"],
+                    ),
+                )
+
+    def test_a_background_launch_named_before_its_start_runs_and_ends_by_its_own_events(
+        self,
+    ) -> None:
+        self.write(launch_event(at="2026-10-31T10:00:00.400Z"))
+        self.start(at="2026-10-31T10:00:00.700Z")
+        row = self.row()
+        assert row is not None
+        self.assertEqual(
+            ("Проверить экспорт", "active", None, "2026-10-31T10:00:00Z"),
+            (row["label"], row["status"], row["ended_at"], row["last_seen"]),
+        )
+        self.write(
+            lifecycle(
+                event="subagent-stop",
+                uid=UID_C,
+                at="2026-10-31T10:03:00.000Z",
+                agent_id="a4d2c8f1e0b3a297",
+            )
+        )
+        row = self.row()
+        assert row is not None
+        self.assertEqual(
+            ("Проверить экспорт", "ended", "2026-10-31T10:00:00Z", "2026-10-31T10:03:00Z"),
+            (row["label"], row["status"], row["started_at"], row["ended_at"]),
+        )
+
     def test_a_launch_is_a_sign_of_life_of_the_parent(self) -> None:
         self.write(launch_event())
         parent = self.session("S")
