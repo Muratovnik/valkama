@@ -2,13 +2,13 @@ import { promptMessageSchema } from '@/shared/api/composedTextModel.ts'
 import { boundedList, boundedText, positiveInt, strictObject, z } from '@/shared/api/contract.ts'
 import { ACTION_OUTCOMES, actionSchema } from '@/shared/api/inputRequestAction.ts'
 import { WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
-import { serverText } from '@/shared/api/planningText.ts'
 import { otherSpaceSchema } from '@/shared/api/planningSpaceModel.ts'
 import {
   planningCoverageSchema,
   planningSpaceRefSchema,
   planningTargetSchema,
 } from '@/shared/api/planningTarget.ts'
+import { serverText } from '@/shared/api/planningText.ts'
 import { ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 
 const FIELD_ID = /^[a-z][a-z0-9_-]{0,63}$/u
