@@ -20,7 +20,7 @@
  * row's accessible name says the whole row in a sentence (`rowSentence`). The row has no hint of
  * its own: the lead, the state's mark, says what the row does not draw (`rowHidden`) — a one-line
  * row's state with how long — and stands in the link, so focus on the link shows it together with
- * the cut words of its title (`hintsTogetherOf`). Its hint on the row, which focus never reaches,
+ * the cut words of its title (`focusDetailsOf`). Its hint on the row, which focus never reaches,
  * kept it from the keys. The title's own hint (`NavWorkLink`) says it while the row cuts it.
  *
  * The sign is the session's (`SessionSign`). An item pinned with no work, or gone from the
@@ -335,8 +335,14 @@ function press(event: MouseEvent) {
 /* The open row in the system's own pair. Taking the row out of the forced palette takes
    everything in it out too, so every ink in it and the sign are that pair's: a grey number
    or a CanvasText sign on Highlight is a pair no palette promises. The sign takes the ink of
-   the lead it stands in, and the link's words take it through the row's inks. */
+   the lead it stands in, and the link's words take it through the row's inks. The lead stands
+   in the link, whose ink a forced palette makes its link's: it keeps the palette's text, as the
+   page's own words are. */
 @media (forced-colors: active) {
+  .nav-row-lead {
+    color: CanvasText;
+  }
+
   .nav-row.current {
     --nav-row-aside-ink: HighlightText;
     --nav-row-title-ink: HighlightText;
@@ -345,6 +351,7 @@ function press(event: MouseEvent) {
     background: Highlight;
     forced-color-adjust: none;
 
+    .nav-row-lead,
     .nav-row-sign,
     .nav-row-pin {
       color: HighlightText;

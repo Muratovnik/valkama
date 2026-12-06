@@ -16,7 +16,7 @@
  * and the title `--nav-row-title-ink`, muted by default and the title the row's own colour.
  *
  * The row's lead, the mark of its state, stands first in it (`led`, its default slot): what focus
- * on the link shows of the row is what the link holds (`hintsTogetherOf`). The link then takes the
+ * on the link shows of the row is what the link holds (`focusDetailsOf`). The link then takes the
  * row's lead column too, and keeps the lead's width and the row's gap after it, so the number and
  * the words stand where they stood beside a lead of the row's own.
  */
