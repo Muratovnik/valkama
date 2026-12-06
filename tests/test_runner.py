@@ -464,7 +464,8 @@ class RunnerLifecycleTests(unittest.TestCase):
             self.runner.stop("QA-37")
         self.process._code = 1
         self.assertEqual(
-            [("QA-37", 1)], [(i["reference"], i["exit_code"]) for i in self.runner.reap()]
+            [("QA-37", 1, True)],
+            [(i["reference"], i["exit_code"], i["stop_asked"]) for i in self.runner.reap()],
         )
         self.assertEqual([], self.runner.reap(), "an ending is reported once")
         with self.assertRaisesRegex(runner.LaunchError, "no launch in this platform"):

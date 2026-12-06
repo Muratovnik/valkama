@@ -564,6 +564,9 @@ class RunningLaunch:
     runtime: tempfile.TemporaryDirectory | None = None
     result_path: str = ""
     resumed_from: str = ""
+    #: Whether a stop was asked for this launch. One the stop could not see end stays
+    #: registered, and the reap that sees it end later hands this over with it.
+    stop_asked: bool = False
 
     @property
     def session_id(self) -> str:
@@ -881,6 +884,7 @@ class Runner:
             code = live.process.poll()
             if code is None:
                 self._stopping.add(reference)
+                live.stop_asked = True
             else:
                 del self._running[reference]
         identity = {
@@ -970,6 +974,7 @@ class Runner:
                     "client_session_id": live.capture.client_session_id,
                     "resumed_from": live.resumed_from,
                     "result": result,
+                    "stop_asked": live.stop_asked,
                 }
             )
             if live.runtime is not None:

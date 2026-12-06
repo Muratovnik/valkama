@@ -788,19 +788,48 @@ class ExecutionRecordTests(LaunchHarness):
         with self.assertRaisesRegex(runner.LaunchError, "already has a running launch"):
             executions.launch_work_item(self.conn, self.packet(reference, resume=True))
 
-        # It ends on its own: the reap records that ending once, and Stop finds nothing.
-        self.processes[0].code = 0
+        # It ends later, of the kill the stop sent, with the exit code that kill gives.
+        # The reap records that ending once, as the stop the owner asked for rather than
+        # a failure of the client, and Stop then finds nothing.
+        self.processes[0].code = 1
         self.assertEqual(
             [reference], [item["reference"] for item in executions.reap_launches(self.conn)]
         )
         attempt = self.attempts(reference)[0]
         self.assertEqual(
-            ("partial", "unexpected_no_change"), (attempt["status"], attempt["outcome"])
+            ("cancelled", "cancelled", 1),
+            (attempt["status"], attempt["outcome"], attempt["exit_code"]),
+        )
+        self.assertEqual("ended", sessions.session_context(self.conn, session)["status"])
+        self.assertIn(
+            "launch stopped from the platform",
+            planning.get_work_item(self.conn, reference)["comments"][-1]["body"],
         )
         with self.assertRaisesRegex(runner.LaunchError, "no launch in this platform"):
             executions.stop_work_item(self.conn, reference)
         self.assertEqual(attempt["revision"], self.attempts(reference)[0]["revision"])
         self.assertEqual(1, len(self.processes))
+
+    def test_a_stopped_launch_whose_ending_cannot_be_recorded_still_closes_cancelled(
+        self,
+    ) -> None:
+        reference = self.item("hard to stop, hard to record")
+        executions.launch_work_item(self.conn, self.packet(reference))
+        with mock.patch.object(runner.processes, "stop_process_tree", return_value=False):
+            executions.stop_work_item(self.conn, reference)
+        self.processes[0].code = 1
+        unreadable = OSError("checkout unreadable")
+        with (
+            mock.patch.object(execution_service, "observe_outcome", side_effect=unreadable),
+            contextlib.redirect_stderr(io.StringIO()) as warned,
+        ):
+            executions.reap_launches(self.conn)
+        self.assertIn("could not record the ending", warned.getvalue())
+        attempt = self.attempts(reference)[0]
+        self.assertEqual(
+            ("cancelled", "cancelled", 1),
+            (attempt["status"], attempt["outcome"], attempt["exit_code"]),
+        )
 
     def test_a_launch_during_a_stop_is_refused_and_the_stop_closes_once(self) -> None:
         reference = self.item("stop then resume")
