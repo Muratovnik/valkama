@@ -52,7 +52,9 @@ item and `provisional`, within what settled at one step or within the open part.
 
 No text is read or kept: a call is its tool and its command's class and program
 (`usage_steps.Call`), a hook its event, matcher and program, and both carry the client's
-id of the call where it is a short plain token (`CALL_ID`).
+id of the call where it is a short plain token (`CALL_ID`). Every id the timeline holds
+came through `usage_sources.kept_id`, so what the run's state keeps of it (`saved`) is such
+a token or its stand-in, which no table keeps.
 """
 
 from __future__ import annotations
@@ -60,7 +62,6 @@ from __future__ import annotations
 import bisect
 import dataclasses
 import itertools
-import re
 import sqlite3
 from dataclasses import dataclass, field
 from typing import NamedTuple
@@ -68,6 +69,7 @@ from typing import NamedTuple
 from ..hooks.turns import ASKS
 from .usage_clock import Clock
 from .usage_ledger import stamp
+from .usage_sources import CALL_ID
 from .usage_states import (
     BACKGROUND,
     CALL,
@@ -87,9 +89,6 @@ from .usage_states import (
     WORK,
 )
 from .usage_steps import Call, Compaction, Hook, Ran, Step
-
-#: A client's id of a call as kept: a short plain token.
-CALL_ID = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
 
 #: The hook events that run before their call's tool does; the others run after it.
 _BEFORE = frozenset({"PreToolUse", "PermissionRequest"})

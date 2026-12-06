@@ -33,8 +33,9 @@ Codex skill read on the listing that names the file. `SourceMemo` holds that, th
 of records that are no step until the next step takes them, and the context edits an
 `api-request` record names until the reply to that request. The reader keeps it in the
 run's state between two chunks of a transcript (`SourceMemo.saved`), so a join holds across
-them: it holds call ids, short subjects and numbers, no path (a listed `SKILL.md` is kept as
-a digest of its path) and no text.
+them: it holds call ids as `kept_id` keeps them, short subjects and numbers, no path (a listed
+`SKILL.md` is kept as a digest of its path) and no text. Every id a record names goes through
+`kept_id` before anything holds it, here and in `usage_steps`.
 """
 
 from __future__ import annotations
@@ -183,6 +184,12 @@ _RULES_DIRECTORY = re.compile(r"[\\/]\.claude[\\/]rules[\\/]")
 
 #: A subject as kept (K4): a short plain word; anything else is None.
 _SUBJECT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:/*@+-]{0,127}")
+#: A client's id of a call, a task, an agent, a thread or a response as a reading keeps it
+#: (K4): a short plain token.
+CALL_ID = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
+#: What a reading keeps in place of an id that is no such token (`kept_id`): `#` and a digest
+#: of it. No client's id is one, so no table keeps it as a client's id either.
+STAND_IN = re.compile(r"#[0-9a-f]{16}")
 #: An attachment record's kind, which the client writes first in its object.
 _ATTACHMENT_KEY = b'"attachment":{"type":"'
 #: How far into a record its attachment's kind can sit, past its two ids.
@@ -378,6 +385,21 @@ def tool_subject(name: object) -> str | None:
     """A tool's subject: its name, or `mcp:<server>/<tool>` for an MCP server's tool."""
 
     return _tool(name) if isinstance(name, str) else None
+
+
+def kept_id(value: object) -> str:
+    """An id a record names, as everything that reads records keeps it: the id itself when it
+    is a short plain token (`CALL_ID`), else its stand-in (`STAND_IN`).
+
+    The same id always gives the same stand-in, so a call still meets its result, in one
+    chunk or the next, and nothing of the text stays.
+    """
+
+    text = str(value)
+    if CALL_ID.fullmatch(text):
+        return text
+    digest = hashlib.blake2b(text.encode("utf-8", "surrogatepass"), digest_size=8)
+    return f"#{digest.hexdigest()}"
 
 
 # A transcript names the same few tools and kinds thousands of times: each is checked once.
@@ -670,7 +692,7 @@ def claude_reply(content: object, memo: SourceMemo) -> Sequence[Source]:
             for value in arguments.values():
                 if isinstance(value, str):
                     chars += len(value)
-            memo.remember(str(block.get("id")), (_claude_target(block.get("name"), arguments),))
+            memo.remember(kept_id(block.get("id")), (_claude_target(block.get("name"), arguments),))
     return (Source(OUTPUT, RESPONSE, RESPONSE, chars),)
 
 
@@ -694,7 +716,7 @@ def claude_user(
         results = []
         for block in content:
             if isinstance(block, dict) and block.get("type") == "tool_result":
-                ident = str(block.get("tool_use_id"))
+                ident = kept_id(block.get("tool_use_id"))
                 target = memo.calls.get(ident, _UNNAMED)[0]
                 if target[0] != SKILL:
                     # A skill's call stays remembered for the body its result brings.
@@ -708,7 +730,7 @@ def claude_user(
     text = content if isinstance(content, str) else _first_text(content)
     if row.get("isMeta"):
         called = row.get("sourceToolUseID")
-        if isinstance(called, str) and called in memo.calls:
+        if isinstance(called, str) and (called := kept_id(called)) in memo.calls:
             return (Source(*memo.calls.pop(called)[0], chars),)
         if text.startswith(_SKILL_BODY):
             # A body no call asked for is a `/` command's: the prompt before it names it.
@@ -760,12 +782,12 @@ def codex_item(payload: Mapping[str, object], memo: SourceMemo) -> Sequence[Sour
     if item == "message":
         return _codex_message(payload, memo)
     if item in ("function_call_output", "custom_tool_call_output"):
-        targets = memo.calls.pop(str(payload.get("call_id")), _UNNAMED)
+        targets = memo.calls.pop(kept_id(payload.get("call_id")), _UNNAMED)
         return _shared(targets, _codex_output_chars(payload.get("output")))
     if item in ("function_call", "custom_tool_call"):
         code = payload.get("input") if item == "custom_tool_call" else payload.get("arguments")
         text = code if isinstance(code, str) else ""
-        memo.remember(str(payload.get("call_id")), _codex_targets(payload, text, memo))
+        memo.remember(kept_id(payload.get("call_id")), _codex_targets(payload, text, memo))
         return (Source(OUTPUT, RESPONSE, RESPONSE, len(text)),)
     if item == "reasoning":
         return (Source(OUTPUT, RESPONSE, RESPONSE, _text_chars(payload.get("summary"))),)

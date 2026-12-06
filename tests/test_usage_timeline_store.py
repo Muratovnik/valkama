@@ -11,12 +11,14 @@ from __future__ import annotations
 import itertools
 import json
 import sqlite3
+from collections.abc import Iterator
 from pathlib import Path
 from unittest import mock
 
 from server.telemetry import usage_collect, usage_rebuild
 from server.telemetry.usage_commands import CLASSES, PROGRAM
 from server.telemetry.usage_ledger import moment
+from server.telemetry.usage_sources import STAND_IN
 from server.telemetry.usage_states import (
     BACKGROUND,
     COMPACTION,
@@ -47,6 +49,11 @@ from tests.usage_fixtures import START, Case, ClaudeRun, CodexRun, stamp
 
 #: The states that are work: the segments' time, laid over by hooks.
 WORK = (MODEL, TOOL, COMPACTION)
+#: A text a record writes where its client writes an id: it holds the marker and a space and
+#: a slash, so it is no token any pattern of ids takes.
+_TEXT = f"{MARKER} id/"
+#: A second Codex thread, whose ids are such texts.
+OTHER_THREAD = "0a1b2c3d-0000-4000-8000-000000000002"
 #: The column of a run's row that holds each state's time, a person's states together.
 COLUMNS = {
     SUBAGENT: "subagent_seconds",
@@ -396,12 +403,15 @@ class ReadAgainTests(TimelineCase):
 
 
 class NoTextTests(TimelineCase):
-    """O10: no text of a record is in any table, and every word kept passes its pattern."""
+    """O10: no text of a record is in any table or in any run's state, and every word kept
+    passes its pattern."""
 
-    def test_no_table_holds_a_records_text(self) -> None:
+    def test_no_table_and_no_run_s_state_holds_a_records_text(self) -> None:
         self.claude(claude_run())
         self.attention(SESSION, CLAUDE_ATTENTION)
         self.codex(codex_run())
+        self.claude_with_texts_for_ids()
+        self.codex(codex_with_texts_for_ids(), OTHER_THREAD)
         self.read()
         self.assertGreater(len(self.calls(SESSION)), 3)
         tables = [
@@ -413,6 +423,23 @@ class NoTextTests(TimelineCase):
                 for value in tuple(row):
                     if isinstance(value, str):
                         self.assertNotIn(MARKER, value, table)
+        runs = self.reader.execute("SELECT session_id, state FROM usage_runs").fetchall()
+        self.assertEqual(4, len(runs))
+        for session, state in runs:
+            words = list(_strings(json.loads(state)))
+            with self.subTest(session=session):
+                # Every string of the state, its keys too: a word or an id's stand-in.
+                for word in words:
+                    self.assertNotIn(MARKER, word)
+                    if not STAND_IN.fullmatch(word):
+                        self.assertRegex(word, _WORD)
+                # The ids that were no tokens reached the state as their stand-ins.
+                stand_ins = {word for word in words if STAND_IN.fullmatch(word)}
+                self.assertEqual(session in ("sess-1", OTHER_THREAD), bool(stand_ins))
+        # A stand-in still pairs a call with what ends it: the background command held the
+        # pause its notice ended, and no table keeps the stand-in as a client's id.
+        (command,) = [row for row in self.calls("sess-1") if row["tool"] == "Bash"]
+        self.assertEqual((None, 80.0), (command["call_id"], command["held_background_seconds"]))
         for session in (SESSION, THREAD):
             for row in self.calls(session):
                 with self.subTest(session=session, ordinal=row["ordinal"]):
@@ -425,6 +452,25 @@ class NoTextTests(TimelineCase):
                         self.assertIn(row["command_class"], CLASSES)
                     if row["program"] is not None:
                         self.assertRegex(row["program"], PROGRAM)
+
+    def claude_with_texts_for_ids(self) -> None:
+        """A session whose every id is a text with the marker in it, of each kind a record
+        names: a call left open at the end, a background command and its task, a subagent
+        launched in the background, and a request."""
+
+        run = ClaudeRun(self.session("sess-1").path, "sess-1")
+        run.prompt(0)
+        run.reply(10, tools=((f"{_TEXT}bash", "Bash"),), background=True, request=f"{_TEXT}req")
+        run.background_result(11, f"{_TEXT}bash", f"{_TEXT}task")
+        run.end_turn(20)
+        run.notice(100, tool=f"{_TEXT}bash", task=f"{_TEXT}task")
+        run.end_turn(110)
+        run.prompt(190)
+        run.reply(200, tools=((f"{_TEXT}agent", "Agent"),))
+        run.agent_launched(201, f"{_TEXT}agent", f"{_TEXT}subagent")
+        run.end_turn(210)
+        run.prompt(300)
+        run.reply(310, tools=((f"{_TEXT}open", "Read"),))
 
 
 class LaunchTests(TimelineCase):
@@ -504,6 +550,39 @@ class LaunchTests(TimelineCase):
         self.assertEqual((main_id, "call-spawn"), self.launched("sess-1", "kid"))
         # A child no record of its parent's names: the parent its first line names, no call.
         self.assertEqual((main_id, None), self.launched("sess-1", "stray"))
+
+
+def codex_with_texts_for_ids() -> Codex:
+    """A rollout whose every id is a text with the marker in it: a call that runs a command,
+    and a call that starts a child thread, left open with what reports it waiting for a step
+    the rollout does not reach."""
+
+    run = Codex(OTHER_THREAD)
+    run.started(0)
+    run.call(10, f"{_TEXT}exec", "exec", input="run()")
+    run.command(12, 20, f"{_TEXT}cmd", ["bash", "-lc", "ls"])
+    run.output(30, f"{_TEXT}exec")
+    run.complete(40)
+    run.started(100)
+    run.call(110, f"{_TEXT}spawn", "spawn_agent")
+    started = {"type": "SubAgentActivity", "kind": "started", "id": f"{_TEXT}spawn"}
+    run.item(111, 112, {**started, "agent_thread_id": f"{_TEXT}thread"})
+    run.command(113, 114, f"{_TEXT}late", ["ls"])
+    return run
+
+
+def _strings(value: object) -> Iterator[str]:
+    """Every string a JSON value holds, the keys of its objects among them."""
+
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, inner in value.items():
+            yield key
+            yield from _strings(inner)
+    elif isinstance(value, list):
+        for inner in value:
+            yield from _strings(inner)
 
 
 def _launch_both(main: ClaudeRun) -> None:

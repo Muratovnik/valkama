@@ -1,7 +1,9 @@
 """From one transcript record to what the clock reads: a step, with no text in it.
 
 Claude Code and Codex write different records, and the clock (`usage_clock`) reads only
-these steps, so a client's format ends here. A step carries ids, times and counters.
+these steps, so a client's format ends here. A step carries ids, times and counters, each id
+as `usage_sources.kept_id` keeps it: whatever holds a step's ids, the run's state included,
+holds a short plain token or a stand-in, never a record's text.
 The one exception is `packet`, a first message's text for the collector to read a number
 from; it goes no further than that.
 
@@ -137,6 +139,7 @@ from .usage_sources import (
     codex_item,
     codex_meta,
     codex_tool,
+    kept_id,
     subject,
     tool_subject,
 )
@@ -686,7 +689,7 @@ def _claude_parts(model: str, usage: Mapping[str, object]) -> list[Part]:
 
 def _links(text: str) -> tuple[str, ...]:
     found = [pattern.search(text) for pattern in (_TOOL_USE_ID, _TASK_ID)]
-    return tuple(match.group(1) for match in found if match is not None)
+    return tuple(kept_id(match.group(1)) for match in found if match is not None)
 
 
 def _claude_text(content: object) -> str:
@@ -748,7 +751,7 @@ def _stopped(result: object, text: str) -> str | None:
 
 def _claude_result(at: float, row: Mapping[str, object], content: list) -> Step:
     closed = tuple(
-        str(block.get("tool_use_id"))
+        kept_id(block.get("tool_use_id"))
         for block in content
         if isinstance(block, dict) and block.get("type") == "tool_result"
     )
@@ -770,12 +773,12 @@ def _claude_result(at: float, row: Mapping[str, object], content: list) -> Step:
             result.get("taskId") if "timeoutMs" in result else None
         )
         if task:
-            step.background[closed[0]] = {"kind": SCRIPT, "task": str(task)}
+            step.background[closed[0]] = {"kind": SCRIPT, "task": kept_id(task)}
         elif result.get("agentId"):
             if result.get("isAsync"):
-                step.background[closed[0]] = {"kind": AGENT, "task": str(result["agentId"])}
+                step.background[closed[0]] = {"kind": AGENT, "task": kept_id(result["agentId"])}
             else:
-                step.agents = (str(result["agentId"]),)
+                step.agents = (kept_id(result["agentId"]),)
     return step
 
 
@@ -909,7 +912,7 @@ def _claude_record(at: float, kind: str, row: Mapping[str, object]) -> Step | No
     if isinstance(content, list):
         for block in content:
             if isinstance(block, dict) and block.get("type") == "tool_use":
-                ident, name = str(block.get("id")), block.get("name")
+                ident, name = kept_id(block.get("id")), block.get("name")
                 if ident not in calls:
                     tools.append(_claude_call(name, block.get("input")))
                 calls[ident] = _tool_kind(str(name))
@@ -917,7 +920,7 @@ def _claude_record(at: float, kind: str, row: Mapping[str, object]) -> Step | No
     return Step(
         at,
         REPLY,
-        request=str(message["id"]),
+        request=kept_id(message["id"]),
         request_id=request_id if isinstance(request_id, str) and request_id else None,
         parts=_claude_parts(model, usage) if isinstance(usage, Mapping) and not synthetic else [],
         calls=calls,
@@ -1063,7 +1066,7 @@ def _codex_item(payload: Mapping[str, object]) -> Ran | Compaction | Spawned | N
     kind = item.get("type")
     if kind == "ContextCompaction":
         return Compaction(start, end)
-    ident = str(item.get("id"))
+    ident = kept_id(item.get("id"))
     if kind == "CommandExecution":
         script = usage_commands.codex_script(item.get("command"))
         return Ran(ident, Call(CODEX_COMMAND, *usage_commands.classify(script)), start, end)
@@ -1072,7 +1075,7 @@ def _codex_item(payload: Mapping[str, object]) -> Ran | Compaction | Spawned | N
         return Ran(ident, Call(tool), start, end)
     thread = item.get("agent_thread_id")
     if kind == "SubAgentActivity" and item.get("kind") == "started" and isinstance(thread, str):
-        return Spawned(ident, thread)
+        return Spawned(ident, kept_id(thread))
     return None
 
 
@@ -1104,14 +1107,14 @@ def _codex_record(
         return Step(
             at,
             REPLY,
-            request=str(request) if request else None,
+            request=kept_id(request) if request else None,
             parts=[_codex_part(usage, memo)],
         )
     if kind != "response_item":
         return None
     item = payload.get("type")
     if item in ("function_call", "custom_tool_call"):
-        ident = str(payload.get("call_id"))
+        ident = kept_id(payload.get("call_id"))
         return Step(
             at,
             REPLY,
@@ -1119,7 +1122,7 @@ def _codex_record(
             tools=(_codex_call(payload),),
         )
     if item in ("function_call_output", "custom_tool_call_output"):
-        return Step(at, RESULT, closed=(str(payload.get("call_id")),))
+        return Step(at, RESULT, closed=(kept_id(payload.get("call_id")),))
     if item == "message" and payload.get("role") == "user":
         text = _codex_text(payload.get("content"))
         return Step(at, SERVICE, packet=text, wake=is_wake(text))
