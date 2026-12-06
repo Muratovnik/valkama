@@ -508,6 +508,58 @@ class LaunchLifecycleTests(LaunchHarness):
         with self.assertRaisesRegex(runner.LaunchError, "no exact resumable codex session"):
             self.launch_codex(reference, resume=True)
 
+    def test_a_stopped_codex_launch_keeps_the_thread_it_announced(self) -> None:
+        # With or without a client hook that started the thread's own session row:
+        # the hook writes no link to the attempt, so the stop has to.
+        for hooked in (False, True):
+            with self.subTest(hooked=hooked):
+                reference = self.item(f"stop the thread, hooked={hooked}")
+                thread = f"thread-{int(hooked)}"
+                spawned = len(self.processes)
+                started = self.launch_codex(reference)
+                self.announce(reference, thread)
+                if hooked:
+                    sessions.op_ingest_session_event(
+                        self.conn,
+                        {"session_id": thread, "client": "codex", "event": "session_start"},
+                    )
+                executions.stop_work_item(self.conn, reference)
+
+                detail = planning.get_work_item(self.conn, reference)
+                attempt = execution_service.executions_for_work_item(
+                    self.conn, str(detail["work_item_id"])
+                )[0]
+                self.assertEqual("cancelled", attempt["status"])
+                links = {link["session_id"]: link for link in attempt["sessions"]}
+                self.assertEqual({started["launch_id"], thread}, set(links))
+                self.assertEqual("codex", links[thread]["client"], "a Codex session stays one")
+                self.assertIn(
+                    thread, [ref["value"] for ref in detail["refs"] if ref["kind"] == "session"]
+                )
+                self.assertEqual(
+                    thread,
+                    execution_service.resumable_session(
+                        self.conn, str(detail["work_item_id"]), "codex"
+                    ),
+                )
+                resumed = self.launch_codex(reference, resume=True)
+                self.assertEqual(thread, resumed["resumed_from"])
+                self.processes[spawned + 1].code = 0
+                executions.reap_launches(self.conn)
+
+    def test_a_codex_launch_stopped_before_its_thread_offers_no_resume(self) -> None:
+        # An older attempt announced a thread; the newest was stopped before its own
+        # did. Neither the launch's own id nor the older thread is this attempt's.
+        reference = self.item("stopped early")
+        self.launch_codex(reference)
+        self.announce(reference, "thread-older")
+        self.processes[0].code = 0
+        executions.reap_launches(self.conn)
+        self.launch_codex(reference)
+        executions.stop_work_item(self.conn, reference)
+        with self.assertRaisesRegex(runner.LaunchError, "no exact resumable codex session"):
+            self.launch_codex(reference, resume=True)
+
     def test_zero_exit_without_structured_delivery_does_not_advance(self) -> None:
         reference = self.item("empty success")
         executions.launch_work_item(self.conn, self.packet(reference))
