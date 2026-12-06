@@ -106,6 +106,8 @@ class LiveWorkCase(unittest.TestCase):
         event: str,
         when: str,
         agent: str | None = None,
+        *,
+        delivery: str = "direct",
         **fields: object,
     ) -> None:
         """One client hook through the real ingest path; `fields` go in as the input does."""
@@ -122,7 +124,7 @@ class LiveWorkCase(unittest.TestCase):
             occurred_at=when,
         )
         assert record is not None
-        ingest.record(self.conn, record, delivery="direct")
+        ingest.record(self.conn, record, delivery=delivery)
 
     def claim(self, reference: str, session: str, agent: str | None = None) -> None:
         with calls.bind(confirmed(session, agent), "claim_work_item"):
@@ -1171,6 +1173,54 @@ class ResumeTests(LiveWorkCase):
         self.assertEqual(0, self.resumes())
 
 
+class LateEventTests(LiveWorkCase):
+    """An event the spool delivers after rows that happened after it.
+
+    The store stamps each row with the moment it arrived, so here the clock is the real
+    one: what was recorded earlier arrived earlier, and a late event arrives after rows
+    that happened after it. The last event is the one that happened last.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.now = datetime.now(UTC).replace(microsecond=0) + timedelta(seconds=1)
+        clock = mock.patch.object(leases, "utc_now", return_value=self.now)
+        clock.start()
+        self.addCleanup(clock.stop)
+
+    def at(self, **delta: float) -> str:
+        return (self.now - timedelta(**delta)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+    def test_a_late_prompt_leaves_the_notice_after_it_the_last_event(self) -> None:
+        reference, session = self.item(), _session()
+        self.claim(reference, session)
+        self.hook(session, "user-prompt-submit", self.at(minutes=14))
+        self.hook(
+            session, "notification", self.at(minutes=10), notification_type="permission_prompt"
+        )
+        self.hook(session, "user-prompt-submit", self.at(minutes=12), delivery="spooled")
+        self.assertEqual(ASKS, self.state_of(reference))
+
+    def test_a_late_prompt_keeps_the_write_made_after_it_in_its_turn(self) -> None:
+        reference, session = self.item(), _session()
+        self.hook(session, "session-start", self.at(minutes=20))
+        self.hook(session, "user-prompt-submit", self.at(minutes=14))
+        self.comment(reference, session)
+        self.hook(session, "user-prompt-submit", self.at(minutes=12), delivery="spooled")
+        self.assertEqual(WORKING, self.state_of(reference))
+
+    def test_a_late_subagent_start_keeps_the_write_its_agent_made_after_it(self) -> None:
+        reference, session = self.item(), _session()
+        self.claim(reference, session)
+        self.claim(self.item(), session)
+        self.hook(session, "session-start", self.at(minutes=59), source="startup")
+        self.hook(session, "user-prompt-submit", self.at(minutes=58))
+        self.hook(session, "stop", self.at(minutes=4))
+        self.comment(reference, session, "a1")
+        self.hook(session, "subagent-start", self.at(minutes=3), agent="a1", delivery="spooled")
+        self.assertEqual(WORKING, self.state_of(reference))
+
+
 class StoreAgeTests(unittest.TestCase):
     """A store an earlier build wrote lacks what the map asks for, and reads empty."""
 
@@ -1284,6 +1334,20 @@ class CostTests(LiveWorkCase):
         self.assertEqual({self.identity(claimed): WORKING, self.identity(stepped): WORKING}, found)
         self.assertLessEqual(len(statements), 7, statements)
         self.assertTrue(any("'session_start'" in text for text in statements), statements)
+
+    def test_the_lifecycle_read_walks_indexes_and_scans_no_table(self) -> None:
+        """Each read of `execution_events` goes through its session index or its key."""
+
+        parameters = (json.dumps(["S"]), calls.KIND, calls.CONFIRMED, "compact")
+        plan = self.conn.execute("EXPLAIN QUERY PLAN " + live_work._LIFECYCLE, parameters)
+        reads = [str(row[-1]) for row in plan if str(row[-1]).startswith(("SEARCH", "SCAN"))]
+        scans = [read for read in reads if read.startswith("SCAN")]
+        self.assertEqual({"SCAN j VIRTUAL TABLE INDEX 1:", "SCAN newest", "SCAN l"}, set(scans))
+        for read in reads:
+            if not read.startswith("SCAN"):
+                self.assertRegex(
+                    read, r"USING (INDEX execution_events_session|INTEGER PRIMARY KEY)"
+                )
 
 
 if __name__ == "__main__":

@@ -377,6 +377,42 @@ class WaitsTests(StoreCase):
             conn.close()
         return counted[0]
 
+    def test_a_notice_the_stores_clock_stamped_before_its_time_is_still_read(self) -> None:
+        """The store's clock reads behind a hook's: a notice of .300 is stamped .290.
+
+        A prompt of .295 that the spool delivers next is then the newest row, though the
+        notice happened after it, and arrived, by the store's clock, before it happened.
+        """
+
+        self.conn.executemany(
+            "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
+            " occurred_at, received_at, session_id, reason, delivery)"
+            " VALUES (?, ?, 'confirmed', 'hook', ?, ?, ?, ?, ?)",
+            [
+                (self.uid(), "prompt", minute(0), minute(0), SESSION, None, "direct"),
+                (
+                    self.uid(),
+                    "attention",
+                    "2026-10-31T10:05:00.300Z",
+                    "2026-10-31T10:05:00.290Z",
+                    SESSION,
+                    "permission_prompt",
+                    "direct",
+                ),
+                (
+                    self.uid(),
+                    "prompt",
+                    "2026-10-31T10:05:00.295Z",
+                    "2026-10-31T10:05:01.000Z",
+                    SESSION,
+                    None,
+                    "spooled",
+                ),
+            ],
+        )
+        self.conn.commit()
+        self.assertTrue(self.waits())
+
     def test_a_subagents_read_stops_at_its_start_however_long_the_session(self) -> None:
         few, many = self.steps(100), self.steps(10_000)
         self.assertGreater(few, 0)

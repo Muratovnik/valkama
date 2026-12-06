@@ -242,9 +242,7 @@ def subagent_session_id(session_id: str, agent_id: str) -> str:
 #: since -- for an event written at once, the few of that moment.
 _ARRIVED_SINCE = (
     "e.session_id = :session AND e.session_id IS NOT NULL"
-    " AND e.id > COALESCE((SELECT x.id FROM execution_events x"
-    "  WHERE x.session_id = :session AND x.session_id IS NOT NULL"
-    "  AND x.received_at < :since ORDER BY x.id DESC LIMIT 1), 0)"
+    f" AND e.id > {turns.arrived_before(':session', ':since')}"
 )
 #: SQL over `execution_events e`: an event of session `:session` that happened after
 #: `:at`, by the event's own time to the millisecond, `:since` being `:at`.

@@ -211,7 +211,9 @@ as a transcript copy stamped with the time it was made, say nothing of where its
 own conversation stands. Draining old events therefore cannot make an ended session
 look live, even a start from the same second as the end, and a subagent's hook that
 commits first in the same second cannot keep its parent's turn end from making it
-wait. The read walks only the rows that arrived since the event happened.
+wait. The read walks only the rows that arrived since a second before the event
+happened: the store stamps an arrival by its own clock and a hook its time by the
+process's, and the two can read a little apart.
 
 **Tool calls.** A confirmed Planning write call is a sign of life as well: it
 moves `last_seen` of its top-level session forward the same way, to the time
@@ -277,8 +279,9 @@ records its `resume`, a parallel call asks for another permission in the same mo
 and that notice can take the lock first. So the read also takes the counted rows
 recorded before the newest one that happened after it, and the latest of them is the
 last event. Such a row arrived after the newest one happened, so the read walks back
-over the rows that arrived since then and no others: for a row written directly, the
-few of that moment.
+over the rows that arrived since a second before then and no others, as
+[Order](#what-an-event-does-to-a-session) says: for a row written directly, the few of
+that moment.
 
 **What it costs.** Every Claude Code tool call makes two reads, on a read-only
 connection of its own; a call with nothing waiting writes nothing and loads no store
@@ -288,15 +291,15 @@ than its last start, prompt or turn end. A subagent records neither, so for it t
 `subagent_start` and reads the rows the session wrote since that subagent started,
 however long the session ran before; a subagent whose start was never recorded walks
 the whole session. The second takes that event by its id and reads the rows that
-arrived since it happened, through the same index. Over 300 reads of 60 recent
-sessions on a store of 60 000 events in daily use, the first took 6 µs at the median
-and 126 µs at most, and the second 8 µs and 130 µs; the second read's rows were the
-counted event alone in every session. Opening the connection and loading the schema
+arrived since a second before it happened, through the same index. Over 300 reads of
+60 recent sessions on a store of 60 000 events in daily use, the first took 7 µs at
+the median and 284 µs at most, and the second 10 µs and 205 µs; the second read took
+one row at the median and two at most. Opening the connection and loading the schema
 took about 1.6 ms on a store of 200 000 events. From process start to exit, 60 runs
 each, interleaved, on a small store with notices on, `python -I -S valkama.py hook
 claude post-tool-use` took 52.5 ms at the median without these reads and 51.7 ms with
 the first: no difference past the noise. That run predates the second read, which
-adds about 8 µs at the median. Codex has no `Notification`, so its tool calls read nothing for this.
+adds about 10 µs at the median. Codex has no `Notification`, so its tool calls read nothing for this.
 
 **The spool.** A `resume` that cannot be written now is spooled as any event is, as
 a version 1 line. A build from before it sets such a line aside as `*.rejected`, as
@@ -1727,7 +1730,10 @@ list. A payload without a `session_id` gets none either.
 Since when: the listener keeps, in memory and for at most 256 sessions, the newest
 call each session's list has covered, and the next list starts after it. With no
 such place, on a session's first message or after the listener restarted, the list
-starts after the session's latest prompt. A session with no recorded prompt gets no
+starts after the session's latest prompt: the one that happened last, and a call made
+after it counts even when the spool delivered the prompt after that call
+([The tool call after a wait](#a-notification-and-the-tool-call-after-it) says how the
+read finds it). A session with no recorded prompt gets no
 list on that message, and its next list starts from there. The place moves forward
 only when a list is shown or there was nothing to list.
 

@@ -104,26 +104,66 @@ def _moment(row: str) -> str:
     """SQL: when the row of `execution_events` with id `row` happened, or arrived for one with no time."""
 
     return (
-        "(SELECT COALESCE(n.occurred_at, n.received_at)"  # noqa: S608 - SQL of this code only
-        f" FROM execution_events n WHERE n.id = {row})"
+        "(SELECT COALESCE(moment.occurred_at, moment.received_at)"  # noqa: S608 - SQL of this code only
+        f" FROM execution_events moment WHERE moment.id = {row})"
+    )
+
+
+def arrived_before(session: str, at: str, below: str = "", *, margin: bool = True) -> str:
+    """SQL: the id of the last row of session `session` that arrived before `at`, or 0.
+
+    `below`, when given, is a row id the walk starts under. A row cannot arrive before it
+    happened, so every row of the session that happened at `at` or later has a higher
+    id. The store stamps an arrival by its own clock and a hook its time by the
+    process's, and the two can read a little apart, so with `margin` the walk takes the
+    rows that arrived since a second before `at`, and none of them is missed. It goes
+    back through `execution_events_session`: for a time just past, over the few rows of
+    that moment.
+    """
+
+    under = f" AND arrived.id < {below}" if below else ""
+    bound = f"strftime('%Y-%m-%dT%H:%M:%fZ', {at}, '-1 seconds')" if margin else at
+    return (
+        "COALESCE((SELECT arrived.id FROM execution_events arrived"  # noqa: S608 - SQL of this code only
+        f" WHERE arrived.session_id = {session} AND arrived.session_id IS NOT NULL{under}"
+        f" AND arrived.received_at < {bound} ORDER BY arrived.id DESC LIMIT 1), 0)"
     )
 
 
 def happened_since(session: str, row: str) -> str:
-    """SQL: the id above which every row of session `session` that happened since row `row` is.
+    """SQL: an id above which is every row of session `session` that happened since row `row`.
 
-    That is the last row of the session that arrived before `row` happened, or 0. A row
-    cannot arrive before it happened, so each row that happened since `row` arrived
-    after this one. The walk goes back through `execution_events_session` from `row`,
-    over the rows that arrived since it happened: for a row written at once, the few of
-    that moment.
+    That is the last row of the session that arrived a second before `row` happened, or
+    0 (`arrived_before`), walking back from `row`: for a row written at once, over the
+    few rows of that moment.
+    """
+
+    return arrived_before(session, _moment(row), row)
+
+
+def happened_after(session: str, row: str) -> str:
+    """SQL over `execution_events e`: a row of session `session` that happened after row `row`.
+
+    One that arrived after it did, or one recorded before it that happened at its time
+    or later, as a call made after a prompt the spool delivered late is. Every row of the
+    session when `row` is NULL. The range is `happened_since`'s.
     """
 
     return (
-        "COALESCE((SELECT x.id FROM execution_events x"  # noqa: S608 - SQL of this code only
-        f" WHERE x.session_id = {session} AND x.session_id IS NOT NULL AND x.id < {row}"
-        f" AND x.received_at < {_moment(row)} ORDER BY x.id DESC LIMIT 1), 0)"
+        f"e.id > {happened_since(session, row)} AND ({row} IS NULL OR e.id > {row}"
+        f" OR COALESCE(e.occurred_at, e.received_at) >= {_moment(row)})"
     )
+
+
+def placed(session: str, row: str) -> str:
+    """SQL: where row `row` stands among the session's ids by when it happened.
+
+    Half past the last row that arrived before it happened: as if it had arrived then. A
+    row written at once stands where it is; one the spool delivered late, among the rows
+    that happened after it.
+    """
+
+    return f"({arrived_before(session, _moment(row), row, margin=False)} + 0.5)"
 
 
 def happened_last(session: str, newest: str, where: str) -> str:
