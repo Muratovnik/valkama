@@ -142,7 +142,7 @@ describe('another line near a point', () => {
       crowd
         .runsNear(point, reach)
         .map(({ id, from, routeLength }) => [id, from, routeLength])
-        .sort()
+        .sort((one, other) => String(one).localeCompare(String(other)))
     expect(near({ x: 300, y: 0 }, 7)).toEqual([[own.id, 0, 1000]])
     expect(near({ x: 4, y: 4 }, 7)).toEqual([
       [own.id, 0, 1000],

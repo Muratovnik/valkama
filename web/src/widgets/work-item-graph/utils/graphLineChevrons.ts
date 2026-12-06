@@ -62,7 +62,7 @@ export interface ChevronLine {
 }
 
 /** Whether `line` is drawn to or from the card `chosen`. */
-export const drawnFromChosen = (line: ChevronLine, chosen: string | null) =>
+const drawnFromChosen = (line: ChevronLine, chosen: string | null) =>
   chosen !== null && (line.source === chosen || line.target === chosen)
 
 /** A chevron's two arms, each from its end to its point, at `place` with arms `arm` long. */
