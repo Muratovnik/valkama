@@ -494,26 +494,19 @@ def backup_location(path: str | None = None) -> store_backups.BackupLocation:
     )
 
 
-def _refuse_a_store_from_the_future(path: str) -> None:
-    """The ratchet, applied to a store this build has not opened yet."""
-
-    stored_version = _read_stored_version_without_write(path)
-    if stored_version > STORE_SCHEMA_VERSION:
-        raise StoreTooNewError(stored_version, STORE_SCHEMA_VERSION)
-
-
 def adopt_legacy_store() -> str | None:
     """Adopt a store an earlier generation of this product wrote, once.
 
     The mechanics are `store_adoption`'s; the three things it needs are this
     module's to know -- where the store lives now, what its files are called,
-    and which stored version this build refuses to touch.
+    and which stores this build refuses to open (`refuse_another_generation`),
+    which are refused before anything is moved.
     """
 
     return store_adoption.adopt(
         current_root=data_root(),
         current_prefix=DATA_PREFIX,
-        refuse_a_store_from_the_future=_refuse_a_store_from_the_future,
+        refuse_another_generation=_probe_generation,
     )
 
 

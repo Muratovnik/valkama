@@ -50,7 +50,10 @@ only for rows read after the loss.
 
 Runtime state lives at `%USERPROFILE%\.valkama`. `store.adopt_legacy_store()`
 walks `LEGACY_LAYOUTS` newest-first, moves the whole directory once, and refuses
-loudly rather than opening an empty board. The store's `owner_id` is immutable
+loudly rather than opening an empty board. A store of any schema `connect()`
+would refuse is refused where it lies, before the move. The database is renamed
+last, after its journal, so a move cut short leaves it under its former name, and
+the next open finishes the move rather than create a store beside it. The store's `owner_id` is immutable
 by design so a second product cannot claim someone else's board;
 `store_identity.metadata.migrate_store_owner()` is the one sanctioned way past it
 and spends only this product's own former names, never an arbitrary value.

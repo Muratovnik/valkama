@@ -16,6 +16,13 @@ and left as it was. An older store, or one at 17 without the index, is refused w
 write. Open it with Valkama 2.9 once, which carries a store of any earlier schema
 forward under its own snapshots as that release describes, and then come back.
 
+A store still in the directory an earlier product name left, `~/.agent-hub` or
+`~/.agent-kanban`, is checked the same way before it is moved to `~/.valkama`: one
+this build refuses stays where it is, with nothing moved, renamed or noted. When
+the move stops after the directory was moved, for instance because another program
+held one of its files, the next start finishes it and opens no new store until it
+has.
+
 ## Migrating a 2.9 store
 
 To carry a 2.9 store to the work model, first upgrade the project registry
