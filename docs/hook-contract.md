@@ -91,6 +91,7 @@ something else.
 | `notification_type` | `Notification` only, kept in `reason`: one of the types Claude Code documents as it came, `other` for any other value; nothing when the input has none | the list in [A notification and the tool call after it](#a-notification-and-the-tool-call-after-it) |
 | `agent_transcript_path` | `SubagentStop` only | 4096 |
 | `agent_id`, `agent_type`, `label` | `PostToolUse` of the Agent tool only; see [Naming an agent](#naming-an-agent) | 128, 128, 120 |
+| `tool_response.status` | `PostToolUse` of the Agent tool only, kept in `reason`: `completed` or `async_launched` as it came, nothing for any other value | the two values |
 
 Paths lose the Windows extended-length prefix: `\\?\C:\x` is kept as `C:\x`, and
 `\\?\UNC\host\share` as `\\host\share`.
@@ -192,8 +193,8 @@ reader uses, with the same lifecycle as events posted to `/api/ingest`:
 | `prompt` | attention cleared, only while active |
 | `resume` | attention cleared, only while active |
 | `compact` | heartbeat only |
-| `subagent_start`, `subagent_stop` | the subagent's own row becomes `active` or `ended` |
-| `agent_launch` | the started agent's row takes its label; see [Naming an agent](#naming-an-agent) |
+| `subagent_start`, `subagent_stop` | the subagent's own row becomes `active` or `ended`; a start its call's `completed` answer happened after changes no state |
+| `agent_launch` | the started agent's row takes its label, and a row it creates is `ended` after a `completed` answer; see [Naming an agent](#naming-an-agent) |
 
 A missing row is created, and `started_at` and `last_seen` are set to the event's
 time.
@@ -304,11 +305,11 @@ background agent, which is what Claude Code starts from a main conversation unle
 told otherwise, and at the end for an agent the session waits for. Until then the
 agent has no label.
 
-The input is read for these three things and nothing else: `tool_input.description`,
-`tool_input.subagent_type` and `tool_response.agentId`. The prompt is in the same
-input twice and is never read, and neither is the rest of the answer. An input over
-the hook's 1 MiB limit, which a foreground agent's long answer can reach, is not
-read at all and leaves the agent without a label.
+The input is read for these four things and nothing else: `tool_input.description`,
+`tool_input.subagent_type`, `tool_response.agentId` and `tool_response.status`. The
+prompt is in the same input twice and is never read, and neither is the rest of the
+answer. An input over the hook's 1 MiB limit, which a foreground agent's long answer
+can reach, is not read at all and leaves the agent without a label.
 
 The description becomes one line: a line break or a control becomes a space, a
 format mark goes, repeated space collapses. Past 120 characters it is cut and ends
@@ -318,8 +319,8 @@ what it said.
 The label is the description the coordinating model wrote, so it can hold personal
 data or data under NDA. It is stored in one place, `sessions.label` of the agent's
 row, and drawn on the work item's card. It is not in `execution_events`, which
-records the launch by the agent's id alone because that table can never be edited.
-It is not in the installation export, `doctor` or any log. Two copies follow from
+records the launch by the agent's id and the answer's status alone because that table
+can never be edited. It is not in the installation export, `doctor` or any log. Two copies follow from
 what a store is: a store snapshot holds the database, and a spool file holds the
 event until it is delivered, or for good if it is set aside as `*.rejected`, in the
 same directory and with the same owner as the paths a spool file already holds.
@@ -330,12 +331,26 @@ exists: a foreground agent's answer comes after its stop, and that answer is not
 sign of its life. A label is written whatever the event's time, because it says the
 same thing however late it is delivered.
 
+The status says what the answer is evidence of, and it is kept in the launch's
+`reason` when it is one of these two; any other status, or none, is not kept:
+
+| Status | Comes | Says |
+| --- | --- | --- |
+| `completed` | when the session waited for the agent, after its stop | the agent had stopped by the answer's time |
+| `async_launched` | at a background launch, or when a waited-for agent is moved to the background | the agent was launched and runs |
+
 A row the launch created carries the launch's time until the agent's own events
-arrive, and that time is no evidence of the agent's run. An agent's row is placed by
-its own events alone: one of them is history only when another of the agent's own
-events happened after it, the latest of them sets `last_seen`, and `started_at` is
-the earliest. So a foreground agent whose start and stop the spool delivers after
-its label still reads as ended, at its own times.
+arrive, and that time is no evidence of the agent's run. A `completed` answer makes
+the row ended, at the answer's time, so the agent never reads as running on its
+label alone; any other answer makes it active. An agent's row is placed by its own
+events alone: one of them is history only when another of the agent's own events
+happened after it, the latest of them sets `last_seen`, and `started_at` is the
+earliest. Its start does not make it active again when a `completed` answer of its
+call happened after that start: the run the start opened was over by then. So a
+foreground agent whose start and stop the spool delivers after its label reads as
+ended throughout, and at its own times once its stop arrives; one whose stop is lost
+stays ended at the answer's time. A start that happened after the answer, an agent
+continued later, runs again.
 
 ## Where a session is open
 

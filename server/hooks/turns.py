@@ -63,6 +63,11 @@ ATTENTION = "attention"
 RESUME = "resume"
 #: The one `source` of a session start that starts nothing (`sessions.COMPACTED_START`).
 COMPACTED_START = "compact"
+#: The status an Agent call answers with, kept in the `reason` of its `agent_launch`:
+#: `completed` once the agent it waited for stopped, `async_launched` when the agent
+#: went on in the background. Any other status is not kept.
+LAUNCH_COMPLETED = "completed"
+LAUNCH_STATUSES = frozenset({LAUNCH_COMPLETED, "async_launched"})
 
 #: The longest id a hook keeps (`normalize.LIMITS`), so a longer one names no row.
 _ID_LIMIT = 128

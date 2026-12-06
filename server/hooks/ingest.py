@@ -132,6 +132,7 @@ def _apply_to_sessions(conn: sqlite3.Connection, event: HookEvent) -> None:
             client=event.client,
             at=event.occurred_at,
             label=event.label,
+            completed=event.reason == turns.LAUNCH_COMPLETED,
         )
         return
     target = top
@@ -156,6 +157,14 @@ def _apply_to_sessions(conn: sqlite3.Connection, event: HookEvent) -> None:
         # Only a notice that waits for the person blocks; the other types say nothing
         # of the turn. `idle_prompt` follows the `turn_end` that already said it is
         # over, and saying it again would ring an inbox entry the person has seen.
+        name = None
+    elif (
+        name == "start"
+        and target != top
+        and sessions.answered_stopped_after(conn, top, str(event.agent_id), event.occurred_at)
+    ):
+        # The agent's call answered after this start that the agent had stopped: the
+        # run it opened was over by then, however late the spool delivers the start.
         name = None
     if name is not None and current:
         sessions.transition(conn, target, name, at=event.occurred_at, client=event.client)

@@ -1391,6 +1391,10 @@ def agent_launch(**overrides: object) -> dict:
     return payload
 
 
+#: The answer of an Agent call the session waited for: it comes once the agent stopped.
+FOREGROUND = {"status": "completed", "agentId": "a4d2c8f1e0b3a297"}
+
+
 def launch_event(uid: str = UID_A, at: str = "2026-10-31T10:00:00.000Z", **overrides: object):
     return normalize.lifecycle_event(
         "claude", "post-tool-use", agent_launch(**overrides), event_uid=uid, occurred_at=at
@@ -1426,6 +1430,22 @@ class AgentLaunchNormalizeTests(unittest.TestCase):
         record = launch_event(tool_response={"status": "completed", "agentId": "fore"})
         assert record is not None
         self.assertEqual(("fore", "Проверить экспорт"), (record.agent_id, record.label))
+
+    def test_the_answers_status_is_kept_only_as_one_it_reads(self) -> None:
+        """`completed` says the agent stopped, `async_launched` that it runs on."""
+
+        for status, kept in {
+            "completed": "completed",
+            "async_launched": "async_launched",
+            "remote_launched": None,
+            "Completed": None,
+            None: None,
+            7: None,
+        }.items():
+            with self.subTest(repr(status)):
+                record = launch_event(tool_response={"status": status, "agentId": "a1"})
+                assert record is not None
+                self.assertEqual(kept, record.reason)
 
     def test_the_former_tool_name_is_the_same_tool(self) -> None:
         record = launch_event(tool_name="Task")
@@ -1584,7 +1604,7 @@ class AgentLaunchIngestTests(StoreCase):
                 agent_id="a4d2c8f1e0b3a297",
             )
         )
-        self.write(launch_event(at="2026-10-31T10:04:02.000Z"))
+        self.write(launch_event(at="2026-10-31T10:04:02.000Z", tool_response=FOREGROUND))
         row = self.row()
         assert row is not None
         self.assertEqual("Проверить экспорт", row["label"])
@@ -1621,12 +1641,21 @@ class AgentLaunchIngestTests(StoreCase):
                 )
                 self.write(
                     launch_event(
-                        numbered_uid(round_, 0), at="2026-10-31T10:04:02.000Z", session_id=session
+                        numbered_uid(round_, 0),
+                        at="2026-10-31T10:04:02.000Z",
+                        session_id=session,
+                        tool_response=FOREGROUND,
                     )
                 )
+                row_id = sessions.subagent_session_id(session, agent)
                 for record in (start, stop) if start_first else (stop, start):
                     self.write(record)
-                row = self.session(sessions.subagent_session_id(session, agent))
+                    row = self.session(row_id)
+                    assert row is not None
+                    # Between its two events the agent is still not running: the
+                    # answer said it had stopped by 10:04:02.
+                    self.assertEqual("ended", row["status"])
+                row = self.session(row_id)
                 assert row is not None
                 self.assertEqual(
                     (
@@ -1645,10 +1674,72 @@ class AgentLaunchIngestTests(StoreCase):
                     ),
                 )
 
+    def test_a_foreground_label_whose_agents_stop_is_lost_never_shows_it_running(self) -> None:
+        """The answer says the agent stopped; a start that happened before it reopens nothing.
+
+        The start is taken a second before the answer and inside the answer's own second,
+        where only the events' milliseconds tell which came first.
+        """
+
+        agent = "a4d2c8f1e0b3a297"
+        for round_, started in enumerate(("2026-10-31T10:04:01.000Z", "2026-10-31T10:04:02.100Z")):
+            with self.subTest(started=started):
+                session = f"lost-{round_}"
+                row_id = sessions.subagent_session_id(session, agent)
+                self.write(
+                    launch_event(
+                        numbered_uid(round_, 0),
+                        at="2026-10-31T10:04:02.400Z",
+                        session_id=session,
+                        tool_response=FOREGROUND,
+                    )
+                )
+                row = self.session(row_id)
+                assert row is not None
+                self.assertEqual(
+                    ("ended", "2026-10-31T10:04:02Z"), (row["status"], row["ended_at"])
+                )
+                self.write(
+                    lifecycle(
+                        event="subagent-start",
+                        session_id=session,
+                        uid=numbered_uid(round_, 1),
+                        at=started,
+                        agent_id=agent,
+                        agent_type="Explore",
+                    )
+                )
+                row = self.session(row_id)
+                assert row is not None
+                self.assertEqual(
+                    ("Проверить экспорт", "ended", started[:19] + "Z", started[:19] + "Z"),
+                    (row["label"], row["status"], row["started_at"], row["last_seen"]),
+                )
+
+    def test_a_start_after_a_foreground_answer_is_a_run_of_its_own(self) -> None:
+        """An agent continued after its call answered runs again: the answer was before it."""
+
+        self.write(launch_event(at="2026-10-31T10:04:02.000Z", tool_response=FOREGROUND))
+        self.start(at="2026-10-31T10:06:00.000Z")
+        row = self.row()
+        assert row is not None
+        self.assertEqual(("active", None), (row["status"], row["ended_at"]))
+
+    def test_a_launch_with_no_status_it_reads_prepares_the_row_as_before(self) -> None:
+        """Only `completed` says the agent stopped; a line an earlier build spooled has none."""
+
+        self.write(launch_event(tool_response={"agentId": "a4d2c8f1e0b3a297"}))
+        row = self.row()
+        assert row is not None
+        self.assertEqual("active", row["status"])
+
     def test_a_background_launch_named_before_its_start_runs_and_ends_by_its_own_events(
         self,
     ) -> None:
         self.write(launch_event(at="2026-10-31T10:00:00.400Z"))
+        row = self.row()
+        assert row is not None
+        self.assertEqual(("active", None), (row["status"], row["ended_at"]))
         self.start(at="2026-10-31T10:00:00.700Z")
         row = self.row()
         assert row is not None
@@ -1739,6 +1830,16 @@ class AgentLaunchIngestTests(StoreCase):
         }.items():
             with self.subTest(name):
                 self.assertIsNone(normalize.read_spool_line({**line, "label": value}))
+
+    def test_a_launch_status_reads_back_and_one_it_could_not_write_is_set_aside(self) -> None:
+        record = launch_event(tool_response={"status": "completed", "agentId": "a1"})
+        assert record is not None
+        line = json.loads(
+            normalize.spool_line(record, spooled_at="2026-10-31T11:00:00.000Z", reason="busy")
+        )
+        self.assertEqual((record, "2026-10-31T11:00:00.000Z"), normalize.read_spool_line(line))
+        self.assertIsNotNone(normalize.read_spool_line({**line, "reason": None}))
+        self.assertIsNone(normalize.read_spool_line({**line, "reason": "remote_launched"}))
 
 
 class AgentLaunchEntryTests(StoreCase):
