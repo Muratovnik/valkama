@@ -8,16 +8,20 @@ board.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sqlite3
 import sys
 import tempfile
 import unittest
+from collections.abc import Iterator
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from server import store, store_backups
+from server.planning import service
+from server.planning import words as planning_words
 from tests import SUITE_STORE
 
 
@@ -29,8 +33,17 @@ class WindowsRefusalError(PermissionError):
         self.winerror = winerror
 
 
-def build_legacy_root(home: str, root_name: str = ".agent-hub", prefix: str = "hub") -> str:
-    """A store shaped exactly like the one the rename has to pick up."""
+def build_legacy_root(
+    home: str,
+    root_name: str = ".agent-hub",
+    prefix: str = "hub",
+    *,
+    schema: int = store.STORE_SCHEMA_VERSION,
+) -> str:
+    """A store shaped exactly like the one the rename has to pick up, at `schema`.
+
+    This build's schema by default: a store of any other is refused where it lies.
+    """
 
     root = os.path.join(home, root_name)
     os.makedirs(os.path.join(root, "backups"))
@@ -39,6 +52,7 @@ def build_legacy_root(home: str, root_name: str = ".agent-hub", prefix: str = "h
     conn = sqlite3.connect(database)
     conn.execute("CREATE TABLE boards(id INTEGER PRIMARY KEY, name TEXT)")
     conn.execute("INSERT INTO boards(name) VALUES ('Example Board')")
+    conn.execute(f"PRAGMA user_version={schema}")
     conn.commit()
     conn.close()
     for name in (f"{prefix}.sqlite3-wal", f"{prefix}.sqlite3-shm", "routa-export.json"):
@@ -53,6 +67,51 @@ def build_legacy_root(home: str, root_name: str = ".agent-hub", prefix: str = "h
     return root
 
 
+def build_live_legacy_root(home: str) -> str:
+    """A store of this build under the former name, its last commit only in its journal.
+
+    A store in use keeps its newest commits in the `-wal` file until a checkpoint, so
+    a move that renamed the database but not its journal would lose them.
+    """
+
+    root = os.path.join(home, ".agent-hub")
+    os.makedirs(root)
+    conn = store.connect(os.path.join(root, "hub.sqlite3"))
+    try:
+        service.create_planning_space(conn, name="Old", key="OLD")
+        service.create_work_item(conn, space="OLD", title="A card from before the rename")
+        conn.commit()
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        service.create_work_item(conn, space="OLD", title="A card only the journal holds")
+        conn.commit()
+        conn.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, True)
+    finally:
+        conn.close()
+    return root
+
+
+#: Both cards of `build_live_legacy_root`, the second only in its journal.
+LIVE_TITLES = ["A card from before the rename", "A card only the journal holds"]
+
+
+def contents(root: str) -> dict[str, bytes | None]:
+    """Every directory and file under `root` with its bytes, to show that nothing changed."""
+
+    result: dict[str, bytes | None] = {}
+    for directory, names, files in os.walk(root):
+        for name in names:
+            result[os.path.relpath(os.path.join(directory, name), root)] = None
+        for name in files:
+            path = os.path.join(directory, name)
+            with open(path, "rb") as handle:
+                result[os.path.relpath(path, root)] = handle.read()
+    return result
+
+
+def titles(conn: sqlite3.Connection) -> list[str]:
+    return [row[0] for row in conn.execute("SELECT title FROM work_items ORDER BY title")]
+
+
 class StoreAdoptionTests(unittest.TestCase):
     def setUp(self) -> None:
         self.home = tempfile.TemporaryDirectory()
@@ -65,6 +124,15 @@ class StoreAdoptionTests(unittest.TestCase):
         # keeps that default disposable.
         os.environ.pop("VALKAMA_DB", None)
         self.addCleanup(os.environ.__setitem__, "VALKAMA_DB", SUITE_STORE)
+
+    @contextlib.contextmanager
+    def own_home(self, name: str) -> Iterator[str]:
+        """A home of its own for one subtest, so what one case leaves cannot decide the next."""
+
+        home = os.path.join(self.home.name, name)
+        os.makedirs(home)
+        with mock.patch.dict(os.environ, {"USERPROFILE": home, "HOME": home}):
+            yield home
 
     def test_the_whole_directory_moves_and_every_name_loses_the_old_prefix(self) -> None:
         legacy = build_legacy_root(self.home.name)
@@ -302,31 +370,97 @@ class StoreAdoptionTests(unittest.TestCase):
             "a refused adoption records no move",
         )
 
-    def test_future_legacy_store_refuses_before_any_adoption_mutation(self) -> None:
-        legacy = build_legacy_root(self.home.name)
-        database = os.path.join(legacy, "hub.sqlite3")
-        conn = sqlite3.connect(database)
-        conn.execute(f"PRAGMA user_version={store.STORE_SCHEMA_VERSION + 1}")
-        conn.commit()
-        conn.close()
+    def test_a_legacy_store_of_another_schema_is_refused_where_it_lies(self) -> None:
+        """Refused before the move, the note and the renames, as it would be at its new name."""
 
-        def snapshot(root: str) -> dict[str, bytes | None]:
-            result = {}
-            for directory, names, files in os.walk(root):
-                for name in names:
-                    result[os.path.relpath(os.path.join(directory, name), root)] = None
-                for name in files:
-                    path = os.path.join(directory, name)
-                    with open(path, "rb") as handle:
-                        result[os.path.relpath(path, root)] = handle.read()
-            return result
+        cases = (
+            ("older", 16, False, store.StoreTooOldError),
+            (
+                "left by 2.9",
+                store.RELEASE_2_9_SCHEMA_VERSION,
+                True,
+                store.WorkModelMigrationRequiredError,
+            ),
+            ("newer", store.STORE_SCHEMA_VERSION + 1, False, store.StoreTooNewError),
+        )
+        for name, schema, indexed, refusal in cases:
+            with self.subTest(name), self.own_home(f"case-{schema}") as home:
+                legacy = build_legacy_root(home, schema=schema)
+                # A store open nowhere: the fixture's placeholder journal and index are
+                # not SQLite's, and the first connection to the store replaces them.
+                for sidecar in ("hub.sqlite3-wal", "hub.sqlite3-shm"):
+                    os.remove(os.path.join(legacy, sidecar))
+                if indexed:
+                    with contextlib.closing(
+                        sqlite3.connect(os.path.join(legacy, "hub.sqlite3"))
+                    ) as conn:
+                        conn.execute(f"CREATE TABLE {planning_words.ROWS}(id INTEGER)")
+                        conn.commit()
+                before = contents(legacy)
 
-        before = snapshot(legacy)
-        with self.assertRaises(store.StoreTooNewError):
-            store.adopt_legacy_store()
-        self.assertEqual(before, snapshot(legacy))
-        self.assertFalse(os.path.exists(os.path.join(self.home.name, ".valkama")))
-        self.assertFalse(os.path.exists(os.path.join(legacy, "MOVED-FROM.txt")))
+                with self.assertRaises(refusal):
+                    store.connect()
+
+                self.assertEqual(before, contents(legacy))
+                self.assertFalse(os.path.exists(os.path.join(home, ".valkama")))
+
+    def test_an_adoption_cut_short_after_the_move_is_finished_by_the_next_open(self) -> None:
+        """The database is renamed after its journal, so a cut leaves it under its old
+        name, and the next open finishes the move instead of starting an empty store."""
+
+        real_rename = os.rename
+        for failing in (None, "hub.sqlite3", "hub.sqlite3-wal", "hub.sqlite3-shm"):
+            with self.subTest(failing=failing), self.own_home(f"cut-{failing}") as home:
+                legacy = build_live_legacy_root(home)
+                self.assertGreater(os.path.getsize(os.path.join(legacy, "hub.sqlite3-wal")), 0)
+                current = os.path.join(home, ".valkama")
+
+                def rename(source: str, target: str, failing: str | None = failing) -> None:
+                    if os.path.basename(source) == failing:
+                        raise OSError("injected: the file is held")
+                    real_rename(source, target)
+
+                if failing is not None:
+                    with mock.patch("os.rename", side_effect=rename):
+                        with self.assertRaises((OSError, RuntimeError)):
+                            store.connect()
+                    self.assertFalse(os.path.exists(legacy), "the directory itself was moved")
+                    self.assertTrue(
+                        os.path.isfile(os.path.join(current, "hub.sqlite3")),
+                        "the database was renamed before its journal",
+                    )
+                    self.assertFalse(os.path.exists(os.path.join(current, "valkama.sqlite3")))
+
+                with contextlib.closing(store.connect()) as conn:
+                    self.assertEqual(LIVE_TITLES, titles(conn))
+                self.assertEqual([], [n for n in os.listdir(current) if n.startswith("hub")])
+                with open(os.path.join(current, "MOVED-FROM.txt"), encoding="utf-8") as note:
+                    self.assertEqual([legacy], note.read().split())
+
+    def test_an_adoption_that_still_cannot_finish_is_refused_and_opens_no_store(self) -> None:
+        legacy = build_live_legacy_root(self.home.name)
+        current = os.path.join(self.home.name, ".valkama")
+        real_rename = os.rename
+
+        def rename(source: str, target: str) -> None:
+            if os.path.basename(source) == "hub.sqlite3":
+                raise OSError("injected: the file is held")
+            real_rename(source, target)
+
+        with mock.patch("os.rename", side_effect=rename):
+            with self.assertRaises((OSError, RuntimeError)):
+                store.connect()
+            with self.assertRaisesRegex(RuntimeError, "hub.sqlite3"):
+                store.connect()
+
+        self.assertFalse(os.path.exists(legacy))
+        self.assertFalse(os.path.exists(os.path.join(current, "valkama.sqlite3")))
+        with store.read_only(os.path.join(current, "hub.sqlite3"), immutable=True) as held:
+            self.assertEqual(
+                ["A card from before the rename"],
+                titles(held),
+                "the old data stays readable where the move left it",
+            )
 
 
 if __name__ == "__main__":
