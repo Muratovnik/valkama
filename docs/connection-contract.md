@@ -4251,6 +4251,12 @@ That moment is the one every read gives a closed item: a chain member's `closed_
 follows it, and `GET /api/planning/volumes` counts the item closed at it. An item filed
 straight into a finished state, which never moved, closed when it was filed.
 
+A move into the finished state the item already stands in is no entry: it writes
+nothing, so `closed_at`, `last_claim_ref`, the revision and the history stay as the
+close left them, and the answer is the item as it stands with the warning `MAIN-12 is
+in Done already`. A move from one finished state into another, and a close after a
+reopen, are new entries.
+
 The Work filter's «Closed in a period» reads `closed_at`, and keeps exactly the cards
 `GET /api/planning/volumes` counts as completed or cancelled for the same days. The board's
 address names that condition by the planning module's state keys `period` (`today`, `week`,

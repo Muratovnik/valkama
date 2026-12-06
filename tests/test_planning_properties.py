@@ -76,6 +76,9 @@ class PlanningMachine(RuleBasedStateMachine):
         # The states this space declares, so a rule picks a real one rather than
         # a name this file decided.
         self.states = [str(state["key"]) for state in space["workflow"]["states"]]
+        self.finished = {
+            str(state["key"]) for state in space["workflow"]["states"] if state["is_terminal"]
+        }
         self.highest_revision: dict[str, int] = {}
 
     def teardown(self) -> None:
@@ -141,6 +144,11 @@ class PlanningMachine(RuleBasedStateMachine):
             return
         after = self.row(item)
         assert after["state_key"] == target
+        if before["state_key"] == target and target in self.finished:
+            # Closed already, the item is not closed again: nothing is written.
+            assert after["revision"] == before["revision"]
+            assert result["revision"] == after["revision"]
+            return
         assert after["revision"] == before["revision"] + 1
         assert result["revision"] == after["revision"]
         if result.get("overridden"):
