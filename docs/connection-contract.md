@@ -4636,8 +4636,9 @@ person included); the withdrawal, `expired` with `expired_reason: withdrawn`,
 returns the item to `ready` with the reason `review withdrawn`, and its record
 says `carried_out: ready`. A returned item keeps `started_at`.
 
-An item has one live question of review: the latest one asked on it, which it
-asked when it last entered review, and only while it stands there. Entering review
+An item has one live question of review: the latest one asked on it, by its last
+move into review or by a merge that joined work in review into it while it stood
+there (see [merging](#merging-items-that-are-one-change)), and only while it stands there. Entering review
 ends any older question of review still pending on the item, `expired` with
 `expired_reason: withdrawn`, before it asks the new one. Only the live question
 moves the item. A merge by an earlier build could leave another one pending on its

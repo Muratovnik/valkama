@@ -5360,7 +5360,7 @@ def _fold(
     note: str,
     force: bool,
     author: str | None,
-    review: str | None,
+    review: _JoinedReview | None,
 ) -> dict:
     """The writes of a merge, in order, once every refusal has had its say; `review` is the
     question of review the survivor asks once the merged items are folded in."""
@@ -5404,7 +5404,12 @@ def _fold(
         _return_without_subject(conn, identity, survivor_state, author)
         if _review_without_subject(conn, identity, author):
             warnings.append(
-                _review_ended(reference, survivor_ref, survivor_state, joined=review is not None)
+                _review_ended(
+                    reference,
+                    survivor_ref,
+                    survivor_state,
+                    joined=review is not None and identity in review.items,
+                )
             )
         # Only a question to the owner is said to wait on the survivor: a list waits for
         # nobody, and a request asked of an agent session waits for that session.
@@ -5505,7 +5510,7 @@ def _fold(
     if review is not None:
         # The survivor's own question asked about its work alone: it ends, as history, and
         # one question asks about the merged work, as entering review asks it.
-        _ask_review(conn, survivor_id, review, author)
+        _ask_review(conn, survivor_id, review.to_check, author)
         warnings.append(
             f"{survivor_ref} asks one new review question that holds the to_check of each item"
             " in review, under its reference; its earlier one ended withdrawn"
@@ -5554,11 +5559,20 @@ def _review_without_subject(conn: sqlite3.Connection, identity: str, author: str
     return bool(questions.end(conn, identity, "withdrawn", author, purpose=transitions.REVIEW))
 
 
+@dataclasses.dataclass(frozen=True)
+class _JoinedReview:
+    """The one question of review a survivor in review asks for the work merged into it."""
+
+    to_check: str
+    #: The merged items, by id, whose `to_check` it holds.
+    items: frozenset[str]
+
+
 def _joined_review(
     conn: sqlite3.Connection, survivor: sqlite3.Row, merged: list[sqlite3.Row]
-) -> str | None:
-    """The `to_check` of the one question of review a survivor in review asks when work in
-    review merges into it; None when the merge asks none.
+) -> _JoinedReview | None:
+    """The one question of review a survivor in review asks when work in review merges into
+    it; None when the merge asks none.
 
     Each item in review gives the `to_check` of its live question, the latest it asked,
     under its reference, the survivor's first. Refused when they would not fit one question.
@@ -5567,14 +5581,15 @@ def _joined_review(
     if read_model.state_by_id(conn, str(survivor["state_id"]))["category"] != transitions.REVIEW:
         return None
     parts = []
-    joined = False
+    joined: set[str] = set()
     for row in [survivor, *merged]:
         if read_model.state_by_id(conn, str(row["state_id"]))["category"] != transitions.REVIEW:
             continue
         live = questions.latest_asked(conn, str(row["work_item_id"]), transitions.REVIEW)
         if live is not None and live["status"] == "pending":
             parts.append(f"{read_model.reference(conn, row)}:\n{live['prompt']}")
-            joined = joined or row is not survivor
+            if row is not survivor:
+                joined.add(str(row["work_item_id"]))
     if not joined:
         return None
     check = "\n\n".join(parts)
@@ -5586,7 +5601,7 @@ def _joined_review(
             f" move {survivor_ref} out of review, merge, and enter review again with a"
             " to_check that covers the merged work"
         )
-    return check
+    return _JoinedReview(check, frozenset(joined))
 
 
 def _review_ended(

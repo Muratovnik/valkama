@@ -1171,8 +1171,9 @@ class Inapplicable:
 def _review_gone(conn: sqlite3.Connection, row: sqlite3.Row, item: sqlite3.Row) -> str | None:
     """Why the question of review `row` no longer applies to its item; None while it does.
 
-    An item has one live question of review: the one it asked when it last entered review,
-    and only while it stands there. Entering review ends any older one still pending, but
+    An item has one live question of review: the latest asked on it, by its last move into
+    review or by a merge that joined work in review into it, and only while it stands
+    there. Entering review ends any older one still pending, but
     a store an earlier build wrote may hold more: a merge used to move a merged item's
     question to its survivor pending, wherever the survivor stood.
     """
@@ -1186,8 +1187,8 @@ def _review_gone(conn: sqlite3.Connection, row: sqlite3.Row, item: sqlite3.Row) 
     live = questions.latest_asked(conn, str(item["work_item_id"]), "review")
     if live is None or str(live["request_id"]) != str(row["request_id"]):
         return (
-            f"this review question no longer applies: {reference} answers only the review"
-            " question it asked when it entered review, so the answer moved nothing"
+            f"this review question no longer applies: {reference} answers only the latest"
+            " review question asked on it, so the answer moved nothing"
         )
     return None
 
