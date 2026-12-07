@@ -225,7 +225,7 @@ imports or names, the rest of `web/` but `web/dist`, `BROWSER_READS`, and, for a
 `server-` spec in a run whose log shows its project ran, `SERVER_READS`; a failed
 run counts once a newer run passed each spec that did not pass, if a change
 reached it; the vendored
-`.github/relkit.pyz` touches the release audit,
+Release Kit pin and wrappers in `.github/` touch the release audit,
 the test modules that name it and the coverage report; the other top-level paths,
 which `EVERY_STEP` in `tests/record_chain.py` lists and a test holds every
 tracked path to, touch every step. A touched step

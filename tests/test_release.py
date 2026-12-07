@@ -335,7 +335,7 @@ class ReleaseToolchainTests(unittest.TestCase):
             f"uv venv .venv --python {release.VENV_PYTHON}, then uv pip install --python", message
         )
         self.assertIn("python -m venv .venv, then .venv/Scripts/python -m pip install", message)
-        self.assertIn(".github/relkit.pyz release prepare", message)
+        self.assertIn("./.github/relkit.ps1 release prepare", message)
         self.assertIn(
             f"uv venv .venv-semgrep --python {release.SEMGREP_ENVIRONMENT.python}, then uv pip"
             " install --python .venv-semgrep/Scripts/python.exe -r requirements-semgrep.txt",

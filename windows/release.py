@@ -224,9 +224,7 @@ STAGES = (
         needs_history=True,
         runners=frozenset({GATES}),
     ),
-    Stage(
-        "relkit", "python", "python .github/relkit.pyz audit --history", runners=frozenset({GATES})
-    ),
+    Stage("relkit", "python", "./.github/relkit.ps1 audit --history", runners=frozenset({GATES})),
     Stage("typos", "python", "typos"),
     Stage(
         "vulture",
@@ -269,6 +267,8 @@ def stage_argv(command: str, python: str, tools: Mapping[str, tuple[str, ...]]) 
         return [python, *arguments]
     if program == "npm":
         return [NPM, *arguments]
+    if program == "./.github/relkit.ps1":
+        return ["pwsh", "-NoProfile", "-File", program, *arguments]
     return [*tools[program], *arguments]
 
 
@@ -440,9 +440,8 @@ def require_toolchain(
             f" install the pins (uv venv .venv --python {VENV_PYTHON}, then uv pip install"
             " --python .venv/Scripts/python.exe -r requirements-dev.txt; or"
             " python -m venv .venv, then .venv/Scripts/python -m pip install -r"
-            " requirements-dev.txt), then run .venv/Scripts/python .github/relkit.pyz"
-            " release prepare <version> (.venv/bin/python outside Windows)."
-            + "".join(hints.values())
+            " requirements-dev.txt). Activate .venv in the current shell, then run"
+            " ./.github/relkit.ps1 release prepare <version>." + "".join(hints.values())
         )
     return commands
 

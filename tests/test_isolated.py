@@ -620,7 +620,7 @@ class GateTests(Workspace):
         owned = [
             s.command for s in isolated.select_steps(None, owner=True) if "--owner" in s.command
         ]
-        self.assertEqual(["python .github/relkit.pyz audit --history --owner"], owned)
+        self.assertEqual(["./.github/relkit.ps1 audit --history --owner"], owned)
 
     def test_a_misspelled_step_is_refused_rather_than_skipped(self) -> None:
         with mock.patch.object(isolated, "gates", return_value=0):

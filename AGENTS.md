@@ -293,7 +293,7 @@ force, and the gates hold each:
   its own. `CONTRIBUTING.md` says how the entry is composed.
 - After each coherent task-owned green boundary, create an incremental local
   commit by default. Staging is transient and only inside one uninterrupted
-  stage → `python .github/relkit.pyz audit --staged` → inspect → commit step.
+  stage → `./.github/relkit.ps1 audit --staged` → inspect → commit step.
   The staged audit takes seconds and stops a secret, or a home path in a
   fixture, before a commit carries it into history. Never hand off task-owned
   staged changes, and preserve any pre-existing staged state. Push only when the
@@ -306,7 +306,7 @@ force, and the gates hold each:
 | `edit` | the author, while editing | a unittest module or subpackage by name; Vitest files through `npm run test:unit:files -- <file> ...` in `web/` and one browser spec, as `.agents/rules/quality-gates.md` says | the code being changed |
 | `handoff` | every worker, right after each commit | the route under `handoff` below | what the commit changed |
 | `integration` | whoever integrates, once, on the integrated head | the steps of the list below and the browser suite that the record chain names as touched | the whole suite and every gate |
-| `release` | the release session | `python .github/relkit.pyz release prepare <version>`, in the order `CONTRIBUTING.md` gives in "From candidate to publication" | the release candidate |
+| `release` | the release session | `./.github/relkit.ps1 release prepare <version>`, in the order `CONTRIBUTING.md` gives in "From candidate to publication" | the release candidate |
 
 A worker is the session or subagent doing one task in its own branch or
 worktree. A session that carries a change alone runs `handoff` as it works and
@@ -314,7 +314,7 @@ worktree. A session that carries a change alone runs `handoff` as it works and
 release.
 
 Documents are `.agents/rules/` and `CLAUDE.md`. A change to documents alone
-runs the commit step's `python .github/relkit.pyz audit --staged` and, at
+runs the commit step's `./.github/relkit.ps1 audit --staged` and, at
 `handoff`, `python tests/commit_subjects.py` and `typos`, and no tests. A file a
 test reads is not a document, and its change runs `handoff` as code does:
 `AGENTS.md` (`tests/test_isolated.py`, `tests/test_commit_subjects.py`), every
@@ -329,7 +329,7 @@ in `web/` too).
 python -m ruff check .
 python -m ruff format --check .
 python tests/commit_subjects.py
-python .github/relkit.pyz audit --history
+./.github/relkit.ps1 audit --history
 typos
 vulture server tests valkama.py vulture_whitelist.py --min-confidence 60
 mypy
@@ -353,13 +353,13 @@ The history step reads every commit and refuses a tracked tree with uncommitted
 changes, so it is not a step between commits: it runs on the clean head before
 that head is published, in the integrator's run and before a push or a
 release. Between commits,
-`python .github/relkit.pyz audit --staged` in the commit step above checks what
+`./.github/relkit.ps1 audit --staged` in the commit step above checks what
 is about to be committed.
 
 On the owner workstation, install the private-value gate only when the user
 explicitly authorizes that hook mutation and its rollback:
-`python .github/relkit.pyz protect install`. Before the first push, verify with
-`python .github/relkit.pyz audit --history --owner`.
+`./.github/relkit.ps1 protect install`. Before the first push, verify with
+`./.github/relkit.ps1 audit --history --owner`.
 
 - At `handoff`, every worker runs, right after each commit and each through
   `python tests/run_record.py run` into a result directory of that commit's

@@ -49,7 +49,7 @@ a remote runner is not the first place the change is exercised.
 python -m ruff check .
 python -m ruff format --check .
 python tests/commit_subjects.py
-python .github/relkit.pyz audit --history
+./.github/relkit.ps1 audit --history
 typos
 vulture server tests valkama.py vulture_whitelist.py --min-confidence 60
 mypy
@@ -75,10 +75,10 @@ first on `PATH` when you run `semgrep`.
 
 The history audit reads every commit and needs a clean tracked tree, so it runs
 on the clean head before publication, not between commits. Before each commit,
-`python .github/relkit.pyz audit --staged` checks what is about to be committed.
+`./.github/relkit.ps1 audit --staged` checks what is about to be committed.
 
-An owner checkout additionally runs `python .github/relkit.pyz protect install`
-once and `python .github/relkit.pyz audit --history --owner` before publication.
+An owner checkout additionally runs `./.github/relkit.ps1 protect install`
+once and `./.github/relkit.ps1 audit --history --owner` before publication.
 
 `tests/isolated.py` runs that list in one call, in a throwaway profile, so a run
 cannot write test projects or a store into your own. Run it with the virtual
@@ -243,19 +243,19 @@ those. `tests/test_docs_lifecycle.py` refuses a document under `docs/`, outside
 
 ## Releasing
 
-A release is cut with the Release Kit bundled at `.github/relkit.pyz`, whose
-settings are `[release]` in `relkit.toml`. It runs `windows/release.py check`,
-`build` and `smoke`, each with the interpreter that launched it, so launch it
-with the project's virtual environment, not whatever `python` comes first on
-`PATH`:
+Release Kit runs the build in `.github/relkit.pin` through the PowerShell
+wrapper. Its `[release]` settings in `relkit.toml` select `windows/release.py
+check`, `build` and `smoke`. Activate the project's virtual environment before
+running Release Kit so it finds the pinned Python dependencies through PATH.
 
 ```powershell
 uv venv .venv --python 3.15              # or: python -m venv .venv
 uv pip install --python .venv/Scripts/python.exe -r requirements-dev.txt
 uv venv .venv-semgrep --python 3.14
 uv pip install --python .venv-semgrep/Scripts/python.exe -r requirements-semgrep.txt
-.venv/Scripts/python windows/release.py scope
-.venv/Scripts/python .github/relkit.pyz release prepare <version>
+. ./.venv/Scripts/Activate.ps1
+python windows/release.py scope
+./.github/relkit.ps1 release prepare <version>
 ```
 
 `scope` checks that no open bug is bound to the version in `VERSION`. A bug is
@@ -313,7 +313,7 @@ Write and commit the entry before `release prepare`. Release Kit composes it fro
 the history since the previous release:
 
 ```powershell
-python .github/relkit.pyz notes v<next> --draft --from-tag v<prev> --write
+./.github/relkit.ps1 notes v<next> --draft --from-tag v<prev> --write
 ```
 
 `--write` inserts the entry into `CHANGELOG.md` above the previous release's and
@@ -352,7 +352,7 @@ people who use the release:
 Then read the entry back as the release will:
 
 ```powershell
-python .github/relkit.pyz notes v<next>
+./.github/relkit.ps1 notes v<next>
 ```
 
 It prints the entry, or refuses it naming the line and the rule it breaks: the
@@ -396,8 +396,8 @@ run first, by the same commands, and `prepare` runs as soon as they pass:
    to both:
 
    ```powershell
-   .venv/Scripts/python .github/relkit.pyz audit
-   .venv/Scripts/python .github/relkit.pyz audit --history
+   ./.github/relkit.ps1 audit
+   ./.github/relkit.ps1 audit --history
    ```
 
 4. `build` and `smoke` as `[release]` in `relkit.toml` declares them, run the
@@ -429,11 +429,12 @@ run first, by the same commands, and `prepare` runs as soon as they pass:
    `npm run test:browser:allowed` in `web/`, under `tests/run_record.py run`,
    which the runner requires of it.
 
-Publication follows, on the day of it:
+Activate the same virtual environment in the shell that will publish:
 
 ```powershell
-.venv/Scripts/python .github/relkit.pyz release plan <version>
-.venv/Scripts/python .github/relkit.pyz release run <version> --publish --plan-hash <hash>
+. ./.venv/Scripts/Activate.ps1
+./.github/relkit.ps1 release plan <version>
+./.github/relkit.ps1 release run <version> --publish --plan-hash <hash>
 ```
 
 `plan` prints the plan, binds the prepared candidate to it and prints its

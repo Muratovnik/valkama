@@ -52,7 +52,7 @@ otherwise, naming the step and the path. What a step reads, conservatively:
   over the specs a change reaches carries the suite; a failed run counts once
   each spec its log says did not pass is one a change reached and a newer run
   passed;
-- the vendored Release Kit, `.github/relkit.pyz`, is run by the release audit
+- the pin and wrappers of Release Kit in `.github/` are read by the release audit
   alone, and a test module that names it is reached as any module naming a file
   is, so an update of it needs again the audit, those modules and `coverage
   report`, which reads them, and leaves the other steps as true as they were.
@@ -138,7 +138,7 @@ EVERY_STEP = (
 #: without naming it as `tests/affected.py` reads a name, so a change in one reaches
 #: every test module. The vendored Release Kit is reached by its name instead.
 EVERY_TEST = ("desktop/", "windows/", ".github/", "pyproject.toml")
-RELEASE_KIT = ".github/relkit.pyz"
+RELEASE_KIT_FILES = frozenset({".github/relkit", ".github/relkit.pin", ".github/relkit.ps1"})
 WEB_BUILD = "web/dist/"
 #: The file outside `web/` a spec of the browser suite reads: the desktop page one renders.
 BROWSER_READS = ("desktop/startup_page.js",)
@@ -223,7 +223,7 @@ def reaches_every_test(path: str) -> bool:
     """Whether a change of placed `path` reaches every test module, read by its path."""
 
     directories = tuple(name for name in EVERY_TEST if name.endswith("/"))
-    return path != RELEASE_KIT and (path.startswith(directories) or path in EVERY_TEST)
+    return path not in RELEASE_KIT_FILES and (path.startswith(directories) or path in EVERY_TEST)
 
 
 @dataclass(frozen=True)
