@@ -60,6 +60,9 @@ otherwise, naming the step and the path. What a step reads, conservatively:
   audit, every test module and `coverage report`;
 - `desktop/` is read by the steps above that read it; its own `npm test` runs in
   `desktop/`, a command no rule places;
+- Git attribute changes reach the paths whose effective attributes changed.
+  The heavy gate's command matching rules belong to the admission hook. Its
+  execution settings reach the steps that run under the changed kinds.
 - every other top-level path is not placed, and is an input of every step.
   `EVERY_STEP` lists those, and a test holds each tracked path to a placed one
   or to that list.
@@ -87,6 +90,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import tomllib
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -115,7 +119,9 @@ PLACED_DIRECTORIES = (
     "windows/",
     ".github/",
 )
-PLACED_FILES = ("valkama.py", "pyproject.toml")
+ATTRIBUTES = ".gitattributes"
+GATE_CONFIG = ".heavy-gate.toml"
+PLACED_FILES = ("valkama.py", "pyproject.toml", GATE_CONFIG, "vulture_whitelist.py")
 #: The tracked top-level paths that stay an input of every step: no rule here says
 #: which steps read them. `tests/test_record_chain.py` holds every tracked path to a
 #: placed one or to this list, so a new top-level path does not get that silently.
@@ -124,21 +130,28 @@ EVERY_STEP = (
     ".claude-plugin/",
     ".editorconfig",
     ".git-blame-ignore-revs",
-    ".gitattributes",
     ".gitignore",
-    ".heavy-gate.toml",
     "LICENSE",
     "VERSION",
     "relkit.toml",
     "requirements-dev.txt",
     "requirements-semgrep.txt",
-    "vulture_whitelist.py",
 )
 #: Placed paths outside the import graph that a test module may read by its path
 #: without naming it as `tests/affected.py` reads a name, so a change in one reaches
 #: every test module. The vendored Release Kit is reached by its name instead.
 EVERY_TEST = ("desktop/", "windows/", ".github/", "pyproject.toml")
 RELEASE_KIT_FILES = frozenset({".github/relkit", ".github/relkit.pin", ".github/relkit.ps1"})
+_UNIT_KINDS = frozenset(
+    {"unittest-parallel-whole", "unittest-parallel", "unittest-suite-whole", "unittest-suite"}
+)
+_STEP_KINDS = {
+    UNITS: _UNIT_KINDS,
+    COVERAGE: _UNIT_KINDS,
+    WEB: frozenset({"vitest-suite"}),
+    BROWSER: frozenset({"browser-suite-whole", "browser-suite", "browser-targeted"}),
+}
+_KNOWN_KINDS = frozenset({"release-check"}).union(*_STEP_KINDS.values())
 WEB_BUILD = "web/dist/"
 #: The file outside `web/` a spec of the browser suite reads: the desktop page one renders.
 BROWSER_READS = ("desktop/startup_page.js",)
@@ -215,6 +228,7 @@ def placed(path: str) -> bool:
     return (
         path.startswith(PLACED_DIRECTORIES)
         or path in PLACED_FILES
+        or PurePosixPath(path).name == ATTRIBUTES
         or (top and path.endswith(".md"))
     )
 
@@ -719,6 +733,10 @@ def reads(kind: str, path: str, web_names: Names, scope: tuple[str, ...] | None 
     `scope` is a Python step's: the paths whose Python it reads, None for every one.
     """
 
+    if kind in (PYTHON, SEMGREP, WEB, BROWSER) and PurePosixPath(path).name == ATTRIBUTES:
+        return kind in (WEB, BROWSER) and web_names.names(path)
+    if path == GATE_CONFIG and kind in (WEB, BROWSER):
+        return False
     if kind == PYTHON:
         return configures_python(path) or (path.endswith(PYTHON_SOURCES) and _in_scope(path, scope))
     if kind == SEMGREP:
@@ -751,6 +769,8 @@ class Link:
     record: dict
     newest: bool
     changed: list[str] = field(default_factory=list)
+    unknown_inputs: str | None = None
+    gate_kinds: frozenset[str] = frozenset()
 
     @property
     def tree(self) -> Mapping[str, object]:
@@ -825,7 +845,93 @@ def _place_earlier(link: Link, current: Mapping[str, object]) -> str | None:
         if now[name.encode("utf-8", "surrogateescape")].decode("ascii") != blob
     }
     link.changed = sorted(changed)
+    _place_configuration(link, current, ran_on)
     return None
+
+
+def _git_attributes(top: str, revision: str, paths: bytes) -> dict[tuple[str, str], str]:
+    found = processes.run_text(
+        ["git", "-C", top, "check-attr", f"--source={revision}", "-z", "--stdin", "--all"],
+        errors="surrogateescape",
+        stdin=paths,
+    )
+    if found.returncode or found.stderr:
+        raise OSError(found.stderr.strip())
+    fields = iter(found.stdout.split("\0")[:-1])
+    return {
+        (path, attribute): value
+        for path, attribute, value in zip(fields, fields, fields, strict=True)
+    }
+
+
+def _gate_settings(top: str, revision: str) -> tuple[dict, dict[str, dict]]:
+    config = tomllib.loads(_git(top, "show", f"{revision}:{GATE_CONFIG}")[0])
+    config.pop("wrapper", None)  # Only the admission hook reads command matching rules.
+    kinds = config.pop("kind", [])
+    by_name = {}
+    for kind in kinds:
+        settings = dict(kind)
+        name = settings.pop("name")
+        settings.pop("commands", None)
+        if not isinstance(name, str) or name in by_name:
+            raise ValueError(f"invalid heavy gate kind: {name}")
+        by_name[name] = settings
+    return config, by_name
+
+
+def _place_configuration(
+    link: Link, current: Mapping[str, object], ran_on: Mapping[str, str]
+) -> None:
+    top, head = str(current["worktree"]), str(current["head"])
+    listed = current.get("paths")
+    uncommitted = ran_on.keys() | (listed.keys() if isinstance(listed, dict) else set())
+    attr_files = [path for path in link.changed if PurePosixPath(path).name == ATTRIBUTES]
+    if attr_files:
+        # A dirty record names a blob but may never have written it to Git's object store.
+        if any(PurePosixPath(path).name == ATTRIBUTES for path in uncommitted):
+            link.unknown_inputs = attr_files[0]
+            return
+        paths = _git(top, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+        stdin = b"".join(path.encode("utf-8", "surrogateescape") + b"\0" for path in paths)
+        try:
+            before = _git_attributes(top, link.head, stdin)
+            after = _git_attributes(top, head, stdin)
+        except (OSError, ValueError):
+            link.unknown_inputs = attr_files[0]
+            return
+        affected_paths = {
+            key[0] for key in before.keys() | after.keys() if before.get(key) != after.get(key)
+        }
+        link.changed = sorted(set(link.changed) | affected_paths)
+    if GATE_CONFIG in link.changed:
+        link.unknown_inputs = GATE_CONFIG
+        if GATE_CONFIG in uncommitted:
+            return
+        try:
+            shared_before, kinds_before = _gate_settings(top, link.head)
+            shared_after, kinds_after = _gate_settings(top, head)
+        except (OSError, ValueError, TypeError, KeyError, IndexError):
+            return
+        changed = frozenset(
+            name
+            for name in kinds_before.keys() | kinds_after.keys()
+            if kinds_before.get(name) != kinds_after.get(name)
+        )
+        if shared_before == shared_after and changed <= _KNOWN_KINDS:
+            link.gate_kinds = changed
+            link.unknown_inputs = None
+
+
+def _step_gate_changed(kind: str, entry: Mapping[str, object], changed: frozenset[str]) -> bool:
+    if not changed:
+        return False
+    command = _argv(entry)
+    if "--" in command:
+        wrapper = command[: command.index("--")]
+        if "--kind" in wrapper:
+            args = wrapper[wrapper.index("--kind") + 1 :]
+            return bool(args and args[0] in changed)
+    return not changed.isdisjoint(_STEP_KINDS.get(kind, ()))
 
 
 def _order(links: list[Link]) -> list[Link]:
@@ -905,18 +1011,21 @@ def _judge(
     browsed: list[_Browsed] = []
     for rank, link in enumerate(links):
         worktree = str(link.tree.get("worktree", ""))
-        unplaced = next((path for path in link.changed if not placed(path)), None)
+        unplaced = next((path for path in link.changed if not placed(path)), link.unknown_inputs)
         for entry in link.record["steps"]:
             placement = place(entry, worktree, link.logs())
+            unknown = unplaced
+            if unknown is None and _step_gate_changed(placement.kind, entry, link.gate_kinds):
+                unknown = GATE_CONFIG
             if placement.kind == UNITS:
-                runs.append((link, entry, *_touched_units(link, placement, unplaced, reached)))
+                runs.append((link, entry, *_touched_units(link, placement, unknown, reached)))
                 continue
             if placement.kind == BROWSER and (
-                run := _browsed(link, entry, rank, unplaced, web_names, spec_reach)
+                run := _browsed(link, entry, rank, unknown, web_names, spec_reach)
             ):
                 browsed.append(run)
                 continue
-            touched = _touched(link, placement, unplaced, web_names, reached)
+            touched = _touched(link, placement, unknown, web_names, reached)
             plain.append((link, entry, (placement.kind, *identity(entry, worktree)), touched))
 
     problems: list[str] = []

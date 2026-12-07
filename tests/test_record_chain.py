@@ -188,6 +188,64 @@ class ChainCase(test_run_record.TreeCase):
         return made_at
 
 
+class ConfigurationTests(ChainCase):
+    def test_release_kit_attributes_leave_browser_evidence_valid(self) -> None:
+        self.write(".github/relkit.ps1", "wrapper\n")
+        self.commit("build: track the release wrapper")
+        full = self.record("full", [BROWSER, LINT, AUDIT])
+        self.write(".gitattributes", "/.github/relkit.ps1 text eol=lf\n")
+        self.commit("build: set wrapper line endings")
+        specs_out = self.repo / "tmp" / "rerun.txt"
+
+        updated = self.record("updated", [AUDIT])
+        code, said = self.judged(updated, full, specs_out=specs_out)
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertEqual("# none\n", specs_out.read_text(encoding="utf-8"))
+        self.assertIn("browser-specs exit=0", said)
+
+    def test_effective_web_attributes_require_a_browser_rerun(self) -> None:
+        full = self.record("full", [BROWSER, LINT])
+        self.write(".gitattributes", "web/src/*.vue text eol=lf\n")
+        self.commit("build: set web line endings")
+        specs_out = self.repo / "tmp" / "rerun.txt"
+
+        code, said = self.judged(self.record("updated", [TYPOS]), full, specs_out=specs_out)
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn("web/src/App.vue", said)
+        self.assertEqual(
+            ["production-one.spec.ts", "production-two.spec.ts"],
+            specs_out.read_text(encoding="utf-8").splitlines(),
+        )
+
+    def test_release_gate_command_change_leaves_browser_evidence_valid(self) -> None:
+        path = ".heavy-gate.toml"
+        policy = 'project = "test"\n[[kind]]\nname = "release-check"\n'
+        self.write(path, policy + 'commands = ["python .github/relkit.pyz release prepare"]\n')
+        self.commit("build: declare release checks")
+        full = self.record("full", [BROWSER, LINT, AUDIT])
+        self.write(path, policy + 'commands = ["./.github/relkit.ps1 release prepare"]\n')
+        self.commit("build: update the release command")
+
+        code, said = self.judged(self.record("updated", [AUDIT]), full)
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertIn("browser-specs exit=0", said)
+
+    def test_browser_gate_settings_only_touch_the_browser_step(self) -> None:
+        path = ".heavy-gate.toml"
+        policy = 'project = "test"\n[[kind]]\nname = "browser-suite"\n'
+        self.write(path, policy + "linear = true\n")
+        self.commit("build: declare the browser gate")
+        full = self.record("full", [BROWSER, LINT])
+        self.write(path, policy + "linear = false\n")
+        self.commit("build: change the browser execution settings")
+
+        updated = self.record("updated", [TYPOS])
+        code, said = self.judged(updated, full)
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn("step browser-specs may read .heavy-gate.toml", said)
+        self.assertNotIn("step npm-run-lint", said)
+
+
 class DocumentTests(ChainCase):
     def test_a_document_commit_after_a_record_is_accepted_with_a_record_of_typos_and_subjects(
         self,
