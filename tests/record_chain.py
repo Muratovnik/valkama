@@ -121,7 +121,8 @@ PLACED_DIRECTORIES = (
 )
 ATTRIBUTES = ".gitattributes"
 GATE_CONFIG = ".heavy-gate.toml"
-PLACED_FILES = ("valkama.py", "pyproject.toml", GATE_CONFIG, "vulture_whitelist.py")
+VULTURE_WHITELIST = "vulture_whitelist.py"
+PLACED_FILES = ("valkama.py", "pyproject.toml", GATE_CONFIG, VULTURE_WHITELIST)
 #: The tracked top-level paths that stay an input of every step: no rule here says
 #: which steps read them. `tests/test_record_chain.py` holds every tracked path to a
 #: placed one or to this list, so a new top-level path does not get that silently.
@@ -1097,7 +1098,14 @@ def _touched(
     if unplaced is not None:
         return f"may read {unplaced}, which changed {since} and which no rule places"
     if kind == COVERAGE:
-        python = next((path for path in link.changed if reads(PYTHON, path, web_names)), None)
+        python = next(
+            (
+                path
+                for path in link.changed
+                if path != VULTURE_WHITELIST and reads(PYTHON, path, web_names)
+            ),
+            None,
+        )
         if python is not None:
             return f"reads {python}, which changed {since}"
         module, why = next(iter(reached(link).items()), (None, ""))

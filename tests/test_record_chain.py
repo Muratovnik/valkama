@@ -245,6 +245,24 @@ class ConfigurationTests(ChainCase):
         self.assertIn("step browser-specs may read .heavy-gate.toml", said)
         self.assertNotIn("step npm-run-lint", said)
 
+    def test_vulture_whitelist_reaches_static_analysis_and_not_coverage(self) -> None:
+        path = record_chain.VULTURE_WHITELIST
+        self.write(path, "old_name\n")
+        self.commit("build: track the vulture whitelist")
+        vulture: Step = (VULTURE[0], [*VULTURE[1], path], *VULTURE[2:])
+        full = self.record("full", [BROWSER, UNIT, REPORT, RUFF, MYPY, vulture])
+        self.write(path, "new_name\n")
+        self.commit("build: change the vulture whitelist")
+
+        updated = self.record("updated", [TYPOS])
+        code, said = self.judged(updated, full)
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(f"step vulture reads {path}", said)
+        self.assertIn(f"step ruff reads {path}", said)
+        self.assertIn(f"step mypy reads {path}", said)
+        self.assertNotIn("step report", said)
+        self.assertNotIn("step browser-specs", said)
+
 
 class DocumentTests(ChainCase):
     def test_a_document_commit_after_a_record_is_accepted_with_a_record_of_typos_and_subjects(
