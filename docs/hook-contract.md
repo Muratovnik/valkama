@@ -740,7 +740,8 @@ owner (see [a question asked of an agent session](connection-contract.md#a-quest
   each field as its id, its type and the ids of its options. An agent's request
   names who asked as `by agent <agent> of session <session>`. Whatever else becomes
   of the request, a withdrawal or a change, reaches it at its next tool call, and
-  wakes nothing.
+  wakes nothing. If the question was withdrawn before the hook first read it,
+  only the withdrawal reaches the session at its next tool call.
 - **The session that asked** hears what another session made of it on the item's
   own path, as it hears the answer to any question it asked. The answer is the one
   it waits for: it [wakes](#when-another-sessions-news-wakes) the session, counting
@@ -1048,8 +1049,9 @@ Each verifies that UUID against the local Codex rollout's first record. A
 matching `Stop` launches a detached read-only watcher for up to 24 hours.
 The detached reader checks SQLite's committed change counter at the same
 intervals as the Claude Code watcher below. It reads eligible news at start,
-after a change, and on a periodic reconnect for catch-up. `SessionEnd` and a
-later normal prompt cancel the wait. A verified event transport, when
+after a change, and on a periodic reconnect for catch-up. A commit between
+selection and the check before dispatch makes it read the news again.
+`SessionEnd` and a later normal prompt cancel the wait. A verified event transport, when
 available, takes precedence over `codex queue --thread <UUID> --message <notice>`.
 The queue path is available on Desktop when the owning server has no verified
 event connection. This command can leave a closed chat's message in the queue until

@@ -865,6 +865,11 @@ def _feed(
         if addressee is not None and addressee != session:
             continue
         if addressee is not None and entry["kind"] == "question_asked":
+            if not conn.execute(
+                "SELECT 1 FROM work_item_requests WHERE request_id = ? AND status = 'pending'",
+                (entry["request_id"],),
+            ).fetchone():
+                continue
             entry["asks"] = entry["asked_of_you"] = True
         entry["call"] = call
         if item not in names:
