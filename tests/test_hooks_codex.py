@@ -267,6 +267,7 @@ class IdleWakeTests(CodexHarness):
         }
         self.enterContext(mock.patch.object(Path, "home", return_value=home))
         self.spawn = self.enterContext(mock.patch.object(processes, "start_detached"))
+        self.enterContext(mock.patch.object(notify, "shown_language", return_value="en"))
         self.agent("claim_work_item", AS_X, id=self.t5)
         self.settle_codex(X)
 
@@ -362,10 +363,7 @@ class IdleWakeTests(CodexHarness):
         argv, env = json.loads(receipt.read_text(encoding="utf-8"))
         self.assertEqual(argv[:-1], ["queue", "--thread", X, "--message"])
         message = argv[-1]
-        self.assertRegex(
-            message,
-            rf"^\[Valkama v1 vd1_[0-9a-f]{{32}}\] {self.t5} comment comment_id={comment['comment_id']}$",
-        )
+        self.assertEqual(message, f"Valkama · New comment · {self.t5}")
         self.assertFalse(
             set(env) & {"CODEX_HOME", "CODEX_THREAD_ID", "PYTHONSTARTUP", "PYTHONPATH"}
         )
@@ -376,6 +374,12 @@ class IdleWakeTests(CodexHarness):
             self.wake_hook("user-prompt-submit", prompt=argv[-1], turn_id=NEXT_TURN)
         )
         context = delivered["hookSpecificOutput"]["additionalContext"]
+        self.assertNotIn("systemMessage", delivered)
+        first_address = context.splitlines()[0]
+        self.assertRegex(
+            first_address,
+            rf"^\[Valkama v1 vd1_[0-9a-f]{{32}}\] {self.t5} comment comment_id={comment['comment_id']}$",
+        )
         self.assertIn("Reply正文 ; $unexpected", context)
         self.assertIn("Earlier reply", context)
         thread = self.agent("get_work_item", AS_X, id=self.t5, thread=comment["comment_id"])[
@@ -397,14 +401,16 @@ class IdleWakeTests(CodexHarness):
             self.run_watcher(next_arguments)
         cli.assert_called_once()
         second_argv = json.loads(receipt.read_text(encoding="utf-8"))[0]
-        self.assertEqual(second_argv[:-1], argv[:-1])
-        self.assertTrue(second_argv[-1].endswith(f"comment_id={second['comment_id']}"))
-        self.assertNotEqual(second_argv[-1].split("]")[0], message.split("]")[0])
-        self.assertEqual(self.wake_hook("user-prompt-submit", prompt=message, turn_id=X1), b"")
-        answer = self.wake_hook("user-prompt-submit", prompt=second_argv[-1], turn_id=X1)
-        self.assertIn(
-            "A second answer.", json.loads(answer)["hookSpecificOutput"]["additionalContext"]
+        self.assertEqual(second_argv, argv)
+        self.assertEqual(
+            self.wake_hook("user-prompt-submit", prompt=first_address, turn_id=X1), b""
         )
+        answer = self.wake_hook("user-prompt-submit", prompt=second_argv[-1], turn_id=X1)
+        context = json.loads(answer)["hookSpecificOutput"]["additionalContext"]
+        second_address = context.splitlines()[0]
+        self.assertNotEqual(second_address.split("]")[0], first_address.split("]")[0])
+        self.assertTrue(second_address.endswith(f"comment_id={second['comment_id']}"))
+        self.assertIn("A second answer.", context)
         self.assertEqual(
             self.wake_hook("user-prompt-submit", prompt=second_argv[-1], turn_id=X1), b""
         )
@@ -428,18 +434,20 @@ class IdleWakeTests(CodexHarness):
             answers={"choice": "agree"},
             note="The first decision.",
         )
-        message = self.queued_message(waiting)
-        self.assertRegex(
-            message,
-            rf"^\[Valkama v1 vd1_[0-9a-f]{{32}}\] {self.t5} question-answered request_id={request}$",
-        )
+        with mock.patch.object(notify, "shown_language", return_value="ru"):
+            message = self.queued_message(waiting)
+        self.assertEqual(message, f"Valkama · Ответ на вопрос · {self.t5}")
         answer = self.agent("get_work_item_request", AS_X, id=request)
         self.assertEqual((answer["note"], answer["answer_version"]), ("The first decision.", 1))
         self.assertTrue(answer["by_person"])
-        self.assertIn(
-            "The first decision.",
-            self.wake_hook("user-prompt-submit", prompt=message, turn_id=NEXT_TURN).decode(),
+        first_output = self.wake_hook("user-prompt-submit", prompt=message, turn_id=NEXT_TURN)
+        first_context = json.loads(first_output)["hookSpecificOutput"]["additionalContext"]
+        first_address = first_context.splitlines()[0]
+        self.assertRegex(
+            first_address,
+            rf"^\[Valkama v1 vd1_[0-9a-f]{{32}}\] {self.t5} question-answered request_id={request}$",
         )
+        self.assertIn("The first decision.", first_context)
         self.wake_hook("stop", stop_hook_active=False, turn_id=NEXT_TURN)
         self.person(
             "/api/planning/request/change",
@@ -448,9 +456,14 @@ class IdleWakeTests(CodexHarness):
             answers={"choice": "object"},
             note="The revised decision.",
         )
-        changed = self.queued_message(self.spawn.call_args.args[0][-4:])
-        self.assertRegex(changed, rf" {self.t5} question-changed request_id={request}$")
-        self.assertNotEqual(changed.split("]")[0], message.split("]")[0])
+        with mock.patch.object(notify, "shown_language", return_value="ru"):
+            changed = self.queued_message(self.spawn.call_args.args[0][-4:])
+        self.assertEqual(changed, f"Valkama · Ответ обновлён · {self.t5}")
+        second_output = self.wake_hook("user-prompt-submit", prompt=changed, turn_id=X1)
+        changed_context = json.loads(second_output)["hookSpecificOutput"]["additionalContext"]
+        changed_address = changed_context.splitlines()[0]
+        self.assertRegex(changed_address, rf" {self.t5} question-changed request_id={request}$")
+        self.assertNotEqual(changed_address.split("]")[0], first_address.split("]")[0])
         answer = self.agent("get_work_item_request", AS_X, id=request)
         self.assertEqual((answer["note"], answer["answer_version"]), ("The revised decision.", 2))
 
@@ -458,8 +471,11 @@ class IdleWakeTests(CodexHarness):
         waiting = self.arm()
         self.person("/api/planning/work-item/transition", id=self.t5, state="ready")
         message = self.queued_message(waiting)
-        self.assertRegex(message, rf" {self.t5} state-changed event_id=[1-9][0-9]*$")
-        event_id = int(message.rsplit("=", 1)[1])
+        self.assertEqual(message, f"Valkama · Status changed · {self.t5}")
+        result = self.wake_hook("user-prompt-submit", prompt=message, turn_id=NEXT_TURN)
+        address = json.loads(result)["hookSpecificOutput"]["additionalContext"].splitlines()[0]
+        self.assertRegex(address, rf" {self.t5} state-changed event_id=[1-9][0-9]*$")
+        event_id = int(address.rsplit("=", 1)[1])
         record = self.agent("get_work_item", AS_X, id=self.t5, event_id=event_id)
         self.assertEqual(len(record["events"]), 1)
         event = record["events"][0]
@@ -481,16 +497,20 @@ class IdleWakeTests(CodexHarness):
         waiting = self.arm()
         self.person(COMMENT, id=self.t5, body="Only for the verified chat.")
         message = self.queued_message(waiting)
-        address = codex_notice.parse(message)
+        spent = str(self.rollout.parents[2] / marks.STATE_DIRECTORY / f"{X}.codex-spent")
+        receipt = codex_wake._receipt(spent)
+        assert receipt is not None
+        address = receipt.address
         assert address is not None
-        unknown = message.replace(address.delivery_id, "vd1_" + "0" * 32)
+        unknown = address.message.replace(address.delivery_id, "vd1_" + "0" * 32)
         self.assertIsNotNone(codex_notice.parse(unknown))
         before = self.places()
         for invalid, extra in (
             (unknown, {}),
-            (message.replace("vd1_", "vd1_" + "0"), {}),
+            (address.message.replace("vd1_", "vd1_" + "0"), {}),
             (message.replace(self.t5, self.t1), {}),
-            (message + "\nextra", {}),
+            (message.replace("New comment", "Question answered"), {}),
+            (address.message + "\nextra", {}),
             (message, {"session_id": X1}),
             (message, {"agent_id": X1}),
             (message, {"transcript_path": ""}),
@@ -508,7 +528,9 @@ class IdleWakeTests(CodexHarness):
         self.spawn.assert_called_once()
         self.assertIn(
             "Only for the verified chat.",
-            self.wake_hook("user-prompt-submit", prompt=message, turn_id=NEXT_TURN).decode(),
+            self.wake_hook(
+                "user-prompt-submit", prompt=address.message, turn_id=NEXT_TURN
+            ).decode(),
         )
 
     def test_a_legacy_message_reads_once_and_arms_the_next_wait(self) -> None:

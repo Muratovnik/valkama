@@ -127,7 +127,9 @@ def _session(payload: dict, event: str, source: Mapping[str, str]) -> str | None
 
 def is_wake(prompt: object) -> bool:
     return isinstance(prompt, str) and (
-        prompt == MESSAGE or prompt.lstrip().startswith(codex_notice.PREFIX)
+        prompt == MESSAGE
+        or prompt.lstrip().startswith(codex_notice.PREFIX)
+        or codex_notice.is_prompt(prompt)
     )
 
 
@@ -137,6 +139,10 @@ class _Receipt:
     result: str = ""
     message: str = ""
     received_turn: str = ""
+
+    @property
+    def address(self) -> codex_notice.Notice | None:
+        return codex_notice.parse(self.message)
 
     def write(self, path: str) -> None:
         from .. import atomic_files
@@ -166,10 +172,11 @@ def _pending(receipt: _Receipt | None, turn: str, prompt: str) -> bool:
     queued = receipt.message
     if not queued:
         return prompt == MESSAGE
-    return queued == prompt and codex_notice.parse(prompt) is not None
+    address = receipt.address
+    return address is not None and prompt in (queued, address.prompt("en"), address.prompt("ru"))
 
 
-def accepts(payload: dict) -> bool:
+def pending_wake(payload: dict) -> _Receipt | None:
     source = os.environ
     session = _session(payload, "user-prompt-submit", source)
     turn = _uuid(payload.get("turn_id"))
@@ -180,12 +187,13 @@ def accepts(payload: dict) -> bool:
         or not isinstance(prompt, str)
         or not _is_root(session, payload)
     ):
-        return False
+        return None
     store, enabled = notify.settings(source)
     state = notify.state_directory(store, create=False) if store and enabled else None
-    return state is not None and _pending(
-        _receipt(_marker(os.path.join(state, session), "spent")), turn, prompt
-    )
+    if state is None:
+        return None
+    receipt = _receipt(_marker(os.path.join(state, session), "spent"))
+    return receipt if _pending(receipt, turn, prompt) else None
 
 
 def lifecycle(
@@ -240,7 +248,12 @@ def lifecycle(
         )
 
 
-def delivered(event: str, payload: dict, shown: list[tuple[str, str, dict]]) -> None:
+def delivered(
+    event: str,
+    payload: dict,
+    shown: list[tuple[str, str, dict]],
+    wake: _Receipt | None = None,
+) -> None:
     """Record the exact news written by a hook, even when a normal prompt won the race."""
 
     source = os.environ
@@ -250,9 +263,9 @@ def delivered(event: str, payload: dict, shown: list[tuple[str, str, dict]]) -> 
         return
     prompt = payload.get("prompt")
     if event == "user-prompt-submit" and isinstance(prompt, str) and is_wake(prompt):
-        address = codex_notice.parse(prompt)
-        if prompt == MESSAGE or (
-            address is not None and codex_notice.was_shown(session, address, shown)
+        address = wake.address if wake else None
+        if wake and (
+            prompt == MESSAGE or (address and codex_notice.was_shown(session, address, shown))
         ):
             lifecycle(event, payload, received=True)
         return
@@ -264,7 +277,7 @@ def delivered(event: str, payload: dict, shown: list[tuple[str, str, dict]]) -> 
     receipt = _receipt(_marker(base, "spent"))
     if receipt is None or receipt.received_turn or not receipt.message:
         return
-    address = codex_notice.parse(receipt.message)
+    address = receipt.address
     if address and codex_notice.was_shown(session, address, shown) and _is_root(session, payload):
         _transition(base, turn, "hook-delivered", message=address.message)
 
@@ -388,11 +401,10 @@ def watch(session: str, turn: str, environ: Mapping[str, str] | None = None) -> 
                         if address and _transition(base, turn, "send", message=address.message):
                             if _transition(base, turn, "dispatch"):
                                 # Desktop offers no verified connection to its owning App Server.
+                                prompt = address.prompt(notify.shown_language(conn))
                                 result = _route(
                                     None,
-                                    partial(
-                                        _queue, executable, session, state, source, address.message
-                                    ),
+                                    partial(_queue, executable, session, state, source, prompt),
                                 )
                                 _transition(base, turn, "result", result)
                             return

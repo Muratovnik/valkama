@@ -123,9 +123,10 @@ has not sent `SessionEnd` or received another prompt.
 
 The reserve on Codex Desktop uses the queue when the server that owns the
 chat has no verified event connection. An eligible reply or other event with
-a readable address queues one short message naming the work item and record
-for that chat. A loaded chat can pick it up. A closed chat does so on its next
-ordinary turn. The notification hook supplies the work news. The queue result
+a readable address queues a short message such as `Valkama · Question answered · MAIN-42`,
+in the owner's alert language. A loaded chat can pick it up. A closed chat
+does so on its next ordinary turn. The notification hook gives the agent the
+exact record address together with the work news. The queue result
 and the hook's delivery are recorded separately. An error or uncertain result
 gets no automatic retry. An ordinary prompt still lets the chat read pending news.
 

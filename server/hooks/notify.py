@@ -112,6 +112,8 @@ if TYPE_CHECKING:
     import sqlite3
     from collections.abc import Callable, Mapping
 
+    from .codex_notice import Notice
+
 #: The hook events that answer with a notice, per client. Codex reads
 #: `additionalContext` from both of its events the same way Claude Code does. A
 #: Codex subagent's hook carries its parent's `session_id`, so only `agent_id` tells
@@ -2089,6 +2091,7 @@ def deliver(
     environ: Mapping[str, str] | None = None,
     lead: str = "",
     shown_events: list[tuple[str, str, dict]] | None = None,
+    address: Notice | None = None,
 ) -> bytes | None:
     """The answer to one delivery hook, or None when there is nothing to tell.
 
@@ -2104,6 +2107,9 @@ def deliver(
     `lead` is text that goes before the notice in the same answer, whether there
     is news or not: the lines about the commits this call made. The notice then
     keeps to what is left of the client's bound.
+
+    An `address` from the Codex wake receipt is supplied as model context only
+    when that event is shown. The visible wake prompt already names the item.
     """
 
     hook_event = DELIVERY_EVENTS.get(client, {}).get(event)
@@ -2159,7 +2165,15 @@ def deliver(
     characters = CLIENT_CHARACTERS.get(client, MOST_CHARACTERS)
     if lead:
         characters -= len(lead) + len(_LEAD_BREAK)
+    if address is not None:
+        characters -= len(_LEAD_BREAK) + len(address.message)
     text, told = notice(news, orchestrator=agent_id is None, wake=False, characters=characters)
+    if address is not None:
+        from . import codex_notice
+
+        if codex_notice.was_shown(session_id, address, told):
+            text = address.message + _LEAD_BREAK + text
+            language = None
     if shown_events is not None:
         shown_events.extend(told)
     if lead:

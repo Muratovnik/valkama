@@ -1052,18 +1052,21 @@ later normal prompt cancel the wait. A verified event transport, when
 available, takes precedence over `codex queue --thread <UUID> --message <notice>`.
 The queue path is available on Desktop when the owning server has no verified
 event connection. This command can leave a closed chat's message in the queue until
-the chat is next used.
-The notice carries a version, delivery id, work item, event kind and exact
-record address. An ordinary Valkama read supplies the event's content and
-source. The watcher queues an address from the eligible unread set and leaves
-delivery marks for the normal hook. It registers one addressed attempt before
+the chat is next used. Its text names Valkama, the event in the owner's alert
+language, and the work item.
+
+The local receipt holds the version, delivery id, work item, event kind and
+exact record address. When the hook shows the eligible event, it adds the
+address to the model's context. An ordinary Valkama read supplies the
+event's content and source. The watcher leaves delivery marks for the normal
+hook. It registers one addressed attempt before
 either send and records the result separately from the receiving turn. An
 uncertain attempt waits for an ordinary hook to account for the original
 event. A normal prompt or tool hook can record
 the event it actually showed, even if it arrived before the prompt from the queue.
 A prompt from the queue must match the pending notice for this chat and show the
-addressed event before it can arm another wait. The hook also recognizes the
-former fixed message for waits issued by an older watcher.
+addressed event before it can arm another wait. The previous technical and
+fixed prompts can still complete deliveries prepared by older watchers.
 
 - **One per session.** It holds an exclusive lock on
   `notify/<session>.watch`; a second start finds it held and exits 0 at once.
