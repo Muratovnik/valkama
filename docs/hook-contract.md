@@ -1071,10 +1071,11 @@ the event it actually showed, even if it arrived before the prompt from the queu
 A prompt from the queue must match the pending notice for this chat and show the
 addressed event before it can arm another wait. The previous technical and
 fixed prompts can still complete deliveries prepared by older watchers.
-A queued question can close before Codex submits its prompt. The receiving hook
-checks the exact request again. When it has closed, the hook blocks the prompt
-before it reaches the model and starts waiting again, leaving the withdrawal for
-the next ordinary delivery. Codex may still display the queued service line.
+A question can close after Codex accepts the notification and before it submits
+the prompt. The receiving hook checks the exact request again. When it has
+closed, the hook blocks the prompt before it reaches the model and starts
+waiting again, leaving the withdrawal for the next ordinary delivery. Codex may
+still display the original service line.
 
 - **One per session.** It holds an exclusive lock on
   `notify/<session>.watch`; a second start finds it held and exits 0 at once.
