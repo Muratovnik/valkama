@@ -120,9 +120,10 @@ wait. When the turn stops, Valkama checks for news every two seconds for ten
 minutes, then every ten seconds. An idle wait ends after 24 hours if the chat
 has not sent `SessionEnd` or received another prompt.
 
-An eligible reply or other event queues one short, fixed, labeled user
-message in the same chat and asks Codex to resume that chat. The normal
-notification hook still supplies the event itself. A queue error, an ambiguous
+An eligible reply or other event with a readable address queues one short
+message in the same chat and asks Codex to resume it. The message names the
+work item and record. The notification hook still supplies the work news.
+A queue error, an ambiguous
 result or a failed resume gets no automatic retry. Open the chat and send a
 normal prompt to read new work events there.
 

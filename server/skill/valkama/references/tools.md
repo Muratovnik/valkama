@@ -468,7 +468,7 @@ is left out.
 | Part | On the card | Read, it answers with |
 | --- | --- | --- |
 | `comments` | `count`, `threads`, `unresolved`, `chars` | `comments` as the table below says, `comments_total` (every row), `threads_total` (the roots), `unresolved_total` (the roots without the mark) and `truncated` |
-| `events` | `count`, `chars` | `events`, the 10 newest oldest first, or the newest `events: <n>`; `events_total` and `events_truncated` |
+| `events` | `count`, `chars` | `events`, the 10 newest oldest first, the newest `events: <n>` or the exact `event_id` on this item; `events_total` and `events_truncated` |
 | `questions` | `count`, `open` and `addressed_open`, the open requests asked of agent sessions | `questions` as [Requests](#requests) says |
 | `mentions` | `count` | `mentions`, the 50 newest texts on other items that named this one, oldest first, each with `in` (`comment`, `report`, `summary` or `description`), `from`, `quote`, `author`, `by_person` and `at`; `mentions_total` |
 | `claim` | `count`, 1 while it is held | `claim`, the lease: `holder`, `state`, `session_id`, `agent_id`, `source`, `acquired_at`, `last_seen` and `expires_at`, the time it lapses unless the session shows a sign of life; null while nobody holds it |

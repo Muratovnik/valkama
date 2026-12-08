@@ -1,4 +1,4 @@
-"""Queue a fixed wake for a verified, idle Codex thread, leaving news for its hook."""
+"""Queue an addressed wake for a verified, idle Codex thread."""
 
 from __future__ import annotations
 
@@ -7,8 +7,9 @@ import sys
 import time
 from collections.abc import Mapping
 from contextlib import suppress
+from dataclasses import dataclass, replace
 
-from . import notify
+from . import codex_notice, notify
 
 MESSAGE = "Уведомление Valkama. Есть новые события для этого чата. Прочитайте их через Valkama."
 WATCH_SECONDS = 24 * 60 * 60
@@ -108,6 +109,82 @@ def _matches(path: str, turn: str) -> bool:
         return False
 
 
+def _session(payload: dict, event: str, source: Mapping[str, str]) -> str | None:
+    session = _uuid(payload.get("session_id"))
+    if (
+        session is None
+        or payload.get("hook_event_name") != _EVENTS[event]
+        or payload.get("agent_id") is not None
+        or source.get("CODEX_THREAD_ID") not in (None, "", session)
+        or source.get("CODEX_SESSION_ID") not in (None, "", session)
+    ):
+        return None
+    return session
+
+
+def is_wake(prompt: object) -> bool:
+    return isinstance(prompt, str) and (
+        prompt == MESSAGE or prompt.lstrip().startswith(codex_notice.PREFIX)
+    )
+
+
+@dataclass(frozen=True)
+class _Receipt:
+    turn: str
+    result: str = ""
+    message: str = ""
+    received_turn: str = ""
+
+    def write(self, path: str) -> None:
+        from .. import atomic_files
+
+        data = f"{self.turn}\n{self.result}\n{self.message}\n{self.received_turn}\n"
+        atomic_files.write(path, data.encode("ascii"), durable=False)
+
+
+def _receipt(path: str) -> _Receipt | None:
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read(512)
+        if len(data) == 512:
+            return None
+        lines = data.decode("ascii").splitlines()
+    except (OSError, UnicodeError):
+        return None
+    if not 1 <= len(lines) <= 4 or _uuid(lines[0]) is None:
+        return None
+    # Older watchers moved idle to spent and then added only the queue result.
+    return _Receipt(*lines)
+
+
+def _pending(receipt: _Receipt | None, turn: str, prompt: str) -> bool:
+    if receipt is None or receipt.turn == turn or receipt.received_turn:
+        return False
+    queued = receipt.message
+    if not queued:
+        return prompt == MESSAGE
+    return queued == prompt and codex_notice.parse(prompt) is not None
+
+
+def accepts(payload: dict) -> bool:
+    source = os.environ
+    session = _session(payload, "user-prompt-submit", source)
+    turn = _uuid(payload.get("turn_id"))
+    prompt = payload.get("prompt")
+    if (
+        session is None
+        or turn is None
+        or not isinstance(prompt, str)
+        or not _is_root(session, payload)
+    ):
+        return False
+    store, enabled = notify.settings(source)
+    state = notify.state_directory(store, create=False) if store and enabled else None
+    return state is not None and _pending(
+        _receipt(_marker(os.path.join(state, session), "spent")), turn, prompt
+    )
+
+
 def lifecycle(
     event: str,
     payload: dict,
@@ -118,14 +195,8 @@ def lifecycle(
     """Arm at a person's prompt, claim that turn at Stop, and cancel at SessionEnd."""
 
     source = os.environ if environ is None else environ
-    session = _uuid(payload.get("session_id"))
-    if (
-        session is None
-        or payload.get("hook_event_name") != _EVENTS[event]
-        or payload.get("agent_id") is not None
-        or source.get("CODEX_THREAD_ID") not in (None, "", session)
-        or source.get("CODEX_SESSION_ID") not in (None, "", session)
-    ):
+    session = _session(payload, event, source)
+    if session is None:
         return
     store, enabled = notify.settings(source)
     if store is None:
@@ -143,17 +214,19 @@ def lifecycle(
     turn = _uuid(payload.get("turn_id"))
     if turn is None or not _is_root(session, payload):
         return
+    message = ""
     if event == "user-prompt-submit":
         prompt = payload.get("prompt")
         if not isinstance(prompt, str) or not prompt:
             return
-        if prompt.strip() == MESSAGE:
+        if is_wake(prompt):
             if not received:
                 return
             event = "wake-delivered"
+            message = prompt
     elif payload.get("stop_hook_active") is not False:
         return
-    if _transition(base, turn, event):
+    if _transition(base, turn, event, message=message):
         from .. import processes
 
         entry = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "valkama.py"))
@@ -164,15 +237,21 @@ def lifecycle(
         )
 
 
-def delivered(payload: dict) -> None:
-    """The normal notice from a queued prompt can arm the next wait."""
-
+def delivered(payload: dict, shown: list[tuple[str, str, dict]]) -> None:
     prompt = payload.get("prompt")
-    if isinstance(prompt, str) and prompt.strip() == MESSAGE:
+    session = _uuid(payload.get("session_id"))
+    if session is None or not isinstance(prompt, str) or not shown:
+        return
+    address = codex_notice.parse(prompt)
+    if prompt == MESSAGE or (
+        address is not None and codex_notice.was_shown(session, address, shown)
+    ):
         lifecycle("user-prompt-submit", payload, received=True)
 
 
-def _transition(base: str, turn: str | None, event: str, result: str = "") -> bool:
+def _transition(
+    base: str, turn: str | None, event: str, result: str = "", *, message: str = ""
+) -> bool:
     """Only one hook or worker may change the turn's state at once."""
 
     from .. import atomic_files
@@ -188,21 +267,30 @@ def _transition(base: str, turn: str | None, event: str, result: str = "") -> bo
                     os.remove(path)
         elif turn is not None:
             if _matches(spent, turn):
-                if event == "result":
-                    atomic_files.write(spent, f"{turn}\n{result}\n".encode("ascii"), durable=False)
+                receipt = _receipt(spent)
+                if event == "result" and receipt is not None:
+                    replace(receipt, result=result).write(spent)
             elif event == "user-prompt-submit" and not _matches(idle, turn):
                 with suppress(FileNotFoundError):
                     os.remove(idle)
                 atomic_files.write(armed, turn.encode("ascii"), durable=False)
-            elif event == "wake-delivered" and os.path.isfile(spent):
-                if not os.path.exists(armed) and not os.path.exists(idle):
+            elif event == "wake-delivered":
+                receipt = _receipt(spent)
+                if (
+                    receipt is not None
+                    and _pending(receipt, turn, message)
+                    and not os.path.exists(armed)
+                    and not os.path.exists(idle)
+                ):
+                    replace(receipt, received_turn=turn).write(spent)
                     atomic_files.write(armed, turn.encode("ascii"), durable=False)
             elif event == "stop" and _matches(armed, turn):
                 os.replace(armed, idle)
                 os.utime(idle, None)
                 return True
             elif event == "queue" and _matches(idle, turn):
-                os.replace(idle, spent)
+                _Receipt(turn, message=message).write(spent)
+                os.remove(idle)
                 return True
         return False
     finally:
@@ -247,18 +335,21 @@ def watch(session: str, turn: str, environ: Mapping[str, str] | None = None) -> 
                 )
             finally:
                 conn.close()
-            if news and _transition(base, turn, "queue"):
-                result = _queue(executable, session, state, source)
+            address = codex_notice.select(session, news) if news else None
+            if address is not None and _transition(base, turn, "queue", message=address.message):
+                result = _queue(executable, session, state, source, address.message)
                 _transition(base, turn, "result", result)
                 return
         slow = time.time() - idle_since > notify.SLOW_AFTER_SECONDS
         time.sleep(notify.SLOW_POLL_SECONDS if slow else notify.POLL_SECONDS)
 
 
-def _queue(executable: str, session: str, cwd: str, environ: Mapping[str, str]) -> str:
+def _queue(
+    executable: str, session: str, cwd: str, environ: Mapping[str, str], message: str = MESSAGE
+) -> str:
     import subprocess
 
-    # The explicit executable, default Codex home and fixed arguments are the same
+    # The explicit executable, default Codex home and argument positions are the same
     # for every wake. The command needs the user's profile and platform directories.
     profile = (
         "HOME",
@@ -273,7 +364,7 @@ def _queue(executable: str, session: str, cwd: str, environ: Mapping[str, str]) 
     environment = {name: environ[name] for name in profile if name in environ}
     try:
         result = subprocess.run(
-            [executable, "queue", "--thread", session, "--resume", "--message", MESSAGE],
+            [executable, "queue", "--thread", session, "--resume", "--message", message],
             cwd=cwd,
             env=environment,
             stdin=subprocess.DEVNULL,

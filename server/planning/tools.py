@@ -755,7 +755,8 @@ TOOLS = [
         " comments_after the last root read; comments_after alone every comment after that"
         f" id, roots and replies alike, at most {read_model.COMMENTS_PAGE} with truncated, 0"
         f" starting from the first. events: the newest {read_model.PART_EVENTS} history"
-        " events, or the newest n, with events_total and events_truncated. questions: its"
+        " events, or the newest n, with events_total and events_truncated."
+        " event_id reads a single history record on this item. questions: its"
         " questions in compact form: total, open, at most"
         f" {requests.ITEM_QUESTIONS} items with the open ones first; requests asked of agent"
         " sessions stay out of them, and addressed_open counts the open ones; after a resume"
@@ -813,6 +814,11 @@ TOOLS = [
                 "minimum": 1,
                 "maximum": read_model.PART_EVENTS_MOST,
                 "description": "How many of the newest history events to read.",
+            },
+            "event_id": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The exact history event id from a Valkama notice. Leave events out.",
             },
             "section": {
                 "anyOf": [_STR, {"type": "array", "items": _STR, "minItems": 1}],
@@ -1975,6 +1981,7 @@ _MODE_PARTS = {
     "thread": "comments",
     "unresolved": "comments",
     "events": "events",
+    "event_id": "events",
     "section": "sections",
 }
 
@@ -1991,6 +1998,7 @@ def _work_item(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> dic
         "thread": arguments.get("thread"),
         "unresolved": _is_verbose(arguments, "unresolved") or None,
         "events": arguments.get("events"),
+        "event_id": arguments.get("event_id"),
         "section": _section_keys(arguments.get("section")),
     }
     named = [_MODE_PARTS[mode] for mode, value in modes.items() if value is not None]

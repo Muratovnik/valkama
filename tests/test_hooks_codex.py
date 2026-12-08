@@ -26,11 +26,11 @@ import sys
 from pathlib import Path
 from unittest import mock, skipUnless
 
-from server import processes
+from server import mcp_surface, processes
 from server.alerts import settings as alert_settings
-from server.hooks import entry, marks, notify
+from server.hooks import codex_notice, codex_wake, entry, marks, notify
 from server.ops import configuration
-from server.planning import calls, requests, service
+from server.planning import calls, model, requests, service
 from tests.test_hooks_tree_notices import (
     A1,
     AS_A1,
@@ -317,9 +317,26 @@ class IdleWakeTests(CodexHarness):
         with mock.patch.dict(os.environ, self.wake_env, clear=True):
             self.assertEqual(entry.main(arguments, io.BytesIO(), io.BytesIO()), 0)
 
-    def test_idle_wake_queues_only_the_marker_and_normal_hook_delivers_the_news(self) -> None:
+    def queued_message(self, arguments: list[str]) -> str:
+        with (
+            mock.patch("server.hooks.codex_wake.time.monotonic", side_effect=[0, 0, 86401]),
+            mock.patch("server.hooks.codex_wake.time.sleep"),
+            mock.patch.object(
+                subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stderr=b"")
+            ) as cli,
+        ):
+            self.run_watcher(arguments)
+        cli.assert_called_once()
+        return cli.call_args.args[0][-1]
+
+    def test_idle_wake_addresses_one_comment_and_the_normal_hook_delivers_the_batch(self) -> None:
+        self.person(
+            "/api/planning/work-item/update", id=self.t5, title="Untrusted title ; $unexpected"
+        )
+        self.settle_codex(X)
         arguments = self.arm()
-        self.person(COMMENT, id=self.t5, body="Reply正文 ; $unexpected")
+        self.person(COMMENT, id=self.t5, body="Earlier reply")
+        comment = self.person(COMMENT, id=self.t5, body="Reply正文 ; $unexpected")
         before = {name: data for name, data in self.places().items() if name.endswith(".marks")}
         fake = self.rollout.parent / "fake_cli.py"
         receipt = fake.with_suffix(".json")
@@ -343,16 +360,11 @@ class IdleWakeTests(CodexHarness):
             self.run_watcher(arguments)
         self.assertEqual(cli.call_count, 1)
         argv, env = json.loads(receipt.read_text(encoding="utf-8"))
-        self.assertEqual(
-            argv,
-            [
-                "queue",
-                "--thread",
-                X,
-                "--resume",
-                "--message",
-                "Уведомление Valkama. Есть новые события для этого чата. Прочитайте их через Valkama.",
-            ],
+        self.assertEqual(argv[:-1], ["queue", "--thread", X, "--resume", "--message"])
+        message = argv[-1]
+        self.assertRegex(
+            message,
+            rf"^\[Valkama v1 vd1_[0-9a-f]{{32}}\] {self.t5} comment comment_id={comment['comment_id']}$",
         )
         self.assertFalse(
             set(env) & {"CODEX_HOME", "CODEX_THREAD_ID", "PYTHONSTARTUP", "PYTHONPATH"}
@@ -363,9 +375,13 @@ class IdleWakeTests(CodexHarness):
         delivered = json.loads(
             self.wake_hook("user-prompt-submit", prompt=argv[-1], turn_id=NEXT_TURN)
         )
-        self.assertIn(
-            "Reply正文 ; $unexpected", delivered["hookSpecificOutput"]["additionalContext"]
-        )
+        context = delivered["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("Reply正文 ; $unexpected", context)
+        self.assertIn("Earlier reply", context)
+        thread = self.agent("get_work_item", AS_X, id=self.t5, thread=comment["comment_id"])[
+            "comments"
+        ]
+        self.assertEqual(thread[0]["body"], "Reply正文 ; $unexpected")
         self.assertEqual(self.wake_hook("stop", stop_hook_active=False), b"")
         self.spawn.assert_called_once()
         self.assertEqual(
@@ -375,18 +391,174 @@ class IdleWakeTests(CodexHarness):
         next_arguments = self.spawn.call_args.args[0][-4:]
         self.assertEqual(next_arguments, ["codex", "watch", X, NEXT_TURN])
         receipt.unlink()
-        self.person(COMMENT, id=self.t5, body="A second answer.")
+        second = self.person(COMMENT, id=self.t5, body="A second answer.")
         with mock.patch.object(subprocess, "run", side_effect=fake_cli) as cli:
             self.run_watcher(next_arguments)
             self.run_watcher(next_arguments)
         cli.assert_called_once()
-        self.assertEqual(json.loads(receipt.read_text(encoding="utf-8"))[0], argv)
-        answer = self.wake_hook("user-prompt-submit", prompt=argv[-1], turn_id=X1)
+        second_argv = json.loads(receipt.read_text(encoding="utf-8"))[0]
+        self.assertEqual(second_argv[:-1], argv[:-1])
+        self.assertTrue(second_argv[-1].endswith(f"comment_id={second['comment_id']}"))
+        self.assertNotEqual(second_argv[-1].split("]")[0], message.split("]")[0])
+        self.assertEqual(self.wake_hook("user-prompt-submit", prompt=message, turn_id=X1), b"")
+        answer = self.wake_hook("user-prompt-submit", prompt=second_argv[-1], turn_id=X1)
         self.assertIn(
             "A second answer.", json.loads(answer)["hookSpecificOutput"]["additionalContext"]
         )
-        self.assertEqual(self.wake_hook("user-prompt-submit", prompt=argv[-1], turn_id=X1), b"")
+        self.assertEqual(
+            self.wake_hook("user-prompt-submit", prompt=second_argv[-1], turn_id=X1), b""
+        )
         self.assertEqual(self.spawn.call_count, 2)
+
+    def test_question_notice_reads_the_answer_and_its_replacement(self) -> None:
+        asked = self.agent(
+            "create_work_item_request",
+            AS_X,
+            id=self.t5,
+            kind="question",
+            prompt=PROMPT,
+            fields=[CHOICE],
+        )
+        request = asked["request_id"]
+        waiting = self.arm()
+        self.person(
+            "/api/planning/request/answer",
+            id=request,
+            expected_revision=0,
+            answers={"choice": "agree"},
+            note="The first decision.",
+        )
+        message = self.queued_message(waiting)
+        self.assertRegex(
+            message,
+            rf"^\[Valkama v1 vd1_[0-9a-f]{{32}}\] {self.t5} question-answered request_id={request}$",
+        )
+        answer = self.agent("get_work_item_request", AS_X, id=request)
+        self.assertEqual((answer["note"], answer["answer_version"]), ("The first decision.", 1))
+        self.assertTrue(answer["by_person"])
+        self.assertIn(
+            "The first decision.",
+            self.wake_hook("user-prompt-submit", prompt=message, turn_id=NEXT_TURN).decode(),
+        )
+        self.wake_hook("stop", stop_hook_active=False, turn_id=NEXT_TURN)
+        self.person(
+            "/api/planning/request/change",
+            id=request,
+            expected_revision=1,
+            answers={"choice": "object"},
+            note="The revised decision.",
+        )
+        changed = self.queued_message(self.spawn.call_args.args[0][-4:])
+        self.assertRegex(changed, rf" {self.t5} question-changed request_id={request}$")
+        self.assertNotEqual(changed.split("]")[0], message.split("]")[0])
+        answer = self.agent("get_work_item_request", AS_X, id=request)
+        self.assertEqual((answer["note"], answer["answer_version"]), ("The revised decision.", 2))
+
+    def test_state_notice_reads_its_durable_event_on_the_named_item(self) -> None:
+        waiting = self.arm()
+        self.person("/api/planning/work-item/transition", id=self.t5, state="ready")
+        message = self.queued_message(waiting)
+        self.assertRegex(message, rf" {self.t5} state-changed event_id=[1-9][0-9]*$")
+        event_id = int(message.rsplit("=", 1)[1])
+        record = self.agent("get_work_item", AS_X, id=self.t5, event_id=event_id)
+        self.assertEqual(len(record["events"]), 1)
+        event = record["events"][0]
+        self.assertEqual((event["event_id"], event["action"]), (event_id, "transitioned"))
+        self.assertIn("ready", event["detail"].lower())
+        with self.assertRaisesRegex(model.PlanningError, rf"event {event_id} is not on {self.t1}"):
+            mcp_surface.call_tool(
+                self.conn, "get_work_item", {"id": self.t1, "event_id": event_id}, meta=AS_X
+            )
+        with self.assertRaisesRegex(model.PlanningError, "leave events out"):
+            mcp_surface.call_tool(
+                self.conn,
+                "get_work_item",
+                {"id": self.t5, "event_id": event_id, "events": 1},
+                meta=AS_X,
+            )
+
+    def test_unknown_or_mismatched_address_cannot_consume_or_rearm_the_wait(self) -> None:
+        waiting = self.arm()
+        self.person(COMMENT, id=self.t5, body="Only for the verified chat.")
+        message = self.queued_message(waiting)
+        address = codex_notice.parse(message)
+        assert address is not None
+        unknown = message.replace(address.delivery_id, "vd1_" + "0" * 32)
+        self.assertIsNotNone(codex_notice.parse(unknown))
+        before = self.places()
+        for invalid, extra in (
+            (unknown, {}),
+            (message.replace("vd1_", "vd1_" + "0"), {}),
+            (message.replace(self.t5, self.t1), {}),
+            (message + "\nextra", {}),
+            (message, {"session_id": X1}),
+            (message, {"agent_id": X1}),
+            (message, {"transcript_path": ""}),
+            (codex_wake.MESSAGE, {}),
+        ):
+            with self.subTest(invalid=invalid, extra=extra):
+                self.assertEqual(
+                    self.wake_hook(
+                        "user-prompt-submit", prompt=invalid, turn_id=NEXT_TURN, **extra
+                    ),
+                    b"",
+                )
+                self.assertEqual(self.places(), before)
+        self.wake_hook("stop", stop_hook_active=False, turn_id=NEXT_TURN)
+        self.spawn.assert_called_once()
+        self.assertIn(
+            "Only for the verified chat.",
+            self.wake_hook("user-prompt-submit", prompt=message, turn_id=NEXT_TURN).decode(),
+        )
+
+    def test_a_legacy_message_reads_once_and_arms_the_next_wait(self) -> None:
+        self.arm()
+        state = self.rollout.parents[2] / marks.STATE_DIRECTORY
+        spent = state / f"{X}.codex-spent"
+        (state / f"{X}.codex-idle").rename(spent)
+        spent.write_bytes(f"{TURN}\nqueued-resume-failed\n".encode())
+        self.person(COMMENT, id=self.t5, body="A message for the older watcher.")
+        prompt = {"prompt": codex_wake.MESSAGE, "turn_id": NEXT_TURN}
+        self.assertIn(
+            "A message for the older watcher.",
+            self.wake_hook("user-prompt-submit", **prompt).decode(),
+        )
+        self.assertEqual(self.wake_hook("user-prompt-submit", **prompt), b"")
+        self.wake_hook("stop", stop_hook_active=False, turn_id=NEXT_TURN)
+        self.assertEqual(self.spawn.call_count, 2)
+
+    def test_a_legacy_queue_caller_still_sends_the_fixed_message(self) -> None:
+        with mock.patch.object(
+            subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stderr=b"")
+        ) as cli:
+            result = codex_wake._queue(sys.executable, X, str(self.rollout.parent), self.wake_env)
+        self.assertEqual(result, "accepted")
+        self.assertEqual(cli.call_args.args[0][-2:], ["--message", codex_wake.MESSAGE])
+
+    def test_an_edit_without_a_recoverable_record_waits_for_the_ordinary_hook(self) -> None:
+        waiting = self.arm()
+        self.person("/api/planning/work-item/update", id=self.t5, title="A new title")
+        with (
+            mock.patch("server.hooks.codex_wake.time.monotonic", side_effect=[0, 0, 86401]),
+            mock.patch("server.hooks.codex_wake.time.sleep"),
+            mock.patch.object(subprocess, "run") as cli,
+        ):
+            self.run_watcher(waiting)
+        cli.assert_not_called()
+        self.assertIn("A new title", self.context("user-prompt-submit", X) or "")
+
+    def test_a_pending_address_does_not_rearm_when_its_news_was_already_read(self) -> None:
+        waiting = self.arm()
+        self.person(COMMENT, id=self.t5, body="Read this through an ordinary tool.")
+        message = self.queued_message(waiting)
+        self.assertIn("ordinary tool.", self.context("post-tool-use", X) or "")
+        self.person(COMMENT, id=self.t5, body="A different unread comment.")
+        self.assertIn(
+            "A different unread comment.",
+            self.wake_hook("user-prompt-submit", prompt=message, turn_id=NEXT_TURN).decode(),
+        )
+        self.wake_hook("stop", stop_hook_active=False, turn_id=NEXT_TURN)
+        self.spawn.assert_called_once()
 
     def test_other_ids_subagents_and_wrong_turns_cannot_arm_a_wake(self) -> None:
         self.wake_hook("user-prompt-submit", prompt="Wait.")

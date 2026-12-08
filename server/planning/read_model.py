@@ -1521,7 +1521,13 @@ def claim(conn: sqlite3.Connection, row: sqlite3.Row) -> dict | None:
     return None if lease is None else lease.as_dict()
 
 
-def events_part(conn: sqlite3.Connection, row: sqlite3.Row, newest: int | None = None) -> dict:
+def events_part(
+    conn: sqlite3.Connection,
+    row: sqlite3.Row,
+    newest: int | None = None,
+    *,
+    event_id: int | None = None,
+) -> dict:
     """The events part: the `newest` events, `PART_EVENTS` unless named, oldest first.
 
     Beside them how many there are, and `events_truncated` when some are left out:
@@ -1530,7 +1536,16 @@ def events_part(conn: sqlite3.Connection, row: sqlite3.Row, newest: int | None =
     """
 
     identity = str(row["work_item_id"])
-    found = _events(conn, identity, PART_EVENTS if newest is None else events_count(newest))
+    if event_id is None:
+        found = _events(conn, identity, PART_EVENTS if newest is None else events_count(newest))
+    else:
+        if newest is not None:
+            raise model.PlanningError("event_id reads one event; leave events out")
+        if event_id < 1:
+            raise model.PlanningError("event_id must be a positive integer")
+        found = _events(conn, identity, None, event_id=event_id)
+        if not found:
+            raise model.PlanningError(f"event {event_id} is not on {reference(conn, row)}")
     total = _events_total(conn, identity)
     return {"events": found, "events_total": total, "events_truncated": len(found) < total}
 
@@ -1675,19 +1690,23 @@ _MARKED_EVENTS = _EVENT_ROWS.format(
 _UNMARKED_EVENTS = _EVENT_ROWS.format(point="NULL", marks="")
 
 
-def _events(conn: sqlite3.Connection, identity: str, limit: int | None) -> list[dict]:
+def _events(
+    conn: sqlite3.Connection, identity: str, limit: int | None, *, event_id: int | None = None
+) -> list[dict]:
     """An item's history, oldest first: every event, or only the newest `limit`.
 
     An event an agent's own decision marked carries the mark's `point`; any other
     has no such key.
     """
 
+    exact = "" if event_id is None else " AND e.id = ?"
+    bound = (identity,) if event_id is None else (identity, event_id)
     try:
-        rows = _newest(conn, _MARKED_EVENTS, "e.id", (identity,), limit)
+        rows = _newest(conn, _MARKED_EVENTS + exact, "e.id", bound, limit)
     except sqlite3.OperationalError as error:
         if str(error) != "no such table: agent_decisions":
             raise
-        rows = _newest(conn, _UNMARKED_EVENTS, "e.id", (identity,), limit)
+        rows = _newest(conn, _UNMARKED_EVENTS + exact, "e.id", bound, limit)
     found = []
     for event in rows:
         shown = {
@@ -1699,6 +1718,8 @@ def _events(conn: sqlite3.Connection, identity: str, limit: int | None) -> list[
         }
         if event["point"] is not None:
             shown["point"] = event["point"]
+        if event_id is not None:
+            shown["event_id"] = event_id
         found.append(shown)
     return found
 

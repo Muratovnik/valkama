@@ -829,8 +829,8 @@ user-prompt-submit` answer too. Three things differ from Claude Code:
   with its orchestrator's news and move the orchestrator's places past it, so
   `valkama hook codex stop` always prints nothing; news that would continue a
   Claude Code turn waits for the next prompt.
-- **Idle wake is opt-in.** In an eligible chat, an idle watcher can send the
-  Codex queue a fixed user message. The next prompt or tool hook still
+- **Idle wake is opt-in.** In an eligible chat, an idle watcher can queue a
+  Codex message with one event address. The prompt or tool hook still
   delivers the work news. See [the watcher](#the-watcher).
 
 Another agent session's news, a mention included, is told at `PostToolUse` and
@@ -1047,9 +1047,14 @@ Each verifies that UUID against the local Codex rollout's first record. A
 matching `Stop` launches a detached read-only watcher for up to 24 hours.
 It uses the same polling intervals as the Claude Code watcher below.
 `SessionEnd` and a later normal prompt cancel the wait. The watcher attempts
-`codex queue --thread <UUID> --resume --message <fixed message>` once per wait.
-The queue result does not advance delivery marks. Its prompt must first deliver
-a notice through the normal hook before it can arm another wait for new events.
+`codex queue --thread <UUID> --resume --message <notice>` once per wait.
+The notice carries a version, delivery id, work item, event kind and exact
+record address. An ordinary Valkama read supplies the event's content and
+source. The watcher queues an address from the eligible unread set and leaves
+delivery marks for the normal hook. The prompt must match the pending notice
+for this chat and show the addressed event before it can arm another wait.
+The hook also recognizes the former fixed message for waits issued by an
+older watcher.
 
 - **One per session.** It holds an exclusive lock on
   `notify/<session>.watch`; a second start finds it held and exits 0 at once.

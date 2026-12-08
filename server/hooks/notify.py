@@ -2088,6 +2088,7 @@ def deliver(
     payload: dict,
     environ: Mapping[str, str] | None = None,
     lead: str = "",
+    shown_events: list[tuple[str, str, dict]] | None = None,
 ) -> bytes | None:
     """The answer to one delivery hook, or None when there is nothing to tell.
 
@@ -2159,6 +2160,8 @@ def deliver(
     if lead:
         characters -= len(lead) + len(_LEAD_BREAK)
     text, told = notice(news, orchestrator=agent_id is None, wake=False, characters=characters)
+    if shown_events is not None:
+        shown_events.extend(told)
     if lead:
         text = lead + _LEAD_BREAK + text
     return output(hook_event, text, shown(told, language) if language else None)
