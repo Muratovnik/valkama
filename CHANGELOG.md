@@ -13,6 +13,71 @@ checkouts are therefore distinguishable even at the same version.
 
 ## [Unreleased]
 
+## [3.0.1](https://github.com/Muratovnik/valkama/compare/v3.0.0...v3.0.1) (2026-12-09)
+
+### Highlights
+
+- Keyboard focus can reveal clipped text and its details in reading order.
+- Graph links show direction, and a label at the edge can open its task beside
+  an open card.
+- Analytics makes more room for charts and table columns on narrow screens.
+- Codex receives reminders when Valkama needs an answer or someone replies.
+
+### Features
+
+- **releases:** Valkama lists open bugs assigned to a version before its release ([ede30f6](https://github.com/Muratovnik/valkama/commit/ede30f6949d7e9f7433ece56dffc5994ddc09c7d))
+- **graph:** a goal's chain stands in frames — the goal holds its stages, and the stages their tasks ([a242760](https://github.com/Muratovnik/valkama/commit/a2427603fdd831dcb79eb2d8c854ea98bc0101d3))
+- **graph:** a frame whose fold raised the zoom gives it back as it opens again ([84e24f0](https://github.com/Muratovnik/valkama/commit/84e24f0f67974e4183fda15284140b14f155a82e))
+- **graph:** a click on a line takes the camera to its far end, and an open task's links are labelled at the edge of the screen ([0b844af](https://github.com/Muratovnik/valkama/commit/0b844af2bc8b075832688d62db9659e2d1cb933e))
+- **graph:** a task being worked on is marked on its card and on the far-out block, and neighbours' marks never meet ([d7614fe](https://github.com/Muratovnik/valkama/commit/d7614fe97a3e80b7b381f565ce82984c7aa04827))
+- **planning:** agents add a step without resending the list, filter by label, find the open items naming a path and name a step by the start of its id ([46065cf](https://github.com/Muratovnik/valkama/commit/46065cf52b6b761905c1c17e16ab3fb753f9cb5f))
+- **planning:** search finds what an agent needs in one call: several queries at once, an any-word pick when few match, title matches first, and similar items before filing one ([ea2094b](https://github.com/Muratovnik/valkama/commit/ea2094bae9f951db9b0744cfab7f6464183ffaed))
+- **analytics:** a step's hint on the main chart says its hour price ([a6fb842](https://github.com/Muratovnik/valkama/commit/a6fb84263ee2cbfab7de67d8e8bd0a9a0dd40278))
+- **graph:** dots run along a link while work goes on, and chevrons show which way every link runs ([ddaf666](https://github.com/Muratovnik/valkama/commit/ddaf66659ea42e4d8ce34ff2d27bc450e1eb17df))
+- **hooks:** wake idle Codex chats from Valkama notifications ([5367c5d](https://github.com/Muratovnik/valkama/commit/5367c5d05ac426501c099a9ea249be4a05e545d8))
+- **hooks:** deliver addressed Codex notifications through a safe fallback ([f34b72a](https://github.com/Muratovnik/valkama/commit/f34b72a27393020f996d58508e4020be15812e5a))
+- **web:** Keyboard focus shows a control’s details below its expanded text, in reading order on the same surface. ([a669675](https://github.com/Muratovnik/valkama/commit/a6696756246c2b2567c038b00064cbb402af83ea))
+
+### Bug Fixes
+
+- **planning:** Open another card from the work list while a card is already open. ([0de482d](https://github.com/Muratovnik/valkama/commit/0de482da3b62a425556d901471729d398904d1eb))
+- **graph:** Click labels for off-screen tasks beside an open card. ([3ed6f1f](https://github.com/Muratovnik/valkama/commit/3ed6f1f59d0642e6aa42df7a14e93633a5ecafcc))
+- **analytics:** Section tables apply small width adjustments before choosing a layout, keeping the core columns in view when they fit. ([e068bb0](https://github.com/Muratovnik/valkama/commit/e068bb0537274b20e330d3f27a2000c0a5e3a2e6))
+- **hooks:** a commit reaches its task when Git spells the repository's path another way ([f3785d6](https://github.com/Muratovnik/valkama/commit/f3785d645b274cc0c4786496847f9874c900f72c))
+- **mcp:** a session keeps following the launcher after a failed switch, and tries again when the store was busy ([423f91e](https://github.com/Muratovnik/valkama/commit/423f91e4c969f8dc492ba461f32cedfda3c2ab4c))
+- **hooks:** a session waits only on a permission or a question, and goes on at its next tool call ([d9f8811](https://github.com/Muratovnik/valkama/commit/d9f8811e5b13c49d60310e15cf0a0d1099fcc47f))
+- **planning:** refuse a move awaiting the owner's answer with one reason ([cd12c72](https://github.com/Muratovnik/valkama/commit/cd12c7281ad89aba174a210fbc4561c063904664))
+- a refused uninstall leaves the Git hooks in place, and a launched agent holds its work as its own session ([a9946e4](https://github.com/Muratovnik/valkama/commit/a9946e4cc96eab73d6567fac2a8b1e95191a60ff))
+- **graph:** the ring round work under way is as wide as meant at every zoom, and a label whose list is open stays in a window that shrinks ([82cb41a](https://github.com/Muratovnik/valkama/commit/82cb41a5f329f6948b5a03a21a6e89cc016c634f))
+- **graph:** the ring round work under way keeps its 4px down to a quarter, and far out a block's fill tells work going on from a hold ([f8df995](https://github.com/Muratovnik/valkama/commit/f8df995a35676e0e77e0379261fc9eddebb0caf6))
+- **graph:** the key names a held block's muted fill, its reference reads on it, and a forced palette fills work going on ([b2ebdec](https://github.com/Muratovnik/valkama/commit/b2ebdec2fd320746af3ee9c0bbea2940cb9d180e))
+- **graph:** the key keeps the muted fill's unseen place at its head, where it pulls no word from the strip's end ([e5bbe0a](https://github.com/Muratovnik/valkama/commit/e5bbe0a9a5399ae5f27359272e3a480cdc82aa4e))
+- **graph:** the key names no muted fill in a forced palette, and keeps it no place where the camera cannot go out that far ([906bee8](https://github.com/Muratovnik/valkama/commit/906bee892a675e91749dbbe726b48cba96b3d595))
+- **analytics:** a live period reads the quota once an interval, not twice ([a05ed99](https://github.com/Muratovnik/valkama/commit/a05ed996edf9624b13ba2a5e0b7bfc7a7344e574))
+- **settings:** an account's name field starts where every other setting's control does ([f05f29b](https://github.com/Muratovnik/valkama/commit/f05f29b712f5d59187fc909abaf42adab318811c))
+- **web:** a task finder row keeps its order on a phone, and a whole one opens no hint ([a81d536](https://github.com/Muratovnik/valkama/commit/a81d5364e934a41f0339dfed4dbf53d2a8130f23))
+- **planning:** a cut outcome preview reads whole in its own markup ([2265533](https://github.com/Muratovnik/valkama/commit/2265533c72409b5eea33b0dd1d9d1487311db6fc))
+- **analytics:** the overview's chart takes its room by layout and never scrolls by its air alone ([f6be93e](https://github.com/Muratovnik/valkama/commit/f6be93e680871522994d65db56d310094dbf2307))
+- **analytics:** the overview's chart no longer moves down when a late read adds a legend key ([9dca24b](https://github.com/Muratovnik/valkama/commit/9dca24bbec9a57ea445097a25bf4db9ed991ffe4))
+- **hooks:** keep idle Codex notification waits open for a day ([0d028bd](https://github.com/Muratovnik/valkama/commit/0d028bdce17a6458d87348c5c1ee5bad91a79db9))
+- **hooks:** keep Codex wake opt-in compatible with older Valkama processes ([ca39502](https://github.com/Muratovnik/valkama/commit/ca3950233da498417f8659115e8f26ff91abca5f))
+- **hooks:** deliver replies to reopened Codex Windows chats ([d34b996](https://github.com/Muratovnik/valkama/commit/d34b9964c2effd2216f2d2a36e44b30bfa2365b4))
+- **hooks:** show concise Valkama notices in Codex chats ([43cb776](https://github.com/Muratovnik/valkama/commit/43cb7764cd3c5aad53fab89cc8204660ef71a60f))
+- **hooks:** wake chats only for current confirmation waits ([5198130](https://github.com/Muratovnik/valkama/commit/51981302cf922b734862e714a750f864f6e0f5f0))
+- **hooks:** integrate current question delivery ([12bd8fc](https://github.com/Muratovnik/valkama/commit/12bd8fc494a53152c63c19285cdca2a2038c05dc))
+- **hooks:** integrate question expiry and queue cancellation ([b747227](https://github.com/Muratovnik/valkama/commit/b7472275647106c792decb07e0d99475ac6459fb))
+- **hooks:** integrate reliable notification batches ([4b5b744](https://github.com/Muratovnik/valkama/commit/4b5b74404e5c4633e3fe79ec9ca95924227a6203))
+- **hooks:** keep cross-card locators beside read instructions ([e68b845](https://github.com/Muratovnik/valkama/commit/e68b845618292b11bf4cdcdd75d46bb35ad98a60))
+- **web:** Keyboard users can reveal clipped text and move between repeated details with the arrow keys. Analytics keeps change labels readable and avoids scrolling an hourly chart by less than one column. ([1060c3c](https://github.com/Muratovnik/valkama/commit/1060c3c6347282e5634b0f4814a358b95b7fa329))
+- **web:** keep task titles visible beside long finder details ([19ff9ca](https://github.com/Muratovnik/valkama/commit/19ff9ca3c11a0d36670b194ede18ca34d5e8c791))
+- **valkama:** preserve planning, store and session state through interrupted and concurrent operations ([1f31ecb](https://github.com/Muratovnik/valkama/commit/1f31ecb96db9211af9c495cbbbe7ca2c22aca250))
+- **graph:** keep direction visible in bundles of neighboring lines ([911f484](https://github.com/Muratovnik/valkama/commit/911f48453fb3fc0fbe3954a1c4983a544b26c927))
+
+### Performance Improvements
+
+- **graph:** nothing on the graph field moves, so a large field rests idle and pans lighter ([a244ae1](https://github.com/Muratovnik/valkama/commit/a244ae169a650c6c4b41aae9658d5bdbc067b1cd))
+- **graph:** zooming far out on a large space's graph no longer stutters at each step of its context lines' dash ([b3fc053](https://github.com/Muratovnik/valkama/commit/b3fc053918e9fa7156a2bf0401024aa1e7e90ce1))
+
 ## [3.0.0](https://github.com/Muratovnik/valkama/compare/v2.9.0...v3.0.0) (2026-11-27)
 
 ### Highlights
