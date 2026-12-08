@@ -24,7 +24,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from unittest import mock
+from unittest import mock, skipUnless
 
 from server import processes
 from server.alerts import settings as alert_settings
@@ -298,6 +298,18 @@ class IdleWakeTests(CodexHarness):
         (arguments,) = self.spawn.call_args.args
         self.assertEqual(arguments[-5:], ["hook", "codex", "watch", X, TURN])
         return arguments[-4:]
+
+    @skipUnless(os.name == "nt", "Windows extended-length paths")
+    def test_idle_wake_accepts_an_extended_windows_path_inside_codex_sessions(self) -> None:
+        outside = self.rollout.parent.parent / self.rollout.name
+        outside.write_bytes(self.rollout.read_bytes())
+        outside_path = "\\\\?\\" + str(outside)
+        self.wake_hook("user-prompt-submit", prompt="Wait.", transcript_path=outside_path)
+        self.wake_hook("stop", stop_hook_active=False, transcript_path=outside_path)
+        self.spawn.assert_not_called()
+
+        self.payload["transcript_path"] = "\\\\?\\" + str(self.rollout)
+        self.arm()
 
     def run_watcher(self, arguments: list[str]) -> None:
         import io
