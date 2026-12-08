@@ -3045,9 +3045,16 @@ or a view's width or height away are drawn, since a long line holds one for ever
 along all of it. Where another line runs within 10px on the screen of the place a chevron
 would stand, as in a bundle of lines side by side, none stands there: its arms reach 5px
 across, and their ends stay 5px clear of the next line, so a line says its way where it
-runs alone. A line drawn to or from the chosen card, the one in hand, keeps every chevron;
-the rest of the chain it lights keeps to the rule, since a lineage can light nearly the
-whole field and fill every bundle with chevrons again. The key names
+runs alone. Two lines a little farther apart may still set chevrons side by side, arms all
+but touching: where the arms of two lines' chevrons would come within 5px, the chevron of the
+line later in the lines' fixed order gives way. It gives way only to a chevron that stands: in
+a bundle the second line gives way to the first and the third stands, so every other line says
+its way. Which stand is worked out as if no card were in hand, over the whole field in the
+lines' order, so a pan never changes it. A line drawn to or from the chosen card, the one in
+hand, keeps every chevron, and another line's chevron gives way to them whatever the order,
+and no other changes: a card taken in hand gives no chevron back to the lines beyond those
+beside its own. The rest of the chain it lights keeps to both rules, since a lineage can light
+nearly the whole field and fill every bundle with chevrons again. The key names
 both marks, each with a sample of it: the dots, «по связи идёт работа», after the live
 line's word while it names that line, and the chevron, «направление связи», after the
 lines while lines are drawn. Out past the eighth both keep their place unseen, as the muted
