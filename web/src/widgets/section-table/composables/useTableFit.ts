@@ -40,17 +40,18 @@
  * wider than the projects', and every category after it up to 25px off. Where the names' width
  * would push a table past its frame, each keeps its own.
  *
- * Each step is read in its own layout and the answer is set before the browser paints, so no frame
- * shows the table wider than its frame. That happens once what the table holds changes (`holds`),
- * once a font arrives, and whenever the box around it changes size. Laid out again, a table of seven
- * hundred rows took some 40 ms, so while the table holds the same, the width a step ran past its
- * frame at is kept, and the step is not laid out again where a frame, given even the room its
- * scrollbar takes, is narrower than that; the frames of one box are as wide as each other.
+ * Each step is read in its own layout, and the browser paints the chosen one. The layout is read
+ * when what the table holds changes (`holds`), when a font arrives and when the box changes size.
+ * A table of seven hundred rows took some 40 ms to lay out again, so a failed step's width is
+ * cached. A step is retried once a wider frame brings the cached overflow within reach of the
+ * headings. Each step applies the table's give before checking its core.
  */
 import { ref, watch } from 'vue'
 import type { Ref, WatchSource } from 'vue'
 
 import { useEventListener, useResizeObserver } from '@vueuse/core'
+
+import { CHART_TABLE_LEAST_SCROLL, fitChartTableGive } from '@/shared/ui/chartTableGive.ts'
 
 /** The width the box's tables share for their names' column, set on each of them. */
 const NAMES = '--table-names-inline-size'
@@ -68,7 +69,7 @@ export interface TableFitRule {
 /** A table and the frame it scrolls in. */
 interface Framed {
   frame: HTMLElement
-  table: HTMLElement
+  table: HTMLTableElement
 }
 
 /**
@@ -76,7 +77,7 @@ interface Framed {
  * the whole table where none is marked. What stands after the core, as the tokens by kind after
  * Analytics' change, is reached by the frame's own scroll at every step, so it decides none.
  */
-function coreWidth(table: HTMLElement) {
+function coreWidth(table: HTMLTableElement) {
   const core = [...table.querySelectorAll<HTMLElement>('thead th[data-core="true"]')].at(-1)
   return core
     ? Math.round(core.getBoundingClientRect().right - table.getBoundingClientRect().left)
@@ -101,6 +102,7 @@ export function useTableFit(
     section.dataset.fit = at
     let all = true
     for (const { frame, table } of tables) {
+      fitChartTableGive(frame, table)
       const width = coreWidth(table)
       if (width <= frame.clientWidth) continue
       needs[at] = Math.max(needs[at] ?? 0, width)
@@ -109,9 +111,9 @@ export function useTableFit(
     return all
   }
 
-  /** Whether a step runs past a frame for certain: it needs more than the frame's whole width. */
+  /** Whether a step would still run past a frame with room for its headings to give. */
   const past = (tables: readonly Framed[], at: TableFit) =>
-    tables.some(({ frame }) => (needs[at] ?? 0) > frame.offsetWidth)
+    tables.some(({ frame }) => (needs[at] ?? 0) - frame.offsetWidth >= CHART_TABLE_LEAST_SCROLL)
 
   /** Gives the tables of the box their widest names' width, where every table still fits. */
   function shareNames(tables: readonly Framed[]) {
@@ -140,8 +142,12 @@ export function useTableFit(
     for (const { table } of tables) table.style.removeProperty(NAMES)
     // Set on the element as well as bound, so each measure reads its step now and the answer
     // stands on it before the next frame, whatever the binding does in between.
-    fit.value = steps.find((at) => !past(tables, at) && stands(section, tables, at)) ?? otherwise
+    const accepted = steps.find((at) => !past(tables, at) && stands(section, tables, at))
+    fit.value = accepted ?? otherwise
     section.dataset.fit = fit.value
+    if (!accepted) {
+      for (const { frame, table } of tables) fitChartTableGive(frame, table)
+    }
     shareNames(tables)
   }
 

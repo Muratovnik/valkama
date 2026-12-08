@@ -17,6 +17,7 @@ import type { TableFit, TableFitRule } from '@/widgets/section-table/composables
 
 /** What a frame's scrollbar takes: its whole width less what it shows. */
 const BAR = 15
+const HEADING_FLOOR = 80
 
 const FIGURES: TableFitRule = { steps: ['one', 'two', 'least'], otherwise: 'two' }
 const WORDS: TableFitRule = { steps: ['one'], otherwise: 'stack' }
@@ -32,13 +33,17 @@ let resized: (() => void)[] = []
 
 /** The widths the layout gives: a frame's from its `data-width`, a table's by its box's step. */
 function stubLayout() {
-  const width = (element: HTMLElement, whole: boolean) => {
+  const width = (element: HTMLElement, whole: boolean, record = true) => {
     if (element.classList.contains('chart-table-frame'))
       return Number(element.dataset.width) + (whole ? BAR : 0)
     if (element.tagName !== 'TABLE') return 0
     const at = element.closest<HTMLElement>('[data-fit]')?.dataset.fit as TableFit
-    laidOut.push(at)
-    return (JSON.parse(element.dataset.needs ?? '{}') as Needs)[at] ?? 0
+    if (record) laidOut.push(at)
+    const give = element.parentElement?.style.getPropertyValue('--chart-table-give') ?? ''
+    return (
+      ((JSON.parse(element.dataset.needs ?? '{}') as Needs)[at] ?? 0) -
+      (Number.parseFloat(give) || 0)
+    )
   }
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
     this: HTMLElement,
@@ -49,6 +54,11 @@ function stubLayout() {
     this: HTMLElement,
   ) {
     return width(this, false)
+  })
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return new DOMRect(0, 0, this.tagName === 'TH' ? HEADING_FLOOR : width(this, false, false), 0)
   })
   vi.stubGlobal(
     'ResizeObserver',
@@ -69,7 +79,7 @@ function stubLayout() {
 }
 
 /** A box of tables, one a frame, each taking `needs` at each step in a frame `frame` wide. */
-function mountBox(rule: TableFitRule, tables: readonly Needs[], frame: number) {
+function mountBox(rule: TableFitRule, tables: readonly Needs[], frame: number, withGive = false) {
   const holds = ref(0)
   const width = ref(frame)
   const Box = defineComponent({
@@ -82,7 +92,26 @@ function mountBox(rule: TableFitRule, tables: readonly Needs[], frame: number) {
           { 'ref': box, 'data-fit': fit.value },
           tables.map((needs) =>
             h('div', { 'class': 'chart-table-frame', 'data-width': width.value }, [
-              h('table', { 'data-needs': JSON.stringify(needs) }),
+              h(
+                'table',
+                { 'data-needs': JSON.stringify(needs) },
+                withGive
+                  ? [
+                      h('thead', [
+                        h('tr', [
+                          h(
+                            'th',
+                            {
+                              'data-numeric': 'true',
+                              'style': { minInlineSize: `${HEADING_FLOOR}px` },
+                            },
+                            'Change',
+                          ),
+                        ]),
+                      ]),
+                    ]
+                  : [],
+              ),
             ]),
           ),
         )
@@ -121,6 +150,27 @@ describe('how a table stands in its frame', () => {
     await nextTick()
     expect(figures.fit()).toBe('two')
     expect(words.fit()).toBe('stack')
+  })
+
+  it('lets a step give up a sliver before rejecting it', async () => {
+    const needs = [{ one: 760, two: 690, least: 620 }]
+    const near = mountBox(FIGURES, needs, 600, true)
+    await nextTick()
+    expect(near.fit()).toBe('least')
+    expect(near.wrapper.get('table').element.offsetWidth).toBe(600)
+  })
+
+  it('retries a step when a wider frame brings its cached overflow within reach of the headings', async () => {
+    const needs = [{ one: 760, two: 690, least: 620 }]
+    const grown = mountBox(FIGURES, needs, 580, true)
+    await nextTick()
+    expect(grown.fit()).toBe('two')
+    grown.width.value = 600
+    await nextTick()
+    resized.at(-1)?.()
+    await nextTick()
+    expect(grown.fit()).toBe('least')
+    expect(grown.wrapper.get('table').element.offsetWidth).toBe(600)
   })
 
   it('keeps every table of the box at one step, the first all of them fit at', async () => {
