@@ -7,13 +7,19 @@
  * the table stand where they stood at the same size, the panel is scrolled as far as it was, and
  * the section, the measure, the table's sort and the minute under the pointer
  * stay. Nothing blanks on the way: the old answer stays drawn until the new one replaces it.
+ *
+ * On the overview the cards stand where they stood as well, the card of what changed among them,
+ * where the new figures move no entry's words for a side with nothing onto a line of their own or
+ * back: a refresh that does is let grow or shrink the row by that line. A refresh that brings the
+ * same answer moves nothing, an entry on three lines included.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
+import type { TimedStretch } from '../fixtures/analytics.ts'
 import { openReport, pageAt, record } from './analyticsPage.ts'
 import { NOW, serveLive, settled, watchPage } from './liveDouble.ts'
-import { busyHour } from './served/analyticsLiveSteady.ts'
+import { BUSY_HOUR_AND_A_COSTLY_TASK, busyHour } from './served/analyticsLiveSteady.ts'
 import { test } from './test.ts'
 
 /** The parts whose place and size a refresh must keep, against the document. */
@@ -26,7 +32,25 @@ const PARTS = [
   '.spending-table thead',
   '.spending-tiles',
   '.spending-tiles .mini-trend',
+  '.overview-cards',
+  '.overview-changes',
 ]
+
+/**
+ * How many lines each entry of the overview's what changed takes: two, its name and its change,
+ * or three where its words for a side with nothing stand on a line of their own.
+ */
+const entryLines = (page: Page) =>
+  page.locator('.overview-changes [data-way]').evaluateAll((entries) =>
+    entries.map((entry) => {
+      const tops = ['name', 'amount', 'note'].flatMap((part) => {
+        const box = entry.querySelector(`.overview-changes-${part}`)?.getBoundingClientRect()
+        return box ? [box.top] : []
+      })
+      tops.sort((one, other) => one - other)
+      return tops.filter((top, at) => at === 0 || top - (tops[at - 1] ?? 0) > 1).length
+    }),
+  )
 
 /** The parts that scroll, which a refresh must leave as far scrolled as they were. */
 const SCROLLERS = ['.analytics-page-rail', '.analytics-panel', '.section-table-frame']
@@ -106,34 +130,62 @@ const place = async (page: Page) => ({
     .evaluateAll((slots) => slots.map((slot) => (slot as HTMLElement).dataset.key)),
 })
 
+/** The work a refresh starts from and brings, and the measure the page is read in. */
+interface Refresh {
+  from: TimedStretch[]
+  to: TimedStretch[]
+  measure?: string
+}
+
+/** Every task does twice the work between the two reads. */
+const DOUBLED: Refresh = { from: busyHour(1), to: busyHour(2) }
+
 /**
- * Opens «Now» at `by`, lets `prepare` take the reader's place, then has every task do twice the
- * work and the page read itself again at the end of the interval: where everything stood and the
- * reader's place before and after, and how many of each drawn part there were at the start and
- * at the fewest in between.
+ * Opens «Now» at `by`, lets `prepare` take the reader's place, then has the work change as
+ * `refresh` says, every task doing twice the work unless it says otherwise, and the page read
+ * itself again at the end of the interval: where everything stood, the lines of the entries of
+ * what changed and the reader's place before and after, and how many of each drawn part there
+ * were at the start and at the fewest in between.
  */
-async function refreshOf(page: Page, by: string, prepare: (analytics: Locator) => Promise<void>) {
+async function refreshOf(
+  page: Page,
+  by: string,
+  prepare: (analytics: Locator) => Promise<void>,
+  refresh = DOUBLED,
+) {
   await page.clock.install({ time: NOW })
   const { count } = await watchPage(page)
-  const double = await serveLive(page, busyHour(1))
+  const double = await serveLive(page, refresh.from)
   // The page's time stops before it opens, so a slow open cannot move the pause into the past.
   await page.clock.pauseAt(new Date(NOW.getTime() + 10_000))
-  const analytics = await openReport(page, 1440, pageAt({ period: 'now', by }))
+  const state: Record<string, string> = { period: 'now', by }
+  if (refresh.measure) state.measure = refresh.measure
+  const analytics = await openReport(page, 1440, pageAt(state))
   await page.setViewportSize({ width: 1440, height: 900 })
   await settled(count, double)
   const time = analytics.locator('.tile-figure[data-measure="time"]')
   const shown = (await time.textContent()) ?? ''
   await prepare(analytics)
   await analytics.locator('.spending-days .period-slot').nth(40).hover()
-  const before = { layout: await layout(page), place: await place(page) }
+  const before = {
+    layout: await layout(page),
+    place: await place(page),
+    lines: await entryLines(page),
+  }
   expect(before.place.pointed).toHaveLength(1)
 
-  double.world = busyHour(2)
+  const asked = double.asked.length
+  double.world = refresh.to
   await watchBlanks(page)
   await page.clock.runFor(30_000)
-  await expect(time).not.toHaveText(shown)
+  await expect.poll(() => double.asked.length, 'the page read itself again').toBeGreaterThan(asked)
+  if (refresh.to !== refresh.from) await expect(time).not.toHaveText(shown)
   await settled(count, double)
-  const after = { layout: await layout(page), place: await place(page) }
+  const after = {
+    layout: await layout(page),
+    place: await place(page),
+    lines: await entryLines(page),
+  }
   const totals = [shown, (await time.textContent()) ?? '']
   return { before, after, drawn: await drawnParts(page), totals }
 }
@@ -170,6 +222,10 @@ test('a refresh of «Now» moves nothing on the overview and keeps the reader’
 }, info) => {
   // The overview's panel unscrolled: its top is the place a refresh keeps.
   const refresh = await refreshOf(page, 'overview', async () => {})
+  // The four that moved most are tasks new to the hour, «Nothing before», whose rise of four
+  // minutes and then eight leaves the words beside it: no entry changes its lines.
+  expect(refresh.before.lines).toEqual([2, 2, 2, 2])
+  expect(refresh.after.lines).toEqual(refresh.before.lines)
   expect(refresh.after.layout).toEqual(refresh.before.layout)
   expect(refresh.after.place).toEqual(refresh.before.place)
   expect(refresh.drawn.start.minutes).toBe(60)
@@ -177,4 +233,22 @@ test('a refresh of «Now» moves nothing on the overview and keeps the reader’
   expect(refresh.drawn.start.marks).toBeGreaterThan(0)
   expect(refresh.drawn.fewest).toEqual(refresh.drawn.start)
   await record(info, 'live-steady-overview', refresh)
+})
+
+test('a refresh of «Now» that brings the same answer moves nothing, an entry on three lines included', async ({
+  page,
+}, info) => {
+  // By the cost, the new task's rise and «Nothing before» do not fit on one line at 1440.
+  const same = BUSY_HOUR_AND_A_COSTLY_TASK
+  const refresh = await refreshOf(page, 'overview', async () => {}, {
+    from: same,
+    to: same,
+    measure: 'cost',
+  })
+  expect(refresh.before.lines).toContain(3)
+  expect(refresh.after.lines).toEqual(refresh.before.lines)
+  expect(refresh.after.layout).toEqual(refresh.before.layout)
+  expect(refresh.after.place).toEqual(refresh.before.place)
+  expect(refresh.drawn.fewest).toEqual(refresh.drawn.start)
+  await record(info, 'live-steady-overview-at-rest', refresh)
 })

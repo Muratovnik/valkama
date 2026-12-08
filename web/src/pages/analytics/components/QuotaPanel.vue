@@ -93,7 +93,10 @@ const lines = computed(() => {
     @retry="emit('retry')"
   >
     <template #default="{ payload }">
-      <div class="quota-panel">
+      <div
+        class="quota-panel"
+        data-hint-walk
+      >
         <ChartSection
           level="section"
           :title="title"

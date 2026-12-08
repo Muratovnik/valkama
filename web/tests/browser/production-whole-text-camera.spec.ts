@@ -6,6 +6,8 @@
  * stood 2.8px and 2.9px off the cut text's first letter, their letters 10.6px tall over letters
  * 16.1px tall. Now each zoom in and out under the resting pointer lays them on the text again,
  * and a move of the camera the keys bring either lays them where the text went or takes them down.
+ * The key that moves it also brings focus onto the field's last node, whose title is cut too, so
+ * the whole words then lie on that title: focus a key brings onto a press lays its cut words.
  */
 import { expect } from '@playwright/test'
 
@@ -40,9 +42,17 @@ test('the whole words of a cut text on the graph stay on it as the camera zooms 
   await expect.poll(() => standing(page)).toBe('on its text')
 
   // The camera follows the key to the field's last node, moving the text out from under the
-  // pointer: the whole words go with it or go.
+  // pointer, and the key's focus lays the whole words of that node's cut title on it.
   await page.keyboard.press('End')
   const moved = await settledCamera(page)
   expect(Math.hypot(moved.x - farther.x, moved.y - farther.y)).toBeGreaterThan(20)
-  await expect.poll(() => standing(page)).toMatch(/^(?:on its text|gone)$/u)
+  const focusedTitleCut = await page.evaluate(() => {
+    const title = document.activeElement?.querySelector<HTMLElement>('.flow-node-title')
+    if (!title) return false
+    document.querySelector('[data-probe-cut]')?.removeAttribute('data-probe-cut')
+    title.dataset.probeCut = ''
+    return title.scrollHeight > title.clientHeight + 1
+  })
+  expect(focusedTitleCut, 'the focused last node holds a cut title').toBe(true)
+  await expect.poll(() => standing(page)).toBe('on its text')
 })

@@ -125,8 +125,7 @@ const spoken = computed(() => openName(t, view.value, { action: props.action, na
 /** Nothing to press, so nothing to name it by: why, and who it is. */
 const standing = computed(() => [view.value.hint, props.detail].filter(Boolean).join('\n'))
 const description = computed(() => [view.value.state, standing.value].filter(Boolean).join('\n'))
-/** What a press does, and the state under it: the name and the glyphs say the rest. */
-const tooltip = computed(() => openTip(t, view.value, { action: props.action }))
+
 /**
  * A program this computer lacks, which the surface says once: the row then says only who
  * it is, or what a press would have done, and its mark says why.
@@ -143,6 +142,10 @@ const textInset = computed(() => props.variant === 'text')
 const client = computed(() => family.value ?? (plan.value?.client || undefined))
 /** What stands beside the name: the client's sign, that it runs and that a setting chose it. */
 const marks = computed(() => openMarks(t, view.value, client.value))
+/** What a press does, and under it what the signs beside the name say, for the keyboard too. */
+const tooltip = computed(() =>
+  openTip(t, view.value, { action: props.action, client: client.value }),
+)
 /** Where it opens or why it does not, as the words a session that cannot be opened says. */
 const markWords = computed(() => openWords(t, view.value))
 /** A running session's glyph, in the hue a live session has wherever one is listed. */

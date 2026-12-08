@@ -20,7 +20,10 @@
  * a phone, the detail under the title. The host may draw marks before the reference
  * (`lead`) and draw the detail itself (`detail`), from the result it gave. A result whose
  * title the host has cut into runs (`runs`, a work item's title by `titleRuns`) is drawn in
- * them, its code as code; any other title is drawn as the text it is.
+ * them, its code as code; any other title is drawn as the text it is. A title or detail the
+ * row cuts shows whole under the pointer, and the ones it cuts together on the row a key
+ * highlights, as focus on a row shows them (`focusAnchorOf`, `cutTogetherOf`): focus stays in the
+ * field, which names that row.
  */
 import { computed, onMounted, useId, useTemplateRef, watch } from 'vue'
 

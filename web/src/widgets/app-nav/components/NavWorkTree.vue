@@ -241,6 +241,7 @@ function escape(event: KeyboardEvent) {
     <ul
       v-else
       class="nav-tree-spaces"
+      data-hint-walk
     >
       <li
         v-for="entry in trees"

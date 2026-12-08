@@ -51,19 +51,24 @@ function quieted(root: Element) {
 }
 
 /**
- * Draws in `target` a copy of what `hosts` draw, in order, in the type and look their own markup
- * gives it. A host that marks itself as a title's runs (`data-text-runs`, `textRuns.ts`) passes
- * the mark on, since the copy holds those runs and nothing else: what reads a title as written
- * reads its code there between backticks.
+ * Draws in `target` a copy of what `parts` draw, in order, in the type and look their own markup
+ * gives it: a host's drawing copied, and words given as such laid as they are, as what a control
+ * shows between several of its texts laid whole together (`WholeText`). A host that marks itself
+ * as a title's runs (`data-text-runs`, `textRuns.ts`) passes the mark on, since the copy holds
+ * those runs and plain words alone: what reads a title as written reads its code there between
+ * backticks.
  */
-export function copyDrawings(target: HTMLElement, hosts: readonly Element[]) {
+export function copyDrawings(target: HTMLElement, parts: readonly (Element | string)[]) {
   target.replaceChildren(
-    ...hosts.flatMap((host) => [...host.childNodes].map((node) => node.cloneNode(true))),
+    ...parts.flatMap<Node | string>((part) =>
+      typeof part === 'string' ? [part] : [...part.childNodes].map((node) => node.cloneNode(true)),
+    ),
   )
   quieted(target)
-  for (const host of hosts)
-    for (const { name, value } of host.attributes)
-      if (name === 'data-text-runs') target.setAttribute(name, value)
+  for (const part of parts)
+    if (typeof part !== 'string')
+      for (const { name, value } of part.attributes)
+        if (name === 'data-text-runs') target.setAttribute(name, value)
 }
 
 /** Records the text the element's content draws (`drawsText`), as its template binds it. */

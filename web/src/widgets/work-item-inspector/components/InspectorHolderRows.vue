@@ -166,6 +166,7 @@ defineExpose({ actionCell })
     <p
       v-if="working"
       class="card-row-value card-holder-value card-working card-subscriber-list"
+      data-hint-walk
     >
       <span
         v-for="participant in participants"
@@ -238,7 +239,10 @@ defineExpose({ actionCell })
     data-fact="subscribers"
   >
     <span class="card-row-label">{{ t('workItem.head.subscribers') }}</span>
-    <p class="card-row-value card-subscriber-list">
+    <p
+      class="card-row-value card-subscriber-list"
+      data-hint-walk
+    >
       <span
         v-for="follower in followers"
         :key="follower.label"

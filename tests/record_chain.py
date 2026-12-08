@@ -58,8 +58,11 @@ otherwise, naming the step and the path. What a step reads, conservatively:
   report`, which reads them, and leaves the other steps as true as they were.
   The rest of `.github/`, the workflows the audit reads among it, touches the
   audit, every test module and `coverage report`;
-- `desktop/` is read by the steps above that read it; its own `npm test` runs in
-  `desktop/`, a command no rule places;
+- an npm, npx or node command run in `desktop/` reads everything under `desktop/`,
+  and the files outside it that its tests and its package name, `DESKTOP_READS`:
+  two of the tests read their fixtures by a path that climbs out of it, and its
+  build and its source run name the icon. `desktop/` is read as well by the steps
+  above that read it;
 - Git attribute changes reach the paths whose effective attributes changed.
   The heavy gate's command matching rules belong to the admission hook. Its
   execution settings reach the steps that run under the changed kinds.
@@ -107,6 +110,7 @@ PYTHON = "python"
 SEMGREP = "semgrep"
 WEB = "web"
 BROWSER = "browser"
+DESKTOP = "desktop"
 
 #: Directories whose every path is placed, and the files outside them that are.
 PLACED_DIRECTORIES = (
@@ -156,6 +160,14 @@ _KNOWN_KINDS = frozenset({"release-check"}).union(*_STEP_KINDS.values())
 WEB_BUILD = "web/dist/"
 #: The file outside `web/` a spec of the browser suite reads: the desktop page one renders.
 BROWSER_READS = ("desktop/startup_page.js",)
+#: The files outside `desktop/` an npm, npx or node command run there reads: the fixtures two of
+#: its tests read by a path that climbs out of it, and the icon its build and its source run name.
+#: `tests/test_record_chain.py` holds every path a desktop source climbs out of it to, to this list.
+DESKTOP_READS = (
+    "tests/fixtures/folder-samples.json",
+    "tests/fixtures/scheme-command-samples.json",
+    "windows/valkama.ico",
+)
 #: What only the real server reads, which the configuration starts for the `server` project
 #: alone: `server/`, its entry point, and the tray's and the toast's files in `windows/`.
 #: `tests/test_record_chain.py` holds every path a browser source climbs out of `web/` to, and
@@ -400,9 +412,11 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
         return Placement(PYTHON)
     elif tool == "semgrep":
         return Placement(SEMGREP)
-    elif tool in ("npm", "npx", "node") and _directory(entry) == _web(worktree):
+    elif tool in ("npm", "npx", "node") and _directory(entry) == _package(worktree, "web"):
         browser = any("test:browser" in word or "playwright" in word for word in arguments)
         return Placement(BROWSER if browser else WEB)
+    elif tool in ("npm", "npx", "node") and _directory(entry) == _package(worktree, "desktop"):
+        return Placement(DESKTOP)
     if isinstance(units, bool):
         return Placement(NEWEST)
     return Placement(UNITS, units, program=os.path.normcase(os.path.normpath(argv[0])))
@@ -464,8 +478,8 @@ def _directory(entry: Mapping[str, object]) -> str:
     return git_worktrees.canonical(str(entry.get("cwd", "")))
 
 
-def _web(worktree: str) -> str:
-    return git_worktrees.canonical(Path(worktree) / "web")
+def _package(worktree: str, name: str) -> str:
+    return git_worktrees.canonical(Path(worktree) / name)
 
 
 def _npm_script(entry: Mapping[str, object]) -> str | None:
@@ -746,6 +760,8 @@ def reads(kind: str, path: str, web_names: Names, scope: tuple[str, ...] | None 
         return _in_web(path) or (not path.startswith("web/") and web_names.names(path))
     if kind == BROWSER:
         return _in_web(path) or serves(path) or path in BROWSER_READS
+    if kind == DESKTOP:
+        return path.startswith("desktop/") or path in DESKTOP_READS
     return True
 
 
