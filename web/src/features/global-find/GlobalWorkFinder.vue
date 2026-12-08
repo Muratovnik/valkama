@@ -403,6 +403,14 @@ function select(target: PlanningTarget) {
   margin-inline-end: calc(var(--separator));
 }
 
+/* When the detail stays on one line, keep the start of the project's name
+   visible beside even a long state. On narrow rows it can use the next line. */
+@container (width >= 560px) {
+  .finder-state {
+    max-inline-size: calc(100% - var(--separator) - 6ch);
+  }
+}
+
 .finder-place {
   padding-inline-start: calc(var(--separator));
   margin-inline-start: calc(-1 * var(--separator));

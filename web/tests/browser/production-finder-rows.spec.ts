@@ -291,6 +291,10 @@ for (const { locale, dialogName, states, longState } of LOCALES)
           spaceName: LONG_SPACE,
         })
         const options = dialog.getByRole('option')
+        const titleBoxes = await Promise.all(
+          results.map(({ title }) => options.getByText(title, { exact: true }).boundingBox()),
+        )
+        expect.soft(titleBoxes.map((box) => (box?.width ?? 0) > 0)).toEqual(results.map(() => true))
         const lines = await detailLinesOf(options)
         expect(lines).toHaveLength(results.length)
         for (const drawn of lines) {
@@ -302,6 +306,7 @@ for (const { locale, dialogName, states, longState } of LOCALES)
         }
         // Cut, the detail opens its whole words.
         const cut = await cutsOf(options)
+        expect.soft(cut[1]?.titleCut).toBe(false)
         expect(cut.map(({ detailCut }) => detailCut)).toEqual(results.map(() => true))
       })
 

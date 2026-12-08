@@ -189,11 +189,12 @@ function submit(event: KeyboardEvent) {
   }
 }
 
-/* The results share their columns, so every reference and every title starts
-   where the one above it does, whatever marks a row leads with. */
+/* Results share their columns, so every reference and title starts where the
+   one above it does. Reserve room for a short title even when one row has a
+   long detail. */
 .command-results {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(12ch, 1fr) auto;
   gap: var(--space-1) var(--space-3);
   max-height: min(45dvh, 440px);
   overflow-y: auto;
