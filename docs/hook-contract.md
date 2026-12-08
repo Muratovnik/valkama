@@ -711,11 +711,12 @@ another session's words, and it comes in the second block as one line,
   [the tree](#under-a-goal), an orchestrator working under the goal hears it on a
   task when it says where the work stands, a release or a state change, and every
   one on a goal or stage. Valkama's comments, should it write any, are not told.
-- **A wake.** A record wakes nobody unless its kind is one that asks for a session;
-  no kind does yet, so a release waits for the next tool call or prompt. One that
-  asks wakes the orchestrator or continues its turn as a person's act does: not
-  counted among the six wakes an hour other sessions make, and never held back by
-  them. On a goal or stage nobody works on, it waits for the next session that takes
+- **A wake.** An active wait for confirmation of a goal or stage asks for a session.
+  At delivery, only the event for the current period can wake the orchestrator or
+  continue its turn. Past waits remain in the item's history. A release waits for
+  the next tool call or prompt. An active confirmation wake follows the rules for
+  a person's act and sits outside the six wakes an hour other sessions can make.
+  On a goal or stage nobody works on, it waits for the next session that takes
   work there, as a person's words do (see
   [words that wait for a session](connection-contract.md#words-that-wait-for-a-session)).
 - **Whose it is.** Only Valkama's own call makes a record Valkama's. What the server
@@ -850,7 +851,7 @@ it idles, or continue its turn once at `Stop`:
 | the first reply in a thread after a comment the session wrote with [`awaits_reply`](connection-contract.md#a-comment-that-waits-for-a-reply), by another session or a person | the session that asked, its subagent's question included | while the thread is not resolved: the wait follows the thread's resolved mark, so a reopened thread waits again; the first reply ends the wait, and one written under the mark wakes nobody; later replies are told at the next tool call |
 | a comment with `awaits_reply`, on an item or naming it in `mentions` | the holders of that item, the claim's and the steps' | for 24 hours after it was written; older, it is told at the next tool call |
 | a [blocker closed](#another-agent-sessions-news) by another session or a person | the holders of the item it blocked | once per close |
-| since 3.0, a [record of Valkama's](#valkamas-own-records) of a kind that asks for a session; no kind does yet | whoever hears the item, through the tree too | once; not counted among the six an hour |
+| a [Valkama confirmation notice](#valkamas-own-records) for the current wait | whoever hears the item, through the tree too | once in each active wait; outside the six an hour |
 | since 3.0, a [question asked of the session](#asked-of-a-session) | that session | once; one Valkama asked is not counted among the six an hour |
 | since 3.0, the answer to a [question the session asked of another](#asked-of-a-session) | the session that asked | once |
 
