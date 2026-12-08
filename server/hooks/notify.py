@@ -865,10 +865,7 @@ def _feed(
         if addressee is not None and addressee != session:
             continue
         if addressee is not None and entry["kind"] == "question_asked":
-            if not conn.execute(
-                "SELECT 1 FROM work_item_requests WHERE request_id = ? AND status = 'pending'",
-                (entry["request_id"],),
-            ).fetchone():
+            if not question_pending(conn, entry["request_id"]):
                 continue
             entry["asks"] = entry["asked_of_you"] = True
         entry["call"] = call
@@ -1431,6 +1428,21 @@ def _at_call(entry: dict, call: int) -> dict:
 
     entry["call"] = call
     return entry
+
+
+def question_pending(conn: sqlite3.Connection, request_id: str) -> bool:
+    """Whether the session question is still answerable at a delivery check."""
+
+    from ..planning import request_model
+
+    return (
+        conn.execute(
+            "SELECT 1 FROM work_item_requests WHERE request_id = ? AND status = 'pending'"
+            " AND (expires_at IS NULL OR expires_at > ?)",
+            (request_id, request_model.now()),
+        ).fetchone()
+        is not None
+    )
 
 
 def _live_notice(conn: sqlite3.Connection, item: str, call: int, entry: dict) -> bool:

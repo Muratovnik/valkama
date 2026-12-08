@@ -6,7 +6,7 @@ import os
 import sys
 import time
 from collections.abc import Callable, Mapping
-from contextlib import suppress
+from contextlib import closing, suppress
 from dataclasses import dataclass, replace
 from functools import partial
 
@@ -196,14 +196,41 @@ def pending_wake(payload: dict) -> _Receipt | None:
     return receipt if _pending(receipt, turn, prompt) else None
 
 
+def obsolete_question(wake: _Receipt) -> str | None:
+    """A reason to block a matched queue prompt after its question stopped waiting."""
+
+    address = wake.address
+    if (
+        address is None
+        or address.question_id is None
+        or wake.result not in {"sending", "accepted", "queued-resume-failed", "timeout"}
+    ):
+        return None
+    store, enabled = notify.settings()
+    conn = notify.connect(store) if store and enabled else None
+    if conn is None:
+        return None
+    with closing(conn):
+        if notify.question_pending(conn, address.question_id):
+            return None
+        if notify.shown_language(conn) == "ru":
+            return "Вопрос Valkama уже закрыт."
+        return "The Valkama question is already closed."
+
+
+def discard_wake(payload: dict, wake: _Receipt) -> None:
+    lifecycle("user-prompt-submit", payload, discarded=wake)
+
+
 def lifecycle(
     event: str,
     payload: dict,
     environ: Mapping[str, str] | None = None,
     *,
     received: bool = False,
+    discarded: _Receipt | None = None,
 ) -> None:
-    """Arm at a person's prompt, claim that turn at Stop, and cancel at SessionEnd."""
+    """Arm at a prompt, start waiting at Stop or after a discarded wake, and cancel at SessionEnd."""
 
     source = os.environ if environ is None else environ
     session = _session(payload, event, source)
@@ -231,10 +258,14 @@ def lifecycle(
         if not isinstance(prompt, str) or not prompt:
             return
         if is_wake(prompt):
-            if not received:
+            if discarded is not None:
+                event = "wake-discarded"
+                message = discarded.message
+            elif received:
+                event = "wake-delivered"
+                message = prompt
+            else:
                 return
-            event = "wake-delivered"
-            message = prompt
     elif payload.get("stop_hook_active") is not False:
         return
     if _transition(base, turn, event, message=message):
@@ -320,10 +351,14 @@ def _transition(
                 with suppress(FileNotFoundError):
                     os.remove(idle)
                 atomic_files.write(armed, turn.encode("ascii"), durable=False)
-            elif event == "wake-delivered":
+            elif event in ("wake-delivered", "wake-discarded"):
                 if receipt is not None and _pending(receipt, turn, message):
                     replace(receipt, received_turn=turn).write(spent)
                     if not os.path.exists(armed) and not os.path.exists(idle):
+                        if event == "wake-discarded":
+                            # A blocked prompt can finish without a Stop hook.
+                            atomic_files.write(idle, turn.encode("ascii"), durable=False)
+                            return True
                         atomic_files.write(armed, turn.encode("ascii"), durable=False)
             elif event == "stop" and _matches(armed, turn):
                 os.replace(armed, idle)
@@ -398,8 +433,15 @@ def watch(session: str, turn: str, environ: Mapping[str, str] | None = None) -> 
                             remember_quiet=False,
                         )
                         address = codex_notice.select(session, news) if news else None
-                        if address and conn.execute("PRAGMA data_version").fetchone()[0] != version:
-                            # A commit can invalidate the selected notice before we reserve its send.
+                        if address and (
+                            conn.execute("PRAGMA data_version").fetchone()[0] != version
+                            or (
+                                address.question_id is not None
+                                and not notify.question_pending(conn, address.question_id)
+                            )
+                        ):
+                            # A commit or a deadline can invalidate the notice before its send.
+                            version = None
                             continue
                         if address and _transition(base, turn, "send", message=address.message):
                             if _transition(base, turn, "dispatch"):

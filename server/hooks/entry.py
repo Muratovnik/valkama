@@ -16,8 +16,8 @@ tool call that ends its agent's wait for a person records a `resume` (`turns`). 
 are the two ways a tool hook writes the store, each only when there is something to
 record: otherwise a tool call reads one row.
 
-The contract with the client is the same in every case: exit 0, and print
-nothing but a notice or that note. A hook that failed its client
+The hooks exit 0 and print only the notice, the note or the decision to discard
+an obsolete wake before it reaches the Codex model. A hook that failed its client
 because Valkama is down would make Valkama the thing that breaks a session, and
 Claude adds `SessionStart` stdout to the model's context, so a stray line there
 is a prompt injection. A diagnostic goes to stderr. The one other exit status
@@ -168,6 +168,13 @@ def _run(arguments: list[str], stdin: BinaryIO, stdout: BinaryIO) -> int:
             if codex_wake.is_wake(payload.get("prompt")):
                 wake = _stage(codex_wake.pending_wake, payload)
                 if wake is None:
+                    return 0
+                reason = _stage(codex_wake.obsolete_question, wake)
+                if reason is not None:
+                    import json
+
+                    _stage(codex_wake.discard_wake, payload, wake)
+                    _write(stdout, json.dumps({"decision": "block", "reason": reason}).encode())
                     return 0
         answer = _stage(
             notify.deliver,
