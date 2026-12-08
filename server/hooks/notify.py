@@ -859,7 +859,7 @@ def _feed(
     rest: dict[str, list[dict]] = {}
     unnamed: set[str] = set()
     for item, call, entry in _no_lists(conn, [(item, call, entry) for item, call, entry in rows]):
-        if entry.get("session") == session:
+        if entry.get("session") == session or not _live_notice(conn, item, call, entry):
             continue
         addressee = entry.get("addressee")
         if addressee is not None and addressee != session:
@@ -1331,7 +1331,7 @@ def _read(
         recorded = [
             _at_call(entry, call)
             for call, entry in person_events.valkama_since(conn, item, heard)
-            if call <= newest
+            if call <= newest and _live_notice(conn, item, call, entry)
         ]
         spoken += _owed(conn, item, recorded, session_id)
     if holds and signature[3]:
@@ -1426,6 +1426,20 @@ def _at_call(entry: dict, call: int) -> dict:
 
     entry["call"] = call
     return entry
+
+
+def _live_notice(conn: sqlite3.Connection, item: str, call: int, entry: dict) -> bool:
+    """A confirmation can notify only for the period of waiting that wrote it."""
+
+    if entry.get("via") != VALKAMA or entry["kind"] != "awaiting_confirmation":
+        return True
+    return (
+        conn.execute(
+            "SELECT 1 FROM work_item_confirmations WHERE work_item_id = ? AND call_id = ?",
+            (item, call),
+        ).fetchone()
+        is not None
+    )
 
 
 def _wakes(entry: dict) -> bool:

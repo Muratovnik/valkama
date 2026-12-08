@@ -41,7 +41,7 @@ from server.planning import (
     service,
     sweep,
 )
-from tests.test_hooks_tree_notices import AS_C, C, Harness
+from tests.test_hooks_tree_notices import AS_C, B, C, Harness
 
 COORDINATOR = C
 AS_A = {"sessionId": COORDINATOR, "threadId": "0a000000-0000-4000-8000-00000000000a"}
@@ -1165,8 +1165,46 @@ class WakeTests(Harness):
         self.assertIn("awaiting_confirmation", continued)
         self.assertIn("a record of Valkama's here asks for this session", continued)
 
+    def test_a_confirmation_completed_before_delivery_remains_only_in_history(self) -> None:
+        self.agent("apply_work_item_changes", AS_B, id=self.h, subscribe=True)
+        self.settle(B)
+        self.close(AS_C, self.u)
+        self.comment(AS_C, self.h, "Checking the goal")
+        self.agent(
+            "apply_work_item_changes", AS_C, id=self.h, summary=DONE, transition={"state": "done"}
+        )
+        self.assertEqual(len(self.confirmation_calls(self.h)), 1, "the event is still in history")
+        self.assertIsNone(self.hook(B, "stop"))
+        self.assertEqual((0, ""), self.watch(B, alive=0.3))
+        self.assertNotIn("awaiting_confirmation", self.hook(B) or "")
+
+    def test_only_the_current_confirmation_period_can_ask_for_a_session(self) -> None:
+        self.agent("claim_work_item", AS_B, id=self.t2)
+        self.settle(B, C)
+        self.close(AS_C, self.t1)
+        self.close(AS_C, self.t3)
+        self.person(APPLY, id=self.t3, transition={"state": "ready"})
+        self.close(AS_C, self.t3)
+        first, current = self.confirmation_calls(self.s1)
+        self.assertLess(first, current)
+        for session in (C, B):
+            with self.subTest(session=session):
+                continued = self.hook(session, "stop")
+                assert continued is not None
+                self.assertEqual(continued.count("awaiting_confirmation"), 1)
+
     def identity(self, reference: str) -> str:
         return str(service.get_work_item(self.conn, reference)["work_item_id"])
+
+    def confirmation_calls(self, reference: str) -> list[int]:
+        return [
+            int(row[0])
+            for row in self.conn.execute(
+                "SELECT call_id FROM work_item_events"
+                " WHERE work_item_id = ? AND action = 'awaiting_confirmation' ORDER BY id",
+                (self.identity(reference),),
+            )
+        ]
 
 
 if __name__ == "__main__":
