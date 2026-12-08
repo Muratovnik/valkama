@@ -43,17 +43,28 @@ export function nearestOn(route: readonly Point[], point: Point) {
 export const middleOf = (values: readonly number[]) =>
   [...values].sort((one, other) => one - other)[Math.floor(values.length / 2)] ?? 0
 
-/** The point `along` the route from its first point, its last past the end. */
-export function pointAlong(route: readonly Point[], along: number): Point {
+/**
+ * The point `along` the route from its first point, its last past the end, with the way the
+ * route runs there as a step of one unit (`dx`, `dy`), none past the end.
+ */
+export function pointAlong(
+  route: readonly Point[],
+  along: number,
+): Point & { dx: number; dy: number } {
   let walked = 0
   for (const [index, to] of route.entries()) {
     const from = route[index - 1] ?? to
     const length = Math.hypot(to.x - from.x, to.y - from.y)
     if (length > 0 && walked + length >= along) {
       const share = (along - walked) / length
-      return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share }
+      return {
+        x: from.x + (to.x - from.x) * share,
+        y: from.y + (to.y - from.y) * share,
+        dx: (to.x - from.x) / length,
+        dy: (to.y - from.y) / length,
+      }
     }
     walked += length
   }
-  return route.at(-1) ?? { x: 0, y: 0 }
+  return { ...(route.at(-1) ?? { x: 0, y: 0 }), dx: 0, dy: 0 }
 }

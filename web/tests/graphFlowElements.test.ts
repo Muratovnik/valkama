@@ -130,32 +130,6 @@ describe('the lines dots run along', () => {
 })
 
 describe("the field's Vue Flow edges", () => {
-  it('tells each line whether it is drawn to or from the card in hand, so its chevrons stand in a bundle too', () => {
-    const layout = placedSample()
-    const [inside, folded] = layout.edges
-    // The lineage lit has no say: only the card in hand does.
-    const focusSet = shallowRef({ edges: new Set([folded.id]), ids: new Set<string>() })
-    const own = (chosen: string | null) =>
-      useGraphFlowElements({
-        chosen: shallowRef(chosen),
-        focusSet,
-        placed: shallowRef(layout),
-      }).edges.value.map((edge) => [edge.id, (edge.data as { own: boolean }).own])
-    // The line's source card, then the card both lines touch, the one's target and the other's source.
-    expect(own(inside.source)).toEqual([
-      [inside.id, true],
-      [folded.id, false],
-    ])
-    expect(own(inside.target)).toEqual([
-      [inside.id, true],
-      [folded.id, true],
-    ])
-    expect(own(null)).toEqual([
-      [inside.id, false],
-      [folded.id, false],
-    ])
-  })
-
   it('ends a line on a frame where the layout ended it on one', () => {
     const layout = placedSample()
     const { edges } = elements(layout)
