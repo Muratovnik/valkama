@@ -33,10 +33,11 @@ import re
 import shutil
 import sqlite3
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from hashlib import sha256
 from typing import NamedTuple
 
+from .sqlite_uri import file_uri
 from .store_identity import metadata as store_metadata
 
 
@@ -78,17 +79,30 @@ def _pictures(directory: str) -> list[str]:
     return sorted(name for name in names if _PICTURE.fullmatch(name))
 
 
-def copy_pictures(source: str, destination: str) -> None:
-    """Every picture in `source` into `destination`, with the file naming their store."""
+def copy_pictures(
+    source: str, destination: str, *, names: Collection[str] | None = None
+) -> list[str]:
+    """Every picture in `source` into `destination`, with the file naming their store.
 
-    pictures = _pictures(source)
+    Given `names`, only the pictures it names, and those of them `source` does not
+    hold are returned rather than raised.
+    """
+
+    pictures = _pictures(source) if names is None else sorted(names)
     if not pictures:
-        return
+        return []
     os.makedirs(destination, exist_ok=True)
+    absent = []
     for name in pictures:
-        shutil.copyfile(os.path.join(source, name), os.path.join(destination, name))
+        try:
+            shutil.copyfile(os.path.join(source, name), os.path.join(destination, name))
+        except FileNotFoundError:
+            if names is None:
+                raise
+            absent.append(name)
     if os.path.isfile(os.path.join(source, MARKER)):
         shutil.copyfile(os.path.join(source, MARKER), os.path.join(destination, MARKER))
+    return absent
 
 
 def verify_pictures(snapshot_path: str, source: str) -> None:
@@ -245,7 +259,7 @@ def logical_identity(conn: sqlite3.Connection) -> str:
 def snapshot_identity(path: str) -> str:
     """Integrity-check one snapshot file and hash what it logically holds."""
 
-    snapshot = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    snapshot = sqlite3.connect(file_uri(path, "ro"), uri=True)
     try:
         integrity_check(snapshot, source="snapshot")
         return logical_identity(snapshot)

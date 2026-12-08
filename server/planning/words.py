@@ -186,6 +186,7 @@ WHERE work_item_search MATCH ? AND (? IS NULL OR i.planning_space_id = ?)
   AND (? IS NULL OR EXISTS (SELECT 1 FROM json_each(i.labels) WHERE value = ?))
   AND (? IS NULL OR s.is_terminal = ?)
   AND i.work_item_id NOT IN (SELECT value FROM json_each(?))
+  AND (? IS NULL OR i.work_item_id IN (SELECT value FROM json_each(?)))
 ORDER BY {order}, i.updated_at DESC, i.work_item_id
 LIMIT ? OFFSET ?
 """
@@ -523,10 +524,13 @@ def _matching(
     label: str | None,
     closed: bool | None,
     excluded: list[str],
+    among: list[str] | None = None,
 ) -> list[sqlite3.Row] | None:
     """The items `match` finds, best first by `order`, or None when the index cannot
-    be read. `ranked` are the values `order` asks for, in its order."""
+    be read. `ranked` are the values `order` asks for, in its order; `among`, when
+    given, keeps only the items it names by id."""
 
+    kept = None if among is None else json.dumps(among)
     try:
         return conn.execute(
             _MATCHING.format(order=order),
@@ -539,6 +543,8 @@ def _matching(
                 closed,
                 closed,
                 json.dumps(excluded),
+                kept,
+                kept,
                 *ranked,
                 limit,
                 offset,
@@ -559,13 +565,14 @@ def search_rows(
     offset: int,
     label: str | None = None,
     closed: bool | None = None,
+    among: list[str] | None = None,
 ) -> list[sqlite3.Row] | None:
     """The items holding every stem, best first, or None when the index cannot be read.
 
     Best is the item whose title holds the most of the stems, then bm25 over every
     column with the title weighing three times the rest. `label` keeps the items
-    that carry it themselves, and `closed` the closed items, or with False the open
-    ones."""
+    that carry it themselves, `closed` the closed items, or with False the open
+    ones, and `among` the items it names by id."""
 
     tiers = " + ".join([_TITLE_HOLDS] * len(found))
     return _matching(
@@ -579,6 +586,7 @@ def search_rows(
         label=label,
         closed=closed,
         excluded=[],
+        among=among,
     )
 
 
@@ -598,13 +606,15 @@ def any_rows(
     label: str | None = None,
     closed: bool | None = None,
     excluded: list[str] | None = None,
+    among: list[str] | None = None,
 ) -> list[sqlite3.Row] | None:
     """The items whose title or description holds any of the stems, best first, or
     None when the index cannot be read.
 
     The pick `similar` makes, and the looser one a search adds when every word
     found little: bm25 over the title and the description, the title weighing three
-    times the description. `excluded` names the items to leave out by id."""
+    times the description. `excluded` names the items to leave out by id, and
+    `among`, when given, the only items to keep."""
 
     if not found:
         return []
@@ -619,6 +629,7 @@ def any_rows(
         label=label,
         closed=closed,
         excluded=excluded or [],
+        among=among,
     )
 
 

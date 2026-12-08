@@ -417,7 +417,8 @@ substring, so with `open: true` it finds the open items naming a path. `space`,
 
 - `queries` asks several wordings in one call, such as a topic in both languages,
   several references or several paths, each with the same filters and page: each
-  row comes once, and its `found_by` names the queries that found it.
+  row comes once across all the pages, on the page of its best place in any query,
+  and its `found_by` names every query that found it.
 - When every word of a query of several words finds fewer than three items, the
   answer's `any_word` adds up to five items whose title or description holds any of
   its words, best first. It is a looser pick to read, not a match.
@@ -673,7 +674,9 @@ in its active state unless one of its steps is still claimed. A task at work sta
 held: with no ready state to requeue it in, a release, the tick or release of its
 last held step and a takeover of its stale claim are refused, and its lapsed lease
 is not released at all. Any transition but to an active or blocked state ends the
-item's claims, as a close does.
+item's claims, as a close does. The same close sent to an item closed in that state
+already writes nothing: its `closed_at` and `last_claim_ref` stay those of the close,
+and `warnings` says it is there already.
 `list_work_items` with `owner` set to a holder exactly as `claim_ref` spells it
 lists that holder's items.
 
@@ -776,7 +779,10 @@ and withdrawn only by the session that asked (`not_asker`); while the session as
 has ended or gone quiet, it reads expired with `session_gone`. The question a move
 into review asks is the owner's to answer (`owner_only` refuses an agent); the
 answer completes the item or returns it to ready, and withdrawing it, which only the
-asking session does, returns it to ready too. The question Valkama asks to confirm a
+asking session does, returns it to ready too. Only the latest question of review asked
+on the item, by its last move into review or by a merge that joined work in review into
+it, moves it, and only while it stands in review: entering review ends an older one still
+pending, and an answer to any other moves nothing and comes back with `warnings`. The question Valkama asks to confirm a
 goal or stage nobody confirmed (purpose `confirm`) is the owner's too, and nobody
 withdraws it; the owner's answer completes it or leaves it to the next session that
 takes work in its space. So is every question of purpose `goal`, `task`, `cancel` or
@@ -874,12 +880,18 @@ questions with their replies, refs and attached commits the survivor lacks,
 links in their own direction, and projects (a project more than one of them names keeps the
 strongest source: named, then commits, then migrated); `moved.comments` counts
 the comment rows, replies included. A list goes with the comment it stands
-under. What stays on a merged item: its history, reports with their threads and
+under. A merged item's question of review ends withdrawn and moves as history:
+only the survivor's own review is answered for the merged work, so a survivor
+not in review goes there with a `to_check` that covers it. A survivor in review
+that takes in work in review ends its own question too and asks one new one that
+holds each item's `to_check` under its reference. What stays on a merged
+item: its history, reports with their threads and
 lists, description, labels and parent. Each merged item is linked `duplicates`
 to the survivor, gets a summary naming it, is released and closes in its
 cancelled state. Refused, writing nothing: the survivor in `items`, an item
 named twice, another space, a closed item, a goal or stage with a task, a merged
 item with children, more than 100 steps in all, a workflow with no reachable
-cancelled state, or an item another session holds without `force`. A merged item
+cancelled state, a survivor and merged work both in review whose joined `to_check`
+would pass 8000 characters, or an item another session holds without `force`. A merged item
 on which a person did something the merging agent has not been told refuses the
 merge with `person_spoke`, judged as a close is; `force` carries it.

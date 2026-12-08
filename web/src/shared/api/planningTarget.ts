@@ -50,6 +50,7 @@ export function coverageIncomplete(coverage: readonly PlanningCoverage[]): boole
 const SKIPPED_SOURCE_REASONS = new Set([
   'store_not_attached',
   'store_unreadable',
+  'store_ambiguous',
   'attached_list_unreadable',
   'space_missing',
   'binding_conflict',

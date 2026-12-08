@@ -136,6 +136,110 @@ class ScopeTests(CliTestCase):
         self.assertIn("other#ELS", self.invoke("scopes"))
         self.assertEqual([scopes.PRIMARY_SCOPE], json.loads(self.invoke("detach", "other")))
 
+    def test_a_copy_of_a_store_on_the_list_is_marked_set_aside_and_hides_nothing(self) -> None:
+        """A list written before `attach` refused a copy may still carry one.
+
+        The copy carries the identity of the store it was taken from, so it is set aside:
+        the listing says so in its place of "ok" and lists none of its spaces, and the
+        spaces of the store read in its place stay listed, a space the copy lacks too.
+        """
+
+        other = self.second_store()
+        copy_of_primary = store.copy_store(self.database, os.path.join(self.home.name, "a"))
+        copy_of_other = store.copy_store(other, os.path.join(self.home.name, "b"))
+        service.create_planning_space(self.conn, name="Later", key="LAT")
+        self.conn.commit()
+        scopes.save(
+            self.database,
+            [
+                {"name": "mine", "path": copy_of_primary},
+                {"name": "other", "path": other},
+                {"name": "theirs", "path": copy_of_other},
+            ],
+        )
+
+        # Neither detail calls the file a copy: an original can be set aside behind its
+        # copy, and the files cannot tell which is which.
+        behind_primary = (
+            "carries the same store as the main store 'personal', which is read instead"
+        )
+        behind_other = (
+            "carries the same store as 'other', which is read instead;"
+            " if 'other' is the copy, detach it"
+        )
+        lines = {line.split()[0]: line for line in self.invoke("scopes").splitlines()}
+        self.assertIn(f"SET ASIDE: {behind_primary}  ", lines["mine"])
+        self.assertIn(f"SET ASIDE: {behind_other}  ", lines["theirs"])
+        self.assertIn(" ok ", lines["other"])
+        self.assertNotIn("SET ASIDE", lines[scopes.PRIMARY_SCOPE])
+        self.assertEqual(
+            {"personal#COM:", "personal#LAT:", "other#ELS:"},
+            {key for key in lines if "#" in key},
+        )
+
+        payload = json.loads(self.invoke("scopes", "--json"))
+        by_name = {scope["name"]: scope for scope in payload["scopes"]}
+        self.assertEqual(["personal", "mine", "other", "theirs"], list(by_name))
+        self.assertEqual(
+            (False, "store_ambiguous", behind_primary),
+            (by_name["mine"]["available"], by_name["mine"]["reason"], by_name["mine"]["detail"]),
+        )
+        self.assertEqual(
+            (False, "store_ambiguous", behind_other),
+            (
+                by_name["theirs"]["available"],
+                by_name["theirs"]["reason"],
+                by_name["theirs"]["detail"],
+            ),
+        )
+        for name in (scopes.PRIMARY_SCOPE, "other"):
+            self.assertEqual((True, None), (by_name[name]["available"], by_name[name]["reason"]))
+        self.assertEqual(
+            {("personal", "COM"), ("personal", "LAT"), ("other", "ELS")},
+            {(space["scope"], space["key"]) for space in payload["planning_spaces"]},
+        )
+
+    def test_a_file_replaced_by_another_store_is_marked_and_read_as_neither(self) -> None:
+        other = self.second_store()
+        self.invoke("attach", "other", other)
+        replacement = os.path.join(self.home.name, "replacement.sqlite3")
+        with mock.patch.dict(os.environ, {"VALKAMA_DB": replacement}):
+            connection = store.connect()
+            service.create_planning_space(connection, name="Newcomer")
+            connection.commit()
+            connection.close()
+        os.replace(replacement, other)
+
+        detail = "the file holds another store than the one attached as 'other', not read"
+        lines = {line.split()[0]: line for line in self.invoke("scopes").splitlines()}
+        self.assertIn(f"SET ASIDE: {detail}", lines["other"])
+        self.assertEqual({"personal#COM:"}, {key for key in lines if "#" in key})
+        payload = json.loads(self.invoke("scopes", "--json"))
+        [entry] = [scope for scope in payload["scopes"] if scope["name"] == "other"]
+        self.assertEqual(
+            (False, "store_replaced", detail),
+            (entry["available"], entry["reason"], entry["detail"]),
+        )
+
+    def test_a_refused_attach_detach_or_listing_is_a_message_not_a_traceback(self) -> None:
+        copy = store.copy_store(self.database, os.path.join(self.home.name, "a"))
+
+        def broken_list() -> None:
+            with open(scopes.registry_path(self.database), "w", encoding="utf-8") as handle:
+                handle.write("{not json")
+
+        for argv, message, before in (
+            (("attach", "mine", copy), "attach: that database file carries the same store", None),
+            (("detach", "nowhere"), "no attached scope named 'nowhere'", None),
+            (("scopes",), "scopes: cannot read the scope registry", broken_list),
+        ):
+            if before is not None:
+                before()
+            with self.subTest(command=argv[0]), self.assertRaises(SystemExit) as refused:
+                self.invoke(*argv)
+            self.assertIsInstance(refused.exception.code, str)
+            self.assertIn(message, str(refused.exception.code))
+
 
 class ConfigurationReportTests(CliTestCase):
     """The report names the author in use, not only the layer it came from."""

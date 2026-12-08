@@ -26,6 +26,7 @@ import datetime
 import math
 import os
 import platform
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -44,6 +45,7 @@ from .planning import words as planning_words
 from .platform import core as platform_core
 from .platform import migrations as platform_migrations
 from .quota import store as quota_store
+from .sqlite_uri import file_uri
 from .store_identity import metadata as store_metadata
 from .telemetry import liveness, usage_store
 
@@ -493,26 +495,19 @@ def backup_location(path: str | None = None) -> store_backups.BackupLocation:
     )
 
 
-def _refuse_a_store_from_the_future(path: str) -> None:
-    """The ratchet, applied to a store this build has not opened yet."""
-
-    stored_version = _read_stored_version_without_write(path)
-    if stored_version > STORE_SCHEMA_VERSION:
-        raise StoreTooNewError(stored_version, STORE_SCHEMA_VERSION)
-
-
 def adopt_legacy_store() -> str | None:
     """Adopt a store an earlier generation of this product wrote, once.
 
     The mechanics are `store_adoption`'s; the three things it needs are this
     module's to know -- where the store lives now, what its files are called,
-    and which stored version this build refuses to touch.
+    and which stores this build refuses to open (`refuse_another_generation`),
+    which are refused before anything is moved.
     """
 
     return store_adoption.adopt(
         current_root=data_root(),
         current_prefix=DATA_PREFIX,
-        refuse_a_store_from_the_future=_refuse_a_store_from_the_future,
+        refuse_another_generation=_probe_generation,
     )
 
 
@@ -683,7 +678,7 @@ def open_read_only() -> sqlite3.Connection:
     `sqlite3.OperationalError` too, and the short timeout makes a busy one a refusal.
     """
 
-    conn = sqlite3.connect(_uri(db_path(), "ro"), uri=True, timeout=0.25)
+    conn = sqlite3.connect(file_uri(db_path(), "ro"), uri=True, timeout=0.25)
     try:
         stored_version = int(conn.execute("PRAGMA user_version").fetchone()[0])
         if stored_version != STORE_SCHEMA_VERSION:
@@ -692,15 +687,6 @@ def open_read_only() -> sqlite3.Connection:
         conn.close()
         raise
     return conn
-
-
-def _uri(path: str, mode: str) -> str:
-    """The store's file as an SQLite URI that opens it in `mode` and never creates it."""
-
-    absolute = os.path.abspath(path).replace(os.sep, "/")
-    escaped = absolute.replace("%", "%25").replace("?", "%3f").replace("#", "%23")
-    prefix = "file:" if escaped.startswith("/") else "file:/"
-    return f"{prefix}{escaped}?mode={mode}"
 
 
 @contextlib.contextmanager
@@ -716,8 +702,7 @@ def read_only(path: str, *, immutable: bool = False) -> Iterator[sqlite3.Connect
     answers for that being so.
     """
 
-    uri = _uri(path, "ro") + ("&immutable=1" if immutable else "")
-    conn = sqlite3.connect(uri, uri=True)
+    conn = sqlite3.connect(file_uri(path, "ro", immutable=immutable), uri=True)
     try:
         yield conn
     finally:
@@ -742,7 +727,7 @@ def connect_for_read() -> sqlite3.Connection:
     """
 
     try:
-        conn = sqlite3.connect(_uri(db_path(), "rw"), uri=True, timeout=5)
+        conn = sqlite3.connect(file_uri(db_path(), "rw"), uri=True, timeout=5)
     except sqlite3.OperationalError:
         return connect()
     try:
@@ -1038,29 +1023,78 @@ def copy_store(source: str, directory: str) -> str:
 
     `VACUUM INTO` through a read-only connection: a store in WAL mode keeps its latest
     commits in its journal, which a copy of the file alone would miss, and the source
-    is never opened for writing. `directory` must not hold a store already.
+    is never opened for writing. `directory` must hold neither a store nor a pictures'
+    directory already.
 
     A store with no journal beside it is open nowhere, and its file holds every
     commit. A read-only connection to it would create the journal and its index and,
     unable to checkpoint, leave both beside the source, so it is read as immutable
     instead; a store that was opened or written while that copy was taken refuses it.
+
+    The pictures are files beside the rows, and nothing here holds the source's
+    writers off: the copy must leave the store in use as it is. So the pictures
+    copied are those the copied rows name, read from the copy. A picture added after
+    the rows were copied is then not carried without its row, and one its row names
+    that is gone from the source is asked about again: a source that no longer names
+    it took it back while the copy was made, and the copy is refused, while one that
+    still names it lacked it already, and the copy lacks it as its source does. A
+    refused copy leaves nothing in `directory`.
     """
 
     os.makedirs(directory, exist_ok=True)
     destination = os.path.join(directory, f"{DATA_PREFIX}.sqlite3")
     if os.path.exists(destination):
         raise FileExistsError(f"{destination} already exists")
+    copies = planning_images.directory_beside(destination)
+    # A refused copy removes the pictures' directory it made, so it must make it:
+    # one already there, the source's own among them when `directory` holds the
+    # source, is never the copy's to remove.
+    if os.path.lexists(copies):
+        raise FileExistsError(f"{copies} already exists")
+    if os.path.normcase(os.path.realpath(copies)) == os.path.normcase(
+        os.path.realpath(planning_images.directory_beside(source))
+    ):
+        raise FileExistsError(f"{directory} holds the store it would copy")
     unopened = not os.path.lexists(f"{source}-wal")
     before = _stamp(source) if unopened else None
     with read_only(source, immutable=unopened) as conn:
         conn.execute("VACUUM INTO ?", (destination,))
-    if unopened and (os.path.lexists(f"{source}-wal") or _stamp(source) != before):
+    try:
+        with read_only(destination, immutable=True) as copied:
+            named = _pictures_named(copied)
+        missing = set(
+            store_backups.copy_pictures(
+                planning_images.directory_beside(source), copies, names=named
+            )
+        )
+        if missing:
+            with read_only(source, immutable=unopened) as conn:
+                taken_back = missing - _pictures_named(conn)
+            if taken_back:
+                raise RuntimeError(
+                    f"{source} took back {len(taken_back)} picture(s) while it was copied;"
+                    " copy it again"
+                )
+        if unopened and (os.path.lexists(f"{source}-wal") or _stamp(source) != before):
+            raise RuntimeError(f"{source} was opened while it was copied; copy it again")
+    except BaseException:
         os.remove(destination)
-        raise RuntimeError(f"{source} was opened while it was copied; copy it again")
-    store_backups.copy_pictures(
-        planning_images.directory_beside(source), planning_images.directory_beside(destination)
-    )
+        shutil.rmtree(copies, ignore_errors=True)
+        raise
     return destination
+
+
+def _pictures_named(conn: sqlite3.Connection) -> set[str]:
+    """The pictures the rows of a store name; none for a store without their table."""
+
+    if (
+        conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'work_item_images'"
+        ).fetchone()
+        is None
+    ):
+        return set()
+    return {str(row[0]) for row in conn.execute("SELECT DISTINCT sha256 FROM work_item_images")}
 
 
 #: The oldest SQLite the work-model migration runs on. On SQLite 3.45.1 the process

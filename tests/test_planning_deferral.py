@@ -19,12 +19,13 @@ from __future__ import annotations
 
 import itertools
 import json
+import sqlite3
 import unittest
 from datetime import UTC, datetime
 from unittest import mock
 
 from server import mcp_surface
-from server.planning import api, deferral, leases, person_events, service, sweep
+from server.planning import api, deferral, leases, model, person_events, service, sweep
 from tests.test_planning_closing import APPLY, AS_A, AS_B, DELETE, DONE, MERGE, Tree
 
 CLAIM = "/api/planning/work-item/claim"
@@ -364,6 +365,84 @@ class ComingBackTests(Deferral):
         answer = cancel(cancels=error["list_token"])
         self.assertEqual([u], answer["applied"]["transition"]["brought_back"])
         self.came_back(u, "cancelled", f"cancelled {y}")
+
+    def waiting_on_its_own(self) -> tuple[dict[str, str], object]:
+        """Goal H put off until its task t, its stage S until S's task y, and u outside
+        until t; and the person's cancel of H, which answers its list's refusal first."""
+
+        h = self.made("H", "goal")
+        tree = {
+            "H": h,
+            "t": self.made("t", parent=h),
+            "S": (s := self.made("S", "stage", h)),
+            "y": self.made("y", parent=s),
+            "u": self.made("u"),
+        }
+        self.defer(tree["u"], until=tree["t"])
+        self.defer(s, until=tree["y"])
+        self.defer(h, until=tree["t"])
+
+        def cancel(**more: object) -> dict:
+            return self.person(
+                APPLY,
+                id=h,
+                summary={"done": "Not needed", "next": "Nothing"},
+                transition={"state": "cancelled", **more},
+            )
+
+        return tree, cancel
+
+    def test_a_goal_put_off_until_its_own_work_is_cancelled_with_it(self) -> None:
+        tree, cancel = self.waiting_on_its_own()
+        status, error = self.refused(cancel)
+        self.assertEqual((409, "cancel_list"), (status, error["code"]))
+        # The list names u alone as waiting on it: H and S are cancelled with it.
+        self.assertEqual(
+            [(tree["u"], tree["t"], "deferred")],
+            [
+                (entry["reference"], entry["waits_on"], entry["how"])
+                for entry in error["dependents"]
+            ],
+        )
+
+        moved = cancel(cancels=error["list_token"])["applied"]["transition"]
+
+        self.assertEqual(
+            {tree[name] for name in ("t", "S", "y")}, set(moved["cancelled"]), "the list"
+        )
+        # What the cancel closes it does not bring back: only u, outside it, comes back.
+        self.assertEqual([tree["u"]], moved["brought_back"])
+        for name in ("H", "t", "S", "y"):
+            self.assertEqual("cancelled", self.category(tree[name]), name)
+            self.assertEqual([], self.events(tree[name], "returned"), name)
+            self.assertIsNone(self.condition(tree[name]), name)
+        self.came_back(tree["u"], "cancelled", f"cancelled {tree['t']}")
+
+    def test_a_refusal_after_the_cascade_rolls_the_whole_cancel_back(self) -> None:
+        tree, cancel = self.waiting_on_its_own()
+        _, error = self.refused(cancel)
+        before = self.written()
+        goal = self.identity(tree["H"])
+        write = service._write
+
+        def refusing(
+            conn: sqlite3.Connection, row: sqlite3.Row, updates: list[str], parameters: list
+        ) -> None:
+            # The goal's own move is the last write of the cancel, after its cascade.
+            if str(row["work_item_id"]) == goal and "state_id = ?" in updates:
+                raise model.RevisionConflictError(1, 2)
+            write(conn, row, updates, parameters)
+
+        with (
+            mock.patch.object(service, "_write", refusing),
+            self.assertRaisesRegex(api.PlanningHttpError, "transition: work item is at revision 2"),
+        ):
+            cancel(cancels=error["list_token"])
+        # The write's own savepoint took it all back, before any rollback of the caller.
+        self.assertEqual(before, self.written())
+        self.conn.rollback()
+        self.assertEqual("deferred", self.category(tree["H"]))
+        self.holds()
 
     def test_a_merge_passes_the_wait_to_the_item_it_merged_into(self) -> None:
         x = self.made("x")

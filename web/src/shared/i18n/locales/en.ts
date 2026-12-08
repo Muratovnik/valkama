@@ -667,6 +667,9 @@ export const en = {
     attachConfirm: 'Attach',
     attachFailed: 'Could not attach the session: {message}',
     launchFailed: 'The launch was refused: {message}',
+    stopUnconfirmed:
+      'The stop is not confirmed: the launch is still being watched, and you can stop it again.',
+    stopRefused: 'The stop was refused: {message}',
   },
   scope: {
     all: 'All work',

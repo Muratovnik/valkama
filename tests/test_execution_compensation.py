@@ -381,6 +381,20 @@ class LaunchCompensationTests(unittest.TestCase):
         self.assertEqual([], lifecycle.reap_launches(self.conn))
 
     def test_an_old_delivery_does_not_end_a_newer_running_attempt(self) -> None:
+        # A fresh relaunch runs under a session of its own: the late reap ends the
+        # earlier one and leaves the newer one alone.
+        first, second = self.late_reap_of_an_earlier_attempt(resume=False)
+        self.assertNotEqual(first["client_session_id"], second["client_session_id"])
+
+    def test_an_old_delivery_does_not_end_the_resumed_session_it_shares(self) -> None:
+        # A resume runs under the very session the earlier attempt ran under, so
+        # the late reap of that attempt must not end it.
+        first, second = self.late_reap_of_an_earlier_attempt(resume=True)
+        self.assertEqual(first["client_session_id"], second["client_session_id"])
+
+    def late_reap_of_an_earlier_attempt(self, *, resume: bool) -> tuple[dict, dict]:
+        """Relaunch over a finished, unreaped attempt, then reap them one by one."""
+
         class Process:
             pid = 42
             stdout = None
@@ -416,7 +430,7 @@ class LaunchCompensationTests(unittest.TestCase):
         first = lifecycle.launch_work_item(self.conn, self.packet())
         deliver()
         processes[0].code = 0
-        second = lifecycle.launch_work_item(self.conn, self.packet())
+        second = lifecycle.launch_work_item(self.conn, self.packet(resume=resume))
         self.assertEqual(
             [first["execution_id"]],
             [item["execution_id"] for item in lifecycle.reap_launches(self.conn)],
@@ -429,13 +443,17 @@ class LaunchCompensationTests(unittest.TestCase):
             {first["execution_id"]: "complete", second["execution_id"]: "running"},
             {attempt["execution_id"]: attempt["status"] for attempt in attempts},
         )
+        # The newer launch's session still runs, and its claim with it.
         sessions = self.conn.execute(
             "SELECT id,status FROM sessions WHERE id IN (?,?)",
             (first["client_session_id"], second["client_session_id"]),
         ).fetchall()
+        expected = {first["client_session_id"]: "ended"}
+        expected[second["client_session_id"]] = "active"
+        self.assertEqual(expected, {str(row["id"]): str(row["status"]) for row in sessions})
         self.assertEqual(
-            {first["client_session_id"]: "ended", second["client_session_id"]: "active"},
-            {str(row["id"]): str(row["status"]) for row in sessions},
+            ("live", second["client_session_id"]),
+            (item["claim"]["state"], item["claim"]["session_id"]),
         )
 
         deliver()
@@ -446,7 +464,16 @@ class LaunchCompensationTests(unittest.TestCase):
         )
         # The newer attempt ends on its own delivery, which moves nothing either.
         self.assertEqual("dev", planning.get_work_item(self.conn, self.reference)["state"]["key"])
+        self.assertEqual(
+            "ended",
+            str(
+                self.conn.execute(
+                    "SELECT status FROM sessions WHERE id = ?", (second["client_session_id"],)
+                ).fetchone()[0]
+            ),
+        )
         self.assertEqual([], lifecycle.reap_launches(self.conn))
+        return first, second
 
 
 class FailedLaunchPutsBackTests(unittest.TestCase):

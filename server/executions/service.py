@@ -34,6 +34,7 @@ _OUTCOME_STATUS = {
     "partial": "partial",
     "refused": "refused",
     "launch_failed": "failed",
+    "cancelled": "cancelled",
 }
 
 
@@ -112,11 +113,15 @@ def mark_running(
     cwd: str,
     resumed_from: str = "",
 ) -> None:
-    """The process exists; record what the runner had to spawn it to learn."""
+    """The process exists; record what the runner had to spawn it to learn.
+
+    Guarded like `close_execution`: an attempt already closed stays closed, so a
+    late start never turns a verdict back into `running`.
+    """
 
     conn.execute(
         "UPDATE executions SET status='running', launch_id=?, cwd=?, resumed_from=?,"
-        " revision = revision + 1 WHERE execution_id = ?",
+        " revision = revision + 1 WHERE execution_id = ? AND ended_at IS NULL",
         (launch_id, cwd, resumed_from, execution_id),
     )
 
@@ -141,6 +146,23 @@ def link_session(
         " VALUES (?,?,?) ON CONFLICT(execution_id, session_id) DO NOTHING",
         (execution_id, session_id, relation),
     )
+
+
+def open_attempts_on(conn: sqlite3.Connection, session_id: str, besides: str) -> list[str]:
+    """The attempts other than `besides` linked to this session whose rows have not ended.
+
+    A resume runs under the session the attempt before it ran under. An open row
+    is not a running process, though: one whose ending could not be recorded stays
+    open with nothing behind it, so the caller asks the runner which of these runs.
+    """
+
+    rows = conn.execute(
+        "SELECT l.execution_id FROM execution_sessions l"
+        " JOIN executions e ON e.execution_id = l.execution_id"
+        " WHERE l.session_id = ? AND l.execution_id != ? AND e.ended_at IS NULL",
+        (session_id, besides),
+    ).fetchall()
+    return [str(row[0]) for row in rows]
 
 
 def resumable_session(conn: sqlite3.Connection, work_item_id: str, client: str) -> str | None:
@@ -387,6 +409,7 @@ __all__ = [
     "new_execution_id",
     "observe_baseline",
     "observe_outcome",
+    "open_attempts_on",
     "open_execution",
     "record_baseline",
     "resumable_session",

@@ -16,7 +16,7 @@ import OverlayHost from '@/shared/ui/OverlayHost.vue'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
 import { inAnotherStore } from '../support/anotherStore.ts'
-import { finderResponse, finderTarget } from '../support/globalFinder.ts'
+import { finderResponse, finderTarget, SKIPPED_SOURCE_CODES } from '../support/globalFinder.ts'
 import { present } from '../support/present.ts'
 
 vi.mock('@/shared/api/planningGlobalSearchApi.ts', () => ({
@@ -374,16 +374,7 @@ describe('global task finder', () => {
   // The shared reason mapping is the one the question list uses, so every code
   // it can return needs a text here: a missing key would print the raw key.
   it('gives every skipped-source code the finder text, never the raw key', async () => {
-    const codes = [
-      'store_not_attached',
-      'store_unreadable',
-      'attached_list_unreadable',
-      'space_missing',
-      'binding_conflict',
-      'search_failed',
-      'requests_unavailable',
-      'a raw server sentence',
-    ]
+    const codes = [...SKIPPED_SOURCE_CODES, 'a raw server sentence']
     const response = finderResponse()
     response.coverage = codes.map((code, index) => away(`K${index}`, code))
     vi.mocked(searchGlobalPlanningWorkItems).mockResolvedValue(response)
@@ -392,8 +383,11 @@ describe('global task finder', () => {
     const text = wrapper.get('.finder-feedback').text()
     expect(text).not.toContain('finder.reasons')
     expect(text).not.toContain('a raw server sentence')
-    // Seven codes name a reason of their own, and the raw sentence falls in `other`.
-    expect(wrapper.findAll('.finder-skipped-line')).toHaveLength(8)
+    // Eight codes name a reason of their own, and the raw sentence falls in `other`.
+    const lines = wrapper.findAll('.finder-skipped-line').map((line) => line.text())
+    expect(lines).toHaveLength(9)
+    // A space only a set-aside file holds says so, not «Could not be read».
+    expect(lines).toContain(`${globalFinderMessages.en.finder.reasons.store_ambiguous}: K2`)
     expect(text).toContain(globalFinderMessages.en.finder.reasons.requests_unavailable)
     expect(text).toContain(globalFinderMessages.en.finder.reasons.other)
   })

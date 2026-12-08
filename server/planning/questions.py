@@ -464,6 +464,24 @@ def end(
     return ended
 
 
+def latest_asked(conn: sqlite3.Connection, work_item_id: str, purpose: str) -> sqlite3.Row | None:
+    """The latest request of `purpose` asked on the item itself, whatever its status; None
+    when it has none.
+
+    Asked on the item means its `request_created` stands on that item: a request a merge
+    moved here keeps that event on the item it was asked on, so it is never this item's.
+    """
+
+    found: sqlite3.Row | None = conn.execute(
+        "SELECT r.* FROM work_item_events e JOIN work_item_requests r"
+        " ON r.request_id = e.detail AND r.work_item_id = e.work_item_id"
+        " WHERE e.work_item_id = ? AND e.action = 'request_created' AND r.purpose = ?"
+        " ORDER BY e.id DESC LIMIT 1",
+        (work_item_id, purpose),
+    ).fetchone()
+    return found
+
+
 def log_event(
     conn: sqlite3.Connection, work_item_id: str, action: str, request_id: str, author: str | None
 ) -> int:

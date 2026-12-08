@@ -665,6 +665,9 @@ export const ru = {
     attachConfirm: 'Присоединить',
     attachFailed: 'Не удалось присоединить сессию: {message}',
     launchFailed: 'Запуск отклонён: {message}',
+    stopUnconfirmed:
+      'Остановка не подтверждена: за запуском продолжают следить, его можно остановить ещё раз.',
+    stopRefused: 'Остановка отклонена: {message}',
   },
   scope: {
     all: 'Все задачи',

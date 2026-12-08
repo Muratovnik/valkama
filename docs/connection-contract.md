@@ -194,9 +194,15 @@ phrase finds an item when it stands in the id of one of its projects as well.
 
 `search_work_items` takes `queries`, a list of at most 10, as well as or instead
 of `query`, which is then the first of them; one of the two is required. Each is
-read with the same filters, `limit` and `offset`, and each item comes once, in
-the order of the first query finding it, with `found_by` naming every query that
-found it when there were several. The page is `truncated` when any query's was.
+read with the same filters, and `limit` and `offset` count places in each
+query's own order, as for one query. An item's place is the best one any query
+gives it: it comes once, on the page holding that place, with `found_by` naming
+every query that found it when there were several, a query placing it on a later
+page included. On a page the items stand in the order of the first query finding
+them there, each query's in its own order, so walking every `next_offset` until
+it is `null` returns each item once. The page is `truncated` when any query's
+was, and the next page may then hold fewer items, or none, where the later places
+hold items already returned.
 When every word of a query of several words finds fewer than three items on a
 first page, the answer adds `any_word`: up to five rows a query, none already on
 the page, of the items whose title or description holds any of its words, best
@@ -849,11 +855,15 @@ the name and the projects commits the store, then writes the registry once; when
 the registry refuses, the space stands as saved and the answer's `registry` says
 `refused` with its `reason`, so the same save naming the space writes the projects
 again. A change of key, or a removal, writes the registry first and commits the store
-after it, putting back what that write changed if the commit fails. Before either
-commits, the registry's changes are tried, so a missing folder refuses the whole
-save. The answer is `operation` (`created`, `edited` or `removed`), the space's
-record as `GET /api/planning/spaces` lists it with its `space_ref` (both `null` once
-removed), and `registry`, whose `status` is `written`, `unchanged` or `refused`.
+after it, putting back what that write changed if the commit fails, and only that:
+the answer's `code` is then `store_refused`. A project another command changed before
+or after that write keeps its change. When that write changed the same project, the
+registry is left as it stands rather than overwritten: the store keeps its former
+state, and the answer's `code` is `registry_diverged`, its message naming the project
+and `valkama projects check`. Before either commits, the registry's changes are
+tried, so a missing folder refuses the whole save. The answer is `operation`
+(`created`, `edited` or `removed`), the space's record as `GET /api/planning/spaces`
+lists it with its `space_ref` (both `null` once removed), and `registry`, whose `status` is `written`, `unchanged` or `refused`.
 
 A refusal changes nothing and carries a `code`: `name_taken`, `key_taken`,
 `key_invalid`, `key_underivable` (a name with no Latin letter), `key_issued`,
@@ -2391,7 +2401,7 @@ spaces» lists: those of the store this service writes and of each attached stor
 opens, as the directory of spaces and the read of every source's questions take them
 ([The panel of open questions](#the-panel-of-open-questions)). Each `oldest` is chosen
 across the stores. A source those reads could not reach is named in `coverage` with
-their reason and counted nowhere: an attached store that does not open
+their reason and counted nowhere: an attached store that does not open, or opens and names no identity
 (`store_unreadable`), which names no identity, so only a space the registry binds there
 is named; an attached store with no questions (`requests_unavailable`); and a space the
 registry binds in a store this service neither writes nor has attached. A store an earlier build wrote counts its questions alone, since its
@@ -3305,6 +3315,35 @@ is never without a source between the two. When the shell turns out to show a pa
 with no space stream, the same stream stays open as that page's. The start happens
 once per tab: a space stream that drops and reconnects does not open it again.
 
+### Stopping a launch
+
+`POST /api/execution/stop` with `{"work_item": "MAIN-12"}` asks to end the agent
+client this server launched on that item, with every process it started. The item
+keeps its claim and its history. A refused stop is a 422 with `"error":
+"launch_refused"` and a `message` that says why, and changes nothing: the item has no
+launch in this process, its launch is still starting, or another stop of it is under
+way. Anything else is a 200 with the launch's `reference`, `launch_id`,
+`execution_id`, `session_id` and `client_session_id`, and the fields that say what
+came of it:
+
+| `stopped` | `exit_code` | Meaning |
+|---|---|---|
+| `true` | the code it exited with | The stop saw the process end. Its attempt is recorded `cancelled`, unless its client had delivered its result before it went: then the attempt is judged by that result, as an ending the server sees by itself is. `tree` is `false` when not every process the client started was seen to end, and the item's note says so. |
+| `false` | the code it exited with | The process had already ended when the stop came, before the server saw it. The stop did not end it, and the attempt keeps its own verdict, recorded as if the server had seen it end by itself. |
+| `false` | `null` | Not confirmed: the process was not seen to end. `failed` is `true` when stopping its processes raised, and absent when they were asked to stop and the client still runs. Nothing about the attempt has ended. The server still watches the launch: it can be stopped again, and its end is recorded when it comes, as the stop's unless its client delivered a result first. The item gets a note that the stop is not confirmed. |
+
+An unconfirmed stop whose kill raised, with the identifiers shortened:
+
+```json
+{"reference": "MAIN-12", "launch_id": "launch-…", "execution_id": "…",
+ "session_id": "…", "client_session_id": "…",
+ "stopped": false, "exit_code": null, "tree": false, "failed": true}
+```
+
+A stop that ended the process also carries the `cwd` it ran in. The web client tells
+the owner beside the Stop button when a stop was refused or is not confirmed; a stop
+with an exit code needs no word there, since the attempt's record says how it ended.
+
 ### Pins
 
 A person pins an item to keep it in the side panel whether or not anyone is
@@ -3677,7 +3716,19 @@ What moves to the survivor:
 - the discussion comments, including those bound to a step;
 - the requests, so a pending one goes on standing on the survivor and can be
   answered there; a [list](#a-list-on-a-comment) goes with the comment it stands
-  under, so the list of a report stays with the report on the merged item;
+  under, so the list of a report stays with the report on the merged item.
+  A merged item's [question of review](#review-asks-the-owner) is the exception:
+  it asks about the work as it stood in review in the merged item, so the merge
+  ends it `expired` with `expired_reason: withdrawn` and it moves to the survivor
+  closed, as history. Only a review the survivor asked itself completes or
+  returns it. When the survivor and a merged item both stand in review, the
+  survivor's own question ends the same way and the merge asks one new question
+  of review on the survivor, as entering review asks one: its `to_check` holds the
+  `to_check` of each item in review under that item's reference, the survivor's
+  first, and a merge whose joined `to_check` would pass 8000 characters is
+  refused, writing nothing. A survivor elsewhere is asked when it enters review
+  with a `to_check` that covers the merged work. A warning names each question
+  the merge ended this way and the one it asked;
 - **since 2.5**, comments move by thread: a comment root moves with its replies
   and its resolved mark, a report's thread stays with the report on the merged
   item, and the replies under a question move with the question. `moved.comments`
@@ -3733,8 +3784,9 @@ and `warnings` and `overridden` when there are any:
  "warnings": ["MAIN-13 stays under MAIN-4; MAIN-12 keeps its own parent"]}
 ```
 
-A warning names a merged item that had another parent than the survivor, and one
-whose pending requests now wait on the survivor. The HTTP write answers with the full survivor and the same
+A warning names a merged item that had another parent than the survivor, one
+whose question of review the merge ended, the survivor's new question of review,
+and one whose pending requests now wait on the survivor. The HTTP write answers with the full survivor and the same
 `merged`, `warnings` and `overridden`; the tool answers with the acknowledgement
 unless `verbose` is true. Why it moves what it moves is
 [ADR 0013](decisions/0013-merging-work-items.md).
@@ -4247,6 +4299,12 @@ That moment is the one every read gives a closed item: a chain member's `closed_
 follows it, and `GET /api/planning/volumes` counts the item closed at it. An item filed
 straight into a finished state, which never moved, closed when it was filed.
 
+A move into the finished state the item already stands in is no entry: it writes
+nothing, so `closed_at`, `last_claim_ref`, the revision and the history stay as the
+close left them, and the answer is the item as it stands with the warning `MAIN-12 is
+in Done already`. A move from one finished state into another, and a close after a
+reopen, are new entries.
+
 The Work filter's «Closed in a period» reads `closed_at`, and keeps exactly the cards
 `GET /api/planning/volumes` counts as completed or cancelled for the same days. The board's
 address names that condition by the planning module's state keys `period` (`today`, `week`,
@@ -4385,7 +4443,11 @@ cancelled.`; one with a summary keeps its `done` and gets `next` `Nothing: cance
 with MAIN-3, the goal or stage it served.`, the summary before staying a report in
 its comments. The goal's or stage's `reason`, when the move gives one, is each
 summary's `why`. Their claims and step claims end and their requests end as
-[a close ends the claims](#a-close-ends-the-claims) says. An item of the list whose
+[a close ends the claims](#a-close-ends-the-claims) says. What was put off until an
+item of the list comes back as that item closes, as [putting work off](#putting-work-off)
+says, unless the cancel closes it too: the goal or stage itself, or another item of the
+list, put off until its own work is cancelled where it stands, and the cancel ends its
+condition. An item of the list whose
 workflow reaches no `cancelled` state refuses the whole cancel, before any list is
 handed over: `[transition] MAIN-14 is under MAIN-3 and cannot be cancelled from where
 it stands`. `cancels` with any other move, a task's cancel among them, is refused with
@@ -4622,6 +4684,16 @@ session that asked withdraws the question (`not_asker`, 403, for anyone else, a
 person included); the withdrawal, `expired` with `expired_reason: withdrawn`,
 returns the item to `ready` with the reason `review withdrawn`, and its record
 says `carried_out: ready`. A returned item keeps `started_at`.
+
+An item has one live question of review: the latest one asked on it, by its last
+move into review or by a merge that joined work in review into it while it stood
+there (see [merging](#merging-items-that-are-one-change)), and only while it stands there. Entering review
+ends any older question of review still pending on the item, `expired` with
+`expired_reason: withdrawn`, before it asks the new one. Only the live question
+moves the item. A merge by an earlier build could leave another one pending on its
+survivor, in review or elsewhere; its answer or withdrawal is recorded, moves
+nothing, and its record carries no `carried_out` but `warnings`, one line starting
+`this review question no longer applies`.
 
 Leaving review by any other move ends the question: a close as
 [a close ends the claims](#a-close-ends-the-claims) says, and a move to an open
@@ -5390,8 +5462,30 @@ of the coverage is one space, by `space_ref`. Their list envelopes include sourc
 coverage and a truncation flag. A source that was not read says why in `reason`,
 as one stable code: `store_not_attached` (a project's space lives in a store this
 server neither owns nor has attached), `store_unreadable` (an attached store could
-not be opened), `attached_list_unreadable` (the list of attached stores could not
-be read), `space_missing` (the store holds no such space), `search_failed` (the
+not be opened, or opened and named no identity, or its file now holds another store
+than the one it held when attached: such a store costs its own spaces alone,
+wherever it stands on the list, and a copy of it is not read in its place while
+the main store or an entry that recorded it stands for it),
+`attached_list_unreadable` (the list of attached stores could not be read),
+`store_ambiguous` (only a set-aside file holds the space: a file that carries the
+identity of a store read from another file on the list). One identity is read from
+one file: the main store for its own; else the attached entry that recorded that
+identity when it was attached, first on the list, whether its file can be read now
+or not; else, among the entries that record none, the first readable file on the
+list that carries it. Every other file carrying the identity is set aside, and the
+directory and every read take the same file. The set-aside file is usually a copy,
+as `store.copy_store` makes one, but the files cannot tell a copy from its store:
+an entry attached while its file could not be read records none, so a copy of that
+store attached while the file still could not be read records the identity, and
+the store's own file is set aside once it is back. A set-aside file's `detail`
+therefore names the entry read instead without calling either file a copy, and,
+when that entry is attached rather than the main store, says to detach it if it is
+the copy. `GET /api/scopes` and `valkama scopes --json` give a set-aside file
+`available: false` with `store_ambiguous` in `reason`, or `store_replaced` for a
+file that holds another store than the one it recorded, and list none of its
+spaces; the search across scopes (`GET /api/search?scope=all`) names either in
+`skipped` and returns none of its hits. Further codes:
+`space_missing` (the store holds no such space), `search_failed` (the
 store opened but the search failed there) or `requests_unavailable` (an attached
 store predates human requests). The exact reads and writes name one space by
 `scope_kind=space` with `data_scope_id` and `space_key`; a read may narrow it with
@@ -5402,6 +5496,21 @@ store's ahead of an attached store's, before it cuts the page; a query that is a
 first the same way. A request detail or mutation returns the confirmed request with
 its target; attached stores remain read-only. Existing Planning searches and
 the complete space read model keep their existing scope and limits.
+
+Each entry of the list of attached stores records the store its file carried, in
+one of three forms: no `data_scope_id` key (attached before identities were
+recorded), `null` (its file could not be read when it was attached) or the
+identity its file carried then. An attach records the identity of
+the new file only while the main store and every listed entry without the key can
+be read, since such a file might be the store it was copied from; it records the
+identity of an entry that has none, in either form, under the same condition, when
+that entry's file can be read and no other listed file carries the identity. An
+entry recorded `null` holds back no attach: its file named no store when attached,
+and it may be a path a store is created at later. Two files on the list that carry
+one identity and record none therefore keep none, and the order of the list
+decides between them. An attach reads the files it needs, the new one first, and
+spends about a second on them in all, so locked files do not hold the list for
+long; a file it has not read by then counts as one that cannot be read.
 
 An attached store is read as it is and never migrated, so one another build wrote
 may lack a table or a column a read names. The stamp does not tell, since an added
@@ -5773,7 +5882,10 @@ How a switch goes:
 
 1. The front reads the launcher manifest before every request it forwards, and
    every 2 seconds while the client is idle. A launcher that is not `installed`
-   names no release, and the session keeps the one it has.
+   names no release, and the session keeps the one it has. A read that names no
+   release, or that fails, is made again at the next check even when the
+   manifest has not changed since, so a file that could not be read for a
+   moment does not hold the session back.
 2. A switch waits for the request in flight to be answered: one lock covers a
    request's round trip and a switch, so a request finishes on the backend that
    received it and is never sent twice.

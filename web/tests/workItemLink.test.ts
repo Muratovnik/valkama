@@ -79,15 +79,22 @@ describe('what a work item address leads to', () => {
     expect(await read('TASK-1')).toMatchObject({ kind: 'no-space', space: 'TASK' })
   })
 
-  it('never says an item is missing while a store that may hold it did not answer', async () => {
-    serve(
-      nothingFound('TASK-1', [
-        { status: 'searched', reason: null },
-        { status: 'unavailable', reason: 'store_unreadable' },
-      ]),
-    )
-    expect(await read('TASK-1')).toEqual({ kind: 'unreadable', reference: 'TASK-1', space: 'TASK' })
-  })
+  // A set-aside copy of a store may hold the item too, as an unopened store may.
+  for (const reason of ['store_unreadable', 'store_ambiguous']) {
+    it(`never says an item is missing while a store that may hold it did not answer: ${reason}`, async () => {
+      serve(
+        nothingFound('TASK-1', [
+          { status: 'searched', reason: null },
+          { status: 'unavailable', reason },
+        ]),
+      )
+      expect(await read('TASK-1')).toEqual({
+        kind: 'unreadable',
+        reference: 'TASK-1',
+        space: 'TASK',
+      })
+    })
+  }
 
   it('leaves a failed search to the caller rather than calling the item missing', async () => {
     serve({ error: { code: 'unavailable', message: 'project_registry_unavailable' } }, 409)

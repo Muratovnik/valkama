@@ -370,6 +370,24 @@ class SessionTouchTests(StoreCase):
         assert row is not None
         self.assertEqual(("2026-10-31T10:00:07Z", "C:/w"), (row["last_seen"], row["cwd"]))
 
+    def test_an_event_the_stores_clock_stamped_before_its_time_still_counts(self) -> None:
+        """The store's clock reads behind a hook's: an end of .900 is stamped .400.
+
+        A start of .600 the spool delivers next happened before that end, though the end
+        arrived, by the store's clock, before the start happened. The start is history.
+        """
+
+        sessions.touch(self.conn, "S", client="claude", at="2026-10-31T10:00:00.000Z")
+        self.conn.execute(
+            "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
+            " occurred_at, received_at, session_id)"
+            " VALUES (?, 'session_end', 'confirmed', 'hook', ?, ?, 'S')",
+            (UID_A, "2026-10-31T10:00:00.900Z", "2026-10-31T10:00:00.400Z"),
+        )
+        self.assertFalse(
+            sessions.touch(self.conn, "S", client="claude", at="2026-10-31T10:00:00.600Z")
+        )
+
     def test_a_time_that_is_not_a_timestamp_is_refused(self) -> None:
         with self.assertRaises(ValueError):
             sessions.touch(self.conn, "S", client="claude", at="now")
@@ -535,6 +553,332 @@ class IngestTests(StoreCase):
         row = self.session()
         assert row is not None
         self.assertEqual("ended", row["status"])
+
+    def test_within_one_second_the_order_the_events_happened_in_decides(self) -> None:
+        """A start queued in the spool and drained after its session's end is history."""
+
+        start_at, end_at = "2026-10-31T10:00:00.100Z", "2026-10-31T10:00:00.900Z"
+        for round_, order in enumerate(("end first", "start first")):
+            with self.subTest(order=order):
+                session = f"order-{round_}"
+                start = lifecycle(
+                    event="session-start",
+                    session_id=session,
+                    uid=numbered_uid(round_, 0),
+                    at=start_at,
+                    source="startup",
+                )
+                end = lifecycle(
+                    event="session-end",
+                    session_id=session,
+                    uid=numbered_uid(round_, 1),
+                    at=end_at,
+                    reason="prompt_input_exit",
+                )
+                if order == "end first":
+                    self.write(end)
+                    self.spool_event(start)
+                    self.assertEqual(1, ingest.drain(self.light(), self.spool).inserted)
+                else:
+                    self.write(start)
+                    self.write(end)
+                row = self.session(session)
+                assert row is not None
+                self.assertEqual(
+                    ("ended", "2026-10-31T10:00:00Z", "ended", "2026-10-31T10:00:00Z"),
+                    (row["status"], row["ended_at"], row["attention"], row["last_seen"]),
+                )
+                kept = self.conn.execute(
+                    "SELECT kind, occurred_at FROM execution_events WHERE session_id = ?"
+                    " ORDER BY occurred_at",
+                    (session,),
+                ).fetchall()
+                self.assertEqual(
+                    [("session_start", start_at), ("session_end", end_at)],
+                    [tuple(event) for event in kept],
+                    "the old start stays in the history",
+                )
+                # The same end delivered again inserts nothing and changes nothing.
+                self.assertEqual(0, self.write(end))
+                again = self.session(session)
+                assert again is not None
+                self.assertEqual(tuple(row), tuple(again))
+
+    def test_an_end_reported_from_inside_a_subagent_is_the_sessions_own(self) -> None:
+        """A session's end carries the agent that was running when it came, at .900.
+
+        A start is the session's whatever agent it names, and so is an end: a start of
+        .500 the spool delivers next happened before the end, and reopens nothing.
+        """
+
+        self.write(
+            lifecycle(event="session-start", uid=UID_A, at="2026-10-31T10:00:00.100Z"),
+            lifecycle(event="session-end", uid=UID_B, at="2026-10-31T10:00:00.900Z", agent_id="a1"),
+        )
+        self.spool_event(lifecycle(event="session-start", uid=UID_C, at="2026-10-31T10:00:00.500Z"))
+        self.assertEqual(1, ingest.drain(self.light(), self.spool).inserted)
+        row = self.session()
+        assert row is not None
+        self.assertEqual(("ended", "2026-10-31T10:00:00Z"), (row["status"], row["ended_at"]))
+
+    def test_a_new_start_after_the_end_reopens_the_session_in_its_second_too(self) -> None:
+        for round_, resumed_at in enumerate(
+            ("2026-10-31T10:00:00.950Z", "2026-10-31T10:00:03.000Z")
+        ):
+            with self.subTest(resumed_at=resumed_at):
+                session = f"resumed-{round_}"
+                self.write(
+                    lifecycle(
+                        event="session-start",
+                        session_id=session,
+                        uid=numbered_uid(round_, 0),
+                        at="2026-10-31T10:00:00.100Z",
+                    ),
+                    lifecycle(
+                        event="session-end",
+                        session_id=session,
+                        uid=numbered_uid(round_, 1),
+                        at="2026-10-31T10:00:00.900Z",
+                    ),
+                    lifecycle(
+                        event="session-start",
+                        session_id=session,
+                        uid=numbered_uid(round_, 2),
+                        at=resumed_at,
+                        source="resume",
+                    ),
+                )
+                row = self.session(session)
+                assert row is not None
+                self.assertEqual(
+                    ("active", None, resumed_at[:19] + "Z"),
+                    (row["status"], row["ended_at"], row["last_seen"]),
+                )
+
+    def copied(self, session: str, at: str, agent: str | None = None, uid: str = UID_C) -> None:
+        """A transcript copy Valkama recorded, stamped with the time it was made."""
+
+        self.conn.execute(
+            "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
+            " occurred_at, client, session_id, agent_id)"
+            " VALUES (?, 'transcript_archived', 'confirmed', 'valkama', ?, 'claude', ?, ?)",
+            (uid, at, session, agent),
+        )
+        self.conn.commit()
+
+    def test_what_is_not_the_sessions_own_event_leaves_its_second_to_it(self) -> None:
+        """A parent's turn end at .300 lands after a row of .320 that is not its own.
+
+        A subagent's hook, its launch or a transcript copy can commit while the parent's
+        hook waits for the lock. None of them says where the parent's own turn stands,
+        so the turn end still makes it wait, a permission notice still blocks it, and
+        the end still ends it.
+        """
+
+        at = "2026-10-31T10:00:05.320Z"
+        others = {
+            "a subagent's start": lambda session, uid: self.write(
+                lifecycle(
+                    event="subagent-start",
+                    session_id=session,
+                    uid=uid,
+                    at=at,
+                    agent_id="a1",
+                    agent_type="Explore",
+                )
+            ),
+            "a launch it reported": lambda session, uid: self.write(
+                launch_event(uid, at=at, session_id=session)
+            ),
+            "a transcript copy": lambda session, uid: self.copied(session, at, uid=uid),
+        }
+        for round_, (name, other) in enumerate(others.items()):
+            for step, (event, fields, expected) in enumerate(
+                (
+                    ("stop", {}, ("active", "waiting")),
+                    (
+                        "notification",
+                        {"notification_type": "permission_prompt"},
+                        ("active", "blocked"),
+                    ),
+                    ("session-end", {}, ("ended", "ended")),
+                )
+            ):
+                with self.subTest(other=name, event=event):
+                    session = f"second-{round_}-{step}"
+                    case = round_ * 3 + step
+                    self.write(
+                        lifecycle(
+                            event="session-start",
+                            session_id=session,
+                            uid=numbered_uid(case, 0),
+                            at="2026-10-31T10:00:00.000Z",
+                        ),
+                        lifecycle(
+                            event="user-prompt-submit",
+                            session_id=session,
+                            uid=numbered_uid(case, 1),
+                            at="2026-10-31T10:00:05.100Z",
+                        ),
+                    )
+                    other(session, numbered_uid(case, 2))
+                    self.write(
+                        lifecycle(
+                            event=event,
+                            session_id=session,
+                            uid=numbered_uid(case, 3),
+                            at="2026-10-31T10:00:05.300Z",
+                            **fields,
+                        )
+                    )
+                    row = self.session(session)
+                    assert row is not None
+                    self.assertEqual(expected, (row["status"], row["attention"]))
+
+    def test_a_copy_of_its_transcript_does_not_make_a_subagents_stop_history(self) -> None:
+        self.write(
+            lifecycle(
+                event="subagent-start",
+                uid=UID_A,
+                at="2026-10-31T10:00:00.000Z",
+                agent_id="a1",
+                agent_type="Explore",
+            )
+        )
+        self.copied("S", "2026-10-31T10:00:09.000Z", agent="a1")
+        self.write(
+            lifecycle(
+                event="subagent-stop", uid=UID_B, at="2026-10-31T10:00:05.000Z", agent_id="a1"
+            )
+        )
+        row = self.session(sessions.subagent_session_id("S", "a1"))
+        assert row is not None
+        self.assertEqual(
+            ("ended", "2026-10-31T10:00:05Z", "2026-10-31T10:00:05Z"),
+            (row["status"], row["ended_at"], row["last_seen"]),
+        )
+
+    def test_the_second_is_settled_by_reading_only_what_arrived_since(self) -> None:
+        """The reads walk the rows that arrived since the time they ask about, not the session.
+
+        Rows are given the arrival time a real run gives them, an hour before the
+        event; a read's cost must not grow with how many there are. The second read is
+        a subagent's row whose start its launch set, before any of its own events.
+        """
+
+        reads = {
+            "happened later": lambda session: sessions._happened_later(
+                self.conn, session, "2026-10-31T10:00:00.500Z"
+            ),
+            "own event known": lambda session: sessions._own_event_known(
+                self.conn, session, "a1", "2026-10-31T10:00:00.500Z", "2026-10-31T10:00:00Z"
+            ),
+        }
+
+        def steps(session: str, earlier: int, read) -> int:
+            self.conn.executemany(
+                "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
+                " received_at, occurred_at, session_id)"
+                " VALUES (?, 'turn_end', 'confirmed', 'hook', ?, ?, ?)",
+                [
+                    (
+                        f"{session}-{n}",
+                        "2026-10-31T09:00:00.000Z",
+                        "2026-10-31T09:00:00.000Z",
+                        session,
+                    )
+                    for n in range(earlier)
+                ],
+            )
+            self.conn.commit()
+            counted = [0]
+
+            def step() -> int:
+                counted[0] += 1
+                return 0
+
+            self.conn.set_progress_handler(step, 1)
+            try:
+                self.assertFalse(read(session))
+            finally:
+                self.conn.set_progress_handler(None, 1)
+            return counted[0]
+
+        for name, read in reads.items():
+            with self.subTest(read=name):
+                few = steps(f"{name}-100", 100, read)
+                many = steps(f"{name}-10000", 10_000, read)
+                self.assertGreater(few, 0)
+                self.assertLessEqual(
+                    many, few + 20, f"{few} steps behind 100 rows, {many} behind 10 000"
+                )
+
+    def test_a_long_running_agents_stop_reads_no_more_for_how_long_it_ran(self) -> None:
+        """An agent started at 08:00 stops at 10:00, after its session wrote many rows.
+
+        Its start is known, so the stop's time cannot be its earliest: the stop must not
+        read what the session wrote while the agent ran to learn that.
+        """
+
+        def steps(session: str, earlier: int) -> int:
+            self.write(
+                lifecycle(
+                    event="subagent-start",
+                    session_id=session,
+                    uid=numbered_uid(earlier, 0),
+                    at="2026-10-31T08:00:00.000Z",
+                    agent_id="a1",
+                    agent_type="Explore",
+                    cwd="C:/work",
+                )
+            )
+            self.conn.executemany(
+                "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
+                " received_at, occurred_at, session_id)"
+                " VALUES (?, 'turn_end', 'confirmed', 'hook', ?, ?, ?)",
+                [
+                    (
+                        f"{session}-{n}",
+                        "2026-10-31T09:00:00.000Z",
+                        "2026-10-31T09:00:00.000Z",
+                        session,
+                    )
+                    for n in range(earlier)
+                ],
+            )
+            self.conn.commit()
+            counted = [0]
+
+            def step() -> int:
+                counted[0] += 1
+                return 0
+
+            self.conn.set_progress_handler(step, 1)
+            try:
+                current = sessions.touch(
+                    self.conn,
+                    sessions.subagent_session_id(session, "a1"),
+                    client="claude",
+                    at="2026-10-31T10:00:00.500Z",
+                    parent_session_id=session,
+                    agent_id="a1",
+                )
+            finally:
+                self.conn.set_progress_handler(None, 1)
+            self.conn.commit()
+            self.assertTrue(current)
+            row = self.session(sessions.subagent_session_id(session, "a1"))
+            assert row is not None
+            self.assertEqual(
+                ("2026-10-31T08:00:00Z", "2026-10-31T10:00:00Z"),
+                (row["started_at"], row["last_seen"]),
+            )
+            return counted[0]
+
+        few = steps("long-100", 100)
+        many = steps("long-10000", 10_000)
+        self.assertGreater(few, 0)
+        self.assertLessEqual(many, few + 20, f"{few} steps behind 100 rows, {many} behind 10 000")
 
     def test_a_subagent_has_its_own_row_under_its_parent(self) -> None:
         self.write(lifecycle(event="session-start", uid=UID_A, at="2026-10-31T10:00:00.000Z"))
@@ -1307,6 +1651,10 @@ def agent_launch(**overrides: object) -> dict:
     return payload
 
 
+#: The answer of an Agent call the session waited for: it comes once the agent stopped.
+FOREGROUND = {"status": "completed", "agentId": "a4d2c8f1e0b3a297"}
+
+
 def launch_event(uid: str = UID_A, at: str = "2026-10-31T10:00:00.000Z", **overrides: object):
     return normalize.lifecycle_event(
         "claude", "post-tool-use", agent_launch(**overrides), event_uid=uid, occurred_at=at
@@ -1342,6 +1690,22 @@ class AgentLaunchNormalizeTests(unittest.TestCase):
         record = launch_event(tool_response={"status": "completed", "agentId": "fore"})
         assert record is not None
         self.assertEqual(("fore", "Проверить экспорт"), (record.agent_id, record.label))
+
+    def test_the_answers_status_is_kept_only_as_one_it_reads(self) -> None:
+        """`completed` says the agent stopped, `async_launched` that it runs on."""
+
+        for status, kept in {
+            "completed": "completed",
+            "async_launched": "async_launched",
+            "remote_launched": None,
+            "Completed": None,
+            None: None,
+            7: None,
+        }.items():
+            with self.subTest(repr(status)):
+                record = launch_event(tool_response={"status": status, "agentId": "a1"})
+                assert record is not None
+                self.assertEqual(kept, record.reason)
 
     def test_the_former_tool_name_is_the_same_tool(self) -> None:
         record = launch_event(tool_name="Task")
@@ -1500,13 +1864,281 @@ class AgentLaunchIngestTests(StoreCase):
                 agent_id="a4d2c8f1e0b3a297",
             )
         )
-        self.write(launch_event(at="2026-10-31T10:04:02.000Z"))
+        self.write(launch_event(at="2026-10-31T10:04:02.000Z", tool_response=FOREGROUND))
         row = self.row()
         assert row is not None
         self.assertEqual("Проверить экспорт", row["label"])
         self.assertEqual("ended", row["status"])
         self.assertEqual("2026-10-31T10:04:00Z", row["ended_at"])
         self.assertEqual("2026-10-31T10:04:00Z", row["last_seen"])
+
+    def test_a_label_delivered_before_the_agents_own_events_leaves_them_their_say(self) -> None:
+        """A foreground agent's answer names it at 10:04:02; its own start and stop wait.
+
+        The spool delivers them in the order they happened; a direct stop can still
+        land before a start the spool held, so both orders are taken. How an event
+        arrives changes nothing in what it does, so each is written as it comes.
+        """
+
+        agent = "a4d2c8f1e0b3a297"
+        for round_, start_first in enumerate((True, False)):
+            with self.subTest(start_first=start_first):
+                session = f"fore-{round_}"
+                start = lifecycle(
+                    event="subagent-start",
+                    session_id=session,
+                    uid=numbered_uid(round_, 1),
+                    at="2026-10-31T10:00:00.000Z",
+                    agent_id=agent,
+                    agent_type="Explore",
+                )
+                stop = lifecycle(
+                    event="subagent-stop",
+                    session_id=session,
+                    uid=numbered_uid(round_, 2),
+                    at="2026-10-31T10:04:00.000Z",
+                    agent_id=agent,
+                )
+                self.write(
+                    launch_event(
+                        numbered_uid(round_, 0),
+                        at="2026-10-31T10:04:02.000Z",
+                        session_id=session,
+                        tool_response=FOREGROUND,
+                    )
+                )
+                row_id = sessions.subagent_session_id(session, agent)
+                for record in (start, stop) if start_first else (stop, start):
+                    self.write(record)
+                    row = self.session(row_id)
+                    assert row is not None
+                    # Between its two events the agent is still not running: the
+                    # answer said it had stopped by 10:04:02.
+                    self.assertEqual("ended", row["status"])
+                row = self.session(row_id)
+                assert row is not None
+                self.assertEqual(
+                    (
+                        "Проверить экспорт",
+                        "ended",
+                        "2026-10-31T10:00:00Z",
+                        "2026-10-31T10:04:00Z",
+                        "2026-10-31T10:04:00Z",
+                    ),
+                    (
+                        row["label"],
+                        row["status"],
+                        row["started_at"],
+                        row["ended_at"],
+                        row["last_seen"],
+                    ),
+                )
+
+    def test_a_foreground_label_whose_agents_stop_is_lost_never_shows_it_running(self) -> None:
+        """The answer says the agent stopped; a start that happened before it reopens nothing.
+
+        The start is taken a second before the answer and inside the answer's own second,
+        where only the events' milliseconds tell which came first.
+        """
+
+        agent = "a4d2c8f1e0b3a297"
+        for round_, started in enumerate(("2026-10-31T10:04:01.000Z", "2026-10-31T10:04:02.100Z")):
+            with self.subTest(started=started):
+                session = f"lost-{round_}"
+                row_id = sessions.subagent_session_id(session, agent)
+                self.write(
+                    launch_event(
+                        numbered_uid(round_, 0),
+                        at="2026-10-31T10:04:02.400Z",
+                        session_id=session,
+                        tool_response=FOREGROUND,
+                    )
+                )
+                row = self.session(row_id)
+                assert row is not None
+                self.assertEqual(
+                    ("ended", "2026-10-31T10:04:02Z"), (row["status"], row["ended_at"])
+                )
+                self.write(
+                    lifecycle(
+                        event="subagent-start",
+                        session_id=session,
+                        uid=numbered_uid(round_, 1),
+                        at=started,
+                        agent_id=agent,
+                        agent_type="Explore",
+                    )
+                )
+                row = self.session(row_id)
+                assert row is not None
+                self.assertEqual(
+                    ("Проверить экспорт", "ended", started[:19] + "Z", started[:19] + "Z"),
+                    (row["label"], row["status"], row["started_at"], row["last_seen"]),
+                )
+
+    def test_a_foreground_answer_ends_a_running_agent_whose_stop_was_lost(self) -> None:
+        """The agent's start went in directly; its stop is lost or still in the spool.
+
+        The answer of 10:04:02.400 says the agent had stopped by then, so its row ends at
+        that time, and a stop delivered later still says when it ended. An agent one of
+        whose own events happened after the answer was continued, and still runs.
+        """
+
+        agent = "a4d2c8f1e0b3a297"
+        for round_, continued in enumerate((False, True)):
+            with self.subTest(continued=continued):
+                session = f"running-{round_}"
+                row_id = sessions.subagent_session_id(session, agent)
+                self.write(
+                    lifecycle(
+                        event="subagent-start",
+                        session_id=session,
+                        uid=numbered_uid(round_, 0),
+                        at="2026-10-31T10:00:01.000Z",
+                        agent_id=agent,
+                        agent_type="Explore",
+                    )
+                )
+                if continued:
+                    self.write(
+                        lifecycle(
+                            event="notification",
+                            session_id=session,
+                            uid=numbered_uid(round_, 1),
+                            at="2026-10-31T10:04:02.600Z",
+                            agent_id=agent,
+                            notification_type="permission_prompt",
+                        )
+                    )
+                self.write(
+                    launch_event(
+                        numbered_uid(round_, 2),
+                        at="2026-10-31T10:04:02.400Z",
+                        session_id=session,
+                        tool_response=FOREGROUND,
+                    )
+                )
+                row = self.session(row_id)
+                assert row is not None
+                expected = ("active", None) if continued else ("ended", "2026-10-31T10:04:02Z")
+                self.assertEqual(
+                    ("Проверить экспорт", *expected), (row["label"], row["status"], row["ended_at"])
+                )
+                if continued:
+                    continue
+                self.write(
+                    lifecycle(
+                        event="subagent-stop",
+                        session_id=session,
+                        uid=numbered_uid(round_, 3),
+                        at="2026-10-31T10:04:00.000Z",
+                        agent_id=agent,
+                    )
+                )
+                row = self.session(row_id)
+                assert row is not None
+                self.assertEqual(
+                    ("ended", "2026-10-31T10:04:00Z", "2026-10-31T10:00:01Z"),
+                    (row["status"], row["ended_at"], row["started_at"]),
+                )
+
+    def test_a_start_after_a_foreground_answer_is_a_run_of_its_own(self) -> None:
+        """An agent continued after its call answered runs again: the answer was before it."""
+
+        self.write(launch_event(at="2026-10-31T10:04:02.000Z", tool_response=FOREGROUND))
+        self.start(at="2026-10-31T10:06:00.000Z")
+        row = self.row()
+        assert row is not None
+        self.assertEqual(("active", None), (row["status"], row["ended_at"]))
+
+    def test_a_launch_with_no_status_it_reads_prepares_the_row_as_before(self) -> None:
+        """Only `completed` says the agent stopped; a line an earlier build spooled has none."""
+
+        self.write(launch_event(tool_response={"agentId": "a4d2c8f1e0b3a297"}))
+        row = self.row()
+        assert row is not None
+        self.assertEqual("active", row["status"])
+
+    def test_a_background_launch_named_before_its_start_runs_and_ends_by_its_own_events(
+        self,
+    ) -> None:
+        self.write(launch_event(at="2026-10-31T10:00:00.400Z"))
+        row = self.row()
+        assert row is not None
+        self.assertEqual(("active", None), (row["status"], row["ended_at"]))
+        self.start(at="2026-10-31T10:00:00.700Z")
+        row = self.row()
+        assert row is not None
+        self.assertEqual(
+            ("Проверить экспорт", "active", None, "2026-10-31T10:00:00Z"),
+            (row["label"], row["status"], row["ended_at"], row["last_seen"]),
+        )
+        self.write(
+            lifecycle(
+                event="subagent-stop",
+                uid=UID_C,
+                at="2026-10-31T10:03:00.000Z",
+                agent_id="a4d2c8f1e0b3a297",
+            )
+        )
+        row = self.row()
+        assert row is not None
+        self.assertEqual(
+            ("Проверить экспорт", "ended", "2026-10-31T10:00:00Z", "2026-10-31T10:03:00Z"),
+            (row["label"], row["status"], row["started_at"], row["ended_at"]),
+        )
+
+    def test_an_agents_start_is_its_own_earliest_event_not_its_labels_time(self) -> None:
+        """A background launch at 09:59:59.950 names an agent that starts at 10:00:00.050.
+
+        The launch's second says when the parent reported it, not when the agent ran:
+        it stands only until one of the agent's own events is known. Taken in each order
+        the launch and the start reach the store: a stop after a known start leaves the
+        start's time, and a start the spool held behind its stop still moves it back.
+        """
+
+        agent = "a4d2c8f1e0b3a297"
+        orders = (
+            ("launch", "start", "stop"),
+            ("start", "launch"),
+            ("launch", "stop", "start"),
+        )
+        for round_, order in enumerate(orders):
+            with self.subTest(order=order):
+                session = f"early-{round_}"
+                records = {
+                    "launch": launch_event(
+                        numbered_uid(round_, 0), at="2026-10-31T09:59:59.950Z", session_id=session
+                    ),
+                    "start": lifecycle(
+                        event="subagent-start",
+                        session_id=session,
+                        uid=numbered_uid(round_, 1),
+                        at="2026-10-31T10:00:00.050Z",
+                        agent_id=agent,
+                        agent_type="Explore",
+                    ),
+                    "stop": lifecycle(
+                        event="subagent-stop",
+                        session_id=session,
+                        uid=numbered_uid(round_, 2),
+                        at="2026-10-31T10:03:00.000Z",
+                        agent_id=agent,
+                    ),
+                }
+                row_id = sessions.subagent_session_id(session, agent)
+                started = []
+                for name in order:
+                    self.write(records[name])
+                    row = self.session(row_id)
+                    assert row is not None
+                    started.append(row["started_at"])
+                if order[0] == "launch":
+                    # Before any of its own events, the launch's time is all there is.
+                    self.assertEqual("2026-10-31T09:59:59Z", started[0])
+                self.assertEqual(
+                    ("Проверить экспорт", "2026-10-31T10:00:00Z"), (row["label"], started[-1])
+                )
 
     def test_a_launch_is_a_sign_of_life_of_the_parent(self) -> None:
         self.write(launch_event())
@@ -1576,6 +2208,16 @@ class AgentLaunchIngestTests(StoreCase):
         }.items():
             with self.subTest(name):
                 self.assertIsNone(normalize.read_spool_line({**line, "label": value}))
+
+    def test_a_launch_status_reads_back_and_one_it_could_not_write_is_set_aside(self) -> None:
+        record = launch_event(tool_response={"status": "completed", "agentId": "a1"})
+        assert record is not None
+        line = json.loads(
+            normalize.spool_line(record, spooled_at="2026-10-31T11:00:00.000Z", reason="busy")
+        )
+        self.assertEqual((record, "2026-10-31T11:00:00.000Z"), normalize.read_spool_line(line))
+        self.assertIsNotNone(normalize.read_spool_line({**line, "reason": None}))
+        self.assertIsNone(normalize.read_spool_line({**line, "reason": "remote_launched"}))
 
 
 class AgentLaunchEntryTests(StoreCase):

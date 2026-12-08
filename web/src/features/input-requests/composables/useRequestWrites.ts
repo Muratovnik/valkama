@@ -96,6 +96,12 @@ export function useRequestWrites(host: {
   const requiresRefresh = ref(false)
   /** Declining was asked for once, and the next word on it decides. */
   const asked = ref(false)
+  /**
+   * The last write here was recorded and carried nothing out, as its answer's `warnings` said.
+   * Only that answer says it, so it stands until another write or another question, not until
+   * the next read of the list, which says nothing of it.
+   */
+  const warned = ref(false)
   const now = ref(Date.now())
   let generation = 0
   const request = computed(() => local.value.request)
@@ -118,6 +124,7 @@ export function useRequestWrites(host: {
     if (requestIdentity(entry) !== requestIdentity(local.value)) {
       generation++
       busy.value = false
+      warned.value = false
       forget()
     } else if (entry.request.revision < request.value.revision) return
     if (entry.request.status !== 'pending' && !changing.value) forget()
@@ -246,6 +253,7 @@ export function useRequestWrites(host: {
     busy.value = true
     error.value = ''
     listed.value = null
+    warned.value = false
     try {
       const result = await send(action, checked, draft)
       if (current !== generation || identity !== requestIdentity(local.value)) return 'held'
@@ -254,6 +262,7 @@ export function useRequestWrites(host: {
         return 'failed'
       }
       local.value = result
+      warned.value = Boolean(result.request.warnings?.length)
       await settle(result, action, right)
       return 'sent'
     } catch (error_) {
@@ -315,6 +324,7 @@ export function useRequestWrites(host: {
     stepBack,
     supported,
     unchanged,
+    warned,
     writable,
   }
 }

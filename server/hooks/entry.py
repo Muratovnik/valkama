@@ -363,6 +363,8 @@ def _resume(event: str, payload: dict) -> None:
 
     One indexed read of the store, read-only, on every call; a write only after a
     notice that waits, which the next call then no longer finds as the last event.
+    The write reads the wait again under the store's lock (`ingest.record`), so a
+    parallel call that read the same wait adds no second resume.
     """
 
     import _sqlite3

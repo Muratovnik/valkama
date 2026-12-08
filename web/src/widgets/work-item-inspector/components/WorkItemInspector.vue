@@ -215,7 +215,7 @@ const {
 })
 
 // Read for an item the read found, again on every refresh, while the card offers it.
-const { running, submitLaunch } = useInspectorExecution({
+const { running, submitLaunch, submitStop } = useInspectorExecution({
   busy,
   changed: reloaded,
   offered: () => offersExecution.value,
@@ -471,9 +471,10 @@ defineExpose({ close, openFrom })
               :executions="running.executions.value"
               :identity="`${projectId}:${resourceRef.resource_id}:${reference}`"
               :loading="running.loading.value"
+              :stop-notice="running.stopNotice.value"
               :writable="writable"
               @launch="running.openLaunch"
-              @stop="running.stop"
+              @stop="submitStop"
             />
             <InspectorMemory
               v-else-if="section === 'memory'"

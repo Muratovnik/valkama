@@ -105,13 +105,13 @@ class ADeliveredLaunchTests(ReaperHarness):
 
 
 class AFailedLaunchTests(ReaperHarness):
-    def fail(self) -> str:
+    def launch_that_fails(self) -> str:
         reference = self.launch("it fails")
         self.finish(reference, delivered=False, code=1)
         return reference
 
     def test_off_by_default_a_failed_launch_is_nothing(self) -> None:
-        self.fail()
+        self.launch_that_fails()
         self.reap()
         self.assertEqual([], self.shown)
 
@@ -124,9 +124,24 @@ class AFailedLaunchTests(ReaperHarness):
         self.reap()
         self.assertEqual([], self.shown)
 
+    def test_a_launch_that_ends_after_a_stop_that_could_not_see_it_end_is_nothing(self) -> None:
+        # The stop could not confirm the client ended; the kill it sent ends it later,
+        # with exit 1 and no result. Beside it a launch nobody stopped ends the same
+        # way in the same pass, and only that one is a failure to tell the owner of.
+        alert_settings.write(self.conn, {"locale": "en", "events": {"launchFailed": True}})
+        stopped = self.launch("stop me")
+        with mock.patch.object(runner.processes, "stop_process_tree", return_value=False):
+            executions.stop_work_item(self.conn, stopped)
+        failed = self.launch("it fails")
+        self.finish(stopped, delivered=False, code=1)
+        self.finish(failed, delivered=False, code=1)
+        self.reap()
+        self.assertEqual([failed], [message["tag"] for message in self.shown])
+        self.assertIn("launch failed", self.shown[0]["xml"])
+
     def test_turned_on_a_failed_launch_is_one_toast(self) -> None:
         alert_settings.write(self.conn, {"locale": "en", "events": {"launchFailed": True}})
-        reference = self.fail()
+        reference = self.launch_that_fails()
         self.reap()
         (message,) = self.shown
         self.assertEqual(reference, message["tag"])
@@ -134,7 +149,7 @@ class AFailedLaunchTests(ReaperHarness):
 
     def test_turned_on_a_second_pass_is_nothing(self) -> None:
         alert_settings.write(self.conn, {"locale": "en", "events": {"launchFailed": True}})
-        self.fail()
+        self.launch_that_fails()
         self.reap()
         self.shown.clear()
         self.reap()
@@ -142,7 +157,7 @@ class AFailedLaunchTests(ReaperHarness):
 
     def test_alerts_turned_off_win_over_the_event(self) -> None:
         alert_settings.write(self.conn, {"enabled": False, "events": {"launchFailed": True}})
-        self.fail()
+        self.launch_that_fails()
         self.reap()
         self.assertEqual([], self.shown)
 

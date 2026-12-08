@@ -1201,13 +1201,21 @@ def main(argv: list[str] | None = None) -> None:
     elif options.command == "released":
         _released_main(options)
     elif options.command == "scopes":
-        listing = federated_spaces()
+        try:
+            listing = federated_spaces()
+        except scopes.ScopeError as error:
+            raise SystemExit(f"scopes: {error}") from error
         if options.json:
             print(json.dumps(listing, ensure_ascii=False, indent=1))
         else:
             for scope in listing["scopes"]:
                 mark = "primary" if scope["primary"] else "attached"
-                state = "ok" if scope["available"] else f"UNAVAILABLE: {scope['detail']}"
+                if scope["available"]:
+                    state = "ok"
+                elif scope["reason"] in ("store_ambiguous", "store_replaced"):
+                    state = f"SET ASIDE: {scope['detail']}"
+                else:
+                    state = f"UNAVAILABLE: {scope['detail']}"
                 print(f"{scope['name']:<16} {mark:<9} {state}  {scope['path']}")
             for space in listing["planning_spaces"]:
                 print(
@@ -1215,10 +1223,16 @@ def main(argv: list[str] | None = None) -> None:
                     f" {space['open']} open, {space['active']} active"
                 )
     elif options.command == "attach":
-        attached = scopes.attach(db_path(), options.name, options.path, options.label)
+        try:
+            attached = scopes.attach(db_path(), options.name, options.path, options.label)
+        except scopes.ScopeError as error:
+            raise SystemExit(f"attach: {error}") from error
         print(json.dumps([item["name"] for item in attached]))
     elif options.command == "detach":
-        remaining = scopes.detach(db_path(), options.name)
+        try:
+            remaining = scopes.detach(db_path(), options.name)
+        except scopes.ScopeError as error:
+            raise SystemExit(f"detach: {error}") from error
         print(json.dumps([item["name"] for item in remaining]))
     elif options.command == "transcripts":
         with contextlib.closing(connect()) as conn:

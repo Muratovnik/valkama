@@ -345,6 +345,114 @@ class RunnerLifecycleTests(unittest.TestCase):
         self.assertEqual(1, ended[0]["exit_code"])
         self.assertEqual([], self.runner.reap(), "an ending is reported once")
 
+    def test_an_ending_handed_over_holds_its_item_until_it_is_recorded(self) -> None:
+        for path in ("reap", "stop", "stop after the end"):
+            with self.subTest(path=path):
+                self.process = FakeProcess()
+                self.runner.launch("QA-20", self.packet())
+                if path == "reap":
+                    self.process._code = 0
+                    handed = self.runner.reap()
+                    self.assertEqual(["QA-20"], [item["reference"] for item in handed])
+                    launch_id = handed[0]["launch_id"]
+                elif path == "stop":
+                    stopped = self.runner.stop("QA-20")
+                    self.assertTrue(stopped["stopped"])
+                    launch_id = stopped["launch_id"]
+                else:
+                    self.process._code = 0
+                    stopped = self.runner.stop("QA-20")
+                    self.assertEqual((False, 0), (stopped["stopped"], stopped["exit_code"]))
+                    launch_id = stopped["launch_id"]
+                with self.assertRaisesRegex(runner.LaunchError, "is still ending"):
+                    self.runner.launch("QA-20", self.packet())
+                self.runner.recorded(launch_id)
+                self.process = FakeProcess(code=0)
+                self.runner.launch("QA-20", self.packet())
+                handed = self.runner.reap()
+                self.assertEqual(["QA-20"], [item["reference"] for item in handed])
+                self.runner.recorded(handed[0]["launch_id"])
+
+        # A reap that raised hands nothing over, so nothing is left to record.
+        self.process = FakeProcess(code=0)
+        self.runner.launch("QA-20", self.packet())
+        unreadable = mock.patch.object(
+            runner.results, "classify", side_effect=OSError("unreadable")
+        )
+        with unreadable, self.assertRaises(OSError):
+            self.runner.reap()
+        self.runner.launch("QA-20", self.packet())
+
+    def test_each_ending_of_one_item_holds_it_until_that_ending_is_recorded(self) -> None:
+        # A relaunch keeps the earlier attempt's unseen end for the reap, so one item
+        # can have two endings handed over and unrecorded: that one and the relaunch's
+        # own, in one reap or two. Recording one, even twice over, leaves the other's.
+        for together in (True, False):
+            with self.subTest(reaped="together" if together else "apart"):
+                reference = "QA-21" if together else "QA-22"
+                self.process = FakeProcess()
+                first = self.runner.launch(reference, self.packet())
+                self.process._code = 0
+                self.process = FakeProcess()
+                second = self.runner.launch(reference, self.packet())
+                handed = [] if together else self.runner.reap()
+                self.process._code = 0
+                handed += self.runner.reap()
+                self.assertEqual(
+                    [first["launch_id"], second["launch_id"]],
+                    [item["launch_id"] for item in handed],
+                )
+                recorded_first, other = (first, second) if together else (second, first)
+                self.runner.recorded(recorded_first["launch_id"])
+                self.runner.recorded(recorded_first["launch_id"])
+                with self.assertRaisesRegex(runner.LaunchError, "is still ending"):
+                    self.runner.launch(reference, self.packet())
+                self.runner.recorded(other["launch_id"])
+                self.process = FakeProcess()
+                self.runner.launch(reference, self.packet())
+
+    def test_a_runtime_that_cannot_be_cleared_loses_no_ending(self) -> None:
+        # Its result was read before the clearing failed, so the ending is handed over
+        # with it, and the failure is only logged: a stop does not fail, and a reap does
+        # not drop the other endings it holds. The item waits for its ending's record.
+        os.environ["VALKAMA_CODEX_BIN"] = sys.executable
+        self.addCleanup(os.environ.pop, "VALKAMA_CODEX_BIN", None)
+        in_scratch = mock.patch.object(tempfile, "tempdir", self._dir.name)
+        for path in ("stop", "stop after the end", "reap"):
+            with self.subTest(path=path), in_scratch, io.StringIO() as log:
+                references = {"stop": ["QA-39"], "stop after the end": ["QA-40"]}.get(
+                    path, ["QA-41", "QA-42"]
+                )
+                launched = []
+                for reference in references:
+                    self.process = FakeProcess()
+                    self.runner.launch(reference, self.packet(client="codex"))
+                    launched.append((self.runner._running[reference], self.process))
+                live = launched[0][0]
+                uncleared = mock.patch.object(
+                    live.runtime, "cleanup", side_effect=OSError("in use")
+                )
+                with uncleared, mock.patch.object(sys, "stderr", log):
+                    if path == "reap":
+                        for _live, process in launched:
+                            process._code = 0
+                        handed = self.runner.reap()
+                    else:
+                        if path == "stop after the end":
+                            self.process._code = 0
+                        handed = [self.runner.stop(references[0])["ending"]]
+                self.assertEqual(references, [item["reference"] for item in handed])
+                self.assertIn("in use", log.getvalue())
+                self.assertEqual([], self.runner.running())
+                with self.assertRaisesRegex(runner.LaunchError, "is still ending"):
+                    self.runner.launch(references[0], self.packet(client="codex"))
+                for item in handed:
+                    self.runner.recorded(item["launch_id"])
+                self.process = FakeProcess(code=0)
+                self.runner.launch(references[0], self.packet(client="codex"))
+                self.assertEqual([references[0]], [i["reference"] for i in self.runner.reap()])
+                live.runtime.cleanup()
+
     def test_a_spawn_failure_is_a_launch_error_not_a_crash(self) -> None:
         def refuse(_argv, _cwd, _environment):
             raise OSError("no such executable")
@@ -436,6 +544,65 @@ class RunnerLifecycleTests(unittest.TestCase):
             thread.join(10)
         self.assertEqual(1, len(claims), f"exactly one path owns the ending, got {claims}")
         self.assertEqual([], self.runner.running())
+
+    def test_an_unconfirmed_stop_keeps_the_launch_to_stop_again(self) -> None:
+        # The tree stop answers False and the process still polls as running: the
+        # launch has not ended, so the runner keeps it and says so.
+        self.runner.launch("QA-36", self.packet())
+        with mock.patch.object(runner.processes, "stop_process_tree", return_value=False):
+            stopped = self.runner.stop("QA-36")
+        self.assertEqual(
+            (False, False, None), (stopped["stopped"], stopped["tree"], stopped["exit_code"])
+        )
+        self.assertFalse(self.process.killed)
+        self.assertEqual(
+            [("QA-36", True)], [(r["reference"], r["running"]) for r in self.runner.running()]
+        )
+        self.assertEqual([], self.runner.reap(), "a live process is not an ending")
+
+        again = self.runner.stop("QA-36")
+        self.assertEqual((True, True), (again["stopped"], again["tree"]))
+        self.assertTrue(self.process.killed)
+        self.assertEqual([], self.runner.running())
+        self.assertEqual([], self.runner.reap(), "the stop owned that ending")
+
+    def test_an_unconfirmed_stop_leaves_the_ending_to_the_reap(self) -> None:
+        self.runner.launch("QA-37", self.packet())
+        with mock.patch.object(runner.processes, "stop_process_tree", return_value=False):
+            self.runner.stop("QA-37")
+        self.process._code = 1
+        self.assertEqual(
+            [("QA-37", 1, "cancelled")],
+            [(i["reference"], i["exit_code"], i["result"]["outcome"]) for i in self.runner.reap()],
+        )
+        self.assertEqual([], self.runner.reap(), "an ending is reported once")
+        with self.assertRaisesRegex(runner.LaunchError, "no launch in this platform"):
+            self.runner.stop("QA-37")
+
+    def test_while_a_tree_is_being_stopped_nothing_else_takes_its_item(self) -> None:
+        self.runner.launch("QA-38", self.packet())
+        during: list[str] = []
+
+        def stopping(process: FakeProcess, *, wait_timeout: float) -> bool:  # noqa: ARG001
+            # The kill has landed and the tree is still going down.
+            process.kill()
+            with self.assertRaisesRegex(runner.LaunchError, "is being stopped"):
+                with self.runner.reserve("QA-38"):
+                    during.append("reserved")
+            with self.assertRaisesRegex(runner.LaunchError, "is being stopped"):
+                self.runner.stop("QA-38")
+            during.extend(item["reference"] for item in self.runner.reap())
+            return True
+
+        with mock.patch.object(runner.processes, "stop_process_tree", side_effect=stopping):
+            stopped = self.runner.stop("QA-38")
+        self.assertEqual([], during, "a launch or a reap took the item mid-stop")
+        self.assertTrue(stopped["stopped"])
+        self.assertEqual([], self.runner.running())
+        self.assertEqual([], self.runner.reap())
+        self.runner.recorded(stopped["launch_id"])
+        self.runner.launch("QA-38", self.packet())
+        self.assertEqual(2, len(self.spawned), "the item launches again once its stop is recorded")
 
 
 class SpawnGroupTests(unittest.TestCase):

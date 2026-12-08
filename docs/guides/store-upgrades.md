@@ -16,6 +16,13 @@ and left as it was. An older store, or one at 17 without the index, is refused w
 write. Open it with Valkama 2.9 once, which carries a store of any earlier schema
 forward under its own snapshots as that release describes, and then come back.
 
+A store still in the directory an earlier product name left, `~/.agent-hub` or
+`~/.agent-kanban`, is checked the same way before it is moved to `~/.valkama`: one
+this build refuses stays where it is, with nothing moved, renamed or noted. When
+the move stops after the directory was moved, for instance because another program
+held one of its files, the next start finishes it and opens no new store until it
+has.
+
 ## Migrating a 2.9 store
 
 To carry a 2.9 store to the work model, first upgrade the project registry
@@ -101,7 +108,9 @@ the refs table is rebuilt to refuse the kind `commit`, as a fresh store's does.
 
 `--dry-run` migrates a copy instead and only reads the store: `--into <directory>`
 keeps the copy and its snapshot there, and without it the copy goes when the run
-ends. The copy has no liveness file, so a dry run needs no server stopped. To go
+ends. The copy has no liveness file, so a dry run needs no server stopped. The copy
+takes the pictures its rows name; when one of them is taken back while the copy is
+made, the dry run stops before it migrates anything and asks to be run again. To go
 back to Valkama 2.9 after the migration, stop every process that holds the store,
 delete the `-wal` and `-shm` files beside it, put the `pre3.0` snapshot in place of
 the database and its `.images` folder in place of `images`, as

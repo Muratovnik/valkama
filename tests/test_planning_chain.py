@@ -69,7 +69,7 @@ class ChainFixture(unittest.TestCase):
         make("E1", parent=self.refs["E"])
         make("E2", state="ready", parent=self.refs["E"])
         make("O", kind="goal")
-        make("F", state="done", parent=self.refs["O"])
+        make("F", parent=self.refs["O"])
         make("O2", parent=self.refs["O"])
         make("D2", state="cancelled")
         make("Up")
