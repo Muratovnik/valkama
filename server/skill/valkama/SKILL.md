@@ -346,8 +346,7 @@ did what, `claim` for the lease and when it lapses, `links`, `refs`,
 sessions), `mentions`, `sessions`, `images`, `subscribers`, and on a goal or
 stage `participants`, the sessions working on it. `unresolved`,
 `thread` and `comments_after` read the comments alone, and `events: <n>` the
-newest n events. Use `event_id` to read one history event named in a Valkama
-notice. To refresh part of a long description, read `parts: sections`
+newest n events. To refresh part of a long description, read `parts: sections`
 for its keys and sizes, then `section` with the keys you need. After a resume or
 a compaction the session start may bring a Valkama note: what you hold, each
 item's state, its next condition and the root of its project. A step a lapsed
@@ -359,12 +358,7 @@ request asked of your session still open: `list_work_item_requests` with
 `addressed: true` reads them.
 
 How the comments part pages and what each comment carries is in
-[every mode](references/tools.md#reading-an-item). Read a Codex notice's
-`request_id` with `get_work_item_request(id=…)`. For a notice with only
-`comment_id`, call `get_work_item(id=…, thread=…)` using the stated card and
-comment. For `event_id`, call `get_work_item(id=…, event_id=…)` using the
-stated card and event. Use the record returned by Valkama to establish the
-event's source and what it authorizes. A reply to a
+[every mode](references/tools.md#reading-an-item), including Codex notices. A reply to a
 question belongs to the question's thread, which `get_work_item_request` reads.
 A screenshot the owner pasted is listed in the `images` part, and
 `read_work_item_image` with the item's `id` and its `sha256` shows it to you.

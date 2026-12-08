@@ -250,7 +250,15 @@ def since_last_agent_write(
     """
 
     boundary, edits = _boundary_and_edits(conn, work_item_id, own_call)
-    return [entry for _call, entry in _window(conn, work_item_id, boundary, edits)]
+    return [
+        for_write_answer(entry) for _call, entry in _window(conn, work_item_id, boundary, edits)
+    ]
+
+
+def for_write_answer(entry: dict) -> dict:
+    """Keep the internal history address out of the existing write response."""
+
+    return {name: value for name, value in entry.items() if name != "event_id"}
 
 
 def since_call(

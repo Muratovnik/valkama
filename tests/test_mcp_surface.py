@@ -3010,8 +3010,7 @@ class CompactWorkItemReadTests(WireCallTestCase):
             ),
         )
 
-    def test_a_link_names_its_other_ends_state_and_the_tool_schema_is_unchanged(self) -> None:
-        """The read gained fields on its links; what an agent sends is pinned here."""
+    def test_a_link_names_its_other_ends_state_and_the_tool_schema_is_pinned(self) -> None:
 
         blocker = planning_service.create_work_item(self.conn, space=SPACE_KEY, title="Blocker")
         planning_service.link_work_items(self.conn, blocker["reference"], self.reference, "blocks")
@@ -3091,6 +3090,11 @@ class CompactWorkItemReadTests(WireCallTestCase):
                         "minimum": 1,
                         "maximum": 1000,
                         "description": "How many of the newest history events to read.",
+                    },
+                    "event_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "The exact history event id from a Valkama notice. Leave events out.",
                     },
                     "section": {
                         "anyOf": [
