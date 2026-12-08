@@ -1079,9 +1079,11 @@ closed, the hook blocks the prompt before it reaches the model and starts
 waiting again, leaving the withdrawal for the next ordinary delivery. Codex may
 still display the original service line.
 
-A short notice can leave some events in the card's history. If the batch
-contains questions addressed to the session, its overflow note also names
-`list_work_item_requests` with `addressed=true` for finding all open questions.
+A short notice can leave some events in the cards' histories. When they are on
+different cards, the notice gives the work item references before the excerpts.
+If the batch contains questions addressed to the session, its overflow note
+also names `list_work_item_requests` with `addressed=true` for finding all open
+questions.
 
 - **One per session.** It holds an exclusive lock on
   `notify/<session>.watch`; a second start finds it held and exits 0 at once.

@@ -1867,8 +1867,18 @@ def _block(first: str, events: list[tuple[str, str, dict]], chosen: list[int], l
     `earlier` when all of them came before what it shows, else `more`."""
 
     left = [at for at in range(len(events)) if at not in chosen]
-    older = not left or not chosen or max(left) < min(chosen)
-    return _compose(first, [events[at] for at in chosen], len(left), last, older=older)
+    shown = [events[at] for at in chosen]
+    if not left:
+        return _compose(first, shown, last)
+    earlier = "earlier" if not chosen or max(left) < min(chosen) else "more"
+    references = dict.fromkeys(events[at][0] for at in left)
+    if len(references) == 1 and all(reference in references for reference, _, _ in shown):
+        return _compose(
+            first, shown, [f"- and {len(left)} {earlier}, in the history of the item.", *last]
+        )
+    # Keep locators before the quotes, which may themselves be cut to fit.
+    history = f"- and {len(left)} {earlier}, in the history of {', '.join(references)}."
+    return _compose(f"{first}\n{history}", shown, last)
 
 
 def _bounded(text: str, characters: int) -> str:
@@ -1878,10 +1888,7 @@ def _bounded(text: str, characters: int) -> str:
 def _compose(
     first: str,
     shown: list[tuple[str, str, dict]],
-    left: int,
     last: list[str],
-    *,
-    older: bool = True,
 ) -> str:
     lines = [first]
     current = None
@@ -1900,8 +1907,6 @@ def _compose(
                 else f"{reference} {quote(name)}{_under(entry)}:"
             )
         lines.append(_line(entry))
-    if left:
-        lines.append(f"- and {left} {'earlier' if older else 'more'}, in the history of the item.")
     return "\n".join([*lines, *last])
 
 
