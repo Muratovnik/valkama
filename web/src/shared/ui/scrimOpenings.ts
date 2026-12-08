@@ -35,6 +35,7 @@ function keepDrawerFocus(event: MouseEvent) {
 }
 
 function watchTarget(element: HTMLElement, enabled: boolean) {
+  if (!enabled && !targets.has(element)) return
   if (enabled && !targets.has(element)) {
     if (!targets.size) {
       if (typeof ResizeObserver !== 'undefined') observer = new ResizeObserver(measure)

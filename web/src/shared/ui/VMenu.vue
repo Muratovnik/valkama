@@ -59,6 +59,8 @@ const props = withDefaults(
     /** Which edge of the trigger the menu lines up with. */
     align?: 'start' | 'end'
     icon?: string
+    /** A pointer-only trigger outside a drawer keeps the drawer's focus as entries are clicked. */
+    keepFocus?: boolean
     size?: 'default' | 'compact'
     /** The trigger shows the label as words beside its sign. */
     words?: boolean
@@ -127,10 +129,23 @@ watch(list, stopStrayPresses, { flush: 'post' })
 function closed(event: Event) {
   const run = opening
   opening = null
+  if (props.keepFocus) {
+    event.preventDefault()
+    run?.()
+    return
+  }
   if (!run) return
   event.preventDefault()
   placeFocus(trigger.value?.querySelector<HTMLElement>('[aria-haspopup]'))
   run()
+}
+
+function keepOnOpen(event: Event) {
+  if (props.keepFocus) event.preventDefault()
+}
+
+function keepOnMove(event: PointerEvent) {
+  if (props.keepFocus) event.stopPropagation()
 }
 </script>
 
@@ -171,7 +186,10 @@ function closed(event: Event) {
         :collision-padding="12"
         :aria-describedby="described"
         loop
+        @open-auto-focus="keepOnOpen"
         @close-auto-focus="closed"
+        @mousedown.capture="keepOnOpen"
+        @pointermove.capture="keepOnMove"
       >
         <div
           ref="list"

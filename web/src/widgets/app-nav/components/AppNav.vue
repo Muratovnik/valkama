@@ -53,6 +53,7 @@ import {
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import BrandMark from '@/shared/ui/BrandMark.vue'
 import OverlayResizer from '@/shared/ui/OverlayResizer.vue'
+import { overlayAllowsPagePointer } from '@/shared/ui/overlayStack.ts'
 import { vScrimOpening } from '@/shared/ui/scrimOpenings.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { useDrawerWidth } from '@/shared/ui/useDrawerWidth.ts'
@@ -185,6 +186,7 @@ const railStyle = computed(() => ({ '--size-navigation-chosen-width': `${drawerW
 /** The foot draws its rule only while it holds the lost connection's control. */
 const troubled = computed(() => connectionTroubled(props.connection))
 const rail = useTemplateRef<HTMLElement>('rail')
+const railPointerOpen = computed(overlayAllowsPagePointer)
 /** The connection came back under focus: focus goes to the entry on show, else the first one. */
 function settle() {
   const entries = rail.value?.querySelectorAll<HTMLElement>(
@@ -209,7 +211,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   <aside
     :id="railId"
     ref="rail"
-    v-scrim-opening
+    v-scrim-opening="railPointerOpen"
     class="app-nav-shell"
     data-hint-list="rows"
     :class="{ 'is-resizing': resizing }"

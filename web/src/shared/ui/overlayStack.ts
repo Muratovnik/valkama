@@ -125,6 +125,12 @@ export const overlayTop = () => owners.value.at(-1)?.id ?? null
 /** Only the top, opted-in drawer lets pointer input reach registered page controls. */
 export const overlayAllowsPagePointer = () => owners.value.at(-1)?.allowPagePointer === true
 
+/** The surface that limits the page's visible area while its registered controls are usable. */
+export function overlayPagePointerSurface(): HTMLElement | null {
+  const top = owners.value.at(-1)
+  return top?.allowPagePointer ? top.surface() : null
+}
+
 /**
  * A popup open on the page: the control that owns it says it is expanded, as WAI-ARIA has
  * a combobox and every control with a popup say (Reka's menus, selects and comboboxes, and

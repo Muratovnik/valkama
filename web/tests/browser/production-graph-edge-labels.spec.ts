@@ -24,11 +24,10 @@ import { camera, settledCamera } from './graphFieldCamera.ts'
 import {
   apart,
   cardInSight,
-  centre,
+  clickPointerLabelFor,
   groundAt,
   openRow,
   readField,
-  routeDistance,
   rowItems,
   TARGET,
   within,
@@ -137,26 +136,57 @@ async function panBy(page: Page, flow: Rect, dx: number) {
   return settledCamera(page)
 }
 
-test('a card open in the side panel labels the line that leaves the field, at the edge it leaves by, with the far task’s number', async ({
-  page,
-}) => {
-  await openRow(page)
-  await cardOf(page, 'MAIN-1105').click()
-  await expect(page.locator('.drawer')).toBeVisible()
-  const { flow, lines } = await linesOf(page, 'MAIN-1105')
-  expect(lines).toHaveLength(4)
-  const out = lines.filter((line) => line.out)
-  expect(out.map((line) => line.far)).toEqual([id('MAIN-1110')])
-  // One label, for the line that leaves; the three whose far ends are in sight have none.
-  await expect(page.locator(LABEL)).toHaveCount(1)
-  const [label] = await readLabels(page)
-  expect(label.ids).toEqual([id('MAIN-1110')])
-  expect(label.text).toBe('MAIN-1110')
-  // Against the edge the line leaves by, on the line where it leaves.
-  expect(edgeOf(label.box, flow)).toBe('right')
-  expect(routeDistance(out[0].route, centre(label.box))).toBeLessThanOrEqual(LABEL_HEIGHT / 2)
-  // The panel covers the field under it: what stands there is told only, until it closes.
-})
+for (const width of [1440, 1024]) {
+  test(`an edge label moves the graph past the open side panel at ${width}px`, async ({ page }) => {
+    await openRow(page, width)
+    await cardOf(page, 'MAIN-1105').click()
+    const drawer = page.getByRole('dialog', { name: titleOf('MAIN-1105') })
+    await expect(drawer).toBeVisible()
+    await expect
+      .poll(async () => {
+        const box = await drawer.boundingBox()
+        return box ? Math.abs(width - box.x - box.width) : Infinity
+      })
+      .toBeLessThan(1)
+    const panel = await drawer.boundingBox()
+    expect(panel).not.toBeNull()
+    const { flow, lines } = await linesOf(page, 'MAIN-1105')
+    const visible = { ...flow, right: panel?.x ?? flow.left }
+    expect(lines.some((line) => line.far === id('MAIN-1110'))).toBe(true)
+    await expect
+      .poll(async () => {
+        const labels = await readLabels(page)
+        const candidate = labels.find(({ ids }) => ids.includes(id('MAIN-1110')))
+        return candidate ? edgeOf(candidate.box, visible) : null
+      })
+      .toBe('right')
+    const focus = await page.evaluateHandle(() => document.activeElement)
+    const before = await settledCamera(page)
+    await clickPointerLabelFor(page, id('MAIN-1110'), 'MAIN-1110')
+    await expect(drawer).toBeVisible()
+    expect(await page.evaluate((element) => document.activeElement === element, focus)).toBe(true)
+    await focus.dispose()
+    const after = await settledCamera(page)
+    expect(after.x).not.toBe(before.x)
+    expect(after.zoom).toBe(before.zoom)
+    const { cards } = await readField(page)
+    const farBox = cards.get(id('MAIN-1110'))
+    expect(farBox?.left).toBeGreaterThanOrEqual(visible.left)
+    expect(farBox?.left).toBeLessThan(visible.right)
+    await page.keyboard.press('Tab')
+    await expect(drawer.locator(':focus')).toHaveCount(1)
+
+    const background = { x: visible.left + 20, y: visible.top + 28 }
+    expect(
+      await page.evaluate(
+        ({ x, y }) => document.elementFromPoint(x, y)?.hasAttribute('data-overlay-scrim'),
+        background,
+      ),
+    ).toBe(true)
+    await page.mouse.click(background.x, background.y)
+    await expect(drawer).toBeHidden()
+  })
+}
 
 test('a pointer over a card brings no label, and the keyboard on it does', async ({ page }) => {
   await openRow(page)
@@ -250,10 +280,8 @@ test('a drag on the ground keeps the keyboard on its card, labels and all, and a
   await expect(page.locator(LABEL)).toHaveCount(0)
 })
 
-test('closing a panel the field did not open it from takes the labels with it', async ({
-  page,
-}) => {
-  await openRow(page)
+async function openCardByAddress(page: Page, width = 1440) {
+  await openRow(page, width)
   await page.goto(
     serializePlatformRoute({
       module_id: 'planning',
@@ -262,12 +290,36 @@ test('closing a panel the field did not open it from takes the labels with it', 
       state: { view: 'graph', chain: 'MAIN-264', chain_scope: 'chain' },
     }),
   )
-  await expect(page.locator('.drawer')).toBeVisible()
-  await expect(page.locator(LABEL)).toHaveCount(1)
+  const drawer = page.getByRole('dialog', { name: titleOf('MAIN-1105') })
+  await expect(drawer).toBeVisible()
+  return drawer
+}
+
+test('closing a panel the field did not open it from takes the labels with it', async ({
+  page,
+}) => {
+  const drawer = await openCardByAddress(page)
+  await expect
+    .poll(async () => {
+      const labels = await readLabels(page)
+      return labels.flatMap(({ ids }) => ids)
+    })
+    .toContain(id('MAIN-1110'))
   await page.keyboard.press('Escape')
-  await expect(page.locator('.drawer')).toHaveCount(0)
+  await expect(drawer).toHaveCount(0)
   // The focus does not come back to the card, which no longer is in hand.
   await expect(cardOf(page, 'MAIN-1105')).not.toBeFocused()
+  await expect(page.locator(LABEL)).toHaveCount(0)
+})
+
+test('the card fills a 390px window and leaves no edge labels', async ({ page }) => {
+  const drawer = await openCardByAddress(page, 390)
+  await expect
+    .poll(async () => {
+      const box = await drawer.boundingBox()
+      return box && Math.abs(box.x) < 1 && box.width === 390
+    })
+    .toBe(true)
   await expect(page.locator(LABEL)).toHaveCount(0)
 })
 

@@ -174,8 +174,12 @@ export function useGraphCamera(input: CameraInput) {
    * Bring one target into sight when the keyboard reaches it (`revealView`): whether the camera
    * moves for it, which it does not when the target is in sight already.
    */
-  function reveal(node: Box, margin = FRAME_GAP): boolean {
-    const target = revealView(node, viewport.value, dimensions.value, margin)
+  function reveal(node: Box, margin = FRAME_GAP, visibleWidth?: number): boolean {
+    const dimensionsToRevealIn = {
+      ...dimensions.value,
+      width: visibleWidth ?? dimensions.value.width,
+    }
+    const target = revealView(node, viewport.value, dimensionsToRevealIn, margin)
     if (target) void setViewport(target, { duration: 0 })
     return target !== null
   }

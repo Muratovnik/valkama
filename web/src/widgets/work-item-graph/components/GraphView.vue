@@ -359,10 +359,10 @@ function briefOf(id: string) {
  * A label sends the camera to the drawn end its line runs to, at the operator's zoom, as a
  * press on the line does; from the keyboard, the keyboard walks there too.
  */
-function goToEnd(end: string, keyboard: boolean) {
+function goToEnd(end: string, keyboard: boolean, visibleWidth?: number) {
   if (keyboard && walkTo(end)) return
   const box = placed.value && endBox(placed.value, end)
-  if (box) reveal(box)
+  if (box) reveal(box, undefined, visibleWidth)
 }
 
 /** Which of a frame's two header buttons is the field's Tab stop, if either is. */
