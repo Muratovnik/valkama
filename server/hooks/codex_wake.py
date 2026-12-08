@@ -38,10 +38,12 @@ def _is_root(session: str, payload: dict) -> bool:
 
     from pathlib import Path
 
+    from .normalize import normalize_path
+
     path = payload.get("transcript_path")
     if not isinstance(path, str) or len(path) > 4096:
         return False
-    transcript = Path(path)
+    transcript = Path(normalize_path(path))
     if not (
         transcript.is_absolute()
         and transcript.name.startswith("rollout-")
