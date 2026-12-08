@@ -306,10 +306,15 @@ for (const size of SIZES) {
         entries: app.querySelectorAll('.sk-entry').length,
       }))
       expect(drawn).toEqual({ children: ['sk'], text: '', panelChildren: 0, entries: 4 })
-      // The stylesheets come after the skeleton is in the page and has been read, as on a slow
-      // load: what is measured is the first frame drawn once they apply, which `settled`
-      // waits for, not a layout read before it.
+      // The route release lets the requests proceed. The bundle stays held while the browser
+      // applies its stylesheets, including the box sizing the skeleton shares with the shell.
       releaseStyles()
+      await page.waitForFunction(() => {
+        const links = document.querySelectorAll<HTMLLinkElement>(
+          'link[rel="stylesheet"][href^="/assets/"]',
+        )
+        return links.length > 0 && [...links].every((link) => link.sheet !== null)
+      })
       await settled(page)
       const skeleton = await measure(page, true)
 

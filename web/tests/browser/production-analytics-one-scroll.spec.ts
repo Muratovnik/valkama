@@ -32,6 +32,14 @@ const SECTIONS = [
   { name: 'token kinds', address: pageAt({ by: 'token_kind' }), ready: '.kinds-table tbody tr' },
 ] as const
 
+async function openSection(page: Page, section: (typeof SECTIONS)[number]) {
+  await page.goto(section.address)
+  // The task panel mounts once the usage read completes. The row check then waits for rendering.
+  if (section.name === 'task')
+    await page.locator('.analytics-panel .dimension-panel').waitFor({ state: 'visible' })
+  await expect(page.locator(section.ready).first()).toBeVisible()
+}
+
 /** Every element inside the panel that scrolls up and down on its own, and the panel's own scroll. */
 const ownScrolls = (page: Page) =>
   page.evaluate(() => {
@@ -194,8 +202,7 @@ for (const [width, height] of SIZES)
     test('only the task table scrolls up and down inside the panel', async ({ page }, info) => {
       const seen: Record<string, unknown> = {}
       for (const section of SECTIONS) {
-        await page.goto(section.address)
-        await expect(page.locator(section.ready).first()).toBeVisible()
+        await openSection(page, section)
         await page.evaluate(() => document.fonts.ready)
         await settle(page)
         const scrolls = await ownScrolls(page)

@@ -2928,11 +2928,13 @@ labels, its list staying in the window, and it goes back where it stood when the
 again. A wheel over a label zooms the field under it. In forced colours a label takes the palette's colour for a link, apart from a card's
 text and a live line's highlight, with an edge in it.
 
-The side panel is a modal dialog over the board, so the labels of a card open in it stand under
-its scrim, told as its lit lineage is and out of reach, and those on the part of the field the
-panel lies over are hidden by it. Closing the panel gives the focus back to the card it was
-opened from, which keeps them, now in reach; a panel opened from elsewhere gives it back
-elsewhere, and its card's labels go with it.
+While a card's side panel is open, its edge labels stand on the boundary of the field still
+visible beside it. They and the Work rail accept pointer presses through the scrim. Pressing a
+label brings the far task into that visible part of the field at the current zoom. The panel
+keeps the same card and focus, and Tab stays inside it. Pressing elsewhere on the scrim closes
+the panel. A panel that fills the window leaves no field and shows no labels. Closing the panel
+gives focus back to the card it was opened from, which keeps its labels reachable by Tab; a
+panel opened from elsewhere gives it back there and its card's labels go with it.
 
 Live work is what the read model's `live_work` says an agent's session is doing on
 an item now. A card says it at its foot as the session's sign (`SessionSign`), the one

@@ -32,6 +32,7 @@ export interface Camera {
 export interface FieldSize {
   height: number
   width: number
+  rightCovered?: boolean
 }
 
 /** One task the task in hand is linked to, and the line that leads to it. */
@@ -187,7 +188,8 @@ function exit(
 /**
  * Where a route leaves the sight for the last time on its way to its far end, `inset` in from
  * the field's edges: the last of its runs that is in sight there, where it leaves. Null when
- * no run is in sight, or the route ends in sight.
+ * no run is in sight, or the route ends in sight. A drawer can cover the whole route;
+ * where it does, project the nearest part of the route onto the field's right edge.
  */
 export function leaving(
   route: readonly FieldPoint[],
@@ -210,7 +212,13 @@ export function leaving(
       y: start.y + (end.y - start.y) * found.along,
     }
   }
-  return null
+  let nearest = points[0]
+  if (!size.rightCovered || !nearest) return null
+  for (const point of points) {
+    if (point.x <= rect.right) return null
+    if (point.x < nearest.x) nearest = point
+  }
+  return { side: 'right', x: rect.right, y: nearest.y }
 }
 
 /** `value` held between `low` and `high`; `low` where the two cross, a field too small to hold it. */

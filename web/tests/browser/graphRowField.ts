@@ -80,6 +80,20 @@ function rowChain() {
 /** The row's items, by reference: their ids and titles, as the fixture files them. */
 export const rowItems = new Map(rowChain().items.map((item) => [item.reference, item]))
 
+/** A drawer can push more than one label onto the same part of the visible edge. */
+export async function clickPointerLabelFor(page: Page, task: string, reference: string) {
+  const carrier = page.locator(
+    `[data-edge-label="${task}"], [data-edge-label^="${task},"], [data-edge-label$=",${task}"], [data-edge-label*=",${task},"]`,
+  )
+  await expect(carrier).toBeVisible()
+  await expect(carrier).toHaveAttribute('tabindex', '-1')
+  const grouped = (await carrier.getAttribute('aria-haspopup')) === 'menu'
+  await carrier.click({ timeout: 5000 })
+  if (grouped) {
+    await page.getByRole('menuitem', { name: new RegExp(`^${reference} `, 'u') }).click()
+  }
+}
+
 export async function openRow(page: Page, width = 1440) {
   await page.setViewportSize({ width, height: 900 })
   await installBackend(page)

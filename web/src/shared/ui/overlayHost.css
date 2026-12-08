@@ -17,6 +17,15 @@
   background: var(--color-overlay-scrim);
 }
 
+.overlay-host.allows-page-pointer {
+  pointer-events: none;
+
+  .overlay-scrim,
+  .overlay-surface {
+    pointer-events: auto;
+  }
+}
+
 /* The host holds still for as long as what it holds is moving. The Transition reads the
    duration off this element and nothing here moves, so with none of its own it removed
    the host a frame into its leave, before the surface had gone anywhere. An enter got
