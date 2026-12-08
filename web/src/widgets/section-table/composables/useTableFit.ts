@@ -3,10 +3,17 @@
  * by the window's: a section's table (`SectionTable`) and the tables a page draws in chart tables'
  * frames (`VolumesCommits`, `VolumesOutside`), every table in the box at one step, so tables of
  * one section keep alike headings. The tables are laid out at each step in turn and stand at the
- * first one where every column of each stands inside its frame:
+ * first one where every column of each stands inside its frame, or every column of its core where
+ * its headings mark one (`data-core="true"`): what follows the core, as the tokens by kind after
+ * Analytics' change, is reached by the frame's scroll at any step. Judged by every column, a
+ * table of tokens by kind fitted at no step, and its change stood past the side panel's frame
+ * under its heading on two lines:
  *
  * - `one`: every heading on one line;
  * - `two`: the headings over figures on two lines, each such column at least 7em wide;
+ * - `close`: as at `two`, with the figures closer together and what the page lets give way
+ *   there, such as the words Analytics says in a figure's place, wrapping in the width the
+ *   column's figures give them, for a page whose headings keep to two lines (`least` off);
  * - `least`: every column at the least that breaks no word — the headings over figures as narrow
  *   as their longest word, and what the page lets give way there, such as a goal's words in
  *   Volumes, which keep 11rem while the table has room for them and come down to their longest
@@ -16,10 +23,10 @@
  * records read as words, and Volumes' work outside goals with each figure beside its category's
  * name, stands each record as a block of its own (`stack`), a table whose cells the page lets
  * wrap, the Analytics Model section's, has its headings as at `two` and those cells wrapped
- * (`wrap`), and another table of figures keeps its headings on two lines; where it still does not
- * fit, it scrolls sideways in its frame, its names held at its start. The page's answer is taken
- * without being laid out, since nothing narrower follows it. The least only pays for its narrower
- * columns when it brings every column in. Which step fits depends on
+ * (`wrap`). Another table of figures scrolls sideways with its names held at the start, at
+ * `two` where `least` does not fit, or at `close` where the page takes no least and closer
+ * figures bring the core nearer. The page's answer is taken without being laid out, since
+ * nothing narrower follows it. Which step fits depends on
  * the words as much as on the frame — in Analytics «Ранее, 10 нояб., 00:00–14:30» over «Today» is
  * longer than the week's — so it is measured, never guessed from a width: a table of words
  * stacked by the width of a phone alone left «What was decided» past its frame at 1024 and 760,
@@ -33,24 +40,25 @@
  * wider than the projects', and every category after it up to 25px off. Where the names' width
  * would push a table past its frame, each keeps its own.
  *
- * Each step is read in its own layout and the answer is set before the browser paints, so no frame
- * shows the table wider than its frame. That happens once what the table holds changes (`holds`),
- * once a font arrives, and whenever the box around it changes size. Laid out again, a table of seven
- * hundred rows took some 40 ms, so while the table holds the same, the width a step ran past its
- * frame at is kept, and the step is not laid out again where a frame, given even the room its
- * scrollbar takes, is narrower than that; the frames of one box are as wide as each other.
+ * Each step is read in its own layout, and the browser paints the chosen one. The layout is read
+ * when what the table holds changes (`holds`), when a font arrives and when the box changes size.
+ * A table of seven hundred rows took some 40 ms to lay out again, so a failed step's width is
+ * cached. A step is retried once a wider frame brings the cached overflow within reach of the
+ * headings. Each step applies the table's give before checking its core.
  */
 import { ref, watch } from 'vue'
 import type { Ref, WatchSource } from 'vue'
 
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 
+import { CHART_TABLE_LEAST_SCROLL, fitChartTableGive } from '@/shared/ui/chartTableGive.ts'
+
 /** The width the box's tables share for their names' column, set on each of them. */
 const NAMES = '--table-names-inline-size'
 
 /** The steps a table is laid out at, narrowest last, its block layout (`stack`) and its cells
  * wrapped (`wrap`). */
-export type TableFit = 'one' | 'two' | 'least' | 'stack' | 'wrap'
+export type TableFit = 'one' | 'two' | 'close' | 'least' | 'stack' | 'wrap'
 
 /** The steps a table may stand at, in order, and what it does where none of them fits. */
 export interface TableFitRule {
@@ -61,7 +69,19 @@ export interface TableFitRule {
 /** A table and the frame it scrolls in. */
 interface Framed {
   frame: HTMLElement
-  table: HTMLElement
+  table: HTMLTableElement
+}
+
+/**
+ * How wide a table is up to the end of its core: the last heading marked `data-core="true"`, or
+ * the whole table where none is marked. What stands after the core, as the tokens by kind after
+ * Analytics' change, is reached by the frame's own scroll at every step, so it decides none.
+ */
+function coreWidth(table: HTMLTableElement) {
+  const core = [...table.querySelectorAll<HTMLElement>('thead th[data-core="true"]')].at(-1)
+  return core
+    ? Math.round(core.getBoundingClientRect().right - table.getBoundingClientRect().left)
+    : table.offsetWidth
 }
 
 export function useTableFit(
@@ -82,7 +102,8 @@ export function useTableFit(
     section.dataset.fit = at
     let all = true
     for (const { frame, table } of tables) {
-      const width = table.offsetWidth
+      fitChartTableGive(frame, table)
+      const width = coreWidth(table)
       if (width <= frame.clientWidth) continue
       needs[at] = Math.max(needs[at] ?? 0, width)
       all = false
@@ -90,9 +111,9 @@ export function useTableFit(
     return all
   }
 
-  /** Whether a step runs past a frame for certain: it needs more than the frame's whole width. */
+  /** Whether a step would still run past a frame with room for its headings to give. */
   const past = (tables: readonly Framed[], at: TableFit) =>
-    tables.some(({ frame }) => (needs[at] ?? 0) > frame.offsetWidth)
+    tables.some(({ frame }) => (needs[at] ?? 0) - frame.offsetWidth >= CHART_TABLE_LEAST_SCROLL)
 
   /** Gives the tables of the box their widest names' width, where every table still fits. */
   function shareNames(tables: readonly Framed[]) {
@@ -121,8 +142,12 @@ export function useTableFit(
     for (const { table } of tables) table.style.removeProperty(NAMES)
     // Set on the element as well as bound, so each measure reads its step now and the answer
     // stands on it before the next frame, whatever the binding does in between.
-    fit.value = steps.find((at) => !past(tables, at) && stands(section, tables, at)) ?? otherwise
+    const accepted = steps.find((at) => !past(tables, at) && stands(section, tables, at))
+    fit.value = accepted ?? otherwise
     section.dataset.fit = fit.value
+    if (!accepted) {
+      for (const { frame, table } of tables) fitChartTableGive(frame, table)
+    }
     shareNames(tables)
   }
 

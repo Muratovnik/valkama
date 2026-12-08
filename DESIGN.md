@@ -1060,9 +1060,15 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   category's name; scrolling, its last categories stood out of sight until the
   table's end. Sideways scroll is the last resort: only a table of figures whose
   least does not fit and that does not stack scrolls, at its second step, its
-  names held at the frame's start. Analytics' tables take no third step: their owner chose a
-  second line and the sideways scroll for them. The tables of one section stand at one step and
-  on one set of columns: their names' column takes the width the widest of theirs takes there, and
+  names held at the frame's start. In Analytics the headings over figures keep two lines. The
+  Model section wraps words with counts before scrolling (`wrap`). The other sections also
+  bring the figures closer and wrap the words a cell says in a figure's place (`close`). If the
+  table still runs past its frame, it scrolls at `close`. For «Today» at $147,734 a day, the
+  side panel of every value reached 137px past the frame under time at the second step and
+  10px at `close`. A table whose page marks a core (`data-core`) fits when its core does.
+  The columns after it can be reached by scrolling at every step. The tables of one section
+  stand at one step and on one set of columns. Their names' column takes the widest of their
+  names' widths there, and
   the figures share the rest alike, so a column stands at one edge in each; laid out by its own
   words, each of the two tables of the work outside goals in Volumes stood its categories up to
   25px off the other's. Stacked by a phone's width alone, Agent decisions left «What
@@ -4007,7 +4013,8 @@ and may. Ranked over what the filter left, every survivor moved up a hue. The da
 part of the section of its own, under the ranked chart and the small charts and 24px under the
 lower of them, as the table stands under it, whichever view either shows. The section runs in the panel's one scroll: the cells and the charts at their own height,
 and the table under them, held to about the window's height so it and its heading line stand
-in the window together, scrolling inside its frame with its heading row and total row at the
+in the window together — a table taller than that by less than a row stands at its own height
+instead of scrolling by the sliver — scrolling inside its frame with its heading row and total row at the
 frame's edges, so what focus brings into view stands clear of them. A «To the table» link over
 the charts brings the table into view with the focus on it. The table sorts by any column and downloads what it shows. A line under its heading row counts the
 values of the period that have a figure in the measure, as their tile does, and says apart
@@ -4020,8 +4027,9 @@ measure, so the switch beside it wraps alike whichever measure stands and choosi
 nothing under the chart either. Under the measure «tokens» each value's tokens by kind follow
 its change: the name,
 the three measures, the period before and the change stand in the table's width as it opens,
-at 1024px and wider and under every measure, their headings taking a second line rather than
-that width, and the kinds are reached by the table's own sideways scroll. A change cell that
+at 1024px and wider and under every measure, in the section and in the side panel of every
+value, their headings taking a second line rather than that width, and the kinds are reached by
+the table's own sideways scroll. A change cell that
 says why it has no figure says it in a figure's width, in every language: «Ранее без цены»,
 «Без токенов», «Оба без цены», «No price before»; the heading over it names the period it is
 compared with, and the section's tiles say the whole sentence. In whole sentences, «Нет цены ни
@@ -4320,7 +4328,10 @@ anew and never summed into them. In a table, the tokens a cost leaves without a 
 the quieter ink under its amount, which keeps to the row's line, and wrap inside the width the
 column's figures give them, between words and never inside a count: the row is taller and the
 column as wide as its figures. Kept to one line of their own, they made the cost's column 192px
-wide and stood the table 218px past its frame at 1280px.
+wide and stood the table 218px past its frame at 1280px. A cost with no price at all says only
+those words in its figure's place, and they, as every cell's words in a figure's place, keep to
+one line while the table has room and wrap the same way where it has not: on one line the cost's
+column stood twice its figures' width, and the change past the frame at 1280 and 1024.
 
 ### Agent decisions
 
