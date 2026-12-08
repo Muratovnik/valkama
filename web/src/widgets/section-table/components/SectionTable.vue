@@ -61,7 +61,13 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = withDefaults(
   defineProps<{
     /** The columns, the first one's heading over the names; each sorts the rows by its column. */
-    columns: readonly { key: string; text: string; chosen?: boolean; numeric?: boolean }[]
+    columns: readonly {
+      key: string
+      text: string
+      chosen?: boolean
+      core?: boolean
+      numeric?: boolean
+    }[]
     /** Nothing to table: the page's empty words stand in the frame's place. */
     empty: boolean
     /** What an empty table says. */
@@ -187,6 +193,7 @@ defineExpose({ reveal })
             class="chart-cell chart-heading"
             :data-numeric="Boolean(column.numeric)"
             :data-chosen="Boolean(column.chosen)"
+            :data-core="column.core"
             :aria-sort="marks[column.key]?.aria"
           >
             <button

@@ -61,6 +61,8 @@ export interface TableCell extends FigureWords {
 interface TableColumn {
   /** Whether the column holds the chosen measure, which reads in the figures' own ink. */
   chosen: boolean
+  /** Whether the column must fit when the table first opens. */
+  core: boolean
   key: string
   text: string
 }
@@ -191,6 +193,7 @@ export function useTableModel(source: () => TableSource) {
           key: kind,
           text: t(`analytics.panel.table.kinds.${kind}`),
           chosen: false,
+          core: false,
         }))
       : []
 
@@ -225,6 +228,7 @@ export function useTableModel(source: () => TableSource) {
         key,
         text: t(`analytics.panel.table.heads.${key}`),
         chosen: key === measure,
+        core: true,
       })),
       ...(comparison
         ? [
@@ -232,8 +236,9 @@ export function useTableModel(source: () => TableSource) {
               key: 'before',
               text: t('analytics.panel.table.heads.before', { period }),
               chosen: true,
+              core: true,
             },
-            { key: 'change', text: t('analytics.table.change'), chosen: false },
+            { key: 'change', text: t('analytics.table.change'), chosen: false, core: true },
           ]
         : []),
       ...kindColumns(),

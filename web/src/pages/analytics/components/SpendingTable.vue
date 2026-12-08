@@ -172,6 +172,7 @@ const headings = computed(() => [
     key: NAME_COLUMN,
     text: words.dimension(props.by),
     chosen: false,
+    core: true,
     numeric: false,
   },
   ...model.value.columns.map((column) => ({ ...column, numeric: true })),
