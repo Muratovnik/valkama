@@ -510,7 +510,7 @@ PLACES: tuple[tuple[str, str, str, str], ...] = (
     ("reads the record", "server.hooks.held_note", "_task_line", 'item["state"]'),
     ("reads the history", "server.planning.views", "activity_feed", "('created', 'transitioned')"),
     ("reads the history", "server.planning.person_events", "_BLOCKER_CHANGES", "'opened'"),
-    ("reads the history", "server.planning.person_events", "_event_entry", "OPENED"),
+    ("reads the history", "server.planning.person_events", "_event_content", "OPENED"),
     ("reads the history", "server.hooks.notify", "_thread", "blocker_changed"),
 )
 

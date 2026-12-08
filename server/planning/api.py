@@ -324,6 +324,9 @@ def _work_item(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) ->
 
     names = _part_names(parameters)
     section = parameters.get("section")
+    event_id = _count(parameters, "event_id")
+    if names is None and event_id is not None:
+        names = ["events"]
     if names is None and section:
         names = ["sections"]
     if names is not None:
@@ -337,6 +340,7 @@ def _work_item(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) ->
                 thread=_count(parameters, "thread"),
                 unresolved=_switch(parameters, "unresolved"),
                 events=_events_count(parameters),
+                event_id=event_id,
                 section=section or None,
             ),
         }
@@ -435,6 +439,7 @@ def _parts_of(
     thread: int | None,
     unresolved: bool,
     events: int | None = None,
+    event_id: int | None = None,
     section: list[str] | None = None,
 ) -> dict:
     """The parts named of one item, beside its reference and the revision they were read at.
@@ -453,6 +458,7 @@ def _parts_of(
         "unresolved": ("comments", unresolved or None),
         "comments_after": ("comments", comments_after),
         "events": ("events", events),
+        "event_id": ("events", event_id),
         "section": ("sections", section),
     }
     for mode, (cut, value) in modes.items():
@@ -472,7 +478,7 @@ def _parts_of(
                 conn, row, comments_after=comments_after, thread=thread, unresolved=unresolved
             )
         elif name == "events":
-            part = read_model.events_part(conn, row, events)
+            part = read_model.events_part(conn, row, events, event_id=event_id)
         elif name == "sections":
             described = str(row["description"])
             part = {

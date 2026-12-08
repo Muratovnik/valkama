@@ -358,7 +358,7 @@ request asked of your session still open: `list_work_item_requests` with
 `addressed: true` reads them.
 
 How the comments part pages and what each comment carries is in
-[every mode](references/tools.md#reading-an-item). A reply to a
+[every mode](references/tools.md#reading-an-item), including Codex notices. A reply to a
 question belongs to the question's thread, which `get_work_item_request` reads.
 A screenshot the owner pasted is listed in the `images` part, and
 `read_work_item_image` with the item's `id` and its `sha256` shows it to you.

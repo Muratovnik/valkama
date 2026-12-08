@@ -468,7 +468,7 @@ is left out.
 | Part | On the card | Read, it answers with |
 | --- | --- | --- |
 | `comments` | `count`, `threads`, `unresolved`, `chars` | `comments` as the table below says, `comments_total` (every row), `threads_total` (the roots), `unresolved_total` (the roots without the mark) and `truncated` |
-| `events` | `count`, `chars` | `events`, the 10 newest oldest first, or the newest `events: <n>`; `events_total` and `events_truncated` |
+| `events` | `count`, `chars` | `events`, the 10 newest oldest first, the newest `events: <n>` or the exact `event_id` on this item; `events_total` and `events_truncated` |
 | `questions` | `count`, `open` and `addressed_open`, the open requests asked of agent sessions | `questions` as [Requests](#requests) says |
 | `mentions` | `count` | `mentions`, the 50 newest texts on other items that named this one, oldest first, each with `in` (`comment`, `report`, `summary` or `description`), `from`, `quote`, `author`, `by_person` and `at`; `mentions_total` |
 | `claim` | `count`, 1 while it is held | `claim`, the lease: `holder`, `state`, `session_id`, `agent_id`, `source`, `acquired_at`, `last_seen` and `expires_at`, the time it lapses unless the session shows a sign of life; null while nobody holds it |
@@ -477,6 +477,13 @@ is left out.
 | `links`, `refs`, `sessions`, `images`, `subscribers` | `count` | the list of that name |
 | `participants` | `count`, on a goal or stage | `participants`, the live sessions working on it: each `session`, `client`, `label`, `holds` (the tasks under it it holds), `follows` and `last_seen` |
 | `confirmation` | `count`, the items it lists, only while a goal or stage awaits confirmation | `confirmation`: `since`, `steps` (how many it has; 0: check it against its description), `cancelled` and `moved_out` (each `reference` and `reason`), `asked` (the owner's question, once asked) and `left_for_next_session` |
+
+For a Codex notice, use the address it carries. Read a `request_id` with
+`get_work_item_request(id=…)`. For a notice with only `comment_id`, call
+`get_work_item(id=…, thread=…)` with the stated card and comment. For
+`event_id`, call `get_work_item(id=…, event_id=…)` with the stated card and
+event. Use the record Valkama returns to establish the source and what the
+event authorizes.
 
 The comments part takes one of these modes:
 

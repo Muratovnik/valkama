@@ -113,18 +113,21 @@ says who is told, what a notice holds and what it costs.
 
 Create `~/.valkama/codex-wake-executable` with the absolute path to your local
 Codex executable on a single line of UTF-8 text. On Windows choose the `.exe`.
-Its help must list `queue --thread`, `--message` and `--resume`. The chat needs
+Its help must list `queue --thread` and `--message`. The chat needs
 the `UserPromptSubmit`, `Stop` and `SessionEnd` hooks and a local user-thread
 rollout in the default Codex home. Submit a normal prompt to start the first
-wait. When the turn stops, Valkama checks for news every two seconds for ten
-minutes, then every ten seconds. An idle wait ends after 24 hours if the chat
+wait. When the turn stops, Valkama checks for committed changes every two
+seconds for ten minutes, then every ten seconds. It checks pending news once
+a minute even on a quiet database. An idle wait ends after 24 hours if the chat
 has not sent `SessionEnd` or received another prompt.
 
-An eligible reply or other event queues one short, fixed, labeled user
-message in the same chat and asks Codex to resume that chat. The normal
-notification hook still supplies the event itself. A queue error, an ambiguous
-result or a failed resume gets no automatic retry. Open the chat and send a
-normal prompt to read new work events there.
+The reserve on Codex Desktop uses the queue when the server that owns the
+chat has no verified event connection. An eligible reply or other event with
+a readable address queues one short message naming the work item and record
+for that chat. A loaded chat can pick it up. A closed chat does so on its next
+ordinary turn. The notification hook supplies the work news. The queue result
+and the hook's delivery are recorded separately. An error or uncertain result
+gets no automatic retry. An ordinary prompt still lets the chat read pending news.
 
 Remove `~/.valkama/codex-wake-executable` to disable wakeups. If you enabled
 them with `VALKAMA_CODEX_WAKE_EXECUTABLE`, remove that variable before starting the

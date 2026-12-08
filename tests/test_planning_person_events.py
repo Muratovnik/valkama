@@ -644,7 +644,7 @@ class TheWindowTests(Harness):
         self.agent("claim_work_item", id=self.ref)
         self.says("Read me")
         self.person("/api/planning/work-item/update", id=self.ref, title="Renamed")
-        hook = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True)
+        hook = sqlite3.connect(f"{Path(self.path).as_uri()}?mode=ro", uri=True)
         self.addCleanup(hook.close)
         events = person_events.since_last_agent_write(hook, self.id)
         self.assertEqual(["comment", "edited"], [event["kind"] for event in events])
