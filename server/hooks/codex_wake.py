@@ -14,6 +14,7 @@ MESSAGE = "Уведомление Valkama. Есть новые события д
 WATCH_SECONDS = 24 * 60 * 60
 QUEUE_SECONDS = 10
 HEADER_BYTES = 1024 * 1024
+EXECUTABLE_FILE = "codex-wake-executable"
 _EVENTS = {
     "user-prompt-submit": "UserPromptSubmit",
     "stop": "Stop",
@@ -69,11 +70,22 @@ def _is_root(session: str, payload: dict) -> bool:
 
 
 def _executable(environ: Mapping[str, str]) -> str | None:
-    from ..ops import configuration
+    configured = environ.get("VALKAMA_CODEX_WAKE_EXECUTABLE")
+    if configured is None:
+        from ..ops import configuration
 
-    configured = configuration.configured("codex_wake_executable", environ=environ)
+        # An older process can share config.json during a launcher update. Only this
+        # hook reads this optional one-line file, so an older reader can stay running.
+        path = os.path.join(os.path.dirname(configuration.config_path()), EXECUTABLE_FILE)
+        try:
+            with open(path, "rb") as handle:
+                configured = handle.read(4097).decode("utf-8-sig").strip()
+        except (OSError, UnicodeError):
+            return None
     if (
         not configured
+        or len(configured) > 4096
+        or any(character in configured for character in ("\r", "\n", "\0"))
         or not os.path.isabs(configured)
         or (os.name == "nt" and not configured.lower().endswith(".exe"))
         or not os.path.isfile(configured)
@@ -185,6 +197,7 @@ def _transition(base: str, turn: str | None, event: str, result: str = "") -> bo
                     atomic_files.write(armed, turn.encode("ascii"), durable=False)
             elif event == "stop" and _matches(armed, turn):
                 os.replace(armed, idle)
+                os.utime(idle, None)
                 return True
             elif event == "queue" and _matches(idle, turn):
                 os.replace(idle, spent)

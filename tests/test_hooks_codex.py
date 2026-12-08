@@ -29,6 +29,7 @@ from unittest import mock
 from server import processes
 from server.alerts import settings as alert_settings
 from server.hooks import entry, marks, notify
+from server.ops import configuration
 from server.planning import calls, requests, service
 from tests.test_hooks_tree_notices import (
     A1,
@@ -261,6 +262,8 @@ class IdleWakeTests(CodexHarness):
             "PATH": "irrelevant-path",
             "PYTHONSTARTUP": "untrusted.py",
             "PYTHONPATH": "untrusted",
+            "HOME": str(home),
+            "USERPROFILE": str(home),
         }
         self.enterContext(mock.patch.object(Path, "home", return_value=home))
         self.spawn = self.enterContext(mock.patch.object(processes, "start_detached"))
@@ -418,6 +421,26 @@ class IdleWakeTests(CodexHarness):
             self.run_watcher(arguments)
         cli.assert_not_called()
         self.assertIn("Unread after cancellation", self.context("user-prompt-submit", X) or "")
+
+    def test_opt_in_file_keeps_older_shared_configuration_readable(self) -> None:
+        self.wake_env.pop("VALKAMA_CODEX_WAKE_EXECUTABLE")
+        directory = Path(self.wake_env["USERPROFILE"]) / ".valkama"
+        directory.mkdir()
+        shared = directory / "config.json"
+        shared.write_text('{"notify":"on"}', encoding="utf-8")
+        sidecar = directory / "codex-wake-executable"
+        self.wake_hook("user-prompt-submit", prompt="Wait without opt-in.")
+        self.wake_hook("stop", stop_hook_active=False)
+        self.spawn.assert_not_called()
+        sidecar.write_text(sys.executable + "\n", encoding="utf-8-sig")
+        arguments = self.arm()
+        self.assertEqual(configuration.read_file(str(shared)), {"notify": "on"})
+        self.person(COMMENT, id=self.t5, body="Reply after disabling the watcher.")
+        sidecar.unlink()
+        with mock.patch.object(subprocess, "run") as cli:
+            self.run_watcher(arguments)
+        cli.assert_not_called()
+        self.assertIn("Reply after disabling", self.context("user-prompt-submit", X) or "")
 
     def test_unrelated_agent_news_does_not_queue_and_resume_warning_is_preserved(self) -> None:
         arguments = self.arm()

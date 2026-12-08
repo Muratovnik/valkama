@@ -114,11 +114,6 @@ SETTINGS: tuple[dict[str, str], ...] = (
         "description": "off stops client hooks telling a working agent what a person did"
         " on its work items; on by default",
     },
-    {
-        "key": "codex_wake_executable",
-        "environment": "VALKAMA_CODEX_WAKE_EXECUTABLE",
-        "description": "absolute path to the Codex CLI to queue idle chat notifications; off by default",
-    },
 )
 
 SETTING_KEYS = tuple(item["key"] for item in SETTINGS)

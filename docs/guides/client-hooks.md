@@ -111,8 +111,8 @@ says who is told, what a notice holds and what it costs.
 
 ### Idle Codex notifications
 
-Set `codex_wake_executable` in [Valkama configuration](configuration.md) to the
-absolute path to your local Codex executable. On Windows choose the `.exe`.
+Create `~/.valkama/codex-wake-executable` with the absolute path to your local
+Codex executable on a single line of UTF-8 text. On Windows choose the `.exe`.
 Its help must list `queue --thread`, `--message` and `--resume`. The chat needs
 the `UserPromptSubmit`, `Stop` and `SessionEnd` hooks and a local user-thread
 rollout in the default Codex home. Submit a normal prompt to start the first
@@ -126,9 +126,9 @@ notification hook still supplies the event itself. A queue error, an ambiguous
 result or a failed resume gets no automatic retry. Open the chat and send a
 normal prompt to read new work events there.
 
-Remove `codex_wake_executable` or set it to an empty string in the file to
-disable wakeups. If you enabled them through the environment instead, remove the
-variable before starting the client again. `notify: off` also stops wakeups.
+Remove `~/.valkama/codex-wake-executable` to disable wakeups. If you enabled
+them with `VALKAMA_CODEX_WAKE_EXECUTABLE`, remove that variable before starting the
+client again. Setting `notify` to `off` in `config.json` also stops wakeups.
 
 ## The transcript archive
 

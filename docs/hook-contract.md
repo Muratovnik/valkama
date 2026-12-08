@@ -1040,7 +1040,8 @@ hook at all. `valkama hook claude watch`, registered with `asyncRewake` on
 `UserPromptSubmit` and `Stop`, is the one process per session that waits for it.
 
 Codex uses the same event and recipient filters. If
-[`codex_wake_executable`](guides/configuration.md) is set, the ordinary prompt and
+[idle Codex notifications](guides/client-hooks.md#idle-codex-notifications) are
+enabled, the ordinary prompt and
 `Stop` hooks must agree on the turn and the UUID of an interactive root chat.
 Each verifies that UUID against the local Codex rollout's first record. A
 matching `Stop` launches a detached read-only watcher for up to 24 hours.

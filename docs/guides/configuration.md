@@ -36,7 +36,6 @@ rather than falling back to a default, and `python valkama.py doctor` says why.
 | `transcript_roots` | `VALKAMA_TRANSCRIPT_ROOTS` | none | the only directories session transcripts are read from — for the archive, usage and session titles — separated by the path separator; without it, a transcript is read wherever its client said it is |
 | `author` | `VALKAMA_AUTHOR` | `agent` | the name written into Planning claims and comments when an MCP tool call names no `author` |
 | `notify` | `VALKAMA_NOTIFY` | `on` | `off` stops the client hooks telling a working agent what a person did on its work items, and the watcher that wakes an idle session; see the [hook contract](../hook-contract.md#telling-the-agent-what-a-person-did) |
-| `codex_wake_executable` | `VALKAMA_CODEX_WAKE_EXECUTABLE` | unset | absolute path to the Codex CLI with `queue --resume`, enabling [idle Codex notifications](client-hooks.md#idle-codex-notifications) |
 
 ## Environment-only variables
 
@@ -45,6 +44,7 @@ belongs to a process rather than to an installation:
 
 | Variable | Default | What it changes |
 | --- | --- | --- |
+| `VALKAMA_CODEX_WAKE_EXECUTABLE` | unset | overrides the executable path in the [idle Codex notification opt-in file](client-hooks.md#idle-codex-notifications) for this process |
 | `VALKAMA_NO_TRAY` | unset | set to anything to suppress the tray icon |
 | `VALKAMA_PORT` | `8642` | the port the desktop app expects the server on, and the one a work item's `url` names |
 | `VALKAMA_TRAY_MUTEX` | `Local\ValkamaTrayIcon` | the mutex tray sessions coordinate through |
