@@ -1080,7 +1080,8 @@ waiting again, leaving the withdrawal for the next ordinary delivery. Codex may
 still display the original service line.
 
 A short notice can leave some events in the cards' histories. When they are on
-different cards, the notice gives the work item references before the excerpts.
+different cards, the notice names them before the excerpts or alongside the read
+instructions when a long excerpt takes the remaining space.
 If the batch contains questions addressed to the session, its overflow note
 also names `list_work_item_requests` with `addressed=true` for finding all open
 questions.

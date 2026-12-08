@@ -623,6 +623,19 @@ class TextTests(Harness):
                 self.assertLessEqual(len(text), bound)
                 self.assertTrue(text.endswith(READ_THE_REST))
 
+    def test_long_mixed_notice_keeps_card_references_beyond_its_cut_excerpts(self) -> None:
+        news = []
+        for number in range(2001, 2081):
+            event: dict = {"kind": "comment", "at": "t", "text": "x" * 1500, "cut": True}
+            if number % 2 == 0:
+                event.update(via="agent", session=STRANGER, agent=None)
+            news.append((f"AW-{number}", "Item", [event]))
+        bound = notify.CLIENT_CHARACTERS["codex"]
+        text, _shown = notify.notice(news, orchestrator=True, wake=False, characters=bound)
+        self.assertEqual(set(re.findall(r"\bAW-\d+\b", text)), {ref for ref, *_ in news})
+        self.assertLessEqual(len(text), bound)
+        self.assertTrue(text.endswith(READ_THE_REST))
+
     def test_the_notice_is_bounded_and_counts_what_it_leaves_out(self) -> None:
         self.claim_with_a_step_for_the_subagent()
         for number in range(notify.MOST_EVENTS + 3):

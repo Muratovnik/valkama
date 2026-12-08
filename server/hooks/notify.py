@@ -1691,6 +1691,16 @@ def notice(
         rest = "List open questions with list_work_item_requests, addressed=true.\n" + rest
     room = characters - len(rest) - 1
     text, told, _whole = _notice(news, orchestrator, wake, busy, room, anchor)
+    if len(text) > room:
+        # A long quotation in the first block can also cut the second block's
+        # locators. Keep the references with the read instructions in that case.
+        references = dict.fromkeys(reference for reference, _, entries in news if entries)
+        if len(references) > 1:
+            locations = f"Work items with news: {', '.join(references)}.\n"
+            if len(locations) < room:
+                rest = locations + rest
+                room -= len(locations)
+                text, told, _whole = _notice(news, orchestrator, wake, busy, room, anchor)
     return _bounded(text, room) + "\n" + rest, told
 
 
