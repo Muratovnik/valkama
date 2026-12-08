@@ -50,6 +50,11 @@ export interface TableCell extends FigureWords {
   key: string
   /** The number the column sorts by; null for no figure. */
   sort: number | null
+  /**
+   * Whether the cell says in words why it has no figure, «Нет цены», «Оба без цены», «40 тыс.
+   * токенов без цены», rather than giving one.
+   */
+  words: boolean
 }
 
 /** A column's heading: its name, which its hint says whole while the heading cuts it. */
@@ -154,12 +159,16 @@ export function useTableModel(source: () => TableSource) {
     measure: Measure,
     spent: Spent,
     { chosen, total }: { chosen: boolean; total: boolean },
-  ) => ({
-    key,
-    chosen,
-    ...words.lineFigureWords(measure, total ? spent : entrySpent(measure, spent)),
-    sort: figureOf(measure, spent),
-  })
+  ) => {
+    const shown = total ? spent : entrySpent(measure, spent)
+    return {
+      key,
+      chosen,
+      ...words.lineFigureWords(measure, shown),
+      sort: figureOf(measure, spent),
+      words: figureOf(measure, shown) === null,
+    }
+  }
 
   const kindCells = (tokens: UsageTokens): TableCell[] =>
     source().measure === 'tokens'
@@ -171,6 +180,7 @@ export function useTableModel(source: () => TableSource) {
             text: count === null ? ABSENT : words.scale('tokens', count),
             remark: '',
             sort: count,
+            words: false,
           }
         })
       : []
@@ -248,6 +258,7 @@ export function useTableModel(source: () => TableSource) {
                 chosen: false,
                 ...words.lineChangeWords(measure, change, now, before),
                 sort: changeRank(change),
+                words: change.direction !== 'up' && change.direction !== 'down',
               },
             ]
           : []),

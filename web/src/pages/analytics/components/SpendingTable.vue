@@ -9,7 +9,8 @@
  * scrolls inside itself both ways, its heading row at the frame's top edge, its total at the bottom
  * edge and its names at its start, each held there as the frame scrolls, and a row brought into
  * view by the focus stands clear of the heading row and the total. A table shorter than that
- * height stands at its own. Each column's heading sorts by it, largest first, then the other way
+ * height stands at its own, and so does one taller than it by less than a row (`slack`), which
+ * would otherwise scroll by that sliver. Each column's heading sorts by it, largest first, then the other way
  * (`useTableSort`); the first sort is the chosen measure. A row is one line: the figures take what they need, the name the rest down to its
  * least, cut where the column is narrower (`SpendingTableName`); a model's id is never cut, its
  * column as wide as the longest id the rows name (the unseen room its heading holds), and the
@@ -22,7 +23,11 @@
  * narrow for that column scrolls the table sideways in its frame, the names held at its start.
  * Its headings keep to two lines rather than come down to their longest word (`least` off), as
  * the owner chose for Analytics: a second line and the sideways scroll; at 900px the week's
- * «Before, Nov 2 – 4» came down to three lines with it.
+ * «Before, Nov 2 – 4» came down to three lines with it. Before it scrolls, its figures stand
+ * closer together and the words a cell says in a figure's place wrap in the width the column's
+ * figures give them (`close`), and where even that leaves its core past the frame it scrolls at
+ * that step, not back at `two`. Whether it fits is judged by its core alone: the tokens by kind
+ * after the change are reached by the frame's scroll.
  *
  * The sorted column's heading is marked, in the ink of the figures with its arrow and a rule under
  * it. The heading row over the frame (`SpendingTableHead`) counts the rows, gives their whole account
@@ -242,6 +247,7 @@ defineExpose({ reveal })
     :least="false"
     :marks="marks"
     :rest="rest"
+    slack
     :sort-words="sortWords"
     :wrap="wraps"
     @sort="sortBy"
@@ -412,6 +418,16 @@ defineExpose({ reveal })
    (`SpendingTableFigure`). */
 .chart-cell[data-numeric='true'] {
   inline-size: 1px;
+}
+
+/* Words in a figure's place, «Оба без цены», «40 тыс. токенов без цены», keep to one line while
+   the table has room for them, and wrap in the width the column's figures give them where it has
+   not (`close`), never inside a word or a count: the row is taller and the column as wide as its
+   figures. Kept to one line, the tokens of a cost with no price at all made the cost's column
+   twice its figures' width, and stood the change past the frame at 1280 and 1024. */
+.spending-table[data-fit='close'] .chart-cell[data-words] {
+  text-wrap: balance;
+  white-space: normal;
 }
 
 /* The name's column takes all the width the figures leave: as wide as the table, less what the
