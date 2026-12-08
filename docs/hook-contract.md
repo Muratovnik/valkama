@@ -1060,8 +1060,10 @@ the chat is next used. Its text names Valkama, the event in the owner's alert
 language, and the work item.
 
 The local receipt holds the version, delivery id, work item, event kind and
-exact record address. When the hook shows the eligible event, it adds the
-address to the model's context. An ordinary Valkama read supplies the
+exact record address. The receiving hook checks that the addressed event is
+still eligible and keeps a place for it in the notice, including when newer
+events arrive before the prompt. It adds the exact address to the model's
+context. An ordinary Valkama read supplies the
 event's content and source. The watcher leaves delivery marks for the normal
 hook. It registers one addressed attempt before
 either send and records the result separately from the receiving turn. An
@@ -1076,6 +1078,12 @@ the prompt. The receiving hook checks the exact request again. When it has
 closed, the hook blocks the prompt before it reaches the model and starts
 waiting again, leaving the withdrawal for the next ordinary delivery. Codex may
 still display the original service line.
+
+A short notice can leave some events in the cards' histories. When they are on
+different cards, the notice gives the work item references before the excerpts.
+If the batch contains questions addressed to the session, its overflow note
+also names `list_work_item_requests` with `addressed=true` for finding all open
+questions.
 
 - **One per session.** It holds an exclusive lock on
   `notify/<session>.watch`; a second start finds it held and exits 0 at once.
