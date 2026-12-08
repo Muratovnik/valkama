@@ -40,10 +40,9 @@ and the desktop app from source and rebuild them.
 
 Run all of these once, from the repository root, on the head that is about to
 go further: before you open a pull request, install the change or cut a release.
-While you work, run the targeted checks instead: between commits,
-`tests/affected.py` (below) picks the tests a change reaches. GitHub CI runs the
-same pinned Python, web, and desktop gates on Windows; run them locally first so
-a remote runner is not the first place the change is exercised.
+Run targeted checks while editing and verify the full task range before
+handoff. GitHub CI runs the same pinned Python, web, and desktop gates on
+Windows. Run them locally first.
 
 ```powershell
 python -m ruff check .
@@ -118,12 +117,16 @@ commands of the migration itself run on the copy and your copied project registr
 `projects upgrade`, `projects map-items` and `migrate work-model`. Each writes its
 log under `logs/`, and one that fails stops the start, naming its log.
 
-Between commits, `tests/affected.py` picks the Python test modules a change
-reaches and runs them:
+Before handing off a task, run the [handoff checks](AGENTS.md#checks) on its
+final commit. Use `BASE..HEAD` to include changes from every commit in the task.
+Set `$base` to the last verified base revision and `$out` to the result
+directory for the revision you are handing off. An intermediate commit used on
+its own needs its own checks and record. The targeted step uses
+`tests/affected.py` to select and run the Python modules reached by the range:
 
 ```powershell
-# After a commit: the modules HEAD's change reaches, run with unittest.
-.venv/Scripts/python tests/affected.py HEAD~1..HEAD
+# Record the targeted tests for the full task range.
+.venv/Scripts/python tests/run_record.py run --out $out -- python tests/affected.py "${base}..HEAD"
 
 # The same for the index or, with neither, the working tree; --why says
 # why each module was picked, --list only names them.
@@ -137,7 +140,7 @@ a fixture or `valkama.py`, when the changed file is under a directory it reads
 whole and declares in `READS_DIRECTORIES = ("docs",)`, or when it is one of the
 modules that hold a whole surface of the server, which run on every change
 under `server/`. The modules that take over a minute, `SLOW` in the script with
-the reason for each, are left to the whole suite unless the change edits one: the
+the reason for each, are left to the whole suite unless the range edits one: the
 run names each it left out, and `--with-slow` runs them too. A test that reads
 a directory of the repository whole declares it. `tests/test_affected_readers.py` fails one that does not, for the reads it
 can see: a call of `rglob`, `glob`, `iterdir` or `walk` on a path, of
@@ -153,9 +156,9 @@ more than a quarter of the test modules runs under the machine's heavy-test
 lock, as the gates' `unittest` step does. For a change
 under `web/` the script prints the `npx vitest related` command to run from
 `web/` and runs no node itself. It picks no browser spec: those are chosen by
-the route, fixture or page helper they rely on, not by import. It is the
-targeted run between commits, not the gates: the full list above still runs
-once, on the head that goes to a pull request, an install or a release.
+the route, fixture or page helper they rely on, not by import. Run the full
+gate list above once on the head that goes to a pull request, an install or
+a release.
 
 ## Rules that will send a pull request back
 

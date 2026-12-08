@@ -264,14 +264,14 @@ force, and the gates hold each:
 | Level | Who, when | Runs | Covers |
 |---|---|---|---|
 | `edit` | the author, while editing | a unittest module or subpackage by name; Vitest files through `npm run test:unit:files -- <file> ...` in `web/` and one browser spec, as `.agents/rules/quality-gates.md` says | the code being changed |
-| `handoff` | every worker, right after each commit | the route under `handoff` below | what the commit changed |
+| `handoff` | every worker, before handing off the task | the route under `handoff` below | the task's cumulative changes |
 | `integration` | whoever integrates, once, on the integrated head | the steps of the list below and the browser suite that the record chain names as touched | the whole suite and every gate |
 | `release` | the release session | `./.github/relkit.ps1 release prepare <version>`, in the order `CONTRIBUTING.md` gives in "From candidate to publication" | the release candidate |
 
 A worker is the session or subagent doing one task in its own branch or
-worktree. A session that carries a change alone runs `handoff` as it works and
-`integration` once, before the head goes further: an install, a push or a
-release.
+worktree. A session that carries a change alone runs `handoff` before
+reporting the task complete and `integration` once before the head goes
+further to an install, a push or a release.
 
 Documents are `.agents/rules/` and `CLAUDE.md`. A change to documents alone
 runs the commit step's `./.github/relkit.ps1 audit --staged` and, at
@@ -280,7 +280,7 @@ test reads is not a document, and its change runs `handoff` as code does:
 `AGENTS.md` (`tests/test_isolated.py`, `tests/test_commit_subjects.py`), every
 `*.md` under `docs/`, `README.md`, `SERVICE.md`, `CONTRIBUTING.md`,
 `CHANGELOG.md` and `DESIGN.md` (`tests/test_docs_lifecycle.py` and the modules
-`python tests/affected.py HEAD~1..HEAD --list --why` names; `DESIGN.md` is read
+`python tests/affected.py BASE..HEAD --list --why` names; `DESIGN.md` is read
 in `web/` too).
 
 - The `integration` list. For Valkama changes run:
@@ -321,22 +321,25 @@ explicitly authorizes that hook mutation and its rollback:
 `./.github/relkit.ps1 protect install`. Before the first push, verify with
 `./.github/relkit.ps1 audit --history --owner`.
 
-- At `handoff`, every worker runs, right after each commit and each through
-  `python tests/run_record.py run` into a result directory of that commit's
-  own, whose records its report cites: the targeted
-  tests of what the commit changed, `python tests/commit_subjects.py` and
+- At `handoff`, every worker checks the cumulative range `BASE..HEAD` before
+  handing off the task. `BASE` is the last verified base for that task. An
+  intermediate commit handed off or used on its own needs its own checks and
+  record for that revision. Use `python tests/run_record.py run` for each
+  step in a result directory of that revision's own. Cite its records in the
+  report. Run the targeted tests reached by the range,
+  `python tests/commit_subjects.py` and
   `typos`, the last as `python tests/run_record.py run --out DIR -- typos` so
-  the record holds a step named `typos`; when the commit touches `web/`, also `npm run lint`, `npm run typecheck`,
-  `npm run check:ui-system` and `npm run lint:dead` there; an export a commit
-  leaves unused fails nothing else short of the whole `npm test`. A step of an
-  earlier record whose inputs the commit did not touch is not run again:
+  the record holds a step named `typos`. When the range touches `web/`, also run
+  `npm run lint`, `npm run typecheck`, `npm run check:ui-system` and
+  `npm run lint:dead` there. An export the change leaves unused only fails the
+  whole `npm test`. Reuse an earlier step while its inputs are still valid:
   `python tests/run_record.py check NEW OLD ... --require typos` takes the
   records as a chain, the newest made at the tree as it is now, and names each
   step of an earlier one a change since touched, with the path; that step goes
   into the new record. The worker does not run the whole browser suite or the
-  history audit. The targeted tests, `python tests/affected.py HEAD~1..HEAD`,
+  history audit. The targeted tests, `python tests/affected.py BASE..HEAD`,
   leave the test modules that take over a minute, which `SLOW` in that script
-  declares with the reason for each, to `integration` unless the commit edits
+  declares with the reason for each, to `integration` unless the range edits
   one; the run names each it left out, and `--with-slow` runs them too. A
   record without them stands for none of them, so at `integration` the chain
   names the whole-suite step they touch and that step runs them.
