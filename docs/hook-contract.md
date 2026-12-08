@@ -1045,16 +1045,25 @@ enabled, the ordinary prompt and
 `Stop` hooks must agree on the turn and the UUID of an interactive root chat.
 Each verifies that UUID against the local Codex rollout's first record. A
 matching `Stop` launches a detached read-only watcher for up to 24 hours.
-It uses the same polling intervals as the Claude Code watcher below.
-`SessionEnd` and a later normal prompt cancel the wait. The watcher attempts
-`codex queue --thread <UUID> --resume --message <notice>` once per wait.
+The detached reader checks SQLite's committed change counter at the same
+intervals as the Claude Code watcher below. It reads eligible news at start,
+after a change, and on a periodic reconnect for catch-up. `SessionEnd` and a
+later normal prompt cancel the wait. A verified event transport, when
+available, takes precedence over `codex queue --thread <UUID> --message <notice>`.
+The queue path is available on Desktop when the owning server has no verified
+event connection. This command can leave a closed chat's message queued until
+the chat is next used.
 The notice carries a version, delivery id, work item, event kind and exact
 record address. An ordinary Valkama read supplies the event's content and
 source. The watcher queues an address from the eligible unread set and leaves
-delivery marks for the normal hook. The prompt must match the pending notice
-for this chat and show the addressed event before it can arm another wait.
-The hook also recognizes the former fixed message for waits issued by an
-older watcher.
+delivery marks for the normal hook. It registers one addressed attempt before
+either send and records the result separately from the receiving turn. An
+uncertain attempt waits for an ordinary hook to account for the original
+event. A normal prompt or tool hook can record
+the event it actually showed, even if it arrived before the queued prompt.
+A queued prompt must match the pending notice for this chat and show the
+addressed event before it can arm another wait. The hook also recognizes the
+former fixed message for waits issued by an older watcher.
 
 - **One per session.** It holds an exclusive lock on
   `notify/<session>.watch`; a second start finds it held and exits 0 at once.

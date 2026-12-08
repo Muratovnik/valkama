@@ -360,7 +360,7 @@ class IdleWakeTests(CodexHarness):
             self.run_watcher(arguments)
         self.assertEqual(cli.call_count, 1)
         argv, env = json.loads(receipt.read_text(encoding="utf-8"))
-        self.assertEqual(argv[:-1], ["queue", "--thread", X, "--resume", "--message"])
+        self.assertEqual(argv[:-1], ["queue", "--thread", X, "--message"])
         message = argv[-1]
         self.assertRegex(
             message,
@@ -588,6 +588,110 @@ class IdleWakeTests(CodexHarness):
             self.run_watcher(arguments)
         cli.assert_called_once()
         self.assertIn("The reply survives", self.context("user-prompt-submit", X) or "")
+
+    def test_native_result_controls_whether_queue_is_attempted(self) -> None:
+        for outcome, expected in (
+            (None, "accepted"),
+            ("unavailable", "accepted"),
+            ("rejected", "accepted"),
+            ("accepted", "native-accepted"),
+            ("unknown", "native-unknown"),
+        ):
+            with self.subTest(outcome=outcome):
+                native = None if outcome is None else mock.Mock(return_value=outcome)
+                queue = mock.Mock(return_value="accepted")
+                self.assertEqual(codex_wake._route(native, queue), expected)
+                self.assertEqual(queue.call_count, int(expected == "accepted"))
+                if native is not None:
+                    native.assert_called_once_with()
+
+    def test_idle_watcher_checks_news_after_commit_and_skips_quiet_ticks(self) -> None:
+        arguments = self.arm()
+        checks = 0
+
+        def wait(_seconds: float) -> None:
+            nonlocal checks
+            checks += 1
+            if checks == 2:
+                self.person(COMMENT, id=self.t5, body="Committed after the watcher started.")
+
+        with (
+            mock.patch.object(codex_wake.time, "sleep", side_effect=wait),
+            mock.patch.object(notify, "collect", wraps=notify.collect) as collect,
+            mock.patch.object(
+                subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stderr=b"")
+            ) as cli,
+        ):
+            self.run_watcher(arguments)
+        self.assertEqual(checks, 2)
+        self.assertEqual(collect.call_count, 2)
+        cli.assert_called_once()
+
+    def test_uncertain_attempt_survives_end_and_is_reconciled_by_an_ordinary_prompt(self) -> None:
+        waiting = self.arm()
+        self.person(COMMENT, id=self.t5, body="Uncertain before an ordinary prompt.")
+        with mock.patch.object(
+            subprocess, "run", side_effect=subprocess.TimeoutExpired("codex", 10)
+        ):
+            self.run_watcher(waiting)
+        base = str(self.rollout.parents[2] / marks.STATE_DIRECTORY / X)
+        receipt = codex_wake._marker(base, "spent")
+        original = codex_wake._receipt(receipt)
+        assert original is not None
+        self.assertEqual(original.result, "timeout")
+        self.assertFalse(original.received_turn)
+        self.wake_hook("session-end")
+        self.assertEqual(codex_wake._receipt(receipt), original)
+
+        # A restarted watcher can neither repeat the attempted event nor
+        # send another while its outcome is unresolved.
+        codex_wake._transition(base, NEXT_TURN, "user-prompt-submit")
+        self.assertTrue(codex_wake._transition(base, NEXT_TURN, "stop"))
+        self.assertFalse(codex_wake._transition(base, NEXT_TURN, "send", message=original.message))
+        notice = self.wake_hook("user-prompt-submit", prompt="Continue.", turn_id=X1)
+        self.assertIn("Uncertain before an ordinary prompt.", notice.decode())
+        observed = codex_wake._receipt(receipt)
+        assert observed is not None
+        self.assertEqual(observed.received_turn, X1)
+        self.assertEqual(observed.result, "timeout")
+        self.assertEqual(observed.message, original.message)
+        self.assertEqual(
+            self.wake_hook("user-prompt-submit", prompt=original.message, turn_id=NEXT_TURN), b""
+        )
+
+    def test_idle_watcher_catches_up_after_a_read_connection_failure(self) -> None:
+        arguments = self.arm()
+        self.person(COMMENT, id=self.t5, body="Waiting before the observer connects.")
+        conn = notify.connect(self.path)
+        assert conn is not None
+        self.addCleanup(conn.close)
+        with (
+            mock.patch.object(notify, "connect", side_effect=[None, conn]) as connect,
+            mock.patch.object(codex_wake.time, "sleep") as wait,
+            mock.patch.object(
+                subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stderr=b"")
+            ) as cli,
+        ):
+            self.run_watcher(arguments)
+        self.assertEqual(connect.call_count, 2)
+        wait.assert_called_once()
+        cli.assert_called_once()
+
+    def test_session_end_or_a_normal_prompt_can_cancel_a_reserved_send(self) -> None:
+        for event, after_turn in (("session-end", None), ("user-prompt-submit", NEXT_TURN)):
+            with self.subTest(event=event):
+                base = str(self.rollout.parents[2] / marks.STATE_DIRECTORY / event)
+                message = (
+                    "[Valkama v1 vd1_1234567890abcdef1234567890abcdef] MAIN-7 comment comment_id=5"
+                )
+                codex_wake._transition(base, TURN, "user-prompt-submit")
+                self.assertTrue(codex_wake._transition(base, TURN, "stop"))
+                self.assertTrue(codex_wake._transition(base, TURN, "send", message=message))
+                codex_wake._transition(base, after_turn, event)
+                self.assertFalse(codex_wake._transition(base, TURN, "dispatch"))
+                receipt = codex_wake._receipt(codex_wake._marker(base, "spent"))
+                assert receipt is not None
+                self.assertEqual(receipt.result, "cancelled")
 
     def test_missing_executable_switches_and_session_end_cancel_watching(self) -> None:
         arguments = self.arm()
