@@ -1021,6 +1021,16 @@ class _Lock:
         self.handle.close()
 
 
+def watch_lock(path: str) -> _Lock | None:
+    """Take a bounded lock for a watcher's lifecycle files."""
+
+    lock = _Lock(path)
+    if lock.take(_LOCK_ATTEMPTS):
+        return lock
+    lock.close()
+    return None
+
+
 class News(list):
     """What `collect` found, per item, as `(reference, title, entries)`, and how it came.
 
@@ -1042,6 +1052,7 @@ def collect(
     take: bool = True,
     agents: bool = True,
     wake: bool = False,
+    remember_quiet: bool = True,
 ) -> News:
     """What this recipient has not been told, per item; recorded as told when `take`.
 
@@ -1051,6 +1062,7 @@ def collect(
     then moves to the store's newest call, inside one read snapshot, so nothing
     committed later can fall behind it. Without `take` the news is reported and
     the place stays, for the watcher that has not decided yet to wake anybody.
+    A queue-only probe sets `remember_quiet=False` to leave all marks untouched.
 
     A holder hears everything a person did. So does a recipient that held the item
     when it last read it, once, so the write that took it away, a person cancelling
@@ -1090,7 +1102,7 @@ def collect(
     if all(_unchanged(marks.get(entry[0]), entry[3], agents=agents) for entry in items) and not (
         feeds and _tree_moved(ends, budget[4])
     ):
-        if set(marks) - {entry[0] for entry in items}:
+        if (take or remember_quiet) and set(marks) - {entry[0] for entry in items}:
             _write_quietly(marks_path, {entry[0]: marks[entry[0]] for entry in items}, budget)
         return News()
     lock = _Lock(os.path.join(state, key + ".lock"))
@@ -1218,7 +1230,7 @@ def collect(
             and any(entry.get("via") in OTHERS for _r, _t, entries in news for entry in entries)
         ):
             news.held, held = held, 0
-        if take or not news:
+        if take or (remember_quiet and not news):
             marks_file.write_marks(marks_path, updated, (wakes, held, through, quoted, places))
         return news
     finally:

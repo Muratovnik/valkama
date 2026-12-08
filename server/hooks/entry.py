@@ -114,6 +114,11 @@ def note(message: str, command: str = "hook") -> None:
 
 
 def _run(arguments: list[str], stdin: BinaryIO, stdout: BinaryIO) -> int:
+    if len(arguments) == 4 and arguments[:2] == ["codex", "watch"]:
+        from . import codex_wake
+
+        codex_wake.watch(arguments[2], arguments[3])
+        return 0
     if len(arguments) != 2:
         note(USAGE)
         return 0
@@ -132,6 +137,14 @@ def _run(arguments: list[str], stdin: BinaryIO, stdout: BinaryIO) -> int:
     # event, and a session end must stop its watcher whatever the store says.
     if event == "session-end" and payload is not None and client == "claude":
         _stage(notify.session_ended, payload)
+    if (
+        client == "codex"
+        and payload is not None
+        and event in ("user-prompt-submit", "stop", "session-end")
+    ):
+        from . import codex_wake
+
+        _stage(codex_wake.lifecycle, event, payload)
     if event == SESSION_START:
         _session_start(client, payload, stdout)
         return 0
@@ -151,6 +164,10 @@ def _run(arguments: list[str], stdin: BinaryIO, stdout: BinaryIO) -> int:
         if answer is None and lines:
             answer = notify.output(delivery, lines)  # the notice failed; the lines still go
         _write(stdout, answer)
+        if client == "codex" and event == "user-prompt-submit" and answer is not None:
+            from . import codex_wake
+
+            _stage(codex_wake.delivered, payload)
     if event == "post-tool-use" and (
         client != "claude" or payload is None or payload.get("tool_name") not in _AGENT_TOOLS
     ):

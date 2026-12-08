@@ -23,9 +23,12 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
+from unittest import mock
 
+from server import processes
 from server.alerts import settings as alert_settings
-from server.hooks import marks, notify
+from server.hooks import entry, marks, notify
 from server.planning import calls, requests, service
 from tests.test_hooks_tree_notices import (
     A1,
@@ -80,6 +83,8 @@ CHOICE = {
     "required": True,
     "options": [{"id": "agree", "label": "Agree"}, {"id": "object", "label": "Object"}],
 }
+TURN = "0f100000-0000-4000-8000-0000000000f3"
+NEXT_TURN = "0f100000-0000-4000-8000-0000000000f4"
 
 
 class CodexHarness(Harness):
@@ -231,6 +236,217 @@ class SubagentInputTests(CodexHarness):
         assert answer is not None
         self.assertIn("marker K-6", answer["hookSpecificOutput"]["additionalContext"])
         self.assertEqual(self.shown("you did", self.t5), answer["systemMessage"])
+
+
+class IdleWakeTests(CodexHarness):
+    def setUp(self) -> None:
+        super().setUp()
+        home = Path(self.path).parent
+        sessions = home / ".codex" / "sessions"
+        sessions.mkdir(parents=True)
+        self.rollout = sessions / f"rollout-2026-01-01T10-00-00-{X}.jsonl"
+        self.write_rollout()
+        self.payload = {
+            "session_id": X,
+            "turn_id": TURN,
+            "transcript_path": str(self.rollout),
+        }
+        self.wake_env = {
+            **self.environ,
+            "VALKAMA_NOTIFY": "on",
+            "VALKAMA_CODEX_WAKE_EXECUTABLE": sys.executable,
+            "CODEX_HOME": "wrong-home",
+            "CODEX_SESSION_ID": X,
+            "CODEX_THREAD_ID": X,
+            "PATH": "irrelevant-path",
+            "PYTHONSTARTUP": "untrusted.py",
+            "PYTHONPATH": "untrusted",
+        }
+        self.enterContext(mock.patch.object(Path, "home", return_value=home))
+        self.spawn = self.enterContext(mock.patch.object(processes, "start_detached"))
+        self.agent("claim_work_item", AS_X, id=self.t5)
+        self.settle_codex(X)
+
+    def write_rollout(self, **overrides: str) -> None:
+        meta = {"id": X, "session_id": X, "source": "vscode", "thread_source": "user"}
+        self.rollout.write_text(
+            json.dumps({"type": "session_meta", "payload": {**meta, **overrides}}) + "\n",
+            encoding="utf-8",
+        )
+
+    def wake_hook(self, event: str, **fields: object) -> bytes:
+        import io
+
+        payload = {
+            **self.payload,
+            "hook_event_name": {**HOOK_EVENT, "session-end": "SessionEnd"}[event],
+            **fields,
+        }
+        output = io.BytesIO()
+        with mock.patch.dict(os.environ, self.wake_env, clear=True):
+            status = entry.main(["codex", event], io.BytesIO(json.dumps(payload).encode()), output)
+        self.assertEqual(status, 0)
+        return output.getvalue()
+
+    def arm(self) -> list[str]:
+        self.wake_hook("user-prompt-submit", prompt="Wait for an answer.")
+        self.assertEqual(self.wake_hook("stop", stop_hook_active=False), b"")
+        self.spawn.assert_called_once()
+        (arguments,) = self.spawn.call_args.args
+        self.assertEqual(arguments[-5:], ["hook", "codex", "watch", X, TURN])
+        return arguments[-4:]
+
+    def run_watcher(self, arguments: list[str]) -> None:
+        import io
+
+        with mock.patch.dict(os.environ, self.wake_env, clear=True):
+            self.assertEqual(entry.main(arguments, io.BytesIO(), io.BytesIO()), 0)
+
+    def test_idle_wake_queues_only_the_marker_and_normal_hook_delivers_the_news(self) -> None:
+        arguments = self.arm()
+        self.person(COMMENT, id=self.t5, body="Reply正文 ; $unexpected")
+        before = {name: data for name, data in self.places().items() if name.endswith(".marks")}
+        fake = self.rollout.parent / "fake_cli.py"
+        receipt = fake.with_suffix(".json")
+        fake.write_text(
+            "import json, os, sys\n"
+            "from pathlib import Path\n"
+            "p = Path(__file__).with_suffix('.json')\n"
+            "assert not p.exists()\n"
+            "p.write_text(json.dumps([sys.argv[1:], sorted(os.environ)]), encoding='utf-8')\n",
+            encoding="utf-8",
+        )
+        run = subprocess.run
+
+        def fake_cli(argv: list[str], **kwargs) -> subprocess.CompletedProcess[bytes]:
+            self.assertFalse(kwargs["shell"])
+            self.assertEqual(argv[0], sys.executable)
+            return run([sys.executable, "-I", str(fake), *argv[1:]], **kwargs)
+
+        with mock.patch.object(subprocess, "run", side_effect=fake_cli) as cli:
+            self.run_watcher(arguments)
+            self.run_watcher(arguments)
+        self.assertEqual(cli.call_count, 1)
+        argv, env = json.loads(receipt.read_text(encoding="utf-8"))
+        self.assertEqual(
+            argv,
+            [
+                "queue",
+                "--thread",
+                X,
+                "--resume",
+                "--message",
+                "Уведомление Valkama. Есть новые события для этого чата. Прочитайте их через Valkama.",
+            ],
+        )
+        self.assertFalse(
+            set(env) & {"CODEX_HOME", "CODEX_THREAD_ID", "PYTHONSTARTUP", "PYTHONPATH"}
+        )
+        self.assertEqual(
+            before, {name: data for name, data in self.places().items() if name.endswith(".marks")}
+        )
+        delivered = json.loads(
+            self.wake_hook("user-prompt-submit", prompt=argv[-1], turn_id=NEXT_TURN)
+        )
+        self.assertIn(
+            "Reply正文 ; $unexpected", delivered["hookSpecificOutput"]["additionalContext"]
+        )
+        self.assertEqual(self.wake_hook("stop", stop_hook_active=False), b"")
+        self.spawn.assert_called_once()
+        self.assertEqual(
+            self.wake_hook("user-prompt-submit", prompt=argv[-1], turn_id=NEXT_TURN), b""
+        )
+        self.assertEqual(self.wake_hook("stop", stop_hook_active=False, turn_id=NEXT_TURN), b"")
+        next_arguments = self.spawn.call_args.args[0][-4:]
+        self.assertEqual(next_arguments, ["codex", "watch", X, NEXT_TURN])
+        receipt.unlink()
+        self.person(COMMENT, id=self.t5, body="A second answer.")
+        with mock.patch.object(subprocess, "run", side_effect=fake_cli) as cli:
+            self.run_watcher(next_arguments)
+            self.run_watcher(next_arguments)
+        cli.assert_called_once()
+        self.assertEqual(json.loads(receipt.read_text(encoding="utf-8"))[0], argv)
+        answer = self.wake_hook("user-prompt-submit", prompt=argv[-1], turn_id=X1)
+        self.assertIn(
+            "A second answer.", json.loads(answer)["hookSpecificOutput"]["additionalContext"]
+        )
+        self.assertEqual(self.wake_hook("user-prompt-submit", prompt=argv[-1], turn_id=X1), b"")
+        self.assertEqual(self.spawn.call_count, 2)
+
+    def test_other_ids_subagents_and_wrong_turns_cannot_arm_a_wake(self) -> None:
+        self.wake_hook("user-prompt-submit", prompt="Wait.")
+        for fields in (
+            {"turn_id": X1},
+            {"session_id": X1},
+            {"session_id": "../x"},
+            {"agent_id": X1},
+            {"stop_hook_active": True},
+        ):
+            with self.subTest(fields=fields):
+                self.wake_hook("stop", **{"stop_hook_active": False, **fields})
+        self.write_rollout(thread_source="subagent", parent_thread_id=X1)
+        self.wake_hook("stop", stop_hook_active=False)
+        self.spawn.assert_not_called()
+        self.write_rollout()
+        self.wake_hook("stop", stop_hook_active=False)
+        self.spawn.assert_called_once()
+
+    def test_queue_failure_is_one_attempt_and_the_persons_reply_stays_available(self) -> None:
+        arguments = self.arm()
+        self.person(COMMENT, id=self.t5, body="The reply survives a failed queue.")
+        with mock.patch.object(
+            subprocess, "run", side_effect=subprocess.TimeoutExpired("codex", 10)
+        ) as cli:
+            self.run_watcher(arguments)
+            self.run_watcher(arguments)
+        cli.assert_called_once()
+        self.assertIn("The reply survives", self.context("user-prompt-submit", X) or "")
+
+    def test_missing_executable_switches_and_session_end_cancel_watching(self) -> None:
+        arguments = self.arm()
+        self.person(COMMENT, id=self.t5, body="Unread after cancellation.")
+        executable = self.wake_env["VALKAMA_CODEX_WAKE_EXECUTABLE"]
+        with mock.patch.object(subprocess, "run") as cli:
+            for variable, value in (
+                ("VALKAMA_CODEX_WAKE_EXECUTABLE", str(self.rollout.parent / "missing.exe")),
+                ("VALKAMA_NOTIFY", "off"),
+            ):
+                with mock.patch.dict(self.wake_env, {variable: value}):
+                    self.run_watcher(arguments)
+            self.assertEqual(self.wake_env["VALKAMA_CODEX_WAKE_EXECUTABLE"], executable)
+            self.wake_hook("session-end")
+            self.run_watcher(arguments)
+        cli.assert_not_called()
+        self.assertIn("Unread after cancellation", self.context("user-prompt-submit", X) or "")
+
+    def test_unrelated_agent_news_does_not_queue_and_resume_warning_is_preserved(self) -> None:
+        arguments = self.arm()
+        self.agent(
+            "apply_work_item_changes",
+            AS_B,
+            id=self.t5,
+            comment={"body": "Ordinary progress from another agent."},
+        )
+        with (
+            mock.patch("server.hooks.codex_wake.time.monotonic", side_effect=[0, 0, 1801]),
+            mock.patch("server.hooks.codex_wake.time.sleep") as wait,
+            mock.patch.object(subprocess, "run") as cli,
+        ):
+            self.run_watcher(arguments)
+        wait.assert_called_once()
+        cli.assert_not_called()
+        with calls.bind(calls.valkama(), "test"):
+            requests.ask_sessions(self.conn, self.t5, sessions=[X], prompt=PROMPT, fields=[CHOICE])
+        self.conn.commit()
+        warning = b"Warning: message was queued, but could not resume thread"
+        with mock.patch.object(
+            subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stderr=warning)
+        ) as cli:
+            self.run_watcher(arguments)
+            self.run_watcher(arguments)
+        cli.assert_called_once()
+        spent = next(data for name, data in self.places().items() if name.endswith(".codex-spent"))
+        self.assertIn(b"queued-resume-failed", spent)
 
 
 class TreeTests(CodexHarness):

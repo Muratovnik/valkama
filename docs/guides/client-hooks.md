@@ -104,10 +104,29 @@ about the items where it holds the claim or a step and about replies in its own
 threads and answers to its own questions, each event once. `claude watch`,
 registered with Claude Code's `asyncRewake`, wakes an orchestrator that is idle,
 for example while it waits for a background subagent. Codex is told at its
-next prompt or tool call. `notify` switches this off (see
+next prompt or tool call and can opt into idle notifications. `notify` switches this off (see
 [Configuration](configuration.md)), and
 [the hook contract](../hook-contract.md#telling-the-agent-what-a-person-did)
 says who is told, what a notice holds and what it costs.
+
+### Idle Codex notifications
+
+Set `codex_wake_executable` in [Valkama configuration](configuration.md) to the
+absolute path to your local Codex executable. On Windows choose the `.exe`.
+Its help must list `queue --thread`, `--message` and `--resume`. The chat needs
+the `UserPromptSubmit`, `Stop` and `SessionEnd` hooks and a local user-thread
+rollout in the default Codex home. Submit a normal prompt to start the first
+wait. When the turn stops, Valkama can watch for up to 30 minutes.
+
+An eligible reply or other event queues one short, fixed, labeled user
+message in the same chat and asks Codex to resume that chat. The normal
+notification hook still supplies the event itself. A queue error, an ambiguous
+result or a failed resume gets no automatic retry. Open the chat and send a
+normal prompt to read new work events there.
+
+Remove `codex_wake_executable` or set it to an empty string in the file to
+disable wakeups. If you enabled them through the environment instead, remove the
+variable before starting the client again. `notify: off` also stops wakeups.
 
 ## The transcript archive
 
