@@ -398,6 +398,9 @@ def watch(session: str, turn: str, environ: Mapping[str, str] | None = None) -> 
                             remember_quiet=False,
                         )
                         address = codex_notice.select(session, news) if news else None
+                        if address and conn.execute("PRAGMA data_version").fetchone()[0] != version:
+                            # A commit can invalidate the selected notice before we reserve its send.
+                            continue
                         if address and _transition(base, turn, "send", message=address.message):
                             if _transition(base, turn, "dispatch"):
                                 # Desktop offers no verified connection to its owning App Server.

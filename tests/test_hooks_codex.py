@@ -330,6 +330,77 @@ class IdleWakeTests(CodexHarness):
         cli.assert_called_once()
         return cli.call_args.args[0][-1]
 
+    def ask_codex(self) -> dict:
+        asked = self.agent(
+            "create_work_item_request",
+            AS_A1,
+            id=self.t5,
+            kind="question",
+            prompt=PROMPT,
+            fields=[CHOICE],
+            addressees=[X],
+        )
+        [question] = asked["requests"]
+        return requests.get(self.conn, question["request_id"])
+
+    def withdraw(self, asked: dict) -> None:
+        self.agent(
+            "expire_work_item_request",
+            AS_A1,
+            id=asked["request_id"],
+            expected_revision=asked["revision"],
+        )
+
+    def test_withdrawn_question_leaves_codex_idle_until_a_pending_question_arrives(self) -> None:
+        arguments = self.arm()
+        withdrawn = self.ask_codex()
+        self.withdraw(withdrawn)
+        with (
+            mock.patch("server.hooks.codex_wake.time.monotonic", side_effect=[0, 0, 86401]),
+            mock.patch("server.hooks.codex_wake.time.sleep"),
+            mock.patch.object(subprocess, "run") as cli,
+        ):
+            self.run_watcher(arguments)
+        cli.assert_not_called()
+
+        pending = self.ask_codex()
+        prompt = self.queued_message(arguments)
+        self.assertEqual(prompt, f"Valkama · New question · {self.t5}")
+        delivered = json.loads(
+            self.wake_hook("user-prompt-submit", prompt=prompt, turn_id=NEXT_TURN)
+        )
+        context = delivered["hookSpecificOutput"]["additionalContext"]
+        self.assertTrue(
+            context.splitlines()[0].endswith(f"question-asked request_id={pending['request_id']}")
+        )
+        self.assertIn(f"answer_work_item_request id={pending['request_id']}", context)
+        self.assertNotIn(f"answer_work_item_request id={withdrawn['request_id']}", context)
+        self.assertEqual(
+            self.wake_hook("user-prompt-submit", prompt=prompt, turn_id=NEXT_TURN), b""
+        )
+
+    def test_question_withdrawn_after_selection_is_not_sent_to_the_codex_queue(self) -> None:
+        arguments = self.arm()
+        asked = self.ask_codex()
+        select = codex_notice.select
+
+        def select_then_withdraw(session: str, news: notify.News) -> codex_notice.Notice:
+            address = select(session, news)
+            assert address is not None
+            self.withdraw(asked)
+            return address
+
+        with (
+            mock.patch.object(codex_notice, "select", side_effect=select_then_withdraw) as selected,
+            mock.patch("server.hooks.codex_wake.time.monotonic", side_effect=[0, 0, 1, 86401]),
+            mock.patch("server.hooks.codex_wake.time.sleep"),
+            mock.patch.object(subprocess, "run") as cli,
+        ):
+            self.run_watcher(arguments)
+        selected.assert_called_once()
+        self.assertEqual("expired", requests.get(self.conn, asked["request_id"])["status"])
+        cli.assert_not_called()
+
     def test_idle_wake_addresses_one_comment_and_the_normal_hook_delivers_the_batch(self) -> None:
         self.person(
             "/api/planning/work-item/update", id=self.t5, title="Untrusted title ; $unexpected"

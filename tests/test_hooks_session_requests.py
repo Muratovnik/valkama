@@ -199,6 +199,22 @@ class AskedOfASessionTests(Asked):
         self.nothing_for(E, F, C)
         self.assertIsNone(self.hook(A), "nor does A hear its own subagent withdraw it")
 
+    def test_a_request_withdrawn_before_first_read_does_not_wake(self) -> None:
+        asked = self.by_agent(A, A1, self.t1, B)[B]
+        self.agent(
+            "expire_work_item_request",
+            AS_A1,
+            id=asked["request_id"],
+            expected_revision=asked["revision"],
+        )
+        self.assertIsNone(self.hook(B, "stop"))
+        self.assertEqual((0, ""), self.watch(B, alive=1.0))
+        told = self.hook(B)
+        assert told is not None
+        self.assertIn("question_withdrawn", told)
+        self.assertNotIn("asks for your answer", told)
+        self.assertIsNone(self.hook(B))
+
 
 class AgentAsksTests(Asked):
     """An agent asks another session with the tool, as `create_work_item_request` takes it."""
