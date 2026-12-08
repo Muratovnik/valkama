@@ -8,7 +8,12 @@ import { nextTick } from 'vue'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { cutTogetherOf, focusAnchorOf, shownBetween } from '@/shared/ui/focusWords.ts'
+import {
+  cutTogetherOf,
+  focusAnchorOf,
+  focusDetailsOf,
+  shownBetween,
+} from '@/shared/ui/focusWords.ts'
 import { textIsClipped } from '@/shared/ui/tooltipAnchors.ts'
 
 import { host, layOutLines, overflowing } from '../support/cutText.ts'
@@ -88,15 +93,13 @@ describe('focus on a control shows the cut words it holds as its own (`focusAnch
     wrapper.unmount()
   })
 
-  it('shows the cut words a press holds, and a detail on words only while they are cut', () => {
+  it('shows the cut words a press holds, and a detail on words whether or not they are cut', () => {
     const wrapper = controls()
     expect(anchorOf('[data-case="press"]')).toBe('press-title')
     expect(anchorOf('[data-case="words-detail"]')).toBe('lead')
     at('[data-case="lead"]').dataset.textWidth = '90'
-    expect(
-      anchorOf('[data-case="words-detail"]'),
-      'its words whole: its detail is not the press’s',
-    ).toBeNull()
+    // The owner's decision that focus on a control shows every detail it holds (DESIGN.md, Hints).
+    expect(anchorOf('[data-case="words-detail"]'), 'its words whole: still its detail').toBe('lead')
     wrapper.unmount()
   })
 
@@ -276,6 +279,94 @@ describe('focus lays a control’s several cut texts together (`cutTogetherOf`, 
       shownBetween(at('[data-case="title"]'), at('[data-case="lead"]')),
       'no one control holds both',
     ).toBe(' ')
+    wrapper.unmount()
+  })
+})
+
+const detailsOf = (selector: string) =>
+  focusDetailsOf(at(selector))?.texts.map((text) => text.dataset.case) ?? []
+
+/**
+ * Controls that hold details and names: a tile with a detail on words, a trend's detail, a cut
+ * note and a mark's name; a press of cut words alone; a press with its own hint; a row with a
+ * press inside it; a tree's row of two cells; a field naming a highlighted row.
+ */
+function detailed() {
+  const { wrapper } = host(
+    `<div>
+    <button data-case="tile"><span data-case="lead" v-tooltip.detail="{ text: 'Ran for an hour', words }">{{ words }}</span><span data-case="trend" role="img" aria-label="Rising" v-tooltip.detail="'Rising for three weeks'"></span><span data-case="note" v-tooltip.clipped="holder">{{ holder }}</span><span data-case="mark" v-tooltip.name="'High priority'">!</span></button>
+    <button data-case="cut-only"><span data-case="cut-title" v-tooltip.clipped="words">{{ words }}</span></button>
+    <button data-case="own" v-tooltip.detail="'Goes home'"><span data-case="own-inner" v-tooltip.detail="'Inner'">in</span></button>
+    <div role="row" data-case="holds" tabindex="0"><span data-case="row-own" v-tooltip.detail="'Row detail'">r</span><button data-case="inner"><span data-case="inner-detail" v-tooltip.detail="'Inner detail'">i</span></button></div>
+    <table role="treegrid"><tr data-case="row" tabindex="0">
+      <td data-case="title-cell" tabindex="-1"><span data-case="row-title" v-tooltip.clipped="words">{{ words }}</span><span data-case="spend" v-tooltip.detail="'Nothing spent yet'">—</span></td>
+      <td data-case="holder-cell" tabindex="-1"><span data-case="holder" v-tooltip.detail="'Holds it since noon'">h</span></td>
+    </tr></table>
+    <input data-case="field" role="combobox" aria-activedescendant="choice" />
+    <div role="listbox"><div role="option" id="choice"><span data-case="choice-title" v-tooltip.clipped="words">{{ words }}</span><span data-case="choice-detail" v-tooltip.detail="'Every label at once'">all</span></div></div>
+  </div>`,
+    { holder, words },
+  )
+  for (const element of document.querySelectorAll<HTMLElement>('[data-tooltip]'))
+    overflowing(element)
+  return wrapper
+}
+
+describe('focus on a control shows every detail it holds, in reading order (`focusDetailsOf`)', () => {
+  beforeEach(() => {
+    layOutLines()
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('names every detail and name a control holds, and none of its cut words', () => {
+    const wrapper = detailed()
+    expect(detailsOf('[data-case="tile"]')).toEqual(['lead', 'trend', 'mark'])
+    const { control } = focusDetailsOf(at('[data-case="tile"]')) ?? {}
+    expect(control instanceof HTMLElement && control.dataset.case, 'stands on it').toBe('tile')
+    expect(anchorOf('[data-case="tile"]'), 'the line: its first cut words').toBe('lead')
+    for (const text of ['lead', 'note']) at(`[data-case="${text}"]`).dataset.textWidth = '90'
+    expect(detailsOf('[data-case="tile"]'), 'its words whole: the same details').toEqual([
+      'lead',
+      'trend',
+      'mark',
+    ])
+    expect(anchorOf('[data-case="tile"]'), 'nothing cut: held by its first detail').toBe('lead')
+    expect(cutTogetherOf(at('[data-case="tile"]')), 'nothing laid over the texts').toEqual([])
+    wrapper.unmount()
+  })
+
+  it('names none for cut words alone, or for a control with a hint of its own', () => {
+    const wrapper = detailed()
+    expect(focusDetailsOf(at('[data-case="cut-only"]')), 'cut words alone').toBeNull()
+    expect(anchorOf('[data-case="cut-only"]'), 'which show as before').toBe('cut-title')
+    expect(focusDetailsOf(at('[data-case="own"]')), 'its own hint').toBeNull()
+    expect(anchorOf('[data-case="own"]')).toBe('own')
+    wrapper.unmount()
+  })
+
+  it('keeps a press inside a control to itself, and a row’s details to the cell it shows', () => {
+    const wrapper = detailed()
+    expect(detailsOf('[data-case="holds"]'), 'the row, not the press inside it').toEqual([
+      'row-own',
+    ])
+    expect(detailsOf('[data-case="inner"]')).toEqual(['inner-detail'])
+    expect(detailsOf('[data-case="row"]'), 'the row: the cell of its cut title').toEqual(['spend'])
+    expect(detailsOf('[data-case="holder-cell"]'), 'a cell its own').toEqual(['holder'])
+    at('[data-case="row-title"]').dataset.textWidth = '90'
+    expect(detailsOf('[data-case="row"]'), 'nothing cut: the cell of its first detail').toEqual([
+      'spend',
+    ])
+    wrapper.unmount()
+  })
+
+  it('names the details of the row a field names as highlighted', () => {
+    const wrapper = detailed()
+    expect(detailsOf('[data-case="field"]')).toEqual(['choice-detail'])
+    expect(anchorOf('[data-case="field"]'), 'under the row’s cut title').toBe('choice-title')
+    at('[data-case="choice-title"]').dataset.textWidth = '90'
+    expect(anchorOf('[data-case="field"]'), 'the title whole: its detail').toBe('choice-detail')
     wrapper.unmount()
   })
 })

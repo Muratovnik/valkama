@@ -179,8 +179,8 @@ export const DETAIL_TOOLTIPS = new Map([
     'that a press refreshes now, and while the connection is lost what was lost; while its own words are cut, they come first, whole',
   ],
   [
-    'widgets/app-nav/components/NavWorkRow.vue <div> v-tooltip.detail="rowHint"',
-    'the state with how long on a one-line row, which the row does not draw, and a session’s folder its one line leaves out; a two-line row draws both, so it has none, and a cut title has its own hint',
+    'widgets/app-nav/components/NavWorkRow.vue <span> v-tooltip.detail="stateHint"',
+    'on the lead, the state’s mark in the link: the state with how long on a one-line row, which the row does not draw, and a session’s folder its one line leaves out; a two-line row draws both, so it has none, and a cut title has its own hint',
   ],
   [
     `widgets/app-nav/components/NavWorkTree.vue <span> v-tooltip.detail="{ text: t('liveWork.noProject'), words: entry.label }"`,

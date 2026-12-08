@@ -1,8 +1,8 @@
 /**
  * A hint the pointer raised can be reached by the pointer, in the built app, where it stands
  * beside its list past other elements with hints of their own (WCAG 2.2, 1.4.13). A row of the
- * rail at its narrowest says beside the rail what it does not draw; the straight way from the
- * row to that hint crosses the row's cut name and its pin, and each of them took over at once:
+ * rail at its narrowest says beside the rail, by the mark of its state at its start, what it does
+ * not draw; the straight way from that mark to its hint crosses the row's cut name and its pin, and each of them took over at once:
  * the cut name laid its whole words over itself and the pin named itself, so the row's hint was
  * gone before the pointer got there. Moved in steps from the row to its hint, the pointer now
  * finds the hint still there, and it stays while the pointer rests on it. Standing still on the
@@ -95,16 +95,20 @@ function expectWayKept({ steps, words }: Awaited<ReturnType<typeof reach>>) {
   ).toEqual([])
 }
 
-/** A row of the rail whose name the rail cuts and which says more beside the rail. */
+/**
+ * A row of the rail whose name the rail cuts and which says more beside the rail, and its lead,
+ * the mark of its state, whose hint that is (`NavWorkRow`).
+ */
 async function cutRow(page: Page, width: number) {
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'en'))
   await openRail(page, width)
-  const rows = page.locator('.nav-row[data-tooltip]')
+  const rows = page.locator('.nav-row')
   const index = await rows.evaluateAll((all) =>
     all.findIndex((row) => {
       const box = row.getBoundingClientRect()
       const title = row.querySelector<HTMLElement>('.nav-row-title')
       return (
+        row.querySelector('.nav-row-lead[data-tooltip]') !== null &&
         box.height > 1 &&
         box.top >= 0 &&
         box.bottom <= innerHeight &&
@@ -114,7 +118,8 @@ async function cutRow(page: Page, width: number) {
     }),
   )
   expect(index, 'a row with a cut name and a hint').toBeGreaterThanOrEqual(0)
-  return rows.nth(index)
+  const row = rows.nth(index)
+  return { lead: row.locator('.nav-row-lead'), row }
 }
 
 // The hint's grace runs on this clock, which a stroke stops while it moves (`stroke`), so a
@@ -127,8 +132,8 @@ for (const width of [1440, 1024]) {
   test(`the pointer reaches a rail row’s hint across its cut name, at ${width}px`, async ({
     page,
   }, info) => {
-    const row = await cutRow(page, width)
-    const reached = await reach(page, row, info, `rail-row-${width}`)
+    const { lead } = await cutRow(page, width)
+    const reached = await reach(page, lead, info, `rail-row-${width}`)
     expectWayKept(reached)
     expect(reached.end.hints, 'resting on it: the hint').toHaveLength(1)
     expect(reached.end.hints[0], 'resting on it: its words').toContain(reached.words)
@@ -138,10 +143,10 @@ for (const width of [1440, 1024]) {
   test(`standing still on the cut name on the way, its whole words come, at ${width}px`, async ({
     page,
   }) => {
-    const row = await cutRow(page, width)
-    const from = await ownPoint(row)
+    const { lead, row } = await cutRow(page, width)
+    const from = await ownPoint(lead)
     await page.mouse.move(from.x, from.y)
-    await expect(page.locator('.tooltip-hint')).toContainText(await wordsOf(row))
+    await expect(page.locator('.tooltip-hint')).toContainText(await wordsOf(lead))
     const title = await row.locator('.nav-row-title').evaluate((node) => {
       const { left, top, bottom } = node.getBoundingClientRect()
       return { x: left + 6, y: (top + bottom) / 2 }

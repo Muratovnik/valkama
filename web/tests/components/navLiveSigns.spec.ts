@@ -98,7 +98,10 @@ describe('rows with no work moving', () => {
     )
     // The row draws its title and goal, not the quiet date: the hint says the date alone.
     expect(hintOf(quiet)).toMatch(/^молчит с 03 нояб\.?$/u)
-    expect(tooltipOf(quiet)?.clipped).toBe(false)
+    // A detail, which always shows, on the lead in the row's link: the row has none of its own.
+    const lead = quiet.querySelector('.nav-row-link .nav-row-lead')
+    expect(lead && tooltipOf(lead)?.clipped).toBe(false)
+    expect(tooltipOf(quiet)).toBeUndefined()
   })
 
   it('keeps the sign’s room on a pinned row with no work, and says why it is there', () => {
