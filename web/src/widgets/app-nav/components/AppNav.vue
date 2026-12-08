@@ -53,6 +53,7 @@ import {
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import BrandMark from '@/shared/ui/BrandMark.vue'
 import OverlayResizer from '@/shared/ui/OverlayResizer.vue'
+import { vScrimOpening } from '@/shared/ui/scrimOpenings.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { useDrawerWidth } from '@/shared/ui/useDrawerWidth.ts'
 
@@ -208,6 +209,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   <aside
     :id="railId"
     ref="rail"
+    v-scrim-opening
     class="app-nav-shell"
     data-hint-list="rows"
     :class="{ 'is-resizing': resizing }"

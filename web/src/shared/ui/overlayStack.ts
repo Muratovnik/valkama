@@ -4,6 +4,7 @@ import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 
 /** A live host lease; its focus target belongs to the surface it covered. */
 export interface OverlayOwnership {
+  readonly allowPagePointer: boolean
   readonly id: number
   readonly layer: 'drawer' | 'command'
   readonly previousFocus: HTMLElement | null
@@ -86,6 +87,7 @@ export function claimOverlayOwnership(
   surface: () => HTMLElement | null,
   layer: OverlayOwnership['layer'],
   dismiss: OverlayOwnership['dismiss'],
+  allowPagePointer = false,
 ): OverlayOwnership {
   if (!session) {
     session = {
@@ -95,6 +97,7 @@ export function claimOverlayOwnership(
     if (typeof document !== 'undefined') document.addEventListener('keydown', dismissTop)
   }
   const lease: OverlayOwnership = {
+    allowPagePointer,
     dismiss,
     id: ++nextOverlayOwnershipId,
     layer,
@@ -118,6 +121,9 @@ export function ownsOverlay(lease: OverlayOwnership | null): boolean {
 
 /** The surface on top now, or null with none open: it changes whenever one opens or closes. */
 export const overlayTop = () => owners.value.at(-1)?.id ?? null
+
+/** Only the top, opted-in drawer lets pointer input reach registered page controls. */
+export const overlayAllowsPagePointer = () => owners.value.at(-1)?.allowPagePointer === true
 
 /**
  * A popup open on the page: the control that owns it says it is expanded, as WAI-ARIA has
