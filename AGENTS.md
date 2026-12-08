@@ -21,53 +21,13 @@ is complete on its own.
   tools. A change to what a planning tool does updates it in the same change;
   `tests/test_skill_content.py` checks only that the tools it names exist, and
   `tests/test_planning_retired_words.py` that it names no retired word.
-- Preserve supported external MCP handshake and tool schemas. One exception
-  stands: Valkama 3.0 breaks them for the work model — its kinds, categories
-  and item record fields, the scope `tree`, `acceptance`, the computed order of
-  work and its queue (`rank` retired, `within`, `label`, `project`, the
-  session's space, `queue_order`, `withheld`, `lapsed_claim`,
-  `by_previous_holder`), a close that ends its item's requests (`expired_reason`
-  `item_completed` and `item_cancelled`, `[item_closed]`, `purpose`), the
-  guards a creation or a move meets (`new_item`, `blocker` with a stated reason
-  only, `checklist`, `summary` and `review_question` entering review,
-  `question`, `children`), a question with a purpose (`owner_only`,
-  `not_asker`, `[purpose]`; withdrawing review's returns its item to `ready`),
-  or one a write waiting for the owner carries, a goal an agent proposes, a
-  task it files in accepted goals and a task a label's rule accepts, which may
-  wait for the owner or be accepted at once (`waits_for_owner`, `agent`,
-  `label_rule`), a second write of a point that waits (`[participation]`),
-  the queue where the owner hands out work by hand (`queue_off`),
-  a decision that recommends an answer in every required field and may come
-  back answered by it (`[decision]`), a launch that no longer moves its item
-  to review, a cancel of a goal or stage with open work under it (`cancel_list`, `cancels`), a parent cleared only by
-  `move_out` and never under an unaccepted goal (`[parent]`), work put off
-  only by `defer` and brought back by itself (`deferred`, `returned`,
-  `brought_back`), work
-  the owner is asked whether to do or take up again (`acceptance_question`),
-  a cancel of work outside the agent's own or that other sessions do, which
-  waits for the owner or for those sessions (`waits_for_owner`,
-  `waits_for_sessions`, `consent`, `[consent]`),
-  an agent's change of a goal's or stage's steps, its confirmation or its
-  put-off, which may wait for the owner (`checklist_reason`, `clarifies`,
-  `close_with_waiting`),
-  the step's text alone as the detail of an expired step's
-  `checklist_released`, and the retired words
-  refused on input — for spaces and projects — the registry formats 2 and 4, a
-  space without `project_id`, an optional `space` on `create_work_item`, the
-  scope `space` and the module levels — and for reading an item by parts — the
-  arguments and answer of `get_work_item`, `section` among them, the `verbose`
-  answer of a write, the `work_item` of `claim_ready_work_item`, and the
-  handshake text about reading — and for commits — the ref kind `commit`,
-  commits among an item's refs, `kind=commit` and `space` on `GET /api/ref`,
-  and the handshake text about commits — and for the directory of spaces —
-  a `work_item_count` that is `null` for a space whose store could not be
-  read — and a finished item's `closed_at`, when it last entered its finished
-  state — as
-  `docs/decisions/0014-work-model-breaks-the-planning-schemas.md` records. It
-  covers nothing else and no later change. Preserve existing
-  local data through a verified backup, one forward-only migration, and a
-  tested restore path. A migrated store has one runtime schema: never add a
-  dual-read, dual-write, alias, or compatibility data layer.
+- Preserve supported external MCP handshake and tool schemas. Read
+  [ADR 0014](docs/decisions/0014-work-model-breaks-the-planning-schemas.md) before changing
+  either. The sole compatibility exception applies only to the changes it
+  lists for Valkama 3.0. Preserve existing local data through a verified
+  backup, one forward-only migration, and a tested restore path. A migrated
+  store has one runtime schema: never add a dual-read, dual-write, alias, or
+  compatibility data layer.
 - This server is dual-era: one process serves revision 2026-07-28 and the
   `initialize` handshake it replaced, choosing from how the client opens. The
   mechanics live in `docs/connection-contract.md`; the rule that lives here is

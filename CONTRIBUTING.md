@@ -190,6 +190,9 @@ something once.
    `tests/test_store_schema_pin.py` fails a declaration change without the raise.
 
 6. **Supported external MCP handshake and tool schemas stay compatible.**
+   Before changing either, read [ADR 0014](docs/decisions/0014-work-model-breaks-the-planning-schemas.md)
+   for the sole exception and its scope in Valkama 3.0. Consult the
+   [connection contract](docs/connection-contract.md) for how clients connect.
    Existing local data instead crosses a model change through a verified
    backup, one forward-only migration, and a tested restore path. The runtime
    keeps one schema; it does not keep parallel readers or writers. Somebody's
