@@ -68,8 +68,14 @@ export function rail(frame: LiveFrame | null, locale: 'en' | 'ru' = 'en', shown 
 
 export type Rail = ReturnType<typeof rail>['wrapper']
 
-/** The hint a row shows beside the rail. */
-export const hintOf = (row: Element) => tooltipOf(row)?.text
+/**
+ * The hint a row shows beside the rail: its lead's, the mark of its state, which stands in the
+ * row's link so that focus on the link shows it (`NavWorkRow`).
+ */
+export function hintOf(row: Element) {
+  const lead = row.querySelector('.nav-row-link .nav-row-lead')
+  return lead ? tooltipOf(lead)?.text : undefined
+}
 
 /** The rows of the rail's list, as elements, in the order it draws them. */
 const rowsOf = (wrapper: Rail, within = '.nav-work-list') =>

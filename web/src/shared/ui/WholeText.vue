@@ -47,16 +47,29 @@
  *   (`cutTogetherOf`, `shownBetween`): one surface shows at a time, and the first alone kept the
  *   rest from the keys. Each is laid as its drawing's copy where it is drawn so, as one alone is.
  *   The pointer still lays each over itself.
+ * - Focus a key brings onto a control that holds details or names of its own as well lays its cut
+ *   words as above, and the details directly under them, in reading order, in a hint's type, on
+ *   the same ground and inside the same rim (`focusDetailsOf`), by the owner's decision: the line
+ *   stays where and as it was, and the surface grows down. Both take the wider of the two
+ *   widths, up to the room the line has, and the whole stands higher where the window has no room
+ *   under it, as a clamp's lines do. A second surface beside the line stood over the side panel's
+ *   neighbouring rows, and one in its place took the line away. The pointer lays the words alone.
  * - It is drawn, not read: assistive technology reads the element's own words, which are whole
  *   in the page however the screen cuts them.
  */
-import { computed, nextTick, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import type { CSSProperties, Directive } from 'vue'
 
 import { useEventListener, useRafFn, useResizeObserver } from '@vueuse/core'
 
 import { copyDrawings, drawingsOf } from '@/shared/ui/drawnText.ts'
-import { cutTogetherOf, focusAnchorOf, shownBetween, wordsOf } from '@/shared/ui/focusWords.ts'
+import {
+  cutTogetherOf,
+  focusAnchorOf,
+  focusDetailsOf,
+  shownBetween,
+  wordsOf,
+} from '@/shared/ui/focusWords.ts'
 import { closeHint, focusedPart, shownHint, useHintKind } from '@/shared/ui/hintManager.ts'
 import { placeWhole } from '@/shared/ui/hintPlacement.ts'
 import type { WholePlace } from '@/shared/ui/hintPlacement.ts'
@@ -69,6 +82,7 @@ import {
   pointerAnchorOf,
   showsWhole,
   textIsClipped,
+  tooltipOf,
 } from '@/shared/ui/tooltipAnchors.ts'
 
 /** What the whole text takes from the line it starts on, so it is drawn in the same type. */
@@ -136,6 +150,19 @@ const parts = computed<{ drawings: readonly Element[] | null; words: string }[]>
 )
 const text = computed(() => parts.value.map((part) => part.words).join(''))
 /**
+ * The details shown under the laid words: those of the control focus a key brought laid them
+ * from (`focusDetailsOf`), each its text and its note; none for words the pointer laid.
+ */
+const details = computed<readonly { key: number; note: string; text: string }[]>(() => {
+  const [shown, at] = [anchor.value, focusedPart.value]
+  if (!shown || !at || shownHint.value?.by !== 'focus') return []
+  if (cutTogetherOf(at)[0] !== shown && focusAnchorOf(at) !== shown) return []
+  return (focusDetailsOf(at)?.texts ?? []).map((each, key) => {
+    const tooltip = tooltipOf(each)
+    return { key, note: tooltip?.note ?? '', text: tooltip?.text ?? '' }
+  })
+})
+/**
  * What the copy draws, where a laid text is drawn in a markup of its own: each such text's drawing
  * and the words of the rest, so its code is code here too.
  */
@@ -169,6 +196,28 @@ const place = shallowRef<WholePlace | null>(null)
 /** The cut text's first letter as it stood when the whole text was last laid from it. */
 let laidFrom: DOMRect | null = null
 
+/** The details' box under the laid words, in px of the window, while they show. */
+const detailsPlace = shallowRef<{
+  /** As wide as the laid words at least, so the two read as one surface. */
+  least: number
+  left: number
+  top: number
+  /** The room the laid words have, which the details wrap in. */
+  widest: number
+} | null>(null)
+/** How wide the laid words are drawn at least, in px of their own type, to match wider details. */
+const matched = ref(0)
+const detailsSurface = shallowRef<HTMLElement | null>(null)
+
+/** The laid words' box as drawn now. */
+const drawnLine = () => surface.value?.getBoundingClientRect()
+
+/** The least width of the laid words: a clamp's column, or the details' width up to the room. */
+function leastInline(at: WholePlace): string | undefined {
+  const least = Math.max(at.least?.inline ?? 0, Math.min(matched.value, at.widest))
+  return least ? `${least}px` : undefined
+}
+
 const boxStyle = computed(() => {
   const [at, seen] = [place.value, look.value]
   return at && seen
@@ -179,13 +228,60 @@ const boxStyle = computed(() => {
         left: `${at.left}px`,
         top: `${at.top}px`,
         maxInlineSize: `${at.widest}px`,
-        minInlineSize: at.least ? `${at.least.inline}px` : undefined,
+        minInlineSize: leastInline(at),
         minBlockSize: at.least ? `${at.least.block}px` : undefined,
         textAlign: at.least ? seen.align : undefined,
         transform: seen.scale === 1 ? 'none' : `scale(${seen.scale})`,
       }
     : null
 })
+
+const detailsStyle = computed(() => {
+  const [at, seen] = [detailsPlace.value, look.value]
+  return at && seen
+    ? {
+        color: seen.ink,
+        backgroundColor: seen.ground,
+        left: `${at.left}px`,
+        top: `${at.top}px`,
+        minInlineSize: `${at.least}px`,
+        maxInlineSize: `${at.widest}px`,
+      }
+    : null
+})
+
+/**
+ * Lays the details directly under the laid words as they are drawn now, their rims on one line,
+ * and the words as wide as the details where those come out wider, up to the room the words
+ * have. Answers how far the details reach under the words, in px, or 0 where none show.
+ */
+async function joinDetails(): Promise<number> {
+  const [at, seen] = [place.value, look.value]
+  let line = drawnLine()
+  if (!details.value.length || !at || !seen || !line) {
+    detailsPlace.value = null
+    return 0
+  }
+  const under = (box: DOMRect) => ({
+    least: box.width,
+    left: box.left,
+    // The rims meet on one line: the details' top rim lies on the words' bottom one.
+    top: box.bottom - 1,
+    widest: Math.max(box.width, at.widest * seen.scale),
+  })
+  detailsPlace.value = under(line)
+  await nextTick()
+  const wide = detailsSurface.value?.getBoundingClientRect().width ?? 0
+  if (wide > line.width + 0.5) {
+    matched.value = wide / seen.scale
+    await nextTick()
+    line = drawnLine() ?? line
+    detailsPlace.value = under(line)
+    await nextTick()
+  }
+  const box = detailsSurface.value?.getBoundingClientRect()
+  return box ? box.bottom - line.bottom : 0
+}
 
 /** One pixel the grounds are laid on, which takes any colour the page computes, in any syntax. */
 let pixel: CanvasRenderingContext2D | null | undefined
@@ -253,11 +349,14 @@ function padOf(box: HTMLElement): number {
 /**
  * Lays the whole text over `element`'s cut one: first where its own first letter would stand
  * with no inset, then, once drawn, moved by where its letter came out inside its box, or over a
- * clamp by how far in its lines start, and, drawn that wide, raised where it is taller than the
- * window leaves under it. All of it happens before the frame is painted.
+ * clamp by how far in its lines start, and, drawn that wide, raised where it, with the details
+ * under it, is taller than the window leaves under it. All of it happens before the frame is
+ * painted.
  */
 async function lay(element: HTMLElement) {
   const letter = firstLetterOf(element)
+  matched.value = 0
+  detailsPlace.value = null
   if (!letter) {
     closeHint()
     return
@@ -294,10 +393,14 @@ async function lay(element: HTMLElement) {
   }
   place.value = placeWhole(laid)
   await nextTick()
+  const under = await joinDetails()
   const laidBox = surface.value?.getBoundingClientRect()
   if (!laidBox || anchor.value !== element) return
-  const tall = { drawn: laidBox.height, window: document.documentElement.clientHeight }
+  const tall = { drawn: laidBox.height + under, window: document.documentElement.clientHeight }
   place.value = placeWhole({ ...laid, tall })
+  if (!under) return
+  await nextTick()
+  if (anchor.value === element) await joinDetails()
 }
 
 /** Further than this, in px, the cut text's first letter has moved or changed its size. */
@@ -337,6 +440,7 @@ const following = useRafFn(follow, { immediate: false })
 
 watch(anchor, (element) => {
   place.value = null
+  detailsPlace.value = null
   laidFrom = null
   if (!element) {
     following.pause()
@@ -365,6 +469,7 @@ useEventListener(window, 'resize', relay, { passive: true })
       ref="surface"
       class="whole-text"
       aria-hidden="true"
+      :class="{ 'whole-text-joined': detailsPlace }"
       :style="boxStyle"
       :data-opened="opened"
       data-hint-surface
@@ -373,6 +478,28 @@ useEventListener(window, 'resize', relay, { passive: true })
         v-if="drawings"
         v-copy-of="drawings"
       /><template v-else>{{ text }}</template>
+    </div>
+    <div
+      v-if="anchor && text && details.length"
+      ref="detailsSurface"
+      class="whole-text-details"
+      aria-hidden="true"
+      :style="detailsStyle"
+      :data-opened="opened"
+      data-hint-details
+    >
+      <span
+        v-for="part in details"
+        :key="part.key"
+        class="whole-text-detail"
+        data-hint-detail
+        >{{ part.text
+        }}<span
+          v-if="part.note"
+          class="whole-text-note"
+          >{{ part.note }}</span
+        ></span
+      >
     </div>
   </Teleport>
 </template>
@@ -407,6 +534,44 @@ useEventListener(window, 'resize', relay, { passive: true })
   }
 }
 
+/* Joined to the details under it, its foot is square, where theirs is round. */
+.whole-text-joined {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+/* The details of the control whose words are laid, under them on the same ground and inside the
+   same rim, in a hint's type: each its own lines, a note on a line of its own. Its shadow is cut
+   above it, where it would fall over the words. Before it is placed it is not seen. */
+.whole-text-details {
+  position: fixed;
+  z-index: 130;
+  inline-size: max-content;
+  padding: var(--space-hair) var(--space-1);
+  font: var(--font-note);
+  overflow-wrap: break-word;
+  white-space: pre-line;
+  clip-path: inset(0 -24px -24px);
+  border-radius: 0 0 var(--radius-status) var(--radius-status);
+  box-shadow:
+    inset 0 0 0 1px var(--color-tooltip-border),
+    0 4px 12px var(--color-shadow);
+  pointer-events: none;
+
+  &:not([style]) {
+    visibility: hidden;
+  }
+
+  &[data-opened='after-rest'] {
+    animation: whole-text-appear var(--duration-quick) var(--ease-out);
+  }
+}
+
+.whole-text-detail,
+.whole-text-note {
+  display: block;
+}
+
 @keyframes whole-text-appear {
   from {
     opacity: 0;
@@ -414,7 +579,8 @@ useEventListener(window, 'resize', relay, { passive: true })
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .whole-text[data-opened='after-rest'] {
+  .whole-text[data-opened='after-rest'],
+  .whole-text-details[data-opened='after-rest'] {
     animation: none;
   }
 }

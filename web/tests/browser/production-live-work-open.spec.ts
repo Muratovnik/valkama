@@ -133,9 +133,9 @@ for (const { locale, name } of [
       await page.mouse.move(1, 1)
       const rest = await rowLayout(row)
       const column = await tokenOf(page, '--size-control-inline')
-      // At rest the row is laid out as before the control had a column: the lead, the link
-      // and the pin's one column, with a gap between each, across the row's inner width.
-      expect(rest.link).toBeCloseTo(rest.inner - rest.lead - 2 * rest.gap - column, 2)
+      // At rest the row is laid out as before the control had a column: the link, which holds
+      // the lead, and the pin's one column, with a gap between them, across the row's inner width.
+      expect(rest.link).toBeCloseTo(rest.inner - rest.gap - column, 2)
       expect(rest.open).toBe(0)
       expect(await size(liveRow(page, 'MAIN-31', within).locator('.nav-row-link'))).toEqual({
         width: rest.link,

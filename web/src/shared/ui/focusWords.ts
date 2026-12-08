@@ -4,6 +4,10 @@
  * focus arrives or a key moves a highlight (`hintManager.ts`), and the surfaces draw the answer
  * (`TooltipHost`, `WholeText`). What a control is, and the row a field names as highlighted, are
  * `controlParts.ts`'s.
+ *
+ * Focus on a control also shows every detail and name it holds as its own, in reading order
+ * (`focusDetailsOf`), by the owner's decision: under the line of its cut words where it cuts any,
+ * which stays as it was, else alone.
  */
 import { activeRowOf, CELL, CONTROL, PRESSED } from '@/shared/ui/controlParts.ts'
 import {
@@ -26,7 +30,8 @@ import {
  * what labels or describes it: the first, in reading order, that is cut now. Focus on a tree's row
  * stood on the row while the row's cut title lay in a cell inside it, and showed nothing, so a
  * keyboard reader who sees never read a long title there. Where it cuts several, that first one is
- * where they are laid whole together (`cutTogetherOf`).
+ * where they are laid whole together (`cutTogetherOf`). Where it cuts none, it shows the first
+ * of its details (`focusDetailsOf`), which holds them all.
  *
  * Focus on an element that names a highlighted row (`aria-activedescendant`), as a search field
  * keeps focus over its list, stands on that row: it shows the row's own detail or name, as focus
@@ -40,7 +45,51 @@ export function focusAnchorOf(target: EventTarget | null): HTMLElement | null {
   const on = focusedOn(target)
   return 'anchor' in on
     ? on.anchor
-    : (ownWordsOf(on.control).find((text) => textIsClipped(text)) ?? null)
+    : (ownWordsOf(on.control).find((text) => textIsClipped(text)) ??
+        detailsIn(on.control)[0] ??
+        null)
+}
+
+/**
+ * The details and names focus on `target` shows together, in reading order, and the control it
+ * stands on: every hint that always shows (`speaksAlways`) that the control holds as its own, as
+ * its cut words are held (`ownHintedOf`). Null where it holds none, and where focus stands on an
+ * element whose hint it shows as such. Where the control cuts words of its own, they are shown
+ * under the line of those words, which stays as it was (`WholeText`, or the first line of a
+ * detail on cut words in `TooltipHost`); where it cuts none, alone. Before, focus showed none of
+ * them: a side panel row's state was the pointer's alone.
+ *
+ * As with cut words, a row's cells are stops its keys reach, so a row shows only the details in
+ * the cell of its first cut text, or, where it cuts none, of its first detail.
+ */
+export function focusDetailsOf(
+  target: EventTarget | null,
+): { control: Element; texts: HTMLElement[] } | null {
+  if (!(target instanceof Element)) return null
+  const on = focusedOn(target)
+  if ('anchor' in on) return null
+  const texts = detailsIn(on.control)
+  return texts.length ? { control: on.control, texts } : null
+}
+
+/** The details a control holds as its own (`focusDetailsOf`). */
+function detailsIn(control: Element): HTMLElement[] {
+  const hinted = ownHintedOf(control)
+  const lead =
+    ownWordsOf(control).find((text) => textIsClipped(text)) ??
+    hinted.find((text) => speaksAlways(text))
+  if (!lead) return []
+  const cell = cellIn(control, lead)
+  return hinted.filter((text) => speaksAlways(text) && cellIn(control, text) === cell)
+}
+
+/** Whether the element's hint always shows: a detail or a name, not words said while cut. */
+const speaksAlways = (text: Element) => tooltipOf(text)?.clipped === false
+
+/** The cell of `control`'s row that holds `text`, or null where `control` is no row of cells. */
+function cellIn(control: Element, text: Element) {
+  const cell = text.closest(CELL)
+  return cell && cell !== control && control.contains(cell) ? cell : null
 }
 
 /**
@@ -78,13 +127,10 @@ export function cutTogetherOf(target: EventTarget | null): HTMLElement[] {
   if (!(target instanceof Element)) return []
   const on = focusedOn(target)
   if ('anchor' in on) return []
-  const own = ownWordsOf(on.control)
-  const cellOf = (text: Element) => {
-    const cell = text.closest(CELL)
-    return cell && cell !== on.control && on.control.contains(cell) ? cell : null
-  }
+  const { control } = on
+  const own = ownWordsOf(control)
   const lead = own.find((text) => textIsClipped(text))
-  const texts = lead ? own.filter((text) => cellOf(text) === cellOf(lead)) : []
+  const texts = lead ? own.filter((text) => cellIn(control, text) === cellIn(control, lead)) : []
   const cut = texts.map((text) => textIsClipped(text))
   const [first, last] = [cut.indexOf(true), cut.lastIndexOf(true)]
   return first >= 0 && last > first ? texts.slice(first, last + 1) : []
@@ -98,16 +144,25 @@ export function wordsOf(text: Element): string {
 
 /**
  * The texts a control holds as its own whose hint says their words whole (`saysCutWords`), in
- * reading order, cut or not: those in its own words' places (`wordPlacesOf`). A text in another
- * control inside such a place is that control's, but a row's cells are the row's: a tree row's cut
- * holder is shown by focus on the holder's cell, which the row's keys reach, while focus on the row
- * shows its cut title. A text inside another of them is said by that one, and is not one again.
+ * reading order, cut or not (`ownHintedOf`). A text inside another of them is said by that one,
+ * and is not one again.
  */
 function ownWordsOf(control: Element): HTMLElement[] {
+  const texts = ownHintedOf(control).filter((text) => saysCutWords(text))
+  return texts.filter((text, at) => !texts.slice(0, at).some((outer) => outer.contains(text)))
+}
+
+/**
+ * The hinted elements a control holds as its own, in reading order: those in its own words'
+ * places (`wordPlacesOf`). A text in another control inside such a place is that control's, but a
+ * row's cells are the row's: a tree row's cut holder is shown by focus on the holder's cell, which
+ * the row's keys reach, while focus on the row shows its cut title. Words inside a text that says
+ * cut words are said by that text and are not one again; a detail or a name there still is.
+ */
+function ownHintedOf(control: Element): HTMLElement[] {
   const texts = new Set<HTMLElement>()
   for (const place of wordPlacesOf(control))
-    for (const text of hintedIn(place))
-      if (saysCutWords(text) && ownedBy(text, place)) texts.add(text)
+    for (const text of hintedIn(place)) if (ownedBy(text, place)) texts.add(text)
   // The page's hinted elements stand in reading order; one or none needs no order.
   const ordered =
     texts.size > 1
@@ -115,7 +170,11 @@ function ownWordsOf(control: Element): HTMLElement[] {
           texts.has(text),
         )
       : [...texts]
-  return ordered.filter((text, at) => !ordered.slice(0, at).some((outer) => outer.contains(text)))
+  return ordered.filter(
+    (text, at) =>
+      speaksAlways(text) ||
+      !ordered.slice(0, at).some((outer) => saysCutWords(outer) && outer.contains(text)),
+  )
 }
 
 /**
