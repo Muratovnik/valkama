@@ -1043,7 +1043,8 @@ Codex uses the same event and recipient filters. If
 [`codex_wake_executable`](guides/configuration.md) is set, the ordinary prompt and
 `Stop` hooks must agree on the turn and the UUID of an interactive root chat.
 Each verifies that UUID against the local Codex rollout's first record. A
-matching `Stop` launches a detached read-only watcher for up to 30 minutes.
+matching `Stop` launches a detached read-only watcher for up to 24 hours.
+It uses the same polling intervals as the Claude Code watcher below.
 `SessionEnd` and a later normal prompt cancel the wait. The watcher attempts
 `codex queue --thread <UUID> --resume --message <fixed message>` once per wait.
 The queue result does not advance delivery marks. Its prompt must first deliver

@@ -428,7 +428,7 @@ class IdleWakeTests(CodexHarness):
             comment={"body": "Ordinary progress from another agent."},
         )
         with (
-            mock.patch("server.hooks.codex_wake.time.monotonic", side_effect=[0, 0, 1801]),
+            mock.patch("server.hooks.codex_wake.time.monotonic", side_effect=[0, 0, 86401]),
             mock.patch("server.hooks.codex_wake.time.sleep") as wait,
             mock.patch.object(subprocess, "run") as cli,
         ):

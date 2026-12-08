@@ -11,7 +11,7 @@ from contextlib import suppress
 from . import notify
 
 MESSAGE = "Уведомление Valkama. Есть новые события для этого чата. Прочитайте их через Valkama."
-WATCH_SECONDS = 30 * 60
+WATCH_SECONDS = 24 * 60 * 60
 QUEUE_SECONDS = 10
 HEADER_BYTES = 1024 * 1024
 _EVENTS = {
@@ -207,9 +207,10 @@ def watch(session: str, turn: str, environ: Mapping[str, str] | None = None) -> 
     base = os.path.join(state, session)
     idle = _marker(base, "idle")
     try:
-        remaining = WATCH_SECONDS - (time.time() - os.path.getmtime(idle))
+        idle_since = os.path.getmtime(idle)
     except OSError:
         return
+    remaining = WATCH_SECONDS - (time.time() - idle_since)
     deadline = time.monotonic() + min(remaining, WATCH_SECONDS)
     while time.monotonic() < deadline and _matches(idle, turn):
         store_now, enabled = notify.settings(source)
@@ -235,7 +236,8 @@ def watch(session: str, turn: str, environ: Mapping[str, str] | None = None) -> 
                 result = _queue(executable, session, state, source)
                 _transition(base, turn, "result", result)
                 return
-        time.sleep(notify.POLL_SECONDS)
+        slow = time.time() - idle_since > notify.SLOW_AFTER_SECONDS
+        time.sleep(notify.SLOW_POLL_SECONDS if slow else notify.POLL_SECONDS)
 
 
 def _queue(executable: str, session: str, cwd: str, environ: Mapping[str, str]) -> str:

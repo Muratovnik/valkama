@@ -116,7 +116,9 @@ absolute path to your local Codex executable. On Windows choose the `.exe`.
 Its help must list `queue --thread`, `--message` and `--resume`. The chat needs
 the `UserPromptSubmit`, `Stop` and `SessionEnd` hooks and a local user-thread
 rollout in the default Codex home. Submit a normal prompt to start the first
-wait. When the turn stops, Valkama can watch for up to 30 minutes.
+wait. When the turn stops, Valkama checks for news every two seconds for ten
+minutes, then every ten seconds. An idle wait ends after 24 hours if the chat
+has not sent `SessionEnd` or received another prompt.
 
 An eligible reply or other event queues one short, fixed, labeled user
 message in the same chat and asks Codex to resume that chat. The normal
