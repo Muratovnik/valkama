@@ -247,9 +247,9 @@ defineExpose({ reveal })
     :least="false"
     :marks="marks"
     :rest="rest"
-    slack
     :sort-words="sortWords"
     :wrap="wraps"
+    slack
     @sort="sortBy"
   >
     <template #heading="{ column }">
