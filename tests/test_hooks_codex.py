@@ -401,6 +401,33 @@ class IdleWakeTests(CodexHarness):
         self.assertEqual("expired", requests.get(self.conn, asked["request_id"])["status"])
         cli.assert_not_called()
 
+    def test_codex_discards_a_queued_question_withdrawn_before_the_prompt(self) -> None:
+        arguments = self.arm()
+        asked = self.ask_codex()
+        prompt = self.queued_message(arguments)
+        self.withdraw(asked)
+        self.spawn.reset_mock()
+
+        rejected = json.loads(
+            self.wake_hook("user-prompt-submit", prompt=prompt, turn_id=NEXT_TURN)
+        )
+        self.assertEqual("block", rejected["decision"])
+        self.assertNotIn("hookSpecificOutput", rejected)
+        self.spawn.assert_called_once()
+        next_watch = self.spawn.call_args.args[0][-4:]
+        self.assertEqual(next_watch[-2:], [X, NEXT_TURN])
+
+        active = self.ask_codex()
+        next_prompt = self.queued_message(next_watch)
+        self.assertEqual(next_prompt, prompt)
+        later_turn = "0f100000-0000-4000-8000-0000000000f5"
+        told = json.loads(
+            self.wake_hook("user-prompt-submit", prompt=next_prompt, turn_id=later_turn)
+        )["hookSpecificOutput"]["additionalContext"]
+        self.assertIn(f"answer_work_item_request id={active['request_id']}", told)
+        self.assertIn("question_withdrawn", told)
+        self.assertNotIn(f"answer_work_item_request id={asked['request_id']}", told)
+
     def test_idle_wake_addresses_one_comment_and_the_normal_hook_delivers_the_batch(self) -> None:
         self.person(
             "/api/planning/work-item/update", id=self.t5, title="Untrusted title ; $unexpected"

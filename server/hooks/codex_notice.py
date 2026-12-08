@@ -59,6 +59,7 @@ class Notice:
     message: str
     reference: str
     kind: str
+    question_id: str | None = None
 
     def prompt(self, locale: str) -> str:
         english, russian = _PHRASES[self.kind]
@@ -78,7 +79,8 @@ def parse(message: str) -> Notice | None:
     pattern = _KINDS.get(kind)
     if pattern is None or re.fullmatch(pattern, address) is None:
         return None
-    return Notice(delivery_id, message, reference, kind)
+    question_id = address.removeprefix("request_id=") if kind == "question-asked" else None
+    return Notice(delivery_id, message, reference, kind, question_id)
 
 
 def from_entry(session: str, reference: str, event: dict) -> Notice | None:

@@ -740,8 +740,9 @@ owner (see [a question asked of an agent session](connection-contract.md#a-quest
   each field as its id, its type and the ids of its options. An agent's request
   names who asked as `by agent <agent> of session <session>`. Whatever else becomes
   of the request, a withdrawal or a change, reaches it at its next tool call, and
-  wakes nothing. If the question was withdrawn before the hook first read it,
-  only the withdrawal reaches the session at its next tool call.
+  wakes nothing. A question already past its deadline when the hook first reads
+  it is skipped. If it was withdrawn, only the withdrawal reaches the session at
+  its next tool call.
 - **The session that asked** hears what another session made of it on the item's
   own path, as it hears the answer to any question it asked. The answer is the one
   it waits for: it [wakes](#when-another-sessions-news-wakes) the session, counting
@@ -1070,6 +1071,10 @@ the event it actually showed, even if it arrived before the prompt from the queu
 A prompt from the queue must match the pending notice for this chat and show the
 addressed event before it can arm another wait. The previous technical and
 fixed prompts can still complete deliveries prepared by older watchers.
+A queued question can close before Codex submits its prompt. The receiving hook
+checks the exact request again. When it has closed, the hook blocks the prompt
+before it reaches the model and starts waiting again, leaving the withdrawal for
+the next ordinary delivery. Codex may still display the queued service line.
 
 - **One per session.** It holds an exclusive lock on
   `notify/<session>.watch`; a second start finds it held and exits 0 at once.
