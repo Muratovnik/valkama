@@ -428,6 +428,48 @@ class IdleWakeTests(CodexHarness):
         self.assertIn("question_withdrawn", told)
         self.assertNotIn(f"answer_work_item_request id={asked['request_id']}", told)
 
+    def test_an_addressed_question_survives_a_burst_and_codex_wakes_again(self) -> None:
+        waiting = self.arm()
+        initial = self.ask_codex()["request_id"]
+        prompt = self.queued_message(waiting)
+        newer = []
+        for number in range(12):
+            with calls.bind(calls.valkama(), "test"):
+                [asked] = requests.ask_sessions(
+                    self.conn, self.t5, sessions=[X], prompt=f"Question {number}?", fields=[CHOICE]
+                )
+            self.conn.commit()
+            newer.append(asked["request_id"])
+        self.person(COMMENT, id=self.t5, body="Another eligible event from the owner.")
+
+        received = json.loads(
+            self.wake_hook("user-prompt-submit", prompt=prompt, turn_id=NEXT_TURN)
+        )
+        context = received["hookSpecificOutput"]["additionalContext"]
+        self.assertTrue(context.splitlines()[0].endswith(f"question-asked request_id={initial}"))
+        self.assertIn(f"answer_work_item_request id={initial}", context)
+        self.assertIn(f"answer_work_item_request id={newer[-1]}", context)
+        self.assertIn("Another eligible event from the owner.", context)
+        self.assertIn("list_work_item_requests", context)
+        self.assertLessEqual(len(context), notify.CLIENT_CHARACTERS["codex"])
+        self.assertEqual(
+            self.wake_hook("user-prompt-submit", prompt=prompt, turn_id=NEXT_TURN), b""
+        )
+        pending = self.agent("list_work_item_requests", AS_X, addressed=True, limit=30, full=True)
+        self.assertEqual(len(pending["requests"]), 13)
+
+        self.spawn.reset_mock()
+        self.wake_hook("stop", stop_hook_active=False, turn_id=NEXT_TURN)
+        self.spawn.assert_called_once()
+        next_watch = self.spawn.call_args.args[0][-4:]
+        following = self.ask_codex()["request_id"]
+        replay = self.queued_message(next_watch)
+        later_turn = "0f100000-0000-4000-8000-0000000000f5"
+        data = json.loads(self.wake_hook("user-prompt-submit", prompt=replay, turn_id=later_turn))
+        told = data["hookSpecificOutput"]["additionalContext"]
+        self.assertTrue(told.splitlines()[0].endswith(f"question-asked request_id={following}"))
+        self.assertNotIn(initial, told)
+
     def test_idle_wake_addresses_one_comment_and_the_normal_hook_delivers_the_batch(self) -> None:
         self.person(
             "/api/planning/work-item/update", id=self.t5, title="Untrusted title ; $unexpected"

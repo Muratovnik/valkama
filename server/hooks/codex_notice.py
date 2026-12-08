@@ -133,5 +133,20 @@ def _priority(found: tuple[str, str, dict]) -> int:
     return 3
 
 
+def matching_entry(
+    session: str, address: Notice, entries: Iterable[tuple[str, str, dict]]
+) -> dict | None:
+    """The exact event behind an address, from entries already scoped to its recipient."""
+
+    return next(
+        (
+            event
+            for reference, _, event in entries
+            if from_entry(session, reference, event) == address
+        ),
+        None,
+    )
+
+
 def was_shown(session: str, address: Notice, shown: Iterable[tuple[str, str, dict]]) -> bool:
-    return any(from_entry(session, reference, event) == address for reference, _, event in shown)
+    return matching_entry(session, address, shown) is not None
