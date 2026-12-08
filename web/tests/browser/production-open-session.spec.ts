@@ -53,6 +53,10 @@ test('the keyboard reaches the holder, the steps and the agents, in reading orde
   await expect(agents).toHaveCount(2)
   await tabTo(page, agents.first())
   await page.keyboard.press('Tab')
+  await expect(
+    page.locator('.drawer .agents .agent-group-id[data-tooltip-stop][tabindex="0"]'),
+  ).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(agents.nth(1)).toBeFocused()
 })
 
