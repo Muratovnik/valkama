@@ -478,7 +478,7 @@ is left out.
 | `participants` | `count`, on a goal or stage | `participants`, the live sessions working on it: each `session`, `client`, `label`, `holds` (the tasks under it it holds), `follows` and `last_seen` |
 | `confirmation` | `count`, the items it lists, only while a goal or stage awaits confirmation | `confirmation`: `since`, `steps` (how many it has; 0: check it against its description), `cancelled` and `moved_out` (each `reference` and `reason`), `asked` (the owner's question, once asked) and `left_for_next_session` |
 
-For a Codex notice, use the address it carries. Read a `request_id` with
+For a Codex notice, use the address in the notification hook's context. Read a `request_id` with
 `get_work_item_request(id=…)`. For a notice with only `comment_id`, call
 `get_work_item(id=…, thread=…)` with the stated card and comment. For
 `event_id`, call `get_work_item(id=…, event_id=…)` with the stated card and

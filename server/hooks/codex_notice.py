@@ -25,6 +25,24 @@ _QUESTIONS = {
 }
 _COMMENTS = {"comment": "comment", "reply": "reply", "report": "report"}
 _STATE = frozenset({"status", "blocker_closed", "blocker_changed"})
+_PHRASES = {
+    "question-asked": ("New question", "Новый вопрос"),
+    "question-answered": ("Question answered", "Ответ на вопрос"),
+    "question-changed": ("Answer updated", "Ответ обновлён"),
+    "question-declined": ("Question declined", "Вопрос отклонён"),
+    "question-withdrawn": ("Question withdrawn", "Вопрос отозван"),
+    "comment": ("New comment", "Новый комментарий"),
+    "reply": ("New reply", "Новая реплика"),
+    "report": ("New report", "Новый отчёт"),
+    "request-reply": ("Reply to a question", "Реплика к вопросу"),
+    "state-changed": ("Status changed", "Изменился статус"),
+    "item-event": ("Work item updated", "Задача обновлена"),
+}
+_PROMPT = re.compile(
+    "Valkama · (?:"
+    + "|".join(re.escape(phrase) for phrases in _PHRASES.values() for phrase in phrases)
+    + rf") · {_REFERENCE}"
+)
 _KINDS = {
     **dict.fromkeys(_QUESTIONS.values(), rf"request_id={_UUID}"),
     **dict.fromkeys(_COMMENTS.values(), rf"comment_id={_NUMBER}"),
@@ -32,24 +50,35 @@ _KINDS = {
     "state-changed": rf"event_id={_NUMBER}",
     "item-event": rf"event_id={_NUMBER}",
 }
-_MESSAGE = re.compile(
-    rf"\[Valkama v1 (vd1_[0-9a-f]{{32}})\] ({_REFERENCE}) (?:"
-    + "|".join(f"{kind} {address}" for kind, address in _KINDS.items())
-    + ")"
-)
+_MESSAGE = re.compile(rf"\[Valkama v1 (vd1_[0-9a-f]{{32}})\] ({_REFERENCE}) ([a-z-]+) (.+)")
 
 
 @dataclass(frozen=True)
 class Notice:
     delivery_id: str
     message: str
+    reference: str
+    kind: str
+
+    def prompt(self, locale: str) -> str:
+        english, russian = _PHRASES[self.kind]
+        phrase = russian if locale == "ru" else english
+        return f"Valkama · {phrase} · {self.reference}"
+
+
+def is_prompt(message: str) -> bool:
+    return _PROMPT.fullmatch(message) is not None
 
 
 def parse(message: str) -> Notice | None:
     match = _MESSAGE.fullmatch(message)
     if match is None:
         return None
-    return Notice(match[1], message)
+    delivery_id, reference, kind, address = match.groups()
+    pattern = _KINDS.get(kind)
+    if pattern is None or re.fullmatch(pattern, address) is None:
+        return None
+    return Notice(delivery_id, message, reference, kind)
 
 
 def from_entry(session: str, reference: str, event: dict) -> Notice | None:

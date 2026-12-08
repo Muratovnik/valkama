@@ -161,20 +161,31 @@ def _run(arguments: list[str], stdin: BinaryIO, stdout: BinaryIO) -> int:
     delivery = notify.DELIVERY_EVENTS.get(client, {}).get(event)
     if delivery is not None and payload is not None:
         shown: list[tuple[str, str, dict]] | None = [] if client == "codex" else None
+        wake = None
         if client == "codex" and event == "user-prompt-submit":
             from . import codex_wake
 
             if codex_wake.is_wake(payload.get("prompt")):
-                if not _stage(codex_wake.accepts, payload):
+                wake = _stage(codex_wake.pending_wake, payload)
+                if wake is None:
                     return 0
-        answer = _stage(notify.deliver, client, event, payload, None, lines or "", shown)
+        answer = _stage(
+            notify.deliver,
+            client,
+            event,
+            payload,
+            None,
+            lines or "",
+            shown,
+            wake.address if wake else None,
+        )
         if answer is None and lines:
             answer = notify.output(delivery, lines)  # the notice failed; the lines still go
         _write(stdout, answer)
         if answer is not None and shown:
             from . import codex_wake
 
-            _stage(codex_wake.delivered, event, payload, shown)
+            _stage(codex_wake.delivered, event, payload, shown, wake)
     if event == "post-tool-use" and (
         client != "claude" or payload is None or payload.get("tool_name") not in _AGENT_TOOLS
     ):
