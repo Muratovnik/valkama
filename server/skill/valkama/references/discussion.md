@@ -75,20 +75,26 @@ The second side:
 ## Stopping
 
 Stop when a reply opens nothing new and the other side accepts it, or after
-four replies from each side, whichever comes first, unless the owner's line sets
+three replies from each side, whichever comes first, unless the owner's line sets
 another limit. Other agents wake a session at most 6 times an hour, and a wake
 past that never comes later: an idle side then sits until the owner prompts it.
-Four rounds keep each side under that limit with room for the rest of its work.
+With three rounds and a result accepted at once, the initiator is woken five
+times and the second side four.
 
 ## The result
 
+A file written and a step ticked wake nobody, so each goes with a reply.
+
 1. The initiator writes the result into the file the description names: what was
-   agreed, and each point still open with both positions.
+   agreed, and each point still open with both positions. It then replies in the
+   thread, naming the file, with `awaits_reply: true`.
 2. A point still open goes to the owner as a question on the item: one field for
    each point, each side's position an option with what it costs, and a
-   recommendation with `why` when the initiator has one.
-3. The second side reads the file and ticks its step when the file states the
-   result of the discussion, or replies in the thread with what it misses.
+   recommendation with `why` when the initiator has one. The initiator writes the
+   owner's answers into the file before it closes the item.
+3. The second side reads the file. When the file states the result of the
+   discussion, it replies so and ticks its step in the same call; otherwise it
+   replies with what the file misses, with `awaits_reply: true`.
 4. With every step ticked and the owner's questions answered, the initiator
    completes the item or moves it to review. Nobody holds it after that: to reach
    the other session, ask it with `addressees`, its session id read from the
