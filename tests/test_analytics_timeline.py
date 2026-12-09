@@ -143,6 +143,20 @@ class ScopeReadsTests(UsageStore):
                 (run, 1, TOOL, stamp(10), stamp(20), 10, None),
             ],
         )
+        request = timeline.query(
+            scope="session", references=["session"], start=stamp(5), end=stamp(15), space="MAIN"
+        )
+
+        scope = timeline.resolve(self.conn, request)
+
+        self.assertEqual(
+            timeline.states(self.conn, run, request.window, scope.visible),
+            [
+                StateSpan(
+                    Interval(timeline.millis(stamp(5)), timeline.millis(stamp(10))), MODEL, 5, item
+                )
+            ],
+        )
 
     def test_cli_and_http_report_the_same_item_hours_as_usage(self) -> None:
         reference, item = self.item()
@@ -184,17 +198,41 @@ class ScopeReadsTests(UsageStore):
         self.assertEqual(response["timeline"]["agent_seconds"], summary["total"]["agent_seconds"])
         self.assertEqual(response["timeline"]["agent_seconds"], 5)
         self.assertEqual(len(response["timeline"]["tracks"][0]["segments"]), 2)
-        request = timeline.query(
-            scope="session", references=["session"], start=stamp(5), end=stamp(15), space="MAIN"
-        )
 
-        scope = timeline.resolve(self.conn, request)
-
-        self.assertEqual(
-            timeline.states(self.conn, run, request.window, scope.visible),
-            [
-                StateSpan(
-                    Interval(timeline.millis(stamp(5)), timeline.millis(stamp(10))), MODEL, 5, item
-                )
-            ],
-        )
+    def test_cli_and_http_share_session_item_set_and_goal_scope(self) -> None:
+        goal, _ = self.item("Goal", kind="goal")
+        first, one = self.item("First", parent=goal)
+        second, two = self.item("Second", parent=goal)
+        _, outside = self.item("Outside")
+        for start, end, item in [(0, 3, one), (3, 5, two), (5, 10, outside)]:
+            self.segment("session", start, end, item=item)
+        for scope, reference, seconds in [
+            ("session", "session", 10),
+            ("items", f"{first},{second},{first}", 5),
+            ("goal", goal, 5),
+        ]:
+            with self.subTest(scope=scope):
+                params = {
+                    "scope": [scope],
+                    "id": [reference],
+                    "from": [stamp(0)],
+                    "to": [stamp(10)],
+                }
+                status, response = api.handle_get(self.conn, api.TIMELINE_PATH, params)
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    cli.main(
+                        [
+                            "usage",
+                            "timeline",
+                            f"--{scope}",
+                            reference,
+                            "--since",
+                            stamp(0),
+                            "--until",
+                            stamp(10),
+                            "--json",
+                        ]
+                    )
+                self.assertEqual(status, 200)
+                self.assertEqual(response["timeline"], json.loads(output.getvalue())["timeline"])
+                self.assertEqual(response["timeline"]["agent_seconds"], seconds)

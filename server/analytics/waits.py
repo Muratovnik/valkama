@@ -1,0 +1,266 @@
+"""The durations and longest examples in the Analytics waits read."""
+
+from __future__ import annotations
+
+import math
+import sqlite3
+import statistics
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+
+from ..telemetry.usage_states import BACKGROUND, HOOK
+from ..telemetry.usage_store import READING
+from . import timeline, usage
+from .timeline_intervals import Interval, StateSpan
+
+BY = ("state", "tool", "class", "program", "hook")
+DEFAULT_BY = "state"
+DEFAULT_LIMIT = 10
+MAX_LIMIT = 100
+_CALL_DIMENSION = {"tool": "tool", "class": "command_class", "program": "program"}
+
+
+@dataclass(frozen=True, slots=True)
+class WaitsQuery:
+    period: usage.UsageQuery
+    track: timeline.TimelineQuery
+    by: str
+    limit: int
+    clients: frozenset[str]
+
+
+def query(
+    period: usage.UsageQuery,
+    *,
+    scope: str | None = None,
+    references: Sequence[str] = (),
+    by: str = DEFAULT_BY,
+    limit: int = DEFAULT_LIMIT,
+    clients: Sequence[str] = (),
+) -> WaitsQuery:
+    if by not in BY:
+        raise usage.UsageQueryError(f"by must be one of {', '.join(BY)}")
+    if type(limit) is not int or not 1 <= limit <= MAX_LIMIT:
+        raise usage.UsageQueryError(f"limit must be from 1 to {MAX_LIMIT}")
+    if len(clients) > usage.MAX_FILTER_VALUES or any(
+        not client or len(client) > usage.MAX_VALUE_LENGTH for client in clients
+    ):
+        raise usage.UsageQueryError("client takes nonempty client names")
+    if scope is None and references:
+        raise usage.UsageQueryError("id requires scope")
+    track = timeline.TimelineQuery(
+        scope or "all",
+        () if scope is None else timeline.scope_references(scope, references),
+        timeline.period_window(period.start, period.end),
+        timeline.DEFAULT_WIDTH,
+        period.space,
+    )
+    return WaitsQuery(period, track, by, limit, frozenset(clients))
+
+
+def read(conn: sqlite3.Connection, request: WaitsQuery) -> dict:
+    if conn.in_transaction:
+        return _read(conn, request)
+    conn.execute("BEGIN")
+    try:
+        return _read(conn, request)
+    finally:
+        conn.rollback()
+
+
+def _read(conn: sqlite3.Connection, request: WaitsQuery) -> dict:
+    track = request.track
+    scope, selected, cardless = timeline.selection(conn, track)
+    if request.clients:
+        selected = [run for run in selected if run["client"] in request.clients]
+    current = [run for run in selected if run["reading"] >= READING]
+    histories = timeline.item_histories(conn, current, track, scope)
+    holds = timeline.track_holds(conn, histories, track.window)
+    windows = (
+        usage.track_windows(conn, request.period, [run["id"] for run in current], track.window)
+        if request.period.filters
+        else None
+    )
+    state_seconds: dict[str, float] = defaultdict(float)
+    samples: list[Sample] = []
+    for run, spans, calls in timeline.saved_tracks(
+        conn, current, track.window, scope, cardless, holds
+    ):
+        if windows is not None:
+            spans = [
+                cut
+                for span in spans
+                for window in _item_windows(windows, run, span.item, track.window)
+                if (cut := span.inside(window)) is not None
+            ]
+        timeline.add_totals(state_seconds, timeline.state_totals(spans))
+        samples.extend(
+            state_samples(run, spans)
+            if request.by == "state"
+            else call_samples(run, calls, track.window, request.by, windows)
+        )
+    return {
+        "scope": track.scope,
+        "from": timeline.stamp(track.window.start),
+        "to": timeline.stamp(track.window.end),
+        "by": request.by,
+        "coverage": {"current": len(current), "total": len(selected)},
+        "seconds_by_state": dict(state_seconds),
+        "groups": summarize(samples, limit=request.limit),
+    }
+
+
+@dataclass(frozen=True, slots=True)
+class Example:
+    session_id: str
+    agent_id: str | None
+    work_item_id: str | None
+    at: str
+    call_id: str | None = None
+
+    def as_dict(self) -> dict:
+        return {
+            "session_id": self.session_id,
+            "agent_id": self.agent_id,
+            "work_item_id": self.work_item_id,
+            "at": self.at,
+            "call_id": self.call_id,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class Sample:
+    group: str
+    example: Example
+    held: float | None
+    ran: float | None = None
+    held_background: float | None = None
+
+
+def state_samples(run: sqlite3.Row, spans: Iterable[StateSpan]) -> Iterable[Sample]:
+    for span in spans:
+        example = Example(
+            run["session_id"],
+            run["agent_id"] or None,
+            span.item,
+            timeline.stamp(span.interval.start),
+        )
+        yield Sample(
+            span.state,
+            example,
+            held=span.seconds,
+            held_background=span.seconds if span.state == BACKGROUND else None,
+        )
+
+
+def _item_windows(
+    windows: Mapping[usage.TrackPlace, tuple[Interval, ...]] | None,
+    run: sqlite3.Row,
+    item: str | None,
+    whole: Interval,
+) -> tuple[Interval, ...]:
+    if windows is None:
+        return (whole,)
+    return windows.get((run["session_id"], run["agent_id"], item), ())
+
+
+def call_samples(
+    run: sqlite3.Row,
+    calls: Iterable[sqlite3.Row],
+    window: Interval,
+    by: str,
+    windows: Mapping[usage.TrackPlace, tuple[Interval, ...]] | None = None,
+) -> Iterable[Sample]:
+    for row in calls:
+        start = timeline.millis(row["started_at"])
+        end = None if row["ended_at"] is None else timeline.millis(row["ended_at"])
+        interval = Interval(start, window.end if end is None else end)
+        admitted = _item_windows(windows, run, row["work_item_id"], window)
+        parts = [part for allowed in admitted if (part := interval.inside(allowed)) is not None]
+        if not parts and end == start and any(at.start <= start < at.end for at in admitted):
+            parts = [interval]
+        if not parts:
+            continue
+        example = Example(
+            run["session_id"],
+            run["agent_id"] or None,
+            row["work_item_id"],
+            timeline.stamp(parts[0].start),
+            row["call_id"],
+        )
+        whole = end is not None and parts == [interval]
+        if by == "hook":
+            located = sum(part.end - part.start for part in parts) / 1000
+            yield from _hook_samples(row, example, located, whole)
+        elif row["kind"] != HOOK:
+            yield Sample(
+                row[_CALL_DIMENSION[by]] or "unknown",
+                example,
+                held=row["held_seconds"] if whole else None,
+                ran=row["ran_seconds"] if whole else None,
+                held_background=row["held_background_seconds"] if whole else None,
+            )
+
+
+def _hook_samples(
+    row: sqlite3.Row, example: Example, located: float, whole: bool
+) -> Iterable[Sample]:
+    seconds: float | None
+    if row["kind"] == HOOK:
+        seconds = row["ran_seconds"] if whole else located
+        yield Sample(row["hook_event"] or "unknown", example, held=seconds, ran=seconds)
+    elif row["kind"] != HOOK:
+        for event, column in (("before-call", "hook_before_ms"), ("after-call", "hook_after_ms")):
+            if row[column]:
+                seconds = row[column] / 1000 if whole else None
+                yield Sample(event, example, held=seconds, ran=seconds)
+
+
+def _rounded(value: float | None) -> float | None:
+    return None if value is None else round(value, 6)
+
+
+def _sum(measures: Iterable[float | None]) -> float | None:
+    known = [value for value in measures if value is not None]
+    return _rounded(math.fsum(known)) if known else None
+
+
+def _known_order(sample: Sample) -> tuple[float, str, str, str, str]:
+    held = sample.held if sample.held is not None else -1.0
+    return (
+        -held,
+        sample.example.at,
+        sample.example.session_id,
+        sample.example.agent_id or "",
+        sample.example.call_id or "",
+    )
+
+
+def summarize(samples: Iterable[Sample], *, limit: int = DEFAULT_LIMIT) -> list[dict]:
+    """Group known measurements, leaving incomplete holding time out of the quantiles."""
+
+    groups: dict[str, list[Sample]] = defaultdict(list)
+    for sample in samples:
+        groups[sample.group].append(sample)
+    rendered = [_group(name, rows, limit) for name, rows in groups.items()]
+    return sorted(rendered, key=lambda group: (-(group["held"] or 0), group["group"]))
+
+
+def _group(name: str, rows: Sequence[Sample], limit: int) -> dict:
+    known = sorted(row.held for row in rows if row.held is not None)
+    longest = sorted((row for row in rows if row.held is not None), key=_known_order)
+    return {
+        "group": name,
+        "count": len(rows),
+        "holding_measured": len(known),
+        "held": _sum(known),
+        "ran": _sum(row.ran for row in rows),
+        "held_background": _sum(row.held_background for row in rows),
+        "median": _rounded(statistics.median(known)) if known else None,
+        "p90": _rounded(known[math.ceil(0.9 * len(known)) - 1]) if known else None,
+        "longest": [
+            {**row.example.as_dict(), "held": _rounded(row.held), "ran": _rounded(row.ran)}
+            for row in longest[:limit]
+        ],
+    }

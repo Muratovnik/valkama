@@ -20,7 +20,7 @@ from collections.abc import Callable, Mapping
 
 from .. import query_params
 from ..quota import accounts
-from . import context, pauses, quota, timeline, usage, uses
+from . import context, pauses, quota, timeline, usage, uses, waits
 
 ANALYTICS_API_INTERFACE = "valkama-analytics-api"
 USAGE_PATH = "/api/analytics/usage"
@@ -35,6 +35,7 @@ PAUSES_PATH = "/api/analytics/pauses"
 #: What agent work's context held over a period (`context`).
 CONTEXT_PATH = "/api/analytics/context"
 TIMELINE_PATH = "/api/analytics/timeline"
+WAITS_PATH = "/api/analytics/waits"
 
 _PARAMETERS = frozenset(
     {
@@ -110,6 +111,14 @@ def _switch(parameters: Mapping[str, list[str]], name: str) -> bool:
     raise AnalyticsHttpError(400, "invalid_request", f"{name} must be true or false")
 
 
+def _dimension_filters(parameters: Mapping[str, list[str]]) -> dict[str, list[str]]:
+    return {
+        dimension: _list(parameters, dimension)
+        for dimension in usage.DIMENSIONS
+        if _first(parameters, dimension) is not None
+    }
+
+
 def _usage(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
     """What agent work spent in a period: `from`, `to`, `step`, `utc_offset`, `group_by`,
     a filter per dimension, `none`, `compare`, `space`, the one space it is narrowed to,
@@ -123,11 +132,7 @@ def _usage(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dic
         step=_first(parameters, "step") or "day",
         utc_offset=_offset(parameters),
         group_by=_list(parameters, "group_by"),
-        filters={
-            dimension: _list(parameters, dimension)
-            for dimension in usage.DIMENSIONS
-            if _first(parameters, dimension) is not None
-        },
+        filters=_dimension_filters(parameters),
         none=_list(parameters, "none"),
         compare=_switch(parameters, "compare"),
         space=_first(parameters, "space"),
@@ -188,6 +193,49 @@ def _timeline(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> 
         space=_first(parameters, "space"),
     )
     return {"interface_version": ANALYTICS_API_INTERFACE, "timeline": timeline.read(conn, request)}
+
+
+def _waits(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    _refuse_unknown(
+        parameters,
+        frozenset(
+            {
+                "scope",
+                "id",
+                "from",
+                "to",
+                "utc_offset",
+                "space",
+                "by",
+                "limit",
+                "none",
+                "client",
+                *usage.DIMENSIONS,
+            }
+        ),
+    )
+    initial_limit = _first(parameters, "limit")
+    try:
+        limit = waits.DEFAULT_LIMIT if initial_limit is None else int(initial_limit)
+    except ValueError as error:
+        raise usage.UsageQueryError("limit must be a whole number") from error
+    period = usage.query(
+        start=query_params.required(parameters, "from", error=AnalyticsHttpError),
+        end=query_params.required(parameters, "to", error=AnalyticsHttpError),
+        utc_offset=_offset(parameters),
+        filters=_dimension_filters(parameters),
+        none=_list(parameters, "none"),
+        space=_first(parameters, "space"),
+    )
+    request = waits.query(
+        period,
+        scope=_first(parameters, "scope"),
+        references=_list(parameters, "id"),
+        by=_first(parameters, "by") or waits.DEFAULT_BY,
+        limit=limit,
+        clients=_list(parameters, "client"),
+    )
+    return {"interface_version": ANALYTICS_API_INTERFACE, "waits": waits.read(conn, request)}
 
 
 def _pauses(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> tuple[int, dict]:
@@ -319,6 +367,7 @@ _READS: dict[
     TIMELINE_PATH: _timeline,
     USAGE_PATH: _usage,
     USES_PATH: _uses,
+    WAITS_PATH: _waits,
 }
 
 

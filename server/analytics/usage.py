@@ -69,6 +69,7 @@ from __future__ import annotations
 
 import bisect
 import datetime as dt
+import json
 import operator
 import sqlite3
 import threading
@@ -84,6 +85,7 @@ from ..projects import project_registry
 from ..quota import accounts, seats
 from ..telemetry import usage_reread
 from . import context_parts, skill_windows, space_scope
+from .timeline_intervals import Interval, joined
 
 ACCOUNT = "account"
 PROJECT = "project"
@@ -820,6 +822,103 @@ def _filters(
         return lambda row: reader(row) in admitted
 
     return [held_in(dimension, admitted) for dimension, admitted in filters.items()]
+
+
+_TRACK_PLACES = """
+WITH selected(id) AS (SELECT value FROM json_each(:runs)),
+places(run_id, item) AS (
+    SELECT t.run_id, t.work_item_id FROM usage_run_states t JOIN selected s ON s.id = t.run_id
+    WHERE t.started_at < :end AND t.ended_at >= :start
+    UNION
+    SELECT t.run_id, t.work_item_id FROM usage_run_calls t JOIN selected s ON s.id = t.run_id
+    WHERE t.started_at < :end AND (t.ended_at >= :start OR t.ended_at IS NULL)
+)
+SELECT p.item, r.session_id, r.agent_id, r.launch_class, json_extract(r.state, '$.folder'),
+       i.work_item_id
+FROM places p JOIN usage_runs r ON r.id = p.run_id
+LEFT JOIN work_items i ON i.work_item_id = p.item
+"""
+
+type TrackPlace = tuple[str, str, str | None]
+
+
+def _track_place(row: Sequence) -> TrackPlace:
+    return str(row[_SESSION]), str(row[_AGENT]), row[_ITEM]
+
+
+def _track_filter_row(place: Sequence) -> Sequence:
+    row: list[Any] = [None] * (_SEAT + 1)
+    row[_ITEM], row[_SESSION], row[_AGENT], row[_LAUNCH], row[_FOLDER], row[_ITEM_HELD] = place
+    return row
+
+
+def track_windows(
+    conn: sqlite3.Connection, request: UsageQuery, runs: Sequence[int], interval: Interval
+) -> dict[TrackPlace, tuple[Interval, ...]]:
+    """Where each track's rows pass the usage filters.
+
+    Item, project, executor, and launch class follow the run and its item. Account, model,
+    effort, environment, role, and seat may change within a run. Their time is read from the
+    same ledger rows as Usage; where no ledger row records them they are unknown, except for
+    the run's ordinary role.
+    """
+    bounds = {"start": _stamp(request.start, up=False), "end": _stamp(request.end, up=True)}
+    cursor = conn.cursor()
+    cursor.row_factory = None
+    places = [
+        _track_filter_row(row)
+        for row in cursor.execute(_TRACK_PLACES, {**bounds, "runs": json.dumps(runs)})
+    ]
+    static = {
+        key: values
+        for key, values in request.filters.items()
+        if key in {WORK_ITEM, PROJECT, EXECUTOR, LAUNCH_CLASS}
+    }
+    dynamic = {key: values for key, values in request.filters.items() if key not in static}
+    listing = (
+        project_registry.read_registry() if PROJECT in static or request.space is not None else None
+    )
+    projects = None if listing is None else _ProjectReads(conn, places, listing)
+    location = _filters(_readers(projects, set(static)), projects, static)
+    if request.space is not None and listing is not None and projects is not None:
+        location.append(_in_space(conn, request.space, static.get(PROJECT), listing, projects))
+    eligible = {_track_place(row): row for row in places if all(test(row) for test in location)}
+    if not dynamic:
+        return dict.fromkeys(eligible, (interval,))
+
+    readers = _filters(_readers(None, set(dynamic)), None, dynamic)
+    rows = [
+        row
+        for row in cursor.execute(SEGMENTS, (bounds["end"], bounds["start"]))
+        if _track_place(row) in eligible
+    ]
+    if SEAT in dynamic:
+        rows, _ = _with_seats(conn, rows)
+
+    seen: dict[TrackPlace, list[Interval]] = {}
+    matching: dict[TrackPlace, list[Interval]] = {}
+    for row in rows:
+        key = _track_place(row)
+        span = Interval(_stored(row[_STARTED]) // 1000, _stored(row[_ENDED]) // 1000)
+        part = span.inside(interval)
+        if part is not None:
+            seen.setdefault(key, []).append(part)
+            if all(test(row) for test in readers):
+                matching.setdefault(key, []).append(part)
+
+    windows = {}
+    for key, row in eligible.items():
+        spans = matching.get(key, [])
+        if all(test(row) for test in readers):
+            reached = interval.start
+            for covered in joined(seen.get(key, ())):
+                if reached < covered.start:
+                    spans.append(Interval(reached, covered.start))
+                reached = covered.end
+            if reached < interval.end:
+                spans.append(Interval(reached, interval.end))
+        windows[key] = tuple(joined(spans))
+    return windows
 
 
 def _in_space(

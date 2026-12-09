@@ -54,6 +54,8 @@ from . import (
 from .analytics import context as usage_context
 from .analytics import pauses as usage_pauses
 from .analytics import timeline as usage_timeline
+from .analytics import usage as usage_summary
+from .analytics import waits as usage_waits
 from .federation import federated_spaces
 from .hooks import ingest
 from .hooks.statusline import INTERFACE as STATUSLINE_INTERFACE
@@ -790,22 +792,34 @@ def _usage_context_main(options: argparse.Namespace) -> None:
     )
 
 
+def _usage_track_scope(options: argparse.Namespace) -> tuple[str | None, list[str]]:
+    for name in ("session", "item", "items", "goal"):
+        if (reference := getattr(options, name)) is not None:
+            return name, reference.split(",") if name == "items" else [reference]
+    return None, []
+
+
+def _usage_track_window(options: argparse.Namespace) -> tuple[str, str]:
+    end = options.until if options.until is not None else time.time()
+    start = options.since if options.since is not None else end - _PAUSES_DAYS * 86400
+    return dt.datetime.fromtimestamp(start, dt.UTC).isoformat(), dt.datetime.fromtimestamp(
+        end, dt.UTC
+    ).isoformat()
+
+
 def _usage_timeline_main(options: argparse.Namespace) -> None:
     """Print the timeline of work stored for this scope without opening it for writing."""
 
-    scope, reference = next(
-        (name, value)
-        for name in ("session", "item", "items", "goal")
-        if (value := getattr(options, name)) is not None
-    )
-    end = options.until if options.until is not None else time.time()
-    start = options.since if options.since is not None else end - _PAUSES_DAYS * 86400
+    scope, references = _usage_track_scope(options)
+    if scope is None:
+        raise SystemExit("usage timeline: select a session, item, set of items or goal")
     try:
+        start, end = _usage_track_window(options)
         request = usage_timeline.query(
             scope=scope,
-            references=reference.split(",") if scope == "items" else [reference],
-            start=dt.datetime.fromtimestamp(start, dt.UTC).isoformat(),
-            end=dt.datetime.fromtimestamp(end, dt.UTC).isoformat(),
+            references=references,
+            start=start,
+            end=end,
             width=options.width,
             space=options.space,
         )
@@ -830,6 +844,51 @@ def _usage_timeline_main(options: argparse.Namespace) -> None:
         print(f"  {state:<20} {seconds:>12,.3f} s")
 
 
+def _usage_waits_main(options: argparse.Namespace) -> None:
+    scope, references = _usage_track_scope(options)
+    try:
+        start, end = _usage_track_window(options)
+        period = usage_summary.query(
+            start=start,
+            end=end,
+            space=options.space,
+            filters={
+                dimension: values
+                for dimension in usage_summary.DIMENSIONS
+                if (values := getattr(options, dimension, None)) is not None
+            },
+            none=options.none,
+        )
+        request = usage_waits.query(
+            period,
+            scope=scope,
+            references=references,
+            by=options.by,
+            limit=options.limit,
+            clients=options.client,
+        )
+        with contextlib.closing(open_read_only()) as conn:
+            conn.row_factory = sqlite3.Row
+            report = usage_waits.read(conn, request)
+    except (OSError, ValueError, sqlite3.Error) as error:
+        raise SystemExit(f"usage waits: {error}") from error
+    if options.json:
+        print(
+            json.dumps(
+                {"interface_version": "valkama-usage-waits", "waits": report}, ensure_ascii=False
+            )
+        )
+        return
+    coverage = report["coverage"]
+    print(f"{coverage['current']} of {coverage['total']} runs read")
+    for group in report["groups"]:
+        held = group["held"]
+        duration = "unknown" if held is None else f"{held:,.3f} s"
+        print(
+            f"  {group['group']:<20} {duration:>14}  ({group['holding_measured']}/{group['count']})"
+        )
+
+
 def _usage_main(parser: argparse.ArgumentParser, options: argparse.Namespace) -> None:
     if options.usage_command == "pauses":
         _usage_pauses_main(options)
@@ -837,6 +896,8 @@ def _usage_main(parser: argparse.ArgumentParser, options: argparse.Namespace) ->
         _usage_context_main(options)
     elif options.usage_command == "timeline":
         _usage_timeline_main(options)
+    elif options.usage_command == "waits":
+        _usage_waits_main(options)
     else:
         _usage_rebuild_main(parser, options)
 
@@ -1256,6 +1317,25 @@ def main(argv: list[str] | None = None) -> None:
     timeline_cmd.add_argument("--width", type=int, default=usage_timeline.DEFAULT_WIDTH)
     timeline_cmd.add_argument("--space", metavar="SPACE")
     timeline_cmd.add_argument("--json", action="store_true")
+    waits_cmd = usage_sub.add_parser("waits", help="read the stored waits and longest examples")
+    waits_scope = waits_cmd.add_mutually_exclusive_group()
+    waits_scope.add_argument("--session", metavar="ID")
+    waits_scope.add_argument("--item", metavar="REF")
+    waits_scope.add_argument("--items", metavar="REF,REF")
+    waits_scope.add_argument("--goal", metavar="REF")
+    waits_cmd.add_argument("--since", type=_pauses_moment, metavar="WHEN")
+    waits_cmd.add_argument("--until", type=_pauses_moment, metavar="WHEN")
+    waits_cmd.add_argument("--space", metavar="SPACE")
+    waits_cmd.add_argument("--by", choices=usage_waits.BY, default=usage_waits.DEFAULT_BY)
+    waits_cmd.add_argument("--limit", type=int, default=usage_waits.DEFAULT_LIMIT)
+    waits_cmd.add_argument("--client", action="append", default=[], metavar="NAME")
+    wait_dimensions = [
+        name for name in usage_summary.DIMENSIONS if name not in usage_summary.CONTEXT_DIMENSIONS
+    ]
+    for dimension in wait_dimensions:
+        waits_cmd.add_argument("--" + dimension.replace("_", "-"), action="append", metavar="VALUE")
+    waits_cmd.add_argument("--none", action="append", default=[], choices=wait_dimensions)
+    waits_cmd.add_argument("--json", action="store_true")
     quota_cmd = commands.add_parser("quota", help="act on the subscription quota samples")
     quota_sub = quota_cmd.add_subparsers(dest="quota_command", required=True)
     quota_import_cmd = quota_sub.add_parser(
