@@ -12,7 +12,7 @@
  *
  *   python tests/isolated.py serve --out tmp/<name>/stand --store-copy
  *   cd web
- *   node tests/sweep/analyticsSweep.ts --url http://127.0.0.1:<port>/ --out ../tmp/<name>/sweep \
+ *   node tests/sweep/analyticsSweep.ts --stand ../tmp/<name>/stand --out ../tmp/<name>/sweep \
  *     --forbid "меньше минуты" [--widths 1440,390] [--sections quota_week] [--periods week]
  *     [--measures time,tokens,cost]
  *   cd ..
@@ -24,7 +24,7 @@
  * class and owner — and exits 1 when anything missed, 2 when the run itself failed. The rules each
  * class judges by are in `sweepRules.ts`; how the page is walked, in `sweepStates.ts`.
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -37,8 +37,8 @@ import { rest, sweepReach } from './sweepReach.ts'
 import { coreMiss, holdsCore, occurrences, panelNote, scrollMiss } from './sweepRules.ts'
 import { chartViews, chooseView, discover, MEASURES, openPanel, openView } from './sweepStates.ts'
 import type { PeriodChoice } from './sweepStates.ts'
-import { daysSpanned, summarize } from './sweepSummary.ts'
-import type { Miss, StateName } from './sweepSummary.ts'
+import { daysSpanned, quotaByWidth, summarize } from './sweepSummary.ts'
+import type { Miss, QuotaReading, StateName } from './sweepSummary.ts'
 
 const { values } = parseArgs({
   options: {
@@ -48,6 +48,7 @@ const { values } = parseArgs({
     out: { type: 'string' },
     periods: { type: 'string' },
     sections: { type: 'string' },
+    stand: { type: 'string' },
     url: { type: 'string' },
     widths: { type: 'string', default: '1440,1280,1024,390' },
     workers: { type: 'string', default: '6' },
@@ -70,15 +71,32 @@ function refuse(why: string): never {
   process.exit(2)
 }
 
+function standAt(dir: string): { copiedAt: string | null; url: string } {
+  let state: { state?: string; store_copied_at?: string; url?: string }
+  try {
+    state = JSON.parse(readFileSync(join(dir, 'serve.json'), 'utf8')) as typeof state
+  } catch {
+    refuse(`${dir} has no server receipt from tests/isolated.py serve`)
+  }
+  if (state?.state !== 'ready' || typeof state.url !== 'string')
+    refuse(`the server of ${dir} is not ready`)
+  const copiedAt = state.store_copied_at
+  if (copiedAt && !Number.isFinite(Date.parse(copiedAt)))
+    refuse(`the store copy time of ${dir} is invalid`)
+  return { url: state.url, copiedAt: copiedAt ?? null }
+}
+
 const scratch = fileURLToPath(new URL('../../../tmp/', import.meta.url))
-if (!values.url || !values.out) refuse('--url and --out are required')
+if (!values.out || Boolean(values.url) === Boolean(values.stand))
+  refuse('--out and exactly one of --stand and --url are required')
+const stand = values.stand ? standAt(resolve(values.stand)) : null
 const out = resolve(values.out)
 if (relative(scratch, out).startsWith('..') || resolve(scratch) === out)
   refuse(
     `${out} is not under ${scratch}, which Git ignores; a sweep of a store copy writes the owner's data`,
   )
 mkdirSync(out, { recursive: true })
-const base = values.url
+const base = stand?.url ?? values.url ?? refuse('the server address is missing')
 const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone
 const forbid = values.forbid
 const perSort = Number(values.marks)
@@ -219,6 +237,39 @@ async function measure(
   return { misses, pointed: reach.pointed, cores: core.read, state }
 }
 
+interface QuotaAnswer {
+  quota: { accounts: { windows: { state: string }[] }[]; fresh_for_seconds: number; now: string }
+}
+
+type QuotaObservation = QuotaReading & { freshForSeconds: number }
+
+/** Reads quota freshness at the server's reported time. */
+async function quotaNow(width: number): Promise<QuotaObservation | null> {
+  try {
+    const response = await fetch(new URL('api/analytics/quota?utc_offset=0', base), {
+      signal: AbortSignal.timeout(15_000),
+    })
+    if (!response.ok) return null
+    const { quota } = (await response.json()) as QuotaAnswer
+    if (
+      !Number.isFinite(Date.parse(quota.now)) ||
+      !Number.isFinite(quota.fresh_for_seconds) ||
+      quota.fresh_for_seconds <= 0
+    )
+      return null
+    const states = quota.accounts.flatMap(({ windows }) => windows.map(({ state }) => state))
+    return {
+      width,
+      at: quota.now,
+      fresh: states.filter((state) => state === 'fresh').length,
+      silent: states.filter((state) => state === 'silent').length,
+      freshForSeconds: quota.fresh_for_seconds,
+    }
+  } catch {
+    return null
+  }
+}
+
 /** One period of one section at one width: the views it opens on, every other view, the panel. */
 async function walkPeriod(
   page: Page,
@@ -282,6 +333,7 @@ async function walkSection(
   const page = await context.newPage()
   const results: Measured[] = []
   const notes: string[] = []
+  const quota = [await quotaNow(width)]
   for (const measure of measures)
     for (const period of periods) {
       const state = (name: string, panel = false): StateName => ({
@@ -304,7 +356,9 @@ async function walkSection(
   if (unread)
     notes.push(`${width} ${section}: ${unread} API answers not read in time, their names unknown`)
   await context.close()
-  return { results, notes }
+  quota.push(await quotaNow(width))
+  if (quota.includes(null)) notes.push(`${width} ${section}: the quota was not read`)
+  return { results, notes, quota: quota.filter((one) => one !== null) }
 }
 
 /** What the page offers, read once at the widest width, narrowed by `--sections` and `--periods`. */
@@ -332,6 +386,7 @@ async function main() {
   const misses: Miss[] = []
   const notes: string[] = []
   const today: StateName[] = []
+  const quota: QuotaObservation[] = []
   let pointed = 0
   let cores = 0
   let states = 0
@@ -346,6 +401,7 @@ async function main() {
       pointed += done.results.reduce((sum, result) => sum + result.pointed, 0)
       states += done.results.length
       notes.push(...done.notes)
+      quota.push(...done.quota)
       console.log(
         `${job.width} ${job.section}: ${done.results.length} states, ${misses.length} misses so far`,
       )
@@ -358,8 +414,20 @@ async function main() {
   const finished = new Date()
   const minutes = Math.round((finished.getTime() - started.getTime()) / 6000) / 10
   const summary = summarize(misses)
+  const copiedAt = stand?.copiedAt ?? null
+  const freshFor = quota.at(-1)?.freshForSeconds ?? null
+  const store = {
+    copied_at: copiedAt,
+    fresh_for_seconds: freshFor,
+    all_stale_by:
+      copiedAt && freshFor !== null
+        ? new Date(Date.parse(copiedAt) + freshFor * 1000).toISOString()
+        : null,
+  }
   const run = {
     url: base,
+    store,
+    quota: quotaByWidth(quota),
     widths,
     sections,
     periods,

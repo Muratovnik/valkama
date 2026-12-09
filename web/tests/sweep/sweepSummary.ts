@@ -109,3 +109,39 @@ export function summarize(misses: readonly Miss[]) {
       .sort((a, b) => b.count - a.count || a.class.localeCompare(b.class)),
   }
 }
+
+/** The quota's windows at one moment, as the server answered: how many were fresh, how many silent. */
+export interface QuotaReading {
+  /** The server's own moment of the answer, UTC. */
+  at: string
+  fresh: number
+  silent: number
+  width: number
+}
+
+/**
+ * Which state the quota was in while each width was walked, so two runs are compared in the same
+ * one: `fresh` where a window was fresh at every reading of that width, `stale` where none was at
+ * any, and `turned` where it changed meanwhile, as every window of a store copy falls silent a
+ * quarter of an hour after the copy was taken. Each width with its first and last reading, in
+ * the order of the widths.
+ */
+export function quotaByWidth(readings: readonly QuotaReading[]) {
+  const widths = [...new Set(readings.map(({ width }) => width))]
+  return widths.map((width) => {
+    const read = readings
+      .filter((one) => one.width === width)
+      .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    const fresh = read.map((one) => one.fresh)
+    let state = fresh.some(Boolean) ? 'turned' : 'stale'
+    if (fresh.every(Boolean)) state = 'fresh'
+    return {
+      width,
+      state,
+      from: read[0]?.at ?? null,
+      to: read.at(-1)?.at ?? null,
+      fresh,
+      silent: read.map((one) => one.silent),
+    }
+  })
+}

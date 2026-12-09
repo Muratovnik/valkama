@@ -121,7 +121,7 @@ shows):
 
 ```powershell
 python tests/isolated.py serve --out tmp/<name>/stand --store-copy
-node tests/sweep/analyticsSweep.ts --url <the stand's address> --out ../tmp/<name>/sweep --forbid "меньше минуты"
+node tests/sweep/analyticsSweep.ts --stand ../tmp/<name>/stand --out ../tmp/<name>/sweep --forbid "меньше минуты"
 python tests/isolated.py stop --out tmp/<name>/stand
 ```
 
@@ -133,7 +133,8 @@ table that fits under the time may scroll a few pixels under the cost, and a
 sweep of the default measure never sees it. Its summary counts each group by
 measure too. It writes `sweep.json`, every miss with its
 state, selector path, owner, offset and what was found instead, prints a
-summary by class and owner, and exits 1 when anything missed. A hover or
+summary by class and owner, and exits 1 when anything missed. `--stand` records when the copy
+finished. The report groups quota freshness by width so runs can be compared on the same footing. A hover or
 overflow remark is closed by its group's number falling on a store copy, not
 by a test on the spot the remark named: such a test passes while the same
 defect stands at the next mark, period or width.

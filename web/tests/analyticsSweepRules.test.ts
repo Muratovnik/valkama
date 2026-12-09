@@ -31,7 +31,7 @@ import {
 } from './sweep/sweepRules.ts'
 import type { Answer, Box, ScrollReading } from './sweep/sweepRules.ts'
 import { MEASURES as SWEPT_MEASURES } from './sweep/sweepStates.ts'
-import { daysSpanned, summarize } from './sweep/sweepSummary.ts'
+import { daysSpanned, quotaByWidth, summarize } from './sweep/sweepSummary.ts'
 import type { Miss } from './sweep/sweepSummary.ts'
 
 const box = (left: number, top: number, width: number, height: number): Box => ({
@@ -466,4 +466,34 @@ test('misses are counted by the measure their view was opened with, the opening 
 
 test('the sweep opens views with the measures the page has, every one of them', () => {
   assert.deepEqual([...SWEPT_MEASURES].sort(), [...MEASURES].sort())
+})
+
+/** A reading of the quota at 10:`minute` UTC, at `width`, with `fresh` of four windows fresh. */
+const at = (minute: number, width: number, fresh: number) => ({
+  width,
+  at: `2026-01-05T10:${String(minute).padStart(2, '0')}:00.000+00:00`,
+  fresh,
+  silent: 4 - fresh,
+})
+
+describe('which state the quota was in while each width was walked', () => {
+  test('a width read fresh throughout is fresh, one read with none fresh is stale', () => {
+    const [wide, narrow] = quotaByWidth([at(1, 1440, 2), at(3, 1440, 1), at(20, 390, 0)])
+    assert.deepEqual(wide, {
+      width: 1440,
+      state: 'fresh',
+      from: '2026-01-05T10:01:00.000+00:00',
+      to: '2026-01-05T10:03:00.000+00:00',
+      fresh: [2, 1],
+      silent: [2, 3],
+    })
+    assert.equal(narrow?.state, 'stale')
+  })
+
+  test('a width its windows fell silent during is turned, read in the order they were read', () => {
+    // A store copy's last fresh window falls silent a quarter of an hour after the copy.
+    const [only] = quotaByWidth([at(16, 1280, 0), at(14, 1280, 1)])
+    assert.equal(only?.state, 'turned')
+    assert.deepEqual(only?.fresh, [1, 0])
+  })
 })
