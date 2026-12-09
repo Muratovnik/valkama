@@ -3743,6 +3743,13 @@ narrows it as it narrows the board, and «All spaces» reads every space of the 
 service writes, the one store usage is counted in. The quota is each
 account's and no space's: no scope narrows it.
 
+The Timeline draws recorded state and call tracks for sessions, work items and
+goals. Subagents keep their own tracks. The work-item strip shows workflow states
+and time held without activity by the holder. Coverage shows when some runs have
+no stored timeline. The Waits section groups measured holding time and running
+time separately. Selecting a longest example opens its exact moment on the
+Timeline within the current Analytics view.
+
 Each column has one scroll: the rail scrolls, the panel scrolls, and inside the panel only a
 dimension's table scrolls up and down, in its own frame about the window's height. Only a row
 of periods or a table wider than its column scrolls sideways, in a frame of its own. Held to

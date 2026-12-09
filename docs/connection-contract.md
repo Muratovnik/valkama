@@ -2763,10 +2763,32 @@ the four numbers take nothing from usage.
 | `old_store` | an earlier build wrote the space's store, which is attached and read as it is: its states stand in the categories of before. The rest of the record is what the store gives |
 | `unreadable` | the space's store was listed when the read began, then did not open or did not answer. The record holds what is known without it: `space_ref`, the projects the registry binds, the key as `title`, and `work_item_count` `null`, since no count is known. The directory still answers for every other space |
 
+### The stored timeline and waits
+
+`GET /api/analytics/timeline` requires `from`, `to` and `scope` (`session`,
+`item`, `items`, or `goal`). Pass each scope reference as an `id`. Optional
+parameters are `space`, `utc_offset` and `width` (1–4096 pixels, default 1280).
+The `timeline` member holds the drawn `tracks`, work-item state and holding
+strips, coverage and clock totals. `more_tracks` reports how many runs were
+rolled up and their state totals. `coverage.unavailable` gives reasons runs
+have no current timeline. `client_limits` names unavailable client measurements.
+
+`GET /api/analytics/waits` requires `from` and `to`. It accepts the same scope
+reference parameters, or reads across the period when the scope is omitted.
+It accepts the usage filters, `client`, `by` (`state` by default, `tool`,
+`class`, `program`, or `hook`) and `limit` (10 longest cases per group by
+default). The `waits` member gives coverage, state totals and the measured
+holding and running time of each group. A group's `median` and `p90` use the
+`holding_measured` cases. `longest` supplies the run and moment for each case.
+
+Both GETs read saved history and return the normal Analytics interface version.
+Times in the reports are in seconds. See [the CLI commands](guides/commands.md#usage-timeline).
+
 ### How often each analytics surface is opened
 
-The Analytics module counts, on this machine, openings of its surfaces, openings of tasks
-from them, and successful reads by the timeline and waits CLI commands.
+The Analytics module counts openings of its surfaces and tasks opened from them. It also
+counts successful reads by its timeline, waits and context CLI commands and the context
+MCP tool.
 A count is kept per day and kind and holds nothing
 else: no text, no item, no session and no time finer than the day. Nothing is sent
 anywhere. The kinds are a closed list:
@@ -2782,9 +2804,12 @@ anywhere. The kinds are a closed list:
 | `waits_open` | an opening of the Waits section |
 | `timeline_cli` | a successful `valkama usage timeline` read |
 | `waits_cli` | a successful `valkama usage waits` read |
+| `context_cli` | a successful `valkama usage context` read |
+| `context_mcp` | a successful `read_context_usage` call |
 
-The CLI records its own kinds on the machine's local day after a successful read. If
-the current store is unwritable or busy, the report still returns without a count.
+The CLI and MCP tool count successful reads on the machine's local day. If the current
+store is unwritable or busy, the report still returns without a count. The context HTTP
+read leaves both context command counters alone.
 
 `POST /api/analytics/uses` counts one use, under the rules of every write from the page
 ([local HTTP security](guides/http-security.md#browser-writes-and-the-installation-token)): an allowed `Origin`
@@ -2820,15 +2845,16 @@ refused as above.
  "uses": {"from": "2030-03-01", "to": "2030-03-08",
           "total": {"page_open": 3, "panel_open": 0, "mini_open": 0, "task_open": 1,
                     "context_open": 0, "timeline_open": 0, "waits_open": 0,
-                    "timeline_cli": 0, "waits_cli": 0},
+                    "timeline_cli": 0, "waits_cli": 0, "context_cli": 0, "context_mcp": 0},
           "days": [{"day": "2030-03-04",
                     "counts": {"page_open": 3, "panel_open": 0, "mini_open": 0,
                                "task_open": 1, "context_open": 0, "timeline_open": 0,
-                               "waits_open": 0, "timeline_cli": 0, "waits_cli": 0}}]}}
+                               "waits_open": 0, "timeline_cli": 0, "waits_cli": 0,
+                               "context_cli": 0, "context_mcp": 0}}]}}
 ```
 
 `total` names every kind, `0` for one not counted in the period; `days` lists each day
-with a count, oldest first, with every kind. No MCP tool counts or reads uses.
+with a count, oldest first, with every kind. Read the counters through HTTP.
 
 ### Pauses before model requests
 

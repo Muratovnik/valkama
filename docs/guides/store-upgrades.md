@@ -41,10 +41,11 @@ reading usage again needs. Then, in one transaction, it counts every table's row
 appends schema 26's two columns to the usage runs (`parent_seconds` and
 `background_seconds`, 0 on every run) and schema 28's two (the run that launched a
 subagent's or a child thread's run and the call that did, empty on every run), creates
-the empty tables of the context composition, builds the table of the Analytics open
-counts again, every count kept, so that it takes the context composition section's
-kind, and creates empty tables for each run's states, calls, hooks and the intervals
-each call held. Its postconditions hold the
+the empty tables of the context composition and creates empty tables for each run's
+states, calls, hooks and the intervals each call held. The Analytics counter table
+keeps its existing counts and accepts the context, Timeline and Waits section
+openings, successful reads from their CLI commands, and successful context reads
+from MCP. Its postconditions hold the
 store to the shape of a fresh one, every row to where it was, the keys and pages to
 SQLite's checks, a second run to having nothing to do and the snapshot to holding the
 store as it was.

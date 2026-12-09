@@ -19,6 +19,15 @@ checkouts are therefore distinguishable even at the same version.
   compresses. On an older Python, `valkama.py` names the version it needs and stops.
   Install a newer Python and run `python valkama.py launcher install` with it.
 
+### Features
+
+- Analytics shows how agent work unfolded in Timeline and what held it up in
+  Waits. Open a longest wait at its moment on the timeline, or read the same
+  history with `valkama usage timeline` and `valkama usage waits`.
+- Analytics shows which tools, skills and other sources filled model context.
+  Read it in Context composition, from an item's Agents tab, or with
+  `valkama usage context` and the `read_context_usage` MCP tool.
+
 ### Bug Fixes
 
 - Usage counts every Codex thread: one Codex compressed after a week, a child thread
