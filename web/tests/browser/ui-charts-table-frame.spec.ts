@@ -44,13 +44,13 @@ for (const width of WIDTHS)
   })
 
 /**
- * How the days' table stands in its frame held `room` pixels away from the least its columns
+ * How a chart's table stands in its frame held `room` pixels away from the least its columns
  * take: how far it scrolls, and how many headings over figures stand at their floor. The least is
  * read with the frame a pixel wide, where every column takes its least.
  */
-const daysAt = (page: Page, room: number) =>
+const tableAt = (page: Page, surface: 'days-table' | 'ranked-table', room: number) =>
   page
-    .locator('[data-harness="days-table"] [data-region="table-frame"]')
+    .locator(`[data-harness="${surface}"] [data-region="table-frame"]`)
     .evaluate(async (frame: HTMLElement, by) => {
       // This body is serialized and evaluated in the page, so a module-scope helper would not be in
       // scope here.
@@ -77,11 +77,32 @@ test("a chart's table a sliver wider than its frame gives it rather than scroll 
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/tests/browser/harness.html?lang=en&surface=charts')
-  const sliver = await daysAt(page, -12)
+  const sliver = await tableAt(page, 'days-table', -12)
   expect(sliver.least, 'the least the table takes').toBeGreaterThan(200)
   expect(sliver.scroll, 'a frame 12px narrower than its table').toBeLessThanOrEqual(1)
-  const wider = await daysAt(page, -40)
+  const wider = await tableAt(page, 'days-table', -40)
   expect(wider.scroll, 'a frame 40px narrower than its table').toBeGreaterThanOrEqual(24)
-  const whole = await daysAt(page, 0)
+  const whole = await tableAt(page, 'days-table', 0)
   expect(whole.scroll, 'a frame as wide as its table').toBeLessThanOrEqual(1)
+})
+
+test('a ranked table can give cell spacing when the name and figure take their full width', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.goto('/tests/browser/harness.html?lang=en&surface=charts')
+  const ranked = page.locator('[data-harness="ranked-table"]')
+  await ranked.evaluate((surface) => {
+    const name = surface.querySelector('.chart-name-line')
+    const value = surface.querySelector('tbody td[data-numeric="true"]')
+    if (!name || !value) throw new Error('The ranked table has no data row')
+    name.textContent = 'Spendingmodelname'
+    value.textContent = '$123 456 789.012 345'
+  })
+
+  const sliver = await tableAt(page, 'ranked-table', -6)
+  expect(sliver.least).toBeGreaterThan(200)
+  expect(sliver.scroll, 'the remaining overflow once the cells are at their content width').toBe(0)
+  const wider = await tableAt(page, 'ranked-table', -40)
+  expect(wider.scroll).toBeGreaterThanOrEqual(24)
 })

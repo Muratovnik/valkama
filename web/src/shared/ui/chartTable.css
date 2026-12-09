@@ -22,6 +22,10 @@
   /* What the names' column gives from its floor, where the headings could not give enough. */
   --chart-table-names-give: 0px;
 
+  /* A sliver that survives the floors comes out of the air around each cell. */
+  --chart-table-padding-give: 0px;
+  --chart-table-padding-reduced: calc(var(--space-3) - var(--chart-table-padding-give));
+
   position: relative;
   max-width: 100%;
   overflow-x: auto;
@@ -40,7 +44,7 @@
 
 .chart-cell {
   vertical-align: baseline;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) max(var(--space-2), var(--chart-table-padding-reduced));
   text-align: start;
 
   &[data-numeric='true'] {

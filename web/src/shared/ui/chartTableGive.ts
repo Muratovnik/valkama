@@ -14,6 +14,8 @@
  * from its floor (`--chart-table-names-give`), which is room the names' least keeps and no word
  * needs: with scrollbars drawn, the context composition's table at 1024 in Russian ran 3px past
  * its frame, every heading over figures held by its figures, and the names at their least.
+ * Where the names' longest word still holds the column, the cells give the remaining sliver
+ * from their inline padding, down to the padding of a dense table.
  *
  * It is measured, never guessed from the frame's width: which columns stand at their floor
  * depends on their words. The give is taken back and the table measured anew whenever the frame
@@ -34,6 +36,9 @@ const GIVE = '--chart-table-give'
 /** The property the names' column takes its floor's give from. */
 export const NAMES_GIVE = '--chart-table-names-give'
 
+/** What each side of a cell's inline padding gives after the columns have given their floors. */
+const PADDING_GIVE = '--chart-table-padding-give'
+
 /** Rounds a give up to a tenth of a pixel, so it never falls short of what it gives. */
 const tenths = (px: number) => Math.ceil(px * 10) / 10
 
@@ -47,11 +52,12 @@ function atFloor(cell: HTMLTableCellElement) {
  * Takes the give back and shares a small overflow among the headings at their floor.
  * A column held wider by its figures or words gives nothing, so the remaining overflow
  * is shared again among the other headings, twice at most. The names' column then gives
- * the rest from its floor.
+ * the rest from its floor, and the cells' padding gives any remaining sliver.
  */
 export function fitChartTableGive(frame: HTMLElement, table: HTMLTableElement) {
   frame.style.removeProperty(GIVE)
   frame.style.removeProperty(NAMES_GIVE)
+  frame.style.removeProperty(PADDING_GIVE)
   const pastOf = () => table.getBoundingClientRect().width - frame.clientWidth
   if (pastOf() >= CHART_TABLE_LEAST_SCROLL) return
   const headings = table.tHead?.querySelector<HTMLTableRowElement>(':scope > tr')?.cells
@@ -67,7 +73,10 @@ export function fitChartTableGive(frame: HTMLElement, table: HTMLTableElement) {
     frame.style.setProperty(GIVE, `${give}px`)
   }
   const left = pastOf()
-  if (left > 0.5) frame.style.setProperty(NAMES_GIVE, `${tenths(left)}px`)
+  if (left <= 0.5) return
+  frame.style.setProperty(NAMES_GIVE, `${tenths(left)}px`)
+  const remaining = pastOf()
+  if (remaining > 0.5) frame.style.setProperty(PADDING_GIVE, `${tenths(remaining / 2)}px`)
 }
 
 export function useChartTableGive(frame: Readonly<Ref<HTMLElement | null>>) {
