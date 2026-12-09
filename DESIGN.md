@@ -3927,10 +3927,11 @@ word wherever a session's work is said whole. A session's row at the head of a c
 has it on a row of its own right under the session's, its figure in the column of the session's
 time and what it is in the figure's hint; an executor's side panel in Analytics says it between
 the session's agent time of all time and its cost, with what it is in that block's «ⓘ», and «No
-background» where there was none, so the block keeps its rows. A session's is the sum of its
-runs', as its agent time is. The store holds it per run with no moment, so the period's figures,
-a task's and a model's have none until their stretches of background are stored with the
-timeline's states.
+background» where there was none, so the block keeps its rows. The all-time figure adds a
+session's runs. Executors' period report reads the timeline's background states at the chosen
+period. The time tile names their sum and the table places each executor's background beside
+its agent time. A filter whose dimension those states cannot supply leaves the background
+cells without a figure and the tile says why. Work, cost and share retain their own measures.
 
 Words are said once, where they belong. A value carries a short label, never a sentence. A
 caveat common to a section is said once, in an «ⓘ» at the section's heading, never per block:

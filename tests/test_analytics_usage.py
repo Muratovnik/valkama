@@ -14,6 +14,7 @@ from server.planning import live_sessions
 from server.planning import usage as item_usage
 from server.projects import project_registry
 from server.telemetry import usage_collect
+from server.telemetry.usage_states import BACKGROUND
 from tests.analytics_fixtures import DAY, HOUR, UsageStore, day, stamp, tokens_sum
 
 #: A project value with nothing to name: work on an item that names no project.
@@ -333,6 +334,44 @@ class GroupTests(UsageStore):
                 "title": None,
             },
             executors[1],
+        )
+
+    def test_executor_background_is_clipped_and_does_not_change_work(self) -> None:
+        _, selected = self.item("Selected")
+        _, outside = self.item("Outside")
+        self.segment("session", 5, 15, item=selected, model="first")
+        run = self.runs["session", ""]
+        self.conn.executemany(
+            "INSERT INTO usage_run_states(run_id, ordinal, state, started_at, ended_at, seconds,"
+            " work_item_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                (run, 0, BACKGROUND, stamp(15), stamp(35), 20, selected),
+                (run, 1, BACKGROUND, stamp(35), stamp(45), 10, outside),
+            ],
+        )
+        self.conn.commit()
+        request = {
+            "from": stamp(10),
+            "to": stamp(40),
+            "group_by": "executor",
+            "work_item": selected,
+        }
+
+        measured = self.read(**request)
+        together = self.read(**{key: value for key, value in request.items() if key != "work_item"})
+        uncertain = self.read(**{**request, "model": "first"})
+
+        self.assertEqual(measured["total"]["agent_seconds"], 5)
+        self.assertEqual(measured["rows"][0]["agent_seconds"], 5)
+        self.assertEqual(
+            measured["background"],
+            {"seconds": 20, "executors": {"session": 20}, "unavailable_filters": []},
+        )
+        self.assertEqual(together["background"]["seconds"], 25)
+        self.assertEqual(uncertain["total"]["agent_seconds"], 5)
+        self.assertEqual(
+            uncertain["background"],
+            {"seconds": None, "executors": {}, "unavailable_filters": ["model"]},
         )
 
     def titled(self, session: str, *records: dict, client: str = "claude") -> None:

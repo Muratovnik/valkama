@@ -644,6 +644,7 @@ export function useSpendingWords() {
     stepName,
     trend,
     dimension,
+    duration,
     figure,
     idLabel,
     lineChange,

@@ -84,6 +84,7 @@ from ..planning.usage import MAX_STEPS, STEPS, UsageQueryError, Value
 from ..projects import project_registry
 from ..quota import accounts, seats
 from ..telemetry import usage_reread
+from ..telemetry.usage_states import BACKGROUND
 from . import context_parts, skill_windows, space_scope
 from .timeline_intervals import Interval, joined
 
@@ -185,6 +186,7 @@ _ONE_AT_A_TIME = threading.Lock()
 #: an item that names no project. Outside these `None` is a value the store does not hold;
 #: inside them that is `UNKNOWN`.
 _NONE_IS_A_VALUE = frozenset({WORK_ITEM, LAUNCH_CLASS, PROJECT})
+_TRACK_LOCATION_DIMENSIONS = frozenset({WORK_ITEM, PROJECT, EXECUTOR, LAUNCH_CLASS})
 
 
 @dataclass(frozen=True)
@@ -870,9 +872,7 @@ def track_windows(
         for row in cursor.execute(_TRACK_PLACES, {**bounds, "runs": json.dumps(runs)})
     ]
     static = {
-        key: values
-        for key, values in request.filters.items()
-        if key in {WORK_ITEM, PROJECT, EXECUTOR, LAUNCH_CLASS}
+        key: values for key, values in request.filters.items() if key in _TRACK_LOCATION_DIMENSIONS
     }
     dynamic = {key: values for key, values in request.filters.items() if key not in static}
     listing = (
@@ -919,6 +919,48 @@ def track_windows(
                 spans.append(Interval(reached, interval.end))
         windows[key] = tuple(joined(spans))
     return windows
+
+
+def _executor_background(conn: sqlite3.Connection, request: UsageQuery) -> dict:
+    """The background clock, kept alongside the work ledger in the executor report."""
+    unknown = sorted(request.filters.keys() - _TRACK_LOCATION_DIMENSIONS)
+    if unknown:
+        return {"seconds": None, "executors": {}, "unavailable_filters": unknown}
+
+    start = _stamp(request.start, up=False)
+    end = _stamp(request.end, up=True)
+    window = Interval(request.start, request.end)
+    parts = conn.execute(
+        "SELECT t.run_id, r.session_id, r.agent_id, t.work_item_id, t.started_at, t.ended_at, t.seconds"
+        " FROM usage_run_states t JOIN usage_runs r ON r.id = t.run_id"
+        " WHERE t.state = ? AND t.started_at < ? AND t.ended_at > ?",
+        (BACKGROUND, end, start),
+    ).fetchall()
+    # The window for track filters is in milliseconds; the reported duration uses the exact request.
+    accepted = (
+        track_windows(
+            conn,
+            request,
+            list({row[0] for row in parts}),
+            Interval(window.start // 1000, -(-window.end // 1000)),
+        )
+        if request.filters or request.space is not None
+        else None
+    )
+    by_executor: dict[str, float] = {}
+    for _run, session, agent, item, begins, finishes, seconds in parts:
+        if accepted is not None and not accepted.get((session, agent, item)):
+            continue
+        span = Interval(_stored(begins), _stored(finishes))
+        within = span.inside(window)
+        if within is not None:
+            spent = seconds * (within.end - within.start) / (span.end - span.start)
+            by_executor[session] = by_executor.get(session, 0) + spent
+    return {
+        "seconds": round(sum(by_executor.values()), 6),
+        "executors": {session: round(seconds, 6) for session, seconds in by_executor.items()},
+        "unavailable_filters": [],
+    }
 
 
 def _in_space(
@@ -1346,6 +1388,10 @@ def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
     found = _collect(conn, request)
     listed = _listed_apart(found) if request.listing else None
     bounds, first, main, earlier = found.bounds, found.first, found.main, found.earlier
+    background = _executor_background(conn, request) if request.group_by == (EXECUTOR,) else None
+    if background is not None:
+        for session in background["executors"]:
+            main.groups.setdefault((session,), Tally())
     namer = _Namer(
         conn,
         request.group_by,
@@ -1413,6 +1459,8 @@ def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
         answer["reading"] = {"runs_current": standing.current, "runs_waiting": standing.waiting}
     if listed is not None:
         answer["listing"] = _listing_lines(listed)
+    if background is not None:
+        answer["background"] = background
     return answer
 
 

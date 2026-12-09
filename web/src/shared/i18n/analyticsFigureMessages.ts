@@ -11,6 +11,8 @@ export const analyticsFigureMessages = {
     noTokens: 'No tokens',
     noPrice: 'No price',
     noBackground: 'No background',
+    backgroundDuration: 'Background · {duration}',
+    backgroundUnavailable: 'Background data unavailable for this filter',
     costNote: 'The cost is an estimate at API list prices, not a bill.',
     timeNote:
       'Agent time adds up agents working at once: two agents for an hour each make 2\u{A0}h.',
@@ -38,6 +40,8 @@ export const analyticsFigureMessages = {
     noTokens: 'Нет токенов',
     noPrice: 'Нет цены',
     noBackground: 'Нет фона',
+    backgroundDuration: 'Фон · {duration}',
+    backgroundUnavailable: 'Нет данных о фоне для этого фильтра',
     costNote: 'Стоимость — оценка по прейскуранту API, а не счёт.',
     timeNote:
       'Время агентов, работающих одновременно, складывается: два агента по часу — 2\u{A0}ч.',

@@ -159,6 +159,11 @@ const usageSchema = strictObject({
   series: z.array(
     strictObject({ start: moment(), end: moment(), ...usageMeasures, groups: z.array(rowSchema) }),
   ),
+  background: strictObject({
+    seconds: seconds().nullable(),
+    executors: z.record(z.string(), seconds()),
+    unavailable_filters: z.array(z.enum(USAGE_DIMENSIONS)),
+  }).optional(),
   unplaced: unplacedSchema,
   comparison: strictObject({
     period: strictObject({ from: moment(), to: moment() }),

@@ -63,6 +63,14 @@ const words = useSpendingWords()
 const overviewWords = useOverviewWords()
 
 const figures = computed(() => tileFigures(props.usage))
+const backgroundNote = computed(() => {
+  const background = props.usage.background
+  if (!background) return []
+  if (background.seconds === null) return [t('analytics.figures.backgroundUnavailable')]
+  return [
+    t('analytics.figures.backgroundDuration', { duration: words.duration(background.seconds) }),
+  ]
+})
 
 /** The change of a measure, said against the days it is compared with; none when not read. */
 function moved(value: Measure) {
@@ -92,7 +100,7 @@ const tiles = computed(() =>
     const { total } = figures.value
     const change = moved(value)
     const notes = {
-      time: [],
+      time: backgroundNote.value,
       tokens: words.tokenKinds(props.usage.total.tokens),
       cost: [words.unpriced(total)].filter(Boolean),
     }[value]
