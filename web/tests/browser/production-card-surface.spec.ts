@@ -6,6 +6,7 @@ import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platfor
 
 import { installBackend } from './backend.ts'
 import { largeChainHere, serve, showChain } from './chainFixtures.ts'
+import { clickDrawerScrim } from './drawerScrim.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -99,7 +100,7 @@ test('every way out of a card with a draft asks first, and the panel stays while
   }
   await page.keyboard.press('Escape')
   await keep()
-  await page.locator('.overlay-scrim').click({ position: { x: 8, y: 8 } })
+  await clickDrawerScrim(page)
   await keep()
   await drawer.locator('.drawer-frame-close').click()
   await keep()
@@ -179,7 +180,7 @@ const WAYS_OUT = [
     leave: (page: Page) => page.locator('.drawer-frame-close').click(),
   },
   { way: 'Escape', narrow: true, leave: (page: Page) => page.keyboard.press('Escape') },
-  { way: 'the scrim', narrow: false, leave: (page: Page) => page.mouse.click(8, 8) },
+  { way: 'the scrim', narrow: false, leave: clickDrawerScrim },
   { way: 'browser Back', narrow: true, leave: (page: Page) => page.goBack() },
   {
     way: 'a route to the board',
@@ -213,11 +214,16 @@ for (const width of [1440, 390]) {
 
 test('under reduced motion the surface and the scrim are gone at once', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  const { drawer, openX } = await openFromBoard(page, 1440)
+  const width = 1440
+  const { drawer, opener, openX } = await openFromBoard(page, width)
   const frames = await framesOfLeaving(page, drawer, () =>
     drawer.locator('.drawer-frame-close').click(),
   )
-  expect(frames.filter(({ x }) => x > openX + 1)).toHaveLength(0)
+  // The sampler can see the final CSS values before Vue removes the host.
+  expect(frames).toEqual(
+    frames.filter(({ x, scrim }) => (x === openX && scrim === 1) || (x === width && scrim === 0)),
+  )
+  await expect(opener).toBeFocused()
 })
 
 /**

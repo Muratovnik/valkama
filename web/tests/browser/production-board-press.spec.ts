@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
 import { centre, openBoard, serve } from './boardPage.ts'
+import { clickDrawerScrim } from './drawerScrim.ts'
 import { test } from './test.ts'
 
 /**
@@ -119,7 +120,7 @@ test('a double click on a tile leaves its card open, its keys alive', async ({ p
   await page.mouse.dblclick(x, y)
   // The second press reached the scrim that had just appeared, and closed what it opened.
   await readable(page)
-  await page.mouse.click(5, 5)
+  await clickDrawerScrim(page)
   await expect(page.locator('.drawer')).toHaveCount(0)
 })
 
@@ -157,7 +158,7 @@ test('a second press past the double click interval, on a card reading slowly, l
   await page.mouse.click(x, y)
   gate.open?.()
   await readable(page)
-  await page.mouse.click(5, 5)
+  await clickDrawerScrim(page)
   await expect(page.locator('.drawer')).toHaveCount(0)
 })
 
