@@ -88,7 +88,11 @@ export async function clickPointerLabelFor(page: Page, task: string, reference: 
   await expect(carrier).toBeVisible()
   await expect(carrier).toHaveAttribute('tabindex', '-1')
   const grouped = (await carrier.getAttribute('aria-haspopup')) === 'menu'
-  await carrier.click({ timeout: 5000 })
+  const edge = await carrier.evaluate((node) => {
+    const box = node.getBoundingClientRect()
+    return { x: box.width - 1, y: box.height / 2 }
+  })
+  await carrier.click({ position: edge, timeout: 5000 })
   if (grouped) {
     await page.getByRole('menuitem', { name: new RegExp(`^${reference} `, 'u') }).click()
   }

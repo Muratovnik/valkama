@@ -148,10 +148,11 @@ for (const width of [1440, 1024]) {
         return box ? Math.abs(width - box.x - box.width) : Infinity
       })
       .toBeLessThan(1)
-    const panel = await drawer.boundingBox()
-    expect(panel).not.toBeNull()
+    const grip = drawer.locator(':scope > [data-overlay-resizer]')
+    await expect(grip).toBeVisible()
+    const gripLeft = await grip.evaluate((node) => node.getBoundingClientRect().left)
     const { flow, lines } = await linesOf(page, 'MAIN-1105')
-    const visible = { ...flow, right: panel?.x ?? flow.left }
+    const visible = { ...flow, right: gripLeft }
     expect(lines.some((line) => line.far === id('MAIN-1110'))).toBe(true)
     await expect
       .poll(async () => {

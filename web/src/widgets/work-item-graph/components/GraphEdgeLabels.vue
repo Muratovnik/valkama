@@ -87,9 +87,15 @@ const labelTabIndex = computed(() => (pointerOnly.value ? -1 : undefined))
 const visibleWidth = computed(() => {
   const width = dimensions.value.width
   const field = vueFlowRef.value
-  if (!drawer.value || !field) return width
+  const surface = drawer.value
+  if (!surface || !field) return width
+  // The grip reaches into the field, and moves with the drawer during its slide.
+  const grip = surface.querySelector(':scope > [data-overlay-resizer]')
+  const gripOutset = grip
+    ? Math.max(0, surface.getBoundingClientRect().left - grip.getBoundingClientRect().left)
+    : 0
   // The drawer comes in from the right. Use its settled width throughout the slide.
-  const edge = windowWidth.value - (drawerWidth.value || drawer.value.offsetWidth)
+  const edge = windowWidth.value - (drawerWidth.value || surface.offsetWidth) - gripOutset
   return Math.max(0, Math.min(width, edge - field.getBoundingClientRect().left))
 })
 
