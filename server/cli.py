@@ -53,6 +53,7 @@ from . import (
 )
 from .analytics import context as usage_context
 from .analytics import pauses as usage_pauses
+from .analytics import timeline as usage_timeline
 from .federation import federated_spaces
 from .hooks import ingest
 from .hooks.statusline import INTERFACE as STATUSLINE_INTERFACE
@@ -789,11 +790,53 @@ def _usage_context_main(options: argparse.Namespace) -> None:
     )
 
 
+def _usage_timeline_main(options: argparse.Namespace) -> None:
+    """Print the timeline of work stored for this scope without opening it for writing."""
+
+    scope, reference = next(
+        (name, value)
+        for name in ("session", "item", "items", "goal")
+        if (value := getattr(options, name)) is not None
+    )
+    end = options.until if options.until is not None else time.time()
+    start = options.since if options.since is not None else end - _PAUSES_DAYS * 86400
+    try:
+        request = usage_timeline.query(
+            scope=scope,
+            references=reference.split(",") if scope == "items" else [reference],
+            start=dt.datetime.fromtimestamp(start, dt.UTC).isoformat(),
+            end=dt.datetime.fromtimestamp(end, dt.UTC).isoformat(),
+            width=options.width,
+            space=options.space,
+        )
+        with contextlib.closing(open_read_only()) as conn:
+            conn.row_factory = sqlite3.Row
+            report = usage_timeline.read(conn, request)
+    except (OSError, ValueError, sqlite3.Error) as error:
+        raise SystemExit(f"usage timeline: {error}") from error
+    if options.json:
+        print(
+            json.dumps(
+                {"interface_version": "valkama-usage-timeline", "timeline": report},
+                ensure_ascii=False,
+            )
+        )
+        return
+    coverage = report["coverage"]
+    print(
+        f"{report['agent_seconds']:,.3f} s of work; {coverage['current']} of {coverage['total']} runs read"
+    )
+    for state, seconds in sorted(report["seconds_by_state"].items()):
+        print(f"  {state:<20} {seconds:>12,.3f} s")
+
+
 def _usage_main(parser: argparse.ArgumentParser, options: argparse.Namespace) -> None:
     if options.usage_command == "pauses":
         _usage_pauses_main(options)
     elif options.usage_command == "context":
         _usage_context_main(options)
+    elif options.usage_command == "timeline":
+        _usage_timeline_main(options)
     else:
         _usage_rebuild_main(parser, options)
 
@@ -1202,6 +1245,17 @@ def main(argv: list[str] | None = None) -> None:
         f" {usage_context.DEFAULT_LIMIT} if not given",
     )
     context_cmd.add_argument("--json", action="store_true")
+    timeline_cmd = usage_sub.add_parser("timeline", help="read the stored timeline of one scope")
+    timeline_scope = timeline_cmd.add_mutually_exclusive_group(required=True)
+    timeline_scope.add_argument("--session", metavar="ID")
+    timeline_scope.add_argument("--item", metavar="REF")
+    timeline_scope.add_argument("--items", metavar="REF,REF")
+    timeline_scope.add_argument("--goal", metavar="REF")
+    timeline_cmd.add_argument("--since", type=_pauses_moment, metavar="WHEN")
+    timeline_cmd.add_argument("--until", type=_pauses_moment, metavar="WHEN")
+    timeline_cmd.add_argument("--width", type=int, default=usage_timeline.DEFAULT_WIDTH)
+    timeline_cmd.add_argument("--space", metavar="SPACE")
+    timeline_cmd.add_argument("--json", action="store_true")
     quota_cmd = commands.add_parser("quota", help="act on the subscription quota samples")
     quota_sub = quota_cmd.add_subparsers(dest="quota_command", required=True)
     quota_import_cmd = quota_sub.add_parser(

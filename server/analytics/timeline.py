@@ -1,0 +1,575 @@
+"""Read the stored tracks for a session, item selection, or planning tree."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import sqlite3
+from collections import defaultdict
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, replace
+
+from .. import sessions
+from ..planning import item_strip, item_tree, model, read_model
+from ..planning.usage import EPOCH, UsageQueryError, micro, period
+from ..projects import project_registry
+from ..telemetry.usage_states import COMPACTION, HOOK, MODEL, TOOL
+from ..telemetry.usage_store import READING
+from . import space_scope, usage
+from .timeline_intervals import (
+    BUSY,
+    Interval,
+    StateSpan,
+    idle_folds,
+    joined,
+    overlay_hooks,
+    point_index,
+    render_spans,
+)
+
+SCOPES = frozenset({"session", "item", "items", "goal"})
+DEFAULT_WIDTH = 1280
+MAX_WIDTH = 4096
+MAX_TRACKS = 50
+STATE_POINTS = 4096
+CALL_POINTS = 1800
+WORK = frozenset({MODEL, TOOL, HOOK, COMPACTION})
+
+
+@dataclass(frozen=True, slots=True)
+class TimelineQuery:
+    scope: str
+    references: tuple[str, ...]
+    window: Interval
+    width: int
+    space: str | None
+
+
+def query(
+    *,
+    scope: str,
+    references: Sequence[str],
+    start: str,
+    end: str,
+    utc_offset: int = 0,
+    width: int = DEFAULT_WIDTH,
+    space: str | None = None,
+) -> TimelineQuery:
+    if scope not in SCOPES:
+        raise UsageQueryError("scope must be session, item, items or goal")
+    if not references or (scope != "items" and len(references) != 1):
+        raise UsageQueryError(
+            f"scope {scope} needs {'item references' if scope == 'items' else 'one id'}"
+        )
+    if len(references) > 100 or any(
+        not ref or len(ref) > read_model.REFERENCE_LIMIT for ref in references
+    ):
+        raise UsageQueryError("timeline takes at most 100 ids of up to 64 characters")
+    if type(width) is not int or not 1 <= width <= MAX_WIDTH:
+        raise UsageQueryError(f"width must be from 1 to {MAX_WIDTH} pixels")
+    begins, ends = period(start, end, utc_offset=utc_offset)
+    window = Interval(begins // 1000, -(-ends // 1000))
+    return TimelineQuery(scope, tuple(dict.fromkeys(references)), window, width, space)
+
+
+def stamp(milliseconds: int) -> str:
+    return (
+        (EPOCH + dt.timedelta(milliseconds=milliseconds))
+        .isoformat(timespec="milliseconds")
+        .replace("+00:00", "Z")
+    )
+
+
+def millis(stored: str) -> int:
+    return micro(dt.datetime.fromisoformat(stored)) // 1000
+
+
+@dataclass(frozen=True, slots=True)
+class Scope:
+    items: frozenset[str] | None
+    visible: frozenset[str] | None
+    projects: frozenset[str]
+    registry: project_registry.RegistryResult | None
+    roots: tuple[str, ...] = ()
+
+
+def resolve(conn: sqlite3.Connection, request: TimelineQuery) -> Scope:
+    """Use Planning's references and Analytics' space visibility for the selected items."""
+
+    registry = project_registry.read_registry() if request.space is not None else None
+    holding = (
+        space_scope.holding(conn, request.space, None, registry)
+        if request.space is not None and registry is not None
+        else None
+    )
+    visible = holding.items if holding is not None else None
+    projects = holding.projects if holding is not None else frozenset()
+    if request.scope == "session":
+        return Scope(None, visible, projects, registry)
+    try:
+        rows = [read_model.item_row(conn, name) for name in request.references]
+    except model.PlanningError as error:
+        raise UsageQueryError(str(error)) from error
+    roots = tuple(str(row["work_item_id"]) for row in rows)
+    identities = frozenset(roots)
+    if visible is not None and not identities <= visible:
+        raise UsageQueryError("the space does not hold a requested work item")
+    if request.scope == "goal":
+        if rows[0]["kind"] != "container":
+            raise UsageQueryError("goal must name a goal or stage")
+        identities = frozenset(item_tree.below(conn, identities).nodes)
+    return Scope(
+        identities if visible is None else identities & visible, visible, projects, registry, roots
+    )
+
+
+_SESSION_RUNS = """
+WITH RECURSIVE tree(id) AS (
+    SELECT id FROM usage_runs WHERE session_id = :session
+    UNION
+    SELECT u.id FROM usage_runs u JOIN tree ON u.parent_run_id = tree.id
+)
+SELECT id, session_id, agent_id, client, first_at, last_at, parent_run_id, reading,
+       reread_refused, json_extract(state, '$.folder') AS folder
+FROM usage_runs WHERE id IN (SELECT id FROM tree)
+    AND (last_at >= :start OR last_at IS NULL) AND (first_at < :end OR first_at IS NULL)
+ORDER BY first_at, id
+"""
+
+_ITEM_RUNS = """
+WITH items(id) AS (SELECT value FROM json_each(:items)),
+affected(run_id) AS (
+    SELECT states.run_id FROM usage_run_states states JOIN items ON items.id = states.work_item_id
+    WHERE states.ended_at >= :start AND states.started_at < :end
+    UNION
+    SELECT spent.run_id FROM usage_segments spent JOIN items ON items.id = spent.work_item_id
+    WHERE spent.ended_at >= :start AND spent.started_at < :end
+)
+SELECT id, session_id, agent_id, client, first_at, last_at, parent_run_id, reading,
+       reread_refused, json_extract(state, '$.folder') AS folder
+FROM usage_runs WHERE id IN (SELECT run_id FROM affected)
+ORDER BY first_at, id
+"""
+
+
+def runs(conn: sqlite3.Connection, request: TimelineQuery, scope: Scope) -> list[sqlite3.Row]:
+    """Runs that intersect the window, including old ones that have only ledger segments."""
+
+    parameters = {"start": stamp(request.window.start), "end": stamp(request.window.end)}
+    if scope.items is None:
+        parameters["session"] = request.references[0]
+        return conn.execute(_SESSION_RUNS, parameters).fetchall()
+    parameters["items"] = json.dumps(sorted(scope.items))
+    return conn.execute(_ITEM_RUNS, parameters).fetchall()
+
+
+def states(
+    conn: sqlite3.Connection, run_id: int, window: Interval, visible: frozenset[str | None] | None
+) -> list[StateSpan]:
+    rows = conn.execute(
+        "SELECT started_at, ended_at, state, seconds, work_item_id, provisional"
+        " FROM usage_run_states WHERE run_id = ? AND ended_at >= ? AND started_at < ?"
+        " ORDER BY ordinal",
+        (run_id, stamp(window.start), stamp(window.end)),
+    )
+    found: list[StateSpan] = []
+    for started, ended, state, seconds, item, provisional in rows:
+        if visible is not None and item not in visible:
+            continue
+        span = StateSpan(
+            Interval(millis(started), millis(ended)), state, seconds, item, bool(provisional)
+        )
+        fitted = span.inside(window)
+        if fitted is not None:
+            found.append(fitted)
+    return found
+
+
+def _calls(
+    conn: sqlite3.Connection, run_id: int, window: Interval, visible: frozenset[str | None] | None
+) -> list[sqlite3.Row]:
+    return [
+        row
+        for row in conn.execute(
+            "SELECT ordinal, kind, call_id, started_at, ended_at, tool, command_class, program,"
+            " hook_event, hook_matcher, held_seconds, held_background_seconds, ran_seconds,"
+            " hook_before_ms, hook_after_ms, work_item_id, provisional"
+            " FROM usage_run_calls WHERE run_id = ? AND (ended_at >= ? OR ended_at IS NULL)"
+            " AND started_at < ? ORDER BY started_at, ordinal",
+            (run_id, stamp(window.start), stamp(window.end)),
+        )
+        if visible is None or row["work_item_id"] in visible
+    ]
+
+
+def _cardless_sessions(
+    conn: sqlite3.Connection, scope: Scope, selected: Sequence[sqlite3.Row]
+) -> frozenset[str]:
+    if scope.registry is None or not scope.projects:
+        return frozenset()
+    folders = {row["session_id"]: row["folder"] for row in selected if row["folder"]}
+    places = sessions.session_places(
+        conn, (row["session_id"] for row in selected), scope.registry, folders
+    )
+    return frozenset(
+        session
+        for session, place in places.items()
+        if place and place["project_id"] in scope.projects
+    )
+
+
+def _visible_runs(
+    conn: sqlite3.Connection,
+    selected: list[sqlite3.Row],
+    request: TimelineQuery,
+    scope: Scope,
+    cardless: frozenset[str],
+) -> list[sqlite3.Row]:
+    if scope.visible is None or scope.items is not None:
+        return selected
+    time = {"start": stamp(request.window.start), "end": stamp(request.window.end)}
+    with_items = {
+        row["id"]
+        for row in conn.execute(_ITEM_RUNS, {**time, "items": json.dumps(sorted(scope.visible))})
+    }
+    without_items = {
+        row["id"]
+        for row in conn.execute(
+            "SELECT DISTINCT run_id AS id FROM usage_segments WHERE work_item_id IS NULL"
+            " AND ended_at >= :start AND started_at < :end"
+            " AND run_id IN (SELECT value FROM json_each(:ids))"
+            " UNION SELECT DISTINCT run_id FROM usage_run_states WHERE work_item_id IS NULL"
+            " AND ended_at >= :start AND started_at < :end"
+            " AND run_id IN (SELECT value FROM json_each(:ids))",
+            {
+                **time,
+                "ids": json.dumps([row["id"] for row in selected if row["session_id"] in cardless]),
+            },
+        )
+    }
+    return [row for row in selected if row["id"] in with_items or row["id"] in without_items]
+
+
+def _visible_items(scope: Scope, admitted_cardless: bool) -> frozenset[str | None] | None:
+    if scope.visible is None:
+        return None
+    return scope.visible | {None} if admitted_cardless else scope.visible
+
+
+def _item_histories(
+    conn: sqlite3.Connection, selected: Sequence[sqlite3.Row], request: TimelineQuery, scope: Scope
+) -> list[dict]:
+    time = {"start": stamp(request.window.start), "end": stamp(request.window.end)}
+    found = {
+        str(row[0])
+        for row in conn.execute(
+            "SELECT DISTINCT work_item_id FROM usage_run_states WHERE work_item_id IS NOT NULL"
+            " AND ended_at >= :start AND started_at < :end"
+            " AND run_id IN (SELECT value FROM json_each(:ids))",
+            {**time, "ids": json.dumps([row["id"] for row in selected])},
+        )
+    }
+    if scope.visible is not None:
+        found.intersection_update(scope.visible)
+    if scope.items is not None:
+        found.update(scope.items)
+    if not found:
+        return []
+    activity = conn.execute(
+        "SELECT s.work_item_id, r.session_id, r.agent_id, s.state, s.started_at, s.ended_at"
+        " FROM usage_run_states s JOIN usage_runs r ON r.id = s.run_id"
+        " WHERE s.work_item_id IN (SELECT value FROM json_each(:items))"
+        " AND r.reading >= :reading AND s.ended_at >= :start AND s.started_at < :end"
+        " UNION SELECT DISTINCT s.work_item_id, r.session_id, r.agent_id, NULL,"
+        " COALESCE(r.first_at, s.started_at), COALESCE(r.last_at, s.ended_at)"
+        " FROM usage_segments s JOIN usage_runs r ON r.id = s.run_id"
+        " WHERE s.work_item_id IN (SELECT value FROM json_each(:items)) AND r.reading < :reading"
+        " AND COALESCE(r.last_at, s.ended_at) >= :start AND COALESCE(r.first_at, s.started_at) < :end",
+        {**time, "items": json.dumps(sorted(found)), "reading": READING},
+    )
+    return item_strip.read_item_strips(
+        conn, found, start_at=time["start"], end_at=time["end"], activity=map(dict, activity)
+    )
+
+
+type Actor = tuple[str, str | None]
+type ClaimKey = tuple[str, Actor]
+
+
+def _hold_index(
+    strips: Sequence[dict], step_holds: Sequence[dict]
+) -> dict[ClaimKey, list[Interval]]:
+    result: dict[ClaimKey, list[Interval]] = defaultdict(list)
+    ordinary = [
+        {**hold, "work_item_id": strip["work_item_id"]}
+        for strip in strips
+        for hold in strip["holders"]
+    ]
+    for hold in (*ordinary, *step_holds):
+        if hold["session_id"] and not hold["unknown_reason"]:
+            actor = (hold["session_id"], hold["agent_id"])
+            result[hold["work_item_id"], actor].append(
+                Interval(millis(hold["start_at"]), millis(hold["end_at"]))
+            )
+    return result
+
+
+def _claim_actors(run: sqlite3.Row, parents: dict[int, str]) -> tuple[Actor, ...]:
+    session, agent = run["session_id"], run["agent_id"] or None
+    actors = [(session, agent)]
+    if agent:
+        actors.append((session, None))
+    parent = parents.get(run["id"])
+    if parent is not None and parent != session:
+        actors.append((parent, None))
+    return tuple(actors)
+
+
+def _parent_sessions(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row]) -> dict[int, str]:
+    return dict(
+        conn.execute(
+            "WITH RECURSIVE ancestors(child, id, parent_id, session_id) AS ("
+            " SELECT id, id, parent_run_id, session_id FROM usage_runs"
+            " WHERE id IN (SELECT value FROM json_each(?))"
+            " UNION SELECT a.child, p.id, p.parent_run_id, p.session_id FROM usage_runs p"
+            " JOIN ancestors a ON p.id = a.parent_id"
+            ") SELECT child, session_id FROM ancestors WHERE parent_id IS NULL",
+            (json.dumps([row["id"] for row in rows if row["parent_run_id"] is not None]),),
+        )
+    )
+
+
+def _show_nonwork(
+    rows: Sequence[StateSpan],
+    actors: tuple[Actor, ...],
+    holds: dict[ClaimKey, list[Interval]],
+    *,
+    session_scope: bool,
+) -> Iterator[StateSpan]:
+    for row in rows:
+        if row.state in WORK or row.item is None:
+            yield row
+            continue
+        claimed = joined(
+            interval for actor in actors for interval in holds.get((row.item, actor), ())
+        )
+        reached = row.interval.start
+        for claim in claimed:
+            within = claim.inside(row.interval)
+            if within is None:
+                continue
+            if session_scope and reached < within.start:
+                yield replace(row.part(Interval(reached, within.start)), outside_claim=True)
+            yield row.part(within)
+            reached = within.end
+        if session_scope and reached < row.interval.end:
+            yield replace(row.part(Interval(reached, row.interval.end)), outside_claim=True)
+
+
+def _shown_calls(rows: Sequence[sqlite3.Row], window: Interval, points: int) -> list[dict]:
+    if len(rows) > points:
+        leaders: dict[int, sqlite3.Row] = {}
+        for row in rows:
+            index = point_index(window, millis(row["started_at"]), points)
+            current = leaders.get(index)
+            if current is None or _call_length(row) > _call_length(current):
+                leaders[index] = row
+        rows = [leaders[index] for index in sorted(leaders)]
+    return [
+        {
+            "id": row["call_id"] or str(row["ordinal"]),
+            "kind": row["kind"],
+            "start": max(window.start, millis(row["started_at"])),
+            "end": min(window.end, millis(row["ended_at"]))
+            if row["ended_at"] is not None
+            else None,
+            "tool": row["tool"] or row["hook_event"],
+            "command_class": row["command_class"],
+            "program": row["program"],
+            "matcher": row["hook_matcher"],
+            "held": row["held_seconds"],
+            "held_background": row["held_background_seconds"],
+            "ran": row["ran_seconds"],
+            "hook_before_ms": row["hook_before_ms"],
+            "hook_after_ms": row["hook_after_ms"],
+            "work_item_id": row["work_item_id"],
+        }
+        for row in rows
+    ]
+
+
+def _call_length(row: sqlite3.Row) -> tuple[float, float]:
+    return (row["held_seconds"] + row["held_background_seconds"], row["ran_seconds"] or 0)
+
+
+def _tally(rows: Sequence[StateSpan], items: frozenset[str] | None) -> dict[str, float]:
+    totals: dict[str, float] = defaultdict(float)
+    for row in rows:
+        if items is None or row.item in items:
+            totals[row.state] += row.seconds
+    return dict(totals)
+
+
+def _add(totals: dict[str, float], rows: dict[str, float]) -> None:
+    for state, seconds in rows.items():
+        totals[state] += seconds
+
+
+def _ledger_work(
+    conn: sqlite3.Connection,
+    window: Interval,
+    selected: Sequence[sqlite3.Row],
+    scope: Scope,
+    cardless: frozenset[str],
+) -> tuple[float, float]:
+    reading = {row["id"]: row["reading"] for row in selected}
+    rows = conn.execute(
+        "SELECT run_id, session_id, started_at, ended_at, seconds, work_item_id"
+        " FROM usage_segments WHERE run_id IN (SELECT value FROM json_each(?))"
+        " AND ended_at >= ? AND started_at < ?",
+        (json.dumps(list(reading)), stamp(window.start), stamp(window.end)),
+    )
+    total = unread = 0
+    for run_id, session, started, ended, seconds, item in rows:
+        allowed = (
+            scope.items if scope.items is not None else _visible_items(scope, session in cardless)
+        )
+        if allowed is not None and item not in allowed:
+            continue
+        spent = usage.segment_work_milliseconds(
+            started, ended, seconds, window.start * 1000, window.end * 1000
+        )
+        total += spent
+        if reading[run_id] < READING:
+            unread += spent
+    return total / 1000, unread / 1000
+
+
+def read(conn: sqlite3.Connection, request: TimelineQuery) -> dict:
+    """The timeline and its exact clock totals, with display detail bounded by the width."""
+
+    if conn.in_transaction:
+        return _read(conn, request)
+    conn.execute("BEGIN")
+    try:
+        return _read(conn, request)
+    finally:
+        conn.rollback()
+
+
+def _read(conn: sqlite3.Connection, request: TimelineQuery) -> dict:
+    scope = resolve(conn, request)
+    candidates = runs(conn, request, scope)
+    cardless = _cardless_sessions(conn, scope, candidates)
+    selected = _visible_runs(conn, candidates, request, scope, cardless)
+    agent_seconds, unread_seconds = _ledger_work(conn, request.window, selected, scope, cardless)
+    current_runs = [row for row in selected if row["reading"] >= READING]
+    strips = _item_histories(conn, current_runs, request, scope)
+    step_holds = item_strip.read_step_holds(
+        conn,
+        {strip["work_item_id"] for strip in strips},
+        start_at=stamp(request.window.start),
+        end_at=stamp(request.window.end),
+    )
+    holds = _hold_index(strips, step_holds)
+    parents = _parent_sessions(conn, current_runs)
+    shown_ids = {row["id"] for row in current_runs[:MAX_TRACKS]}
+    shown_count = max(1, len(shown_ids))
+    state_points = min(request.width, STATE_POINTS // shown_count)
+    call_points = min(request.width, CALL_POINTS // shown_count)
+    totals: dict[str, float] = defaultdict(float)
+    rolled_up: dict[str, float] = defaultdict(float)
+    busy: list[Interval] = []
+    tracks = []
+    for run in current_runs:
+        run_id = run["id"]
+        visible = _visible_items(scope, run["session_id"] in cardless)
+        span_rows = states(conn, run_id, request.window, visible)
+        call_rows = _calls(conn, run_id, request.window, visible)
+        hooks = (
+            Interval(millis(row["started_at"]), millis(row["ended_at"]))
+            for row in call_rows
+            if row["kind"] == HOOK and row["ended_at"] is not None
+        )
+        spans = list(
+            _show_nonwork(
+                list(overlay_hooks(span_rows, hooks)),
+                _claim_actors(run, parents),
+                holds,
+                session_scope=scope.items is None,
+            )
+        )
+        seconds = _tally(spans, scope.items)
+        _add(totals, seconds)
+        busy.extend(span.interval for span in spans if span.state in BUSY)
+        if run_id not in shown_ids:
+            _add(rolled_up, seconds)
+            continue
+        calls = _shown_calls(call_rows, request.window, call_points)
+        parent = run["parent_run_id"]
+        tracks.append(
+            {
+                "id": str(run_id),
+                "session_id": run["session_id"],
+                "agent_id": run["agent_id"] or None,
+                "client": run["client"],
+                "parent_id": str(parent) if parent in shown_ids else None,
+                "segments": render_spans(spans, request.window, state_points),
+                "calls": calls,
+                "calls_outside_resolution": len(call_rows) - len(calls),
+                "seconds_by_state": seconds,
+            }
+        )
+    unavailable: dict[str, int] = defaultdict(int)
+    for row in selected:
+        if row["reading"] < READING:
+            unavailable[row["reread_refused"] or "waiting"] += 1
+    item_strips = [
+        row for row in strips if scope.items is not None and row["work_item_id"] in scope.items
+    ]
+    order = {identity: at for at, identity in enumerate(scope.roots)}
+    item_strips.sort(key=lambda row: order.get(row["work_item_id"], len(order)))
+    labels = conn.execute(
+        "SELECT i.work_item_id, i.title, i.number, p.key FROM work_items i"
+        " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
+        " WHERE i.work_item_id IN (SELECT value FROM json_each(?))",
+        (json.dumps([strip["work_item_id"] for strip in strips]),),
+    )
+    return {
+        "scope": request.scope,
+        "from": stamp(request.window.start),
+        "to": stamp(request.window.end),
+        "tracks": tracks,
+        "coverage": {
+            "current": len(current_runs),
+            "total": len(selected),
+            "unavailable": dict(unavailable),
+        },
+        "item_strips": item_strips,
+        "items": {
+            str(identity): {
+                "reference": model.human_id(key, number),
+                "title": title,
+                "own": scope.items is None or identity in scope.items,
+            }
+            for identity, title, number, key in labels
+        },
+        "client_limits": (
+            {"codex": ["hook_durations", "permission_waits", "background_work"]}
+            if any(row["client"] == "codex" for row in selected)
+            else {}
+        ),
+        "seconds_by_state": dict(totals),
+        "agent_seconds": agent_seconds,
+        "timeline_agent_seconds": sum(
+            seconds for state, seconds in totals.items() if state in WORK
+        ),
+        "unread_agent_seconds": unread_seconds,
+        "more_tracks": {
+            "count": len(current_runs) - len(tracks),
+            "seconds_by_state": dict(rolled_up),
+        },
+        "idle_folds": [fold._asdict() for fold in idle_folds(request.window, busy)]
+        if tracks
+        else [],
+    }

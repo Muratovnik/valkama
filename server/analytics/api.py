@@ -20,7 +20,7 @@ from collections.abc import Callable, Mapping
 
 from .. import query_params
 from ..quota import accounts
-from . import context, pauses, quota, usage, uses
+from . import context, pauses, quota, timeline, usage, uses
 
 ANALYTICS_API_INTERFACE = "valkama-analytics-api"
 USAGE_PATH = "/api/analytics/usage"
@@ -34,6 +34,7 @@ USES_PATH = "/api/analytics/uses"
 PAUSES_PATH = "/api/analytics/pauses"
 #: What agent work's context held over a period (`context`).
 CONTEXT_PATH = "/api/analytics/context"
+TIMELINE_PATH = "/api/analytics/timeline"
 
 _PARAMETERS = frozenset(
     {
@@ -168,6 +169,27 @@ def _quota(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dic
 PAUSES_BUDGET_SECONDS = 4.0
 
 
+def _timeline(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    _refuse_unknown(
+        parameters, frozenset({"scope", "id", "from", "to", "utc_offset", "width", "space"})
+    )
+    width = _first(parameters, "width")
+    try:
+        points = timeline.DEFAULT_WIDTH if width is None else int(width)
+    except ValueError as error:
+        raise usage.UsageQueryError("width must be a whole number") from error
+    request = timeline.query(
+        scope=query_params.required(parameters, "scope", error=AnalyticsHttpError),
+        references=_list(parameters, "id"),
+        start=query_params.required(parameters, "from", error=AnalyticsHttpError),
+        end=query_params.required(parameters, "to", error=AnalyticsHttpError),
+        utc_offset=_offset(parameters),
+        width=points,
+        space=_first(parameters, "space"),
+    )
+    return {"interface_version": ANALYTICS_API_INTERFACE, "timeline": timeline.read(conn, request)}
+
+
 def _pauses(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> tuple[int, dict]:
     """The pauses before model requests over `from` to `to`, a date at `utc_offset` or a time
     with its offset as the usage read takes them, read in whole hours (`pauses`); `project`
@@ -294,6 +316,7 @@ _READS: dict[
     PAUSES_PATH: _pauses,
     QUOTA_PATH: _quota,
     QUOTA_WINDOW_PATH: _quota_window,
+    TIMELINE_PATH: _timeline,
     USAGE_PATH: _usage,
     USES_PATH: _uses,
 }

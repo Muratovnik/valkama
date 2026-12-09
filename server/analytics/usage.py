@@ -477,6 +477,16 @@ def _cut(
     return found
 
 
+def segment_work_milliseconds(
+    started_at: str, ended_at: str, seconds: float, start: int, end: int
+) -> int:
+    """The period share of one ledger segment, using the same rounding as the summary."""
+
+    totals = [item_usage.whole_units(seconds * _MILLISECOND)]
+    parts = _cut(totals, _stored(started_at), _stored(ended_at), (start, end))
+    return int(parts[0][1][0] or 0) if parts else 0
+
+
 def _parts(row: Sequence, bounds: Sequence[int]) -> list[tuple[int, _Part]]:
     """What a stretch spends in each interval it falls in."""
 

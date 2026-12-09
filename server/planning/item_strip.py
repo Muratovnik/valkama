@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -33,6 +33,18 @@ _EVENTS = (
     " LEFT JOIN execution_events c ON c.id = e.call_id"
     " WHERE e.work_item_id IN (SELECT value FROM json_each(?))"
     " AND e.action IN ('created', 'transitioned', 'opened', 'claimed', 'taken_over', 'released')"
+    " ORDER BY e.id"
+)
+_STEP_EVENTS = (
+    "SELECT e.work_item_id, e.action, e.detail, e.created_at, s.category,"
+    " c.identity_state, c.identity_source, c.session_id, c.agent_id"
+    " FROM work_item_events e JOIN work_items i ON i.work_item_id = e.work_item_id"
+    " LEFT JOIN workflow_states s ON e.action = 'transitioned' AND s.workflow_id = i.workflow_id"
+    " AND s.key = substr(e.detail || ':', 1, instr(e.detail || ':', ':') - 1)"
+    " LEFT JOIN execution_events c ON c.id = e.call_id"
+    " WHERE e.work_item_id IN (SELECT value FROM json_each(?))"
+    " AND e.action IN ('checklist_claimed', 'checklist_taken_over', 'checklist_released',"
+    " 'checklist_completed', 'checklist_removed', 'transitioned')"
     " ORDER BY e.id"
 )
 
@@ -259,6 +271,65 @@ def _ordered(records: Iterable[dict]) -> list[dict]:
     return sorted(records, key=lambda record: datetime.fromisoformat(record["start_at"]))
 
 
+def read_step_holds(
+    conn: sqlite3.Connection, selected: Collection[str], *, start_at: str, end_at: str
+) -> list[dict]:
+    """The dated part of checklist holds that the history establishes for this selection.
+
+    Step events recorded the shortened text as their key. A repeated key or a removed
+    title cannot attest the relation across that change. A change to another step
+    leaves a known hold intact. A later confirmed claim provides a new starting point.
+    """
+
+    start, end = _time(start_at), _time(end_at)
+    if start is None or end is None or start >= end:
+        raise ValueError("step history needs an increasing time window")
+    window = _Span(start, end)
+    encoded = json.dumps(sorted(selected))
+    repeated = {
+        row["work_item_id"]: {
+            text
+            for text, count in Counter(
+                step["text"][:120] for step in model.checklist(row["checklist"])
+            ).items()
+            if count > 1
+        }
+        for row in conn.execute(
+            "SELECT work_item_id, checklist FROM work_items WHERE work_item_id IN (SELECT value FROM json_each(?))",
+            (encoded,),
+        )
+    }
+    active: dict[str, dict[str, _Holder]] = defaultdict(dict)
+    found = []
+
+    def close(item: str, key: str, at: datetime) -> None:
+        holder = active[item].pop(key, None)
+        if holder is not None and holder.session_id and (span := window.clip(holder.start, at)):
+            found.append(span.record(work_item_id=item, **holder.fields(None)))
+
+    for at, row in _event_times(conn.execute(_STEP_EVENTS, (encoded,)).fetchall()):
+        if at >= end:
+            break
+        item, key, action = row["work_item_id"], row["detail"], row["action"]
+        if (
+            action == "transitioned"
+            and row["category"] is not None
+            and row["category"] not in _CAN_HOLD
+        ):
+            for previous in tuple(active[item]):
+                close(item, previous, at)
+            continue
+        if action == "transitioned" or key in repeated.get(item, ()):
+            continue
+        close(item, key, at)
+        if action in {"checklist_claimed", "checklist_taken_over"}:
+            active[item][key] = _claim(row, at)
+    for item, opened in active.items():
+        for key in tuple(opened):
+            close(item, key, end)
+    return _ordered(found)
+
+
 def read_item_strip(
     conn: sqlite3.Connection,
     item_id: str,
@@ -275,17 +346,31 @@ def read_item_strip(
     with no state supplies the bounds of known missing activity history.
     """
 
+    selected = set(item_tree.below(conn, [item_id]).nodes) if descendants else {item_id}
+    if visible_item_ids is not None:
+        selected = selected.intersection(visible_item_ids) if item_id in visible_item_ids else set()
+    strips = read_item_strips(conn, selected, start_at=start_at, end_at=end_at, activity=activity)
+    return sorted(strips, key=lambda row: row["work_item_id"] != item_id)
+
+
+def read_item_strips(
+    conn: sqlite3.Connection,
+    selected: Collection[str],
+    *,
+    start_at: str,
+    end_at: str,
+    activity: Iterable[Mapping[str, object]] = (),
+) -> list[dict]:
+    """The strips of an already checked selection, in board order."""
+
     start, end = _time(start_at), _time(end_at)
     if start is None or end is None or start >= end:
         raise ValueError("item history needs an increasing time window")
     window = _Span(start, end)
-    if visible_item_ids is not None and item_id not in visible_item_ids:
+    if not selected:
         return []
-    selected = set(item_tree.below(conn, [item_id]).nodes) if descendants else {item_id}
-    if visible_item_ids is not None:
-        selected.intersection_update(visible_item_ids)
     encoded = json.dumps(sorted(selected))
-    items = sorted(conn.execute(_ITEMS, (encoded,)), key=lambda row: row["work_item_id"] != item_id)
+    items = conn.execute(_ITEMS, (encoded,))
     events: dict[str, list[sqlite3.Row]] = defaultdict(list)
     for row in conn.execute(_EVENTS, (encoded,)):
         events[row["work_item_id"]].append(row)

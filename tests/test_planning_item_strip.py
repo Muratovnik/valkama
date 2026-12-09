@@ -95,6 +95,30 @@ class ItemStripTests(unittest.TestCase):
             service.claim_work_item(self.conn, reference, force=True)
         self.move_clock(item, previous, when)
 
+    def test_checklist_claim_uses_confirmed_holder_and_ends_on_release(self) -> None:
+        item, reference = self.make("One card", state="ready", acceptance="assignment")
+        previous = self.tail()
+        service.set_checklist(self.conn, reference, ["Inspect sample"])
+        self.move_clock(item, previous, 1)
+        step = service.get_work_item(self.conn, reference)["checklist"][0]["id"]
+        previous = self.tail()
+        with calls.bind(actor("parent", "subagent"), "claim_work_item_checklist_item"):
+            service.claim_checklist_item(self.conn, reference, step)
+        self.move_clock(item, previous, 2)
+        previous = self.tail()
+        service.set_checklist(self.conn, reference, ["Inspect sample", "Log result"])
+        self.move_clock(item, previous, 3)
+        previous = self.tail()
+        with calls.bind(actor("parent", "subagent"), "claim_work_item_checklist_item"):
+            service.claim_checklist_item(self.conn, reference, step, release=True)
+        self.move_clock(item, previous, 5)
+
+        found = item_strip.read_step_holds(self.conn, [item], start_at=at(0), end_at=at(9))
+
+        self.assertEqual(
+            lane(found, "session_id", "agent_id"), [(at(2), at(5), "parent", "subagent")]
+        )
+
     def test_simultaneous_takeover_release_and_state_clip(self) -> None:
         item, reference = self.make("Collect samples", state="ready", acceptance="assignment")
         self.claim(item, reference, actor("first"), 2)
