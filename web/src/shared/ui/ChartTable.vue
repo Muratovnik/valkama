@@ -26,6 +26,8 @@ const props = defineProps<{
   /** What the table shows, as its caption and the scrolling frame's name. */
   label: string
   words: { empty: string; emptyDescription?: string }
+  /** The section fits this frame together with its other tables. */
+  fitInSection?: boolean
   /**
    * Each column's width, in order, and the least width of the whole; none lets each column take
    * what its figures need.
@@ -48,7 +50,7 @@ const tableStyle = computed(() =>
 )
 
 const frame = ref<HTMLElement | null>(null)
-useChartTableGive(frame)
+useChartTableGive(computed(() => (props.fitInSection ? null : frame.value)))
 </script>
 
 <template>

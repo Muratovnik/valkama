@@ -51,11 +51,7 @@ import type { Ref, WatchSource } from 'vue'
 
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 
-import {
-  CHART_TABLE_LEAST_SCROLL,
-  fitChartTableGive,
-  NAMES_GIVE,
-} from '@/shared/ui/chartTableGive.ts'
+import { CHART_TABLE_LEAST_SCROLL, fitChartTables } from '@/shared/ui/chartTableGive.ts'
 
 /** The width the box's tables share for their names' column, set on each of them. */
 const NAMES = '--table-names-inline-size'
@@ -110,10 +106,9 @@ export function useTableFit(
 
   /** Lays the tables out at a step and reads whether each then stands in its frame's width. */
   function stands(section: HTMLElement, tables: readonly Framed[], at: TableFit) {
-    section.dataset.fit = at
+    fitTables(section, tables, at)
     let all = true
     for (const { frame, table } of tables) {
-      fitChartTableGive(frame, table)
       const width = coreWidth(table)
       if (width <= frame.clientWidth) continue
       needs[at] = Math.max(needs[at] ?? 0, width)
@@ -126,16 +121,17 @@ export function useTableFit(
   const past = (tables: readonly Framed[], at: TableFit) =>
     tables.some(({ frame }) => (needs[at] ?? 0) - frame.offsetWidth >= CHART_TABLE_LEAST_SCROLL)
 
-  /** Gives the tables of the box their widest names' width, where every table still fits. */
-  function shareNames(tables: readonly Framed[]) {
-    if (tables.length < 2 || fit.value === 'stack') return
+  function fitTables(section: HTMLElement, tables: readonly Framed[], at: TableFit) {
+    section.dataset.fit = at
+    for (const { table } of tables) table.style.removeProperty(NAMES)
+    fitChartTables(tables)
+    if (tables.length < 2 || at === 'stack') return
+
     const names = tables.map(
       ({ table }) => table.querySelector('th')?.getBoundingClientRect().width ?? 0,
     )
     const shared = `${Math.max(...names)}px`
     for (const { table } of tables) table.style.setProperty(NAMES, shared)
-    if (tables.some(({ frame, table }) => table.offsetWidth > frame.clientWidth))
-      for (const { table } of tables) table.style.removeProperty(NAMES)
   }
 
   function measure() {
@@ -148,22 +144,10 @@ export function useTableFit(
     })
     if (!tables.length) return
     const { steps, otherwise } = rule()
-    // Each step is read with every table at its own names' width, the shared one coming after, and
-    // at the names' own least: what they give a sliver is the frame's to measure at the step taken
-    // (`chartTableGive.ts`), so a step never fits by what they gave at another.
-    for (const { frame, table } of tables) {
-      table.style.removeProperty(NAMES)
-      frame.style.removeProperty(NAMES_GIVE)
-    }
-    // Set on the element as well as bound, so each measure reads its step now and the answer
-    // stands on it before the next frame, whatever the binding does in between.
+    // Measure each step with the shared widths already applied.
     const accepted = steps.find((at) => !past(tables, at) && stands(section, tables, at))
     fit.value = accepted ?? otherwise
-    section.dataset.fit = fit.value
-    if (!accepted) {
-      for (const { frame, table } of tables) fitChartTableGive(frame, table)
-    }
-    shareNames(tables)
+    if (!accepted) fitTables(section, tables, otherwise)
     widths = widthsOf(frames)
   }
 

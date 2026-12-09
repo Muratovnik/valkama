@@ -78,13 +78,17 @@ test('the hours of «Today» beside the rail fit their chart or scroll by a colu
   test.setTimeout(240_000)
   await serveLive(page, WEEK_AND_HOUR)
   await page.setViewportSize({ width: 1280, height: 1000 })
-  await openPanel(page, pageAt({ by: 'work_item', period: 'today' }))
+  await openPanel(page, pageAt({ by: 'work_item', period: 'today', open: 'section' }))
   await expect(page.locator(FRAME)).toBeVisible()
   // From a window where the hours fit beside the rail to one where they scroll by more than two
   // columns; the band where they came short by a sliver lies between.
   const seen = await walkWidths(page, 1230, 1160)
   await record(info, 'hour-columns walk', seen)
   expect(Object.keys(seen)).toHaveLength(71)
+  expect(
+    Object.values(seen).every((fit) => fit.frame > 0),
+    'the section stays open',
+  ).toBe(true)
   expect(
     Object.values(seen).filter((fit) => fit.slots !== HOURS),
     'widths whose chart holds another count of hours',

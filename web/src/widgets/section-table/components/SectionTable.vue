@@ -185,6 +185,7 @@ defineExpose({ reveal })
       :empty="empty"
       :words="emptyWords"
       :tree="tree"
+      fit-in-section
     >
       <thead class="section-table-head">
         <tr class="table-head">

@@ -148,7 +148,16 @@ test.describe('Analytics at 1440', () => {
     await tabInto(page, fresh)
     await expect(fresh).toBeFocused()
     await expect(hint(page)).toBeVisible()
-    await expect(hint(page)).toContainText(await hintWords(fresh))
+    await expect
+      .poll(
+        async () => {
+          const words = await hintWords(fresh)
+          const shown = await hint(page).textContent()
+          return words !== '' && (shown?.includes(words) ?? false)
+        },
+        { message: 'the hint shows the newest record and its current age' },
+      )
+      .toBe(true)
     // A press ends the walk: the text is no stop until the next Tab.
     await page.mouse.click(2, 2)
     await expect(fresh).not.toHaveAttribute('tabindex', /./u)

@@ -154,7 +154,7 @@ test('one change of the view asks a read a dimension, and none for a measure or 
     opened_by: opened,
   })
   // Opening: the page's read of the week by task beside the same days before and by account, the
-  // overview's outline of the week before, and a read for each of the ten dimensions of the rail.
+  // overview's outline of the week before, and the rail's dimension and context composition reads.
   // A read two parts ask is asked once: the rail's tiles of tasks and accounts are the page's own
   // reads, and the overview's cards of models, roles and projects are the rail's tiles of them.
   expect(opened.toSorted()).toEqual(
@@ -171,14 +171,14 @@ test('one change of the view asks a read a dimension, and none for a measure or 
       'model',
       'effort',
       'environment',
+      'context_source',
     ].toSorted(),
   )
   // Another section: the week before by model, and nothing for the rail; the week by model is the
   // rail's tile of models, and the accounts are the ones the view has.
   expect(section).toEqual(['model'])
-  // Another period: the page's read beside the period before, and the rail's ten, its read by
-  // account the page's own.
-  expect(period).toHaveLength(11)
+  // Another period refreshes the same rail reads, its read by account shared with the page.
+  expect(period).toHaveLength(12)
 })
 
 for (const [width, height] of [

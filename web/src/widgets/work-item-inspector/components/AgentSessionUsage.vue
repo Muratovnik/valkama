@@ -124,7 +124,8 @@ const rows = computed(() => {
   font: var(--font-detail);
 
   &.is-waiting {
-    min-height: calc(3lh + 2 * var(--space-half));
+    /* The three totals and the timeline link arrive with the same read. */
+    min-height: calc(4lh + 3 * var(--space-half));
   }
 }
 

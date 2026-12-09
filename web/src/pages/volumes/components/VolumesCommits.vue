@@ -209,6 +209,7 @@ const fit = useTableFit(root, [() => rows.value], () => ({ steps: ['one'], other
         :empty="!rows.length"
         :label="t('volumes.commits.label')"
         :words="emptyWords"
+        fit-in-section
         data-hint-walk
       >
         <thead class="volumes-stack-head">
