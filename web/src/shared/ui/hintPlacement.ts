@@ -136,6 +136,8 @@ export interface HintSetting {
   asked?: { align: HintAlign; side: HintSide } | null
   /** The chart's frame a mark's hint keeps beside it inside (`data-hint-frame`); in a list of wide rows, the row. */
   frame?: Pick<Box, 'left' | 'right'> | null
+  /** The width a grid hint needs for readable names beside its figures. */
+  least?: number
   /** The chart's mark the element's hint speaks for (`data-hint-mark`, `data-hint-point`). */
   mark?: HintMark | null
   /**
@@ -230,6 +232,8 @@ export interface WholeSetting {
   scale: number
   /** The window's width, without its scrollbar. */
   window: number
+  /** Alignment of the clamp's text within its column. */
+  align?: 'start' | 'center' | 'end'
   /** The box the cut text's lines show in where they are cut down, as a clamp's (`cutLinesOf`). */
   lines?: Box | null
   /**
@@ -237,6 +241,8 @@ export interface WholeSetting {
    * its box is laid by over a clamp's column (`lines`). 0 before it is drawn.
    */
   pad?: number
+  /** Minimum width of a readable line, at the text's own scale. */
+  readable?: number
   /** How tall the whole text came out as drawn and how tall the window is, in px, once drawn. */
   tall?: { drawn: number; window: number } | null
 }
@@ -263,15 +269,18 @@ export interface WholePlace {
  * column's end, as a table's column heading, the box started at the letter, inside the column,
  * narrower than it, and broke words the clamp kept whole. Run on to the window's edge, a board
  * tile's title cut at its third line lay on one line 560 to 660px wide, past the next columns,
- * with 38px of empty frame under it. Drawn taller than the room under where it is laid (`tall`),
+ * with 38px of empty frame under it. A narrower column grows to a readable line, keeping its
+ * text alignment and staying inside the window. Drawn taller than the room under it (`tall`),
  * it stands higher, its bottom `EDGE` short of the window's and its top no higher than `EDGE`
  * under the window's top.
  */
 export function placeWhole({
+  align = 'start',
   inset,
   letter,
   lines,
   pad = 0,
+  readable = 0,
   scale,
   tall,
   window,
@@ -283,8 +292,16 @@ export function placeWhole({
     const left = letter.left - inset.left
     return { left, top, widest: roomFrom(left) }
   }
-  const left = lines.left - pad
-  const widest = Math.min(roomFrom(left), (lines.right - lines.left + 2 * pad) / scale)
+  const column = (lines.right - lines.left) / scale
+  const inline = Math.max(column, readable) + (2 * pad) / scale
+  const growth = (readable - column) * scale
+  const shift = { start: 0, center: growth / 2, end: growth }[align]
+  const columnStart = lines.left - pad
+  const left =
+    growth > 0
+      ? Math.max(EDGE, Math.min(columnStart - shift, window - EDGE - inline * scale))
+      : columnStart
+  const widest = Math.min(roomFrom(left), inline)
   const block = Math.max(0, lines.bottom - laidTop + Math.max(0, lines.top - laidTop)) / scale
   return { left, top, widest, least: { block, inline: widest } }
 }
@@ -296,7 +313,7 @@ export function placeWhole({
  * window (`tall`), it stands above its element.
  */
 function beside(
-  { aside, frame, rem, tall, width, window }: HintSetting,
+  { aside, frame, least = 0, rem, tall, width, window }: HintSetting,
   side: 'left' | 'right',
   align: HintAlign,
   need = Math.min(WIDEST * rem, width),
@@ -317,7 +334,8 @@ function beside(
   const open = roomWithin(shown)
   const roomier = open[other] > open[side] ? other : side
   if (open[roomier] >= need) return { align, aside: true, side: roomier }
-  return open[roomier] >= NARROWEST_BESIDE * rem && !tall
+  const minimum = Math.max(NARROWEST_BESIDE * rem, Math.min(least, need))
+  return open[roomier] >= minimum && !tall
     ? { align, aside: true, side: roomier, widest: open[roomier] }
     : ABOVE
 }
@@ -461,7 +479,7 @@ function hintMarkOf(element: HTMLElement): DrawnMark | null {
 function markPlaceOf(
   element: HTMLElement,
   mark: DrawnMark,
-  setting: Pick<HintSetting, 'kind' | 'rem' | 'tall' | 'width' | 'window'>,
+  setting: Pick<HintSetting, 'kind' | 'least' | 'rem' | 'tall' | 'width' | 'window'>,
 ): HintPlace & { markElement: Element; reference: HintReference } {
   const place = placeHint({
     ...setting,
@@ -494,13 +512,18 @@ function frameIn(element: HTMLElement, container: HTMLElement, list: HintList) {
  */
 export function hintPlaceOf(
   element: HTMLElement,
-  { asked = null, kind, tall = false }: Pick<HintSetting, 'asked' | 'kind' | 'tall'>,
+  {
+    asked = null,
+    kind,
+    least,
+    tall = false,
+  }: Pick<HintSetting, 'asked' | 'kind' | 'least' | 'tall'>,
   width: number,
 ): HintPlace & { reference: HTMLElement | HintReference; markElement?: Element } {
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
   const inner = document.documentElement.clientWidth
   const mark = asked ? null : hintMarkOf(element)
-  if (mark) return markPlaceOf(element, mark, { kind, rem, tall, width, window: inner })
+  if (mark) return markPlaceOf(element, mark, { kind, least, rem, tall, width, window: inner })
   const declared = asked ? null : hintListOf(element)
   const aside = declared
     ? asideBox(element, declared.container, declared.list)
@@ -510,6 +533,7 @@ export function hintPlaceOf(
     asked,
     frame: declared ? frameIn(element, declared.container, declared.list) : null,
     kind,
+    least,
     list: declared?.list ?? null,
     rem,
     tall,

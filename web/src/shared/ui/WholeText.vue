@@ -84,6 +84,7 @@ import {
   textIsClipped,
   tooltipOf,
 } from '@/shared/ui/tooltipAnchors.ts'
+import { readableWidth } from '@/shared/ui/tooltipWidth.ts'
 
 /** What the whole text takes from the line it starts on, so it is drawn in the same type. */
 const TYPE = [
@@ -346,6 +347,12 @@ function padOf(box: HTMLElement): number {
   )
 }
 
+/** Side the line aligns to in the application's left-to-right layout. */
+function sideOf(align: string): 'start' | 'center' | 'end' {
+  if (align === 'center' || align === '-webkit-center') return 'center'
+  return ['-webkit-right', 'end', 'right'].includes(align) ? 'end' : 'start'
+}
+
 /**
  * Lays the whole text over `element`'s cut one: first where its own first letter would stand
  * with no inset, then, once drawn, moved by where its letter came out inside its box, or over a
@@ -374,9 +381,13 @@ async function lay(element: HTMLElement) {
     scale: Math.abs(scale - 1) < 0.01 ? 1 : scale,
     type: Object.fromEntries(TYPE.map((name) => [name, style.getPropertyValue(name)])),
   }
+  const lines = cutLinesOf(element)
+  const font = [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(' ')
   const setting = {
+    align: sideOf(style.textAlign),
     letter: letter.box,
-    lines: cutLinesOf(element),
+    lines,
+    readable: lines ? readableWidth(font) : 0,
     scale: look.value.scale,
     window: document.documentElement.clientWidth,
   }
