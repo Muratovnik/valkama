@@ -143,22 +143,20 @@ class TimelineCase(Case):
 
         rows = self.states(session, agent)
         run = self.run_row(session, agent)
-        self.assertGreater(len(rows), 1)
+        if not rows:
+            self.assertEqual(run["first_at"], run["last_at"])
+            return
         self.assertEqual(rows[0]["started_at"], run["first_at"])
         self.assertEqual(rows[-1]["ended_at"], run["last_at"])
         for before, after in itertools.pairwise(rows):
             self.assertEqual(before["ended_at"], after["started_at"])
-            self.assertLessEqual(before["started_at"], before["ended_at"])
+        for row in rows:
+            self.assertLessEqual(row["started_at"], row["ended_at"])
 
     def assert_work_is_the_segments(self, session: str, agent: str = "") -> None:
-        """O1: the work states, with the hooks laid over them, are the segments' time."""
+        """O1: the work states are the segments' time. A hook can relabel work it intersects."""
 
         work = self.seconds_in(session, agent, WORK)
-        rows = self.calls(session, agent)
-        hooks = sum((row["hook_before_ms"] + row["hook_after_ms"]) / 1000.0 for row in rows)
-        hooks += sum(float(row["ran_seconds"]) for row in rows if row["kind"] == HOOK)
-        # Laid over `model` and `tool`, a hook takes its time from them and adds none.
-        self.assertLessEqual(hooks, work)
         self.assertAlmostEqual(self.seconds(session, agent), work, delta=0.001)
 
     def assert_left_out_is_the_run_s(self, session: str, agent: str = "") -> None:
@@ -180,6 +178,38 @@ class TimelineCase(Case):
 
 class TracksAddUpTests(TimelineCase):
     """O1, O2 and O3 for a main run of each client and for a child run."""
+
+    def test_startup_hooks_before_a_single_record_leave_a_zero_length_state_track(self) -> None:
+        run = Claude()
+        run.hook(5, "SessionStart", "not-a-call", 1000)
+        run.end_turn(10)
+        self.claude(run)
+        self.read()
+
+        bounds = self.run_row(SESSION)
+        self.assertEqual((stamp(10), stamp(10)), (bounds["first_at"], bounds["last_at"]))
+        self.assertEqual([], self.track(SESSION))
+        (hook,) = self.calls(SESSION)
+        self.assertEqual(
+            (HOOK, stamp(4), stamp(5)), (hook["kind"], hook["started_at"], hook["ended_at"])
+        )
+        self.assert_covers(SESSION)
+        self.assert_work_is_the_segments(SESSION)
+
+    def test_prompt_hooks_in_a_persons_pause_keep_the_pause_whole(self) -> None:
+        run = Claude()
+        run.end_turn(10)
+        run.hook(12, "UserPromptSubmit", "not-a-call", 1000)
+        run.prompt(15)
+        self.claude(run)
+        self.read()
+
+        self.assertEqual([(10, 15, "human.prompt")], self.track(SESSION))
+        (hook,) = self.calls(SESSION)
+        self.assertEqual((HOOK, 1.0), (hook["kind"], hook["ran_seconds"]))
+        self.assert_covers(SESSION)
+        self.assert_work_is_the_segments(SESSION)
+        self.assert_left_out_is_the_run_s(SESSION)
 
     def test_a_claude_session_s_tracks_are_its_segments_and_its_row(self) -> None:
         self.claude(claude_run())
