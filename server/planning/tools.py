@@ -292,7 +292,9 @@ _OPTION_ACTIONS = {
             "reason": _STR,
             "summary": {
                 "type": "object",
-                "properties": {"done": _STR, "next": _STR, "why": _STR},
+                "properties": {
+                    name: _text(model.SUMMARY_LIMIT) for name in ("done", "next", "why", "friction")
+                },
                 "required": ["done", "next"],
             },
             "step": _STR,

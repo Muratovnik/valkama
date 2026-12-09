@@ -1082,7 +1082,7 @@ class MigratedStoreTests(StoreCase):
         columns = [row[1] for row in self.read("PRAGMA table_info(work_item_requests)")]
         self.assertEqual(
             ["addressee", "purpose", "action_id"],
-            columns[-5:-2],
+            columns[-6:-3],
             "in the order a fresh store declares them",
         )
         [index] = self.read(
