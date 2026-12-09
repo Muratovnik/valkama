@@ -7,9 +7,9 @@
  * the table past its frame: at 1920 every one is one line.
  *
  * The name gives the figures its room down to its floor, eight of the table's ems, and is cut
- * there, its whole words laid over it under the pointer and the keyboard's focus. It is cut only for
- * the figures: every column of figures is as wide as its cells ask and no wider. Where even the
- * floor leaves the figures too little, at a window of 820 pixels, the table scrolls sideways in
+ * there, its whole words laid over it under the pointer and the keyboard's focus. It gives
+ * below its floor only to absorb the remaining sliver of overflow. Every column of figures is
+ * as wide as its cells ask and no wider. At a window of 820 pixels the table scrolls sideways in
  * its frame with the names held at its start. Each run prints what it measured.
  *
  * A cost that leaves tokens without a price says how many in the quieter ink under its amount,
@@ -41,6 +41,7 @@ const REMARK = {
 
 /** The least the name's column keeps, in ems of the table's text. */
 const FLOOR_EMS = 8
+const LEAST_SCROLL = 24
 
 /** Windows of a desktop, where the table fits its frame. */
 const DESKTOP = [1280, 1440, 1670, 1920]
@@ -86,6 +87,13 @@ const fit = (page: Page) =>
       return Math.round((heading.getBoundingClientRect().width - widest) * 10) / 10
     })
     const floor = floorEms * Number.parseFloat(getComputedStyle(table).fontSize)
+    const giveProperty = '--chart-table-names-give'
+    const given = frame.style.getPropertyValue(giveProperty)
+    const namesGive = Number.parseFloat(given) || 0
+    // Measure what the table still needed with the headings' give alone.
+    frame.style.removeProperty(giveProperty)
+    const namesNeed = Math.max(0, table.getBoundingClientRect().width - frame.clientWidth)
+    if (given) frame.style.setProperty(giveProperty, given)
     return {
       frame: frame.clientWidth,
       scroll: frame.scrollWidth - frame.clientWidth,
@@ -93,6 +101,8 @@ const fit = (page: Page) =>
       changePast: Math.round((change - edges.right) * 100) / 100,
       name: Math.round(name * 10) / 10,
       floor,
+      namesGive,
+      namesNeed,
       headings,
       slack,
     }
@@ -265,8 +275,14 @@ for (const locale of ['ru', 'en'] as const)
           expect.soft(at.past, `${where}: the table past its frame`).toBeLessThanOrEqual(0.5)
           expect.soft(at.changePast, `${where}: the change past the frame`).toBeLessThanOrEqual(0.5)
           expect
+            .soft(at.namesGive, `${where}: the name only gives a sliver`)
+            .toBeLessThan(LEAST_SCROLL)
+          expect
+            .soft(at.namesGive, `${where}: the name gives at most the remaining overflow`)
+            .toBeLessThanOrEqual(at.namesNeed + 0.1)
+          expect
             .soft(at.name, `${where}: the name under its floor`)
-            .toBeGreaterThanOrEqual(at.floor - 0.5)
+            .toBeGreaterThanOrEqual(at.floor - at.namesGive - 0.5)
           // The name is cut for the figures alone: none of their columns holds room it leaves.
           for (const [index, room] of at.slack.entries())
             expect
