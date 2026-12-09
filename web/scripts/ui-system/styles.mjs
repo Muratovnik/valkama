@@ -615,10 +615,9 @@ export function scanTokenHygiene(sources) {
   const { declared, resolved, named } = collectTokenUse(sources)
   const violations = []
   for (const token of [...resolved].sort(byName)) {
-    if (token.startsWith('--reka-')) continue // Declared by the library at runtime.
-    if (!declared.has(token)) {
-      violations.push(`app/styles/tokens.css: ${token} is used but declared nowhere`)
-    }
+    // Reka declares its own variables at runtime.
+    if (token.startsWith('--reka-') || declared.has(token)) continue
+    violations.push(`app/styles/tokens.css: ${token} is used but declared nowhere`)
   }
   for (const [token, file] of [...declared].sort(([left], [right]) => byName(left, right))) {
     if (file === 'app/styles/tokens.css' && !resolved.has(token) && !named.has(token)) {
