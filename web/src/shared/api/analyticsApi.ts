@@ -222,17 +222,22 @@ export function usageParameters(query: UsageQuery): URLSearchParams {
     utc_offset: String(query.utcOffset),
   })
   if (query.groupBy.length) parameters.set('group_by', query.groupBy.join(','))
+  appendUsageFilters(parameters, query.filters)
+  if (query.compare) parameters.set('compare', 'true')
+  if (query.space) parameters.set('space', query.space)
+  return parameters
+}
+
+/** Write the same dimension filters to the usage and waits reads. */
+export function appendUsageFilters(parameters: URLSearchParams, filters: UsageFilters): void {
   const none: UsageDimension[] = []
   for (const dimension of USAGE_DIMENSIONS) {
-    const admitted = query.filters[dimension] ?? []
+    const admitted = filters[dimension] ?? []
     const values = admitted.filter((value) => value !== null)
     if (values.length) parameters.set(dimension, values.join(','))
     if (admitted.includes(null)) none.push(dimension)
   }
   if (none.length) parameters.set('none', none.join(','))
-  if (query.compare) parameters.set('compare', 'true')
-  if (query.space) parameters.set('space', query.space)
-  return parameters
 }
 
 /** The usage answer, or a refusal naming what does not fit the contract. */

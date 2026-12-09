@@ -14,7 +14,13 @@ import { secureFetch } from '@/shared/api/secureFetch.ts'
  * section of the context composition.
  */
 export type AnalyticsUseKind =
-  'page_open' | 'panel_open' | 'mini_open' | 'task_open' | 'context_open'
+  | 'page_open'
+  | 'panel_open'
+  | 'mini_open'
+  | 'task_open'
+  | 'context_open'
+  | 'timeline_open'
+  | 'waits_open'
 
 /** A report is worth nothing late, and must not hold a connection while it waits. */
 const REPORT_DEADLINE_MS = 5000

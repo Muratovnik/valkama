@@ -55,6 +55,7 @@ from .analytics import context as usage_context
 from .analytics import pauses as usage_pauses
 from .analytics import timeline as usage_timeline
 from .analytics import usage as usage_summary
+from .analytics import uses as analytics_uses
 from .analytics import waits as usage_waits
 from .federation import federated_spaces
 from .hooks import ingest
@@ -807,8 +808,20 @@ def _usage_track_window(options: argparse.Namespace) -> tuple[str, str]:
     ).isoformat()
 
 
+def _count_usage_command(kind: str) -> None:
+    """Count a successful read on its local day, if the existing store is writable."""
+
+    try:
+        with contextlib.closing(
+            ingest.open_light(db_path(), store.STORE_SCHEMA_VERSION, timeout=0.05)
+        ) as conn:
+            analytics_uses.add(conn, kind, dt.datetime.now().astimezone().date())
+    except OSError, sqlite3.Error, ingest.UnwritableError:
+        return
+
+
 def _usage_timeline_main(options: argparse.Namespace) -> None:
-    """Print the timeline of work stored for this scope without opening it for writing."""
+    """Print the timeline of work stored for this scope."""
 
     scope, references = _usage_track_scope(options)
     if scope is None:
@@ -828,6 +841,7 @@ def _usage_timeline_main(options: argparse.Namespace) -> None:
             report = usage_timeline.read(conn, request)
     except (OSError, ValueError, sqlite3.Error) as error:
         raise SystemExit(f"usage timeline: {error}") from error
+    _count_usage_command("timeline_cli")
     if options.json:
         print(
             json.dumps(
@@ -872,6 +886,7 @@ def _usage_waits_main(options: argparse.Namespace) -> None:
             report = usage_waits.read(conn, request)
     except (OSError, ValueError, sqlite3.Error) as error:
         raise SystemExit(f"usage waits: {error}") from error
+    _count_usage_command("waits_cli")
     if options.json:
         print(
             json.dumps(

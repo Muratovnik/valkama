@@ -14,7 +14,7 @@ import re
 import sqlite3
 
 from ..planning import usage
-from .store import KINDS
+from .store import KINDS, OPEN_KINDS
 
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -45,6 +45,8 @@ def add(conn: sqlite3.Connection, kind: str, day: dt.date) -> int:
 def record(conn: sqlite3.Connection, kind: str, utc_offset: int) -> dict:
     """Count one use of `kind` today, the day it is now at the caller's `utc_offset`."""
 
+    if kind not in OPEN_KINDS:
+        raise UseError(f"kind must be one of {', '.join(OPEN_KINDS)}")
     day = _now().astimezone(usage.caller_zone(utc_offset)).date()
     return {"day": day.isoformat(), "kind": kind, "count": add(conn, kind, day)}
 

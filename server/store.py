@@ -342,7 +342,11 @@ CREATE TABLE IF NOT EXISTS owner_alert_settings(
 # 29 keeps the measured holding intervals of each call and the precise times of hooks
 # associated with calls. The new table is added by USAGE_HOLDS, and reading 8 fills it
 # and the hook rows when the 3.1 migration reads the runs again.
-STORE_SCHEMA_VERSION = 29
+#
+# 30 widens the Analytics counters' CHECK to record openings of Timeline and Waits
+# and successful reads by their CLI commands. ANALYTICS_KINDS copies the earlier counts
+# into the widened table on both supported migration paths.
+STORE_SCHEMA_VERSION = 30
 
 
 class StoreTooNewError(RuntimeError):
@@ -1405,7 +1409,7 @@ def _kinds_taken(conn: sqlite3.Connection, context: store_steps.Context) -> None
         raise store_steps.UnmetError(f"the open counts refuse {', '.join(refused)}")
 
 
-#: Schema 27's kind of the open counts, which a store before it refuses by its `CHECK`.
+#: The Analytics counts admitted by the current declaration, widened in schemas 27 and 30.
 ANALYTICS_KINDS = store_steps.Step(
     "analytics-kinds",
     "the kinds the open counts of Analytics take",

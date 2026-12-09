@@ -112,9 +112,19 @@ class ReleaseMigrationTests(unittest.TestCase):
             ["usage_run_states", "usage_run_calls"], steps["usage-timeline"]["result"]["tables"]
         )
         self.assertEqual(["usage_run_call_holds"], steps["usage-holds"]["result"]["tables"])
-        self.assertEqual([(29,)], self.read("PRAGMA user_version"))
+        self.assertEqual([(30,)], self.read("PRAGMA user_version"))
         self.assertEqual(
-            {"kinds": ["context_open"], "counts": 1}, steps["analytics-kinds"]["result"]
+            {
+                "kinds": [
+                    "context_open",
+                    "timeline_open",
+                    "waits_open",
+                    "timeline_cli",
+                    "waits_cli",
+                ],
+                "counts": 1,
+            },
+            steps["analytics-kinds"]["result"],
         )
         self.assertEqual(
             ["fresh-shape", "integrity", "rows-kept", "second-run", "recovery-point"],

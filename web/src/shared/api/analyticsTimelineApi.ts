@@ -26,13 +26,13 @@ const count = z.number().int().nonnegative()
 const seconds = z.number().nonnegative()
 const moment = z.iso.datetime()
 const optionalText = text.nullable()
-const stateTotals = z.partialRecord(z.enum(clockStates), seconds)
+export const timelineStateTotals = z.partialRecord(z.enum(clockStates), seconds)
 const interval = { start: z.number(), end: z.number() }
 const segment = strictObject({
   ...interval,
   state: z.enum(clockStates),
   seconds,
-  seconds_by_state: stateTotals.optional(),
+  seconds_by_state: timelineStateTotals.optional(),
   work_item_id: optionalText,
   provisional: z.boolean(),
   outside_claim: z.boolean(),
@@ -63,7 +63,7 @@ const track = strictObject({
   segments: z.array(segment),
   calls: z.array(call),
   calls_outside_resolution: count,
-  seconds_by_state: stateTotals,
+  seconds_by_state: timelineStateTotals,
 })
 const stripSpan = { start_at: moment, end_at: moment, unknown_reason: optionalText }
 const holder = strictObject({
@@ -89,11 +89,11 @@ const timeline = strictObject({
   item_strips: z.array(strip),
   items: z.record(text, strictObject({ reference: text, title: text, own: z.boolean() })),
   client_limits: z.record(text, z.array(text)),
-  seconds_by_state: stateTotals,
+  seconds_by_state: timelineStateTotals,
   agent_seconds: seconds,
   timeline_agent_seconds: seconds,
   unread_agent_seconds: seconds,
-  more_tracks: strictObject({ count, seconds_by_state: stateTotals }),
+  more_tracks: strictObject({ count, seconds_by_state: timelineStateTotals }),
   idle_folds: z.array(strictObject(interval)),
 })
 const answer = strictObject({
