@@ -40,6 +40,7 @@ checkouts are therefore distinguishable even at the same version.
 
 ### Bug Fixes
 
+- **analytics:** Estimate GPT-5.6 Sol requests at the rate in effect on their date. ([58e2384](https://github.com/Muratovnik/valkama/commit/58e23849ccfc818f2c9ff0be6b5066ba77dac0db))
 - **planning:** Open another card from the work list while a card is already open. ([0de482d](https://github.com/Muratovnik/valkama/commit/0de482da3b62a425556d901471729d398904d1eb))
 - **graph:** Click labels for off-screen tasks beside an open card. ([3ed6f1f](https://github.com/Muratovnik/valkama/commit/3ed6f1f59d0642e6aa42df7a14e93633a5ecafcc))
 - **analytics:** Section tables apply small width adjustments before choosing a layout, keeping the core columns in view when they fit. ([e068bb0](https://github.com/Muratovnik/valkama/commit/e068bb0537274b20e330d3f27a2000c0a5e3a2e6))
