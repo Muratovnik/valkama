@@ -10,8 +10,9 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { readAddress } from '@/shared/api/analyticsAddress.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
-import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { richUsage, usageAnswer } from '../fixtures/usage.ts'
 import { goalRow, goalVolumesAnswer, spentOf } from '../support/volumesDouble.ts'
@@ -36,6 +37,7 @@ const WORDS = {
     goal: [`Spent 2${NB}h · 30K`, `With cancelled 4${NB}h · 50K`],
     stage: [`Spent 1${NB}h · 10K`, `With cancelled 1${NB}h · 10K`],
     sessions: 'Sessions',
+    timeline: 'Timeline',
     quota: 'Weekly quota',
     percent: `≈${NB}10% of the week`,
   },
@@ -43,6 +45,7 @@ const WORDS = {
     goal: [`Потрачено 2${NB}ч · 30${NB}тыс.`, `С отменёнными 4${NB}ч · 50${NB}тыс.`],
     stage: [`Потрачено 1${NB}ч · 10${NB}тыс.`, `С отменёнными 1${NB}ч · 10${NB}тыс.`],
     sessions: 'Сессии',
+    timeline: 'Шкала',
     quota: 'Недельная квота',
     percent: `≈${NB}10${NB}% недели`,
   },
@@ -123,6 +126,19 @@ for (const size of SIZES) {
       expect(await sideways(page)).toBeLessThanOrEqual(0)
       await page.screenshot({ path: info.outputPath(`list-${tag}.png`), animations: 'disabled' })
       await record(info, `goal spend list ${tag}`, { parts, asked })
+
+      const timeline = row('MAIN-1').getByRole('link', { name: words.timeline, exact: true })
+      await timeline.focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('heading', { name: words.timeline, exact: true })).toBeVisible()
+      expect(readAddress(parsePlatformRoute(page.url()).state).timeline).toEqual({
+        scope: 'goal',
+        references: [identity(1)],
+      })
+
+      await page.goBack()
+      await row('MAIN-1').getByRole('link', { name: words.timeline, exact: true }).click()
+      await expect(page.getByRole('heading', { name: words.timeline, exact: true })).toBeVisible()
     })
 
     test('a goal’s card says both numbers, its sessions and its quota', async ({ page }, info) => {

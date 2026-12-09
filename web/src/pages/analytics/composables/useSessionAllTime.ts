@@ -17,6 +17,8 @@ import { useI18n } from 'vue-i18n'
 import { useSessionUsage } from '@/widgets/work-item-inspector/utils/useSessionUsage.ts'
 import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
+import { timelineDays, timelinePageAddress } from '@/shared/api/analyticsAddress.ts'
+
 export function useSessionAllTime(options: {
   /** When the page's answer was asked for: a new one reads this again. */
   readAt: () => Date
@@ -56,7 +58,8 @@ export function useSessionAllTime(options: {
     const session = options.session()
     if (session === null) return null
     const each = rows(session)
-    const failed = !read.answers.value.get(session) && !read.waiting.value.has(session)
+    const usage = read.answers.value.get(session)
+    const failed = !usage && !read.waiting.value.has(session)
     return {
       title: t('analytics.detail.allTime'),
       figures: failed
@@ -64,6 +67,12 @@ export function useSessionAllTime(options: {
         : each,
       names: each.map((row) => row.name),
       about: [t('workItem.usage.backgroundNote')],
+      timelineHref: usage
+        ? timelinePageAddress(
+            { scope: 'session', references: [usage.session_id] },
+            timelineDays(usage.first_at, usage.last_at),
+          )
+        : '',
     }
   })
 }

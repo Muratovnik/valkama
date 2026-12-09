@@ -23,7 +23,9 @@ import {
   useUsageWords,
 } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
+import { timelineDays, timelinePageAddress } from '@/shared/api/analyticsAddress.ts'
 import type { SessionUsage, UsageLine } from '@/shared/api/planningUsageApi.ts'
+import ScreenLink from '@/shared/ui/ScreenLink.vue'
 
 const props = defineProps<{
   session: SessionUsage | null
@@ -33,6 +35,15 @@ const props = defineProps<{
 
 const { t } = useI18n()
 const { background, figures } = useUsageWords()
+const timeline = computed(() => {
+  const session = props.session
+  return session
+    ? timelinePageAddress(
+        { scope: 'session', references: [session.session_id] },
+        timelineDays(session.first_at, session.last_at),
+      )
+    : ''
+})
 
 const figuresOf = (line: UsageLine, estimated: boolean) =>
   figures({ ...line, seconds: line.elapsed_seconds }, estimated)
@@ -93,6 +104,12 @@ const rows = computed(() => {
         columns
       />
     </p>
+    <ScreenLink
+      v-if="timeline"
+      class="session-timeline"
+      :href="timeline"
+      >{{ t('analytics.timeline.section') }}</ScreenLink
+    >
   </div>
 </template>
 
@@ -122,6 +139,11 @@ const rows = computed(() => {
 
 .session-usage-label {
   color: var(--color-text-tertiary);
+}
+
+.session-timeline {
+  grid-column: 1 / -1;
+  justify-self: start;
 }
 
 @container drawer (width < 560px) {

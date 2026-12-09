@@ -7,7 +7,7 @@
  * row itself, as the WAI-ARIA pattern for one has it: → opens a folded row and
  * otherwise goes into the row's cells, ← folds an open row and otherwise goes to
  * its parent, and in the cells ← and → go from one to the next, ← from the
- * first back to the row. Enter on a row or a cell opens the card.
+ * first back to the row. Enter on a row or a cell opens the card; a link keeps its own keys.
  *
  * The rows are one Tab stop: the row last focused while it is still shown,
  * otherwise, in a tree, the nearest ancestor of it shown, and otherwise the
@@ -30,8 +30,8 @@
  *
  * A click anywhere in a row opens its card, as Enter does, except a click that
  * ends a text selection, so a title can still be copied, and a click on a tree
- * row's arrow, which folds or opens it (`toggle`). The list hears clicks at the
- * document, not on its own box: a browser names an element that listens for a
+ * row's arrow, which folds or opens it (`toggle`). A link keeps its own press.
+ * The list hears clicks at the document, not on its own box: a browser names an element that listens for a
  * click clickable to a reader, and the list's box was read as «clickable» before
  * its table.
  *
@@ -244,6 +244,7 @@ export function useListKeys(
   }
 
   useEventListener(root, 'keydown', (event: KeyboardEvent) => {
+    if (within(event, 'a[href]')) return
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     // A choice in the head opens its list on ↓ and says so by taking the key.
     if (!event.defaultPrevented && headKey(event)) {
@@ -281,6 +282,7 @@ export function useListKeys(
 
   useEventListener(document, 'click', (event: MouseEvent) => {
     if (!(event.target instanceof Node) || !root.value?.contains(event.target)) return
+    if (within(event, 'a[href]')) return
     const direct = tree ? null : within(event, OPENER)
     // The facts folded under a title are part of the row, and the whole row opens it.
     if (!direct && selecting()) return

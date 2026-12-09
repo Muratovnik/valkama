@@ -166,6 +166,7 @@ export interface StripRow {
   key: string
   label: string
   spans: readonly StripSpan[]
+  tree?: { id: string; parentId?: string | null }
 }
 
 /** A stretch of no work this long or longer folds into one mark. */

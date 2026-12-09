@@ -22,7 +22,9 @@ import type { Figure } from '@/entities/work-item/composables/useGoalSpendWords.
 import { useGoalVolumes } from '@/entities/work-item/composables/useGoalVolumes.ts'
 import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
+import { timelinePageAddress } from '@/shared/api/analyticsAddress.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
+import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import type { ListEntry } from '@/shared/ui/useWindowRows.ts'
 
@@ -72,10 +74,8 @@ export function useListGoalSpend(
   function line(item: WorkItemBrief): VNode | null {
     const parts = figuresOf(item)
     if (!parts.length) return null
-    return h(
-      'span',
-      { 'class': 'list-facts', 'data-part': 'spend' },
-      parts.map((part) =>
+    return h('span', { 'class': 'list-facts', 'data-part': 'spend' }, [
+      ...parts.map((part) =>
         withDirectives(
           h(
             'span',
@@ -89,11 +89,19 @@ export function useListGoalSpend(
           [[vTooltip, part.figure.hint, undefined, { detail: true }]],
         ),
       ),
-    )
+      h(
+        ScreenLink,
+        { href: timelinePageAddress({ scope: 'goal', references: [item.work_item_id] }) },
+        () => t('analytics.timeline.section'),
+      ),
+    ])
   }
 
   /** The line's words, for the list's find. */
-  const wordsOf = (item: WorkItemBrief): string[] => figuresOf(item).map((part) => said(part))
+  const wordsOf = (item: WorkItemBrief): string[] => {
+    const parts = figuresOf(item)
+    return parts.length ? [...parts.map((part) => said(part)), t('analytics.timeline.section')] : []
+  }
 
   /** What a row's line depends on, for its memo. */
   const memoOf = (item: WorkItemBrief) => (isGoal(item) ? rows.value.get(item.work_item_id) : null)

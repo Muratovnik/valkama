@@ -59,7 +59,7 @@ import { customDays } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
 import PeriodBar from '@/widgets/period-bar/components/PeriodBar.vue'
 
-import { isMomentSpan, PERIODS } from '@/shared/api/analyticsAddress.ts'
+import { isMomentSpan, PERIODS, TIMELINE_SECTION } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsView, PeriodPreset } from '@/shared/api/analyticsAddress.ts'
 import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -117,7 +117,7 @@ const filter = useAnalyticsFilter({
   values: () => props.values,
 })
 /** Whether a filter is set, its chips then taking a row of their own. */
-const filtered = computed(() => filter.chips.value.length > 0)
+const filtered = computed(() => props.view.by !== TIMELINE_SECTION && filter.chips.value.length > 0)
 /** Whether one chip stands alone, which on a phone yields its room to «Clear filters». */
 const oneChip = computed(() => filter.chips.value.length === 1)
 
@@ -203,6 +203,7 @@ const freshHint = computed(() =>
   >
     <template #default="{ short }">
       <AnalyticsFilterField
+        v-if="view.by !== TIMELINE_SECTION"
         ref="filterField"
         :filter="filter"
         :short="short"
@@ -262,6 +263,7 @@ const freshHint = computed(() =>
     </template>
     <template #under>
       <AnalyticsChipRow
+        v-if="view.by !== TIMELINE_SECTION"
         ref="filterChips"
         class="analytics-bar-chips"
         :class="{ 'analytics-bar-chips-one': oneChip }"
