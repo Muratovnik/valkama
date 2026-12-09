@@ -33,7 +33,7 @@ it('keeps the timeline scope and its selected cards in a pasted Analytics addres
     open: true,
     timeline: timeline ?? undefined,
   }
-  expect(readAddress(writeAddress(view))).toEqual(view)
+  expect(throughTheAddress(view)).toEqual(view)
   expect(timeline?.references).toEqual(['DEMO-12', ITEM])
   expect(
     readAddress({ by: TIMELINE_SECTION, timeline: '{"scope":"session","references":["a","b"]}' })

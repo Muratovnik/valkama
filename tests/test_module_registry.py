@@ -206,7 +206,7 @@ class ModuleRegistryTests(unittest.TestCase):
         self.assertIsNotNone(writer)
         written = re.findall(r"\bstate\.(\w+) =", writer.group(0))
         self.assertEqual(
-            ["period", "from", "to", "by", "measure", "filters", "open", "across", "detail"],
+            ["period", "from", "to", "by", "measure", "filters", "open", "across", "detail", "timeline"],
             written,
         )
         analytics = next(
@@ -217,7 +217,7 @@ class ModuleRegistryTests(unittest.TestCase):
         self.assertEqual(len(allowed), len(set(allowed)))
 
     def test_each_analytics_read_model_is_a_read_its_api_serves(self) -> None:
-        """Analytics declares the usage, the quota and the uses reads, at both levels.
+        """Analytics declares its usage, quota, uses and timeline reads at both levels.
 
         A read model is `analytics.<name>` for the route `/api/analytics/<name>`, so a
         read the page asks is declared, and a declared one is answered.
@@ -226,8 +226,13 @@ class ModuleRegistryTests(unittest.TestCase):
         analytics = next(
             item for item in platform_modules.module_manifests() if item["module_id"] == "analytics"
         )
-        served = [analytics_api.USAGE_PATH, analytics_api.QUOTA_PATH, analytics_api.USES_PATH]
-        declared = ["analytics.usage", "analytics.quota", "analytics.uses"]
+        served = [
+            analytics_api.USAGE_PATH,
+            analytics_api.QUOTA_PATH,
+            analytics_api.USES_PATH,
+            analytics_api.TIMELINE_PATH,
+        ]
+        declared = ["analytics.usage", "analytics.quota", "analytics.uses", "analytics.timeline"]
         for scope in ("global", "space"):
             with self.subTest(scope=scope):
                 self.assertEqual(declared, analytics["semantics"][scope]["read_models"])
