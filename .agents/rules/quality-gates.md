@@ -125,6 +125,7 @@ node tests/sweep/analyticsSweep.ts --stand ../tmp/<name>/stand --out ../tmp/<nam
 python tests/isolated.py stop --out tmp/<name>/stand
 ```
 
+The sweep asks the heavy-process gate for its `--workers` count and uses the granted count.
 `--widths`, `--sections` and `--periods` narrow it; `--marks` sets how many
 marks of each sort it samples. It walks the measure the page opens on unless
 `--measures time,tokens,cost` names the ones to open each view with: a column

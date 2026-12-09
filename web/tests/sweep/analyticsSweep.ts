@@ -32,6 +32,7 @@ import { parseArgs } from 'node:util'
 import { chromium } from '@playwright/test'
 import type { Browser, Page } from '@playwright/test'
 
+import { lockAvailable, lockedCommand, spawnInherited } from '../heavyLock.ts'
 import { installHelpers, readCore, readForbidden, readOverflow, watchNames } from './sweepPage.ts'
 import { rest, sweepReach } from './sweepReach.ts'
 import { coreMiss, holdsCore, occurrences, panelNote, scrollMiss } from './sweepRules.ts'
@@ -42,16 +43,17 @@ import type { Miss, QuotaReading, StateName } from './sweepSummary.ts'
 
 const { values } = parseArgs({
   options: {
-    forbid: { type: 'string', multiple: true, default: [] },
-    marks: { type: 'string', default: '6' },
-    measures: { type: 'string' },
-    out: { type: 'string' },
-    periods: { type: 'string' },
-    sections: { type: 'string' },
-    stand: { type: 'string' },
-    url: { type: 'string' },
-    widths: { type: 'string', default: '1440,1280,1024,390' },
-    workers: { type: 'string', default: '6' },
+    'forbid': { type: 'string', multiple: true, default: [] },
+    'leased-workers': { type: 'string' },
+    'marks': { type: 'string', default: '6' },
+    'measures': { type: 'string' },
+    'out': { type: 'string' },
+    'periods': { type: 'string' },
+    'sections': { type: 'string' },
+    'stand': { type: 'string' },
+    'url': { type: 'string' },
+    'widths': { type: 'string', default: '1440,1280,1024,390' },
+    'workers': { type: 'string', default: '6' },
   },
 })
 
@@ -407,7 +409,7 @@ async function main() {
       )
     }
   }
-  await Promise.all(Array.from({ length: Number(values.workers) }, worker))
+  await Promise.all(Array.from({ length: workers }, worker))
   await browser.close()
   if (!cores && widths.some((width) => holdsCore(width)))
     notes.push('core-out read no section table core heading at a width it holds')
@@ -451,4 +453,18 @@ async function main() {
   process.exitCode = failed ? 2 : Math.sign(misses.length)
 }
 
-await main()
+// The launcher puts its grant on the child command even when it runs without an installed gate.
+const leasedWorkers = values['leased-workers'] ?? process.env.HEAVY_GATE_K
+const workers = Number(leasedWorkers ?? values.workers)
+if (!Number.isSafeInteger(workers) || workers < 1) refuse('--workers must be a positive integer')
+if (leasedWorkers === undefined && lockAvailable()) {
+  const command = lockedCommand('browser-targeted', [...process.argv, '--leased-workers={k}'], {
+    size: workers,
+    want: workers,
+  })
+  process.exitCode = await spawnInherited(command, { cwd: process.cwd(), env: process.env })
+} else {
+  if (leasedWorkers === undefined)
+    console.error('analyticsSweep: Python could not start the heavy-process gate')
+  await main()
+}
