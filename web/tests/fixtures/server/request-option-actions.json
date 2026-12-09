@@ -5,13 +5,13 @@
       "data_scope_id": "00000000-0000-4000-8000-000000000004",
       "space_key": "MAIN"
     },
-    "reference": "MAIN-40",
+    "reference": "MAIN-41",
     "writable": true
   },
   "request": {
-    "request_id": "00000000-0000-4000-8000-000000000083",
-    "work_item_id": "00000000-0000-4000-8000-000000000084",
-    "reference": "MAIN-40",
+    "request_id": "00000000-0000-4000-8000-000000000088",
+    "work_item_id": "00000000-0000-4000-8000-000000000089",
+    "reference": "MAIN-41",
     "title": "Export of the old route",
     "kind": "decision",
     "prompt": "Drop the old route?",
@@ -25,11 +25,11 @@
             "actions": [
               {
                 "do": "close",
-                "item": "MAIN-41",
+                "item": "MAIN-42",
                 "line": {
                   "key": "close",
                   "values": {
-                    "reference": "MAIN-41",
+                    "reference": "MAIN-42",
                     "state": "cancelled",
                     "summary": {
                       "done": "The route is gone.",
@@ -46,15 +46,15 @@
                   "done": "The route is gone.",
                   "next": "Nothing."
                 },
-                "text": "Close MAIN-41 «Docs of the old route» in cancelled, with the summary: The route is gone."
+                "text": "Close MAIN-42 «Docs of the old route» in cancelled, with the summary: The route is gone."
               },
               {
                 "do": "tick",
-                "item": "MAIN-40",
+                "item": "MAIN-41",
                 "line": {
                   "key": "tick",
                   "values": {
-                    "reference": "MAIN-40",
+                    "reference": "MAIN-41",
                     "step": "The route answers 410",
                     "title": "Export of the old route"
                   }
@@ -63,27 +63,27 @@
                   "state": "triage",
                   "step_text": "The route answers 410"
                 },
-                "step": "00000000-0000-4000-8000-000000000085",
-                "text": "Tick «The route answers 410» on MAIN-40 «Export of the old route»"
+                "step": "00000000-0000-4000-8000-000000000090",
+                "text": "Tick «The route answers 410» on MAIN-41 «Export of the old route»"
               },
               {
                 "do": "link",
-                "item": "MAIN-40",
+                "item": "MAIN-41",
                 "kind": "relates-to",
                 "line": {
                   "key": "link",
                   "values": {
                     "kind": "relates-to",
-                    "other": "MAIN-41",
-                    "reference": "MAIN-40",
+                    "other": "MAIN-42",
+                    "reference": "MAIN-41",
                     "title": "Export of the old route"
                   }
                 },
-                "other": "MAIN-41",
+                "other": "MAIN-42",
                 "seen": {
                   "state": "triage"
                 },
-                "text": "Link MAIN-40 «Export of the old route» relates-to MAIN-41"
+                "text": "Link MAIN-41 «Export of the old route» relates-to MAIN-42"
               }
             ],
             "id": "drop",
@@ -94,12 +94,12 @@
             "actions": [
               {
                 "do": "transition",
-                "item": "MAIN-40",
+                "item": "MAIN-41",
                 "line": {
                   "key": "transition",
                   "values": {
                     "reason": "Waits for the vendor.",
-                    "reference": "MAIN-40",
+                    "reference": "MAIN-41",
                     "state": "blocked",
                     "title": "Export of the old route"
                   }
@@ -109,7 +109,7 @@
                   "state": "triage"
                 },
                 "state": "blocked",
-                "text": "Move MAIN-40 «Export of the old route» to blocked: Waits for the vendor."
+                "text": "Move MAIN-41 «Export of the old route» to blocked: Waits for the vendor."
               }
             ],
             "id": "keep",
@@ -148,7 +148,7 @@
         },
         {
           "outcome": "inapplicable",
-          "why": "the step of MAIN-40 was ticked since"
+          "why": "the step of MAIN-41 was ticked since"
         },
         {
           "outcome": "carried_out",
