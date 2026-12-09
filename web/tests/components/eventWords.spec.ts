@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { eventWords, stateNamer } from '@/widgets/work-item-inspector/utils/eventWords.ts'
 
 import { EVENT_ACTIONS } from '@/shared/api/planningEventActions.ts'
+import { validatePlanningWorkItemPayload } from '@/shared/api/platformPlanningPayload.ts'
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import { stateName } from '@/shared/lib/stateNames.ts'
 import type { StateNaming } from '@/shared/lib/stateNames.ts'
@@ -22,12 +23,9 @@ import watched from '../fixtures/server/card-watched.json'
 import { requestEntry } from '../support/inputRequests.ts'
 import { root } from '../support/threadCard.ts'
 
-const [convertedCard, deferredCard, returnedCard, watchedCard] = [
-  converted,
-  deferred,
-  returned,
-  watched,
-].map((answer) => answer.state.payload.work_item)
+const [convertedCard, deferredCard, returnedCard] = [converted, deferred, returned].map(
+  (answer) => answer.state.payload.work_item,
+)
 
 const comments = [
   root(5436, { body: 'Should the **second** report replace the first or stand beside it?' }),
@@ -310,7 +308,10 @@ describe('a work event in the history', () => {
 
   it('says each watch event of the server’s own answer by the watch its line names', () => {
     const { t } = createI18n({ legacy: false, locale: 'ru', messages, pluralRules }).global
-    const shown = watchedCard.events.filter((event) => event.action.startsWith('watch_'))
+    const card = validatePlanningWorkItemPayload(watched)
+    if (card.state.status !== 'ready') throw new Error('the card read is not ready')
+    const { events } = card.state.payload.work_item
+    const shown = events.filter((event) => event.action.startsWith('watch_'))
     expect(shown).toHaveLength(5)
     expect(shown.map((event) => eventWords(event, { comments: [], t, day }))).toEqual([
       'по сигналу built: разбудить',
