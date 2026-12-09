@@ -45,6 +45,7 @@ checkouts are therefore distinguishable even at the same version.
 
 - **analytics:** keep the main columns together in narrow tables ([d0fe8f8](https://github.com/Muratovnik/valkama/commit/d0fe8f8fac7cdb23acac16d563a51725b1fa5978))
 - **analytics:** show short durations as under one minute ([96193a0](https://github.com/Muratovnik/valkama/commit/96193a0ef1aa4abfc961f2e8f57f888827dea84a))
+- **analytics:** count abandoned notification waits as gaps while preserving confirmed external delays ([aa8988e](https://github.com/Muratovnik/valkama/commit/aa8988ed2f54dd4c279eb501881f369a8897642a))
 - **usage:** include compressed Codex sessions, delayed child threads and threads without a registered session ([e603f2b](https://github.com/Muratovnik/valkama/commit/e603f2b240c7cce85117e50242ae16fe98bb8111))
 
 ## [3.0.1](https://github.com/Muratovnik/valkama/compare/v3.0.0...v3.0.1) (2026-12-09)
