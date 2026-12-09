@@ -71,6 +71,7 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'card-goal.json': (value) => validatePlanningWorkItemPayload(value),
   'card-deferred.json': (value) => validatePlanningWorkItemPayload(value),
   'card-returned.json': (value) => validatePlanningWorkItemPayload(value),
+  'card-watched.json': (value) => validatePlanningWorkItemPayload(value),
   'card-deferred-comments.json': (value) => validatePlanningWorkItemPayload(value),
   'card-returned-comments.json': (value) => validatePlanningWorkItemPayload(value),
   'card-converted.json': (value) => validatePlanningWorkItemPayload(value),

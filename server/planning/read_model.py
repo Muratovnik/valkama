@@ -38,6 +38,7 @@ from . import (
     states,
     subscriptions,
     triage,
+    watches,
 )
 from . import closing as closing_rules
 
@@ -951,6 +952,10 @@ def present(
     if record["container_state"] == closing_rules.AWAITING:
         record["confirmation"] = closing_rules.confirmation(conn, row)
     record.update(_put_off(conn, identity, record["state"]))
+    # The watches waiting on it, only while one does.
+    waiting = watches.waiting(conn, identity)
+    if waiting:
+        record["watches"] = waiting
     changed = conditions_changed(conn, identity)
     if changed is not None:
         record["conditions_changed"] = changed
@@ -1192,6 +1197,7 @@ CARD_FIELDS = (
     "description",
     "checklist",
     "summary",
+    "watches",
 )
 #: What a step carries on the card beyond its id, text and whether it is done, each
 #: only when it is set: who holds it, who ticked it, and that a previous holder did.
@@ -1272,6 +1278,9 @@ def card(
         # Why and who put it off are read with the events part, so the card stays short.
         put_off["deferred"] = deferral.card(put_off["deferred"])
     found.update(put_off)
+    waiting = watches.waiting(conn, str(row["work_item_id"]))
+    if waiting:
+        found["watches"] = waiting
     shown = {name: found[name] for name in CARD_FIELDS if name in found}
     if shown["summary"] is None:
         del shown["summary"]

@@ -1150,6 +1150,12 @@ def collect(
                         for scoped, mark, read in reads
                     ]
             tell, woke = agents, False
+            for _s, _m, read in reads:
+                for entry in read[1] if read else ():
+                    _watched(entry, session_id)
+            for entries in feed[1].values() if feed else ():
+                for entry in entries:
+                    _watched(entry, session_id)
             waking = [
                 entry
                 for entry in [
@@ -1164,8 +1170,11 @@ def collect(
             # waits with it is told with it, as with any wake.
             closed = any(entry.get("via") not in OTHERS for entry in waking)
             # Valkama's record that asks wakes as a person's act does: never held back, and
-            # not counted among the wakes other sessions make.
-            server = any(entry.get("via") == VALKAMA for entry in waking)
+            # not counted among the wakes other sessions make. A watch's end that wakes a
+            # session other than its setter is counted among them (`_watched`).
+            server = any(
+                entry.get("via") == VALKAMA and not entry.get("counted") for entry in waking
+            )
             person = (
                 closed or any(read[0] for _s, _m, read in reads if read) or bool(feed and feed[0])
             )
@@ -1323,15 +1332,17 @@ def _read(
     )
     if listens == ALL and not (holds or works_on or (mark is not None and mark[2])):
         spoken += _followed(conn, item, heard, newest, session_id, agent_id)
-    if listens != ADDRESSED_ONLY or (mark is not None and mark[2]):
-        # Valkama's own records reach whoever hears the item whole, and one that held it
-        # at its last read once more; a mute keeps other sessions out, not Valkama.
-        recorded = [
-            _at_call(entry, call)
-            for call, entry in person_events.valkama_since(conn, item, heard)
-            if call <= newest and _live_notice(conn, item, call, entry)
-        ]
-        spoken += _owed(conn, item, recorded, session_id)
+    # Valkama's own records reach whoever hears the item whole, and one that held it
+    # at its last read once more; a mute keeps other sessions out, not Valkama. The end
+    # of a watch reaches the session that set it however it hears the item (`_watched`).
+    whole_records = listens != ADDRESSED_ONLY or (mark is not None and mark[2])
+    recorded = []
+    for call, entry in person_events.valkama_since(conn, item, heard):
+        if call > newest or not _live_notice(conn, item, call, entry):
+            continue
+        if whole_records or entry.get("watch_setter") == session_id:
+            recorded.append(_at_call(entry, call))
+    spoken += _owed(conn, item, recorded, session_id)
     if holds and signature[3]:
         # A blocker's state, a person's, another session's or Valkama's, is read from the
         # one place other sessions' news is: a close reads as a change once a later
@@ -1453,6 +1464,20 @@ def _live_notice(conn: sqlite3.Connection, item: str, call: int, entry: dict) ->
         ).fetchone()
         is not None
     )
+
+
+def _watched(entry: dict, session_id: str) -> None:
+    """A watch's end as this recipient's wake: the session that set it is woken as a
+    person's act wakes it, outside the hourly limit; another is woken within that limit
+    (`counted`), or, for a watch set to wake its setter alone, told and not woken."""
+
+    setter = entry.get("watch_setter")
+    if setter is None:
+        return
+    if setter == session_id:
+        entry.pop("counted", None)
+    elif entry.get("watch_wakes") == "setter":
+        entry.pop("asks", None)
 
 
 def _wakes(entry: dict) -> bool:

@@ -53,6 +53,7 @@ from . import (
     service,
     subscriptions,
     waiting,
+    watches,
 )
 
 #: The most items one step changes in one pass; the next pass takes the rest.
@@ -65,6 +66,7 @@ COMMITS = "commits"
 RETURNS = "returns"
 CONFIRMATIONS = "confirmations"
 CONSENT = "consent"
+WATCHES = "watches"
 
 
 @dataclass(frozen=True)
@@ -171,6 +173,10 @@ def _returns(conn: sqlite3.Connection) -> int:
     return service.return_due(conn, limit=LIMIT)
 
 
+def _watches(conn: sqlite3.Connection) -> int:
+    return service.sweep_watches(conn, limit=LIMIT)
+
+
 def _confirmations(conn: sqlite3.Connection) -> int:
     return closing.sweep_confirmations(conn, limit=LIMIT)
 
@@ -184,7 +190,8 @@ def _consent(conn: sqlite3.Connection) -> int:
 #: Words a lapsed session left unheard are recovered next (`waiting`), while the
 #: subscriptions that make it one of those sessions still stand. Work put off until
 #: a day that came, or until an item that closed by a path that did not bring it
-#: back, comes back next (`returns`). The commit records no client hook took follow,
+#: back, comes back next (`returns`). The watches whose moment, silence or expiry the
+#: clock brought end next (`watches`), on the items as the returns left them. The commit records no client hook took follow,
 #: decided by the holds the steps before left (`commits`). Whether anyone still works
 #: on a goal or stage awaiting confirmation is asked next (`confirmations`), once the
 #: passes before have released whoever does not. A cancel that waits for the sessions
@@ -195,6 +202,7 @@ STEPS: tuple[Step, ...] = (
     Step(WAITING, _waiting_pending, _waiting),
     Step(SUBSCRIPTIONS, _subscriptions_pending, _subscriptions),
     Step(RETURNS, _returns_pending, _returns),
+    Step(WATCHES, watches.pending, _watches),
     Step(COMMITS, commits.sweep_pending, _commits),
     Step(CONFIRMATIONS, closing.pending, _confirmations),
     Step(CONSENT, consent.sweep_pending, _consent),

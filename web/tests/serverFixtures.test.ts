@@ -177,6 +177,18 @@ describe('the server fixtures', () => {
     expect(back.events.at(-1)?.action).toBe('returned')
   })
 
+  it('list the watches waiting on a card, and record the ends of the others', () => {
+    const watched = cardItem('card-watched.json')
+    expect(watched.watches?.map(({ on, action, state }) => [on, action, state])).toEqual([
+      ['silence', 'to_triage', 'waiting'],
+    ])
+    expect(
+      watched.events
+        .filter(({ action }) => action.startsWith('watch_'))
+        .map(({ action }) => action),
+    ).toEqual(['watch_set', 'watch_set', 'watch_set', 'watch_cancelled', 'watch_fired'])
+  })
+
   it('say what work put off until new comments waits for, and that they came', () => {
     const { deferred } = cardItem('card-deferred-comments.json')
     expect([deferred?.until_item, deferred?.until_comments]).toEqual([null, 2])

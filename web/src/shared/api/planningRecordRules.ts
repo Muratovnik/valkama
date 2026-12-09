@@ -6,6 +6,7 @@
 
 import {
   blankable,
+  boundedList,
   boundedText,
   positiveInt,
   strictObject,
@@ -13,6 +14,7 @@ import {
   z,
 } from '@/shared/api/contract.ts'
 import { enumField, ISO } from '@/shared/api/platformApiGuards.ts'
+import { watchSchema } from '@/shared/api/watchModel.ts'
 
 /**
  * Why the take-next queue does not give an item, in the order a record names them:
@@ -66,7 +68,7 @@ const REFERENCE = () => boundedText(/^[A-Z][A-Z0-9]{1,7}-[1-9]\d{0,8}$/u, 20)
  * since when and who put it off; and when the condition came while the owner is asked whether to
  * take it up again.
  */
-export const deferredField = () =>
+const deferredField = () =>
   strictObject({
     until: boundedText(ISO, 96).nullable(),
     until_item: REFERENCE().nullable(),
@@ -90,7 +92,7 @@ export const deferredField = () =>
 const RETURN_CAUSES = ['date', 'comments', 'completed', 'cancelled', 'deleted'] as const
 
 /** Why and when an item came back, only while its newest move is the return. */
-export const returnedField = () =>
+const returnedField = () =>
   strictObject({
     because: enumField(RETURN_CAUSES),
     item: REFERENCE().nullable(),
@@ -102,11 +104,23 @@ export const returnedField = () =>
  * the texts taken off or reworded, each cut to 120 characters, and the items that took
  * steps away with their work. The history keeps them all, so neither list is bounded.
  */
-export const conditionsChangedField = () =>
+const conditionsChangedField = () =>
   strictObject({
     removed: z.array(blankable(120)),
     moved: z.array(strictObject({ to: REFERENCE(), count: positiveInt(true) })),
   })
+
+/**
+ * What a record says of the conditions the item waits on, each only while it holds: why it waits
+ * while put off and why it came back, what became of steps taken off, reworded or moved to another
+ * item, and the watches waiting on it.
+ */
+export const waitingShape = {
+  deferred: deferredField().optional(),
+  returned: returnedField().optional(),
+  conditions_changed: conditionsChangedField().optional(),
+  watches: boundedList(watchSchema, 20).optional(),
+}
 
 /**
  * A work item record, strict: it stands in a state or derives one as an accepted open

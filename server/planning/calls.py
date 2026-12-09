@@ -86,7 +86,7 @@ CLAUDE_HOOK_MISMATCH = "claude-hook-mismatch"
 MCP = "mcp"
 #: An authorized browser write: the owner's own UI.
 BROWSER = "browser"
-#: A command-line write. Reserved: no command writes Planning today.
+#: A command-line write: `valkama signal`.
 CLI = "cli"
 #: A write Valkama makes itself: releasing a lease that expired.
 VALKAMA = "valkama"

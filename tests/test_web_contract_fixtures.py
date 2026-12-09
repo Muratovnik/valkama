@@ -49,6 +49,7 @@ from server.planning import (
     requests,
     service,
     subscriptions,
+    watches,
 )
 from server.projects import project_registry
 from server.quota import samples
@@ -455,6 +456,37 @@ class _Scenario:
             ),
             "card-returned": self.http(
                 f"/api/modules/planning/work-item?{self.scope(reference=back)}"
+            ),
+        }
+
+    def watched(self) -> dict[str, dict]:
+        """A card with a watch waiting on it, one that fired on a signal with its note, and
+        one its setter cancelled."""
+
+        ref = str(self.tool("create_work_item", space=SPACE, title="Watched card")["reference"])
+        setter = calls.Identity(
+            state=calls.CONFIRMED,
+            source=calls.CLAUDE_HOOK,
+            session_id="6f1c2a8e-0000-4000-8000-0000000000f6",
+            client="claude",
+        )
+        conn = store.connect()
+        try:
+            with calls.bind(setter, "apply_work_item_changes"):
+                service.set_watch(conn, ref, {"on": "signal", "signal": "built"})
+                service.set_watch(
+                    conn, ref, {"on": "silence", "quiet_days": 2, "action": "to_triage"}
+                )
+                gone = service.set_watch(conn, ref, {"on": "signal", "signal": "gone"})
+                service.cancel_watch(conn, ref, gone["watch_id"])
+            with calls.bind(calls.Identity(state=calls.UNCONFIRMED, source=calls.CLI), "signal"):
+                service.send_signal(conn, ref, "built", "artifacts in out/")
+            conn.commit()
+        finally:
+            conn.close()
+        return {
+            "card-watched": self.http(
+                f"/api/modules/planning/work-item?{self.scope(reference=ref)}"
             ),
         }
 
@@ -1384,6 +1416,8 @@ class _Scenario:
                 "questions": {key: list(names) for key, names in composed.QUESTIONS.items()},
                 "decisions": {key: list(names) for key, names in composed.DECISIONS.items()},
             },
+            # Last, so no reference an answer above names moves.
+            **self.watched(),
         }
 
 

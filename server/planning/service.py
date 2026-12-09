@@ -49,6 +49,7 @@ from . import (
     triage,
     volumes,
     waiting,
+    watches,
     words,
 )
 from . import participants as working
@@ -2262,7 +2263,7 @@ def list_pins(conn: sqlite3.Connection, spaces: list[str]) -> list[dict]:
 
 
 #: The most characters one event's detail may hold; `_log` refuses a longer one.
-EVENT_DETAIL_LIMIT = 512
+EVENT_DETAIL_LIMIT = model.EVENT_DETAIL_LIMIT
 
 
 def transition_reason(reason: str, state_key: str) -> str:
@@ -2942,6 +2943,162 @@ def return_deferred(conn: sqlite3.Connection, due: deferral.Due) -> str | None:
             # proposes: Valkama asks, and the answer decides it.
             _ask_about_goal(conn, due.work_item_id, deferral.AUTHOR, by_agent=False)
     return reference
+
+
+# -- watches -----------------------------------------------------------------
+
+
+#: The question a watch that asks the owner puts on its item.
+WATCH_ASK_FIELDS = (
+    {
+        "id": "answer",
+        "label": "What next",
+        "type": "text",
+        "required": False,
+        "options": [],
+    },
+)
+
+
+@_marked
+def set_watch(
+    conn: sqlite3.Connection, reference: str, entry: object, *, author: str | None = None
+) -> dict:
+    """`watch`: put a watch on the item for the session the call proved; its record.
+
+    The condition is checked as it stands now (`watches.check`): one that cannot come
+    or has come already is refused, and so is a watch past the limits (`watches.put`).
+    """
+
+    if not isinstance(entry, Mapping):
+        raise model.PlanningError(f"{watches.TAG} watch is an object: send {{on, ...}}")
+    row = read_model.item_row(conn, reference)
+    spec = watches.check(
+        conn,
+        row,
+        entry,
+        resolve_item=lambda named: read_model.item_row(conn, named),
+        resolve_request=lambda named: _request_row(conn, named),
+    )
+    return watches.put(conn, row, spec, author=author)
+
+
+def _request_row(conn: sqlite3.Connection, named: object) -> sqlite3.Row:
+    found: sqlite3.Row | None = conn.execute(
+        "SELECT * FROM work_item_requests WHERE request_id = ?",
+        (questions.request_id(conn, named),),
+    ).fetchone()
+    if found is None:
+        raise model.PlanningError("that request does not exist")
+    return found
+
+
+@_marked
+def cancel_watch(
+    conn: sqlite3.Connection, reference: str, watch_id: object, *, author: str | None = None
+) -> dict:
+    """`watch_cancel`: end a waiting watch as cancelled; the owner cancels any, an agent
+    its own session's. The cancel is the caller's own write, so it wakes nobody."""
+
+    row = read_model.item_row(conn, reference)
+    watch = watches.cancellable(conn, row, str(watch_id))
+    by = "the owner" if calls.by_person() else "the session that set it"
+    watches.end(conn, watches.Due(watch, "cancelled", f"cancelled by {by}"), author=author)
+    return watches.record(conn, watches.row(conn, str(watch["watch_id"])))
+
+
+@_marked
+def send_signal(
+    conn: sqlite3.Connection,
+    reference: str,
+    name: object,
+    note: object = None,
+) -> dict:
+    """`signal`: fire every waiting watch on the item that waits for `name`; refused
+    (`signal_unexpected`) when none does. The note is kept as untrusted text. The watches
+    fire as Valkama's own call; the sender's call keeps a row of its own."""
+
+    row = read_model.item_row(conn, reference)
+    expecting = watches.signalled(conn, row, str(name) if isinstance(name, str) else "")
+    kept = watches.note_text(note)
+    fired = end_watches(
+        conn, [watches.Due(watch, "fired", f"the signal {name} came", kept) for watch in expecting]
+    )
+    return {"signal": name, "fired": fired}
+
+
+def end_watches(conn: sqlite3.Connection, dues: Sequence[watches.Due]) -> list[str]:
+    """End each watch as its `Due` says, as Valkama's own call (`watches.TOOL`); the ids
+    of those it ended. A fired watch does what it was set to do in the same write, and
+    what that writes brings no other watch (`watches.quiet`)."""
+
+    ended: list[str] = []
+    for due in dues:
+        with calls.bind(calls.valkama(), watches.TOOL), watches.quiet(conn):
+            act = None
+            if due.state == "fired":
+                watch = due.watch
+
+                def act(watch: sqlite3.Row = watch) -> str | None:
+                    return _watch_acts(conn, watch)
+
+            if watches.end(conn, due, act=act) is not None:
+                ended.append(str(due.watch["watch_id"]))
+    return ended
+
+
+def sweep_watches(conn: sqlite3.Connection, *, limit: int) -> int:
+    """The sweep's step: what the clock brought ends, at most `limit` watches."""
+
+    return len(end_watches(conn, watches.time_due(conn, limit)))
+
+
+def _watch_acts(conn: sqlite3.Connection, watch: sqlite3.Row) -> str | None:
+    """What a fired watch does beyond waking: its item back to triage, or a question to
+    the owner; what that did, in a line, or None for a wake."""
+
+    action = str(watch["action"])
+    if action == "wake":
+        return None
+    item_id = str(watch["work_item_id"])
+    row = read_model.item_by_id(conn, item_id)
+    reference = read_model.reference(conn, row)
+    if action == "ask":
+        questions.ask(
+            conn,
+            item_id,
+            kind="question",
+            prompt=(
+                f"A watch on {reference} fired: {watches.said(conn, watch)}."
+                " What should happen next?"
+            ),
+            fields=request_model.fields(list(WATCH_ASK_FIELDS)),
+            author=watches.AUTHOR,
+        )
+        return "the owner was asked"
+    state = read_model.state_by_id(conn, str(row["state_id"]))
+    if state["category"] == "triage":
+        return "it stood in triage already"
+    if state["is_terminal"]:
+        return "it is closed and stays so"
+    target = states.reachable(conn, row, "triage")
+    if target is None:
+        return "its workflow reaches no triage from where it stands; it stays"
+    conn.execute("SAVEPOINT planning_watch_action")
+    try:
+        _transition(
+            conn,
+            item_id,
+            str(target["state_id"]),
+            reason=f"a watch fired: {watch['watch_id']}",
+            author=watches.AUTHOR,
+        )
+    except model.PlanningError as error:
+        conn.execute("ROLLBACK TO planning_watch_action")
+        conn.execute("RELEASE planning_watch_action")
+        return f"it stays where it stood: {error}"
+    conn.execute("RELEASE planning_watch_action")
+    return "back to triage"
 
 
 def _put_off_ends(conn: sqlite3.Connection, identity: str, author: str | None) -> None:
@@ -4120,6 +4277,10 @@ def marking(conn: sqlite3.Connection, person: waiting.Place | None = None) -> It
     under it, so a write that changes how the goal stands (`Settled.moved`) ends it:
     work filed under it, the wait entered or left.
 
+    The outermost also reads the watches (`watches.frame`): what the write moved into
+    the state a watch waits for, and the question it answered, fire those watches at
+    its end (`end_watches`).
+
     `person` is where the history stood before a person's write, which the route
     passes to the frame it opens: what that write told nobody is left for the next
     session (`waiting.after_person`) after the wait is settled, so what entering it
@@ -4127,8 +4288,12 @@ def marking(conn: sqlite3.Connection, person: waiting.Place | None = None) -> It
     a person's act that ended the wait leaves no words behind it.
     """
 
-    with closing.frame(conn) as settled:
+    with watches.frame(conn) as write, closing.frame(conn) as settled:
         yield settled.entered
+        # The watches the write's moves and answers brought fire in the same write,
+        # before its containers settle, so what a watch's action moved settles with it.
+        if write is not None:
+            end_watches(conn, watches.event_due(conn, write))
     baselines.settle(conn, settled.marked)
     if person is not None:
         waiting.after_person(conn, person)

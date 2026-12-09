@@ -11,6 +11,9 @@
   git-hook ...             install, inspect and remove the Git commit hook
   runtime                  canonical backend/static identity for this checkout
   summary [--space KEY]    short planning-space report for session hooks
+  signal ITEM NAME [--note TEXT]
+                           fire the watches on ITEM that wait for the signal NAME;
+                           exits 1 when none waits for it
   released --space --repo --range
                            open work items whose commits a release range took in
   released --before-prepare --repo --product --version
@@ -64,8 +67,10 @@ from .hooks.statusline import INTERFACE as STATUSLINE_INTERFACE
 from .http_surface import serve_main
 from .mcp_surface import LEGACY_PROTOCOLS, MODERN_PROTOCOL, catalogue, mcp_main
 from .ops import adapter_check, configuration, doctor, export, git_hook, setup, skills
+from .planning import calls as planning_calls
 from .planning import item_projects_map
 from .planning import model as planning_model
+from .planning import service as planning_service
 from .planning import views as planning_views
 from .planning.display_links import HOOK_PATH
 from .platform import installed
@@ -76,6 +81,34 @@ from .store import connect, data_root, db_path, open_read_only
 from .telemetry import journal, usage_rebuild, usage_reread
 
 # --- session-probe summary and routa import ---------------------------------
+
+
+#: Who a signal sent from the command line is: unproven, as any command is.
+SIGNAL_IDENTITY = planning_calls.Identity(
+    state=planning_calls.UNCONFIRMED, source=planning_calls.CLI, client=planning_calls.CLI
+)
+
+
+def signal_main(reference: str, name: str, note: str | None) -> None:
+    """Send the signal `name` to the item: every watch on it waiting for that name fires.
+
+    A process outside Valkama says this way that what a watch waits for has happened.
+    One write, committed whole; a signal no waiting watch expects, or any other refusal,
+    writes nothing and exits 1 with the reason on stderr. The note reaches the session
+    that set the watch as untrusted text.
+    """
+
+    with contextlib.closing(connect()) as conn:
+        try:
+            with planning_calls.bind(SIGNAL_IDENTITY, "signal"):
+                answer = planning_service.send_signal(conn, reference, name, note)
+        except planning_model.PlanningError as error:
+            conn.rollback()
+            print(f"valkama signal: {error}", file=sys.stderr)
+            raise SystemExit(1) from error
+        conn.commit()
+    fired = answer["fired"]
+    print(f"signal {name}: {len(fired)} watch{'' if len(fired) == 1 else 'es'} fired")
 
 
 def summary_main(space: str | None) -> None:
@@ -1213,6 +1246,12 @@ def main(argv: list[str] | None = None) -> None:
         metavar="DIRECTORY",
         help="with --dry-run, make the copy in this directory and keep it there",
     )
+    signal_cmd = commands.add_parser(
+        "signal", help="fire the watches on an item that wait for a signal of this name"
+    )
+    signal_cmd.add_argument("item", help="the item's reference, such as MAIN-12")
+    signal_cmd.add_argument("name", help="the signal: 1 to 40 of a-z, 0-9 and -")
+    signal_cmd.add_argument("--note", default=None, help="at most 500 characters for the setter")
     transcripts_cmd = commands.add_parser("transcripts", help="act on the transcript archive")
     transcripts_sub = transcripts_cmd.add_subparsers(dest="transcripts_command", required=True)
     purge_cmd = transcripts_sub.add_parser(
@@ -1427,6 +1466,8 @@ def main(argv: list[str] | None = None) -> None:
         )
     elif options.command == "summary":
         summary_main(options.space)
+    elif options.command == "signal":
+        signal_main(options.item, options.name, options.note)
     elif options.command == "released":
         _released_main(options)
     elif options.command == "scopes":

@@ -287,22 +287,14 @@ root's `comment_id` back to the agent that delegated.
 one button: see [the tool reference](references/tools.md#comments-and-threads).
 
 **Telling another item.** A number in a text is a link and tells nobody. To tell
-the work on another item, name it in `mentions`: the batch's `comment`,
-`comments`, `summary` and `update` with a `description` take up
-to 5 references, on a root or a reply, and a session names one item at most 3 times
-an hour (`mention_limit` refuses the fourth: write once on that item instead). A
-summary or a description saved again tells only the items the text it replaces did
-not name, so rewriting one wakes nobody twice. The text stays where it is, each
-item named keeps a record of it that its `mentions` part reads, and every comment
-lists the items it told in its own `mentions`. The answer says, per item, who
-holds it in `holders`, and in `told` why nobody will hear it: no holder yet (it
-waits for whoever takes the item), the item is closed, or the call proved no
-session. Naming the item written on, or an item twice, is refused. Tell an item
-only with news for the work there.
+the work on another item, name it in `mentions`, as [the tool reference](references/tools.md#telling-another-item)
+says, and only with news for the work there.
 
 **Asking another session.** When you need another session's answer before you go on — a choice,
 a yes or no — ask it with `addressees`, as [the tool reference](references/tools.md#asking-another-session)
 says. To talk a question over with another session and settle it together, follow [the discussion protocol](references/discussion.md).
+
+**Waiting for something.** To be woken once when an item reaches a state, a question is answered, a day comes or a process signals, set a `watch`: see [watches](references/watches.md).
 
 **Resolved threads.** The batch's `resolutions` mark a thread's root resolved
 with a one-line decision, and `reopen: true` removes the mark, up to 100 roots in

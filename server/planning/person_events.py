@@ -170,7 +170,12 @@ _DEFERRED_CONTAINER = (
 #: act does, and waits on a goal or stage nobody works on for the next session that takes
 #: work there (`waiting`). A goal or stage awaiting its confirmation asks to be confirmed,
 #: which is the point of saying so; a lease that ran out is told at the next tool call.
-SERVER_ASKS: frozenset[str] = frozenset({"awaiting_confirmation"})
+#: A watch that fired or ran out asks for the session that set it (`WATCH_KINDS`).
+SERVER_ASKS: frozenset[str] = frozenset({"awaiting_confirmation", "watch_fired", "watch_expired"})
+#: The kinds of a watch's end that wake. Each wakes within the hourly limit of other
+#: sessions' wakes (`counted`); the hook lifts the limit for the session that set the
+#: watch, and keeps a watch set to wake its setter alone from waking anyone else.
+WATCH_KINDS: frozenset[str] = frozenset({"watch_fired", "watch_expired"})
 
 #: The call that edits an item's fields, and those fields' columns by the name
 #: `calls.call_id` records. The one place a name read back from a row meets SQL.
@@ -419,7 +424,7 @@ def valkama_since(
     found = []
     for row in conn.execute(_VALKAMA_EVENTS, (work_item_id, after, VALKAMA)).fetchall():
         if str(row[1]) in KINDS:
-            found.append((int(row[4]), _by_valkama(_event_entry(conn, row, work_item_id))))
+            found.append((int(row[4]), _by_valkama(conn, _event_entry(conn, row, work_item_id))))
     return found
 
 
@@ -444,10 +449,28 @@ def unheard(conn: sqlite3.Connection, work_item_id: str, after: int) -> list[tup
     return sorted([*found, *asking], key=lambda pair: pair[0])
 
 
-def _by_valkama(entry: dict) -> dict:
+def watch_setter(conn: sqlite3.Connection, event_id: int) -> tuple[str, str] | None:
+    """Who set the watch an event ended, and whom it wakes: its session and `wakes`."""
+
+    found = conn.execute(
+        "SELECT session_id, wakes FROM work_item_watches WHERE ended_event = ?", (event_id,)
+    ).fetchone()
+    return None if found is None else (str(found[0]), str(found[1]))
+
+
+def _by_valkama(conn: sqlite3.Connection, entry: dict) -> dict:
+    """Valkama's record as told: `asks` for a kind that asks for a session; a watch's
+    end also `counted`, with the session that set it and whom it wakes, for the hook to
+    lift the limit for that session and keep a watch for its setter alone from others."""
+
     entry["via"] = VALKAMA
     if entry["kind"] in SERVER_ASKS:
         entry["asks"] = True
+    if entry["kind"] in WATCH_KINDS:
+        entry["counted"] = True
+        setter = watch_setter(conn, int(entry["event_id"]))
+        if setter is not None:
+            entry["watch_setter"], entry["watch_wakes"] = setter
     return entry
 
 
@@ -567,7 +590,7 @@ def tree_since(
             continue
         entry = _event_entry(conn, row, item)
         if speaker == VALKAMA:
-            entry = _by_valkama(entry)
+            entry = _by_valkama(conn, entry)
         elif speaker != BROWSER:
             entry = _spoken(entry, row[9], row[10])
         found.append(((int(row[4]), 2, int(row[0])), item, entry))
@@ -793,7 +816,7 @@ def blocker_changes(
             if str(row[8] or "").startswith(("/api/planning/", "/api/modules/planning/")):
                 found.append((int(row[5]), entry))
         elif source == VALKAMA:
-            found.append((int(row[5]), _by_valkama(entry)))
+            found.append((int(row[5]), _by_valkama(conn, entry)))
         elif row[6] == "confirmed" and source != LAUNCH and row[9] is not None:
             found.append((int(row[5]), _spoken(entry, row[9], row[10])))
     return found

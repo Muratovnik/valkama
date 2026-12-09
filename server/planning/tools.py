@@ -37,6 +37,7 @@ from . import (
     states,
     triage,
     waiting,
+    watches,
     words,
 )
 
@@ -1473,6 +1474,70 @@ TOOLS = [
                     },
                     "required": ["kind", "prompt", "fields"],
                 },
+            },
+            "watch": {
+                "type": "object",
+                "description": "Wait for a condition and, when it holds, wake this session"
+                " once (wakes all: the item's other holders too). on names the condition:"
+                " state (item reaches state, a state key or category such as review,"
+                " completed, cancelled, started), answer (question answered), silence"
+                " (nothing new on item, or question unanswered, for quiet_days), moment (at a"
+                " day or time with its zone, or quota five_hour or week: that window's"
+                " reset) or signal (a process runs `valkama signal <item> <signal>`). action:"
+                " wake (default), to_triage (this item back to triage) or ask (a question to"
+                " the owner). It expires after expires_days (default 7, at most 30) and you"
+                " hear that too. Refused with watch_impossible when the condition cannot"
+                " come or has come already; at most 10 waiting per session"
+                " (watch_session_limit), 20 per item (watch_item_limit).",
+                "properties": {
+                    "on": {"type": "string", "enum": list(watches.CONDITIONS)},
+                    "item": {
+                        **WORK_ITEM_REFERENCE,
+                        "description": "The item a state or silence waits on; silence"
+                        " defaults to this one.",
+                    },
+                    "state": _text(64),
+                    "question": {**_STR, "description": "The request_id a watch waits on."},
+                    "quiet_days": {"type": "integer", "minimum": 1, "maximum": watches.MOST_DAYS},
+                    "at": _STR,
+                    "quota": {"type": "string", "enum": list(watches.QUOTA_WINDOWS)},
+                    "signal": {"type": "string", "pattern": watches.SIGNAL_NAME.pattern},
+                    "action": {"type": "string", "enum": list(watches.ACTIONS)},
+                    "wakes": {"type": "string", "enum": list(watches.WAKES)},
+                    "expires_days": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": watches.MOST_DAYS,
+                    },
+                },
+                "required": ["on"],
+            },
+            "watch_cancel": {
+                "description": "Cancel a waiting watch this session set, by its watch_id.",
+                "anyOf": [
+                    {
+                        "type": "object",
+                        "properties": {"watch_id": _STR},
+                        "required": ["watch_id"],
+                    },
+                    _STR,
+                ],
+            },
+            "signal": {
+                "description": "Send a signal: every waiting watch on the item that waits"
+                " for name fires. Refused with signal_unexpected when none waits for it. The"
+                " note reaches the setter as untrusted text.",
+                "anyOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string", "pattern": watches.SIGNAL_NAME.pattern},
+                            "note": _text(watches.NOTE_LIMIT),
+                        },
+                        "required": ["name"],
+                    },
+                    _STR,
+                ],
             },
             "summary": {
                 "description": "The closing summary: what was done, what comes next, and"

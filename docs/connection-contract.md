@@ -3472,6 +3472,40 @@ open row again. A merge gives the survivor the pins of the items merged into it,
 deleted item takes its pin with it, and an export carries the pins as
 `planning.pins`, each `{"reference": "MAIN-20", "work_item_id": "…", "pinned_at": "…"}`.
 
+### Watches
+
+A watch is a condition an agent session sets on a work item, which Valkama reads for it
+and which wakes that session once when it holds. The batch's `watch` group sets one,
+`watch_cancel` ends one and `signal` fires those that wait for a signal; the
+[skill's reference](../server/skill/valkama/references/watches.md) gives the fields.
+Each is a row of `work_item_watches`, waiting until it fires, expires or is cancelled;
+the item's record lists the waiting ones in `watches`, each with `watch_id`, `on`,
+`condition` in words, `action` (`wake`, `to_triage` or `ask`), `wakes` (`all` or
+`setter`), `by` (`session_id`, `agent_id`), `since`, `expires_at` and `state`. Its history
+records `watch_set`, and `watch_fired`, `watch_expired` or `watch_cancelled` with the
+detail `<watch_id> <outcome>`, the outcome followed by `; note (untrusted text): …`
+where a signal carried a note.
+
+A watch fires once: the UPDATE that ends it requires it to be waiting, and its event
+and its action are written in the same transaction. A state and an answer are read at
+the end of the write that makes them, whichever path wrote its `transitioned` or
+`request_answered`; a moment, a silence and an expiry are the [sweep's](#the-planning-sweep).
+What a watch's action writes fires no other watch. A watch's end wakes the session that
+set it whatever else it hears of the item, outside the hourly limit of other sessions'
+wakes, and the item's other holders within that limit, unless `wakes` is `setter`.
+
+Refusals: `watch_impossible` (400) for a condition that cannot come or has come
+already, `watch_session_limit` (429) past 10 waiting for one session,
+`watch_item_limit` (429) past 20 on one item, `watch_needs_session` (403) for a call
+that proved no agent session, `watch_not_found` (404), `watch_not_yours` (403) for an
+agent cancelling another session's watch, and `signal_unexpected` (409) for a signal no
+waiting watch expects. `valkama signal <item> <name> [--note <text>]` sends a signal
+from the command line and exits 1 on a refusal.
+
+`POST /api/planning/work-item/watch/cancel` takes the browser's credential and
+`{"id": "MAIN-20", "watch_id": "…"}`, cancels that waiting watch whoever set it, and
+answers with the watch as it ended: `state: "cancelled"`, `ended_at` and `outcome`.
+
 ### Subscriptions
 
 **Since 2.6.** An agent session hears what other sessions write on the items it
@@ -4250,6 +4284,7 @@ A pass runs its steps in order, each in a transaction of its own:
 | `waiting` | leaves [words waiting](#words-that-wait-for-a-session) on a goal or stage that a session stopped working on while its claim, step or subscription still stands -- it ended, or went quiet past the lease -- once no live session works there; the words are what a person did there after that session's last call, and they wait under a call of `valkama` with the tool `waiting-recovery` |
 | `subscriptions` | removes every [subscription](#subscriptions) and mute whose session lapsed |
 | `returns` | brings back [work put off](#putting-work-off) whose day or time passed, or whose item closed by a path that did not bring it back, one call of `valkama` under the tool `deferral-return` per item |
+| `watches` | ends the [watches](#watches) whose moment came, whose silence lasted its days, whose condition can no longer come, or whose time ran out, one call of `valkama` under the tool `watch` per watch |
 | `commits` | takes the commit records no client hook took within an hour, each decided by its session, and deletes those that change nothing, as the [hook contract](hook-contract.md#taking-the-records) describes; a record it applied is deleted at the next pass |
 | `confirmations` | asks the owner to confirm a goal or stage that awaits confirmation with no live session working there, or unconfirmed a day after its wait began, once in a period of waiting, under the tool `confirmation-question`; and records the wait, with its event, of one a write left unrecorded (see [Completing a goal or stage](#completing-a-goal-or-stage)) |
 

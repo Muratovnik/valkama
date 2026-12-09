@@ -342,6 +342,7 @@ source_modules = [
   "server.planning.standing",
   "server.planning.transitions",
   "server.planning.triage",
+  "server.planning.watches",
 ]
 forbidden_modules = [
   "server.planning.api",

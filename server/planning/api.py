@@ -49,6 +49,7 @@ from . import (
     views,
     volumes,
     waiting,
+    watches,
 )
 
 PLANNING_API_INTERFACE = f"{model.PLANNING_INTERFACE}-api"
@@ -148,6 +149,8 @@ def error_response(error: BaseException) -> tuple[int, dict]:
             }
         }
     if isinstance(error, images.ImageRefusedError):
+        return error.status, {"error": {"code": error.code, "message": str(error)}}
+    if isinstance(error, watches.WatchRefusedError):
         return error.status, {"error": {"code": error.code, "message": str(error)}}
     if isinstance(error, model.WorkItemNotFoundError):
         return 404, {"error": {"code": "not_found", "message": str(error)}}
@@ -1038,6 +1041,14 @@ def _merge(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     )
 
 
+def _cancel_watch(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
+    """The owner cancels a waiting watch on an item, whoever set it; its record."""
+
+    return service.cancel_watch(
+        conn, _text(payload, "id"), payload.get("watch_id"), author=_author(payload)
+    )
+
+
 def _pin(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     """Pin an item for the person, or unpin it, and answer with the live-work frame."""
 
@@ -1486,6 +1497,11 @@ APPLY_GROUPS: tuple[tuple[str, frozenset[str]], ...] = (
             }
         ),
     ),
+    # A watch, its cancel and a signal: each one object, after the questions a watch may
+    # name and before a transition, whose move the end of the write reads for them.
+    ("watch", watches.WATCH_FIELDS),
+    ("watch_cancel", watches.CANCEL_FIELDS),
+    ("signal", watches.SIGNAL_FIELDS),
     ("summary", frozenset({"done", "next", "why", "friction", "list", "mentions"})),
     # A boolean, not an object: `_steps` takes it whole. It stands beside no state change.
     ("triage_seen", frozenset()),
@@ -1524,7 +1540,12 @@ MAX_APPLY_ENTRIES = 100
 _COMMENT_ANSWER = ("comment_id", "reply_to", "reply_to_request", "list_request_id", "mentions")
 
 #: The groups whose entry may be one text, read as the object with that text at this field.
-_SHORTHANDS = {"checklist_ticks": "item_id", "transition": "state"}
+_SHORTHANDS = {
+    "checklist_ticks": "item_id",
+    "transition": "state",
+    "watch_cancel": "watch_id",
+    "signal": "name",
+}
 #: The groups whose text cannot be read as an object, with the object their refusal shows,
 #: so the caller writes it in its next call: a summary's text does not say what was done
 #: and what comes next apart.
@@ -1747,6 +1768,16 @@ def _apply_step(
         if asked.get("status") == "answered":
             names += ("status", "answers", "note")
         return {}, {name: asked[name] for name in names}
+    if group == "watch":
+        return {}, service.set_watch(conn, _text(base, "id"), entry, author=_author(base))
+    if group == "watch_cancel":
+        cancelled = service.cancel_watch(
+            conn, _text(base, "id"), entry.get("watch_id"), author=_author(base)
+        )
+        return {}, {name: cancelled[name] for name in ("watch_id", "state", "outcome")}
+    if group == "signal":
+        sent = service.send_signal(conn, _text(base, "id"), entry.get("name"), entry.get("note"))
+        return {}, sent
     if group == "summary":
         beside = {name: entry[name] for name in ("list", "mentions") if name in entry}
         summary = {name: value for name, value in entry.items() if name not in beside}
@@ -2051,6 +2082,7 @@ _WRITES: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], dict]] =
     "/api/planning/work-item/link": _link,
     "/api/planning/work-item/merge": _merge,
     "/api/planning/work-item/pin": _pin,
+    "/api/planning/work-item/watch/cancel": _cancel_watch,
     "/api/planning/work-item/summary": _summary,
     "/api/planning/work-item/comment": _comment,
     "/api/planning/work-item/comment/resolve": _resolve,

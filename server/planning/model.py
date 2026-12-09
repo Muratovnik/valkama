@@ -910,6 +910,8 @@ def labels_change(before: list[str], after: list[str] | None) -> str | None:
 #: and every character one JSON writes as a six-character escape (`\u0001`). Over the
 #: limit of a detail a caller writes, which a full set of long labels would break.
 _LONGEST_SET = ["\x01" * MAX_LABEL_LENGTH] * MAX_LABELS
+#: The most characters one event's detail may hold, but a `labels_changed` one.
+EVENT_DETAIL_LIMIT = 512
 LABELS_DETAIL_LIMIT = len(dumps({"from": _LONGEST_SET, "to": _LONGEST_SET}))
 
 

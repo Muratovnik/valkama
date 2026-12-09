@@ -24,11 +24,9 @@ import { itemProjectsField } from '@/shared/api/itemProjectsModel.ts'
 import { liveWorkMapSchema } from '@/shared/api/liveWorkModel.ts'
 import { eventSchema } from '@/shared/api/planningEventActions.ts'
 import {
-  conditionsChangedField,
-  deferredField,
   lapsedClaimField,
   recordObject,
-  returnedField,
+  waitingShape,
   withheldField,
 } from '@/shared/api/planningRecordRules.ts'
 import {
@@ -446,11 +444,8 @@ const workItemShape = {
   participants: boundedList(participantSchema, 50).optional(),
   // What a goal's or stage's confirmer checks, only while it awaits confirmation.
   confirmation: confirmationSchema.optional(),
-  // Why it waits while put off, and why it came back while it stands in triage after that.
-  deferred: deferredField().optional(),
-  returned: returnedField().optional(),
-  // What became of steps taken off, reworded or moved to another item, once any were.
-  conditions_changed: conditionsChangedField().optional(),
+  // Why it waits while put off or came back, what became of steps, and the watches waiting on it.
+  ...waitingShape,
   // A transition answers with these; a plain read does not.
   warnings: z.array(serverText()).optional(),
   overridden: uniqueList(boundedText(ID, 64), 16).optional(),

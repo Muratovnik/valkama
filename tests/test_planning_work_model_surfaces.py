@@ -361,6 +361,7 @@ HTTP_WRITES: dict[str, list[Args]] = {
         lambda case: {"id": case.refs["y"], "items": [case.refs["u"]]}
     ],
     "/api/planning/work-item/pin": [_with(_ids(id="G"), pinned=True)],
+    "/api/planning/work-item/watch/cancel": [_with(_ids(id="b"), watch_id=lambda case: case.watch)],
     "/api/planning/work-item/summary": [_with(_ids(id="K"), summary=SUMMARY)],
     "/api/planning/work-item/comment": [_with(_ids(id="S"), body="A note on the stage")],
     "/api/planning/work-item/comment/resolve": [
@@ -541,6 +542,7 @@ class Surfaces(unittest.TestCase):
     pending: str
     answered: str
     step: str
+    watch: str
     comment: int
     report: int
     revision: int
@@ -581,6 +583,15 @@ class Surfaces(unittest.TestCase):
         cls.accepted = {tree.refs[name]: state for name, state in ORACLE_DERIVED.items()}
         checklist = service.set_checklist(conn, tree.refs["b"], [{"text": "Read the parser"}])
         cls.step = str(checklist["checklist"][0]["id"])
+        # A watch an agent set on b, which the owner's cancel route takes off.
+        agent = calls.Identity(
+            state=calls.CONFIRMED,
+            source=calls.MCP,
+            session_id="0a000000-0000-4000-8000-00000000000a",
+        )
+        with calls.bind(agent, "apply_work_item_changes"):
+            set_ = service.set_watch(conn, tree.refs["b"], {"on": "signal", "signal": "go"})
+        cls.watch = str(set_["watch_id"])
         cls.comment = int(service.comment_work_item(conn, tree.refs["G"], "A word")["comment_id"])
         reported = service.report_work_item(conn, tree.refs["G"], SUMMARY)
         cls.report = int(reported["comments"][-1]["id"])

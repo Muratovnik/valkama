@@ -23,6 +23,7 @@ import json
 import os
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest import mock, skipUnless
 
@@ -30,7 +31,7 @@ from server import mcp_surface, processes
 from server.alerts import settings as alert_settings
 from server.hooks import codex_notice, codex_wake, entry, marks, notify
 from server.ops import configuration
-from server.planning import calls, model, requests, service
+from server.planning import calls, leases, model, requests, service, sweep
 from tests.test_hooks_tree_notices import (
     A1,
     AS_A1,
@@ -350,6 +351,34 @@ class IdleWakeTests(CodexHarness):
             id=asked["request_id"],
             expected_revision=asked["revision"],
         )
+
+    def watch_fires(self) -> None:
+        """X sets a watch on T5 for two minutes ahead, and the sweep finds it come."""
+
+        now = datetime.now(UTC).replace(microsecond=0)
+        at = (now + timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.agent("apply_work_item_changes", AS_X, id=self.t5, watch={"on": "moment", "at": at})
+        with mock.patch.object(leases, "utc_now", lambda: now + timedelta(minutes=3)):
+            done = sweep.run_pass(self.conn)
+        self.assertEqual(1, done.changed.get(sweep.WATCHES))
+
+    def test_a_watch_that_fires_wakes_the_idle_codex_session_that_set_it(self) -> None:
+        # Codex wakes enabled by the file the owner writes, not by the variable.
+        del self.wake_env["VALKAMA_CODEX_WAKE_EXECUTABLE"]
+        enabled = Path(self.wake_env["USERPROFILE"]) / ".valkama" / codex_wake.EXECUTABLE_FILE
+        enabled.parent.mkdir(exist_ok=True)
+        enabled.write_text(sys.executable, encoding="utf-8")
+        arguments = self.arm()
+        self.watch_fires()
+        self.assertEqual(f"Valkama · Work item updated · {self.t5}", self.queued_message(arguments))
+
+    def test_without_codex_wakes_enabled_a_watch_wakes_no_codex_session(self) -> None:
+        del self.wake_env["VALKAMA_CODEX_WAKE_EXECUTABLE"]
+        self.wake_hook("user-prompt-submit", prompt="Wait for the watch.")
+        self.assertEqual(self.wake_hook("stop", stop_hook_active=False), b"")
+        self.spawn.assert_not_called()
+        self.watch_fires()
+        self.spawn.assert_not_called()
 
     def test_withdrawn_question_leaves_codex_idle_until_a_pending_question_arrives(self) -> None:
         arguments = self.arm()
