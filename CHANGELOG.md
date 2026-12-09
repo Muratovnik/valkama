@@ -13,13 +13,9 @@ checkouts are therefore distinguishable even at the same version.
 
 ## [Unreleased]
 
-### Breaking Changes
+## [3.1.0](https://github.com/Muratovnik/valkama/compare/v3.0.1...v3.1.0) (2026-12-09)
 
-- Valkama needs Python 3.14 or newer: its standard library reads the history Codex
-  compresses. On an older Python, `valkama.py` names the version it needs and stops.
-  Install a newer Python and run `python valkama.py launcher install` with it.
-
-### Features
+### Highlights
 
 - Analytics shows how agent work unfolded in Timeline and what held it up in
   Waits. Open a longest wait at its moment on the timeline, or read the same
@@ -28,12 +24,28 @@ checkouts are therefore distinguishable even at the same version.
   Read it in Context composition, from an item's Agents tab, or with
   `valkama usage context` and the `read_context_usage` MCP tool.
 
+### Breaking Changes
+
+- Valkama needs Python 3.14 or newer to read compressed Codex history
+  ([6448113](https://github.com/Muratovnik/valkama/commit/6448113932b9087db2de3232470120538101a84a)).
+  Install Python 3.14 or newer and use it to run `python valkama.py launcher install`.
+- Upgrading a 3.0 store raises its schema to 30. Stop the listener and agent
+  sessions, then use `valkama migrate 3.1` from the 3.1 build. The command keeps a
+  verified `pre3.1` snapshot and reads saved history again. To return to 3.0, restore
+  that snapshot and pin the former release. See
+  [the upgrade guide](docs/guides/store-upgrades.md).
+
+### Features
+
+- **skill:** two agent sessions settle a question together on one work item ([de1d555](https://github.com/Muratovnik/valkama/commit/de1d555a81afb0b559867cb9368aba54460f0e7f))
+- **analytics:** add timelines, waits and context composition ([e603f2b](https://github.com/Muratovnik/valkama/commit/e603f2b240c7cce85117e50242ae16fe98bb8111))
+- **analytics:** show background work beside the executor's work ([8bea0db](https://github.com/Muratovnik/valkama/commit/8bea0db0c086e5ebccdbfb22eeac0aaa12a8278e))
+
 ### Bug Fixes
 
-- Usage counts every Codex thread: one Codex compressed after a week, a child thread
-  started days after its parent, a session whose client reported no rollout, and a
-  thread Valkama has no session of, which counts to the project of the folder it ran in.
-  A compressed thread no longer shows as gone, so its card offers to open it again.
+- **analytics:** keep the main columns together in narrow tables ([d0fe8f8](https://github.com/Muratovnik/valkama/commit/d0fe8f8fac7cdb23acac16d563a51725b1fa5978))
+- **analytics:** show short durations as under one minute ([96193a0](https://github.com/Muratovnik/valkama/commit/96193a0ef1aa4abfc961f2e8f57f888827dea84a))
+- **usage:** include compressed Codex sessions, delayed child threads and threads without a registered session ([e603f2b](https://github.com/Muratovnik/valkama/commit/e603f2b240c7cce85117e50242ae16fe98bb8111))
 
 ## [3.0.1](https://github.com/Muratovnik/valkama/compare/v3.0.0...v3.0.1) (2026-12-09)
 
