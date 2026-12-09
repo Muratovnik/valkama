@@ -90,17 +90,9 @@ test('opens a plain address on the overview, its parts in order at 1440×900', a
   expect(new Set(row.map((card) => card.top)).size).toBe(1)
   expect(row.every((card) => card.top > (chart?.bottom ?? 0))).toBe(true)
   expect(row[0]?.left).toBe(tiles?.left)
-  await expect(panel.locator('.overview-cards h3')).toHaveText([
-    'What changed',
-    'Tasks',
-    'Models',
-    'Projects',
-  ])
-  // The page's read and the same days of the week before, the accounts, the steps of the week
-  // before for the outline, and the rail's ten, one a dimension; the rail's tiles of tasks and
-  // accounts are the page's own reads, and each card the page's own read is not by is the rail's
-  // tile of that dimension, so neither asks again.
-  // The context tile has its own read and shares it with the context section.
+  const cardTitles = panel.locator('.overview-cards h3')
+  await expect(cardTitles).toHaveText(['What changed', 'Tasks', 'Models', 'Projects'])
+  // The context tile shares its listing read. The overview and rail share period reads.
   expect(new Set(asked).size).toBe(asked.length)
   const reads = asked.map((url) => new URL(url).searchParams)
   const context = reads.filter((query) => query.get('group_by') === 'context_source')
