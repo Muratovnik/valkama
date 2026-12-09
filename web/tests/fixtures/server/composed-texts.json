@@ -149,6 +149,54 @@
       "signal"
     ]
   },
+  "outcomes": {
+    "came": [
+      "reference",
+      "state",
+      "did"
+    ],
+    "answered": [
+      "did"
+    ],
+    "silent": [
+      "question",
+      "days",
+      "did"
+    ],
+    "moment": [
+      "at",
+      "quota",
+      "did"
+    ],
+    "signal": [
+      "signal",
+      "did"
+    ],
+    "ran_out": [],
+    "deleted": [],
+    "closed": [
+      "reference",
+      "closed",
+      "state"
+    ],
+    "unanswerable": [
+      "status"
+    ],
+    "not_waiting": [],
+    "cancelled": [
+      "by"
+    ]
+  },
+  "outcome_acts": {
+    "asked": [],
+    "to_triage": [],
+    "in_triage": [],
+    "closed": [],
+    "no_triage": [],
+    "refused": [
+      "refusal"
+    ]
+  },
   "actions": {
     "transition": [
       "reference",

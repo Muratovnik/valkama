@@ -3,7 +3,9 @@
  * said in the interface's language from the key and values the server sends beside its English,
  * what it does when the condition comes, until when it waits and which session set it, and the owner cancels any of them, asked first in place. The card then reads its item
  * again, and the cancelled watch is gone; a refused cancel stands in the band under the bar in the
- * server's words. The rows keep to the drawer at a wide, a laptop's and a phone's width.
+ * server's words. The rows keep to the drawer at a wide, a laptop's and a phone's width. The
+ * card's system events say each watch set and how each ended in the interface's language, from
+ * the watch the server gives each such event, and the move back to triage a watch made.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -55,6 +57,85 @@ const SIGNAL = {
 
 type Sent = Record<string, unknown>
 
+const MOMENT = '00000000-0000-4000-8000-000000000088'
+const CLOSED = '00000000-0000-4000-8000-000000000089'
+const VALKAMA = { state: 'unconfirmed', source: 'valkama', session_id: null, agent_id: null }
+const SETTER = {
+  ...VALKAMA,
+  state: 'confirmed',
+  source: 'claude-hook',
+  session_id: SILENCE.by.session_id,
+}
+const watched = (watch: object) => ({
+  condition: SILENCE.condition_message,
+  action: 'to_triage',
+  outcome: null,
+  note: null,
+  ...watch,
+})
+/**
+ * A watch set and fired at a moment, its move back to triage, one that expired as its card closed
+ * elsewhere and one the owner cancelled, each with the English line an agent reads.
+ */
+const EVENTS = [
+  {
+    action: 'watch_set',
+    detail: `${SILENCE.watch_id} ${SILENCE.condition}: to_triage`,
+    author: 'worker-a',
+    at: '2026-08-13T08:00:00Z',
+    identity: SETTER,
+    watch: watched({}),
+  },
+  {
+    action: 'watch_fired',
+    detail: `${MOMENT} the moment came: 2026-08-14T09:00:00Z; back to triage`,
+    author: 'valkama',
+    at: '2026-08-14T09:00:00Z',
+    identity: VALKAMA,
+    watch: watched({
+      condition: { key: 'moment', values: { at: '2026-08-14T09:00:00Z', quota: false } },
+      outcome: {
+        key: 'moment',
+        values: { at: '2026-08-14T09:00:00Z', quota: false, did: { key: 'to_triage', values: {} } },
+      },
+    }),
+  },
+  {
+    action: 'transitioned',
+    detail: `triage: a watch fired: ${MOMENT}`,
+    author: 'valkama',
+    at: '2026-08-14T09:00:01Z',
+    identity: VALKAMA,
+  },
+  {
+    action: 'watch_expired',
+    detail: `${CLOSED} MAIN-7 closed in cancelled; review will not come`,
+    author: 'valkama',
+    at: '2026-08-14T10:00:00Z',
+    identity: VALKAMA,
+    watch: watched({
+      condition: { key: 'state', values: { reference: 'MAIN-7', state: 'review' } },
+      action: 'wake',
+      outcome: {
+        key: 'closed',
+        values: { reference: 'MAIN-7', closed: 'cancelled', state: 'review' },
+      },
+    }),
+  },
+  {
+    action: 'watch_cancelled',
+    detail: `${SIGNAL.watch_id} cancelled by the owner`,
+    author: 'user',
+    at: '2026-08-14T11:00:00Z',
+    identity: { ...VALKAMA, source: 'browser' },
+    watch: watched({
+      condition: SIGNAL.condition_message,
+      action: 'ask',
+      outcome: { key: 'cancelled', values: { by: 'owner' } },
+    }),
+  },
+]
+
 /**
  * The card with both watches until a cancel is answered, and with the one not cancelled from
  * then on; every cancel as the server receives it, answered with `answer`.
@@ -73,6 +154,7 @@ async function openCard(
     card: (read) => ({
       ...read,
       watches: sent.length ? [SIGNAL] : [SILENCE, SIGNAL],
+      events: [...(read.events as object[]), ...EVENTS],
     }),
   })
   await page.route(`**${CANCEL}`, async (route) => {
@@ -248,6 +330,37 @@ test('a refused cancel stands under the bar in the server’s words, and the wat
   await expect(listed).toHaveCount(2)
   await page.screenshot({
     path: info.outputPath('watches-refused-390.png'),
+    animations: 'disabled',
+  })
+})
+
+test('in Russian at 390px the system events say each watch set and how each ended', async ({
+  page,
+}, info) => {
+  const { drawer } = await openCard(page, 390, undefined, 'ru')
+  await drawer.getByRole('tab', { name: 'Системные события', exact: true }).click()
+  const details = drawer.locator('.entry-detail')
+  // A moment and a state are named as everywhere on the card, so only their shape is held here.
+  const said = [
+    `когда в ${workItemRef.reference} 2 дня не будет ничего нового: вернуть в разбор`,
+    /^наступил момент: .+; карточка вернулась в разбор$/u,
+    /: сработал наблюдатель$/u,
+    /^MAIN-7 закрыта в состоянии «[^»]+»; «[^»]+» уже не наступит$/u,
+    'снят владельцем',
+  ]
+  await expect(details.first()).toBeVisible()
+  for (const words of said) await expect(details.filter({ hasText: words })).toHaveCount(1)
+  await expect(details.filter({ hasText: /cancelled|review/u })).toHaveCount(0)
+  // None of the server's English lines stands in a row: each is said from its key and values.
+  for (const event of EVENTS) {
+    const english = event.detail.slice(event.detail.indexOf(' ') + 1)
+    await expect(details.filter({ hasText: english })).toHaveCount(0)
+  }
+  const width = page.viewportSize()?.width ?? 0
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  await details.filter({ hasText: 'снят владельцем' }).scrollIntoViewIfNeeded()
+  await page.screenshot({
+    path: info.outputPath('watch-history-390-ru.png'),
     animations: 'disabled',
   })
 })

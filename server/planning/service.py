@@ -3002,8 +3002,8 @@ def cancel_watch(
 
     row = read_model.item_row(conn, reference)
     watch = watches.cancellable(conn, row, str(watch_id))
-    by = "the owner" if calls.by_person() else "the session that set it"
-    watches.end(conn, watches.Due(watch, "cancelled", f"cancelled by {by}"), author=author)
+    by = "owner" if calls.by_person() else "session"
+    watches.end(conn, watches.Due(watch, "cancelled", watches.cancelled(by)), author=author)
     return watches.record(conn, watches.row(conn, str(watch["watch_id"])))
 
 
@@ -3022,9 +3022,8 @@ def send_signal(
     named = watches.signal_name(name, "signal.name")
     kept = watches.note_text(note)
     expecting = watches.signalled(conn, row, named)
-    fired = end_watches(
-        conn, [watches.Due(watch, "fired", f"the signal {named} came", kept) for watch in expecting]
-    )
+    came = watches.fired("signal", f"the signal {named} came", signal=named)
+    fired = end_watches(conn, [watches.Due(watch, "fired", came, kept) for watch in expecting])
     return {"signal": named, "fired": fired}
 
 
@@ -3040,7 +3039,7 @@ def end_watches(conn: sqlite3.Connection, dues: Sequence[watches.Due]) -> list[s
             if due.state == "fired":
                 watch = due.watch
 
-                def act(watch: sqlite3.Row = watch) -> str | None:
+                def act(watch: sqlite3.Row = watch) -> composed.Text | None:
                     return _watch_acts(conn, watch)
 
             if watches.end(conn, due, act=act) is not None:
@@ -3054,9 +3053,9 @@ def sweep_watches(conn: sqlite3.Connection, *, limit: int) -> int:
     return len(end_watches(conn, watches.time_due(conn, limit)))
 
 
-def _watch_acts(conn: sqlite3.Connection, watch: sqlite3.Row) -> str | None:
+def _watch_acts(conn: sqlite3.Connection, watch: sqlite3.Row) -> composed.Text | None:
     """What a fired watch does beyond waking: its item back to triage, or a question to
-    the owner; what that did, in a line, or None for a wake."""
+    the owner; what that did (`composed.OUTCOME_ACTS`), or None for a wake."""
 
     action = str(watch["action"])
     if action == "wake":
@@ -3079,15 +3078,17 @@ def _watch_acts(conn: sqlite3.Connection, watch: sqlite3.Row) -> str | None:
             fields=request_model.fields(list(WATCH_ASK_FIELDS)),
             author=watches.AUTHOR,
         )
-        return "the owner was asked"
+        return composed.outcome_act("asked", "the owner was asked")
     state = read_model.state_by_id(conn, str(row["state_id"]))
     if state["category"] == "triage":
-        return "it stood in triage already"
+        return composed.outcome_act("in_triage", "it stood in triage already")
     if state["is_terminal"]:
-        return "it is closed and stays so"
+        return composed.outcome_act("closed", "it is closed and stays so")
     target = states.reachable(conn, row, "triage")
     if target is None:
-        return "its workflow reaches no triage from where it stands; it stays"
+        return composed.outcome_act(
+            "no_triage", "its workflow reaches no triage from where it stands; it stays"
+        )
     conn.execute("SAVEPOINT planning_watch_action")
     try:
         _transition(
@@ -3100,9 +3101,11 @@ def _watch_acts(conn: sqlite3.Connection, watch: sqlite3.Row) -> str | None:
     except model.PlanningError as error:
         conn.execute("ROLLBACK TO planning_watch_action")
         conn.execute("RELEASE planning_watch_action")
-        return f"it stays where it stood: {error}"
+        return composed.outcome_act(
+            "refused", f"it stays where it stood: {error}", refusal=str(error)
+        )
     conn.execute("RELEASE planning_watch_action")
-    return "back to triage"
+    return composed.outcome_act("to_triage", "back to triage")
 
 
 def _put_off_ends(conn: sqlite3.Connection, identity: str, author: str | None) -> None:

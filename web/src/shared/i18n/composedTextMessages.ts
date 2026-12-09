@@ -1,8 +1,9 @@
 /**
  * The words of the texts the service composes, said from their key and values
  * (`shared/api/composedTextModel.ts`): the prompts of the questions it asks, what the
- * summary of agent decisions says was decided, the condition a watch waits for, and the line
- * under an option that carries a Valkama write (`optionActionText.ts`). Each English line says
+ * summary of agent decisions says was decided, the condition a watch waits for and how it
+ * ended (`watchOutcomeText.ts`), and the line under an option that carries a Valkama write
+ * (`optionActionText.ts`). Each English line says
  * what the service's own
  * English text says, in the interface's words: a step of a goal or stage is a condition, as
  * everywhere on the screen, and a question names its answers in the words of the controls that
@@ -111,6 +112,40 @@ export const composedTextMessages = {
       moment: 'at {at}',
       quota: 'at {at} (the quota window’s reset)',
       signal: 'on the signal {signal}',
+      outcome: {
+        came: '{reference} came to {state}',
+        answered: 'the question was answered',
+        silent: {
+          item: 'the card stood {n} day with nothing new | the card stood {n} days with nothing new',
+          question:
+            'the question stood {n} day with nothing new | the question stood {n} days with nothing new',
+        },
+        moment: 'the moment came: {at}',
+        quota: 'the quota window reset: {at}',
+        signal: 'the signal {signal} came',
+        ran_out: 'the time ran out; the condition did not come',
+        deleted: 'the card it waited on was deleted',
+        closed: '{reference} closed as {closed}; {state} will not come',
+        unanswerable: {
+          declined: 'the question was declined; no answer comes',
+          expired: 'the question expired; no answer comes',
+          deleted: 'the question was deleted; no answer comes',
+        },
+        not_waiting: 'the question no longer waits for an answer; no silence comes',
+        cancelled: {
+          owner: 'cancelled by the owner',
+          session: 'cancelled by the session that set it',
+        },
+        did: '{outcome}; {did}',
+      },
+      did: {
+        asked: 'the owner was asked',
+        to_triage: 'the card went back to triage',
+        in_triage: 'the card stood in triage already',
+        closed: 'the card is closed and stays so',
+        no_triage: 'its workflow leads to no triage from where the card stands; it stays',
+        refused: 'the card stays where it stood: {refusal}',
+      },
     },
     action: {
       named: '{reference} «{title}»',
@@ -224,6 +259,40 @@ export const composedTextMessages = {
       moment: 'когда наступит {at}',
       quota: 'при сбросе окна квоты, {at}',
       signal: 'по сигналу {signal}',
+      outcome: {
+        came: '{reference} перешла в «{state}»',
+        answered: 'на вопрос ответили',
+        silent: {
+          item: 'в карточке {n} день не было ничего нового | в карточке {n} дня не было ничего нового | в карточке {n} дней не было ничего нового',
+          question:
+            'вопрос {n} день оставался без ответа | вопрос {n} дня оставался без ответа | вопрос {n} дней оставался без ответа',
+        },
+        moment: 'наступил момент: {at}',
+        quota: 'окно квоты сбросилось: {at}',
+        signal: 'пришёл сигнал {signal}',
+        ran_out: 'срок вышел, а условие не наступило',
+        deleted: 'карточку, которую он ждал, удалили',
+        closed: '{reference} закрыта в состоянии «{closed}»; «{state}» уже не наступит',
+        unanswerable: {
+          declined: 'вопрос отклонили; ответа не будет',
+          expired: 'срок вопроса истёк; ответа не будет',
+          deleted: 'вопрос удалили; ответа не будет',
+        },
+        not_waiting: 'вопрос больше не ждёт ответа; тишины не будет',
+        cancelled: {
+          owner: 'снят владельцем',
+          session: 'снят сессией, которая его поставила',
+        },
+        did: '{outcome}; {did}',
+      },
+      did: {
+        asked: 'владельцу задан вопрос',
+        to_triage: 'карточка вернулась в разбор',
+        in_triage: 'карточка уже была в разборе',
+        closed: 'карточка закрыта и остаётся закрытой',
+        no_triage: 'из её состояния процесс не ведёт в разбор; карточка осталась на месте',
+        refused: 'карточка осталась на месте: {refusal}',
+      },
     },
     action: {
       named: '{reference} «{title}»',

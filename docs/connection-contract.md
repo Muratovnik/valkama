@@ -571,13 +571,14 @@ carry it.
 Some texts a person reads are written by Valkama, not by an agent: the prompt of the
 question a waiting write asks, the question a put-off that came back asks, the
 sweep's question to confirm a goal, the question a fired watch asks, the `what` of a
-decision and the condition of a watch. They are stored in English, and an agent reads
-that text as before. Beside it the answers carry the key the text was composed from and
-its values, so the interface says the same in the reader's language without reading the
-English: a request's `prompt_message` (the request detail and the list of
-`GET /api/modules/planning/requests`), a decision's `what_message`
-(`GET /api/planning/decisions`) and a watch's `condition_message` (the item's
-[`watches`](#watches)), each `{"key": …, "values": {…}}`:
+decision, the condition of a watch and how a watch ended. They are stored in English, and
+an agent reads that text as before. Beside it the answers carry the key the text was
+composed from and its values, so the interface says the same in the reader's language
+without reading the English: a request's `prompt_message` (the request detail and the list
+of `GET /api/modules/planning/requests`), a decision's `what_message`
+(`GET /api/planning/decisions`), a watch's `condition_message` (the item's
+[`watches`](#watches)) and `outcome_message` (a watch as it ended), each
+`{"key": …, "values": {…}}`:
 
 ```json
 "prompt": "An agent proposes the goal MAIN-3: Exports. Take it on, put it off, or drop it.",
@@ -633,6 +634,33 @@ key is the condition's own name, `on`:
 | `silence` | `reference` or `question`, the other `null` (both `null` once the item was deleted), `days` |
 | `moment` | `at` (the stored time), `quota` (`true` for a quota window's reset) |
 | `signal` | `signal` (the signal's name) |
+
+How a watch ended is composed when it ends and stored with it (`outcome_key` and
+`outcome_values` of `work_item_watches`, schema 32), `null` on a watch that ended before:
+
+| Key of a watch's outcome | Values |
+| --- | --- |
+| `came` | `reference`, `state` (as the watch names it), `did`: fired, the item came to the state |
+| `answered` | `did`: fired, the question was answered |
+| `silent` | `question` (`null` for an item), `days`, `did`: fired, the item or the question stood that long with nothing new |
+| `moment` | `at`, `quota`, `did`: fired, the moment came or the quota window reset |
+| `signal` | `signal`, `did`: fired, the signal came |
+| `ran_out` | none: expired, its time ran out before the condition came |
+| `deleted` | none: expired, the item it waited on was deleted |
+| `closed` | `reference`, `closed` (the state's key it closed in), `state`: expired, the item closed elsewhere |
+| `unanswerable` | `status` (`declined`, `expired` or `deleted`): expired, the question will not be answered |
+| `not_waiting` | none: expired, the question whose silence it waited for no longer waits |
+| `cancelled` | `by` (`owner` or `session`, the one that set it) |
+
+`did` is what a fired watch's action did, `null` for a watch that only wakes, or
+`{"key": …, "values": {…}}`:
+
+| Key of what a watch did | Values |
+| --- | --- |
+| `asked` | none: the owner was asked |
+| `to_triage` | none: the item went back to triage |
+| `in_triage`, `closed`, `no_triage` | none: the item stayed, as it stood in triage already, is closed, or its workflow reaches no triage from where it stands |
+| `refused` | `refusal` (the refusal's text as the service wrote it): the move back to triage was refused |
 
 A key or a value not in these lists is new in a release of the server and the web
 together.
@@ -3507,7 +3535,12 @@ the item's record lists the waiting ones in `watches`, each with `watch_id`, `on
 `setter`), `by` (`session_id`, `agent_id`), `since`, `expires_at` and `state`. Its history
 records `watch_set`, and `watch_fired`, `watch_expired` or `watch_cancelled` with the
 detail `<watch_id> <outcome>`, the outcome followed by `; note (untrusted text): …`
-where a signal carried a note.
+where a signal carried a note. Each of these events, read on the item, carries `watch`,
+the words a person reads it in, from the row of the watch its detail names:
+`condition` (as `condition_message`), `action`, `outcome` (as `outcome_message`, `null`
+while it waits or for one that ended before schema 32) and `note` (or `null`). An event
+whose watch is gone carries none. A watch set to `to_triage` moves its item with the note
+`a watch fired: <watch_id>`.
 
 A watch fires once: the UPDATE that ends it requires it to be waiting, and its event
 and its action are written in the same transaction. A state and an answer are read at
@@ -3527,7 +3560,8 @@ from the command line and exits 1 on a refusal.
 
 `POST /api/planning/work-item/watch/cancel` takes the browser's credential and
 `{"id": "MAIN-20", "watch_id": "…"}`, cancels that waiting watch whoever set it, and
-answers with the watch as it ended: `state: "cancelled"`, `ended_at` and `outcome`.
+answers with the watch as it ended: `state: "cancelled"`, `ended_at`, `outcome` and
+`outcome_message`.
 
 ### Subscriptions
 

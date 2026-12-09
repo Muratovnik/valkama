@@ -1,8 +1,8 @@
 /**
  * The words of the work model's history events and of what the service records in their lines:
  * an acceptance and its basis, work put off until a day or a card's close and come back, a
- * triage review's mark, a card that left a goal, a part split off and a card that changed its
- * kind. `activity` names each event by its key, as every other event is named; `event` says the
+ * triage review's mark, a card that left a goal, a part split off, a card that changed its
+ * kind, and a watch set, how it ended and the move back to triage its firing made. `activity` names each event by its key, as every other event is named; `event` says the
  * parts of a line whose shape is known, and a line of any other shape is shown as recorded.
  */
 export const historyEventMessages = {
@@ -51,6 +51,16 @@ export const historyEventMessages = {
       duplicateOf: 'a duplicate of {reference}',
       convertedFrom: 'kind before: {kind}',
       movedOut: 'moved out of {reference}: {why}',
+      watchFired: 'a watch fired',
+    },
+    watch: {
+      set: '{condition}: {action}',
+      action: {
+        wake: 'wake',
+        to_triage: 'back to triage',
+        ask: 'ask the owner',
+      },
+      note: '{outcome}; note (untrusted text): {note}',
     },
   },
   ru: {
@@ -99,6 +109,16 @@ export const historyEventMessages = {
       duplicateOf: 'дубликат {reference}',
       convertedFrom: 'прежний тип: {kind}',
       movedOut: 'вынесена из {reference}: {why}',
+      watchFired: 'сработал наблюдатель',
+    },
+    watch: {
+      set: '{condition}: {action}',
+      action: {
+        wake: 'разбудить',
+        to_triage: 'вернуть в разбор',
+        ask: 'спросить владельца',
+      },
+      note: '{outcome}; заметка (непроверенный текст): {note}',
     },
   },
 } as const

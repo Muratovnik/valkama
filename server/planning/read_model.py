@@ -1704,8 +1704,8 @@ def _events(
 ) -> list[dict]:
     """An item's history, oldest first: every event, or only the newest `limit`.
 
-    An event an agent's own decision marked carries the mark's `point`; any other
-    has no such key.
+    An event an agent's own decision marked carries the mark's `point`, and a watch's
+    event the words a person reads it in (`watches.history`); any other has neither key.
     """
 
     exact = "" if event_id is None else " AND e.id = ?"
@@ -1730,6 +1730,7 @@ def _events(
         if event_id is not None:
             shown["event_id"] = event_id
         found.append(shown)
+    watches.history(conn, found)
     return found
 
 

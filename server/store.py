@@ -357,7 +357,14 @@ CREATE TABLE IF NOT EXISTS owner_alert_settings(
 # 30 would show such a question without the line under each option and carry nothing out
 # when it is answered; the ratchet makes it refuse a store at 31. Every migration takes the
 # step `OPTION_RESULTS` after the watches'.
-STORE_SCHEMA_VERSION = 31
+#
+# 32 keeps the key and values a watch's outcome was composed from beside its English
+# (`work_item_watches.outcome_key` and `outcome_values`, `planning.composed.OUTCOMES`), so the
+# interface says how a watch ended in the reader's language. A build at 31 would write an
+# outcome without them, which the interface could only show in English; the ratchet makes it
+# refuse a store at 32. Every migration takes the step `WATCH_OUTCOMES` after the options'
+# results, and the watches' step before it creates the table as schema 30 declared it.
+STORE_SCHEMA_VERSION = 32
 
 
 class StoreTooNewError(RuntimeError):
@@ -1511,9 +1518,38 @@ OPTION_RESULTS = store_steps.Step(
     _option_results_present,
 )
 
+
+def _watch_outcomes_missing(conn: sqlite3.Connection, context: store_steps.Context) -> bool:
+    del context
+    return planning_store.watch_outcomes_missing(conn)
+
+
+def _add_watch_outcomes(
+    conn: sqlite3.Connection, context: store_steps.Context
+) -> Mapping[str, Any]:
+    del context
+    return planning_store.add_watch_outcomes(conn)
+
+
+def _watch_outcomes_present(conn: sqlite3.Connection, context: store_steps.Context) -> None:
+    del context
+    if planning_store.watch_outcomes_missing(conn):
+        raise store_steps.UnmetError("the store lacks the composed outcomes of watches")
+
+
+#: Schema 32's composed outcome of a watch: the watches' two columns, null on every row, so
+#: a watch that ended before them is shown as its outcome's text.
+WATCH_OUTCOMES = store_steps.Step(
+    "watch-outcomes",
+    "the key and values a watch's outcome was composed from",
+    _add_watch_outcomes,
+    _watch_outcomes_missing,
+    _watch_outcomes_present,
+)
+
 #: Every explicit migration applies the steps of the 3.2 line after the 3.1 line's, in this
 #: order: a later raise of the 3.2 line appends its step here, and all three take it.
-LINE_3_2_STEPS: tuple[store_steps.Step, ...] = (WATCHES, OPTION_RESULTS)
+LINE_3_2_STEPS: tuple[store_steps.Step, ...] = (WATCHES, OPTION_RESULTS, WATCH_OUTCOMES)
 
 
 def migrate_work_model(

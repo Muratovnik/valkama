@@ -187,7 +187,14 @@ _WATCH_SOURCE_SQL = ",".join(f"'{value}'" for value in WATCH_MOMENT_SOURCES)
 #: through the call `set_call`; `ended_call` is Valkama's call that fired, expired or
 #: cancelled it, `ended_event` the event that records it on the item, and `outcome` why,
 #: in a line. `note` is the text a signal carried, kept as untrusted. It goes with the item.
-WATCHES = f"""CREATE TABLE IF NOT EXISTS work_item_watches(
+#: Schema 32 appends the key and values the outcome was composed from (`planning.composed`),
+#: both written with it and null on a watch that waits or ended before them. ALTER TABLE
+#: puts a column after the last one and before the table's own CHECK, where they stand.
+WATCH_OUTCOME_COLUMNS = (
+    "outcome_key TEXT",
+    "outcome_values TEXT CHECK((outcome_key IS NULL) = (outcome_values IS NULL))",
+)
+_WATCHES_TEMPLATE = f"""CREATE TABLE IF NOT EXISTS work_item_watches(
     watch_id TEXT PRIMARY KEY,
     work_item_id TEXT NOT NULL REFERENCES work_items(work_item_id) ON DELETE CASCADE,
     condition TEXT NOT NULL CHECK(condition IN ({_WATCH_CONDITION_SQL})),
@@ -210,10 +217,16 @@ WATCHES = f"""CREATE TABLE IF NOT EXISTS work_item_watches(
     ended_call INTEGER REFERENCES execution_events(id),
     ended_event INTEGER,
     outcome TEXT,
-    note TEXT,
+    note TEXT,{{outcome}}
     CHECK((state = 'waiting') = (ended_at IS NULL)),
     CHECK(CASE condition WHEN 'state' THEN target_item_id IS NOT NULL AND target_state IS NOT NULL WHEN 'answer' THEN request_id IS NOT NULL WHEN 'silence' THEN quiet_days IS NOT NULL AND (target_item_id IS NOT NULL OR request_id IS NOT NULL) WHEN 'moment' THEN at IS NOT NULL ELSE signal IS NOT NULL END)
 )"""
+WATCHES = _WATCHES_TEMPLATE.format(
+    outcome="".join(f"\n    {column}," for column in WATCH_OUTCOME_COLUMNS)
+)
+#: The table as schema 30 declared it, which the watches' step creates on a store before
+#: them, so that the outcome's step after it appends its columns as on any other store.
+WATCHES_30 = _WATCHES_TEMPLATE.format(outcome="")
 #: An item's watches, the waiting ones read first; the waiting ones by what they wait on,
 #: by whom they were set and by when they lapse.
 WATCH_INDEXES = (
@@ -706,13 +719,35 @@ def add_option_results(conn: sqlite3.Connection) -> dict[str, object]:
     return {"columns": ["work_item_requests.option_results"] if added else [], "events": "widened"}
 
 
+def watch_outcomes_missing(conn: sqlite3.Connection) -> bool:
+    """Whether a store lacks schema 32's composed outcome of a watch: either column."""
+
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(work_item_watches)")}
+    return any(column.split()[0] not in columns for column in WATCH_OUTCOME_COLUMNS)
+
+
+def add_watch_outcomes(conn: sqlite3.Connection) -> dict[str, object]:
+    """Schema 32's step, inside the caller's transaction and under its recovery point: the
+    watches' columns of the key and values their outcome was composed from, null on every
+    row, so a watch that ended before them is shown as its outcome's text."""
+
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(work_item_watches)")}
+    added = []
+    for column in WATCH_OUTCOME_COLUMNS:
+        name = column.split()[0]
+        if name not in columns:
+            conn.execute(f"ALTER TABLE work_item_watches ADD COLUMN {column}")
+            added.append(f"work_item_watches.{name}")
+    return {"columns": added}
+
+
 def add_watches(conn: sqlite3.Connection) -> dict[str, object]:
     """Schema 30's step, inside the caller's transaction and under its recovery point: the
-    table of watches and its indexes, empty, from the fresh declaration, and the events'
-    CHECK widened to every action this build declares (`widen_event_actions`)."""
+    table of watches and its indexes, empty, as schema 30 declared them (`WATCHES_30`), and
+    the events' CHECK widened to every action this build declares (`widen_event_actions`)."""
 
     created = not has_table(conn, "work_item_watches")
-    for statement in (WATCHES, *WATCH_INDEXES):
+    for statement in (WATCHES_30, *WATCH_INDEXES):
         conn.execute(statement)
     widen_event_actions(conn)
     return {"tables": ["work_item_watches"] if created else [], "events": "widened"}

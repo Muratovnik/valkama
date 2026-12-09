@@ -8,7 +8,7 @@ earlier build.
 
 ## Migrating an older store
 
-This build opens only a store at its own schema, 31, and migrates none as it opens
+This build opens only a store at its own schema, 32, and migrates none as it opens
 it. A store the Valkama 3.1 line left, at schema 29, is refused with "run `valkama
 migrate 3.2` once" and left as it was. A store Valkama 3.0 left, at schema 25, is refused
 with "run `valkama migrate 3.1` once" and left as it was. A store Valkama 2.9 left -- schema 18 with its word index, or
@@ -40,10 +40,12 @@ work-model migration says of a server still running, the report, `--dry-run` and
 `backups/` beside the store, with the pictures beside it. Then, in one transaction, it
 counts every table's rows, creates the empty table of the watches set on work items,
 adds to the table of questions the empty column of what the owner's answer did with the
-writes its chosen option carried, and builds the table of work item events again, every
+writes its chosen option carried, builds the table of work item events again, every
 event kept with its id, so that it takes the four events that record a watch set and how
-it ended and the one that records each write an answer carried out or did not. Its
-postconditions are those of the 3.0 store's migration. No usage run is read again.
+it ended and the one that records each write an answer carried out or did not, and adds
+to the table of watches the empty columns of the key and values a watch's outcome is said
+from in the reader's language. Its postconditions are those of the 3.0 store's migration.
+No usage run is read again.
 
 To go back to the 3.1 line, stop every process that holds the store, delete the `-wal`
 and `-shm` files beside it, put the `pre3.2` snapshot in place of the database and its
@@ -51,7 +53,7 @@ and `-shm` files beside it, put the `pre3.2` snapshot in place of the database a
 describes, and pin the 3.1 release with `launcher install --revision <commit>`.
 Everything written since the migration is lost, the watches and the results of the
 options' writes included; the writes themselves stay undone with the rest. A 3.1 build
-refuses a store at 31.
+refuses a store at 32.
 
 ## Migrating a 3.0 store
 
@@ -74,7 +76,8 @@ the empty tables of the context composition, builds the table of the Analytics o
 counts again, every count kept, so that it takes the context composition section's
 kind, creates empty tables for each run's states, calls, hooks and the intervals each
 call held, and takes the 3.1 store's steps as well: the empty table of watches, the
-empty column of the options' results and the events built again to take theirs. Its postconditions hold the
+empty column of the options' results, the events built again to take theirs and the
+empty columns of the watches' composed outcomes. Its postconditions hold the
 store to the shape of a fresh one, every row to where it was, the keys and pages to
 SQLite's checks, a second run to having nothing to do and the snapshot to holding the
 store as it was.
@@ -96,7 +99,7 @@ ended. A server started after a reading that ran to the end finds no run waiting
 takes no snapshot.
 
 Each run is read again in a transaction of its own. Ctrl+C or a failure part way stops
-the reading and not the migration: the store stays at 31 and consistent, the runs read
+the reading and not the migration: the store stays at 32 and consistent, the runs read
 so far stay current, the one being read keeps the rows it had, the command says how
 many are left, and the server's background reader reads those at its own pace, about a
 second of work in six, after a `usagerebuild` snapshot of its own. Without the liveness file beside the store no run is read again,
@@ -107,7 +110,7 @@ To go back to Valkama 3.0, stop every process that holds the store, delete the `
 and `-shm` files beside it, put the `pre3.1` snapshot in place of the database and its
 `.images` folder in place of `images`, as [Restoring a snapshot](#restoring-a-snapshot)
 describes, and pin the 3.0 release with `launcher install --revision <commit>`.
-Everything written since the migration is lost. A 3.0 build refuses a store at 31.
+Everything written since the migration is lost. A 3.0 build refuses a store at 32.
 
 ## Migrating a 2.9 store
 
@@ -206,8 +209,8 @@ format `projects upgrade` wrote, and the downgrade returns the bytes it replaced
 ([Project registry](configuration.md#project-registry)). Only then pin the 2.9
 release with `launcher install --revision <commit>`; everything written since the
 migration, and every registry change since the upgrade, is lost. A 2.9 build
-refuses a store at 31. The work-model migration takes the steps of the 3.0 and 3.1
-stores' migrations as well, so a 2.9 store reaches 31 in one run.
+refuses a store at 32. The work-model migration takes the steps of the 3.0 and 3.1
+stores' migrations as well, so a 2.9 store reaches 32 in one run.
 
 The sections below describe the snapshots the earlier upgrades took and how to go
 back from them.

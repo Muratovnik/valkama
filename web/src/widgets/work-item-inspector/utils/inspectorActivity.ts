@@ -4,6 +4,7 @@ import { groupHistory } from '@/widgets/work-item-inspector/utils/historyRecords
 
 import type { DecisionPoint } from '@/shared/api/planningDecisionPoints.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import type { WatchEvent } from '@/shared/api/watchModel.ts'
 
 type Ref = WorkItem['refs'][number]
 
@@ -19,6 +20,8 @@ export interface ActivityEntry {
   /** The participation point an agent's own decision marked the event with; absent on any other. */
   point?: DecisionPoint
   reference?: Ref
+  /** On a watch's event, the words of the watch its line names. */
+  watch?: WatchEvent
 }
 
 const REF_TITLE_KEYS: Record<Ref['kind'], string> = {
@@ -37,6 +40,7 @@ export function buildActivity(item: WorkItem): ActivityEntry[] {
     action: event.action,
     detail: event.detail,
     ...(event.point ? { point: event.point } : {}),
+    ...(event.watch ? { watch: event.watch } : {}),
   }))
   const refs = item.refs.map((reference, index): ActivityEntry => ({
     key: `ref-${index}-${reference.at}`,

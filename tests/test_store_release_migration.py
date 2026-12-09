@@ -24,6 +24,7 @@ from server import cli, store, store_steps
 from server.analytics import store as analytics_store
 from server.analytics import uses
 from server.hooks import light
+from server.planning import store as planning_store
 from server.telemetry import liveness, usage_reread, usage_store
 from tests import schema17, schema25, schema29
 
@@ -95,6 +96,7 @@ class ReleaseMigrationTests(unittest.TestCase):
                 "usage-holds",
                 "watches",
                 "option-results",
+                "watch-outcomes",
             ],
             list(steps),
         )
@@ -121,7 +123,11 @@ class ReleaseMigrationTests(unittest.TestCase):
             {"columns": ["work_item_requests.option_results"], "events": "widened"},
             steps["option-results"]["result"],
         )
-        self.assertEqual([(31,)], self.read("PRAGMA user_version"))
+        self.assertEqual(
+            {"columns": ["work_item_watches.outcome_key", "work_item_watches.outcome_values"]},
+            steps["watch-outcomes"]["result"],
+        )
+        self.assertEqual([(32,)], self.read("PRAGMA user_version"))
         self.assertEqual(
             {"kinds": ["context_open"], "counts": 1}, steps["analytics-kinds"]["result"]
         )
@@ -368,7 +374,8 @@ class Release32MigrationTests(unittest.TestCase):
         self.assertEqual("migrated", report["status"])
         self.assertEqual({"from": 29, "to": store.STORE_SCHEMA_VERSION}, report["schema"])
         self.assertEqual(
-            ["rows-before", "watches", "option-results"], [step["name"] for step in report["steps"]]
+            ["rows-before", "watches", "option-results", "watch-outcomes"],
+            [step["name"] for step in report["steps"]],
         )
         self.assertEqual(
             {"tables": ["work_item_watches"], "events": "widened"}, report["steps"][1]["result"]
@@ -424,6 +431,62 @@ class Release32MigrationTests(unittest.TestCase):
             " ('i1', 'option_action', 'carried_out: Move MAIN-1 «one» to ready')"
         )
         conn.rollback()
+
+    def test_the_migration_adds_the_composed_outcome_of_a_watch(self) -> None:
+        """The watches' step creates the table as schema 30 declared it and the outcome's
+        step appends the key and values, which the store then holds together."""
+
+        report = store.migrate_release_3_2()
+
+        [step] = [step for step in report["steps"] if step["name"] == "watch-outcomes"]
+        self.assertEqual(
+            {"columns": ["work_item_watches.outcome_key", "work_item_watches.outcome_values"]},
+            step["result"],
+        )
+        self.assertTrue(all(check["passed"] for check in report["postconditions"]))
+        conn = store.connect()
+        self.addCleanup(conn.close)
+        watch = (
+            "INSERT INTO work_item_watches(watch_id, work_item_id, condition, signal, action,"
+            " wakes, session_id, since, expires_at, state, ended_at, outcome, outcome_key,"
+            " outcome_values) VALUES(?, 'i1', 'signal', 'go', 'wake', 'all', 's', 't', 't',"
+            " 'expired', 't', 'the time ran out; the condition did not come', ?, ?)"
+        )
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute(watch, ("w1", "ran_out", "{}"))
+        with self.assertRaises(sqlite3.IntegrityError):
+            conn.execute(watch, ("w2", "ran_out", None))
+        conn.rollback()
+
+    def test_the_outcome_s_step_keeps_a_watch_that_ended_before_it(self) -> None:
+        """A watch that ended at schema 30 or 31 keeps its row and its English outcome, with
+        no key, so the interface shows it as its text; a second run adds nothing."""
+
+        with contextlib.closing(sqlite3.connect(":memory:")) as conn:
+            conn.execute(planning_store.WATCHES_30)
+            conn.execute(
+                "INSERT INTO work_item_watches(watch_id, work_item_id, condition, signal, action,"
+                " wakes, session_id, since, expires_at, state, ended_at, outcome) VALUES"
+                " ('w1', 'i1', 'signal', 'go', 'wake', 'all', 's', 't', 't', 'cancelled', 't',"
+                " 'cancelled by the owner')"
+            )
+            self.assertTrue(planning_store.watch_outcomes_missing(conn))
+
+            added = planning_store.add_watch_outcomes(conn)
+
+            self.assertEqual(
+                {"columns": ["work_item_watches.outcome_key", "work_item_watches.outcome_values"]},
+                added,
+            )
+            self.assertFalse(planning_store.watch_outcomes_missing(conn))
+            self.assertEqual(
+                [("w1", "cancelled", "cancelled by the owner", None, None)],
+                conn.execute(
+                    "SELECT watch_id, state, outcome, outcome_key, outcome_values"
+                    " FROM work_item_watches"
+                ).fetchall(),
+            )
+            self.assertEqual({"columns": []}, planning_store.add_watch_outcomes(conn))
 
     def test_the_recovery_point_restores_the_store_the_3_1_line_left(self) -> None:
         before = self.read("SELECT id, action FROM work_item_events")

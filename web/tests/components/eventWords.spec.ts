@@ -1,7 +1,8 @@
 /**
  * The history in words: a mark names its thread and its decision, a link reads from this
- * task's side, a question's id stays in the record without standing in the row, and a
- * transition names its state as every other place does, through the card's workflow.
+ * task's side, a question's id stays in the record without standing in the row, a
+ * transition names its state as every other place does, through the card's workflow, and a
+ * watch's event says the watch its line names in the reader's words.
  */
 import { createI18n } from 'vue-i18n'
 
@@ -17,12 +18,16 @@ import type { StateNaming } from '@/shared/lib/stateNames.ts'
 import converted from '../fixtures/server/card-converted.json'
 import deferred from '../fixtures/server/card-deferred.json'
 import returned from '../fixtures/server/card-returned.json'
+import watched from '../fixtures/server/card-watched.json'
 import { requestEntry } from '../support/inputRequests.ts'
 import { root } from '../support/threadCard.ts'
 
-const [convertedCard, deferredCard, returnedCard] = [converted, deferred, returned].map(
-  (answer) => answer.state.payload.work_item,
-)
+const [convertedCard, deferredCard, returnedCard, watchedCard] = [
+  converted,
+  deferred,
+  returned,
+  watched,
+].map((answer) => answer.state.payload.work_item)
 
 const comments = [
   root(5436, { body: 'Should the **second** report replace the first or stand beside it?' }),
@@ -209,6 +214,12 @@ describe('a transition in the history', () => {
     ['ru', 'cancelled: duplicate of MAIN-9', 'Отменено: дубликат MAIN-9'],
     [
       'ru',
+      'triage: a watch fired: 00000000-0000-4000-8000-000000000084',
+      'Не разобрано: сработал наблюдатель',
+    ],
+    ['ru', 'triage: a watch fired: soon', 'Не разобрано: a watch fired: soon'],
+    [
+      'ru',
       'triage: moved out of MAIN-3: not part of it',
       'Не разобрано: вынесена из MAIN-3: not part of it',
     ],
@@ -295,5 +306,24 @@ describe('a work event in the history', () => {
     )
     // No line keeps the service's English shape.
     for (const line of lines) expect(line).not.toMatch(/until |returned, | steps\b|claimed|->/u)
+  })
+
+  it('says each watch event of the server’s own answer by the watch its line names', () => {
+    const { t } = createI18n({ legacy: false, locale: 'ru', messages, pluralRules }).global
+    const shown = watchedCard.events.filter((event) => event.action.startsWith('watch_'))
+    expect(shown).toHaveLength(5)
+    expect(shown.map((event) => eventWords(event, { comments: [], t, day }))).toEqual([
+      'по сигналу built: разбудить',
+      'когда в MAIN-40 2 дня не будет ничего нового: вернуть в разбор',
+      'по сигналу gone: разбудить',
+      'снят сессией, которая его поставила',
+      'пришёл сигнал built; заметка (непроверенный текст): artifacts in out/',
+    ])
+    // Without the watch's words, as from a store whose watch is gone, the line stays as recorded.
+    const [set] = shown
+    if (!set) throw new Error('the fixture has no watch set')
+    expect(eventWords({ action: set.action, detail: set.detail }, { comments: [], t })).toBe(
+      set.detail,
+    )
   })
 })

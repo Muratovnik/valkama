@@ -1492,6 +1492,8 @@ class _Scenario:
                 "questions": {key: list(names) for key, names in composed.QUESTIONS.items()},
                 "decisions": {key: list(names) for key, names in composed.DECISIONS.items()},
                 "watches": {key: list(names) for key, names in composed.WATCHES.items()},
+                "outcomes": {key: list(names) for key, names in composed.OUTCOMES.items()},
+                "outcome_acts": {key: list(names) for key, names in composed.OUTCOME_ACTS.items()},
                 "actions": {key: list(names) for key, names in composed.ACTIONS.items()},
             },
             # Last, so no reference an answer above names moves.

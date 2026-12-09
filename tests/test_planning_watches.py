@@ -24,7 +24,7 @@ from datetime import datetime, timedelta
 from unittest import mock
 
 from server import cli
-from server.planning import api, leases, service, sweep, watches
+from server.planning import api, leases, model, service, states, sweep, watches
 from tests.test_planning_closing import APPLY, AS_A, AS_B, NOW, Tree
 
 CLAIM = "/api/planning/work-item/claim"
@@ -76,6 +76,27 @@ class Watches(Tree):
             done = sweep.run_pass(self.conn)
         self.assertEqual(({}, [], []), (done.failures, done.busy, done.left))
         return done.changed
+
+    def ask(self) -> dict:
+        """A question on alpha with one text field `way`: its request_id and revision."""
+
+        return dict(
+            self.agent(
+                "apply_work_item_changes",
+                AS_B,
+                id=self.alpha,
+                questions=[
+                    {
+                        "kind": "question",
+                        "prompt": "Which way?",
+                        "fields": [
+                            {"id": "way", "label": "Way", "type": "text", "required": True}
+                            | {"options": []}
+                        ],
+                    }
+                ],
+            )["applied"]["questions"][0]
+        )
 
     # -- reads ----------------------------------------------------------------------
 
@@ -406,27 +427,8 @@ class ComposedConditionTests(Watches):
     """Each condition a person reads carries the key and values the interface says it from
     (`composed.WATCHES`), beside the English an agent reads, which stays as it was."""
 
-    def ask(self) -> str:
-        return str(
-            self.agent(
-                "apply_work_item_changes",
-                AS_B,
-                id=self.alpha,
-                questions=[
-                    {
-                        "kind": "question",
-                        "prompt": "Which way?",
-                        "fields": [
-                            {"id": "way", "label": "Way", "type": "text", "required": True}
-                            | {"options": []}
-                        ],
-                    }
-                ],
-            )["applied"]["questions"][0]["request_id"]
-        )
-
     def test_each_condition_on_the_card_carries_its_key_and_values(self) -> None:
-        question = self.ask()
+        question = self.ask()["request_id"]
         moment = stamp(at(hours=1))
         written: list[tuple[dict[str, object], str, dict[str, object]]] = [
             (
@@ -489,6 +491,233 @@ class ComposedConditionTests(Watches):
                 for found in card["watches"]
             ],
         )
+
+
+class ComposedOutcomeTests(Watches):
+    """Each way a watch ends is stored in English, which its event's line and an agent read
+    as before, with the key and values the interface says it from (`composed.OUTCOMES`),
+    written in the write that ends it; a fired watch's values say what its action did."""
+
+    def outcome(self, watch_id: str) -> tuple[str, str, dict]:
+        found = self.conn.execute(
+            "SELECT outcome, outcome_key, outcome_values FROM work_item_watches WHERE watch_id = ?",
+            (watch_id,),
+        ).fetchone()
+        return str(found[0]), str(found[1]), json.loads(found[2])
+
+    def quiet_beta(self) -> None:
+        # The store stamps its rows by the real clock: they are set on the test's.
+        self.conn.execute(
+            "UPDATE work_item_events SET created_at = ? WHERE work_item_id = ?",
+            (stamp(at(hours=-1)), self.identity(self.beta)),
+        )
+        self.conn.commit()
+
+    def test_each_fired_outcome_carries_its_key_values_and_what_its_action_did(self) -> None:
+        question = self.ask()
+        moment = stamp(at(hours=1))
+        came = self.watch(on="state", item=self.beta, state="started")
+        answered = self.watch(on="answer", question=question["request_id"])
+        timed = self.watch(on="moment", at=moment, action="to_triage")
+        self.agent("claim_work_item", AS_A, id=self.beta)
+        self.person(
+            ANSWER,
+            id=question["request_id"],
+            expected_revision=question["revision"],
+            answers={"way": "north"},
+        )
+        self.assertEqual({sweep.WATCHES: 1}, self.sweep(at(hours=2)))
+        self.assertEqual(
+            (
+                f"{self.beta} came to active",
+                "came",
+                {"reference": self.beta, "state": "active", "did": None},
+            ),
+            self.outcome(came["watch_id"]),
+        )
+        self.assertEqual(
+            ("the question was answered", "answered", {"did": None}),
+            self.outcome(answered["watch_id"]),
+        )
+        self.assertEqual(
+            (
+                f"the moment came: {moment}; back to triage",
+                "moment",
+                {
+                    "at": moment,
+                    "quota": False,
+                    "did": {"key": "to_triage", "values": {}},
+                },
+            ),
+            self.outcome(timed["watch_id"]),
+        )
+
+    def test_a_silence_and_a_signal_that_asks(self) -> None:
+        self.quiet_beta()
+        silent = self.watch(on="silence", item=self.beta, quiet_days=2)
+        asks = self.watch(on="signal", signal="built", action="ask")
+        self.agent("apply_work_item_changes", AS_D, id=self.alpha, signal="built")
+        self.assertEqual({sweep.WATCHES: 1}, self.sweep(at(days=2, minutes=1)))
+        self.assertEqual(
+            (
+                "the item stood 2 days with nothing new",
+                "silent",
+                {"question": None, "days": 2, "did": None},
+            ),
+            self.outcome(silent["watch_id"]),
+        )
+        self.assertEqual(
+            (
+                "the signal built came; the owner was asked",
+                "signal",
+                {"signal": "built", "did": {"key": "asked", "values": {}}},
+            ),
+            self.outcome(asks["watch_id"]),
+        )
+
+    def test_each_expired_outcome_says_why_the_condition_will_not_come(self) -> None:
+        question, silenced = self.ask()["request_id"], self.ask()["request_id"]
+        closes = self.made("closes")
+        ran_out = self.watch(on="signal", signal="never", expires_days=1)
+        closed = self.watch(on="state", item=closes, state="review")
+        deleted = self.watch(on="state", item=self.beta, state="review")
+        unanswerable = self.watch(on="answer", question=question)
+        not_waiting = self.watch(on="silence", question=silenced, quiet_days=2)
+        self.person(APPLY, id=closes, summary={"done": "No", "next": "No"}, transition="cancelled")
+        self.conn.execute(
+            "DELETE FROM work_items WHERE work_item_id = ?", (self.identity(self.beta),)
+        )
+        self.conn.execute(
+            "DELETE FROM work_item_requests WHERE request_id IN (?, ?)", (question, silenced)
+        )
+        self.conn.commit()
+        self.sweep(at(days=1, seconds=1))
+        self.assertEqual(
+            [
+                (watches.EXPIRED, "ran_out", {}),
+                (
+                    f"{closes} closed in cancelled; review will not come",
+                    "closed",
+                    {"reference": closes, "closed": "cancelled", "state": "review"},
+                ),
+                ("the item it waited on was deleted", "deleted", {}),
+                (
+                    "the question was deleted; no answer comes",
+                    "unanswerable",
+                    {"status": "deleted"},
+                ),
+                ("the question is no longer waiting; no silence comes", "not_waiting", {}),
+            ],
+            [
+                self.outcome(watch["watch_id"])
+                for watch in (ran_out, closed, deleted, unanswerable, not_waiting)
+            ],
+        )
+
+    def test_a_cancel_names_who_cancelled(self) -> None:
+        own = self.watch(on="signal", signal="own")
+        owners = self.watch(on="signal", signal="owners")
+        self.agent("apply_work_item_changes", AS_B, id=self.alpha, watch_cancel=own["watch_id"])
+        answer = self.person(CANCEL, id=self.alpha, watch_id=owners["watch_id"])
+        self.assertEqual(
+            ("cancelled by the session that set it", "cancelled", {"by": "session"}),
+            self.outcome(own["watch_id"]),
+        )
+        self.assertEqual(
+            ("cancelled by the owner", "cancelled", {"by": "owner"}),
+            self.outcome(owners["watch_id"]),
+        )
+        self.assertEqual({"key": "cancelled", "values": {"by": "owner"}}, answer["outcome_message"])
+
+    def test_what_back_to_triage_did_when_its_item_could_not_go(self) -> None:
+        waits = self.made("waits")
+        closes = self.made("closes")
+        refuses = self.made("refuses")
+        unreached = self.made("unreached")
+        for reference in (waits, closes, refuses, unreached):
+            self.agent("claim_work_item", AS_B, id=reference)
+        # Two on one item: the first takes it back to triage, the second finds it there.
+        for reference in (waits, waits, closes, refuses, unreached):
+            self.watch(reference=reference, on="signal", signal="back", action="to_triage")
+        self.person(APPLY, id=closes, summary={"done": "No", "next": "No"}, transition="cancelled")
+        refusal = "[guard] the item stays where it stands"
+
+        def refused(*_args: object, **_kwargs: object) -> None:
+            raise model.PlanningError(refusal)
+
+        self.agent("apply_work_item_changes", AS_D, id=waits, signal="back")
+        self.agent("apply_work_item_changes", AS_D, id=closes, signal="back")
+        with mock.patch.object(service, "_transition", refused):
+            self.agent("apply_work_item_changes", AS_D, id=refuses, signal="back")
+        with mock.patch.object(states, "reachable", lambda *_args: None):
+            self.agent("apply_work_item_changes", AS_D, id=unreached, signal="back")
+        said = [
+            (str(row[0]), json.loads(row[1])["did"])
+            for reference in (waits, closes, refuses, unreached)
+            for row in self.conn.execute(
+                "SELECT outcome, outcome_values FROM work_item_watches WHERE work_item_id = ?"
+                " ORDER BY since, rowid",
+                (self.identity(reference),),
+            )
+        ]
+        self.assertEqual(
+            [
+                ("the signal back came; back to triage", {"key": "to_triage", "values": {}}),
+                (
+                    "the signal back came; it stood in triage already",
+                    {"key": "in_triage", "values": {}},
+                ),
+                (
+                    "the signal back came; it is closed and stays so",
+                    {"key": "closed", "values": {}},
+                ),
+                (
+                    f"the signal back came; it stays where it stood: {refusal}",
+                    {"key": "refused", "values": {"refusal": refusal}},
+                ),
+                (
+                    "the signal back came; its workflow reaches no triage from where it"
+                    " stands; it stays",
+                    {"key": "no_triage", "values": {}},
+                ),
+            ],
+            said,
+        )
+
+    def test_the_history_gives_each_watch_event_the_words_a_person_reads(self) -> None:
+        set_ = self.watch(on="signal", signal="built", action="to_triage")
+        self.agent(
+            "apply_work_item_changes",
+            AS_D,
+            id=self.alpha,
+            signal={"name": "built", "note": "artifacts in out/"},
+        )
+        events = self.agent("get_work_item", AS_B, id=self.alpha, events=20)["events"]
+        shown = {
+            event["action"]: event.get("watch")
+            for event in events
+            if event["action"] in ("watch_set", "watch_fired")
+        }
+        expected = {
+            "condition": {"key": "signal", "values": {"signal": "built"}},
+            "action": "to_triage",
+            "outcome": {
+                "key": "signal",
+                "values": {"signal": "built", "did": {"key": "to_triage", "values": {}}},
+            },
+            "note": "artifacts in out/",
+        }
+        self.assertEqual({"watch_set": expected, "watch_fired": expected}, shown)
+        # The line an agent reads stays as it was, and so does the move's note.
+        fired = next(event for event in events if event["action"] == "watch_fired")
+        self.assertEqual(
+            f"{set_['watch_id']} the signal built came; back to triage;"
+            f" {watches.UNTRUSTED}: artifacts in out/",
+            fired["detail"],
+        )
+        moved = [event for event in events if event["action"] == "transitioned"][-1]
+        self.assertEqual(f"triage: a watch fired: {set_['watch_id']}", moved["detail"])
+        self.assertNotIn("watch", moved)
 
 
 class SignalCommandTests(Watches):

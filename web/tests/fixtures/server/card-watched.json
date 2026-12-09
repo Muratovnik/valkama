@@ -90,6 +90,23 @@
               "source": "claude-hook",
               "session_id": "00000000-0000-4000-8000-000000000085",
               "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "signal",
+                "values": {
+                  "signal": "built"
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "signal",
+                "values": {
+                  "did": null,
+                  "signal": "built"
+                }
+              },
+              "note": "artifacts in out/"
             }
           },
           {
@@ -102,6 +119,19 @@
               "source": "claude-hook",
               "session_id": "00000000-0000-4000-8000-000000000085",
               "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "silence",
+                "values": {
+                  "reference": "MAIN-40",
+                  "question": null,
+                  "days": 2
+                }
+              },
+              "action": "to_triage",
+              "outcome": null,
+              "note": null
             }
           },
           {
@@ -114,6 +144,22 @@
               "source": "claude-hook",
               "session_id": "00000000-0000-4000-8000-000000000085",
               "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "signal",
+                "values": {
+                  "signal": "gone"
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "cancelled",
+                "values": {
+                  "by": "session"
+                }
+              },
+              "note": null
             }
           },
           {
@@ -126,6 +172,22 @@
               "source": "claude-hook",
               "session_id": "00000000-0000-4000-8000-000000000085",
               "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "signal",
+                "values": {
+                  "signal": "gone"
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "cancelled",
+                "values": {
+                  "by": "session"
+                }
+              },
+              "note": null
             }
           },
           {
@@ -138,6 +200,23 @@
               "source": "valkama",
               "session_id": null,
               "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "signal",
+                "values": {
+                  "signal": "built"
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "signal",
+                "values": {
+                  "did": null,
+                  "signal": "built"
+                }
+              },
+              "note": "artifacts in out/"
             }
           }
         ],

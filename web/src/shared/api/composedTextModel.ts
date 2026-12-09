@@ -1,6 +1,7 @@
 /**
  * The key and values of a text the service composed, beside the English text an agent reads:
- * a question's `prompt_message`, a decision's `what_message` and a watch's `condition_message`. `server/planning/composed.py`
+ * a question's `prompt_message`, a decision's `what_message`, and a watch's `condition_message`
+ * and `outcome_message`. `server/planning/composed.py`
  * defines each key with the values it carries, and `docs/connection-contract.md` («Texts the
  * service composes») lists them; the interface says the text from its own catalogue, never by
  * reading the English. A text an agent wrote, and one written before the service stored keys,
@@ -63,6 +64,43 @@ export const watchConditionSchema = z.discriminatedUnion('key', [
   }),
   message('moment', { at: boundedText(ISO, 96), quota: z.boolean() }),
   message('signal', { signal: z.string().regex(/^[a-z0-9-]{1,40}$/u) }),
+])
+
+/**
+ * What a fired watch's action did: the owner asked, the card back to triage, or why it stayed
+ * where it stood, a refusal as the service wrote it.
+ */
+export const outcomeActSchema = z.discriminatedUnion('key', [
+  message('asked', {}),
+  message('to_triage', {}),
+  message('in_triage', {}),
+  message('closed', {}),
+  message('no_triage', {}),
+  message('refused', { refusal: written(4000) }),
+])
+
+/** What a fired watch's action did, or null for one that only wakes. */
+const did = outcomeActSchema.nullable()
+const days = positiveInt().max(30)
+const signal = z.string().regex(/^[a-z0-9-]{1,40}$/u)
+const at = boundedText(ISO, 96)
+
+/**
+ * How a watch ended: fired by what came, with what its action did; expired because its time ran
+ * out or its condition can no longer come; or cancelled, by the owner or the session that set it.
+ */
+export const watchOutcomeSchema = z.discriminatedUnion('key', [
+  message('came', { reference, state: written(64), did }),
+  message('answered', { did }),
+  message('silent', { question: question.nullable(), days, did }),
+  message('moment', { at, quota: z.boolean(), did }),
+  message('signal', { signal, did }),
+  message('ran_out', {}),
+  message('deleted', {}),
+  message('closed', { reference, closed: written(64), state: written(64) }),
+  message('unanswerable', { status: z.enum(['declined', 'expired', 'deleted']) }),
+  message('not_waiting', {}),
+  message('cancelled', { by: z.enum(['owner', 'session']) }),
 ])
 
 /** The prompt of a question the service asked. */
@@ -145,3 +183,4 @@ export const whatMessageSchema = z.discriminatedUnion('key', [
 export type PromptMessage = z.infer<typeof promptMessageSchema>
 export type WhatMessage = z.infer<typeof whatMessageSchema>
 export type WatchCondition = z.infer<typeof watchConditionSchema>
+export type WatchOutcome = z.infer<typeof watchOutcomeSchema>

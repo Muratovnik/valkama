@@ -369,6 +369,10 @@ _WRITTEN: dict[tuple[str, str], tuple[_Values, _Values]] = {
         ({"ended_at": "probe"}, {"state": "fired"}),
         ({"state": "fired", "ended_at": "probe"},),
     ),
+    ("work_item_watches", "(outcome_key IS NULL) = (outcome_values IS NULL)"): (
+        ({"outcome_key": "ran_out"}, {"outcome_values": "{}"}),
+        ({"outcome_key": "ran_out", "outcome_values": "{}"},),
+    ),
     (
         "work_item_watches",
         "CASE condition WHEN 'state' THEN target_item_id IS NOT NULL AND target_state IS NOT NULL"

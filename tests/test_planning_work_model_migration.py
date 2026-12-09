@@ -87,6 +87,7 @@ STEP_NAMES = [
     "triage-marks",
     "watches",
     "option-results",
+    "watch-outcomes",
 ]
 #: Its postconditions in the order it checks them: a second run, then the fault check, last.
 POSTCONDITION_NAMES = [
@@ -869,7 +870,7 @@ class MigratedStoreTests(StoreCase):
         self.assertEqual(
             (True, {"tables": ["usage_run_call_holds"]}), (holds["needed"], holds["result"])
         )
-        self.assertEqual([(31,)], [tuple(row) for row in self.read("PRAGMA user_version")])
+        self.assertEqual([(32,)], [tuple(row) for row in self.read("PRAGMA user_version")])
         tables += ["usage_run_call_holds", "work_item_watches"]
         for table in tables:
             self.assertEqual(

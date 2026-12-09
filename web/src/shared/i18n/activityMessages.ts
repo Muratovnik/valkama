@@ -34,6 +34,7 @@ export const activityMessages = {
       labelsRemoved: 'Removed: {labels}',
       labelName: '“{label}”',
       event: historyEventMessages.en.event,
+      watch: historyEventMessages.en.watch,
     },
     activity: {
       ...mentionMessages.en.activity,
@@ -68,6 +69,7 @@ export const activityMessages = {
       labelsRemoved: 'Снято: {labels}',
       labelName: '«{label}»',
       event: historyEventMessages.ru.event,
+      watch: historyEventMessages.ru.watch,
     },
     activity: {
       ...mentionMessages.ru.activity,

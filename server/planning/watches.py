@@ -18,6 +18,10 @@ watch does (`service.fire_watch`) and calls this module for the row and its even
   that sends it (`signalled`).
 - **Once.** A watch ends by one UPDATE that requires it to be waiting, with its event in
   the same write (`end`): a second pass, or a second write, finds it ended.
+- **Its outcome** is stored in English, which its event's line and an agent read, with the
+  key and values it was composed from (`composed.OUTCOMES`) beside it, which the interface
+  says in the reader's language; the history reads them from the row its event names
+  (`history`).
 - **Refused when written**: a condition that cannot come or has come already, a moment
   less than `LEAD` ahead or past the expiry, a malformed signal name, more than
   `MOST_PER_SESSION` waiting for one session or `MOST_PER_ITEM` on one item.
@@ -32,6 +36,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import json
 import re
 import sqlite3
 from collections.abc import Callable, Iterator, Mapping
@@ -39,7 +44,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from . import calls, composed, deferral, leases, model, states
-from .store import WATCH_ACTIONS, WATCH_CONDITIONS, WATCH_WAKES
+from .store import WATCH_ACTIONS, WATCH_CONDITIONS, WATCH_EVENTS, WATCH_WAKES
 
 #: The tag a refusal of a watch carries.
 TAG = "[watch]"
@@ -102,7 +107,7 @@ _ALIASES = {"started": "active"}
 _COLUMNS = (
     "watch_id, work_item_id, condition, target_item_id, target_state, request_id, quiet_days,"
     " at, at_source, signal, action, wakes, session_id, agent_id, set_call, since, expires_at,"
-    " state, ended_at, ended_call, ended_event, outcome, note"
+    " state, ended_at, ended_call, ended_event, outcome, note, outcome_key, outcome_values"
 )
 
 
@@ -482,12 +487,38 @@ def quiet(conn: sqlite3.Connection) -> Iterator[None]:
 
 @dataclass(frozen=True)
 class Due:
-    """A watch to end now: how (`fired` or `expired`) and why, in a line."""
+    """A watch to end now: how (`fired`, `expired` or `cancelled`) and why, composed
+    (`composed.OUTCOMES`)."""
 
     watch: sqlite3.Row
     state: str
-    outcome: str
+    outcome: composed.Text
     note: str | None = None
+
+
+def fired(key: str, text: str, **values: object) -> composed.Text:
+    """The outcome of a watch that fired, before its action did anything (`did` null)."""
+
+    return composed.outcome(key, text, did=None, **values)
+
+
+def _ran_out() -> composed.Text:
+    return composed.outcome("ran_out", EXPIRED)
+
+
+def _deleted() -> composed.Text:
+    return composed.outcome("deleted", "the item it waited on was deleted")
+
+
+def _answered() -> composed.Text:
+    return fired("answered", "the question was answered")
+
+
+def cancelled(by: str) -> composed.Text:
+    """A cancel, by the `owner` or by the `session` that set the watch."""
+
+    said = "the owner" if by == "owner" else "the session that set it"
+    return composed.outcome("cancelled", f"cancelled by {said}", by=by)
 
 
 def event_due(conn: sqlite3.Connection, write: Write) -> list[Due]:
@@ -531,7 +562,7 @@ def event_due(conn: sqlite3.Connection, write: Write) -> list[Due]:
             f" ({','.join('?' * len(answered))}) ORDER BY since, rowid",
             list(answered),
         ).fetchall()
-        found += [Due(watch, "fired", "the question was answered") for watch in rows]
+        found += [Due(watch, "fired", _answered()) for watch in rows]
     return found
 
 
@@ -545,13 +576,25 @@ def _state_due(conn: sqlite3.Connection, watch: sqlite3.Row) -> Due | None:
         (str(watch["target_item_id"]),),
     ).fetchone()
     if stands is None:
-        return Due(watch, "expired", "the item it waited on was deleted")
+        return Due(watch, "expired", _deleted())
     target = deferral.reference(conn, str(watch["target_item_id"]))
     awaited = str(watch["target_state"])
     if awaited in (str(stands[0]), str(stands[1])):
-        return Due(watch, "fired", f"{target} came to {awaited}")
+        came = fired("came", f"{target} came to {awaited}", reference=target, state=awaited)
+        return Due(watch, "fired", came)
     if stands[2]:
-        return Due(watch, "expired", f"{target} closed in {stands[0]}; {awaited} will not come")
+        closed = str(stands[0])
+        return Due(
+            watch,
+            "expired",
+            composed.outcome(
+                "closed",
+                f"{target} closed in {closed}; {awaited} will not come",
+                reference=target,
+                closed=closed,
+                state=awaited,
+            ),
+        )
     return None
 
 
@@ -585,7 +628,7 @@ def time_due(conn: sqlite3.Connection, limit: int) -> list[Due]:
             break
         due = _timed(conn, watch, now)
         if due is None and str(watch["expires_at"]) <= at:
-            due = Due(watch, "expired", EXPIRED)
+            due = Due(watch, "expired", _ran_out())
         if due is not None:
             found.append(due)
     return found
@@ -602,11 +645,14 @@ def _timed(conn: sqlite3.Connection, watch: sqlite3.Row, now: datetime) -> Due |
     at = stamp(now)
     if condition == "moment":
         if str(watch["at"]) <= at:
-            came = "the quota window reset" if watch["at_source"] == "quota" else "the moment came"
-            return Due(watch, "fired", f"{came}: {deferral.said(str(watch['at']))}")
+            moment = str(watch["at"])
+            quota = watch["at_source"] == "quota"
+            came = "the quota window reset" if quota else "the moment came"
+            said = fired("moment", f"{came}: {deferral.said(moment)}", at=moment, quota=quota)
+            return Due(watch, "fired", said)
         return None
     if condition == "state":
-        return Due(watch, "expired", "the item it waited on was deleted")
+        return Due(watch, "expired", _deleted())
     if condition == "answer":
         return _unanswerable(conn, watch)
     if condition != "silence":
@@ -618,20 +664,25 @@ def _timed(conn: sqlite3.Connection, watch: sqlite3.Row, now: datetime) -> Due |
             (str(watch["request_id"]),),
         ).fetchone()
         if request is None or request[0] != "pending":
-            return Due(watch, "expired", "the question is no longer waiting; no silence comes")
+            gone = "the question is no longer waiting; no silence comes"
+            return Due(watch, "expired", composed.outcome("not_waiting", gone))
         start = str(watch["since"])
     else:
         exists = conn.execute(
             "SELECT 1 FROM work_items WHERE work_item_id = ?", (str(watch["target_item_id"]),)
         ).fetchone()
         if exists is None:
-            return Due(watch, "expired", "the item it waited on was deleted")
+            return Due(watch, "expired", _deleted())
         last = conn.execute(_LAST_ON_ITEM, (str(watch["target_item_id"]),)).fetchone()[0]
         start = max(str(watch["since"]), str(last or ""))
     began = datetime.fromisoformat(start[:19] + "+00:00")
     if began + timedelta(days=days) <= now:
-        what = "the question" if watch["request_id"] is not None else "the item"
-        return Due(watch, "fired", f"{what} stood {days} days with nothing new")
+        asked = None if watch["request_id"] is None else str(watch["request_id"])
+        what = "the item" if asked is None else "the question"
+        said = fired(
+            "silent", f"{what} stood {days} days with nothing new", question=asked, days=days
+        )
+        return Due(watch, "fired", said)
     return None
 
 
@@ -641,9 +692,12 @@ def _unanswerable(conn: sqlite3.Connection, watch: sqlite3.Row) -> Due:
     ).fetchone()
     if found is not None and found[0] == "answered":
         # Answered by a path that noted nothing: it came all the same.
-        return Due(watch, "fired", "the question was answered")
+        return Due(watch, "fired", _answered())
     status = "deleted" if found is None else str(found[0])
-    return Due(watch, "expired", f"the question was {status}; no answer comes")
+    said = composed.outcome(
+        "unanswerable", f"the question was {status}; no answer comes", status=status
+    )
+    return Due(watch, "expired", said)
 
 
 def signal_name(value: object, field: str) -> str:
@@ -691,35 +745,47 @@ def end(
     due: Due,
     *,
     author: str | None = AUTHOR,
-    act: Callable[[], str | None] | None = None,
+    act: Callable[[], composed.Text | None] | None = None,
 ) -> int | None:
     """End the watch as `due` says, with its event on its item, in the call in progress;
     the event's id, or None when it had ended already.
 
     The row is ended first, by an UPDATE that requires it to be waiting, so a second
     pass or write finds it ended and does nothing. `act` then does what a fired watch
-    does, and what it says joins the outcome the event records.
+    does, and what it says joins the outcome the event records, in its English and as
+    the outcome's `did`.
     """
 
     watch = due.watch
     at = stamp(_now())
     call = calls.call_id(conn, str(watch["work_item_id"]))
+    outcome = due.outcome
     ended = conn.execute(
         "UPDATE work_item_watches SET state = ?, ended_at = ?, ended_call = ?, outcome = ?,"
-        " note = ? WHERE watch_id = ? AND state = 'waiting'",
-        (due.state, at, call, due.outcome, due.note, str(watch["watch_id"])),
+        " outcome_key = ?, outcome_values = ?, note = ? WHERE watch_id = ? AND state = 'waiting'",
+        (
+            due.state,
+            at,
+            call,
+            outcome.text,
+            outcome.key,
+            model.dumps(dict(outcome.values)),
+            due.note,
+            str(watch["watch_id"]),
+        ),
     )
     if ended.rowcount != 1:
         return None
-    outcome = due.outcome
     did = None if act is None else act()
-    if did:
-        outcome = f"{outcome}; {did}"
-        conn.execute(
-            "UPDATE work_item_watches SET outcome = ? WHERE watch_id = ?",
-            (outcome, str(watch["watch_id"])),
+    if did is not None:
+        outcome = composed.outcome(
+            outcome.key, f"{outcome.text}; {did.text}", **{**outcome.values, "did": did.message()}
         )
-    detail = f"{watch['watch_id']} {outcome}"
+        conn.execute(
+            "UPDATE work_item_watches SET outcome = ?, outcome_values = ? WHERE watch_id = ?",
+            (outcome.text, model.dumps(dict(outcome.values)), str(watch["watch_id"])),
+        )
+    detail = f"{watch['watch_id']} {outcome.text}"
     if due.note:
         detail += f"; {UNTRUSTED}: {due.note}"
     event = _event(conn, str(watch["work_item_id"]), ENDED_ACTIONS[due.state], detail, author)
@@ -820,9 +886,58 @@ def record(conn: sqlite3.Connection, watch: sqlite3.Row) -> dict:
     if watch["state"] != "waiting":
         shown["ended_at"] = watch["ended_at"]
         shown["outcome"] = watch["outcome"]
+        shown["outcome_message"] = outcome_message(watch)
         if watch["note"]:
             shown["note"] = watch["note"]
     return shown
+
+
+def outcome_message(watch: sqlite3.Row) -> dict[str, object] | None:
+    """How the watch ended, by its key and values; None while it waits, and for one that
+    ended before the store kept them, which is shown as its outcome's text."""
+
+    if watch["outcome_key"] is None:
+        return None
+    return {"key": str(watch["outcome_key"]), "values": json.loads(str(watch["outcome_values"]))}
+
+
+def history(conn: sqlite3.Connection, events: list[dict]) -> None:
+    """Give each watch event of an item's history (`event.watch`) the words a person reads
+    it in: the condition by its key and values, the action, how the watch ended and the
+    note a signal carried. The event's line names the watch first, by its id; an event whose
+    watch is gone, or a store with no table of them, gets nothing."""
+
+    named = {
+        str(event["detail"]).split(" ", 1)[0]
+        for event in events
+        if event["action"] in WATCH_EVENTS and event["detail"]
+    }
+    if not named:
+        return
+    try:
+        rows = conn.execute(
+            f"SELECT {_COLUMNS} FROM work_item_watches"  # noqa: S608 - constant columns
+            f" WHERE watch_id IN ({','.join('?' * len(named))})",
+            sorted(named),
+        ).fetchall()
+    except sqlite3.OperationalError as error:
+        if "no such table" not in str(error):
+            raise
+        return
+    said = {
+        str(watch["watch_id"]): {
+            "condition": condition(conn, watch).message(),
+            "action": _NAMED[str(watch["action"])],
+            "outcome": outcome_message(watch),
+            "note": watch["note"],
+        }
+        for watch in rows
+    }
+    for event in events:
+        if event["action"] in WATCH_EVENTS and event["detail"]:
+            found = said.get(str(event["detail"]).split(" ", 1)[0])
+            if found is not None:
+                event["watch"] = found
 
 
 def waiting(conn: sqlite3.Connection, work_item_id: str) -> list[dict]:

@@ -1,11 +1,11 @@
 /**
  * The watches waiting on an item: what each waits for, what it does when that comes, who set
  * it and until when. The record carries them only while one waits; a watch that ended is read
- * from the history.
+ * from the history, whose events of a watch carry the words of its row (`watchEventSchema`).
  */
 
-import { watchConditionSchema } from '@/shared/api/composedTextModel.ts'
-import { boundedText, strictObject } from '@/shared/api/contract.ts'
+import { watchConditionSchema, watchOutcomeSchema } from '@/shared/api/composedTextModel.ts'
+import { boundedText, strictObject, z } from '@/shared/api/contract.ts'
 import { callField, serverText } from '@/shared/api/planningText.ts'
 import { enumField, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 
@@ -27,5 +27,21 @@ export const watchSchema = strictObject({
   state: enumField(['waiting', 'fired', 'expired', 'cancelled'] as const),
   ended_at: boundedText(ISO, 96).optional(),
   outcome: serverText().optional(),
+  /** How it ended by its key and values; null for one that ended before the store kept them. */
+  outcome_message: watchOutcomeSchema.nullable().optional(),
   note: serverText().optional(),
 })
+
+/**
+ * The words a person reads a watch's history event in, from the watch its line names: what it
+ * waits for, what it does, how it ended (null while it waits, or for one that ended before the
+ * store kept the key), and the note a signal carried, which a process wrote.
+ */
+export const watchEventSchema = strictObject({
+  condition: watchConditionSchema,
+  action: enumField(WATCH_ACTIONS),
+  outcome: watchOutcomeSchema.nullable(),
+  note: serverText().nullable(),
+})
+
+export type WatchEvent = z.infer<typeof watchEventSchema>
