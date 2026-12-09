@@ -6,72 +6,29 @@ import { useElementSize } from '@vueuse/core'
 
 import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
 import SectionScope from '@/pages/analytics/components/SectionScope.vue'
+import TimelineScopePicker from '@/pages/analytics/components/TimelineScopePicker.vue'
 import { periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
-import { addressFits, TIMELINE_SCOPES, timelineSelection } from '@/shared/api/analyticsAddress.ts'
-import type {
-  AnalyticsView,
-  TimelineScope,
-  TimelineSelection,
-} from '@/shared/api/analyticsAddress.ts'
+import type { AnalyticsView, TimelineSelection } from '@/shared/api/analyticsAddress.ts'
 import { fetchTimeline } from '@/shared/api/analyticsTimelineApi.ts'
 import type { TimelineRead } from '@/shared/api/analyticsTimelineApi.ts'
+import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
-import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import type { StripRow, TimelineTrack } from '@/shared/ui/timelineGeometry.ts'
 import TimelineTracks from '@/shared/ui/TimelineTracks.vue'
 import VButton from '@/shared/ui/VButton.vue'
-import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = defineProps<{
   refreshes: number
   view: AnalyticsView
   space?: string | null
 }>()
-const emit = defineEmits<{ selection: [selection: TimelineSelection] }>()
-const { t } = useI18n()
+const emit = defineEmits<{ selection: [selection: TimelineSelection | undefined] }>()
+const { d, t } = useI18n()
+reportAnalyticsUse('timeline_open')
 const resolveReference = useReferenceLinks()
 const heading = computed(() => t('analytics.timeline.section'))
-const draftScope = ref<TimelineScope>('session')
-const draftReferences = ref('')
-const refused = ref(false)
-const inputLabel = computed(() =>
-  t(
-    draftScope.value === 'session'
-      ? 'analytics.timeline.sessionId'
-      : 'analytics.timeline.references',
-  ),
-)
-const inputError = computed(() =>
-  refused.value ? t('analytics.timeline.invalidScope') : undefined,
-)
-const options = computed(() =>
-  TIMELINE_SCOPES.map((value) => ({ value, label: t(`analytics.timeline.scopes.${value}`) })),
-)
-watch(
-  () => props.view.timeline,
-  (selection) => {
-    if (!selection) return
-    draftScope.value = selection.scope
-    draftReferences.value = selection.references.join(', ')
-  },
-  { immediate: true },
-)
-function show() {
-  const values =
-    draftScope.value === 'items' ? draftReferences.value.split(/[,\s]+/u) : [draftReferences.value]
-  const selection = timelineSelection(draftScope.value, values)
-  refused.value = selection === null || !addressFits({ ...props.view, timeline: selection })
-  if (selection && !refused.value) emit('selection', selection)
-}
-
-function chooseScope(value: string) {
-  const found = TIMELINE_SCOPES.find((name) => name === value)
-  if (found) draftScope.value = found
-  refused.value = false
-}
-
 const frame = ref<HTMLElement | null>(null)
 const { width } = useElementSize(frame)
 const resolution = computed(() => Math.min(4096, Math.ceil(width.value / 128) * 128))
@@ -126,6 +83,9 @@ const scope = computed(() =>
   data.value
     ? { start: Date.parse(data.value.from), end: Date.parse(data.value.to) }
     : { start: now.value - 3_600_000, end: now.value },
+)
+const chosenMoment = computed(() =>
+  props.view.timelineMoment ? Date.parse(props.view.timelineMoment) : undefined,
 )
 const tracks = computed<TimelineTrack[]>(() => {
   const timeline = data.value
@@ -235,24 +195,10 @@ const open = (reference: string) =>
       ref="frame"
       class="timeline-panel"
     >
-      <form
-        class="timeline-selection"
-        @submit.prevent="show"
-      >
-        <ChoiceSelect
-          :model-value="draftScope"
-          :label="t('analytics.timeline.scopeLabel')"
-          :options="options"
-          @update:model-value="chooseScope"
-        />
-        <VTextInput
-          v-model="draftReferences"
-          :label="inputLabel"
-          :error="inputError"
-          @update:model-value="refused = false"
-        />
-        <VButton type="submit">{{ t('analytics.timeline.apply') }}</VButton>
-      </form>
+      <TimelineScopePicker
+        :view="view"
+        @selection="(selection) => emit('selection', selection)"
+      />
       <DataEmptyState
         v-if="!view.timeline"
         :title="t('analytics.timeline.choose')"
@@ -285,8 +231,16 @@ const open = (reference: string) =>
         :idle="data?.idle_folds"
         :counted="counted"
         :loading="reading && !data"
+        :moment="chosenMoment"
         @open="open"
       />
+      <p
+        v-if="chosenMoment !== undefined"
+        class="timeline-coverage"
+        data-part="timeline-moment"
+      >
+        {{ t('analytics.waits.moment', { time: d(chosenMoment, 'clock') }) }}
+      </p>
       <p
         v-if="unavailable"
         class="timeline-coverage"
@@ -308,13 +262,6 @@ const open = (reference: string) =>
   display: grid;
   gap: var(--space-3);
   min-inline-size: 0;
-}
-
-.timeline-selection {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: end;
 }
 
 .timeline-coverage {

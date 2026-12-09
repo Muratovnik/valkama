@@ -20,6 +20,7 @@ import {
   QUOTA_SECTIONS,
   TIMELINE_SECTION,
   TOKEN_KINDS_SECTION,
+  WAITS_SECTION,
 } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsSection } from '@/shared/api/analyticsAddress.ts'
 import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
@@ -42,6 +43,7 @@ export function usePageSections(options: {
     { value: PAUSES_SECTION, label: t('analytics.pauses.section') },
     { value: CONTEXT_SECTION, label: t('analytics.context.section') },
     { value: TIMELINE_SECTION, label: t('analytics.timeline.section') },
+    { value: WAITS_SECTION, label: t('analytics.waits.section') },
     ...options.dimensions().map((value) => ({ value, label: words.dimension(value) })),
   ])
 

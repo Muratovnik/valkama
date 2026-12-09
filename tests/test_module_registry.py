@@ -206,7 +206,19 @@ class ModuleRegistryTests(unittest.TestCase):
         self.assertIsNotNone(writer)
         written = re.findall(r"\bstate\.(\w+) =", writer.group(0))
         self.assertEqual(
-            ["period", "from", "to", "by", "measure", "filters", "open", "across", "detail", "timeline"],
+            [
+                "period",
+                "from",
+                "to",
+                "by",
+                "measure",
+                "filters",
+                "open",
+                "across",
+                "detail",
+                "timeline",
+                "timeline_moment",
+            ],
             written,
         )
         analytics = next(
@@ -231,8 +243,15 @@ class ModuleRegistryTests(unittest.TestCase):
             analytics_api.QUOTA_PATH,
             analytics_api.USES_PATH,
             analytics_api.TIMELINE_PATH,
+            analytics_api.WAITS_PATH,
         ]
-        declared = ["analytics.usage", "analytics.quota", "analytics.uses", "analytics.timeline"]
+        declared = [
+            "analytics.usage",
+            "analytics.quota",
+            "analytics.uses",
+            "analytics.timeline",
+            "analytics.waits",
+        ]
         for scope in ("global", "space"):
             with self.subTest(scope=scope):
                 self.assertEqual(declared, analytics["semantics"][scope]["read_models"])

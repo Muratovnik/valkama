@@ -83,6 +83,7 @@ export const PAUSES_SECTION = 'pauses'
  */
 export const CONTEXT_SECTION = 'context_composition'
 export const TIMELINE_SECTION = 'timeline'
+export const WAITS_SECTION = 'waits'
 export const TIMELINE_SCOPES = ['session', 'item', 'items', 'goal'] as const
 export type TimelineScope = (typeof TIMELINE_SCOPES)[number]
 
@@ -103,6 +104,7 @@ export type AnalyticsSection =
   | typeof PAUSES_SECTION
   | typeof CONTEXT_SECTION
   | typeof TIMELINE_SECTION
+  | typeof WAITS_SECTION
 
 /**
  * What the side panel over the page shows, while it is open: one value of a dimension, its id or
@@ -141,6 +143,8 @@ export interface AnalyticsView {
    */
   to: string
   timeline?: TimelineSelection
+  /** The exact instant a wait's longest example selects on the timeline. */
+  timelineMoment?: string
 }
 
 type AnalyticsPeriod = Pick<AnalyticsView, 'from' | 'period' | 'to'>
@@ -166,6 +170,7 @@ const isSection = (value: unknown): value is AnalyticsSection =>
   value === PAUSES_SECTION ||
   value === CONTEXT_SECTION ||
   value === TIMELINE_SECTION ||
+  value === WAITS_SECTION ||
   isQuotaSection(value) ||
   isUsageDimension(value)
 
@@ -310,6 +315,8 @@ export function readAddress(state: RouteState | undefined): AnalyticsView {
   const moments = Boolean(start && end && start < end)
   const by = isSection(state?.by) ? state.by : DEFAULT_VIEW.by
   const timeline = readTimeline(state?.timeline)
+  const moment = state?.timeline_moment
+  const at = typeof moment === 'string' ? Date.parse(moment) : Number.NaN
   return {
     period,
     from: moments ? start : held(DATE, state?.from),
@@ -321,6 +328,9 @@ export function readAddress(state: RouteState | undefined): AnalyticsView {
     across: isUsageDimension(state?.across) ? state.across : null,
     detail: readDetail(state?.detail, by),
     ...(timeline ? { timeline } : {}),
+    ...(timeline && by === TIMELINE_SECTION && Number.isFinite(at)
+      ? { timelineMoment: new Date(at).toISOString() }
+      : {}),
   }
 }
 
@@ -340,6 +350,8 @@ export function writeAddress(view: AnalyticsView): Record<string, string> {
   if (view.across) state.across = view.across
   if (view.detail) state.detail = writeDetail(view.detail)
   if (view.timeline) state.timeline = JSON.stringify(view.timeline)
+  if (view.by === TIMELINE_SECTION && view.timeline && view.timelineMoment)
+    state.timeline_moment = view.timelineMoment
   return state
 }
 
@@ -392,6 +404,7 @@ export function analyticsPageAddress(view: AnalyticsView): string {
 export function timelinePageAddress(
   selection: TimelineSelection,
   period?: AnalyticsPeriod,
+  moment?: string,
 ): string {
   return analyticsPageAddress({
     ...DEFAULT_VIEW,
@@ -399,6 +412,7 @@ export function timelinePageAddress(
     by: TIMELINE_SECTION,
     open: true,
     timeline: selection,
+    timelineMoment: moment,
   })
 }
 

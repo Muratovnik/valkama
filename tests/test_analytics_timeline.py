@@ -199,6 +199,12 @@ class ScopeReadsTests(UsageStore):
         self.assertEqual(response["timeline"]["agent_seconds"], summary["total"]["agent_seconds"])
         self.assertEqual(response["timeline"]["agent_seconds"], 5)
         self.assertEqual(len(response["timeline"]["tracks"][0]["segments"]), 2)
+        self.assertEqual(
+            1,
+            self.conn.execute(
+                "SELECT SUM(count) FROM analytics_surface_uses WHERE kind = 'timeline_cli'"
+            ).fetchone()[0],
+        )
 
     def test_cli_and_http_share_session_item_set_and_goal_scope(self) -> None:
         goal, _ = self.item("Goal", kind="goal")

@@ -8,7 +8,7 @@ earlier build.
 
 ## Migrating an older store
 
-This build opens only a store at its own schema, 29, and migrates none as it opens
+This build opens only a store at its own schema, 30, and migrates none as it opens
 it. A store Valkama 3.0 left, at schema 25, is refused with "run `valkama migrate 3.1`
 once" and left as it was. A store Valkama 2.9 left -- schema 18 with its word index, or
 17 with it from a 2.9 build before schema 18 -- is refused with "run `valkama migrate
@@ -66,7 +66,7 @@ ended. A server started after a reading that ran to the end finds no run waiting
 takes no snapshot.
 
 Each run is read again in a transaction of its own. Ctrl+C or a failure part way stops
-the reading and not the migration: the store stays at 29 and consistent, the runs read
+the reading and not the migration: the store stays at 30 and consistent, the runs read
 so far stay current, the one being read keeps the rows it had, the command says how
 many are left, and the server's background reader reads those at its own pace, about a
 second of work in six, after a `usagerebuild` snapshot of its own. Without the liveness file beside the store no run is read again,
@@ -77,7 +77,7 @@ To go back to Valkama 3.0, stop every process that holds the store, delete the `
 and `-shm` files beside it, put the `pre3.1` snapshot in place of the database and its
 `.images` folder in place of `images`, as [Restoring a snapshot](#restoring-a-snapshot)
 describes, and pin the 3.0 release with `launcher install --revision <commit>`.
-Everything written since the migration is lost. A 3.0 build refuses a store at 29.
+Everything written since the migration is lost. A 3.0 build refuses a store at 30.
 
 ## Migrating a 2.9 store
 
@@ -176,8 +176,8 @@ format `projects upgrade` wrote, and the downgrade returns the bytes it replaced
 ([Project registry](configuration.md#project-registry)). Only then pin the 2.9
 release with `launcher install --revision <commit>`; everything written since the
 migration, and every registry change since the upgrade, is lost. A 2.9 build
-refuses a store at 29. The work-model migration takes the steps of the 3.0 store's
-migration as well, so a 2.9 store reaches 29 in one run.
+refuses a store at 30. The work-model migration takes the steps of the 3.0 store's
+migration as well, so a 2.9 store reaches 30 in one run.
 
 The sections below describe the snapshots the earlier upgrades took and how to go
 back from them.

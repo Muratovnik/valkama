@@ -2765,9 +2765,9 @@ the four numbers take nothing from usage.
 
 ### How often each analytics surface is opened
 
-The Analytics module counts, on this machine, how often each of its surfaces is opened
-and how often a task is opened from one, so that the owner can tell the surfaces that
-are used from the ones nobody opens. A count is kept per day and kind and holds nothing
+The Analytics module counts, on this machine, openings of its surfaces, openings of tasks
+from them, and successful reads by the timeline and waits CLI commands.
+A count is kept per day and kind and holds nothing
 else: no text, no item, no session and no time finer than the day. Nothing is sent
 anywhere. The kinds are a closed list:
 
@@ -2778,6 +2778,13 @@ anywhere. The kinds are a closed list:
 | `mini_open` | an opening of a miniature analytics view |
 | `task_open` | a task opened from any of those |
 | `context_open` | an opening of the page's context composition section |
+| `timeline_open` | an opening of the Timeline section |
+| `waits_open` | an opening of the Waits section |
+| `timeline_cli` | a successful `valkama usage timeline` read |
+| `waits_cli` | a successful `valkama usage waits` read |
+
+The CLI records its own kinds on the machine's local day after a successful read. If
+the current store is unwritable or busy, the report still returns without a count.
 
 `POST /api/analytics/uses` counts one use, under the rules of every write from the page
 ([local HTTP security](guides/http-security.md#browser-writes-and-the-installation-token)): an allowed `Origin`
@@ -2791,7 +2798,7 @@ object for a body:
 
 `utc_offset` is the caller's offset from UTC in minutes, from `-840` to `840`, as the
 usage read takes it, and is required: the use is counted on the day it is then at that
-offset. A body with another field or without one of these, a kind outside the list, or
+offset. A body with another field or without one of these, a kind outside the opening kinds, or
 an offset that is not a whole number in that range is refused with `400` and
 `{"error": {"code": "invalid_request", "message": …}}`, and counts nothing. The answer is
 the day's count of that kind, the use included:
@@ -2812,10 +2819,12 @@ refused as above.
 {"interface_version": "valkama-analytics-api",
  "uses": {"from": "2030-03-01", "to": "2030-03-08",
           "total": {"page_open": 3, "panel_open": 0, "mini_open": 0, "task_open": 1,
-                    "context_open": 0},
+                    "context_open": 0, "timeline_open": 0, "waits_open": 0,
+                    "timeline_cli": 0, "waits_cli": 0},
           "days": [{"day": "2030-03-04",
                     "counts": {"page_open": 3, "panel_open": 0, "mini_open": 0,
-                               "task_open": 1, "context_open": 0}}]}}
+                               "task_open": 1, "context_open": 0, "timeline_open": 0,
+                               "waits_open": 0, "timeline_cli": 0, "waits_cli": 0}}]}}
 ```
 
 `total` names every kind, `0` for one not counted in the period; `days` lists each day

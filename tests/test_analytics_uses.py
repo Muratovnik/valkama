@@ -19,7 +19,17 @@ from server import store, store_backups
 from server.analytics import uses
 
 TABLE = "analytics_surface_uses"
-KINDS = ("page_open", "panel_open", "mini_open", "task_open", "context_open")
+KINDS = (
+    "page_open",
+    "panel_open",
+    "mini_open",
+    "task_open",
+    "context_open",
+    "timeline_open",
+    "waits_open",
+    "timeline_cli",
+    "waits_cli",
+)
 DAY = dt.date(2030, 3, 4)
 
 

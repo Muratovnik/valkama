@@ -1,0 +1,166 @@
+import { expect } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+import { openPanel, pageAt, serve, WORLD } from './analyticsPage.ts'
+import { test } from './test.ts'
+
+const AT = '2026-11-11T12:30:04.000Z'
+const SESSION = '77777777-7777-4777-8777-777777777777'
+const MOMENT = Date.parse(AT)
+const TOTALS = { model: 4, tool: 10 }
+const REPORT = { interface_version: 'valkama-analytics-api' }
+const RANGE = { from: '2026-11-11T00:00:00.000Z', to: '2026-11-12T00:00:00.000Z' }
+
+async function serveWaits(page: Page) {
+  const requests: URLSearchParams[] = []
+  const opens: string[] = []
+  await serve(page, WORLD)
+  await page.route('**/api/analytics/uses', (route) => {
+    const body = route.request().postDataJSON() as { kind: string }
+    opens.push(body.kind)
+    return route.fulfill({ json: {} })
+  })
+  await page.route('**/api/analytics/waits?*', (route) => {
+    const query = new URL(route.request().url()).searchParams
+    requests.push(query)
+    const by = query.get('by')
+    return route.fulfill({
+      json: {
+        ...REPORT,
+        waits: {
+          ...RANGE,
+          by,
+          scope: query.get('scope') ?? 'all',
+          coverage: { current: 1, total: 2 },
+          seconds_by_state: TOTALS,
+          groups: [
+            {
+              count: 3,
+              group: by === 'state' ? 'tool' : 'shell',
+              held: 10,
+              held_background: null,
+              holding_measured: 2,
+              longest: [
+                {
+                  agent_id: null,
+                  at: AT,
+                  call_id: 'call-2',
+                  held: 7,
+                  ran: 15,
+                  session_id: SESSION,
+                  work_item_id: null,
+                },
+              ],
+              median: 5,
+              p90: 7,
+              ran: 47,
+            },
+          ],
+        },
+      },
+    })
+  })
+  await page.route('**/api/analytics/timeline?*', (route) => {
+    const query = new URL(route.request().url()).searchParams
+    requests.push(query)
+    return route.fulfill({
+      json: {
+        ...REPORT,
+        timeline: {
+          scope: 'session',
+          from: new Date(query.get('from') ?? '').toISOString(),
+          to: new Date(query.get('to') ?? '').toISOString(),
+          tracks: [
+            {
+              id: SESSION,
+              session_id: SESSION,
+              client: 'codex',
+              agent_id: null,
+              parent_id: null,
+              segments: [
+                {
+                  start: MOMENT,
+                  end: MOMENT + 7000,
+                  seconds: 7,
+                  state: 'tool',
+                  work_item_id: null,
+                  provisional: false,
+                  outside_claim: false,
+                },
+              ],
+              calls: [],
+              calls_outside_resolution: 0,
+              seconds_by_state: { tool: 7 },
+            },
+          ],
+          coverage: { current: 1, total: 1, unavailable: {} },
+          item_strips: [],
+          items: {},
+          client_limits: {},
+          seconds_by_state: { tool: 7 },
+          agent_seconds: 7,
+          timeline_agent_seconds: 7,
+          unread_agent_seconds: 0,
+          more_tracks: { count: 0, seconds_by_state: {} },
+          idle_folds: [],
+        },
+      },
+    })
+  })
+  return { requests, opens }
+}
+
+test.use({ timezoneId: 'UTC' })
+
+for (const width of [1280, 390]) {
+  test(`at ${width}px waiting totals and rankings use the scope, and Enter opens the longest example`, async ({
+    page,
+  }) => {
+    const { requests, opens } = await serveWaits(page)
+    await page.setViewportSize({ width, height: 900 })
+    await openPanel(
+      page,
+      pageAt({
+        by: 'waits',
+        period: 'today',
+        open: 'section',
+        filters: JSON.stringify({ model: ['model-a'] }),
+      }),
+    )
+    await expect(page.getByRole('heading', { name: 'Waits', exact: true })).toBeVisible()
+    await expect(page.locator('[data-part="waits-coverage"]')).toHaveText('Measured runs: 1 of 2')
+    await expect(page.locator('[data-state="model"] dd')).toHaveText('4 s')
+    await expect(page.locator('[data-state="tool"] dd')).toHaveText('10 s')
+
+    await page.getByRole('combobox', { name: 'Scope', exact: true }).click()
+    await page.getByRole('option', { name: 'Goal', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Card references' }).fill('MAIN-401')
+    await page.getByRole('button', { name: 'Show waits' }).click()
+    await page.getByRole('combobox', { name: 'Group by' }).click()
+    await page.getByRole('option', { name: 'Tool', exact: true }).click()
+    const table = page.getByRole('table', { name: 'Ranked waits' })
+    const shell = table.getByRole('row').filter({ hasText: 'shell' })
+    await expect(shell.getByRole('cell')).toHaveText(['10 s', '3', '5 s', '7 s', '7 s · 12:30 PM'])
+    expect(Object.fromEntries(requests.at(-1) ?? [])).toMatchObject({
+      by: 'tool',
+      scope: 'goal',
+      id: 'MAIN-401',
+      model: 'model-a',
+    })
+
+    const longest = shell.getByRole('link')
+    await longest.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('heading', { name: 'Timeline', exact: true })).toBeVisible()
+    await expect(page.locator('[data-part="timeline-moment"]')).toContainText('12:30 PM')
+    await expect(page.locator('[data-part="chosen-moment"]')).toBeVisible()
+    await expect
+      .poll(() => opens.filter((kind) => kind === 'waits_open' || kind === 'timeline_open'))
+      .toEqual(['waits_open', 'timeline_open'])
+    const timeline = requests.at(-1)
+    expect(timeline?.get('scope')).toBe('session')
+    expect(timeline?.get('id')).toBe(SESSION)
+    expect(Date.parse(timeline?.get('from') ?? '')).toBeLessThan(MOMENT)
+    expect(Date.parse(timeline?.get('to') ?? '')).toBeGreaterThan(MOMENT)
+  })
+}

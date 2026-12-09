@@ -857,7 +857,7 @@ class MigratedStoreTests(StoreCase):
         )
 
     def test_the_timeline_s_tracks_are_created_empty(self) -> None:
-        """A 2.9 store reaches schema 29 with both tracks and empty holding intervals, as a fresh
+        """A 2.9 store reaches schema 30 with both tracks and empty holding intervals, as a fresh
         store declares them: reading the runs again fills them."""
 
         [step] = [step for step in self.report["steps"] if step["name"] == "usage-timeline"]
@@ -867,7 +867,7 @@ class MigratedStoreTests(StoreCase):
         self.assertEqual(
             (True, {"tables": ["usage_run_call_holds"]}), (holds["needed"], holds["result"])
         )
-        self.assertEqual([(29,)], [tuple(row) for row in self.read("PRAGMA user_version")])
+        self.assertEqual([(30,)], [tuple(row) for row in self.read("PRAGMA user_version")])
         tables += ["usage_run_call_holds"]
         for table in tables:
             self.assertEqual(

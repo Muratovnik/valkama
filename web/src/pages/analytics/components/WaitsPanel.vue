@@ -1,0 +1,282 @@
+<script setup lang="ts">
+import { computed, ref, shallowRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
+import SectionScope from '@/pages/analytics/components/SectionScope.vue'
+import TimelineScopePicker from '@/pages/analytics/components/TimelineScopePicker.vue'
+import { periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
+
+import { momentSpan, timelineDays, timelinePageAddress } from '@/shared/api/analyticsAddress.ts'
+import type { AnalyticsView, TimelineSelection } from '@/shared/api/analyticsAddress.ts'
+import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
+import { fetchWaits, WAIT_GROUPS } from '@/shared/api/analyticsWaitsApi.ts'
+import type { WaitExample, WaitGroup, WaitReport } from '@/shared/api/analyticsWaitsApi.ts'
+import ChartTable from '@/shared/ui/ChartTable.vue'
+import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
+import ScreenLink from '@/shared/ui/ScreenLink.vue'
+import VButton from '@/shared/ui/VButton.vue'
+
+const props = defineProps<{
+  refreshes: number
+  view: AnalyticsView
+  projectId?: string | null
+  space?: string | null
+}>()
+const emit = defineEmits<{ selection: [selection: TimelineSelection | undefined] }>()
+const { d, n, t } = useI18n()
+reportAnalyticsUse('waits_open')
+const columns = ['name', 'held', 'count', 'median', 'p90', 'longest'] as const
+const grouping = ref<WaitGroup>('state')
+const options = computed(() =>
+  WAIT_GROUPS.map((value) => ({ value, label: t(`analytics.waits.groups.${value}`) })),
+)
+const filters = computed(() => ({
+  ...props.view.filters,
+  ...(props.projectId ? { project: [props.projectId] } : {}),
+}))
+const reading = ref(false)
+const failed = ref(false)
+const noPeriod = ref(false)
+const reload = ref(0)
+const data = shallowRef<WaitReport | null>(null)
+const identity = computed(() =>
+  JSON.stringify([
+    grouping.value,
+    props.view.timeline,
+    props.view.period,
+    props.view.from,
+    props.view.to,
+    filters.value,
+    props.space,
+  ]),
+)
+watch(
+  [identity, () => props.refreshes, reload],
+  async ([key], previous, cleanup) => {
+    if (key !== previous?.[0]) data.value = null
+    failed.value = false
+    reading.value = false
+    const bounds = periodBounds(props.view, new Date())
+    noPeriod.value = !bounds
+    if (!bounds) return
+    const controller = new AbortController()
+    cleanup(() => controller.abort())
+    reading.value = true
+    try {
+      const report = await fetchWaits(
+        {
+          ...bounds,
+          by: grouping.value,
+          filters: filters.value,
+          selection: props.view.timeline,
+          space: props.space,
+        },
+        controller.signal,
+      )
+      if (!controller.signal.aborted) data.value = report
+    } catch {
+      if (!controller.signal.aborted) failed.value = true
+    } finally {
+      if (!controller.signal.aborted) reading.value = false
+    }
+  },
+  { immediate: true },
+)
+
+function chooseGroup(value: string) {
+  const group = WAIT_GROUPS.find((entry) => entry === value)
+  if (group) grouping.value = group
+}
+
+const seconds = (value: number | null) =>
+  value === null
+    ? '—'
+    : t('analytics.waits.seconds', { value: n(value, { maximumFractionDigits: 3 }) })
+const stateName = (state: string) => t(`analytics.timeline.states.${state}`)
+const states = computed(() => Object.entries(data.value?.seconds_by_state ?? {}))
+const displaysNumber = (column: (typeof columns)[number]) => column !== 'name'
+const groupName = (key: string) => (data.value?.by === 'state' ? stateName(key) : key)
+const emptyRanking = computed(() => ({ empty: t('analytics.waits.empty') }))
+const exampleLabel = (example: WaitExample) =>
+  `${seconds(example.held)} · ${d(new Date(example.at), 'clock')}`
+
+/** Give the exact instant a short interval on either side, with a day as a clock-change fallback. */
+function exampleHref(example: WaitExample) {
+  const at = Date.parse(example.at)
+  const side = 5 * 60_000
+  const span = momentSpan(new Date(at - side), new Date(at + side))
+  const period = span.from < span.to ? span : timelineDays(example.at, example.at)
+  return timelinePageAddress(
+    { scope: 'session', references: [example.session_id] },
+    period,
+    example.at,
+  )
+}
+</script>
+
+<template>
+  <PanelLevel
+    level="section"
+    :title="t('analytics.waits.section')"
+  >
+    <template #beside>
+      <SectionScope />
+    </template>
+    <div class="waits-panel">
+      <TimelineScopePicker
+        :view="view"
+        allow-all
+        @selection="(selection) => emit('selection', selection)"
+      />
+      <ChoiceSelect
+        class="waits-group"
+        :model-value="grouping"
+        :options="options"
+        :label="t('analytics.waits.group')"
+        @update:model-value="chooseGroup"
+      />
+      <DataEmptyState
+        v-if="noPeriod"
+        :title="t('analytics.timeline.noPeriod')"
+        compact
+      />
+      <div
+        v-if="failed"
+        role="status"
+      >
+        {{ t('analytics.waits.failed') }}
+        <VButton
+          variant="text"
+          size="compact"
+          @click="reload++"
+          >{{ t('analytics.timeline.retry') }}</VButton
+        >
+      </div>
+      <p
+        v-if="reading && !data"
+        class="waits-note"
+        aria-busy="true"
+      >
+        {{ t('platform.states.loading') }}
+      </p>
+      <template v-if="data">
+        <p
+          class="waits-note"
+          data-part="waits-coverage"
+        >
+          {{ t('analytics.waits.coverage', data.coverage) }}
+        </p>
+        <dl
+          v-if="states.length"
+          class="waits-states"
+          :aria-label="t('analytics.waits.states')"
+        >
+          <div
+            v-for="[state, elapsed] in states"
+            :key="state"
+            :data-state="state"
+          >
+            <dt>{{ stateName(state) }}</dt>
+            <dd class="waits-state-value">{{ seconds(elapsed) }}</dd>
+          </div>
+        </dl>
+        <ChartTable
+          :empty="!data.groups.length"
+          :label="t('analytics.waits.ranking')"
+          :words="emptyRanking"
+        >
+          <thead>
+            <tr>
+              <th
+                v-for="column in columns"
+                :key="column"
+                scope="col"
+                class="chart-cell chart-heading"
+                :data-numeric="displaysNumber(column)"
+              >
+                {{ t(`analytics.waits.${column}`) }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="group in data.groups"
+              :key="group.group"
+            >
+              <th
+                scope="row"
+                class="chart-cell chart-name"
+              >
+                {{ groupName(group.group) }}
+              </th>
+              <td
+                class="chart-cell"
+                data-numeric="true"
+              >
+                {{ seconds(group.held) }}
+              </td>
+              <td
+                class="chart-cell"
+                data-numeric="true"
+              >
+                {{ n(group.count) }}
+              </td>
+              <td
+                class="chart-cell"
+                data-numeric="true"
+              >
+                {{ seconds(group.median) }}
+              </td>
+              <td
+                class="chart-cell"
+                data-numeric="true"
+              >
+                {{ seconds(group.p90) }}
+              </td>
+              <td
+                class="chart-cell"
+                data-numeric="true"
+              >
+                <ScreenLink
+                  v-if="group.longest[0]"
+                  :href="exampleHref(group.longest[0])"
+                >
+                  {{ exampleLabel(group.longest[0]) }}
+                </ScreenLink>
+                <span v-else>—</span>
+              </td>
+            </tr>
+          </tbody>
+        </ChartTable>
+      </template>
+    </div>
+  </PanelLevel>
+</template>
+
+<style scoped>
+.waits-panel {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.waits-group {
+  justify-self: start;
+}
+
+.waits-note,
+.waits-states,
+.waits-state-value {
+  margin: 0;
+}
+
+.waits-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+</style>
+
+<style scoped src="@/shared/ui/chartTable.css"></style>
