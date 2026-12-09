@@ -27,13 +27,11 @@ export function hintWidth(lines: readonly string[]): number {
   return Math.max(0, ...lines.map((line) => drawnWidth(line, note))) + 2 * (px('--space-2') + 1)
 }
 
-/**
- * How wide a hint drawn as a grid is (`TooltipBody.vue`), its padding and border included: its
- * widest name, figure and share with the room between its columns and a swatch where a row or
- * its head has one, or its widest note, each inside a row's inset. A name a row can mark is measured semibold,
- * as the grid holds its width.
- */
-export function bodyWidth(body: TooltipBody): number {
+/** A readable line takes the width of sixteen zero characters in the text's font. */
+export const readableWidth = (font: string) => drawnWidth('0'.repeat(16), font)
+
+/** Natural width and minimum readable width of a grid hint, including padding and borders. */
+export function bodyWidths(body: TooltipBody): { least: number; width: number } {
   const { px, font } = tokens()
   const [note, label] = [font('--font-note'), font('--font-label')]
   const widest = (texts: readonly (string | undefined)[], drawn = note, figures?: Figures) =>
@@ -47,6 +45,7 @@ export function bodyWidth(body: TooltipBody): number {
   // A quiet name starts where the swatch does, and so does a head's that is no series; a row's
   // name, and a series head's, after it.
   const name = Math.max(
+    0,
     widest([body.head.name], label) - (series ? 0 : swatch),
     widest(quiet.map((line) => line.name)) - swatch,
     ...body.rows.map((row) => drawnWidth(row.name, row.key ? label : note)),
@@ -65,8 +64,12 @@ export function bodyWidth(body: TooltipBody): number {
         'tabular',
       )
     : 0
-  const rows = swatch + Math.max(0, name) + gap + figures + shares
   // A row's inset, then the hint's own padding and border (`.tooltip-hint-body`).
   const inset = 2 * px('--space-1') + 2 * (px('--space-1') + 1)
-  return Math.max(rows, widest((body.notes ?? []).map((note) => noteText(note)))) + inset
+  const fixed = swatch + gap + figures + shares + inset
+  const notes = widest((body.notes ?? []).map((note) => noteText(note))) + inset
+  return {
+    width: Math.max(fixed + name, notes),
+    least: fixed + Math.min(name, readableWidth(label)),
+  }
 }

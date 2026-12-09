@@ -26,7 +26,7 @@ from server.analytics import uses
 from server.hooks import light
 from server.planning import store as planning_store
 from server.telemetry import liveness, usage_reread, usage_store
-from tests import schema17, schema25, schema29
+from tests import schema17, schema25, schema30
 
 DAY = "2030-03-04"
 
@@ -127,9 +127,21 @@ class ReleaseMigrationTests(unittest.TestCase):
             {"columns": ["work_item_watches.outcome_key", "work_item_watches.outcome_values"]},
             steps["watch-outcomes"]["result"],
         )
-        self.assertEqual([(32,)], self.read("PRAGMA user_version"))
+        self.assertEqual([(33,)], self.read("PRAGMA user_version"))
         self.assertEqual(
-            {"kinds": ["context_open"], "counts": 1}, steps["analytics-kinds"]["result"]
+            {
+                "kinds": [
+                    "context_open",
+                    "timeline_open",
+                    "waits_open",
+                    "timeline_cli",
+                    "waits_cli",
+                    "context_cli",
+                    "context_mcp",
+                ],
+                "counts": 1,
+            },
+            steps["analytics-kinds"]["result"],
         )
         self.assertEqual(
             ["fresh-shape", "integrity", "rows-kept", "second-run", "recovery-point"],
@@ -310,7 +322,7 @@ class ReleaseMigrationTests(unittest.TestCase):
 
 
 class Release32MigrationTests(unittest.TestCase):
-    """`valkama migrate 3.2`: a store the 3.1 line left, at schema 29, carried here once."""
+    """`valkama migrate 3.2`: a store Valkama 3.1.0 left, at schema 30, carried here once."""
 
     def setUp(self) -> None:
         home = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -322,7 +334,7 @@ class Release32MigrationTests(unittest.TestCase):
         )
         patch.start()
         self.addCleanup(patch.stop)
-        schema29.build(self.path)
+        schema30.build(self.path)
         with contextlib.closing(sqlite3.connect(self.path)) as conn:
             conn.execute(
                 "INSERT INTO planning_spaces(planning_space_id, name, key) VALUES ('s1', 'Main', 'MAIN')"
@@ -343,6 +355,11 @@ class Release32MigrationTests(unittest.TestCase):
                 "INSERT INTO work_item_events(work_item_id, action, detail) VALUES"
                 " ('i1', 'created', ''), ('i1', 'triage_seen', 'seen')"
             )
+            # A count of a kind 3.1.0 added, which a store before 30 refused.
+            conn.execute(
+                "INSERT INTO analytics_surface_uses(day, kind, count) VALUES"
+                " ('2030-03-04', 'waits_open', 3)"
+            )
             conn.commit()
 
     def digest(self) -> str:
@@ -353,12 +370,12 @@ class Release32MigrationTests(unittest.TestCase):
         with store.read_only(self.path) as conn:
             return [tuple(row) for row in conn.execute(sql)]
 
-    def test_a_store_the_3_1_line_left_is_refused_untouched_until_the_migration(self) -> None:
+    def test_a_store_3_1_0_left_is_refused_untouched_until_the_migration(self) -> None:
         before = self.digest()
         with self.assertRaises(store.Release32MigrationRequiredError) as raised:
             store.connect()
         self.assertEqual(
-            "this store is at schema 29; run `valkama migrate 3.2` once with every session"
+            "this store is at schema 30; run `valkama migrate 3.2` once with every session"
             " stopped; it takes a verified recovery point first",
             str(raised.exception),
         )
@@ -372,7 +389,7 @@ class Release32MigrationTests(unittest.TestCase):
         report = store.migrate_release_3_2()
 
         self.assertEqual("migrated", report["status"])
-        self.assertEqual({"from": 29, "to": store.STORE_SCHEMA_VERSION}, report["schema"])
+        self.assertEqual({"from": 30, "to": 33}, report["schema"])
         self.assertEqual(
             ["rows-before", "watches", "option-results", "watch-outcomes"],
             [step["name"] for step in report["steps"]],
@@ -385,9 +402,13 @@ class Release32MigrationTests(unittest.TestCase):
             [check["name"] for check in report["postconditions"]],
         )
         self.assertTrue(all(check["passed"] for check in report["postconditions"]))
-        self.assertEqual([(store.STORE_SCHEMA_VERSION,)], self.read("PRAGMA user_version"))
+        self.assertEqual([(33,)], self.read("PRAGMA user_version"))
         self.assertEqual(
             events, self.read("SELECT id, work_item_id, action, detail FROM work_item_events")
+        )
+        self.assertEqual(
+            [("2030-03-04", "waits_open", 3)],
+            self.read("SELECT day, kind, count FROM analytics_surface_uses"),
         )
         self.assertEqual([(0,)], self.read("SELECT COUNT(*) FROM work_item_watches"))
         # The events take a watch's now, which the store before refused.
@@ -433,7 +454,7 @@ class Release32MigrationTests(unittest.TestCase):
         conn.rollback()
 
     def test_the_migration_adds_the_composed_outcome_of_a_watch(self) -> None:
-        """The watches' step creates the table as schema 30 declared it and the outcome's
+        """The watches' step creates the table without the outcome's columns and the outcome's
         step appends the key and values, which the store then holds together."""
 
         report = store.migrate_release_3_2()
@@ -459,11 +480,11 @@ class Release32MigrationTests(unittest.TestCase):
         conn.rollback()
 
     def test_the_outcome_s_step_keeps_a_watch_that_ended_before_it(self) -> None:
-        """A watch that ended at schema 30 or 31 keeps its row and its English outcome, with
+        """A watch that ended before the outcome's columns keeps its row and its English outcome, with
         no key, so the interface shows it as its text; a second run adds nothing."""
 
         with contextlib.closing(sqlite3.connect(":memory:")) as conn:
-            conn.execute(planning_store.WATCHES_30)
+            conn.execute(planning_store.WATCHES_WITHOUT_OUTCOMES)
             conn.execute(
                 "INSERT INTO work_item_watches(watch_id, work_item_id, condition, signal, action,"
                 " wakes, session_id, since, expires_at, state, ended_at, outcome) VALUES"
@@ -488,7 +509,7 @@ class Release32MigrationTests(unittest.TestCase):
             )
             self.assertEqual({"columns": []}, planning_store.add_watch_outcomes(conn))
 
-    def test_the_recovery_point_restores_the_store_the_3_1_line_left(self) -> None:
+    def test_the_recovery_point_restores_the_store_3_1_0_left(self) -> None:
         before = self.read("SELECT id, action FROM work_item_events")
         report = store.migrate_release_3_2()
         point = report["recovery_point"]
@@ -502,8 +523,12 @@ class Release32MigrationTests(unittest.TestCase):
         shutil.copyfile(point, self.path)
 
         self.assertEqual("3.1", store.store_generation(self.path))
-        self.assertEqual([(29,)], self.read("PRAGMA user_version"))
+        self.assertEqual([(30,)], self.read("PRAGMA user_version"))
         self.assertEqual(before, self.read("SELECT id, action FROM work_item_events"))
+        self.assertEqual(
+            [("2030-03-04", "waits_open", 3)],
+            self.read("SELECT day, kind, count FROM analytics_surface_uses"),
+        )
         self.assertEqual(
             [],
             self.read("SELECT name FROM sqlite_master WHERE name = 'work_item_watches'"),
@@ -547,14 +572,29 @@ class Release32MigrationTests(unittest.TestCase):
         self.assertEqual(("3.2", "migrated"), (report["migration"], report["status"]))
         self.assertEqual("current", store.store_generation(self.path))
 
-    def test_a_step_left_out_fails_the_run_and_the_store_stays_at_29(self) -> None:
+    def test_a_step_left_out_fails_the_run_and_the_store_stays_at_30(self) -> None:
         with (
             mock.patch.object(store, "LINE_3_2_STEPS", ()),
             self.assertRaises(store_steps.RunFailedError) as failed,
         ):
             store.migrate_release_3_2()
         self.assertIn("fresh-shape", failed.exception.report["failed"])
-        self.assertEqual([(29,)], self.read("PRAGMA user_version"))
+        self.assertEqual([(30,)], self.read("PRAGMA user_version"))
+
+    def test_a_store_at_a_number_no_release_left_is_refused_untouched(self) -> None:
+        """Builds of the 3.2 line before 3.1.0 stamped 29, 31 and 32 on scratch stores; none
+        is a generation a command carries, so each is refused and left as it was."""
+
+        for version in (29, 31, 32):
+            with self.subTest(version=version):
+                with contextlib.closing(sqlite3.connect(self.path)) as conn:
+                    conn.execute(f"PRAGMA user_version={version}")
+                before = self.digest()
+                with self.assertRaises(store.StoreTooOldError):
+                    store.connect()
+                with self.assertRaises(store.StoreTooOldError):
+                    store.store_generation(self.path)
+                self.assertEqual(before, self.digest())
 
 
 if __name__ == "__main__":

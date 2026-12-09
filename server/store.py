@@ -343,28 +343,28 @@ CREATE TABLE IF NOT EXISTS owner_alert_settings(
 # associated with calls. The new table is added by USAGE_HOLDS, and reading 8 fills it
 # and the hook rows when the 3.1 migration reads the runs again.
 #
-# 30 keeps the watches set on work items (`work_item_watches`, `planning.watches`) and the
-# four events that record one set and how it ended (`watch_set`, `watch_fired`,
-# `watch_expired`, `watch_cancelled`). A build at 29 would neither fire nor expire a watch
-# and would refuse to write beside its events; the ratchet makes it refuse a store at 30.
-# Every migration creates the table and widens the events' CHECK in a step of its own
-# (`WATCHES`): the work-model migration carries a store at 18 straight to 30, `migrate 3.1`
-# one at 25, and `migrate 3.2` one the 3.1 line left at 29.
+# 30 widens the Analytics counters' CHECK to record openings of Timeline and Waits
+# and successful reads by their CLI commands. ANALYTICS_KINDS copies the earlier counts
+# into the widened table on both supported migration paths. Valkama 3.1.0 leaves a store
+# here, which `migrate 3.2` carries to this build.
 #
-# 31 lets an option of a question carry Valkama writes the owner's choice of it carries
-# out (`planning.option_actions`): the requests' column of what an answer carried out
-# (`option_results`) and the event that records each action (`option_action`). A build at
-# 30 would show such a question without the line under each option and carry nothing out
-# when it is answered; the ratchet makes it refuse a store at 31. Every migration takes the
-# step `OPTION_RESULTS` after the watches'.
-#
-# 32 keeps the key and values a watch's outcome was composed from beside its English
-# (`work_item_watches.outcome_key` and `outcome_values`, `planning.composed.OUTCOMES`), so the
-# interface says how a watch ended in the reader's language. A build at 31 would write an
-# outcome without them, which the interface could only show in English; the ratchet makes it
-# refuse a store at 32. Every migration takes the step `WATCH_OUTCOMES` after the options'
-# results, and the watches' step before it creates the table as schema 30 declared it.
-STORE_SCHEMA_VERSION = 32
+# 33 adds three things, each in a step of `LINE_3_2_STEPS` in this order. The watches set
+# on work items (`work_item_watches`, `planning.watches`) and the four events that record
+# one set and how it ended (`watch_set`, `watch_fired`, `watch_expired`,
+# `watch_cancelled`), in `WATCHES`, which creates the table and widens the events' CHECK.
+# An option of a question that carries Valkama writes the owner's choice of it carries out
+# (`planning.option_actions`): the requests' column of what an answer carried out
+# (`option_results`) and the event that records each action (`option_action`), in
+# `OPTION_RESULTS`. The key and values a watch's outcome was composed from beside its
+# English (`work_item_watches.outcome_key` and `outcome_values`, `planning.composed.OUTCOMES`),
+# so the interface says how a watch ended in the reader's language, in `WATCH_OUTCOMES`,
+# after the watches' step has created the table without them. A build at 30 would neither
+# fire nor expire a watch, would refuse to write beside its events and would carry out
+# nothing an answer chose; the ratchet makes it refuse a store at 33. Builds of the 3.2 line
+# made before 3.1.0 took 30 numbered these at 30 to 32, so 31 and 32 name no released
+# declaration and a store at either is refused. The work-model migration carries a store at
+# 18 straight to 33, `migrate 3.1` one at 25, and `migrate 3.2` one 3.1.0 left at 30.
+STORE_SCHEMA_VERSION = 33
 
 
 class StoreTooNewError(RuntimeError):
@@ -426,8 +426,8 @@ class WorkModelMigrationRequiredError(RuntimeError):
 
 #: The schema Valkama 3.0 leaves a store at, which `migrate 3.1` carries to this build.
 RELEASE_3_0_SCHEMA_VERSION = 25
-#: The schema the Valkama 3.1 line leaves a store at, which `migrate 3.2` carries to this build.
-RELEASE_3_1_SCHEMA_VERSION = 29
+#: The schema Valkama 3.1 leaves a store at, which `migrate 3.2` carries to this build.
+RELEASE_3_1_SCHEMA_VERSION = 30
 
 
 class ReleaseMigrationRequiredError(RuntimeError):
@@ -446,7 +446,7 @@ class ReleaseMigrationRequiredError(RuntimeError):
 
 
 class Release32MigrationRequiredError(RuntimeError):
-    """A store the Valkama 3.1 line left, which this build opens only after `migrate 3.2`.
+    """A store Valkama 3.1 left, which this build opens only after `migrate 3.2`.
 
     It has no table of watches and its events refuse theirs, so nothing of this build reads
     or writes it until the one explicit command has carried it forward.
@@ -734,7 +734,7 @@ def refuse_another_generation(conn: sqlite3.Connection, *, first_store: bool = F
     """Refuse a store of any schema but this build's, naming what brings it here.
 
     Newer is `StoreTooNewError`. A store Valkama 3.0 left (`RELEASE_3_0_SCHEMA_VERSION`)
-    is `ReleaseMigrationRequiredError`, one the 3.1 line left (`RELEASE_3_1_SCHEMA_VERSION`)
+    is `ReleaseMigrationRequiredError`, one Valkama 3.1 left (`RELEASE_3_1_SCHEMA_VERSION`)
     `Release32MigrationRequiredError`. A store Valkama 2.9 left, at one of its schemas
     (`SCHEMAS_2_9`) with the word index, is `WorkModelMigrationRequiredError`; any
     other, a store of 2.8 at 17 included, is `StoreTooOldError`. A file that holds no table
@@ -1089,7 +1089,7 @@ WORK_MODEL_LABEL = "pre3.0"
 
 def store_generation(path: str) -> str:
     """`current` for a store of this build, `2.9` for one Valkama 2.9 left, `3.0` for one
-    Valkama 3.0 left and `3.1` for one the 3.1 line left.
+    Valkama 3.0 left and `3.1` for one Valkama 3.1 left.
 
     Any other store is refused as `refuse_another_generation` refuses it, and a file
     that holds no table as a store older than 2.9 would be: none of them is one a
@@ -1449,7 +1449,7 @@ def _kinds_taken(conn: sqlite3.Connection, context: store_steps.Context) -> None
         raise store_steps.UnmetError(f"the open counts refuse {', '.join(refused)}")
 
 
-#: Schema 27's kind of the open counts, which a store before it refuses by its `CHECK`.
+#: The Analytics counts admitted by the current declaration, widened in schemas 27 and 30.
 ANALYTICS_KINDS = store_steps.Step(
     "analytics-kinds",
     "the kinds the open counts of Analytics take",
@@ -1458,7 +1458,8 @@ ANALYTICS_KINDS = store_steps.Step(
     _kinds_taken,
 )
 
-#: Both explicit migrations apply the steps of the 3.1 line in this order.
+#: `migrate work-model` and `migrate 3.1` apply the steps of the 3.1 line in this order;
+#: `migrate 3.2` starts from a store Valkama 3.1 left, which already has them.
 LINE_3_1_STEPS = (USAGE_COLUMNS, USAGE_CONTEXT, ANALYTICS_KINDS, USAGE_TIMELINE, USAGE_HOLDS)
 
 
@@ -1478,7 +1479,7 @@ def _watches_present(conn: sqlite3.Connection, context: store_steps.Context) -> 
         raise store_steps.UnmetError("the store lacks the watches or their events")
 
 
-#: Schema 30's watches: their table, empty, and the events that record them, which the
+#: Schema 33's watches: their table, empty, and the events that record them, which the
 #: events' CHECK refuses before it, widened by rebuilding that table with every row.
 WATCHES = store_steps.Step(
     "watches",
@@ -1507,7 +1508,7 @@ def _option_results_present(conn: sqlite3.Connection, context: store_steps.Conte
         raise store_steps.UnmetError("the store lacks the results of option actions or their event")
 
 
-#: Schema 31's results of the actions on a question's options: the requests' column, null
+#: Schema 33's results of the actions on a question's options: the requests' column, null
 #: on every row, and the event that records each action, which the events' CHECK refuses
 #: before it.
 OPTION_RESULTS = store_steps.Step(
@@ -1537,7 +1538,7 @@ def _watch_outcomes_present(conn: sqlite3.Connection, context: store_steps.Conte
         raise store_steps.UnmetError("the store lacks the composed outcomes of watches")
 
 
-#: Schema 32's composed outcome of a watch: the watches' two columns, null on every row, so
+#: Schema 33's composed outcome of a watch: the watches' two columns, null on every row, so
 #: a watch that ended before them is shown as its outcome's text.
 WATCH_OUTCOMES = store_steps.Step(
     "watch-outcomes",
@@ -1548,7 +1549,7 @@ WATCH_OUTCOMES = store_steps.Step(
 )
 
 #: Every explicit migration applies the steps of the 3.2 line after the 3.1 line's, in this
-#: order: a later raise of the 3.2 line appends its step here, and all three take it.
+#: order: a raise after 3.1.0 appends its step here, and all three take it.
 LINE_3_2_STEPS: tuple[store_steps.Step, ...] = (WATCHES, OPTION_RESULTS, WATCH_OUTCOMES)
 
 
@@ -1722,7 +1723,7 @@ RELEASE_3_2_LABEL = "pre3.2"
 
 
 def migrate_release_3_2(path: str | None = None) -> dict[str, Any]:
-    """Carry a store the Valkama 3.1 line left (`RELEASE_3_1_SCHEMA_VERSION`) to this build,
+    """Carry a store Valkama 3.1 left (`RELEASE_3_1_SCHEMA_VERSION`) to this build,
     once, and report the run.
 
     The only way such a store reaches this build: `connect()` refuses it with

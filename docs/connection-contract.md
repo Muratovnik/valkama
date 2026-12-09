@@ -636,7 +636,7 @@ key is the condition's own name, `on`:
 | `signal` | `signal` (the signal's name) |
 
 How a watch ended is composed when it ends and stored with it (`outcome_key` and
-`outcome_values` of `work_item_watches`, schema 32), `null` on a watch that ended before:
+`outcome_values` of `work_item_watches`, schema 33), `null` on a watch that ended before:
 
 | Key of a watch's outcome | Values |
 | --- | --- |
@@ -2813,11 +2813,33 @@ the four numbers take nothing from usage.
 | `old_store` | an earlier build wrote the space's store, which is attached and read as it is: its states stand in the categories of before. The rest of the record is what the store gives |
 | `unreadable` | the space's store was listed when the read began, then did not open or did not answer. The record holds what is known without it: `space_ref`, the projects the registry binds, the key as `title`, and `work_item_count` `null`, since no count is known. The directory still answers for every other space |
 
+### The stored timeline and waits
+
+`GET /api/analytics/timeline` requires `from`, `to` and `scope` (`session`,
+`item`, `items`, or `goal`). Pass each scope reference as an `id`. Optional
+parameters are `space`, `utc_offset` and `width` (1–4096 pixels, default 1280).
+The `timeline` member holds the drawn `tracks`, work-item state and holding
+strips, coverage and clock totals. `more_tracks` reports how many runs were
+rolled up and their state totals. `coverage.unavailable` gives reasons runs
+have no current timeline. `client_limits` names unavailable client measurements.
+
+`GET /api/analytics/waits` requires `from` and `to`. It accepts the same scope
+reference parameters, or reads across the period when the scope is omitted.
+It accepts the usage filters, `client`, `by` (`state` by default, `tool`,
+`class`, `program`, or `hook`) and `limit` (10 longest cases per group by
+default). The `waits` member gives coverage, state totals and the measured
+holding and running time of each group. A group's `median` and `p90` use the
+`holding_measured` cases. `longest` supplies the run and moment for each case.
+
+Both GETs read saved history and return the normal Analytics interface version.
+Times in the reports are in seconds. See [the CLI commands](guides/commands.md#usage-timeline).
+
 ### How often each analytics surface is opened
 
-The Analytics module counts, on this machine, how often each of its surfaces is opened
-and how often a task is opened from one, so that the owner can tell the surfaces that
-are used from the ones nobody opens. A count is kept per day and kind and holds nothing
+The Analytics module counts openings of its surfaces and tasks opened from them. It also
+counts successful reads by its timeline, waits and context CLI commands and the context
+MCP tool.
+A count is kept per day and kind and holds nothing
 else: no text, no item, no session and no time finer than the day. Nothing is sent
 anywhere. The kinds are a closed list:
 
@@ -2828,6 +2850,16 @@ anywhere. The kinds are a closed list:
 | `mini_open` | an opening of a miniature analytics view |
 | `task_open` | a task opened from any of those |
 | `context_open` | an opening of the page's context composition section |
+| `timeline_open` | an opening of the Timeline section |
+| `waits_open` | an opening of the Waits section |
+| `timeline_cli` | a successful `valkama usage timeline` read |
+| `waits_cli` | a successful `valkama usage waits` read |
+| `context_cli` | a successful `valkama usage context` read |
+| `context_mcp` | a successful `read_context_usage` call |
+
+The CLI and MCP tool count successful reads on the machine's local day. If the current
+store is unwritable or busy, the report still returns without a count. The context HTTP
+read leaves both context command counters alone.
 
 `POST /api/analytics/uses` counts one use, under the rules of every write from the page
 ([local HTTP security](guides/http-security.md#browser-writes-and-the-installation-token)): an allowed `Origin`
@@ -2841,7 +2873,7 @@ object for a body:
 
 `utc_offset` is the caller's offset from UTC in minutes, from `-840` to `840`, as the
 usage read takes it, and is required: the use is counted on the day it is then at that
-offset. A body with another field or without one of these, a kind outside the list, or
+offset. A body with another field or without one of these, a kind outside the opening kinds, or
 an offset that is not a whole number in that range is refused with `400` and
 `{"error": {"code": "invalid_request", "message": …}}`, and counts nothing. The answer is
 the day's count of that kind, the use included:
@@ -2862,14 +2894,17 @@ refused as above.
 {"interface_version": "valkama-analytics-api",
  "uses": {"from": "2030-03-01", "to": "2030-03-08",
           "total": {"page_open": 3, "panel_open": 0, "mini_open": 0, "task_open": 1,
-                    "context_open": 0},
+                    "context_open": 0, "timeline_open": 0, "waits_open": 0,
+                    "timeline_cli": 0, "waits_cli": 0, "context_cli": 0, "context_mcp": 0},
           "days": [{"day": "2030-03-04",
                     "counts": {"page_open": 3, "panel_open": 0, "mini_open": 0,
-                               "task_open": 1, "context_open": 0}}]}}
+                               "task_open": 1, "context_open": 0, "timeline_open": 0,
+                               "waits_open": 0, "timeline_cli": 0, "waits_cli": 0,
+                               "context_cli": 0, "context_mcp": 0}}]}}
 ```
 
 `total` names every kind, `0` for one not counted in the period; `days` lists each day
-with a count, oldest first, with every kind. No MCP tool counts or reads uses.
+with a count, oldest first, with every kind. Read the counters through HTTP.
 
 ### Pauses before model requests
 
@@ -3538,7 +3573,7 @@ detail `<watch_id> <outcome>`, the outcome followed by `; note (untrusted text):
 where a signal carried a note. Each of these events, read on the item, carries `watch`,
 the words a person reads it in, from the row of the watch its detail names:
 `condition` (as `condition_message`), `action`, `outcome` (as `outcome_message`, `null`
-while it waits or for one that ended before schema 32) and `note` (or `null`). An event
+while it waits or for one that ended before schema 33) and `note` (or `null`). An event
 whose watch is gone carries none. A watch set to `to_triage` moves its item with the note
 `a watch fired: <watch_id>`.
 
@@ -5351,7 +5386,7 @@ option.
 
 #### Options that carry writes
 
-**Since schema 31**, an option of a `choice` field may carry `actions`: 1 to 20
+**Since schema 33**, an option of a `choice` field may carry `actions`: 1 to 20
 Valkama writes the owner's choice of that option carries out. The set is closed, and
 no script or command can be attached:
 

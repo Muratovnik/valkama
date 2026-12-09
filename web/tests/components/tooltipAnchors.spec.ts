@@ -214,6 +214,18 @@ describe('textIsClipped', () => {
     expect(textIsClipped(flush)).toBe(false)
   })
 
+  it('reads a cut of a fifth of a pixel even when the box widths round to the same pixel', () => {
+    document.body.innerHTML =
+      '<span id="sliver">Clipped words</span><span id="fits">Whole words</span>'
+    const sliver = document.querySelector<HTMLElement>('#sliver')
+    const fits = document.querySelector<HTMLElement>('#fits')
+    if (!sliver || !fits) throw new Error('the boxes are missing')
+    overflowing(sliver, 100.2, 100)
+    overflowing(fits, 100, 100)
+    expect(textIsClipped(sliver)).toBe(true)
+    expect(textIsClipped(fits)).toBe(false)
+  })
+
   it('counts a label hidden for want of room, and not the copy kept for a screen reader', () => {
     document.body.innerHTML =
       '<button id="narrow">+<span class="label">Create</span></button><span id="short">MAIN-12<span class="visually-hidden">Waiting on MAIN-12</span></span>'

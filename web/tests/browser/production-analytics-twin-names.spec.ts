@@ -5,9 +5,10 @@
  * side panel's narrow names do. A short name keeps one line and needs no hint. Unbounded, a task's
  * long name in the ranked twin stood on as many lines as its words took on a phone, and the days'
  * twin by task stood its heading row as tall as the longest task's name. The whole words laid
- * over a name its clamp cuts take the clamp's column and alignment and wrap where it did, a
- * heading's aligned to its end as well (`DESIGN.md`, the hint of a cut text). Each run prints
- * what it measured.
+ * over a name its clamp cuts take the clamp's alignment, and its column where that is a readable
+ * line, 16 characters, wide or wider; over a narrower column they are a readable line wide, grown
+ * out of the column on the side its lines leave free, so a heading's aligned to its end end where
+ * it does (`DESIGN.md`, the hint of a cut text). Each run prints what it measured.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -18,7 +19,6 @@ import { task, value } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { WORK_GROUP as WORK } from '../fixtures/quotaSpent.ts'
 import { NARROW_FRAME, pageAt, record, serve } from './analyticsPage.ts'
-import { standing } from './cutFieldPage.ts'
 import { drawLined } from './drawnViews.ts'
 import { drawnName, letters, rowNamed } from './tableNames.ts'
 import { test } from './test.ts'
@@ -222,9 +222,11 @@ const HEADS: TimedStretch[] = [
 // The days' twin heads each task's column with its name, its lines aligned to the column's end
 // over the figures. Laid from the cut name's first letter, which stands inside the column, the
 // whole words took the room from that letter to the column's end: narrower than the clamp, they
-// broke words the clamp kept whole and left the clamp's second line showing beside them.
+// broke words the clamp kept whole and left the clamp's second line showing beside them. Held to
+// a column narrower than a readable line, they stood a word or two a line, a tower over the
+// table; a readable line wide, they end where the column does and cover the next.
 for (const width of [1440, 1024])
-  test(`at ${width}px the whole words over a days' twin heading, aligned to its end, take its column and wrap where it did`, async ({
+  test(`at ${width}px the whole words over a days' twin heading, aligned to its end, are a readable line wide and end where its column does`, async ({
     page,
   }, info) => {
     await serve(page, HEADS)
@@ -260,21 +262,31 @@ for (const width of [1440, 1024])
     await page.mouse.move(letter.left + letter.width / 2, letter.top + letter.height / 2)
     const laid = page.locator('.whole-text')
     await expect(laid).toHaveText(LONG_NAME)
-    await expect.poll(() => standing(page)).toBe('on its text')
     const whole = await linesOf(laid)
+    // A readable line: 16 characters of the heading's type, the CSS width `16ch` of its font.
+    const readable = await clamp.evaluate((element) => {
+      const probe = document.createElement('span')
+      probe.style.cssText = 'position:absolute;visibility:hidden;inline-size:16ch'
+      element.append(probe)
+      const wide = probe.getBoundingClientRect().width
+      probe.remove()
+      return wide
+    })
     const columns = {
       clamp: cut.content.right - cut.content.left,
       whole: whole.content.right - whole.content.left,
+      readable,
     }
     await record(info, `heading whole words ${width}`, { cut, whole, columns })
-    // Its lines take the clamp's column at the clamp's alignment, so they wrap where the clamp
-    // did: the first line is the clamp's, and the words run on down past the second.
+    expect(columns.clamp, 'a column narrower than a readable line').toBeLessThan(readable)
+    // Its lines keep the clamp's alignment and end where the clamp's column does, a readable line
+    // wide, so they cover every line the clamp shows and run on down past the second.
+    expect(whole.align, 'the clamp’s alignment').toBe(cut.align)
     expect(
-      Math.abs(whole.content.left - cut.content.left),
-      'the column’s start',
+      Math.abs(whole.content.right - cut.content.right),
+      'the column’s end',
     ).toBeLessThanOrEqual(0.5)
-    expect(Math.abs(columns.whole - columns.clamp), 'the column’s width').toBeLessThanOrEqual(0.5)
+    expect(Math.abs(columns.whole - readable), 'a readable line').toBeLessThanOrEqual(1)
     expect(whole.lines.length, 'the lines the whole words take').toBeGreaterThan(2)
-    expect(whole.lines[0], 'the first line, the clamp’s').toBe(cut.lines[0])
     expect(brokenWords(whole.lines, LONG_NAME), 'words the whole words break').toEqual([])
   })

@@ -102,8 +102,8 @@ describe('a span of work', () => {
     expect(wordsIn('ru').time(27_521, true)).toBe('≈\u{A0}7\u{A0}ч\u{A0}38\u{A0}мин')
   })
 
-  it('of a second reads as under a minute', () => {
-    expect(wordsIn('en').time(1)).toBe('under a minute')
+  it('uses the minute’s short form for a second', () => {
+    expect(wordsIn('en').time(1)).toBe('<1\u{A0}min')
   })
 
   it('of nothing is not said', () => {

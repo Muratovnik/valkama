@@ -913,7 +913,7 @@ def _place_configuration(
         try:
             before = _git_attributes(top, link.head, stdin)
             after = _git_attributes(top, head, stdin)
-        except (OSError, ValueError):
+        except OSError, ValueError:
             link.unknown_inputs = attr_files[0]
             return
         affected_paths = {
@@ -927,7 +927,7 @@ def _place_configuration(
         try:
             shared_before, kinds_before = _gate_settings(top, link.head)
             shared_after, kinds_after = _gate_settings(top, head)
-        except (OSError, ValueError, TypeError, KeyError, IndexError):
+        except OSError, ValueError, TypeError, KeyError, IndexError:
             return
         changed = frozenset(
             name

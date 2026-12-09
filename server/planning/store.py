@@ -171,9 +171,9 @@ WATCH_WAKES = ("all", "setter")
 WATCH_STATES = ("waiting", "fired", "expired", "cancelled")
 #: Where a moment came from when the watch did not name it: a quota window's reset.
 WATCH_MOMENT_SOURCES = ("quota",)
-#: The event actions a watch writes, which schema 30 added.
+#: The event actions a watch writes, which schema 33 added.
 WATCH_EVENTS = ("watch_set", "watch_fired", "watch_expired", "watch_cancelled")
-#: The event actions schema 31 adds: each write an option carried out, or did not.
+#: The event actions schema 33 adds: each write an option carried out, or did not.
 OPTION_RESULT_EVENTS = ("option_action",)
 _WATCH_CONDITION_SQL = ",".join(f"'{value}'" for value in WATCH_CONDITIONS)
 _WATCH_ACTION_SQL = ",".join(f"'{value}'" for value in WATCH_ACTIONS)
@@ -187,7 +187,7 @@ _WATCH_SOURCE_SQL = ",".join(f"'{value}'" for value in WATCH_MOMENT_SOURCES)
 #: through the call `set_call`; `ended_call` is Valkama's call that fired, expired or
 #: cancelled it, `ended_event` the event that records it on the item, and `outcome` why,
 #: in a line. `note` is the text a signal carried, kept as untrusted. It goes with the item.
-#: Schema 32 appends the key and values the outcome was composed from (`planning.composed`),
+#: Schema 33 appends the key and values the outcome was composed from (`planning.composed`),
 #: both written with it and null on a watch that waits or ended before them. ALTER TABLE
 #: puts a column after the last one and before the table's own CHECK, where they stand.
 WATCH_OUTCOME_COLUMNS = (
@@ -224,9 +224,9 @@ _WATCHES_TEMPLATE = f"""CREATE TABLE IF NOT EXISTS work_item_watches(
 WATCHES = _WATCHES_TEMPLATE.format(
     outcome="".join(f"\n    {column}," for column in WATCH_OUTCOME_COLUMNS)
 )
-#: The table as schema 30 declared it, which the watches' step creates on a store before
-#: them, so that the outcome's step after it appends its columns as on any other store.
-WATCHES_30 = _WATCHES_TEMPLATE.format(outcome="")
+#: The table without the outcome's columns, which the watches' step creates on a store
+#: before them, so that the outcome's step after it appends them as on any other store.
+WATCHES_WITHOUT_OUTCOMES = _WATCHES_TEMPLATE.format(outcome="")
 #: An item's watches, the waiting ones read first; the waiting ones by what they wait on,
 #: by whom they were set and by when they lapse.
 WATCH_INDEXES = (
@@ -501,7 +501,7 @@ _WORK_ITEM_REFS = f"""(
     UNIQUE(work_item_id, kind, value)
 )"""
 #: What the owner's answer carried out of the actions on the options it chose
-#: (`planning.option_actions`): by field, each action's outcome and why. Schema 31 appends
+#: (`planning.option_actions`): by field, each action's outcome and why. Schema 33 appends
 #: it, and ALTER TABLE puts a column before the table's own CHECK, where this stands.
 OPTION_RESULTS_COLUMN = "option_results TEXT"
 _EXPIRED_REASON_SQL = ",".join(f"'{reason}'" for reason in request_model.EXPIRED_REASONS)
@@ -514,7 +514,7 @@ _PURPOSE_SQL = ",".join(f"'{purpose}'" for purpose in request_model.PURPOSES)
 #: of a prompt the service composed (`planning.composed`), both null on a prompt an agent
 #: wrote and on every row written before schema 24, and, last, what the owner's answer
 #: carried out of the actions on the options it chose (`option_results`), null on every
-#: other row, which schema 31 appends.
+#: other row, which schema 33 appends.
 _WORK_ITEM_REQUESTS = f"""(
     request_id TEXT PRIMARY KEY,
     work_item_id TEXT NOT NULL REFERENCES work_items(work_item_id) ON DELETE CASCADE,
@@ -681,7 +681,7 @@ def has_table(conn: sqlite3.Connection, name: str) -> bool:
 
 
 def watches_missing(conn: sqlite3.Connection) -> bool:
-    """Whether a store lacks schema 30's watches: their table, or an event action of theirs.
+    """Whether a store lacks schema 33's watches: their table, or an event action of theirs.
 
     Only the watches' own actions are read: another action missing is another step's.
     """
@@ -693,7 +693,7 @@ def watches_missing(conn: sqlite3.Connection) -> bool:
 
 
 def option_results_missing(conn: sqlite3.Connection) -> bool:
-    """Whether a store lacks schema 31's results of option actions: the requests' column, or
+    """Whether a store lacks schema 33's results of option actions: the requests' column, or
     the event that records each action.
 
     Only the step's own actions are read: another action missing is another step's.
@@ -707,7 +707,7 @@ def option_results_missing(conn: sqlite3.Connection) -> bool:
 
 
 def add_option_results(conn: sqlite3.Connection) -> dict[str, object]:
-    """Schema 31's step, inside the caller's transaction and under its recovery point: the
+    """The option results' step, inside the caller's transaction and under its recovery point: the
     requests' column of what an answer carried out of its options' actions, null on every
     row, and the events' CHECK widened to every action this build declares."""
 
@@ -720,14 +720,14 @@ def add_option_results(conn: sqlite3.Connection) -> dict[str, object]:
 
 
 def watch_outcomes_missing(conn: sqlite3.Connection) -> bool:
-    """Whether a store lacks schema 32's composed outcome of a watch: either column."""
+    """Whether a store lacks schema 33's composed outcome of a watch: either column."""
 
     columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(work_item_watches)")}
     return any(column.split()[0] not in columns for column in WATCH_OUTCOME_COLUMNS)
 
 
 def add_watch_outcomes(conn: sqlite3.Connection) -> dict[str, object]:
-    """Schema 32's step, inside the caller's transaction and under its recovery point: the
+    """The watch outcomes' step, inside the caller's transaction and under its recovery point: the
     watches' columns of the key and values their outcome was composed from, null on every
     row, so a watch that ended before them is shown as its outcome's text."""
 
@@ -742,12 +742,13 @@ def add_watch_outcomes(conn: sqlite3.Connection) -> dict[str, object]:
 
 
 def add_watches(conn: sqlite3.Connection) -> dict[str, object]:
-    """Schema 30's step, inside the caller's transaction and under its recovery point: the
-    table of watches and its indexes, empty, as schema 30 declared them (`WATCHES_30`), and
+    """The watches' step, inside the caller's transaction and under its recovery point: the
+    table of watches and its indexes, empty, without the outcome's columns
+    (`WATCHES_WITHOUT_OUTCOMES`), which the next step appends, and
     the events' CHECK widened to every action this build declares (`widen_event_actions`)."""
 
     created = not has_table(conn, "work_item_watches")
-    for statement in (WATCHES_30, *WATCH_INDEXES):
+    for statement in (WATCHES_WITHOUT_OUTCOMES, *WATCH_INDEXES):
         conn.execute(statement)
     widen_event_actions(conn)
     return {"tables": ["work_item_watches"] if created else [], "events": "widened"}

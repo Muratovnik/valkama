@@ -12,16 +12,29 @@ the table holds as well as its writer (`uses`), so no other kind can be written:
 `page_open`, `panel_open` and `mini_open` count an opening of that analytics surface,
 the page, a panel or a miniature, `task_open` a task opened from any of them, and
 `context_open`, since schema 27, an opening of the page's context composition section.
-A store from before schema 27 holds the table with a narrower `CHECK`, which the upgrade
-widens by building the table again with every count it held (`widen_kinds`).
+Schema 30 adds `timeline_open` and `waits_open` for their sections, `timeline_cli`
+and `waits_cli` for successful CLI reads, and `context_cli` and `context_mcp` for
+reads of what the context held. The migration widens the earlier `CHECK` by
+building the table again with every count it held (`widen_kinds`).
 """
 
 from __future__ import annotations
 
 import sqlite3
 
+#: Uses a browser can report.
+OPEN_KINDS = (
+    "page_open",
+    "panel_open",
+    "mini_open",
+    "task_open",
+    "context_open",
+    "timeline_open",
+    "waits_open",
+)
+
 #: Every kind of use a count may be of, in the order a reader lists them.
-KINDS = ("page_open", "panel_open", "mini_open", "task_open", "context_open")
+KINDS = (*OPEN_KINDS, "timeline_cli", "waits_cli", "context_cli", "context_mcp")
 
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS analytics_surface_uses(
@@ -64,4 +77,4 @@ def widen_kinds(conn: sqlite3.Connection) -> int:
     return int(moved)
 
 
-__all__ = ["KINDS", "SCHEMA", "SCHEMA_TABLES", "kinds_refused", "widen_kinds"]
+__all__ = ["KINDS", "OPEN_KINDS", "SCHEMA", "SCHEMA_TABLES", "kinds_refused", "widen_kinds"]

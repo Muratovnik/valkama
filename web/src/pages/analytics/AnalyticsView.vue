@@ -62,6 +62,7 @@ import PausesPanel from '@/pages/analytics/components/PausesPanel.vue'
 import QuotaPanel from '@/pages/analytics/components/QuotaPanel.vue'
 import TimelinePanel from '@/pages/analytics/components/TimelinePanel.vue'
 import TokenKindsPanel from '@/pages/analytics/components/TokenKindsPanel.vue'
+import WaitsPanel from '@/pages/analytics/components/WaitsPanel.vue'
 import { provideColourPlaces } from '@/pages/analytics/composables/useColourPlaces.ts'
 import { useContextRead } from '@/pages/analytics/composables/useContextRead.ts'
 import { useContextTile } from '@/pages/analytics/composables/useContextTile.ts'
@@ -92,6 +93,7 @@ import {
   readAddress,
   TIMELINE_SECTION,
   TOKEN_KINDS_SECTION,
+  WAITS_SECTION,
   writeAddress,
 } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsSection, AnalyticsView } from '@/shared/api/analyticsAddress.ts'
@@ -424,6 +426,14 @@ const emptyDescription = computed(() => {
           v-else-if="view.by === TIMELINE_SECTION"
           :view="view"
           :space="space"
+          :refreshes="refreshes"
+          @selection="(timeline) => change({ timeline, timelineMoment: undefined }, 'push')"
+        />
+        <WaitsPanel
+          v-else-if="view.by === WAITS_SECTION"
+          :view="view"
+          :space="space"
+          :project-id="projectId"
           :refreshes="refreshes"
           @selection="(timeline) => change({ timeline }, 'push')"
         />

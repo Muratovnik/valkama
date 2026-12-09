@@ -8,7 +8,7 @@ them with the virtual table.
 
 `build` writes such a store holding its identity row, in WAL mode, as 3.0 leaves one.
 `statements` and `build` take another captured catalog and its schema too
-(`tests/schema29.py`).
+(`tests/schema30.py`).
 """
 
 from __future__ import annotations

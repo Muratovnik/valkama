@@ -76,6 +76,8 @@ const props = withDefaults(
     /** Folds of the whole read, including tracks beyond the displayed limit. */
     idle?: readonly Span[]
     loading?: boolean
+    /** An instant chosen by a link into this timeline. */
+    moment?: number
     /** A card's strip over its tracks, on a timeline of a card. */
     strip?: readonly StripRow[]
   }>(),
@@ -181,6 +183,12 @@ function wheel(event: WheelEvent) {
 }
 
 const shown = computed(() => shownSpan(view.value, field.value))
+const momentX = computed(() => {
+  const at = props.moment
+  return at !== undefined && at >= shown.value.start && at < shown.value.end
+    ? xAt(scaleOf(field.value, view.value), at)
+    : undefined
+})
 const shownWords = computed(() =>
   t('analytics.timeline.overview.frame', { span: spanOf(shown.value.start, shown.value.end) }),
 )
@@ -456,6 +464,7 @@ const { height: headHeight } = useElementSize(head)
           :folds="foldMarks"
           :ticks="ticks"
           :width="width"
+          :moment-x="momentX"
         />
       </div>
       <div

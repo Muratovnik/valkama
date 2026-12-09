@@ -190,3 +190,9 @@ class StoredWaitsTests(UsageStore):
         self.assertEqual((group["count"], group["holding_measured"], group["held"]), (1, 1, 3))
         self.assertIsNone(group["ran"])
         self.assertEqual([row["call_id"] for row in group["longest"]], ["span"])
+        self.assertEqual(
+            1,
+            self.conn.execute(
+                "SELECT SUM(count) FROM analytics_surface_uses WHERE kind = 'waits_cli'"
+            ).fetchone()[0],
+        )

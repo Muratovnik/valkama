@@ -73,8 +73,10 @@ class ClockPartitionTests(unittest.TestCase):
             StateSpan(Interval(0, 1000), MODEL, 1, "item"),
             StateSpan(Interval(1000, 9000), HUMAN_PROMPT, 8, "item"),
         ]
-        actor = ("main", None)
-        holds = {("item", actor): [Interval(2000, 3000), Interval(4000, 6000)]}
+        actor: timeline.Actor = ("main", None)
+        holds: dict[timeline.ClaimKey, list[Interval]] = {
+            ("item", actor): [Interval(2000, 3000), Interval(4000, 6000)]
+        }
         item = list(timeline._show_nonwork(rows, (actor,), holds, session_scope=False))
         session = list(timeline._show_nonwork(rows, (actor,), holds, session_scope=True))
         self.assertEqual(
@@ -129,6 +131,7 @@ class ScopeReadsTests(UsageStore):
         scope = timeline.resolve(self.conn, request)
         found = timeline.runs(self.conn, request, scope)
 
+        assert scope.items is not None
         self.assertIn(child, scope.items)
         self.assertNotIn(other, scope.items)
         self.assertEqual([(row["session_id"], row["reading"]) for row in found], [("old", 0)])
@@ -175,7 +178,9 @@ class ScopeReadsTests(UsageStore):
         )
         self.conn.commit()
         params = {"scope": ["item"], "id": [reference], "from": [stamp(5)], "to": [stamp(15)]}
-        status, response = api.handle_get(self.conn, api.TIMELINE_PATH, params)
+        answer = api.handle_get(self.conn, api.TIMELINE_PATH, params)
+        assert answer is not None
+        status, response = answer
         summary = usage.read(
             self.conn,
             usage.query(start=stamp(5), end=stamp(15), filters={usage.WORK_ITEM: [item]}),
@@ -199,6 +204,12 @@ class ScopeReadsTests(UsageStore):
         self.assertEqual(response["timeline"]["agent_seconds"], summary["total"]["agent_seconds"])
         self.assertEqual(response["timeline"]["agent_seconds"], 5)
         self.assertEqual(len(response["timeline"]["tracks"][0]["segments"]), 2)
+        self.assertEqual(
+            1,
+            self.conn.execute(
+                "SELECT SUM(count) FROM analytics_surface_uses WHERE kind = 'timeline_cli'"
+            ).fetchone()[0],
+        )
 
     def test_cli_and_http_share_session_item_set_and_goal_scope(self) -> None:
         goal, _ = self.item("Goal", kind="goal")
@@ -219,7 +230,9 @@ class ScopeReadsTests(UsageStore):
                     "from": [stamp(0)],
                     "to": [stamp(10)],
                 }
-                status, response = api.handle_get(self.conn, api.TIMELINE_PATH, params)
+                answer = api.handle_get(self.conn, api.TIMELINE_PATH, params)
+                assert answer is not None
+                status, response = answer
                 with contextlib.redirect_stdout(io.StringIO()) as output:
                     cli.main(
                         [

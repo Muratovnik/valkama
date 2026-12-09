@@ -260,14 +260,14 @@ EVENT_ACTIONS = (
     # by the call that wrote it (`planning.triage`): `seen` or `cleared`. A mark the
     # store takes away, when the item changes, writes none.
     "triage_seen",
-    # Schema 30: a watch set on the item, and how it ended (`planning.watches`): its
+    # Schema 33: a watch set on the item, and how it ended (`planning.watches`): its
     # condition and action as the detail when set; when it fired, lapsed or was
     # cancelled, the watch's id and why, `<watch_id> <outcome>`.
     "watch_set",
     "watch_fired",
     "watch_expired",
     "watch_cancelled",
-    # Schema 31: one action of an option the owner's answer chose, on the item the question
+    # Schema 33: one action of an option the owner's answer chose, on the item the question
     # was asked on (`planning.option_actions`): `<outcome>: <line>`, and `: <why>` behind
     # one not carried out.
     "option_action",

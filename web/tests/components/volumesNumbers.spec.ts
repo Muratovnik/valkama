@@ -66,6 +66,17 @@ describe('the Volumes page’s numbers', () => {
     expect(number(page, 'commits').text()).toBe('Commits on no card5')
   })
 
+  it('writes the age of a half-minute wait in the short unit', async () => {
+    vi.useFakeTimers({ now: new Date('2026-03-01T09:00:30Z'), toFake: ['Date'] })
+    const page = mountPage(
+      volumesDouble(() => volumesAnswer({ categories: { triage: 1 }, waiting: 1 })),
+    )
+    await flushPromises()
+
+    expect(number(page, 'triage').text()).toBe('Triage1oldest <1\u{A0}min')
+    expect(number(page, 'waiting').text()).toBe('Waiting for me1oldest <1\u{A0}min')
+  })
+
   it('opens the board of the scope narrowed to an open category', async () => {
     const page = mountPage(
       volumesDouble(() => volumesAnswer({ categories: { active: 2 } })),

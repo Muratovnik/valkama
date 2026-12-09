@@ -20,6 +20,7 @@ from .alerts import emit as alert_emit
 from .analytics import api as analytics_api
 from .analytics import tools as analytics_tools
 from .analytics import usage as analytics_usage
+from .analytics import uses as analytics_uses
 from .hooks import pairs as call_pairs
 from .ops import configuration, tray
 from .planning import acknowledgements
@@ -450,7 +451,10 @@ def run_tool_call(
         raise
     planning_images.settle(conn)
     alert_emit.send(due)
-    return planning_commits.with_unreported(conn, closed, data)
+    answer = planning_commits.with_unreported(conn, closed, data)
+    if name == "read_context_usage":
+        analytics_uses.count_read("context_mcp")
+    return answer
 
 
 def _compact(payload: object) -> str:

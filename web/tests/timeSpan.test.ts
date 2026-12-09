@@ -13,7 +13,6 @@ const words: SpanWords = {
   days: (count) => `${count} d`,
   hours: (count) => `${count} h`,
   justNow: 'just now',
-  lessThanMinute: 'under a minute',
   minutes: (count) => `${count} min`,
 }
 
@@ -27,7 +26,7 @@ const DAY = 24 * HOUR
 
 describe('a span in its two largest units', () => {
   it.each([
-    [59 * SECOND, 'under a minute'],
+    [59 * SECOND, '<1 min'],
     [MINUTE, '1 min'],
     [59 * MINUTE + 59 * SECOND, '59 min'],
     [HOUR, '1 h'],

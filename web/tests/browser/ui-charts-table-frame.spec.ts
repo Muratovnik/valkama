@@ -48,10 +48,14 @@ for (const width of WIDTHS)
  * take: how far it scrolls, and how many headings over figures stand at their floor. The least is
  * read with the frame a pixel wide, where every column takes its least.
  */
-const tableAt = (page: Page, surface: 'days-table' | 'ranked-table', room: number) =>
-  page
-    .locator(`[data-harness="${surface}"] [data-region="table-frame"]`)
-    .evaluate(async (frame: HTMLElement, by) => {
+const tableAt = (
+  page: Page,
+  surface: 'days-table' | 'ranked-table',
+  room: number,
+  coreIndex?: number,
+) =>
+  page.locator(`[data-harness="${surface}"] [data-region="table-frame"]`).evaluate(
+    async (frame: HTMLElement, { by, coreIndex }) => {
       // This body is serialized and evaluated in the page, so a module-scope helper would not be in
       // scope here.
       // eslint-disable-next-line unicorn/consistent-function-scoping -- see above
@@ -62,11 +66,26 @@ const tableAt = (page: Page, surface: 'days-table' | 'ranked-table', room: numbe
       frame.style.inlineSize = '1px'
       frame.style.maxInlineSize = 'none'
       await settle()
-      const least = frame.querySelector('table')?.getBoundingClientRect().width ?? 0
+      const table = frame.querySelector('table')
+      if (!table) throw new Error('No chart table')
+      const core = coreIndex === undefined ? undefined : table.tHead?.rows[0]?.cells[coreIndex]
+      if (coreIndex !== undefined && !core) throw new Error('No heading at the end of the core')
+      if (core) core.dataset.core = 'true'
+      const contentWidth = () =>
+        core
+          ? core.getBoundingClientRect().right - table.getBoundingClientRect().left
+          : table.getBoundingClientRect().width
+      const least = contentWidth()
       frame.style.inlineSize = `${Math.round(least) + by}px`
       await settle()
-      return { least, scroll: frame.scrollWidth - frame.clientWidth }
-    }, room)
+      return {
+        least,
+        scroll: frame.scrollWidth - frame.clientWidth,
+        past: contentWidth() - frame.clientWidth,
+      }
+    },
+    { by: room, coreIndex },
+  )
 
 // A frame a few pixels narrower than its table scrolled by those few: nothing a reader could
 // reach came into view, and the last column's words stood under its edge. The table gives them
@@ -84,6 +103,21 @@ test("a chart's table a sliver wider than its frame gives it rather than scroll 
   expect(wider.scroll, 'a frame 40px narrower than its table').toBeGreaterThanOrEqual(24)
   const whole = await tableAt(page, 'days-table', 0)
   expect(whole.scroll, 'a frame as wide as its table').toBeLessThanOrEqual(1)
+})
+
+test('a chart table gives a sliver to its core columns and keeps the remaining columns scrollable', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/tests/browser/harness.html?lang=en&surface=charts')
+  const sliver = await tableAt(page, 'days-table', -12, 1)
+  expect(sliver.scroll, 'the columns after the core remain scrollable').toBeGreaterThanOrEqual(24)
+  expect(sliver.past, 'the end of the core stays inside the frame').toBeLessThanOrEqual(1)
+  const narrower = await tableAt(page, 'days-table', -40, 1)
+  expect(
+    narrower.past,
+    'a core wider than the small adjustment still scrolls',
+  ).toBeGreaterThanOrEqual(24)
 })
 
 test('a ranked table can give cell spacing when the name and figure take their full width', async ({

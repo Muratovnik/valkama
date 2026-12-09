@@ -178,7 +178,7 @@ export function useSpendingWords() {
 
   /**
    * A span of agent time, one wording wherever the page says one: exactly nothing «0 min», more
-   * than nothing and under a minute «under a minute», more in its two largest units. Seconds
+   * than nothing and under a minute «<1 min», more in its two largest units. Seconds
    * come from hours on a chart's scale, so they are taken to the millisecond first: a minute
    * read back from its hours is a minute, not a hair under one.
    */

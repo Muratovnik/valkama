@@ -24,9 +24,9 @@ export function host(template: string, state: Record<string, unknown> = {}) {
  * A box that holds more than it shows, as a browser would measure it: 100px wide and 200px of
  * what it holds, of which its text is laid out `text` pixels wide from its start.
  */
-export function overflowing(element: HTMLElement, text = 200) {
+export function overflowing(element: HTMLElement, text = 200, held = 200) {
   element.style.overflowX = 'hidden'
-  Object.defineProperty(element, 'scrollWidth', { value: 200 })
+  Object.defineProperty(element, 'scrollWidth', { value: held })
   Object.defineProperty(element, 'clientWidth', { value: 100 })
   element.getBoundingClientRect = () => rect(100)
   element.dataset.textWidth = String(text)

@@ -68,7 +68,7 @@ import {
   tooltipRowOf,
 } from '@/shared/ui/tooltipAnchors.ts'
 import TooltipBody from '@/shared/ui/TooltipBody.vue'
-import { bodyWidth, hintWidth } from '@/shared/ui/tooltipWidth.ts'
+import { bodyWidths, hintWidth } from '@/shared/ui/tooltipWidth.ts'
 import WholeText from '@/shared/ui/WholeText.vue'
 
 /** The element whose hint an event's target asks for, unless its hint is its words whole. */
@@ -300,8 +300,10 @@ watch(shown, (element) => {
     : [element, tooltip.asked, tooltip.clipped ? ('name' as const) : tooltip.kind]
   const placeNow = () => {
     if (shown.value !== element) return
-    const width = body.value ? bodyWidth(body.value) : hintWidth(lines)
-    place.value = hintPlaceOf(against, { asked, kind, tall }, width)
+    const { width, least } = body.value
+      ? bodyWidths(body.value)
+      : { width: hintWidth(lines), least: undefined }
+    place.value = hintPlaceOf(against, { asked, kind, least, tall }, width)
   }
   placeAgain = placeNow
   placeNow()

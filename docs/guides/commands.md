@@ -40,9 +40,9 @@ python valkama.py <command> [options]
 | `transcripts purge [--session ID]... [--before DATE] [--dry-run]` | delete archived transcripts now, on request, whatever retention says; prints counts only; see [The transcript archive](client-hooks.md#the-transcript-archive) |
 | `usage rebuild --session ID [--agent ID] \| --all [--dry-run] [--json]` | read a session's usage run again from its transcript; see [`usage rebuild`](#usage-rebuild) |
 | `usage pauses [--since WHEN] [--until WHEN] [--client NAME]... [--project ID] [--json]` | how much of the prompt cache model requests read after pauses of each length, per client, role, model and sign-in; reads only; see [`usage pauses`](#usage-pauses) |
-| `usage context [--since WHEN] [--until WHEN] [--item REF] [--session ID] [--by class\|source\|listing] [--limit N] [--json]` | what the model context of agent work held over a period and what it cost, by class and source; reads only; see [`usage context`](#usage-context) |
-| `usage timeline (--session ID \| --item REF \| --items REFS \| --goal REF) [--since WHEN] [--until WHEN] [--width N] [--space KEY] [--json]` | read the stored state and call tracks, their coverage and clock totals |
-| `usage waits [--since WHEN] [--until WHEN] [--by state\|tool\|class\|program\|hook] [--limit N] [--json]` | read measured holding time, call runtime and long cases. Takes a timeline scope or the whole period and filters such as `--project ID` and `--client NAME` |
+| `usage context [--since WHEN] [--until WHEN] [--item REF] [--session ID] [--by class\|source\|listing] [--limit N] [--json]` | what the model context of agent work held over a period and what it cost, by class and source. See [`usage context`](#usage-context) |
+| `usage timeline (--session ID \| --item REF \| --items REFS \| --goal REF) [--since WHEN] [--until WHEN] [--width N] [--space KEY] [--json]` | read the stored state and call tracks, their coverage and clock totals. See [`usage timeline`](#usage-timeline) |
+| `usage waits [--since WHEN] [--until WHEN] [--by state\|tool\|class\|program\|hook] [--limit N] [--json]` | read measured holding time, call runtime and long cases. See [`usage waits`](#usage-waits) |
 | `quota import --source FILE` | import subscription quota samples from a JSON-lines file, one window a line; importing again keeps nothing twice. The format is in [the connection contract](../connection-contract.md#subscription-quota-samples-and-accounts) |
 | `migrate work-model [--item-projects FILE] [--dry-run [--into DIR]]` | carry a store Valkama 2.9 left to the work model, once, with every session stopped; see [Migrating a 2.9 store](store-upgrades.md#migrating-a-29-store) |
 | `migrate 3.1 [--dry-run [--into DIR]]` | carry a store Valkama 3.0 left to this build, once, with every session stopped, then read every usage run again before letting the store go, with progress on stderr; see [Migrating a 3.0 store](store-upgrades.md#migrating-a-30-store) |
@@ -241,6 +241,40 @@ Fields are only ever added to it. `GET /api/analytics/context` answers the same 
 under `context`, with the period as `from` and `to`, and the MCP tool
 `read_context_usage` returns it to an agent, held to 12 000 characters: past them its
 last skill windows go first, then its last sources join the rest, and `truncated` says so.
+
+## `usage timeline`
+
+Choose one scope with `--session`, `--item`, `--items` (comma-separated
+references), or `--goal`. Use `--space` to resolve short references in a
+particular planning space. Both timeline commands accept dates in UTC or times
+with a UTC offset. The default window is the 30 days ending at `--until` or now.
+
+```sh
+valkama usage timeline --item MAIN-42 --since 2026-12-01 --width 1280 --json
+```
+
+The report shows work, waiting and idle time on session and subagent tracks. Item
+strips also show recorded workflow states and time held without activity. Use
+`--width` (1–4096, default 1280) to choose the display resolution. The report
+limits the number of drawn tracks and includes totals for the remaining tracks.
+Coverage shows which runs have a timeline and why one may be unavailable.
+`--json` returns the `valkama-usage-timeline` envelope.
+
+## `usage waits`
+
+Read the whole period or choose one of the timeline scopes. Use `--project`,
+`--client`, or other usage filters to narrow the period. Group by state (the
+default), tool, command class, program, or hook with `--by`.
+
+```sh
+valkama usage waits --goal MAIN-42 --since 2026-12-01 --by class --limit 5 --json
+```
+
+Each group reports the number of cases, time measured as holding the agent,
+time spent running when recorded, and the median and 90th percentile of measured
+holding time. `--limit` controls how many long examples each group returns.
+`--json` returns the `valkama-usage-waits` envelope. In Analytics, select a long
+example to open its moment on the timeline.
 
 ## `usage rebuild`
 

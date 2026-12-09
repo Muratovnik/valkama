@@ -870,7 +870,7 @@ class MigratedStoreTests(StoreCase):
         self.assertEqual(
             (True, {"tables": ["usage_run_call_holds"]}), (holds["needed"], holds["result"])
         )
-        self.assertEqual([(32,)], [tuple(row) for row in self.read("PRAGMA user_version")])
+        self.assertEqual([(33,)], [tuple(row) for row in self.read("PRAGMA user_version")])
         tables += ["usage_run_call_holds", "work_item_watches"]
         for table in tables:
             self.assertEqual(

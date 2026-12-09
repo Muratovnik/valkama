@@ -26,6 +26,8 @@ const props = defineProps<{
   ticks: readonly { at: number; day: boolean; text: string; x: number }[]
   /** How wide the field is, in pixels. */
   width: number
+  /** Position of a chosen instant inside the visible field. */
+  momentX?: number
 }>()
 
 /** A fold's bare mark, written where its length has no room. */
@@ -98,6 +100,13 @@ const shownFolds = computed(() =>
       :ticks="shownTicks"
     />
     <span
+      v-if="momentX !== undefined"
+      class="timeline-moment"
+      aria-hidden="true"
+      data-part="chosen-moment"
+      :style="{ insetInlineStart: `${momentX}px` }"
+    />
+    <span
       v-for="fold in shownFolds"
       :key="fold.index"
       v-tooltip.detail="fold.hint"
@@ -126,6 +135,14 @@ const shownFolds = computed(() =>
   min-block-size: var(--space-5);
   font: var(--font-count);
   font-variant-numeric: tabular-nums;
+}
+
+.timeline-moment {
+  position: absolute;
+  inset-block: 0;
+  inline-size: 2px;
+  background-color: var(--color-text);
+  pointer-events: none;
 }
 
 /* A fold's mark takes the pointer for its hint; its words stand where the placing put them. */

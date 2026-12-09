@@ -7,7 +7,7 @@ import { tokensAnew } from '@/shared/lib/tokensAnew.ts'
  * to break down. An adviser's row keeps the class of the run it advised in, as the read gives it.
  *
  * A row of under a minute with no tokens processed anew says nothing a reader can use — it read
- * «under a minute · no data · no data» — and is left out. What is left is ranked the way the read
+ * «<1 min · no data · no data» — and is left out. What is left is ranked the way the read
  * ranks: the most time first, then the most cost, then in the read's own order.
  */
 

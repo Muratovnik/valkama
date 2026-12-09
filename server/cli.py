@@ -24,7 +24,7 @@
                            wrote; --dry-run migrates a copy, --into keeps it)
   migrate 3.1              carry a store Valkama 3.0 left to this build, once
                            (--dry-run and --into as for work-model)
-  migrate 3.2              carry a store the Valkama 3.1 line left to this build, once
+  migrate 3.2              carry a store Valkama 3.1 left to this build, once
                            (--dry-run and --into as for work-model)
 
 This is the one module allowed to import more than one surface: choosing
@@ -60,6 +60,7 @@ from .analytics import context as usage_context
 from .analytics import pauses as usage_pauses
 from .analytics import timeline as usage_timeline
 from .analytics import usage as usage_summary
+from .analytics import uses as analytics_uses
 from .analytics import waits as usage_waits
 from .federation import federated_spaces
 from .hooks import ingest
@@ -154,7 +155,7 @@ def _shown_state(item: dict) -> str:
 
 
 #: The migrations `migrate` names: of a store Valkama 2.9 left, of one Valkama 3.0 left,
-#: and of one the 3.1 line left.
+#: and of one Valkama 3.1 left.
 MIGRATIONS = ("work-model", "3.1", "3.2")
 
 
@@ -168,7 +169,7 @@ def migrate_main(
     """Run the one named migration and print its report as JSON.
 
     `work-model` carries a store Valkama 2.9 left, `3.1` one Valkama 3.0 left and `3.2`
-    one the 3.1 line left. The
+    one Valkama 3.1 left. The
     permission is this command and nothing else: `connect()` refuses either store, and
     no environment value or setting a spawned session could inherit lets it through. A dry run copies the store with `VACUUM INTO` and
     migrates the copy, in `into` when it is named and kept there, or in a directory
@@ -808,7 +809,7 @@ def _usage_pauses_main(options: argparse.Namespace) -> None:
 
 
 def _usage_context_main(options: argparse.Namespace) -> None:
-    """Print what agent work's context held over a period; the store is only read."""
+    """Print what agent work's context held over a period."""
 
     try:
         request = usage_context.query(
@@ -824,6 +825,7 @@ def _usage_context_main(options: argparse.Namespace) -> None:
             answer = usage_context.read(conn, request)
     except (OSError, ValueError, sqlite3.Error) as error:
         raise SystemExit(f"usage context: {error}") from error
+    analytics_uses.count_read("context_cli")
     print(
         json.dumps(answer, ensure_ascii=False, indent=1)
         if options.json
@@ -847,7 +849,7 @@ def _usage_track_window(options: argparse.Namespace) -> tuple[str, str]:
 
 
 def _usage_timeline_main(options: argparse.Namespace) -> None:
-    """Print the timeline of work stored for this scope without opening it for writing."""
+    """Print the timeline of work stored for this scope."""
 
     scope, references = _usage_track_scope(options)
     if scope is None:
@@ -867,6 +869,7 @@ def _usage_timeline_main(options: argparse.Namespace) -> None:
             report = usage_timeline.read(conn, request)
     except (OSError, ValueError, sqlite3.Error) as error:
         raise SystemExit(f"usage timeline: {error}") from error
+    analytics_uses.count_read("timeline_cli")
     if options.json:
         print(
             json.dumps(
@@ -911,6 +914,7 @@ def _usage_waits_main(options: argparse.Namespace) -> None:
             report = usage_waits.read(conn, request)
     except (OSError, ValueError, sqlite3.Error) as error:
         raise SystemExit(f"usage waits: {error}") from error
+    analytics_uses.count_read("waits_cli")
     if options.json:
         print(
             json.dumps(
