@@ -9,7 +9,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from ..telemetry.usage_states import BACKGROUND, HOOK
+from ..telemetry.usage_states import BACKGROUND, HOOK, TOOL
 from ..telemetry.usage_store import READING
 from . import timeline, usage
 from .timeline_intervals import Interval, StateSpan
@@ -84,21 +84,21 @@ def _read(conn: sqlite3.Connection, request: WaitsQuery) -> dict:
     )
     state_seconds: dict[str, float] = defaultdict(float)
     samples: list[Sample] = []
-    for run, spans, calls in timeline.saved_tracks(
-        conn, current, track.window, scope, cardless, holds
+    for saved in timeline.saved_tracks(
+        conn,
+        current,
+        track.window,
+        scope,
+        cardless,
+        holds,
+        include_call_holds=request.by not in {"state", "hook"},
     ):
-        if windows is not None:
-            spans = [
-                cut
-                for span in spans
-                for window in _item_windows(windows, run, span.item, track.window)
-                if (cut := span.inside(window)) is not None
-            ]
+        spans = _cut_spans(saved.spans, saved.run, track.window, windows)
         timeline.add_totals(state_seconds, timeline.state_totals(spans))
         samples.extend(
-            state_samples(run, spans)
+            state_samples(saved.run, spans)
             if request.by == "state"
-            else call_samples(run, calls, track.window, request.by, windows)
+            else call_samples(saved, track.window, request.by, windows)
         )
     return {
         "scope": track.scope,
@@ -165,56 +165,69 @@ def _item_windows(
     return windows.get((run["session_id"], run["agent_id"], item), ())
 
 
-def call_samples(
+def _cut_spans(
+    spans: list[StateSpan],
     run: sqlite3.Row,
-    calls: Iterable[sqlite3.Row],
+    window: Interval,
+    windows: Mapping[usage.TrackPlace, tuple[Interval, ...]] | None,
+) -> list[StateSpan]:
+    if windows is None:
+        return spans
+    return [
+        cut
+        for span in spans
+        for allowed in _item_windows(windows, run, span.item, window)
+        if (cut := span.inside(allowed)) is not None
+    ]
+
+
+def call_samples(
+    track: timeline.SavedTrack,
     window: Interval,
     by: str,
     windows: Mapping[usage.TrackPlace, tuple[Interval, ...]] | None = None,
 ) -> Iterable[Sample]:
-    for row in calls:
+    run = track.run
+    for row in track.calls:
+        hook = row["kind"] == HOOK
+        if hook != (by == "hook"):
+            continue
         start = timeline.millis(row["started_at"])
         end = None if row["ended_at"] is None else timeline.millis(row["ended_at"])
         interval = Interval(start, window.end if end is None else end)
-        admitted = _item_windows(windows, run, row["work_item_id"], window)
+        item = row["work_item_id"]
+        allowed_call = track.visible is None or item in track.visible
+        admitted = _item_windows(windows, run, item, window) if allowed_call else ()
         parts = [part for allowed in admitted if (part := interval.inside(allowed)) is not None]
         if not parts and end == start and any(at.start <= start < at.end for at in admitted):
             parts = [interval]
-        if not parts:
+        holding = _cut_spans(track.call_holds.get(row["ordinal"], []), run, window, windows)
+        if not parts and not holding:
             continue
+        first = holding[0] if holding else None
+        at = first.interval.start if first else parts[0].start
         example = Example(
             run["session_id"],
             run["agent_id"] or None,
-            row["work_item_id"],
-            timeline.stamp(parts[0].start),
+            first.item if first else item,
+            timeline.stamp(at),
             row["call_id"],
         )
         whole = end is not None and parts == [interval]
-        if by == "hook":
+        if hook:
             located = sum(part.end - part.start for part in parts) / 1000
-            yield from _hook_samples(row, example, located, whole)
-        elif row["kind"] != HOOK:
+            seconds = row["ran_seconds"] if whole else located
+            yield Sample(row["hook_event"] or "unknown", example, held=seconds, ran=seconds)
+        else:
             yield Sample(
                 row[_CALL_DIMENSION[by]] or "unknown",
                 example,
-                held=row["held_seconds"] if whole else None,
+                held=math.fsum(span.seconds for span in holding if span.state == TOOL),
                 ran=row["ran_seconds"] if whole else None,
-                held_background=row["held_background_seconds"] if whole else None,
+                held_background=math.fsum(
+                    span.seconds for span in holding if span.state == BACKGROUND
+                ),
             )
-
-
-def _hook_samples(
-    row: sqlite3.Row, example: Example, located: float, whole: bool
-) -> Iterable[Sample]:
-    seconds: float | None
-    if row["kind"] == HOOK:
-        seconds = row["ran_seconds"] if whole else located
-        yield Sample(row["hook_event"] or "unknown", example, held=seconds, ran=seconds)
-    elif row["kind"] != HOOK:
-        for event, column in (("before-call", "hook_before_ms"), ("after-call", "hook_after_ms")):
-            if row[column]:
-                seconds = row[column] / 1000 if whole else None
-                yield Sample(event, example, held=seconds, ran=seconds)
 
 
 def _rounded(value: float | None) -> float | None:

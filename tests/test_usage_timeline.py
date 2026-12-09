@@ -650,13 +650,18 @@ class TimelineTest(unittest.TestCase):
         # A main agent's wait is a child run's, which the test above reads.
         self.assertEqual(seen, set(STATES) - {HUMAN_PARENT})
 
-    def test_a_hook_of_a_call_is_its_calls_and_one_of_no_call_is_its_own_row(self) -> None:
+    def test_each_hook_has_its_measured_extent_and_keeps_its_call_id(self) -> None:
         run = claude_run()
         rows = read(run.lines, run.target(), attention=CLAUDE_ATTENTION).timeline.calls()
         tested = _calls_by_ident(rows)["call-test"]
         self.assertEqual((tested.hook_before_ms, tested.hook_after_ms), (500, 300))
         self.assertTrue(tested.hook_timed_out)
-        (hook,) = [row for row in rows if row.kind == HOOK]
+        before, after, hook = [row for row in rows if row.kind == HOOK]
+        self.assertEqual((before.hook_event, before.ident), ("PreToolUse", "call-test"))
+        self.assertEqual((before.start, before.end), (at(10.5), at(11)))
+        self.assertEqual((after.hook_event, after.ident), ("PostToolUse", "call-test"))
+        self.assertAlmostEqual(after.start, at(40.7))
+        self.assertEqual(after.end, at(41))
         self.assertEqual(
             (hook.hook_event, hook.hook_matcher, hook.program, hook.hook_timed_out),
             ("Stop", None, "guard", False),
@@ -745,6 +750,11 @@ class HeldTest(unittest.TestCase):
         # "Ran" is each call's own time, which parallel calls spend together.
         calls = _calls(done.timeline)
         self.assertEqual((calls["short"].ran_seconds, calls["long"].ran_seconds), (10, 40))
+        self.assertEqual(calls["short"].holds, [])
+        self.assertEqual(
+            [(span.start, span.end, span.state) for span in calls["long"].holds],
+            [(at(10), at(50), TOOL)],
+        )
 
     def test_of_two_calls_that_end_together_the_earlier_started_holds(self) -> None:
         run = Claude()
@@ -799,6 +809,11 @@ class HeldTest(unittest.TestCase):
         calls = _calls(done.timeline)
         self.assertEqual(calls["two"].held_background_seconds, 280.0)
         self.assertEqual(calls["one"].held_background_seconds, 490.0)
+        for call, expected in (("two", (20, 300)), ("one", (310, 800))):
+            held = [
+                (span.start, span.end) for span in calls[call].holds if span.state == BACKGROUND
+            ]
+            self.assertEqual(held, [tuple(map(at, expected))])
         self.assertEqual(done.timeline.unheld[BACKGROUND], 0.0)
         background_seconds = sum(
             row.end - row.start for row in done.timeline.states() if row.state == BACKGROUND

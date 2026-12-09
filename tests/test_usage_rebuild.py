@@ -676,8 +676,23 @@ class OpenTurnPlacementTests(RebuildCase):
         """The worker's rows as `counted` gives them, but for the ids a fresh reading changes."""
 
         run, segments, requests, shares = self.counted("sess-1", "worker")
+        holdings = [
+            tuple(row)
+            for row in self.reader.execute(
+                "SELECT call_ordinal, ordinal, state, started_at, ended_at, seconds,"
+                " work_item_id, provisional FROM usage_run_call_holds WHERE run_id = ?"
+                " ORDER BY call_ordinal, ordinal",
+                (run["id"],),
+            )
+        ]
         run = {key: value for key, value in run.items() if key != "id"}
-        return run, sorted((segment[1:] for segment in segments), key=repr), requests, shares
+        return (
+            run,
+            sorted((segment[1:] for segment in segments), key=repr),
+            requests,
+            shares,
+            holdings,
+        )
 
     def forget_the_worker(self) -> None:
         run_id = self.run_row("sess-1", "worker")["id"]
@@ -714,6 +729,7 @@ class OpenTurnPlacementTests(RebuildCase):
         self.read()
         whole = self.placement()
         self.assertGreater(len({row[6] for row in whole[1]}), 1, "the case places nothing")
+        self.assertTrue(whole[4], "the case stores no holding intervals")
 
         def again(*parts: list[bytes]) -> tuple:
             self.forget_the_worker()

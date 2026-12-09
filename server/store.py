@@ -338,7 +338,11 @@ CREATE TABLE IF NOT EXISTS owner_alert_settings(
 # stale: `migrate 3.1` reads each again into both tracks before it lets the store go, and
 # the server's reader does so for a store already at 28. Until then a run read before has
 # empty tracks, and its new records add none.
-STORE_SCHEMA_VERSION = 28
+#
+# 29 keeps the measured holding intervals of each call and the precise times of hooks
+# associated with calls. The new table is added by USAGE_HOLDS, and reading 8 fills it
+# and the hook rows when the 3.1 migration reads the runs again.
+STORE_SCHEMA_VERSION = 29
 
 
 class StoreTooNewError(RuntimeError):
@@ -1375,6 +1379,13 @@ USAGE_TIMELINE = _usage_tables(
     usage_store.TIMELINE_TABLES,
 )
 
+USAGE_HOLDS = _usage_tables(
+    "usage-holds",
+    "the measured intervals each call held",
+    usage_store.HOLD_SCHEMA,
+    usage_store.HOLD_TABLES,
+)
+
 
 def _kinds_refused(conn: sqlite3.Connection, context: store_steps.Context) -> bool:
     del context
@@ -1403,10 +1414,8 @@ ANALYTICS_KINDS = store_steps.Step(
     _kinds_taken,
 )
 
-#: The steps every store before schema 28 takes to reach it, after the steps of its own
-#: release: the columns of schemas 26 and 28, schema 27's tables and kinds and schema 28's
-#: tables. A later raise of the 3.1 line appends its step here, and both migrations take it.
-LINE_3_1_STEPS = (USAGE_COLUMNS, USAGE_CONTEXT, ANALYTICS_KINDS, USAGE_TIMELINE)
+#: Both explicit migrations apply the steps of the 3.1 line in this order.
+LINE_3_1_STEPS = (USAGE_COLUMNS, USAGE_CONTEXT, ANALYTICS_KINDS, USAGE_TIMELINE, USAGE_HOLDS)
 
 
 def migrate_work_model(

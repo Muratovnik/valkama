@@ -6,10 +6,9 @@ import json
 import unittest
 
 from server import cli
-from server.analytics import api, timeline, usage, waits
-from server.analytics.timeline_intervals import Interval
+from server.analytics import api, usage, waits
 from server.analytics.waits import Example, Sample, summarize
-from server.telemetry.usage_states import CALL, HOOK, TOOL
+from server.telemetry.usage_states import BACKGROUND, CALL, HOOK, TOOL
 from server.telemetry.usage_store import READING
 from tests.analytics_fixtures import UsageStore, stamp
 
@@ -57,7 +56,7 @@ class WaitQuantileTests(unittest.TestCase):
 
 
 class StoredWaitsTests(UsageStore):
-    def test_clipped_held_time_is_unknown_and_attached_hooks_keep_their_phase(self) -> None:
+    def test_window_counts_clipped_holds_background_after_return_and_each_hook_once(self) -> None:
         self.segment("session", 0, 15)
         run = self.runs["session", ""]
         self.conn.executemany(
@@ -68,28 +67,36 @@ class StoredWaitsTests(UsageStore):
                 (run, 0, CALL, "whole", stamp(3), stamp(7), "exec", None, 2, 4, 125, 250),
                 (run, 1, CALL, "clipped", stamp(8), stamp(15), "exec", None, 6, 7, 500, 0),
                 (run, 2, HOOK, None, stamp(1), stamp(3), None, "SessionStart", 0, 2, 0, 0),
+                (run, 3, CALL, "background", stamp(0), stamp(1), "exec", None, 0, 1, 0, 0),
+                (run, 4, HOOK, "whole", stamp(3), stamp(3.125), None, "PreToolUse", 0, 0.125, 0, 0),
+                (run, 5, HOOK, "whole", stamp(7), stamp(7.25), None, "PostToolUse", 0, 0.25, 0, 0),
             ],
         )
+        self.conn.executemany(
+            "INSERT INTO usage_run_call_holds(run_id, call_ordinal, ordinal, state,"
+            " started_at, ended_at, seconds) VALUES (?, ?, 0, ?, ?, ?, ?)",
+            [
+                (run, 0, TOOL, stamp(4), stamp(6), 2),
+                (run, 1, TOOL, stamp(9), stamp(15), 6),
+                (run, 3, BACKGROUND, stamp(1), stamp(3), 2),
+            ],
+        )
+        self.conn.execute("UPDATE usage_runs SET reading=? WHERE id=?", (READING, run))
         report = waits.query(usage.query(start=stamp(2), end=stamp(10)))
-        scope, [run_row], _ = timeline.selection(self.conn, report.track)
-        self.assertIsNone(scope.items)
-        calls = self.conn.execute(
-            "SELECT * FROM usage_run_calls WHERE run_id = ? ORDER BY ordinal", (run,)
-        ).fetchall()
-        window = Interval(timeline.millis(stamp(2)), timeline.millis(stamp(10)))
-
-        [tools] = summarize(waits.call_samples(run_row, calls, window, "tool"))
-        self.assertEqual((tools["count"], tools["holding_measured"]), (2, 1))
-        self.assertEqual((tools["held"], tools["ran"]), (2, 4))
-        self.assertEqual([row["call_id"] for row in tools["longest"]], ["whole"])
+        [tools] = waits.read(self.conn, waits.query(report.period, by="tool"))["groups"]
+        self.assertEqual((tools["count"], tools["holding_measured"]), (3, 3))
+        self.assertEqual((tools["held"], tools["ran"], tools["held_background"]), (3, 4, 1))
+        self.assertEqual(
+            [row["call_id"] for row in tools["longest"]], ["whole", "clipped", "background"]
+        )
         hooks = {
             entry["group"]: entry
-            for entry in summarize(waits.call_samples(run_row, calls, window, "hook"))
+            for entry in waits.read(self.conn, waits.query(report.period, by="hook"))["groups"]
         }
         self.assertEqual(hooks["SessionStart"]["held"], 1)
-        self.assertEqual(hooks["after-call"]["held"], 0.25)
-        self.assertEqual(hooks["before-call"]["held"], 0.125)
-        self.assertEqual(hooks["before-call"]["count"], 2)
+        self.assertEqual(hooks["PostToolUse"]["held"], 0.25)
+        self.assertEqual(hooks["PreToolUse"]["held"], 0.125)
+        self.assertEqual(hooks["PreToolUse"]["count"], 1)
 
     def test_http_and_cli_apply_time_varying_filters_and_keep_timeline_totals(self) -> None:
         reference, item = self.item()
@@ -106,6 +113,11 @@ class StoredWaitsTests(UsageStore):
             "INSERT INTO usage_run_calls(run_id, ordinal, kind, call_id, started_at, ended_at,"
             " tool, held_seconds, ran_seconds, work_item_id) VALUES (?, 0, ?, ?, ?, ?, ?, 7, 8, ?)",
             (run, CALL, "span", stamp(1), stamp(9), "exec", item),
+        )
+        self.conn.execute(
+            "INSERT INTO usage_run_call_holds(run_id, call_ordinal, ordinal, state,"
+            " started_at, ended_at, seconds, work_item_id) VALUES (?, 0, 0, ?, ?, ?, 7, ?)",
+            (run, TOOL, stamp(2), stamp(9), item),
         )
         self.conn.commit()
         opts = {"scope": ["item"], "id": [reference], "from": [stamp(0)], "to": [stamp(10)]}
@@ -141,5 +153,6 @@ class StoredWaitsTests(UsageStore):
         self.assertEqual(report, json.loads(output.getvalue())["waits"])
         self.assertEqual(report["seconds_by_state"], {TOOL: 5})
         [group] = report["groups"]
-        self.assertEqual((group["count"], group["holding_measured"]), (1, 0))
-        self.assertEqual(group["longest"], [])
+        self.assertEqual((group["count"], group["holding_measured"], group["held"]), (1, 1, 3))
+        self.assertIsNone(group["ran"])
+        self.assertEqual([row["call_id"] for row in group["longest"]], ["span"])

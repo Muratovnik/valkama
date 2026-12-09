@@ -113,14 +113,16 @@ its runs are read again, and two columns to a run:
   classes), with its work item and `provisional` by the ledger's rule. A run's rows do not
   overlap and cover its time from its first record to its last with no hole; `ordinal`
   orders them.
-- `usage_run_calls`, the call track: one row per call, or per hook that ran for no call
-  still open (`kind`), with the client's id of the call, its tool, a command's class (a
+- `usage_run_calls`, the call track: one row per call or measured hook
+  (`kind`), with the client's id of the call, its tool, a command's class (a
   closed vocabulary, `usage_commands`) and program, a hook's event (a closed vocabulary;
   NULL for one the vocabulary lacks) and matcher, the seconds it held of `tool` and of
   `background`, how long it ran, the milliseconds of its own hooks before and after it, and
-  its item. A hook of a call whose row is already settled keeps a row of its own with that
-  call's id, since a settled row is not written again: a call's hooks are its own fields
-  and the hook rows that name it.
+  its item. The hook row gives the measured start and end. The call's phase totals
+  reflect the hooks received while it could still be updated.
+- `usage_run_call_holds`, added in schema 29: the portions of the clock a call held,
+  each with its bounds, duration, state, work item and `provisional`. The row belongs
+  to the call track's `(run_id, ordinal)` and is rewritten with that call.
 - to a run, `parent_run_id`, the run of the agent that launched a subagent's or a child
   thread's run (NULL for a session's own run and until the parent is read), and
   `launch_call_id`, the parent's call that launched it, where the parent's records name
@@ -145,7 +147,7 @@ from collections.abc import Sequence
 
 from .usage_commands import CLASSES as COMMAND_CLASSES
 from .usage_sources import LISTING, PART_CLASSES, PARTS, SKILL
-from .usage_states import CALL, HOOK, HOOK_EVENTS, STATES
+from .usage_states import BACKGROUND, CALL, HOOK, HOOK_EVENTS, STATES, TOOL
 
 #: The reading the current reader gives. Raise it with any change that makes rows an
 #: earlier reader wrote incomplete or wrong: every run read before is then stale and is
@@ -177,8 +179,9 @@ from .usage_states import CALL, HOOK, HOOK_EVENTS, STATES
 #: `usage_run_calls`) and the run and call that launched it, a subagent whose launching
 #: call never returned too, and keeps each id a record names as a short token or its
 #: stand-in (`usage_sources.kept_id`): a run read at 6 has no tracks, and its state may
-#: hold an id as its record wrote it.
-READING = 7
+#: hold an id as its record wrote it. 8 keeps each measured hook's own interval and
+#: the intervals a call held in the foreground or background (`usage_run_call_holds`).
+READING = 8
 
 #: The usage rows with tokens and no cost, by model, the most tokens first. A row's
 #: tokens are its priced kinds; `reasoning_tokens` is part of `output_tokens`.
@@ -401,6 +404,25 @@ CREATE INDEX IF NOT EXISTS usage_run_calls_item
 """
 SCHEMA += TIMELINE_SCHEMA
 
+HOLD_SCHEMA = f"""
+CREATE TABLE IF NOT EXISTS usage_run_call_holds(
+    run_id INTEGER NOT NULL,
+    call_ordinal INTEGER NOT NULL,
+    ordinal INTEGER NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ({_listed(frozenset({TOOL, BACKGROUND}))})),
+    started_at TEXT NOT NULL,
+    ended_at TEXT NOT NULL,
+    seconds REAL NOT NULL,
+    work_item_id TEXT,
+    provisional INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(run_id, call_ordinal, ordinal),
+    FOREIGN KEY(run_id, call_ordinal) REFERENCES usage_run_calls(run_id, ordinal) ON DELETE CASCADE
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS usage_run_call_holds_window
+    ON usage_run_call_holds(run_id, started_at, ended_at);
+"""
+SCHEMA += HOLD_SCHEMA
+
 #: The segments from `:since` on whose parts do not add up to them, kind by kind or in
 #: whole millionths of their cost; each `(id, run_id)`. None, while the reader writes them.
 #: The parts hold the cost rounded to millionths half to even (`usage_ledger.micros`), so
@@ -462,6 +484,7 @@ GROUP BY 1, 2 ORDER BY 3 DESC
 CONTEXT_TABLES = ("usage_context_parts", "usage_skill_listing_shares", "usage_skill_windows")
 #: Schema 28's tables, in the order `TIMELINE_SCHEMA` declares them.
 TIMELINE_TABLES = ("usage_run_states", "usage_run_calls")
+HOLD_TABLES = ("usage_run_call_holds",)
 SCHEMA_TABLES = (
     "usage_runs",
     "usage_segments",
@@ -469,6 +492,7 @@ SCHEMA_TABLES = (
     "usage_yields",
     *CONTEXT_TABLES,
     *TIMELINE_TABLES,
+    *HOLD_TABLES,
 )
 
 #: The requests one run counts, where several runs counted it before schema 16: the row
@@ -578,6 +602,8 @@ def assert_current(conn: sqlite3.Connection) -> None:
 __all__ = [
     "CONTEXT_SCHEMA",
     "CONTEXT_TABLES",
+    "HOLD_SCHEMA",
+    "HOLD_TABLES",
     "PARTS_MISSING",
     "PARTS_UNEVEN",
     "READING",

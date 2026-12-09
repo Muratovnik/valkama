@@ -17,6 +17,7 @@ from server.analytics.timeline_intervals import (
     render_spans,
 )
 from server.telemetry.usage_states import COMPACTION, HOOK, HUMAN_PROMPT, MODEL, TOOL
+from server.telemetry.usage_store import READING
 from tests.analytics_fixtures import UsageStore, stamp
 
 
@@ -163,7 +164,7 @@ class ScopeReadsTests(UsageStore):
         self.segment("session", 0, 10, item=item)
         self.segment("session", 10, 20)
         run = self.runs["session", ""]
-        self.conn.execute("UPDATE usage_runs SET reading=7 WHERE id=?", (run,))
+        self.conn.execute("UPDATE usage_runs SET reading=? WHERE id=?", (READING, run))
         self.conn.executemany(
             "INSERT INTO usage_run_states(run_id, ordinal, state, started_at, ended_at, seconds, work_item_id)"
             " VALUES (?, ?, ?, ?, ?, ?, ?)",

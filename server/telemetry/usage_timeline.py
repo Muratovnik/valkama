@@ -17,17 +17,19 @@ clock reads them it knows what each call is. From these it divides the clock's t
 | `human.parent` | a child run's pause before a turn its main agent started |
 | `subagent`, `background`, `external`, `gap` | the clock's classes of the same names |
 
-A hook has no state of its own here: one that ran for a call adds its milliseconds to
-that call's row, before or after the call by its event, and one with no call is a row of
-its own (`HOOK`). Whoever shows a hook lays these over `model` and `tool`.
+Each measured hook keeps its own row (`HOOK`), its time and the id of its call
+when the client supplies one. A call that is still open also records the sum of its
+hooks before and after the call. The reader lays the measured intervals over `model`
+and `tool` when it shows the state track.
 
 Each moment of `tool` goes to the open call that ends last, the earlier started of two
 that end together: the call the agent waits for. While a Codex command or MCP call that
 a call runs is open, the moment goes to it and not to the call that runs it. A moment of
 `background` goes to the run's own background call that the step ending the pause
 names, or, when it names none, to the one of those still running that ends last, as far
-as the timeline knows when it settles that moment (below). What each call held, with the
-time no call held (`unheld`), adds up to its state's time.
+as the timeline knows when it settles that moment (below). Each call keeps those
+intervals with the item and `provisional` of the stretch the clock assigned. Their
+lengths and the time no call held (`unheld`) add up to the original state's time.
 
 Each stretch and each call takes the work item and `provisional` the ledger's rule gives
 the moment it starts (`usage_ledger`): inside a turn the item its work rows take, after
@@ -109,7 +111,7 @@ class StateRow(NamedTuple):
 
 @dataclass(slots=True)
 class CallRow:
-    """One call, or one hook with no call, on the run's call track."""
+    """One call or hook on the run's call track, with the time it held the agent."""
 
     kind: str
     ident: str | None
@@ -141,13 +143,15 @@ class CallRow:
     #: `held_background_seconds` add what the open stretches give.
     settled_held: float = 0.0
     settled_background: float = 0.0
+    settled_holds: list[StateRow] = field(default_factory=list)
+    holds: list[StateRow] = field(default_factory=list)
 
 
 #: What the run's state keeps of a row: all but what the open stretches give it again.
 _KEPT = tuple(
     name
     for name in (entry.name for entry in dataclasses.fields(CallRow))
-    if name not in ("held_seconds", "held_background_seconds")
+    if name not in ("held_seconds", "held_background_seconds", "holds")
 )
 
 
@@ -206,6 +210,11 @@ class Timeline:
         self._rows: list[CallRow] = [
             CallRow(**dict(zip(_KEPT, values, strict=True))) for values in rows
         ]
+        try:
+            for row in self._rows:
+                row.settled_holds = [StateRow(*span) for span in row.settled_holds]
+        except TypeError as error:
+            raise SavedLayoutError("a saved timeline with an invalid holding interval") from error
         self._calls: dict[str, CallRow] = {
             row.ident: row for row in self._rows if row.kind == CALL and row.ident is not None
         }
@@ -384,18 +393,26 @@ class Timeline:
 
     def _hook(self, hook: Hook) -> None:
         row = self._calls.get(hook.call) if hook.call is not None else None
-        if row is None:
-            row = CallRow(HOOK, hook.call, hook.at - hook.milliseconds / 1000.0, hook.at)
-            row.ran_seconds = hook.milliseconds / 1000.0
-            row.hook_event, row.hook_matcher, row.program = hook.event, hook.matcher, hook.program
-            row.hook_timed_out = hook.timed_out
-            self._rows.append(row)
-            return
-        if hook.event in _BEFORE:
-            row.hook_before_ms += hook.milliseconds
-        else:
-            row.hook_after_ms += hook.milliseconds
-        row.hook_timed_out = row.hook_timed_out or hook.timed_out
+        if row is not None:
+            if hook.event in _BEFORE:
+                row.hook_before_ms += hook.milliseconds
+            else:
+                row.hook_after_ms += hook.milliseconds
+            row.hook_timed_out = row.hook_timed_out or hook.timed_out
+        seconds = hook.milliseconds / 1000
+        self._rows.append(
+            CallRow(
+                HOOK,
+                hook.call,
+                hook.at - seconds,
+                hook.at,
+                ran_seconds=seconds,
+                hook_event=hook.event,
+                hook_matcher=hook.matcher,
+                program=hook.program,
+                hook_timed_out=hook.timed_out,
+            )
+        )
 
     def _ran(self, ran: Ran) -> None:
         row = self._calls.get(ran.ident)
@@ -440,10 +457,15 @@ class Timeline:
                 and row.end is not None
                 and row.end < now
                 and row.end <= opened
-                and (row.ident is None or (row.ident not in holding and row.ident not in running))
+                and (
+                    row.kind == HOOK
+                    or row.ident is None
+                    or (row.ident not in holding and row.ident not in running)
+                )
             ):
                 row.held_seconds = row.settled_held
                 row.held_background_seconds = row.settled_background
+                row.holds = row.settled_holds
                 self._settled.calls.append((self.numbered[1], row))
                 self.numbered[1] += 1
                 if row.ident is not None and self._calls.get(row.ident) is row:
@@ -471,6 +493,7 @@ class Timeline:
         for row in self._rows:
             row.held_seconds = row.settled_held
             row.held_background_seconds = row.settled_background
+            row.holds = list(row.settled_holds)
         self.unheld = dict(self._unheld)
         states = self._divide(len(self._states), settle=False)
         item = self._clock.ledger.item
@@ -525,10 +548,11 @@ class Timeline:
             else:
                 parts = [(piece_start, piece_end, piece_state)]
             for start, end, state in parts:
+                span = StateRow(start, end, state, item, not fixed)
                 if state == TOOL:
-                    self._hold(start, end, holders, starts, unheld, settle)
+                    self._hold(span, holders, starts, unheld, settle)
                 elif state == BACKGROUND:
-                    self._hold_background(owner, end - start, holders, unheld, settle)
+                    self._hold_background(span, owner, holders, unheld, settle)
                 last = rows[-1] if rows else None
                 if (
                     last is not None
@@ -539,20 +563,20 @@ class Timeline:
                 ):
                     rows[-1] = last._replace(end=end)
                 else:
-                    rows.append(StateRow(start, end, state, item, not fixed))
+                    rows.append(span)
         return rows
 
     def _hold(
         self,
-        start: float,
-        end: float,
+        span: StateRow,
         holders: tuple[str, ...],
         starts: list[float],
         unheld: dict[str, float],
         settle: bool,
     ) -> None:
-        """Give `start`..`end` of `tool` to the calls that held it (see the module)."""
+        """Give each part of the tool interval to the call that held it."""
 
+        start, end = span.start, span.end
         rows = [self._calls[ident] for ident in holders if ident in self._calls]
         nested = []
         if self._nested:
@@ -566,7 +590,7 @@ class Timeline:
             # The calls open across the whole stretch, as the clock held them.
             if rows:
                 holder = max(rows, key=lambda row: (_end(row), -row.start))
-                _give(holder, end - start, settle)
+                _give(holder, span, settle)
             else:
                 unheld[TOOL] += end - start
             return
@@ -579,14 +603,14 @@ class Timeline:
             open_rows = inside or [row for row in rows if row.start <= low and _end(row) >= high]
             if open_rows:
                 holder = max(open_rows, key=lambda row: (_end(row), -row.start))
-                _give(holder, high - low, settle)
+                _give(holder, span._replace(start=low, end=high), settle)
             else:
                 unheld[TOOL] += high - low
 
     def _hold_background(
         self,
+        span: StateRow,
         owner: str | None,
-        seconds: float,
         running: tuple[str, ...],
         unheld: dict[str, float],
         settle: bool,
@@ -603,17 +627,24 @@ class Timeline:
                     ),
                 ).ident
         if ident is None:
-            unheld[BACKGROUND] += seconds
+            unheld[BACKGROUND] += span.end - span.start
             return
-        row = self._calls[ident]
+        _give(self._calls[ident], span, settle)
+
+
+def _give(row: CallRow, span: StateRow, settle: bool) -> None:
+    seconds = span.end - span.start
+    spans = row.settled_holds if settle else row.holds
+    if spans and spans[-1].end == span.start and spans[-1][2:] == span[2:]:
+        spans[-1] = spans[-1]._replace(end=span.end)
+    else:
+        spans.append(span)
+    if span.state == BACKGROUND:
         if settle:
             row.settled_background += seconds
         else:
             row.held_background_seconds += seconds
-
-
-def _give(row: CallRow, seconds: float, settle: bool) -> None:
-    if settle:
+    elif settle:
         row.settled_held += seconds
     else:
         row.held_seconds += seconds
@@ -666,6 +697,10 @@ _INSERT_CALL = (
     " ran_seconds, hook_before_ms, hook_after_ms, hook_timed_out, work_item_id, provisional)"
     " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
 )
+_INSERT_HOLD = (
+    "INSERT INTO usage_run_call_holds(run_id, call_ordinal, ordinal, state, started_at,"
+    " ended_at, seconds, work_item_id, provisional) VALUES (?,?,?,?,?,?,?,?,?)"
+)
 
 
 def call_id(ident: object) -> str | None:
@@ -711,11 +746,43 @@ def call_values(run_id: int, ordinal: int, row: CallRow) -> tuple:
     )
 
 
+def hold_values(run_id: int, call: int, ordinal: int, row: StateRow) -> tuple:
+    return (
+        run_id,
+        call,
+        ordinal,
+        row.state,
+        stamp(row.start),
+        stamp(row.end),
+        row.end - row.start,
+        row.item,
+        int(row.provisional),
+    )
+
+
 def write(conn: sqlite3.Connection, run_id: int, tracks: Tracks) -> None:
     """Insert rows of both tracks, inside the caller's transaction."""
 
     conn.executemany(_INSERT_STATE, [state_values(run_id, at, row) for at, row in tracks.states])
     conn.executemany(_INSERT_CALL, [call_values(run_id, at, row) for at, row in tracks.calls])
+    conn.executemany(
+        _INSERT_HOLD,
+        (
+            hold_values(run_id, at, index, span)
+            for at, row in tracks.calls
+            for index, span in enumerate(row.holds)
+        ),
+    )
+
+
+def _delete_calls(conn: sqlite3.Connection, run_id: int, calls_from: int) -> None:
+    conn.execute(
+        "DELETE FROM usage_run_call_holds WHERE run_id = ? AND call_ordinal >= ?",
+        (run_id, calls_from),
+    )
+    conn.execute(
+        "DELETE FROM usage_run_calls WHERE run_id = ? AND ordinal >= ?", (run_id, calls_from)
+    )
 
 
 def write_chunk(conn: sqlite3.Connection, run_id: int, timeline: Timeline) -> None:
@@ -727,9 +794,7 @@ def write_chunk(conn: sqlite3.Connection, run_id: int, timeline: Timeline) -> No
     conn.execute(
         "DELETE FROM usage_run_states WHERE run_id = ? AND ordinal >= ?", (run_id, states_from)
     )
-    conn.execute(
-        "DELETE FROM usage_run_calls WHERE run_id = ? AND ordinal >= ?", (run_id, calls_from)
-    )
+    _delete_calls(conn, run_id, calls_from)
     write(conn, run_id, timeline.settled())
     write(conn, run_id, timeline.tail())
 
@@ -738,7 +803,7 @@ def replace(conn: sqlite3.Connection, run_id: int, tracks: Tracks) -> None:
     """Put a whole reading's tracks in place of a run's, inside the caller's transaction."""
 
     conn.execute("DELETE FROM usage_run_states WHERE run_id = ?", (run_id,))
-    conn.execute("DELETE FROM usage_run_calls WHERE run_id = ?", (run_id,))
+    _delete_calls(conn, run_id, 0)
     write(conn, run_id, tracks)
 
 

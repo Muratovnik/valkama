@@ -86,7 +86,14 @@ class ReleaseMigrationTests(unittest.TestCase):
         self.assertEqual({"from": 25, "to": store.STORE_SCHEMA_VERSION}, report["schema"])
         steps = {step["name"]: step for step in report["steps"]}
         self.assertEqual(
-            ["rows-before", "usage-columns", "usage-context", "analytics-kinds", "usage-timeline"],
+            [
+                "rows-before",
+                "usage-columns",
+                "usage-context",
+                "analytics-kinds",
+                "usage-timeline",
+                "usage-holds",
+            ],
             list(steps),
         )
         self.assertEqual(
@@ -104,7 +111,8 @@ class ReleaseMigrationTests(unittest.TestCase):
         self.assertEqual(
             ["usage_run_states", "usage_run_calls"], steps["usage-timeline"]["result"]["tables"]
         )
-        self.assertEqual([(28,)], self.read("PRAGMA user_version"))
+        self.assertEqual(["usage_run_call_holds"], steps["usage-holds"]["result"]["tables"])
+        self.assertEqual([(29,)], self.read("PRAGMA user_version"))
         self.assertEqual(
             {"kinds": ["context_open"], "counts": 1}, steps["analytics-kinds"]["result"]
         )
@@ -122,7 +130,11 @@ class ReleaseMigrationTests(unittest.TestCase):
         self.assertEqual(
             [(40, 7)], self.read("SELECT input_tokens, output_tokens FROM usage_segments")
         )
-        for table in (*usage_store.CONTEXT_TABLES, "usage_run_states", "usage_run_calls"):
+        for table in (
+            *usage_store.CONTEXT_TABLES,
+            *usage_store.TIMELINE_TABLES,
+            *usage_store.HOLD_TABLES,
+        ):
             self.assertEqual([(0,)], self.read(f"SELECT COUNT(*) FROM {table}"))
         # The run read before keeps its place and its rows, with no launching run named.
         self.assertEqual(

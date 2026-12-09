@@ -59,6 +59,7 @@ STEP_NAMES = [
     "usage-context",
     "analytics-kinds",
     "usage-timeline",
+    "usage-holds",
     "oracle",
     "states",
     "history",
@@ -856,13 +857,18 @@ class MigratedStoreTests(StoreCase):
         )
 
     def test_the_timeline_s_tracks_are_created_empty(self) -> None:
-        """A 2.9 store reaches schema 28 with both tracks of the timeline, empty, as a fresh
+        """A 2.9 store reaches schema 29 with both tracks and empty holding intervals, as a fresh
         store declares them: reading the runs again fills them."""
 
         [step] = [step for step in self.report["steps"] if step["name"] == "usage-timeline"]
         tables = ["usage_run_states", "usage_run_calls"]
         self.assertEqual((True, {"tables": tables}), (step["needed"], step["result"]))
-        self.assertEqual([(28,)], [tuple(row) for row in self.read("PRAGMA user_version")])
+        [holds] = [step for step in self.report["steps"] if step["name"] == "usage-holds"]
+        self.assertEqual(
+            (True, {"tables": ["usage_run_call_holds"]}), (holds["needed"], holds["result"])
+        )
+        self.assertEqual([(29,)], [tuple(row) for row in self.read("PRAGMA user_version")])
+        tables += ["usage_run_call_holds"]
         for table in tables:
             self.assertEqual(
                 [(0,)], [tuple(row) for row in self.read(f"SELECT COUNT(*) FROM {table}")]
