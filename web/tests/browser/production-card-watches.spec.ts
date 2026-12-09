@@ -88,6 +88,21 @@ async function openCard(
 
 const rows = (drawer: Locator) => drawer.locator('[data-watch]')
 
+/** Where each line of an element's words is drawn, by a Range over them, top to bottom. */
+const drawnLines = (target: Locator) =>
+  target.evaluate((node) => {
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const lines: { bottom: number; left: number; top: number }[] = []
+    for (const rect of range.getClientRects()) {
+      if (rect.width === 0) continue
+      const same = lines.find((line) => Math.abs(line.top - rect.top) < rect.height / 2)
+      if (same) same.left = Math.min(same.left, rect.left)
+      else lines.push({ top: rect.top, bottom: rect.bottom, left: rect.left })
+    }
+    return lines.toSorted((one, other) => one.top - other.top)
+  })
+
 async function box(target: Locator) {
   const bounds = await target.boundingBox()
   if (!bounds) throw new Error('not laid out')
@@ -109,6 +124,17 @@ async function keepsToDrawer(page: Page, drawer: Locator, heading: RegExp, cance
     expect(bounds.right).toBeLessThanOrEqual(frame.right)
     const press = await box(row.getByRole('button', { name: cancel }))
     expect(press.right).toBeLessThanOrEqual(frame.right)
+    // The cancel stands on the condition's first line, centred on it within a pixel: the words'
+    // drawn box is the font's, which sits within the line's box, not centred in it to the pixel.
+    const [first] = await drawnLines(row.locator('[data-watch-part="condition"]'))
+    const offCentre = press.y + press.height / 2 - (first.top + first.bottom) / 2
+    expect(Math.abs(offCentre), 'the cancel on the first line').toBeLessThanOrEqual(1)
+    // Every line of what it does, until when and who set it starts where the condition does.
+    const details = row.locator('[data-watch-part="detail"]')
+    await expect(details).toHaveCount(2)
+    for (const detail of await details.all())
+      for (const line of await drawnLines(detail))
+        expect(line.left, 'a quiet line on the edge of the condition').toBeCloseTo(first.left, 0)
   }
   const width = page.viewportSize()?.width ?? 0
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)

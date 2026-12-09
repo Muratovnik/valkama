@@ -12,7 +12,8 @@
  *
  * A signal's note is kept on a watch that fired, never on a waiting one, so no row shows one.
  *
- * Each row carries `data-watch` with its id.
+ * Each row carries `data-watch` with its id, and its condition and its quiet lines
+ * `data-watch-part`, `condition` or `detail`, by which a check measures them.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -83,7 +84,10 @@ function confirm(watchId: string) {
         class="watch"
         :data-watch="row.id"
       >
-        <p class="watch-condition">
+        <p
+          class="watch-condition"
+          data-watch-part="condition"
+        >
           <RichText
             :source="row.condition"
             inline
@@ -105,8 +109,16 @@ function confirm(watchId: string) {
             :size="16"
           />
         </VButton>
-        <p class="watch-detail">{{ row.does }}</p>
-        <p class="watch-detail">
+        <p
+          class="watch-detail"
+          data-watch-part="detail"
+        >
+          {{ row.does }}
+        </p>
+        <p
+          class="watch-detail"
+          data-watch-part="detail"
+        >
           <span class="watch-until"
             >{{ row.until
             }}<span
@@ -163,11 +175,13 @@ function confirm(watchId: string) {
   align-items: start;
 }
 
+/* Set as a condition's step is: its padding and line height add up to the cancel's height, which
+   centres the first line on the cancel however the words then wrap. */
 .watch-condition {
-  padding-block: calc(var(--space-1) - var(--space-hair)) var(--space-1);
+  padding-block: var(--space-1);
   margin: 0;
   color: var(--color-text);
-  font: var(--font-line);
+  font: var(--font-note);
   overflow-wrap: anywhere;
 }
 
