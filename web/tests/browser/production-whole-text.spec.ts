@@ -31,7 +31,7 @@ const LONG_HOLDER = 'a-reviewer-whose-name-runs-past-the-column-of-holders'
 const LONG_TASK =
   'ToolSpec: one Unity-free description of every tool the agents call, its arguments and errors'
 const GOAL_TITLE =
-  'Parser rework: one grammar for tables, front matter, footnotes, fenced code, math blocks and the rest a description holds'
+  'Parser rework: one grammar for tables, front matter, footnotes, fenced code, math blocks and the rest a description holds, including links, reference definitions and nested lists'
 
 /** What the type of a text is drawn in, as the page computes it. */
 interface Type {
@@ -157,7 +157,7 @@ async function pointAt(page: Page, anchor: Locator, rows: string) {
   await page.mouse.move(viewport.width - 2, viewport.height - 2)
   await expect(whole(page)).toHaveCount(0)
   await pass(page, 700)
-  expect(await isCut(anchor), 'the element is cut').toBe(true)
+  await expect.poll(() => isCut(anchor), { message: 'the element is cut' }).toBe(true)
   const at = await onFirstLetter(anchor)
   // Once a page: a second watch would note every change twice.
   if (!(await page.evaluate(() => 'hintLog' in window))) await watchHints(page)
@@ -334,6 +334,7 @@ for (const width of [1440, 1024]) {
         },
       })
       await openBoard(page)
+      await page.evaluate(() => document.fonts.ready)
       const head = page.locator('.lane-head', {
         has: page.locator('.lane-title', { hasText: GOAL_TITLE }),
       })
