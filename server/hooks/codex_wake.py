@@ -63,7 +63,7 @@ def _is_root(session: str, payload: dict) -> bool:
             return False
         with resolved.open("rb") as handle:
             row = notify.parse(handle.readline(HEADER_BYTES))
-    except (OSError, RuntimeError, ValueError):
+    except OSError, RuntimeError, ValueError:
         return False
     meta = row.get("payload") if row and row.get("type") == "session_meta" else None
     return (
@@ -86,7 +86,7 @@ def _executable(environ: Mapping[str, str]) -> str | None:
         try:
             with open(path, "rb") as handle:
                 configured = handle.read(4097).decode("utf-8-sig").strip()
-        except (OSError, UnicodeError):
+        except OSError, UnicodeError:
             return None
     if (
         not configured
@@ -158,7 +158,7 @@ def _receipt(path: str) -> _Receipt | None:
         if len(data) == 512:
             return None
         lines = data.decode("ascii").splitlines()
-    except (OSError, UnicodeError):
+    except OSError, UnicodeError:
         return None
     if not 1 <= len(lines) <= 4 or _uuid(lines[0]) is None:
         return None
