@@ -26,7 +26,8 @@ and the model pages under https://developers.openai.com/api/docs/models:
   are 2x input and cache and 1.5x output, listed here as the page lists them.
 - Fast mode, formerly priority processing, is 2x the applicable rates. No rollout seen
   names any other tier, so another one has no price here.
-- `gpt-5.6-sol` is at the page's promotional price, available until 2026-11-30.
+- GPT-5.6 Sol's model page was checked again on 2026-12-09. Its promotional
+  rates are kept for requests from 2026-08-21 through 2026-11-30 by UTC date.
 - A cache write is priced for the 30-minute retention the page shows first.
 
 Reasoning tokens are part of the output count at both, so they cost nothing apart.
@@ -37,8 +38,9 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
+from datetime import UTC, datetime
 
-PRICE_BOOK = "2026-11-10"
+PRICE_BOOK = "2026-12-09"
 
 #: Tokens per unit a price is stated in.
 _MILLION = 1_000_000
@@ -127,13 +129,17 @@ _OPENAI: dict[str, tuple[Rates, Rates | None]] = {
     "gpt-6.1-terra": (Rates(1, 0.05, 1.25, 2.5, 5), Rates(2, 0.10, 2.5, 5, 7.5)),
     "gpt-6-luna": (Rates(0.10, 0.01, 0.125, 0.25, 0.50), Rates(0.20, 0.02, 0.25, 0.5, 0.75)),
     "gpt-6-sol": (Rates(2, 0.20, 2.5, 5, 10), Rates(4, 0.40, 5, 10, 15)),
-    "gpt-5.6-sol": (Rates(4, 0.40, 5, 10, 20), Rates(8, 0.80, 10, 20, 30)),
+    "gpt-5.6-sol": (Rates(5, 0.50, 6.25, 12.5, 30), Rates(10, 1, 12.5, 25, 45)),
     "gpt-5.6-terra": (Rates(2, 0.20, 2.5, 5, 12), Rates(4, 0.40, 5, 10, 18)),
     "gpt-5.6-luna": (Rates(0.20, 0.02, 0.25, 0.5, 1.20), Rates(0.40, 0.04, 0.5, 1, 1.80)),
     "gpt-5.5": (Rates(5, 0.50, None, None, 30), Rates(10, 1, None, None, 45)),
     "gpt-5.4": (Rates(2.5, 0.25, None, None, 15), Rates(5, 0.50, None, None, 22.5)),
     "gpt-5.3-codex": (Rates(1.75, 0.175, None, None, 14), None),
 }
+
+_SOL_PROMOTION_START = datetime(2026, 8, 21, tzinfo=UTC).timestamp()
+_SOL_PROMOTION_END = datetime(2026, 12, 1, tzinfo=UTC).timestamp()
+_SOL_PROMOTION_RATES = (Rates(4, 0.40, 5, 10, 20), Rates(8, 0.80, 10, 20, 30))
 
 _DATED = re.compile(r"-\d{8}$")
 
@@ -174,7 +180,7 @@ def priced(model: str) -> bool:
     return _rates(model, 0) is not None
 
 
-def _rates(model: str, prompt: int) -> tuple[Rates, bool] | None:
+def _rates(model: str, prompt: int, at: float | None = None) -> tuple[Rates, bool] | None:
     name = _anthropic_name(model)
     rates = _ANTHROPIC.get(name)
     if rates is not None:
@@ -185,6 +191,12 @@ def _rates(model: str, prompt: int) -> tuple[Rates, bool] | None:
     tiers = _OPENAI.get(model)
     if tiers is None:
         return None
+    if (
+        model == "gpt-5.6-sol"
+        and at is not None
+        and _SOL_PROMOTION_START <= at < _SOL_PROMOTION_END
+    ):
+        tiers = _SOL_PROMOTION_RATES
     short, long_prompt = tiers
     return (
         long_prompt if long_prompt is not None and prompt > _OPENAI_LONG_PROMPT else short
@@ -207,6 +219,7 @@ def request_cost(
     model: str,
     tokens: Mapping[str, int],
     *,
+    at: float | None = None,
     geo: str | None = None,
     speed: str | None = None,
     searches: int = 0,
@@ -215,9 +228,10 @@ def request_cost(
 
     `tokens` holds non-overlapping kinds: `input`, `cached_read`, `cache_write_5m`,
     `cache_write_1h`, `output`. `reasoning` may be there and costs nothing apart.
+    `at` is the record's Unix timestamp. Without it, use the latest listed rates.
     """
 
-    found = _rates(model, prompt_tokens(tokens))
+    found = _rates(model, prompt_tokens(tokens), at)
     if found is None:
         return None
     rates, anthropic = found

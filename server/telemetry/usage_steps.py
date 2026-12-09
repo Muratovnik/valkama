@@ -267,7 +267,7 @@ def _claude_tokens(usage: Mapping[str, object]) -> dict[str, int]:
     return tokens
 
 
-def _claude_parts(model: str, usage: Mapping[str, object]) -> list[Part]:
+def _claude_parts(model: str, usage: Mapping[str, object], at: float) -> list[Part]:
     """The executor's usage and each advisor call's, which the top level leaves out.
 
     A request that ran several iterations is priced per iteration, since its prompt
@@ -298,20 +298,22 @@ def _claude_parts(model: str, usage: Mapping[str, object]) -> list[Part]:
         for kind in ("cache_write_5m", "cache_write_1h"):
             tokens[kind] = sum(_claude_tokens(item).get(kind, 0) for item in own)
         costs = [
-            request_cost(model, _claude_tokens(item), geo=geo_name, speed=speed_name)
+            request_cost(model, _claude_tokens(item), at=at, geo=geo_name, speed=speed_name)
             for item in own
         ]
         cost = None if None in costs else sum(value for value in costs if value is not None)
         if cost is not None:
             cost += (searches or 0) * 0.01
     else:
-        cost = request_cost(model, tokens, geo=geo_name, speed=speed_name, searches=searches or 0)
+        cost = request_cost(
+            model, tokens, at=at, geo=geo_name, speed=speed_name, searches=searches or 0
+        )
     advisers: dict[str, Part] = {}
     for item in iterations:
         if item.get("type") == "advisor_message":
             adviser = str(item.get("model") or "")
             spent = _claude_tokens(item)
-            price = request_cost(adviser, spent, geo=geo_name)
+            price = request_cost(adviser, spent, at=at, geo=geo_name)
             known = advisers.get(adviser)
             if known is None:
                 advisers[adviser] = Part(adviser, spent, price, True)
@@ -453,7 +455,9 @@ def _claude_record(at: float, kind: str, row: Mapping[str, object]) -> Step | No
         REPLY,
         request=str(message["id"]),
         request_id=request_id if isinstance(request_id, str) and request_id else None,
-        parts=_claude_parts(model, usage) if isinstance(usage, Mapping) and not synthetic else [],
+        parts=_claude_parts(model, usage, at)
+        if isinstance(usage, Mapping) and not synthetic
+        else [],
         calls=calls,
         ends_turn=message.get("stop_reason") in _ENDS_TURN and not calls,
         synthetic=synthetic,
@@ -466,7 +470,7 @@ def _tool_kind(name: str) -> str:
     return AGENT if name in _AGENT_TOOLS else SCRIPT
 
 
-def _codex_part(usage: Mapping[str, object], memo: Mapping[str, object]) -> Part:
+def _codex_part(usage: Mapping[str, object], memo: Mapping[str, object], at: float) -> Part:
     """One response's usage, with the cache taken out of its input."""
 
     model = str(memo.get("model") or "")
@@ -482,7 +486,9 @@ def _codex_part(usage: Mapping[str, object], memo: Mapping[str, object]) -> Part
     _put(tokens, "reasoning", usage.get("reasoning_output_tokens"))
     speed = memo.get("speed")
     return Part(
-        model, tokens, request_cost(model, tokens, speed=speed if isinstance(speed, str) else None)
+        model,
+        tokens,
+        request_cost(model, tokens, at=at, speed=speed if isinstance(speed, str) else None),
     )
 
 
@@ -511,7 +517,7 @@ def _codex_event(at: float, payload: Mapping[str, object], memo: dict) -> Step |
     last = info.get("last_token_usage") if isinstance(info, Mapping) else None
     if not isinstance(last, Mapping):
         last, _reason = _token_delta(cumulative, previous or dict.fromkeys(cumulative, 0))
-    return Step(at, REPLY, parts=[_codex_part(last, memo)]) if last else None
+    return Step(at, REPLY, parts=[_codex_part(last, memo, at)]) if last else None
 
 
 def codex_step(row: Mapping[str, object], memo: dict) -> Step | None:
@@ -544,7 +550,7 @@ def codex_step(row: Mapping[str, object], memo: dict) -> Step | None:
             at,
             REPLY,
             request=str(request) if request else None,
-            parts=[_codex_part(usage, memo)],
+            parts=[_codex_part(usage, memo, at)],
         )
     if kind != "response_item":
         return None
