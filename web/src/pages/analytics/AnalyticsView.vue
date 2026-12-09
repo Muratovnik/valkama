@@ -60,6 +60,7 @@ import DimensionPanel from '@/pages/analytics/components/DimensionPanel.vue'
 import OverviewPanel from '@/pages/analytics/components/OverviewPanel.vue'
 import PausesPanel from '@/pages/analytics/components/PausesPanel.vue'
 import QuotaPanel from '@/pages/analytics/components/QuotaPanel.vue'
+import TimelinePanel from '@/pages/analytics/components/TimelinePanel.vue'
 import TokenKindsPanel from '@/pages/analytics/components/TokenKindsPanel.vue'
 import { provideColourPlaces } from '@/pages/analytics/composables/useColourPlaces.ts'
 import { useContextRead } from '@/pages/analytics/composables/useContextRead.ts'
@@ -89,6 +90,7 @@ import {
   OVERVIEW,
   PAUSES_SECTION,
   readAddress,
+  TIMELINE_SECTION,
   TOKEN_KINDS_SECTION,
   writeAddress,
 } from '@/shared/api/analyticsAddress.ts'
@@ -417,6 +419,13 @@ const emptyDescription = computed(() => {
           :anew="context.anew.value"
           :empty-description="emptyDescription"
           @retry="context.refresh"
+        />
+        <TimelinePanel
+          v-else-if="view.by === TIMELINE_SECTION"
+          :view="view"
+          :space="space"
+          :refreshes="refreshes"
+          @selection="(timeline) => change({ timeline }, 'push')"
         />
         <PlatformStatePanel
           v-else

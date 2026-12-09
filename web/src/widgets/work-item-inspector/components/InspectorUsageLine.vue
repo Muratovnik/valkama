@@ -14,15 +14,24 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
+import { itemTimelineLink } from '@/widgets/work-item-inspector/utils/analyticsLink.ts'
 import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
 import { isEstimated, useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
+
+import ScreenLink from '@/shared/ui/ScreenLink.vue'
 
 const emit = defineEmits<{ details: [] }>()
 
 const { t } = useI18n()
 const { agentTime, itemCost, notes, sideBySide, time, tokens } = useUsageWords()
-const read = injectInspectorUsage()?.read
+const context = injectInspectorUsage()
+const read = context?.read
 const usage = computed(() => read?.usage.value ?? null)
+const timeline = computed(() =>
+  context && !context.isContainer.value
+    ? itemTimelineLink(context.reference(), 'item', usage.value)
+    : '',
+)
 
 /**
  * The label rides the first figure there is, so what wraps is a figure and not the label; the
@@ -56,18 +65,35 @@ const explanation = computed(() => {
 </script>
 
 <template>
-  <button
+  <div
     v-if="facts.length"
-    class="usage-line"
-    type="button"
-    :aria-description="explanation"
-    @click="emit('details')"
+    class="usage-actions"
   >
-    <UsageFacts :facts="facts" />
-  </button>
+    <button
+      class="usage-line"
+      type="button"
+      :aria-description="explanation"
+      @click="emit('details')"
+    >
+      <UsageFacts :facts="facts" />
+    </button>
+    <ScreenLink
+      v-if="timeline"
+      :href="timeline"
+      >{{ t('analytics.timeline.section') }}</ScreenLink
+    >
+  </div>
 </template>
 
 <style scoped>
+.usage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-half) var(--space-3);
+  align-items: baseline;
+  font: var(--font-detail);
+}
+
 /* A line of text and not a control: it gives back the height a button is given, and takes only
    the ink under the pointer. */
 .usage-line {

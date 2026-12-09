@@ -9,6 +9,21 @@
 export const analyticsTimelineMessages = {
   en: {
     label: 'Tracks of agent time',
+    section: 'Timeline',
+    scopeLabel: 'Scope',
+    scopes: { session: 'Session', item: 'Card', items: 'Cards', goal: 'Goal' },
+    sessionId: 'Session ID',
+    references: 'Card references',
+    apply: 'Show timeline',
+    choose: 'Choose a session, card, or goal',
+    invalidScope: 'Enter the IDs or references for this scope',
+    noPeriod: 'Choose a period with a start and an end',
+    readFailed: 'The timeline could not load',
+    retry: 'Try again',
+    unavailable: '{count} run unavailable | {count} runs unavailable',
+    extraTracks: '{count} more track | {count} more tracks',
+    agentTrack: 'Subagent {id}',
+    sessionTrack: '{client} session {id}',
     looks: {
       model: 'Model',
       tool: 'Tool',
@@ -71,6 +86,11 @@ export const analyticsTimelineMessages = {
     empty: 'No work in this scope',
     counted: '{share} of runs read again',
     strip: {
+      claim: 'Held by',
+      state: 'Card state',
+      question: 'Open question',
+      idle: 'Held without work',
+      unknown: 'Unavailable',
       inState: 'in this state {span}',
     },
     column: {
@@ -80,6 +100,22 @@ export const analyticsTimelineMessages = {
   },
   ru: {
     label: 'Дорожки времени агентов',
+    section: 'Шкала',
+    scopeLabel: 'Охват',
+    scopes: { session: 'Сессия', item: 'Карточка', items: 'Набор карточек', goal: 'Цель' },
+    sessionId: 'Идентификатор сессии',
+    references: 'Номера карточек',
+    apply: 'Показать шкалу',
+    choose: 'Выберите сессию, карточку или цель',
+    invalidScope: 'Укажите идентификаторы или номера для выбранного охвата',
+    noPeriod: 'Укажите начало и конец периода',
+    readFailed: 'Шкала не загрузилась',
+    retry: 'Повторить',
+    unavailable:
+      '{count} прогон недоступен | {count} прогона недоступны | {count} прогонов недоступно',
+    extraTracks: 'Ещё {count} дорожка | Ещё {count} дорожки | Ещё {count} дорожек',
+    agentTrack: 'Субагент {id}',
+    sessionTrack: 'Сессия {client} {id}',
     looks: {
       model: 'Модель',
       tool: 'Инструмент',
@@ -142,6 +178,11 @@ export const analyticsTimelineMessages = {
     empty: 'Работы в охвате нет',
     counted: 'Перечитано {share} прогонов',
     strip: {
+      claim: 'Кто держал',
+      state: 'Состояние карточки',
+      question: 'Открытый вопрос',
+      idle: 'Захват без работы',
+      unknown: 'Нет сведений',
       inState: 'в состоянии {span}',
     },
     column: {

@@ -14,16 +14,21 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { itemTimelineLink } from '@/widgets/work-item-inspector/utils/analyticsLink.ts'
 import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
 
 import { useGoalSpendWords } from '@/entities/work-item/composables/useGoalSpendWords.ts'
 import { useGoalVolumes } from '@/entities/work-item/composables/useGoalVolumes.ts'
 
+import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const { t } = useI18n()
 const words = useGoalSpendWords()
 const usage = injectInspectorUsage()
+const timeline = computed(() =>
+  usage ? itemTimelineLink(usage.reference(), 'goal', usage.read.usage.value) : '',
+)
 
 const { rows } = useGoalVolumes({
   enabled: () => Boolean(usage?.readable() && usage.isContainer.value),
@@ -63,6 +68,11 @@ const figures = computed(() => {
     >
       <span class="goal-spend-label">{{ part.label }}</span> {{ part.figure.text }}
     </span>
+    <ScreenLink
+      v-if="timeline"
+      :href="timeline"
+      >{{ t('analytics.timeline.section') }}</ScreenLink
+    >
   </p>
 </template>
 

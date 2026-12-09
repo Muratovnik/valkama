@@ -90,6 +90,7 @@ import DrawerFrame from '@/shared/ui/DrawerFrame.vue'
 import FieldError from '@/shared/ui/FieldError.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import RankedBars from '@/shared/ui/RankedBars.vue'
+import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import { vTextRuns } from '@/shared/ui/textRuns.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import { vWholeWords } from '@/shared/ui/wholeWords.ts'
@@ -431,6 +432,12 @@ const lists = computed(() =>
             :figures="allTime.figures"
             :room="figureNames"
           />
+          <ScreenLink
+            v-if="sessionAllTime?.timelineHref"
+            :href="sessionAllTime.timelineHref"
+          >
+            {{ t('analytics.timeline.section') }}
+          </ScreenLink>
         </PanelLevel>
         <ValueDays
           v-if="steps"

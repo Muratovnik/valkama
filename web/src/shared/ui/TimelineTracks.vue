@@ -73,6 +73,8 @@ const props = withDefaults(
     tracks: readonly TimelineTrack[]
     /** The share of runs read again so far, from 0 to 1, while a reread runs; null once all are. */
     counted?: number | null
+    /** Folds of the whole read, including tracks beyond the displayed limit. */
+    idle?: readonly Span[]
     loading?: boolean
     /** A card's strip over its tracks, on a timeline of a card. */
     strip?: readonly StripRow[]
@@ -143,7 +145,7 @@ const hintOfColumn = (held: readonly LaneMark[]) => columnHint(held, words.value
 const axis = ref<InstanceType<typeof TimelineAxis> | null>(null)
 const { width: measured } = useElementSize(axis)
 const width = computed(() => Math.floor(measured.value))
-const folds = computed(() => idleFolds(props.tracks, props.scope, props.now))
+const folds = computed(() => props.idle ?? idleFolds(props.tracks, props.scope, props.now))
 const field = computed(() => ({
   folds: folds.value,
   foldWidth: foldRoom(folds.value.length, width.value, FOLD_WIDTH),
@@ -216,7 +218,7 @@ type RowItem =
 
 const items = computed<RowItem[]>(() => [
   ...props.strip.map((row, place) => ({
-    id: `strip:${row.key}`,
+    id: `strip:${row.tree?.id ?? row.key}`,
     kind: 'strip' as const,
     place,
     row,
@@ -248,11 +250,15 @@ const tree = computed(() =>
   treeRows<RowItem>(
     {
       id: (item) => item.id,
-      isContainer: (item) => item.kind === 'track',
+      isContainer: (item) =>
+        item.kind === 'track' || (item.kind === 'strip' && item.row.key === 'group'),
       isOpen: () => false,
       parentId: (item) => {
-        if (item.kind === 'calls') return item.track.id
-        return item.kind === 'track' ? item.track.parentId : null
+        if (item.kind === 'strip') {
+          const parent = item.row.tree?.parentId
+          return parent ? `strip:${parent}` : null
+        }
+        return item.kind === 'calls' ? item.track.id : item.track.parentId
       },
     },
     { folded: foldedNow, items: items.value, matches: null, order },

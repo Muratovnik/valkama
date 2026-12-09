@@ -82,6 +82,14 @@ export const PAUSES_SECTION = 'pauses'
  * Spelled apart from every dimension, the read's `context` and `context_source` too.
  */
 export const CONTEXT_SECTION = 'context_composition'
+export const TIMELINE_SECTION = 'timeline'
+export const TIMELINE_SCOPES = ['session', 'item', 'items', 'goal'] as const
+export type TimelineScope = (typeof TIMELINE_SCOPES)[number]
+
+export interface TimelineSelection {
+  references: readonly string[]
+  scope: TimelineScope
+}
 
 /**
  * A section of the page: the overview, the tokens by kind, a section of the quota, the pauses, the
@@ -94,6 +102,7 @@ export type AnalyticsSection =
   | QuotaSection
   | typeof PAUSES_SECTION
   | typeof CONTEXT_SECTION
+  | typeof TIMELINE_SECTION
 
 /**
  * What the side panel over the page shows, while it is open: one value of a dimension, its id or
@@ -131,7 +140,10 @@ export interface AnalyticsView {
    * included, as `from` is written. Empty otherwise.
    */
   to: string
+  timeline?: TimelineSelection
 }
+
+type AnalyticsPeriod = Pick<AnalyticsView, 'from' | 'period' | 'to'>
 
 /** The dimension the overview's own read breaks work down by: its tasks, which it ranks. */
 const OVERVIEW_BREAKDOWN: UsageDimension = 'work_item'
@@ -153,6 +165,7 @@ const isSection = (value: unknown): value is AnalyticsSection =>
   value === TOKEN_KINDS_SECTION ||
   value === PAUSES_SECTION ||
   value === CONTEXT_SECTION ||
+  value === TIMELINE_SECTION ||
   isQuotaSection(value) ||
   isUsageDimension(value)
 
@@ -186,7 +199,7 @@ export const localDay = (day: Date) =>
 const localMoment = (at: Date) => `${localDay(at)}T${pad(at.getHours())}:${pad(at.getMinutes())}`
 
 /** Whether a view is the reader's own period between two moments rather than between two days. */
-export const isMomentSpan = (view: Pick<AnalyticsView, 'from' | 'period' | 'to'>) =>
+export const isMomentSpan = (view: AnalyticsPeriod) =>
   view.period === 'custom' && MOMENT.test(view.from) && MOMENT.test(view.to)
 
 /**
@@ -296,6 +309,7 @@ export function readAddress(state: RouteState | undefined): AnalyticsView {
   const end = held(MOMENT, state?.to)
   const moments = Boolean(start && end && start < end)
   const by = isSection(state?.by) ? state.by : DEFAULT_VIEW.by
+  const timeline = readTimeline(state?.timeline)
   return {
     period,
     from: moments ? start : held(DATE, state?.from),
@@ -306,6 +320,7 @@ export function readAddress(state: RouteState | undefined): AnalyticsView {
     open: state?.open === OPEN,
     across: isUsageDimension(state?.across) ? state.across : null,
     detail: readDetail(state?.detail, by),
+    ...(timeline ? { timeline } : {}),
   }
 }
 
@@ -324,7 +339,40 @@ export function writeAddress(view: AnalyticsView): Record<string, string> {
   if (view.open) state.open = OPEN
   if (view.across) state.across = view.across
   if (view.detail) state.detail = writeDetail(view.detail)
+  if (view.timeline) state.timeline = JSON.stringify(view.timeline)
   return state
+}
+
+export function timelineSelection(
+  scope: TimelineScope,
+  values: readonly string[],
+): TimelineSelection | null {
+  const references = [...new Set(values.map((value) => value.trim()).filter(Boolean))]
+  if (
+    !references.length ||
+    references.length > 100 ||
+    references.some((entry) => entry.length > 64)
+  )
+    return null
+  return scope === 'items' || references.length === 1 ? { scope, references } : null
+}
+
+function readTimeline(text: unknown): TimelineSelection | null {
+  if (typeof text !== 'string') return null
+  try {
+    const form: unknown = JSON.parse(text)
+    if (!form || typeof form !== 'object' || !('scope' in form) || !('references' in form))
+      return null
+    const scope = TIMELINE_SCOPES.find((entry) => entry === form.scope)
+    const references = form.references
+    return scope &&
+      Array.isArray(references) &&
+      references.every((entry) => typeof entry === 'string')
+      ? timelineSelection(scope, references)
+      : null
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -338,6 +386,33 @@ export function analyticsPageAddress(view: AnalyticsView): string {
     scope: { kind: 'global' },
     state: writeAddress(view),
   })
+}
+
+/** The same Analytics section is reached from links on cards, sessions and goals. */
+export function timelinePageAddress(
+  selection: TimelineSelection,
+  period?: AnalyticsPeriod,
+): string {
+  return analyticsPageAddress({
+    ...DEFAULT_VIEW,
+    ...period,
+    by: TIMELINE_SECTION,
+    open: true,
+    timeline: selection,
+  })
+}
+
+/** Calendar days enclosing a link's existing activity, if the caller has both bounds. */
+export function timelineDays(
+  first: string | null,
+  last: string | null,
+): AnalyticsPeriod | undefined {
+  if (!first || !last) return undefined
+  const starts = new Date(first)
+  const ends = new Date(last)
+  return Number.isFinite(starts.getTime()) && Number.isFinite(ends.getTime())
+    ? { period: 'custom', from: localDay(starts), to: localDay(ends) }
+    : undefined
 }
 
 /**

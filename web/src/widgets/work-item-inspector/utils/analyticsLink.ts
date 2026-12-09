@@ -14,7 +14,8 @@ import {
   addressFits,
   analyticsPageAddress,
   DEFAULT_VIEW,
-  localDay,
+  timelineDays,
+  timelinePageAddress,
 } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
 import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
@@ -26,11 +27,26 @@ export interface ItemAnalyticsLink {
 }
 
 /** The days the tab's work spans, in the browser's calendar; the page's own period for no work. */
-function spanned(stretches: ItemUsage['account_stretches']): Partial<AnalyticsView> {
-  if (!stretches.length) return {}
+function spanned(
+  stretches: ItemUsage['account_stretches'],
+): Pick<AnalyticsView, 'from' | 'period' | 'to'> | undefined {
+  if (!stretches.length) return undefined
   const first = Math.min(...stretches.map((stretch) => Date.parse(stretch.started_at)))
   const last = Math.max(...stretches.map((stretch) => Date.parse(stretch.ended_at)))
-  return { period: 'custom', from: localDay(new Date(first)), to: localDay(new Date(last)) }
+  return Number.isFinite(first) && Number.isFinite(last)
+    ? timelineDays(new Date(first).toISOString(), new Date(last).toISOString())
+    : undefined
+}
+
+export function itemTimelineLink(
+  reference: string,
+  scope: 'item' | 'goal',
+  usage?: Pick<ItemUsage, 'account_stretches'> | null,
+): string {
+  return timelinePageAddress(
+    { scope, references: [reference] },
+    usage ? spanned(usage.account_stretches) : undefined,
+  )
 }
 
 export function itemAnalyticsLink(

@@ -14,6 +14,8 @@ import {
   isMomentSpan,
   momentSpan,
   readAddress,
+  TIMELINE_SECTION,
+  timelineSelection,
   writeAddress,
 } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
@@ -22,6 +24,22 @@ import { usageParameters } from '@/shared/api/analyticsApi.ts'
 import { throughTheAddress } from './support/analyticsAddress.ts'
 
 const ITEM = '00000000-0000-4000-8000-000000000012'
+
+it('keeps the timeline scope and its selected cards in a pasted Analytics address', () => {
+  const timeline = timelineSelection('items', ['DEMO-12', ITEM, 'DEMO-12'])
+  const view: AnalyticsView = {
+    ...DEFAULT_VIEW,
+    by: TIMELINE_SECTION,
+    open: true,
+    timeline: timeline ?? undefined,
+  }
+  expect(readAddress(writeAddress(view))).toEqual(view)
+  expect(timeline?.references).toEqual(['DEMO-12', ITEM])
+  expect(
+    readAddress({ by: TIMELINE_SECTION, timeline: '{"scope":"session","references":["a","b"]}' })
+      .timeline,
+  ).toBeUndefined()
+})
 
 /** A view that differs from the default in every part the address holds. */
 const EVERY_PART: AnalyticsView = {
