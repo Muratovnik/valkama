@@ -4,6 +4,21 @@
  * can take a whole group rather than the one spot a remark named.
  */
 
+import { localDay } from '../../src/shared/lib/periodDays.ts'
+
+interface DaysSpanned {
+  crossedMidnight: boolean
+  finishedOn: string
+  startedOn: string
+}
+
+/** The dates a measurement spans in the same local calendar as the browser. */
+export function daysSpanned(start: Date, finish: Date): DaysSpanned {
+  const startedOn = localDay(start)
+  const finishedOn = localDay(finish)
+  return { startedOn, finishedOn, crossedMidnight: startedOn !== finishedOn }
+}
+
 /** The state of the page a miss was found in. */
 export interface StateName {
   /** The measure the view was opened with; empty for the one the page opens on. */
@@ -14,6 +29,8 @@ export interface StateName {
   /** `opening` for the views a section opens on, else `<chart>:<view>` or the panel's opener. */
   view: string
   width: number
+  /** Recorded for measurements of the moving `today` period. */
+  days?: DaysSpanned
 }
 
 /** One miss of one class in one state. */

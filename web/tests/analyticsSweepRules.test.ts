@@ -30,7 +30,7 @@ import {
 } from './sweep/sweepRules.ts'
 import type { Answer, Box, ScrollReading } from './sweep/sweepRules.ts'
 import { MEASURES as SWEPT_MEASURES } from './sweep/sweepStates.ts'
-import { summarize } from './sweep/sweepSummary.ts'
+import { daysSpanned, summarize } from './sweep/sweepSummary.ts'
 import type { Miss } from './sweep/sweepSummary.ts'
 
 const box = (left: number, top: number, width: number, height: number): Box => ({
@@ -414,6 +414,21 @@ test('misses are grouped by class, rule and owner, counted by width, period and 
   assert.equal(table.paths, 2)
   assert.deepEqual(table.byWidth, { 1280: 2, 390: 1 })
   assert.deepEqual(table.byPeriod, { week: 2, today: 1 })
+})
+
+test('a sweep keeps the local dates of measurements on each side of midnight', () => {
+  const evening = new Date(2026, 10, 23, 23, 59, 59)
+  const morning = new Date(2026, 10, 24, 0, 0, 1)
+  assert.deepEqual(daysSpanned(evening, morning), {
+    startedOn: '2026-11-23',
+    finishedOn: '2026-11-24',
+    crossedMidnight: true,
+  })
+  assert.deepEqual(daysSpanned(morning, morning), {
+    startedOn: '2026-11-24',
+    finishedOn: '2026-11-24',
+    crossedMidnight: false,
+  })
 })
 
 test('misses are counted by the measure their view was opened with, the opening one apart', () => {
