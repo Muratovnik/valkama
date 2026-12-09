@@ -22,12 +22,12 @@
  * `chartLayersStore`). The key stays in the legend either way, pressed while its layer shows
  * (`aria-pressed`), and off, its swatch faint and its name in the tertiary ink struck through, so
  * it says its state by more than a tone and is there to turn the layer back on; the chart says
- * nothing else of it. A layer the chart lacks because its read failed keeps its key's room,
- * unseen and out of reach (`unseen`), so nothing under the legend moves when a later read brings
- * it: dropped, the legend could stand a line shorter and the retry moved the page under it. The
- * hatch's key does not act: the hatch is no layer but how a period still running is drawn, and
- * the series are the data itself, which always shows, so a column's sum never disagrees with the
- * figures beside it.
+ * nothing else of it. A layer the chart lacks because its read is under way or failed keeps its
+ * key's room, unseen and out of reach (`unseen`), so nothing under the legend moves when a later
+ * read brings it: dropped, the legend could stand a line shorter and the read that landed, or the
+ * retry, moved the page under it. The hatch's key does not act: the hatch is no layer but how a
+ * period still running is drawn, and the series are the data itself, which always shows, so a
+ * column's sum never disagrees with the figures beside it.
  *
  * A legend given a figure for its entries (`figures`), as a ring's is, lists down, an entry a
  * line, each figure at the end of its line in the quiet ink, ending where the others end: a
@@ -56,6 +56,13 @@
  * or the keyboard standing on an entry is sent out as `point` with its key, and leaving it as
  * `point` with none, so the chart can lift the entry's marks.
  *
+ * The series and the layers' keys are one stop for Tab, a series that acts and one that only shows
+ * alike, walked with the arrows, Home and End in the legend's order (`useMarkWalk`); a key whose
+ * room is held unseen is not among them. The hatch's key, which says nothing but its name, is no
+ * mark of the walk: a stop only while its name is cut (`cutTextStops`). Each series that only
+ * showed was out of the keyboard's reach, its hint with it, and each that acted was a stop of its
+ * own.
+ *
  * What a reader of the page selects it by: the list declares itself (`data-hint-list="legend"`),
  * and each line is an item of it. A series' key carries the series' key (`data-series`), its
  * swatch the slot of its hue (`data-slot`), its tone (`data-tone`) and, standing low, its height
@@ -64,7 +71,7 @@
  * the line of a key whose room is held unseen is `data-unseen`.
  * In either, the name is `data-part="name"`, and the figure at a line's end `data-part="figure"`.
  */
-import { computed, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 
 import type { PeriodLayer, PeriodSeries } from '@/shared/ui/chartGeometry.ts'
 import { markPartId, markTag, markType } from '@/shared/ui/chartGeometry.ts'
@@ -72,6 +79,7 @@ import LayerKey from '@/shared/ui/LayerKey.vue'
 import PairName from '@/shared/ui/PairName.vue'
 import type { TooltipValue } from '@/shared/ui/tooltipAnchors.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import { useMarkWalk } from '@/shared/ui/useMarkWalk.ts'
 
 const props = defineProps<{
   series: readonly PeriodSeries[]
@@ -87,7 +95,10 @@ const props = defineProps<{
   outline?: string
   /** The name of the line under a mark whose part may still change, when the chart draws one. */
   underline?: string
-  /** The layers whose keys, named above, keep their room unseen: their read failed. */
+  /**
+   * The layers whose keys, named above, keep their room unseen: their read is under way or
+   * failed.
+   */
   unseen?: readonly PeriodLayer[]
 }>()
 
@@ -150,10 +161,26 @@ function hintOf(key: string): TooltipValue {
 const unseenOf = (layer: PeriodLayer) => props.unseen?.includes(layer) || undefined
 /** The figure an entry gives at the end of its line; none in a legend of names. */
 const figureOf = (key: string) => props.figures?.get(key)
+
+/** A series' key and a mark's never meet as the walk's keys: each says which it is. */
+const seriesWalk = (key: string) => `series:${key}`
+const markWalk = (mark: PeriodLayer) => `mark:${mark}`
+const legend = ref<HTMLElement | null>(null)
+/** Every entry the legend shows, in its order, an entry a line; none whose room is held unseen. */
+const { markAttrs } = useMarkWalk(legend, () => [
+  ...named.value.map((one) => [seriesWalk(one.key)]),
+  ...(props.outline && !unseenOf('outline') ? [[markWalk('outline')]] : []),
+  ...(props.change && !unseenOf('change') ? [[markWalk('change')]] : []),
+])
+/** A layer's key as a mark of the walk, unless its room is held unseen. */
+const layerAttrs = (layer: PeriodLayer) => (unseenOf(layer) ? {} : markAttrs(markWalk(layer)))
+/** A series' entry as a control where it acts, and as the mark of the walk whatever it does. */
+const entryAttrs = (one: PeriodSeries) => ({ ...keyAttrs(one), ...markAttrs(seriesWalk(one.key)) })
 </script>
 
 <template>
   <ul
+    ref="legend"
     class="chart-legend"
     data-hint-list="legend"
     :class="{ 'chart-legend-figures': figures }"
@@ -172,7 +199,7 @@ const figureOf = (key: string) => props.figures?.get(key)
         v-tooltip.detail="hintOf(one.key)"
         class="chart-key"
         :data-series="one.key"
-        v-bind="keyAttrs(one)"
+        v-bind="entryAttrs(one)"
         @click="(event: MouseEvent) => press(one, event)"
         @auxclick="(event: MouseEvent) => pressAside(one, event)"
       >
@@ -250,6 +277,7 @@ const figureOf = (key: string) => props.figures?.get(key)
         class="chart-mark"
         layer="outline"
         data-mark="outline"
+        v-bind="layerAttrs('outline')"
       >
         <span
           class="chart-outline"
@@ -272,6 +300,7 @@ const figureOf = (key: string) => props.figures?.get(key)
         class="chart-mark"
         layer="change"
         data-mark="change"
+        v-bind="layerAttrs('change')"
       >
         <span
           class="chart-change"
@@ -315,8 +344,8 @@ const figureOf = (key: string) => props.figures?.get(key)
   min-block-size: var(--space-6);
 }
 
-/* A layer's key whose read failed keeps its room: unseen, so no pointer, Tab or screen reader
-   reaches it. */
+/* A layer's key whose read is under way or failed keeps its room: unseen, so no pointer, Tab or
+   screen reader reaches it. */
 .chart-entry[data-unseen] {
   visibility: hidden;
 }

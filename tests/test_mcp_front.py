@@ -21,6 +21,7 @@ import tempfile
 import threading
 import time
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
@@ -85,11 +86,17 @@ class FrontTestCase(unittest.TestCase):
         (directory / "fake.json").write_text(json.dumps(settings), encoding="utf-8")
         return Pin(sys.executable, str(directory / "valkama.py"), name)
 
-    def front(self, pin: Pin, *, busy_retry_seconds: float = mcp_front.BUSY_RETRY_SECONDS) -> Front:
+    def front(
+        self,
+        pin: Pin,
+        *,
+        busy_retry_seconds: float = mcp_front.BUSY_RETRY_SECONDS,
+        read_pin: Callable[[], Pin | None] | None = None,
+    ) -> Front:
         self.pin = pin
         front = Front(
             self.out,
-            read_pin=lambda: self.pin,
+            read_pin=read_pin or (lambda: self.pin),
             start_timeout=20.0,
             stop_timeout=1.0,
             busy_retry_seconds=busy_retry_seconds,
@@ -385,6 +392,49 @@ class FailureTests(FrontTestCase):
         answer = self.call(front)
 
         self.assertEqual(1, len(answer["result"]["content"]), "the warning outlived its cause")
+
+    def test_a_launcher_that_could_not_be_read_is_read_again_with_its_manifest_unchanged(
+        self,
+    ) -> None:
+        # The launcher names the new release in a manifest written once, before
+        # the session reads it, and never again; its first reads fail. Only a
+        # read that is tried again can see the launcher come back.
+        directory = self.root / "launcher"
+        directory.mkdir()
+        (directory / launcher.MANIFEST_NAME).write_text("{}", encoding="utf-8")
+        old, new = self.release("old"), self.release("new")
+        names: list[Pin | dict | OSError] = []
+
+        def status(_directory: object) -> dict:
+            now = names[-1]
+            if isinstance(now, OSError):
+                raise now
+            if isinstance(now, dict):
+                return now
+            return {
+                "state": "installed",
+                "source_available": True,
+                "python": now.python,
+                "source_script": now.script,
+                "revision": now.revision,
+            }
+
+        released: list[str] = []
+        with mock.patch.object(launcher, "status", side_effect=status):
+            front = self.front(old, read_pin=ManifestPins(directory))
+            for now in (
+                OSError("temporary sharing violation"),
+                {"state": "drifted", "detail": "managed file is unreadable"},
+                new,
+                new,
+                new,
+            ):
+                names.append(now)
+                released.append(self.payload(self.call(front))["release"])
+
+        self.assertEqual(["old", "old", "new", "new", "new"], released)
+        self.assertEqual(1, len(self.events("start", "old")), "the old release restarted")
+        self.assertEqual(1, len(self.events("start", "new")), "the known release restarted")
 
     def test_a_backend_that_will_not_exit_is_never_joined_by_another(self) -> None:
         front = self.front(self.release("old"))
@@ -741,6 +791,25 @@ class ManifestPinTests(unittest.TestCase):
 
         self.assertEqual(Pin("C:/Python/python.exe", "C:/releases/abc/valkama.py", "abc"), first)
         self.assertEqual(2, status.call_count)
+
+    def test_a_read_that_named_nothing_is_not_kept_for_the_manifest_it_saw(self) -> None:
+        # A file of the launcher that could not be read at that moment says
+        # nothing about the release; the manifest stays as it is throughout.
+        pins = ManifestPins(self.directory)
+        stamp = self.manifest.stat().st_mtime_ns
+        answers = [
+            OSError("temporary sharing violation"),
+            {**self.status, "state": "drifted"},
+            self.status,
+            self.status,
+        ]
+        with mock.patch.object(launcher, "status", side_effect=answers) as status:
+            read = [pins() for _ in answers]
+
+        pin = Pin("C:/Python/python.exe", "C:/releases/abc/valkama.py", "abc")
+        self.assertEqual([None, None, pin, pin], read)
+        self.assertEqual(3, status.call_count, "a successful read was not kept")
+        self.assertEqual(stamp, self.manifest.stat().st_mtime_ns)
 
     def test_a_launcher_that_is_not_installed_names_nothing_to_follow(self) -> None:
         for change in ({"state": "drifted"}, {"source_available": False}, {"python": None}):

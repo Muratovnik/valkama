@@ -1,8 +1,9 @@
 /**
  * Which live work on the graph is work going on now: only a turn running on the item, which
  * makes its lines live and its frame count it. Holding, waiting and silence are not. And the
- * scale a live mark keeps one size on the screen by, at any zoom, inside the air the layout
- * leaves round a card, so the marks of two neighbours never meet.
+ * scale a live mark keeps one size on the screen by: the ring 4px down to a quarter, the
+ * overlaps that one size costs far out held to their bounds in the air the layout leaves
+ * round a card, and the zoom past which a block's fill says work going on instead.
  */
 import ELK from 'elkjs/lib/elk.bundled.js'
 import { describe, expect, it } from 'vitest'
@@ -13,6 +14,7 @@ import type { GraphLayout } from '@/widgets/work-item-graph/utils/graphLayout.ts
 import {
   liveMarksAt,
   liveMarkScaleAt,
+  workFillsAt,
   workGoesOn,
 } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
 
@@ -51,6 +53,23 @@ describe("a live mark's size on the screen", () => {
   it('changes four times in a halving of the zoom, not at every step of a wheel', () => {
     const scales = new Set(zoomsBetween(1, 0.5).map((zoom) => liveMarkScaleAt(zoom)))
     expect([...scales].toSorted((a, b) => a - b)).toEqual([1, 2 ** 0.25, 2 ** 0.5, 2 ** 0.75, 2])
+  })
+
+  it("keeps the ring 4px on the screen down to a quarter, and 16 of the field's units past it", () => {
+    const near = zoomsBetween(1.45, 0.25)
+    expect(near).toHaveLength(401)
+    for (const zoom of near) {
+      const { ringGap, ringWidth } = liveMarksAt(liveMarkScaleAt(zoom))
+      // The gap and the stroke, 2px each, within the scale's eighth of a halving.
+      expect((ringGap + ringWidth) * zoom, `at ${zoom}`).toBeGreaterThanOrEqual(
+        4 * 2 ** (-1 / 8) - 1e-9,
+      )
+      expect((ringGap + ringWidth) * zoom, `at ${zoom}`).toBeLessThanOrEqual(
+        4 * 2 ** (1 / 8) + 1e-9,
+      )
+    }
+    expect(liveMarksAt(liveMarkScaleAt(0.25))).toMatchObject({ ringGap: 8, ringWidth: 8 })
+    expect(liveMarksAt(liveMarkScaleAt(0.01))).toMatchObject({ ringGap: 8, ringWidth: 8 })
   })
 
   it("is the field's own size for a zoom the camera cannot have", () => {
@@ -112,7 +131,7 @@ function leastAir({ frames, nodes }: GraphLayout) {
 }
 
 /**
- * The air a frame's header leaves under its ink: its own padding (`GraphFrameHead`, the
+ * The air a frame's header leaves under its last row: its own padding (`GraphFrameHead`, the
  * `--space-2` step), inside the room the layout gives the header.
  */
 const HEAD_PADDING = 8
@@ -141,22 +160,32 @@ const laidOut = [
   ],
 ] as const
 
+/**
+ * How far the ring of one size may stand over what lies round its card, far out: the price
+ * the owner took for it, the disc of the card over it on its ring and its ring on the last row
+ * of a frame's header, its progress strip far out, each by at most 8 of the field's units.
+ */
+const OVERLAP_MOST = 8
+
 describe.each(laidOut)("a card's live marks in %s", (_, place) => {
   const zooms = zoomsBetween(1.45, 0.01)
 
-  it('never meet the marks of the card next to it, at any zoom', async () => {
+  it('never meet the marks of the card beside it, and meet those over it by 8 units at most', async () => {
     const air = leastAir(await place())
     expect(air.cards).toBeGreaterThan(1)
     // The layout's least gap between two cards, one over the other or side by side.
     expect(air.card).toBeCloseTo(36, 6)
     for (const zoom of zooms) {
       const reach = reachAt(zoom)
-      expect(reach.bottom + reach.top, `one over the other at ${zoom}`).toBeLessThan(air.card)
       expect(reach.end + reach.start, `side by side at ${zoom}`).toBeLessThan(air.card)
+      expect(
+        reach.bottom + reach.top - air.card,
+        `one over the other at ${zoom}`,
+      ).toBeLessThanOrEqual(OVERLAP_MOST)
     }
   })
 
-  it("keep clear of its header's ink, of its frame's sides and of every other frame", async () => {
+  it("cross its header's last row by 8 units at most, and never its frame's sides or another frame", async () => {
     const air = leastAir(await place())
     const reaches = zooms.map((zoom) => reachAt(zoom))
     expect(reaches).toHaveLength(401)
@@ -164,9 +193,26 @@ describe.each(laidOut)("a card's live marks in %s", (_, place) => {
       expect(Math.max(...Object.values(reach))).toBeLessThan(air.otherFrame)
       // Where no card stands in a frame these hold of nothing, and Math.min() is Infinity. The
       // disc may stand over its own frame's bottom edge, on that frame's ground.
-      expect(Math.max(reach.start, reach.end)).toBeLessThan(air.edge)
-      expect(reach.top).toBeLessThan(air.underHead + HEAD_PADDING)
+      expect(Math.max(reach.start, reach.end)).toBeLessThanOrEqual(air.edge)
+      expect(reach.top - (air.underHead + HEAD_PADDING)).toBeLessThanOrEqual(OVERLAP_MOST)
     }
+  })
+})
+
+describe("a block's fill", () => {
+  it('says work going on only out past an eighth, where the reference is under 5px', () => {
+    expect(workFillsAt(1)).toBe(false)
+    expect(workFillsAt(0.25)).toBe(false)
+    expect(workFillsAt(0.125)).toBe(false)
+    expect(workFillsAt(0.12)).toBe(true)
+    expect(workFillsAt(0.01)).toBe(true)
+  })
+
+  it('never says it for a zoom the camera cannot have', () => {
+    expect(workFillsAt(0)).toBe(false)
+    expect(workFillsAt(-1)).toBe(false)
+    expect(workFillsAt(Number.NaN)).toBe(false)
+    expect(workFillsAt(Number.POSITIVE_INFINITY)).toBe(false)
   })
 })
 

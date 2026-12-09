@@ -119,6 +119,7 @@ const metaId = useId()
 const titleId = useId()
 const deadlineId = useId()
 const outcomeId = useId()
+const warningId = useId()
 const laterId = useId()
 // A path in a question belongs to that question's task, whichever task is open.
 provideDocumentLinks(() => ({
@@ -159,6 +160,7 @@ const {
   stepBack,
   supported,
   unchanged,
+  warned,
   writable,
 } = useRequestWrites({
   draft: () => props.draft,
@@ -225,11 +227,12 @@ watch(pastDue, async (past) => {
 /** In the list its title names the question; in a card's discussion, its author and time. */
 const labelledBy = computed(() => (props.standalone ? titleId : metaId))
 /**
- * The question is described by how it ended once it has, and by its deadline once that has
- * passed: what focus coming to it has to say.
+ * The question is described by how it ended once it has, with what the answer did not do where
+ * it carried nothing out, and by its deadline once that has passed: what focus coming to it has
+ * to say.
  */
 const describedBy = computed(() => {
-  if (!inForm.value) return outcomeId
+  if (!inForm.value) return warned.value ? `${outcomeId} ${warningId}` : outcomeId
   return pastDue.value && request.value.expires_at ? deadlineId : undefined
 })
 const hasFoot = computed(() =>
@@ -412,6 +415,8 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, reveal, send })
       :request="request"
       :unsent="unsent"
       :unsent-chosen="unsentChosen"
+      :warned="warned"
+      :warning-id="warningId"
     />
     <p
       v-if="changeFact"

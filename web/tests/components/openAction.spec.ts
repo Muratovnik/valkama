@@ -92,8 +92,8 @@ describe('what stands before any press', () => {
       name: `Open session ${NAME} in Claude Desktop`,
       shown: `${NAME} Claude Code`,
     })
-    // The hint says what a press does, never the holder the button shows.
-    expect(read(wrapper)).toMatchObject({ title: 'Open in Claude Desktop', note: '' })
+    // The focused button's hint names the action and client. Its visible label names the holder.
+    expect(read(wrapper)).toMatchObject({ title: 'Open in Claude Desktop', note: 'Claude Code' })
 
     await wrapper.get('button.open-action').trigger('click')
     await flushPromises()
@@ -155,10 +155,10 @@ describe('what stands before any press', () => {
     expect(read(wrapper).glyphs).toEqual(['client', 'live'])
     expect(wrapper.get('button.open-action .open-action-words').text()).toBe(NAME)
     expect(wrapper.find('.open-action [data-mark="client"] svg').exists()).toBe(true)
-    // One line for what a press does, and the state under it in the quiet ink, with where.
+    // Below the action, the hint names the client and where the session is running.
     expect(read(wrapper)).toMatchObject({
       title: 'Show what can be done',
-      note: 'running in a terminal',
+      note: 'Claude Code · running in a terminal',
     })
 
     const pressed = wrapper.get('button.open-action').element as HTMLElement
@@ -218,7 +218,7 @@ describe('what stands before any press', () => {
     answerPlans(new Promise(() => {}))
     const wrapper = mountAction({ executor: executor(terminal, 'live') })
     expect(read(wrapper).shown).toBe(`${NAME} Claude Code · running`)
-    expect(read(wrapper).note).toBe('running in a terminal')
+    expect(read(wrapper).note).toBe('Claude Code · running in a terminal')
     wrapper.unmount()
   })
 

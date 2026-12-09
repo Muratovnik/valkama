@@ -29,7 +29,25 @@ export const busyHour = (times: number): TimedStretch[] => [
   })),
 ]
 
+/**
+ * The busy hour and one task more, new to it, at a five-digit cost: by the cost its rise and
+ * «Nothing before» are wider than the overview's card of what changed at 1440, so the words stand
+ * on a line of their own under the amount.
+ */
+export const BUSY_HOUR_AND_A_COSTLY_TASK: TimedStretch[] = [
+  ...busyHour(1),
+  {
+    at: at(13, 55),
+    group: { work_item: task(31, 'Task number 31'), ...WORK },
+    spend: { seconds: 60, cost: 12_345 },
+  },
+]
+
 export const served: Served[] = [
   ...usageServed('served/analyticsLiveSteady.ts busyHour(1)', busyHour(1)),
   ...usageServed('served/analyticsLiveSteady.ts busyHour(2)', busyHour(2)),
+  ...usageServed(
+    'served/analyticsLiveSteady.ts BUSY_HOUR_AND_A_COSTLY_TASK',
+    BUSY_HOUR_AND_A_COSTLY_TASK,
+  ),
 ]

@@ -66,6 +66,8 @@ LINT_DEAD: Step = ("npm-run-lint-dead", ["C:/node/npm.CMD", "run", "lint:dead"],
 BUILD: Step = ("npm-run-build", ["C:/node/npm.CMD", "run", "build"], "web", 0, "")
 NPM_TEST: Step = ("npm-test", ["C:/node/npm.CMD", "test"], "web", 0, "")
 FAILED_NPM_TEST: Step = ("npm-test", ["C:/node/npm.CMD", "test"], "web", 1, "")
+#: The desktop package's own tests: the same words as the web's `npm test`, in `desktop/`.
+DESKTOP_TEST: Step = ("desktop-test", ["C:/node/npm.CMD", "test"], "desktop", 0, "")
 RUFF: Step = ("ruff", [sys.executable, "-m", "ruff", "check", "."], "", 0, "")
 MYPY: Step = ("mypy", ["C:/env/mypy.exe"], "", 0, "")
 VULTURE: Step = (
@@ -77,7 +79,13 @@ VULTURE: Step = (
 )
 SEMGREP: Step = ("semgrep", ["C:/env/semgrep.exe", "scan", "server", "valkama.py"], "", 0, "")
 REPORT: Step = ("report", [sys.executable, "-m", "coverage", "report"], "", 0, "")
-AUDIT: Step = ("audit", [sys.executable, ".github/relkit.pyz", "audit", "--history"], "", 0, "")
+AUDIT: Step = (
+    "audit",
+    ["pwsh", "-NoProfile", "-File", "./.github/relkit.ps1", "audit", "--history"],
+    "",
+    0,
+    "",
+)
 #: Every kind of step but the newest-only ones, as a full record holds them.
 FULL = [TYPOS, SUBJECTS, AUDIT, UNIT, REPORT, LINT, BROWSER, RUFF, MYPY, VULTURE, SEMGREP]
 
@@ -102,7 +110,7 @@ REACHES = {
     "server/app.py": {"tests.test_app": "imports server.app"},
     "tests/test_app.py": {"tests.test_app": "changed: tests/test_app.py"},
     "docs/rules.md": {"tests.test_docs": "names docs/rules.md"},
-    ".github/relkit.pyz": {"tests.test_docs": "names .github/relkit.pyz"},
+    ".github/relkit.pin": {"tests.test_docs": "names .github/relkit.pin"},
 }
 
 
@@ -180,6 +188,82 @@ class ChainCase(test_run_record.TreeCase):
         self.write(path, (self.repo / path).read_text(encoding="utf-8") + "// changed\n")
         self.commit(f"test(web): change {path}")
         return made_at
+
+
+class ConfigurationTests(ChainCase):
+    def test_release_kit_attributes_leave_browser_evidence_valid(self) -> None:
+        self.write(".github/relkit.ps1", "wrapper\n")
+        self.commit("build: track the release wrapper")
+        full = self.record("full", [BROWSER, LINT, AUDIT])
+        self.write(".gitattributes", "/.github/relkit.ps1 text eol=lf\n")
+        self.commit("build: set wrapper line endings")
+        specs_out = self.repo / "tmp" / "rerun.txt"
+
+        updated = self.record("updated", [AUDIT])
+        code, said = self.judged(updated, full, specs_out=specs_out)
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertEqual("# none\n", specs_out.read_text(encoding="utf-8"))
+        self.assertIn("browser-specs exit=0", said)
+
+    def test_effective_web_attributes_require_a_browser_rerun(self) -> None:
+        full = self.record("full", [BROWSER, LINT])
+        self.write(".gitattributes", "web/src/*.vue text eol=lf\n")
+        self.commit("build: set web line endings")
+        specs_out = self.repo / "tmp" / "rerun.txt"
+
+        code, said = self.judged(self.record("updated", [TYPOS]), full, specs_out=specs_out)
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn("web/src/App.vue", said)
+        self.assertEqual(
+            ["production-one.spec.ts", "production-two.spec.ts"],
+            specs_out.read_text(encoding="utf-8").splitlines(),
+        )
+
+    def test_release_gate_command_change_leaves_browser_evidence_valid(self) -> None:
+        path = ".heavy-gate.toml"
+        policy = 'project = "test"\n[[kind]]\nname = "release-check"\n'
+        self.write(path, policy + 'commands = ["python .github/relkit.pyz release prepare"]\n')
+        self.commit("build: declare release checks")
+        full = self.record("full", [BROWSER, LINT, AUDIT])
+        self.write(path, policy + 'commands = ["./.github/relkit.ps1 release prepare"]\n')
+        self.commit("build: update the release command")
+
+        code, said = self.judged(self.record("updated", [AUDIT]), full)
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertIn("browser-specs exit=0", said)
+
+    def test_browser_gate_settings_only_touch_the_browser_step(self) -> None:
+        path = ".heavy-gate.toml"
+        policy = 'project = "test"\n[[kind]]\nname = "browser-suite"\n'
+        self.write(path, policy + "linear = true\n")
+        self.commit("build: declare the browser gate")
+        full = self.record("full", [BROWSER, LINT])
+        self.write(path, policy + "linear = false\n")
+        self.commit("build: change the browser execution settings")
+
+        updated = self.record("updated", [TYPOS])
+        code, said = self.judged(updated, full)
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn("step browser-specs may read .heavy-gate.toml", said)
+        self.assertNotIn("step npm-run-lint", said)
+
+    def test_vulture_whitelist_reaches_static_analysis_and_not_coverage(self) -> None:
+        path = record_chain.VULTURE_WHITELIST
+        self.write(path, "old_name\n")
+        self.commit("build: track the vulture whitelist")
+        vulture: Step = (VULTURE[0], [*VULTURE[1], path], *VULTURE[2:])
+        full = self.record("full", [BROWSER, UNIT, REPORT, RUFF, MYPY, vulture])
+        self.write(path, "new_name\n")
+        self.commit("build: change the vulture whitelist")
+
+        updated = self.record("updated", [TYPOS])
+        code, said = self.judged(updated, full)
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(f"step vulture reads {path}", said)
+        self.assertIn(f"step ruff reads {path}", said)
+        self.assertIn(f"step mypy reads {path}", said)
+        self.assertNotIn("step report", said)
+        self.assertNotIn("step browser-specs", said)
 
 
 class DocumentTests(ChainCase):
@@ -304,6 +388,42 @@ class WebTests(ChainCase):
         self.assertTrue(said.rstrip().endswith("failed: npm-run-lint"), said)
         code, said = self.judged(self.record("again", [TYPOS, SUBJECTS, LINT]), full)
         self.assertEqual(run_record.PASSED, code, said)
+
+    def test_a_heavy_gate_run_of_one_spec_under_interpreter_options_is_judged_as_its_command(
+        self,
+    ) -> None:
+        command = ["npx", "playwright", "test", ONE, "--workers=4"]
+        wrapped = [
+            sys.executable,
+            "-X",
+            "utf8",
+            "../tests/heavy_gate.py",
+            "run",
+            "--kind",
+            "browser-targeted",
+            "--",
+            *command,
+        ]
+        # The control: the same run without the wrapper and the options, made at the same commit.
+        full = self.record("full", [TYPOS, SUBJECTS, ("browser-targeted", wrapped, "web", 0, "")])
+        plain = self.record("plain", [TYPOS, SUBJECTS, ("browser-targeted", command, "web", 0, "")])
+        self.write("docs/guides/use.md", "how to use it\n")
+        self.commit("docs: say how to use it")
+
+        code, said = self.judged(self.record("small", [TYPOS, SUBJECTS]), full)
+        self.assertEqual(run_record.PASSED, code, said)
+        code, said = self.judged(self.record("small-plain", [TYPOS, SUBJECTS]), plain)
+        self.assertEqual(run_record.PASSED, code, said)
+
+        self.write("web/src/App.vue", "<template>two</template>\n")
+        self.commit("fix(web): say two")
+        newer = self.record("newer", [TYPOS, SUBJECTS])
+        for record in (full, plain):
+            with self.subTest(record=record.name):
+                code, said = self.judged(newer, record)
+                self.assertEqual(run_record.REFUSED, code, said)
+                self.assertIn("web/src/App.vue", said)
+                self.assertNotIn("reads every file or commit", said)
 
 
 #: A run of the whole suite as `run` keeps it, and the lines its runner's log ends with.
@@ -843,6 +963,80 @@ class NpmTestTests(ChainCase):
         self.assertEqual(run_record.PASSED, self.judged(linted, full)[0])
 
 
+#: What the desktop tests read: a module, the installer script and lockfile of its package, the
+#: two fixtures they read outside it and the icon its build names.
+DESKTOP_INPUTS = (
+    "desktop/main.js",
+    "desktop/build/installer.nsh",
+    "desktop/package-lock.json",
+    "tests/fixtures/folder-samples.json",
+    "tests/fixtures/scheme-command-samples.json",
+    "windows/valkama.ico",
+)
+#: What they do not read: the web, the server, a document, and a fixture beside the two read.
+NOT_DESKTOP_INPUTS = (
+    "web/src/App.vue",
+    "server/app.py",
+    "docs/rules.md",
+    "tests/fixtures/other-samples.json",
+)
+
+
+class DesktopTests(ChainCase):
+    """The desktop package's `npm test` reads its own directory and the files it names outside."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        for path in (*DESKTOP_INPUTS, *NOT_DESKTOP_INPUTS):
+            if not (self.repo / path).exists():
+                self.write(path, "// one\n")
+        self.commit("test(desktop): the desktop package and what it reads")
+
+    def test_a_change_the_desktop_tests_do_not_read_leaves_their_run_as_true_as_it_was(
+        self,
+    ) -> None:
+        for path in NOT_DESKTOP_INPUTS:
+            with self.subTest(path=path):
+                run = path.replace("/", "-")
+                full = self.record(f"full-{run}", [TYPOS, SUBJECTS, DESKTOP_TEST])
+                self.change(path)
+
+                small = self.record(f"small-{run}", [TYPOS, SUBJECTS])
+                code, said = self.judged(small, full, required=["typos"])
+
+                self.assertEqual(run_record.PASSED, code, said)
+                self.assertRegex(said, rf"full-{run}\S* made in .*: desktop-test exit=0")
+
+    def test_a_change_the_desktop_tests_read_needs_them_again_naming_the_path(self) -> None:
+        for path in DESKTOP_INPUTS:
+            with self.subTest(path=path):
+                run = path.replace("/", "-")
+                full = self.record(f"full-{run}", [TYPOS, SUBJECTS, DESKTOP_TEST, NPM_TEST])
+                made_at = self.change(path)
+
+                code, said = self.judged(self.record(f"small-{run}", [TYPOS, SUBJECTS]), full)
+
+                self.assertEqual(run_record.REFUSED, code, said)
+                self.assertIn(
+                    f"{full}: step desktop-test reads {path}, which changed since {made_at},"
+                    " and no record has it untouched",
+                    said,
+                )
+                self.assertNotIn("step npm-test ", said, "the web's npm test reads none of them")
+                # The control: the desktop tests again at this commit complete the chain.
+                again = self.record(f"again-{run}", [TYPOS, SUBJECTS, DESKTOP_TEST])
+                self.assertEqual(run_record.PASSED, self.judged(again, full)[0])
+
+    def test_the_web_s_npm_test_does_not_stand_for_the_desktop_s(self) -> None:
+        full = self.record("full", [TYPOS, SUBJECTS, DESKTOP_TEST])
+        self.change("desktop/main.js")
+
+        code, said = self.judged(self.record("web", [TYPOS, SUBJECTS, NPM_TEST]), full)
+
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn("step desktop-test reads desktop/main.js, which changed since", said)
+
+
 class PlacementTests(ChainCase):
     def test_a_path_no_rule_places_touches_every_step_of_the_earlier_record(self) -> None:
         full = self.record("full", [TYPOS, SUBJECTS, UNIT, LINT])
@@ -982,25 +1176,25 @@ class PlacementTests(ChainCase):
     ) -> None:
         audit: Step = (
             "audit",
-            [sys.executable, ".github/relkit.pyz", "audit", "--history"],
+            ["pwsh", "-NoProfile", "-File", "./.github/relkit.ps1", "audit", "--history"],
             "",
             0,
             "",
         )
         report: Step = ("report", [sys.executable, "-m", "coverage", "report"], "", 0, "")
-        self.write(".github/relkit.pyz", "0.36.0\n")
-        self.commit("build: vendor release-kit 0.36.0")
+        self.write(".github/relkit.pin", "version 1.0.0\n")
+        self.commit("build: pin Release Kit 1.0.0")
         full = self.record("full", [TYPOS, SUBJECTS, audit, UNIT, report, LINT, BROWSER])
-        self.write(".github/relkit.pyz", "0.37.0\n")
-        self.commit("build: update release-kit to 0.37.0")
+        self.write(".github/relkit.pin", "version 1.0.1\n")
+        self.commit("build: update Release Kit to 1.0.1")
 
         code, said = self.judged(self.record("small", [TYPOS, SUBJECTS]), full)
 
         self.assertEqual(run_record.REFUSED, code, said)
         self.assertNotIn("no rule places", said)
         self.assertIn("step audit reads every file or commit", said)
-        self.assertIn("step unit ran tests.test_docs, which names .github/relkit.pyz", said)
-        self.assertIn("step report reads tests.test_docs, which names .github/relkit.pyz", said)
+        self.assertIn("step unit ran tests.test_docs, which names .github/relkit.pin", said)
+        self.assertIn("step report reads tests.test_docs, which names .github/relkit.pin", said)
         self.assertNotIn("tests.test_app", said)
         self.assertNotIn("npm-run-lint", said)
         self.assertNotIn("browser-specs", said)
@@ -1236,6 +1430,27 @@ class UnitTests(ChainCase):
         code, said = self.judged(self.record("on-new", [TYPOS, SUBJECTS, app(new)]), full)
         self.assertEqual(run_record.PASSED, code, said)
 
+    def test_an_affected_run_under_interpreter_options_names_the_modules_it_selected(self) -> None:
+        whole = ("unittest", [sys.executable, "tests/parallel.py", "--coverage"], "", 0, "")
+        full = self.record("full", [TYPOS, SUBJECTS, whole])
+        self.write("docs/rules.md", "new rules\n")
+        self.commit("docs: change the rules")
+        selected = (
+            "affected",
+            [sys.executable, "-X", "utf8", "tests/affected.py", "HEAD~1..HEAD"],
+            "",
+            0,
+            "tests.test_docs\n1 test modules for 1 changed files\n",
+        )
+
+        code, said = self.judged(self.record("selected", [TYPOS, SUBJECTS, selected]), full)
+
+        self.assertEqual(run_record.PASSED, code, said)
+        # The control: a log that does not say how many it selected places no module.
+        unsaid: Step = (selected[0], selected[1], selected[2], selected[3], "tests.test_docs\n")
+        code, said = self.judged(self.record("unsaid", [TYPOS, SUBJECTS, unsaid]), full)
+        self.assertEqual(run_record.REFUSED, code, said)
+
 
 class MergeTests(ChainCase):
     def test_a_merge_carries_a_branch_record_for_steps_the_other_side_did_not_touch(self) -> None:
@@ -1342,6 +1557,47 @@ class ThisCheckoutTests(unittest.TestCase):
                 if record_chain.serves(path):
                     others = {name for name in named_by if name != "with a store"}
                     self.assertTrue(all(map(record_chain.is_server_spec, others)), others)
+
+    def test_every_file_a_desktop_source_climbs_out_of_desktop_to_is_one_the_desktop_rule_reads(
+        self,
+    ) -> None:
+        # A module or test there reads outside its package as `path.join(__dirname, '..', ...)`,
+        # and the package's build names a file outside it as a `../` path; other `../` text in
+        # a test is a request it makes up, not a read.
+        desktop = ROOT / "desktop"
+        joined = re.compile(r"path\.join\(\s*__dirname,\s*'\.\.'((?:,\s*'[^']+')+)\s*\)")
+        tracked = record_chain._git(str(ROOT), "ls-files", "-z", "--", "desktop")
+        names = record_chain.Names(str(ROOT))
+        found: dict[str, set[str]] = {}
+        for source in tracked:
+            text = (ROOT / source).read_text(encoding="utf-8")
+            climbs = [
+                "/".join(["..", *re.findall(r"'([^']+)'", parts[1])])
+                for parts in joined.finditer(text)
+            ]
+            if source == "desktop/package.json":
+                climbs += re.findall(r"(?:\.\./)+[\w.][\w./-]*", text)
+            for climb in climbs:
+                path = (desktop / climb).resolve().relative_to(ROOT).as_posix()
+                found.setdefault(path, set()).add(source)
+        self.assertLessEqual(
+            {
+                "tests/fixtures/folder-samples.json",
+                "tests/fixtures/scheme-command-samples.json",
+                "windows/valkama.ico",
+            },
+            set(found),
+            "two tests read their fixtures and the build and the source run name the icon",
+        )
+        for path, named_by in found.items():
+            with self.subTest(path=path, sources=sorted(named_by)):
+                self.assertTrue((ROOT / path).is_file(), "a climb names a tracked file")
+                self.assertTrue(record_chain.reads(record_chain.DESKTOP, path, names))
+        # The controls: the rule reads its own package whole, and not a fixture beside those.
+        self.assertTrue(record_chain.reads(record_chain.DESKTOP, "desktop/build/x.nsh", names))
+        self.assertFalse(
+            record_chain.reads(record_chain.DESKTOP, "tests/fixtures/other.json", names)
+        )
 
     def test_every_import_of_a_file_of_web_tests_is_a_name_the_spec_reach_follows(self) -> None:
         # An independent reading of an import: a statement's relative specifier, or a dynamic
@@ -1457,7 +1713,7 @@ class PlaceTests(unittest.TestCase):
             record_chain.NEWEST: [
                 ["C:/tools/typos.EXE"],
                 [python, "tests/commit_subjects.py"],
-                [python, ".github/relkit.pyz", "audit", "--history"],
+                ["pwsh", "-NoProfile", "-File", "./.github/relkit.ps1", "audit", "--history"],
                 [python, "-c", "pass"],
                 [python, "-m", "unittest", "-k", "fast", "tests.test_x"],
                 [python, "tests/affected.py", "--list"],
@@ -1480,6 +1736,14 @@ class PlaceTests(unittest.TestCase):
         )
         browser = ["C:/node/npm.CMD", "run", "test:browser:allowed", "--", SPECS]
         self.assertEqual(record_chain.BROWSER, self.placed(browser, "C:/tree/web").kind)
+        for argv in (["C:/node/npm.CMD", "test"], ["C:/node/node.exe", "--test", "x.test.js"]):
+            with self.subTest(argv=argv):
+                self.assertEqual(record_chain.DESKTOP, self.placed(argv, "C:/tree/desktop").kind)
+        # The control: below `desktop/` is not the package's directory.
+        self.assertEqual(
+            record_chain.NEWEST,
+            self.placed(["C:/node/npm.CMD", "test"], "C:/tree/desktop/build").kind,
+        )
 
     def test_a_ruff_or_vulture_step_is_placed_with_the_paths_it_names(self) -> None:
         python = "C:/Python315/python.exe"
@@ -1600,6 +1864,73 @@ class PlaceTests(unittest.TestCase):
         ]
         self.assertEqual(self.placed(parallel), self.placed(wrapped))
         self.assertEqual(frozenset({"tests.test_x"}), self.placed(wrapped).units)
+
+    def test_the_interpreter_options_before_the_script_are_not_the_step(self) -> None:
+        python = "C:/Python315/python.exe"
+        spec = "ui-x.spec.ts"
+        wrapped = [
+            "-X",
+            "utf8",
+            "../tests/heavy_gate.py",
+            "run",
+            "--kind",
+            "browser-targeted",
+            "--want",
+            "4",
+            "--",
+            "npx",
+            "playwright",
+            "test",
+            spec,
+            "--workers=4",
+        ]
+        # Each command with its interpreter options, and the kind and scope or units it is placed as.
+        cases: list[tuple[list[str], str, str, object]] = [
+            (["-X", "utf8", "-m", "ruff", "check", "."], "C:/tree", record_chain.PYTHON, None),
+            (["-Xutf8", "-m", "mypy"], "C:/tree", record_chain.PYTHON, None),
+            (
+                ["-I", "-B", "-W", "ignore", "-m", "vulture", "server"],
+                "C:/tree",
+                record_chain.PYTHON,
+                ("server",),
+            ),
+            (
+                ["-X", "utf8", "tests/parallel.py", "tests.test_x"],
+                "C:/tree",
+                record_chain.UNITS,
+                frozenset({"tests.test_x"}),
+            ),
+            (
+                ["-X", "utf8", "-m", "unittest", "tests.test_x"],
+                "C:/tree",
+                record_chain.UNITS,
+                frozenset({"tests.test_x"}),
+            ),
+            (["-X", "utf8", "-m", "coverage", "report"], "C:/tree", record_chain.COVERAGE, None),
+            (wrapped, "C:/tree/web", record_chain.BROWSER, None),
+            # The options alone, and a script that is not a run of a command, stay newest.
+            (["-X", "utf8", "-c", "pass"], "C:/tree", record_chain.NEWEST, None),
+            (["-X", "utf8"], "C:/tree", record_chain.NEWEST, None),
+            (["-Xutf8"], "C:/tree", record_chain.NEWEST, None),
+            (["-X", "utf8", "tests/heavy_gate.py", "status"], "C:/tree", record_chain.NEWEST, None),
+        ]
+        for words, cwd, kind, expected in cases:
+            with self.subTest(words=words, cwd=cwd):
+                found = self.placed([python, *words], cwd)
+                self.assertEqual(kind, found.kind)
+                if kind == record_chain.UNITS:
+                    self.assertEqual(expected, found.units)
+                elif kind == record_chain.PYTHON:
+                    self.assertEqual(expected, found.scope)
+
+    def test_interpreter_options_are_part_of_a_steps_identity(self) -> None:
+        # The options change how the interpreter runs, so the same words with and without them
+        # are two steps: a rerun where a record lacks them, never a result taken for another run.
+        def identity(words: list[str]) -> tuple[object, ...]:
+            entry = {"argv": ["C:/Python315/python.exe", *words], "cwd": "C:/tree", "log": "x.log"}
+            return record_chain.identity(entry, "C:/tree")
+
+        self.assertNotEqual(identity(["-X", "utf8", "-m", "mypy"]), identity(["-m", "mypy"]))
 
     def test_a_python_step_that_is_not_a_heavy_gate_run_of_a_command_is_still_newest(self) -> None:
         python = "C:/Python315/python.exe"

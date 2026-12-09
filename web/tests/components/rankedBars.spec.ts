@@ -27,7 +27,8 @@ const mountBars = (given: RankedRow[] = rows) =>
 /**
  * The ranked chart reads as a list in the order it is drawn: the categories ranked, then the rows
  * that are not categories after them, apart. A row that opens something is a native button, so
- * it is in the Tab order and Enter and Space press it; a row that opens nothing is no control.
+ * Enter and Space press it; a row that opens nothing is no control. The rows are one Tab stop
+ * walked with the arrows, whatever each does (`markWalks.spec.ts`).
  */
 describe('ranked bars', () => {
   it('is a figure named by its label, the categories an ordered list and the rest a list after it', () => {

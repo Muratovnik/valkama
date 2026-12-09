@@ -16,11 +16,14 @@
  * choose from.
  *
  * A result reads as one line where the list is wide — its marks, its
- * reference, its title, and its detail at the end — and as two on a phone,
- * the title under the rest. The host may draw marks before the reference
+ * reference, its title, and its detail at the end — and in the same order on
+ * a phone, the detail under the title. The host may draw marks before the reference
  * (`lead`) and draw the detail itself (`detail`), from the result it gave. A result whose
  * title the host has cut into runs (`runs`, a work item's title by `titleRuns`) is drawn in
- * them, its code as code; any other title is drawn as the text it is.
+ * them, its code as code; any other title is drawn as the text it is. A title or detail the
+ * row cuts shows whole under the pointer, and the ones it cuts together on the row a key
+ * highlights, as focus on a row shows them (`focusAnchorOf`, `cutTogetherOf`): focus stays in the
+ * field, which names that row.
  */
 import { computed, onMounted, useId, useTemplateRef, watch } from 'vue'
 
@@ -186,11 +189,12 @@ function submit(event: KeyboardEvent) {
   }
 }
 
-/* The results share their columns, so every reference and every title starts
-   where the one above it does, whatever marks a row leads with. */
+/* Results share their columns, so every reference and title starts where the
+   one above it does. Reserve room for a short title even when one row has a
+   long detail. */
 .command-results {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(12ch, 1fr) auto;
   gap: var(--space-1) var(--space-3);
   max-height: min(45dvh, 440px);
   overflow-y: auto;
@@ -222,8 +226,10 @@ function submit(event: KeyboardEvent) {
   }
 }
 
-/* Too narrow for one line, the detail rides beside the reference and the
-   title takes the line under them. */
+/* Too narrow for one line, the row keeps its order and its look: the title stays beside the
+   reference, and the detail goes under the title, from its edge, its words wrapping rather than
+   cut. Beside the reference the detail read before the title, as a state label in a card's head
+   does, and in a third of the row it was cut, and its whole words laid over it. */
 @container (width < 560px) {
   .command-results {
     grid-template-columns: auto minmax(0, 1fr);
@@ -231,8 +237,12 @@ function submit(event: KeyboardEvent) {
 
   .command-result {
     grid-template-areas:
-      'head detail'
-      'title title';
+      'head title'
+      '. detail';
+  }
+
+  .command-detail {
+    white-space: normal;
   }
 }
 

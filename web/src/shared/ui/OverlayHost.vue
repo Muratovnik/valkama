@@ -19,6 +19,7 @@ import {
   releaseOverlayOwnership,
 } from '@/shared/ui/overlayStack.ts'
 import type { OverlayOwnership } from '@/shared/ui/overlayStack.ts'
+import { scrimClip } from '@/shared/ui/scrimOpenings.ts'
 import { isStrayPress, outOfReach } from '@/shared/ui/strayPress.ts'
 import { useDrawerWidth } from '@/shared/ui/useDrawerWidth.ts'
 import { provideContentReplaced, useOverlayFocus } from '@/shared/ui/useOverlayFocus.ts'
@@ -26,6 +27,7 @@ import { provideContentReplaced, useOverlayFocus } from '@/shared/ui/useOverlayF
 const props = withDefaults(
   defineProps<{
     open: boolean
+    allowPagePointer?: boolean
     ariaLabel?: string
     /**
      * What the surface holds, for one that outlives its content: when this changes
@@ -94,6 +96,7 @@ const titleId = `overlay-title-${useId()}`
 const mainNameId = `overlay-main-${useId()}`
 const ownership = shallowRef<OverlayOwnership | null>(null)
 const active = computed(() => props.open && props.interactive && ownsOverlay(ownership.value))
+const pageClip = computed(() => (active.value && props.allowPagePointer ? scrimClip() : undefined))
 const isResizableDrawer = computed(() => props.resizable && props.variant === 'drawer')
 const surfaceState = computed(() => ({
   'is-resizing': resizing.value || paneResizing.value,
@@ -209,7 +212,12 @@ watch(
     if (open && interactive) {
       // Only the top surface claims focus and scroll. A mounted drawer can remain
       // visible under a command dialog without becoming a second dialog owner.
-      ownership.value = claimOverlayOwnership(() => surface.value, props.layer, closeOverlay)
+      ownership.value = claimOverlayOwnership(
+        () => surface.value,
+        props.layer,
+        closeOverlay,
+        props.allowPagePointer,
+      )
       measureViewport()
       restoreDrawerWidth()
     } else {
@@ -303,12 +311,17 @@ onUnmounted(release)
       <div
         v-if="open"
         class="overlay-host"
-        :class="[`overlay-${variant}`, `overlay-layer-${layer}`, { 'is-passive': !interactive }]"
+        :class="[
+          `overlay-${variant}`,
+          `overlay-layer-${layer}`,
+          { 'is-passive': !interactive, 'allows-page-pointer': pageClip },
+        ]"
       >
         <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
         <div
           v-if="interactive"
           class="overlay-scrim"
+          :style="{ clipPath: pageClip }"
           data-overlay-scrim
           @click="pressOnScrim"
           @mousedown.prevent

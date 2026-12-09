@@ -901,7 +901,9 @@ whole while the row has room for it, and shown whole in its hint, its «…» ag
 folder in every row: given the whole room before the last folder, the cut start hid whole
 letters and left what was left of one empty after its «…», from none to some 8px; a last
 folder cut too leaves the start its first letter and the whole «…», which a fixed share drew as
-the letter and one dot; and its remove. A focused remove that leaves with its row hands the
+the letter and one dot; and its remove. The radio is named by the project's name and described
+by its folder, so a reader walking the radios hears which folder each one is, and focus a key
+brings onto it lays a cut folder whole (Hints). A focused remove that leaves with its row hands the
 focus to the next row's remove, else the one before, else to «Add project», where the page lost
 it. The default has no remove while the space has other
 projects, so the window repeats the server's rule rather than meeting its refusal, and the first
@@ -994,12 +996,16 @@ clock for the whole list; it changes words only and never the order. A row in a 
 pinned row keep to one line: the sign, the number, the goal's title, muted, before the
 item's own, which gives way first, down to three letters and never more than two fifths of
 the row, and a closed item's state at the row's end, never more than half of it, cut with an
-ellipsis. The row's hint and its accessible name say the whole row in a sentence: what it
+ellipsis. The row's accessible name says the whole row in a sentence: what it
 is, its goal or folder, the state with what it means (asking: the session stopped in the
 middle of a turn for a permission or an answer; waiting: its turn is over; held: its session
 is at work on another item; silent: since which day), how long as a sentence says it
 («ждёт уже 2 ч», "waiting for 2 h", where the second line says «ждёт 2 ч»), and the agents on
-it.
+it. The row has no hint of its own: on a one-line row the lead, the mark of its state, stands
+first in the row's link and says what the row does not draw, the state with how long and a
+session's folder, beside the rail under the pointer, and focus on the link shows it under the
+link's cut words (Hints). On the row, which focus never reaches, it was the pointer's alone; the
+lead keeps its column, and the number and the title stand where they stood.
 
 A session's row is named by its title, else its folder, else «Сессия без названия», and a
 terminal glyph stands in the number's column where an item's number would. Pressing it opens
@@ -1054,11 +1060,17 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   category's name; scrolling, its last categories stood out of sight until the
   table's end. Sideways scroll is the last resort: only a table of figures whose
   least does not fit and that does not stack scrolls, at its second step, its
-  names held at the frame's start. A scroll of less than 24px is given back, first by the
-  headings standing at their floor and then by the names' column, so no table scrolls by a
-  sliver; the ru context table at 1024 scrolled 3px. Analytics' tables take no third step: their owner chose a
-  second line and the sideways scroll for them. The tables of one section stand at one step and
-  on one set of columns: their names' column takes the width the widest of theirs takes there, and
+  names held at the frame's start. In Analytics the headings over figures keep two lines. The
+  Model section wraps words with counts before scrolling (`wrap`). The other sections also
+  bring the figures closer and wrap the words a cell says in a figure's place (`close`). If the
+  table still runs past its frame, it scrolls at `close`. For «Today» at $147,734 a day, the
+  side panel of every value reached 137px past the frame under time at the second step and
+  10px at `close`. A table whose page marks a core (`data-core`) fits when its core does.
+  The columns after it can be reached by scrolling at every step. A scroll of less than 24px
+  is given back first by the headings at their floor and then by the names' column. The
+  context table in Russian at 1024 px scrolled 3 px before the names could give it back.
+  The tables of one section stand at one step and on one set of columns. Their names' column
+  takes the widest of their names' widths there, and
   the figures share the rest alike, so a column stands at one edge in each; laid out by its own
   words, each of the two tables of the work outside goals in Volumes stood its categories up to
   25px off the other's. Stacked by a phone's width alone, Agent decisions left «What
@@ -1069,7 +1081,12 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   palette across work items, executions, references, and Settings.
 - **Choice controls:** one accessible custom control owns search, icons,
   keyboard behavior, and collision-aware portal positioning. Native selects or
-  local popovers must not reappear in feature code.
+  local popovers must not reappear in feature code. A choice that cannot be made now
+  stays in the keys' reach and refuses, by the owner's decision: its button and an option
+  it cannot take are `aria-disabled`, drawn as disabled, so Tab and the arrows stop on them
+  and their hints show — a bare button's value, an option's reason — while a press, a key
+  or a typed letter opens nothing and chooses nothing. Disabled outright, the button took
+  no focus and the arrows passed the option by, and neither hint reached the keyboard.
 - **Dialogs and drawers:** one overlay host owns focus, Escape, stacking, body
   lock, and restoration. A command dialog layers above an open drawer instead
   of unmounting it. In a window 620px wide or narrower a dialog takes the whole
@@ -1171,21 +1188,80 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   hover and does what it does,
   and the pointer anywhere on it holds it up. A width that leaves the text whole takes it down
   without a hover, and one that cuts it again lays it again; a zoom or a move of the graph's
-  camera lays it again on the text, or takes it down where the text went out of sight. A list
+  camera lays it again on the text, or takes it down where the text went out of sight. A cut
+  text that is no control — nothing presses it, it holds no control and stands in none, as the
+  scope's words beside an Analytics section's heading — is a Tab stop while it is cut, by one
+  rule for every such text (`cutTextStops`), and focus a key brings there lays its whole words at
+  once, as on a control; whole, it is none, and Tab passes it by. A name that is a control is
+  reached as that control, one in a list, tree or table its keys walk as that row or cell, and one
+  in what labels or describes a control as that control: focus a key brings onto a press, a row
+  or a cell lays at once the whole words of the first cut text it holds as its own
+  (`focusAnchorOf`), as a chain's row its title, and onto any control those of the first cut text
+  in what labels or describes it — a `<label>` around it or for it, what its `aria-labelledby` or
+  `aria-describedby` names — as a question's radio its option's cut excerpt and a space's radio
+  its project's cut folder, unless it has a hint of its own; a text in a control inside it is that
+  control's. A tree's row lays its title, and → to the holder's cell lays the holder's name; a
+  field's words are its label's alone, and a list and a landing hold none of their own. Before,
+  focus on a row of a goal's contents stood on the row while its cut title lay in the row's cell,
+  and focus on a question's radio while its option's cut excerpt lay in the label around it, and
+  neither showed anything. A field that keeps focus over its list and names the highlighted row
+  (`aria-activedescendant`), as the task finder's, the `@` list's and the Work filter's menu do,
+  stands on that row and holds no words of its own while it names one: a key that moves the
+  highlight lays at once the whole words of the cut text the row holds as its own, where and in
+  the type the pointer's rest lays them, and takes the old row's down, and a row with a detail or
+  a name of its own shows that hint as focus on the row itself would; a row whose words are
+  whole and that has neither lays none, and Escape takes them down and goes
+  no further. Before, the Work filter's choices said what each lets through to the pointer
+  alone. Only the keys that move a
+  highlight (the arrows, Home, End, Page Up and Page Down) lay a row's words, and only for the
+  highlight the list puts in answer to that key. Focus arriving on the field lays nothing, and a
+  highlight the pointer moves lays nothing and takes a key's words down, and so does one the page
+  puts on rows that arrive, for a typed word or after a key that opened the list again, as a key
+  that acts brings no hint: the pointer raises a row's cut words as before, and the list the page
+  brought is its answer. Ctrl+K stood for a move, so the task finder reopened on its words laid
+  its first row's, and the first Escape took them down instead of the finder. Before, the keys
+  walked those rows with focus in the field, and no row's cut words ever showed. A control, or a
+  highlighted row, that cuts several texts of its own lays them on one surface over it
+  (`cutTogetherOf`): every one from the first it cuts to the last, a whole one between them
+  too, in reading order and
+  whole, from the first one's first letter and in its type, joined by what the control shows
+  between them, as a side panel's link its «›», or by a space where nothing stands there; the
+  cells of a row its keys walk lay theirs one by one, as above. The pointer still lays each over
+  itself. For every text after the first this departs, by the owner's decision, from whole
+  words lying over their own cut text in its place. Before, focus laid the first alone, and a
+  link that cut its goal kept its cut title from the keys. A control, or a highlighted row,
+  that holds details or names as its own, as a side panel row's link holds its state's, shows
+  them all on focus a key brings, in reading order, on one surface (`focusDetailsOf`), by the
+  owner's decision: where it cuts words of its own, their line is laid as above, in place, in
+  its own type and with its «›», and the details stand directly under that line, on its ground
+  and inside its rim, the two as wide as the wider; where it cuts none, they stand alone in a
+  hint against the control, each under the one before. A control with a hint of its own shows
+  that hint, a control inside it is a stop of its own, and a row shows the details of the cell
+  it shows the words of. The pointer still raises one hint, that of the element under it.
+  Before, focus showed none of them. The stops are settled as each Tab
+  goes down, either way, and a press of the pointer ends the
+  walk and takes them away before anything takes focus, so a press gives focus where it gave it
+  before. Focus stays on such a text when a width leaves it whole, which takes its words down, and
+  a width that cuts it again lays them again, unless Escape took them down there. A reader is told
+  it by its own words, whole in the page, with no name or description added, so they are heard
+  once. Before, Tab went from a section heading's «ⓘ» past a long space name cut at its second line
+  to the section's choice, and a keyboard reader who sees never read the name. A list
   declares itself once on
   its container (`data-hint-list`), and its rows say nothing: in it every other hint stands
   aside of the list, level with its row's
   top, over no other row — the rail's past the rail's edge, a tile's past the Analytics rail,
   a row's past the list view's table — on the left where the right has no room, on the roomier
   side drawn narrower down to 12rem where neither holds it, and above its element where neither
-  has even that. A list of rows wide enough to hold a hint (`data-hint-list="wide-rows"`), as the
-  settings sheet and a card's checklist are, keeps it inside its element's own row instead:
-  beside the element on the side of the row with more room, level with the row's top, over
-  the row's own label and no other row, and drawn as wide as that room, up to 40rem, so a long
-  one takes as few lines as the row's height allows. A hint of a chart's mark — a period's
-  stack, a small chart's column and its name, a ranked row's bar, a reading of a step line, a
-  sector of a ring — stands at that mark, by one rule, whatever the chart: the mark declares
-  itself (`data-hint-mark`, a point `data-hint-point`), and the hint's start stands 6px past
+  has even that, or where, drawn that narrow, it comes out taller than the window holds 8px
+  short of its top and its foot: there it takes its whole width. A list of rows wide enough to
+  hold a hint (`data-hint-list="wide-rows"`), as the settings sheet and a card's checklist are,
+  keeps it inside its element's own row instead: beside the element on the side of the row with
+  more room, level with the row's top, over the row's own label and no other row, and drawn as
+  wide as that room, up to 40rem, so a long one takes as few lines as the row's height allows.
+  A hint of a chart's mark — a period's stack, a small chart's column and its name, a ranked
+  row's bar, a reading of a step line, a sector of a ring — stands at that mark, by one rule,
+  whatever the chart: the mark declares itself (`data-hint-mark`, a point `data-hint-point`),
+  and the hint's start stands 6px past
   the mark's right edge, level with its top; at a point, and at a column of nothing on its floor,
   at its top right, 6px past it and over it. Where the chart's frame (`data-hint-frame`, else
   the window) has no room on the right it stands mirrored on the left, where the window has no
@@ -1194,10 +1270,20 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   along a chart the side changes once and never jumps between neighbours; a frame with that
   room on neither side gives the roomier side of the window. A point asks by its own hint's
   width; a column of nothing asks as its neighbours do. A mark's hint lets the pointer through to what it covers, which may be the next mark
-  or a neighbouring small chart, and covers no part of its own mark. A legend entry names a
+  or a neighbouring small chart, and covers no part of its own mark save where the window holds
+  it neither over nor under the mark (below). A legend entry names a
   series rather than standing for a value: its hint stands under the whole legend at the entry's
   start, clear of every entry, and lets the pointer through to the plot it covers.
-  A hint keeps 8px from the window's edge. `check:ui-system` refuses a side written at a
+  A hint keeps 8px from the window's edge. A hint over or under its element that is taller
+  than the room the window leaves on either side stands on the roomier side moved along its
+  element until it stands 8px inside the window, over the part of the element it must cover,
+  and lets the pointer and a press through to it; taller than the window, its head stands 8px
+  under the window's top. Kept to its side, a day's hint of five long names on a phone ran
+  76px past the window's foot with the plot scrolled up as far as it goes, its hour price
+  under it, and a day of the longest list stood with its name up to 252px over the window's top,
+  out of reach while it showed. Its own element half covered by a hint that names every part
+  of it is the lesser loss on a narrow window, which is to stay whole rather than be laid out
+  anew. `check:ui-system` refuses a side written at a
   call site, save an exception its register names with the reason. Every hint states its kind, and the kind says when it shows: `name` is
   the words of an element that shows only a glyph, shown whenever it is pointed at;
   `clipped` is the whole of words its element shows cut, shown only while they are cut;
@@ -1210,7 +1296,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   takes the pointer past its words marks the part they stand in (`data-tooltip-words`), and
   focus a key brings still shows them. A hint may carry a note, a second line in the quiet ink, for a
   state that qualifies the action: a session button hints what a press does — «Open in
-  VS Code» — over the session's state, and never the holder's name it shows. A detail on
+  VS Code» — over what the signs beside its name say: whose client, the session's state and
+  that a setting chose the place, and never the holder's name it shows. Focus stands on the
+  button and shows its hint, not the signs', so the client and the setting were the
+  pointer's alone; a button that says its action has the signs' line as its hint. A detail on
   an element whose own words can be cut (a one-line name, a path, a value) is given those
   words too: while they are cut the hint says them whole on a first line, over the
   detail, since a cut word is not on screen; while they are whole it is the detail alone,
@@ -1262,7 +1351,15 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   `PeriodColumns` stands a column per day or hour, stacked by a few series. `SmallMultiples`
   draws one small chart of the span per leading value, all on one scale whose top is written
   once over them, each with its name on one line and its figure; the folded tail shares the
-  scale, while «no task» and «unknown» close the charts by name and figure and set nothing. Each
+  scale, while «no task» and «unknown» close the charts by name and figure and set nothing. The
+  ranked rows, the small charts and a legend's entries are each one Tab stop, a mark that acts
+  and one that only shows alike, walked with the arrows, Home and End and stopping at the ends
+  (`useMarkWalk`), as a ring's sectors are walked round: → and ← go from mark to mark in reading
+  order, and among small charts along a chart's name and then its periods, where the periods are
+  named, while ↓ and ↑ go to the same place of the next chart and the one before; a legend's key
+  held unseen is not walked to. Tab stopped on every row that opened something and on none that
+  only showed, so a keyboard reader never read the hint of a row, a small chart's period or a
+  legend entry that did not act. Each
   has a table twin (`RankedBarsTable`, `PeriodColumnsTable`, `SmallMultiplesTable`) that holds
   every number its chart draws and opens what the chart opens; a page shows it beside the
   chart or instead of it, and a twin wider than its column scrolls sideways in its own frame
@@ -1326,10 +1423,13 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   taller no longer holds the scale up. Its key stays, pressed while its layer shows
   (`aria-pressed`) and, while it is off, its swatch faint and its name in the tertiary ink struck
   through, a state said by more than a tone, and there to turn it back on; nothing else on the
-  chart says a layer is off, no banner and no note. A layer a chart lacks because its read failed,
-  the period before's steps or the accounts of a new view, keeps its key's room in the legend,
-  unseen and out of reach, until a read brings it: dropped, the legend stood a line shorter and
-  the retry that read them moved what stands under the chart 24px down. A chart's table keeps
+  chart says a layer is off, no banner and no note. A layer a chart lacks because its read is
+  still under way or failed, the period before's steps or the accounts of a new view, keeps its
+  key's room in the legend, unseen and out of reach, from the chart's first drawing until a read
+  brings it: dropped, the legend stood a line shorter, and the read that landed after the chart,
+  or the retry that read them, moved what stands under the chart 24px down. A read that lands
+  with nothing to key, no step of the period before above zero in the measure or no change of the
+  accounts, drops the key, and the legend may stand a line shorter then. A chart's table keeps
   every figure. A layer
   obeys its toggle only where the chart carries its key, so a layer turned off can always be
   found and turned on again: a window's bar has no legend, on its rail tile too, and keeps its
@@ -1362,7 +1462,11 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   too. The period's hint is a grid rather than lines of words: its name and sum in semibold, the
   period before in the quiet ink, a row per series with the legend's swatch, its figure and its
   bare share, figures and shares each in a right-aligned column of tabular figures that never
-  wraps, and what is said of it under the rows; its words stay what assistive technology reads.
+  wraps, and what is said of it under the rows, first a figure the chart does not draw, such as
+  the hour price below, each a line across the hint, so it never widens the figures' column of a
+  hint narrowed beside its column. Such a figure stays on one line with the two words before it,
+  «agent time: $4.6K/h», and stands as far from the note under it as from the rows over it;
+  its words stay what assistive technology reads.
   The row of the segment the pointer or the keyboard stands on is marked by a band and a
   semibold name, and the mark follows it without the hint opening again or moving. A press or
   Escape closes the hint; resting on what was pressed brings none back, and another part of the
@@ -1403,7 +1507,11 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   layer and shifts nothing. A period that acts when pressed is never
   narrower than the 24px target WCAG 2.5.8 asks (`--period-reach`), and a span whose periods
   all fit the chart at that width never scrolls: an inline action's 28px scrolled four weeks
-  beside the rail by a few pixels. A span that takes more room than the chart scrolls sideways
+  beside the rail by a few pixels. A span that scrolls does so by a column at least, never by a
+  sliver: one short of its room by less than that fits instead, each period narrowed by half its
+  gap and still the 24px target with its half of the gap on either side, and one shorter than
+  that scrolls by a column or more; the hours of «Today» beside the rail scrolled by 1 to 22px in
+  frames of 636 to 657px. A span that takes more room than the chart scrolls sideways
   inside the plot and never moves the page. A past span — a week, days chosen, an earlier
   day — opens on its first periods. A live one, «Now» or «Today», opens on its running period,
   scrolled on only as far as that period needs to stand at the frame's end — one period in from
@@ -1655,6 +1763,23 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   overview, the axis and three rows of empty lanes where the read draws them, the one loading
   panel laid over the rows; a scope with no work says so (`DataEmptyState`), and a reread under
   way says over the tracks how much of it is done.
+- **Details walked from the keyboard:** a text that is no control and whose hint is a detail —
+  a whole id or date where the line prints its start, an exact figure, how a figure is counted —
+  is a Tab stop always, by the rule a cut text follows while it is cut (`cutTextStops`), so focus
+  shows its detail as the pointer does: the Analytics bar's freshness, a quota window's bar, the
+  spending table's summary, a holder's name in the card. Such texts that repeat a row each are
+  one stop for the list that holds them, which declares itself a walk (`data-hint-walk`): the
+  arrows, Home and End walk its texts in reading order and stop at its ends, and Tab comes back to
+  the text last walked to. A walk inside one is a part of it, so the card's agents, with their
+  dates, ids and figures of usage, are one stop, and so are a goal's participants, its watchers,
+  the usage lines and the commits under the Volumes numbers. A walk's list may hold controls
+  between its texts, as a discussion holds a Reply on every comment: Tab still stops at each
+  control where it stands and at the walk's one text where that stands, so the sessions of a
+  discussion or of the activity, the holders of a checklist's steps and the bars of the quota's
+  windows cost one stop each list, not one a row. A text in a table's row no walk holds
+  is the row's and no stop of its own. Before, an agent's dates and id were out of the keyboard's
+  reach, and a stop each would have been forty on a task of ten agents. At rest nothing changes:
+  a stop shows only by its focus ring.
 - **Empty and error states:** one shared state component (`DataEmptyState`)
   explains what is absent, why it matters, and the next valid action when one
   exists. It stands in the middle of the space the data would fill when a whole
@@ -1838,7 +1963,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   control's hover went out and came back. A field whose words under it change as
   it is typed in names every hint and reason it can come to say, and holds the
   room of the tallest from the start, so a reason appearing, or one taking a
-  hint's place on more lines, moves nothing under the field. Six screens
+  hint's place on more lines, moves nothing under the field. A host's detail on
+  a field (`detail`) stands on the control, where focus and the pointer are:
+  written on the field's frame, which focus never reaches, Tab into an account's
+  name showed nothing of where the name is kept. Six screens
   had written their own text field and no two agreed on the fill, the hairline
   or the radius; `check:ui-system` rejects a new `<input>` or `<textarea>`
   outside the primitive, and lets a checkbox, a radio and the search box
@@ -2862,15 +2990,19 @@ The labels stand over the field, outside the drawing the camera moves, so a move
 restyles these few and nothing else on the field; the camera is read once a frame at most, and
 only while the card in hand has a drawn line. Nothing moves at rest: a label appears, moves and
 goes at once. A label the focus or an open list is on stays where it stood when the camera or a
-merge would take it away, until the operator leaves it. A wheel over a label zooms the field
-under it. In forced colours a label takes the palette's colour for a link, apart from a card's
+merge would take it away, until the operator leaves it; where the window shrinks the field under
+it, it moves along its edge only as far as keeps it inside the field and clear of the other
+labels, its list staying in the window, and it goes back where it stood when the field grows
+again. A wheel over a label zooms the field under it. In forced colours a label takes the palette's colour for a link, apart from a card's
 text and a live line's highlight, with an edge in it.
 
-The side panel is a modal dialog over the board, so the labels of a card open in it stand under
-its scrim, told as its lit lineage is and out of reach, and those on the part of the field the
-panel lies over are hidden by it. Closing the panel gives the focus back to the card it was
-opened from, which keeps them, now in reach; a panel opened from elsewhere gives it back
-elsewhere, and its card's labels go with it.
+While a card's side panel is open, its edge labels stand on the boundary of the field still
+visible beside it. They and the Work rail accept pointer presses through the scrim. Pressing a
+label brings the far task into that visible part of the field at the current zoom. The panel
+keeps the same card and focus, and Tab stays inside it. Pressing elsewhere on the scrim closes
+the panel. A panel that fills the window leaves no field and shows no labels. Closing the panel
+gives focus back to the card it was opened from, which keeps its labels reachable by Tab; a
+panel opened from elsewhere gives it back there and its card's labels go with it.
 
 Live work is what the read model's `live_work` says an agent's session is doing on
 an item now. A card says it at its foot as the session's sign (`SessionSign`), the one
@@ -2907,16 +3039,31 @@ past reading, a block draws the sign its card draws, on a disc of the sheet's gr
 across, its centre on the block's bottom edge and its end edge on the block's end, so it
 stands under the reference and takes none of its room. The ring and the disc keep their
 size on the screen as the camera goes out, following the zoom in quarters of a halving, so
-it strays under 10% either way, until they reach their most in the field's units. That most
-is the air the layout leaves round a card: 8 units between a frame header's ink and the
-card under it, 16 to the frame's sides and 36 to the next card. So the ring stays at most 6
-units past the card, which it reaches at two thirds, and the disc at most 56 across, at
-about a third, its lower half 28 below the block, short of the next card's ring; farther out
-each shrinks with the field. The marks of two cards then never meet, and none meets a
-header's ink, another frame or another card. Only a
-card with live work on it follows the zoom for this, so the camera moving changes no other
-card. The ring and the sign are the card's own, not its lines', so a task with no links is
-marked as one with links is.
+it strays under 10% either way, until they reach their most in the field's units: the ring
+16 units past the card, its 4px at a quarter, and the disc 56 across, at about a third;
+farther out each shrinks with the field. The ring keeps one size rather than the air the
+layout leaves round a card, 8 units between a frame header and the card under it, 16 to
+the frame's sides and 36 to the next card: zoomed out past a half it crosses the header's
+last row over its card, its progress strip, and is drawn over it, never over the header's
+words; past about a third the disc's lower half, 28 below its block,
+stands on the ring of the card under it, each by 8 units at most. Two cards side by side
+never meet, and no mark reaches past its frame's side or into another frame.
+Out past an eighth the reference is under 5px, the ring under 2px and the disc under 7px,
+so none of them tells work going on from a hold any more, and outside a chain the block's
+fill tells it: a block being worked on is filled in the hue of work under way whatever its
+state, and a held block with no work going on goes muted, that hue at under half its
+strength over the card's ground, its reference in the text's light ink, as the dark one
+would not read on it. Nearer in the state's colour stands, so a held block's reference
+keeps its contrast where it is still read. A chain's colours are places in the chain, not
+holds, and stay. The key names the muted fill, «взята, работа не идёт», while a block on
+the field draws it, and keeps that word's place unseen nearer in while one would, so
+crossing the eighth moves no word of the key; where the camera cannot go out past an eighth,
+as on a phone, it keeps no place. A forced palette clears every block to its ground, so
+there a block with work going on is filled in the colour it keeps for what is picked out,
+as a live line is drawn, and the key names no muted fill. Only a card with live work on it follows the zoom's
+scale for its marks, and of the rest only a held block, and the key, read the one zoom
+where the fill changes, so the camera moving changes no other card. The ring and the sign are the card's own, not its
+lines', so a task with no links is marked as one with links is.
 The key explains each session's sign a card on the field shows, and only those, with the
 card's own glyph at the card's size: «сессия работает над ней»,
 «спрашивает человека посреди хода», «ждёт: ход закончен», «у сессии, сейчас не в работе»
@@ -2934,19 +3081,73 @@ ring takes `Highlight` too, told from the card's own edge. A frame, its ground c
 outlined; and its edge fills what is finished, dashes what
 has begun (review and work under way) and leaves the rest an empty outlined track.
 
-Nothing on the field moves: no sign turns and nothing runs along a line. An animation
-anywhere on the field makes the browser repaint or re-layer the whole field on every
-frame, so on a large space the field kept a processor busy at rest and made every pan
-dearer. The working sign stands still on a card and a block, in a frame's count and in
-the key, as every other sign does, and so does the ring round work going on; shape and
-word tell working, asking, waiting, held and silent apart, and the live line says that work goes on by its width and hue alone. Elsewhere the
-working sign turns, as on a tile and in the rail, where it stands alone. A frame of the
-stream changes a line's look or a sign at once, with nothing easing in or out: a
-background refresh is never animated. The layout and the camera do not move for live
+On the field only work going on moves: dots run along each live line from its source to
+its target, the way its arrow points, so the line says both that work goes on along the
+link and which way the dependence runs. A dot is 6px across, in the hue of work under way
+ringed in the field's ground so it reads apart from the live line under it, and it keeps
+that size, a speed of 40px a second and a spacing of 80px or more on the screen as the
+camera goes out, following the zoom in quarters of a halving as the ring does: a speed set
+in the field's units crept a few pixels a second far out, which is why the comets that once
+ran along lines were taken off. Out past an eighth of the field's own size, where a block's
+fill tells work going on, no line carries a dot, nor a chevron, from the moment the camera
+crosses it on its way out, a wheel still turning: a line there is too short to read, and a
+dot on it reads as one more card at work. Coming back in, they come once the camera rests, even when a wheel turns back in before it
+does: until then they would stand at the last rest's size and place. A line's dots stand on a lattice laid along it
+from its source, a cell every 80px on the screen: each cell's dot runs its cell and starts
+over as the dot behind it reaches the cell's start, so the line's dots, run together, flow on
+without a seam, the first fading in from the source and the last out at the target. Each line
+starts its run at a phase of its own, so the dots of the lines meeting at one card do not
+leave it together. Only the cells a stretch of the line in sight crosses carry a dot, and one
+beside each run of them, so a dot comes into sight running and leaves it so: a line's dots
+spread over all of it left a line thousands of pixels long with a dot in sight now and then.
+Past 48 dots in sight together, every line's dots run a whole number of cells apart, the
+fewest that keep them within 48. A line under 16px on the screen carries none. Only what is
+in sight when the camera last came to rest carries dots; while the camera moves every dot
+stands where it is and moves with the field, and once the camera has stood still for 0.2s
+the dots run on: a dot whose cell stays in sight runs on where it stood, and one a pan brings
+in starts in step with its line's. Each dot is
+a layer of its own the browser composes at every frame the camera moves, so a dot out of
+sight, or running through a pan, cost the page's frames: the whole space's six hundred ran
+a pan's frames late. A dot moves by its transform and its opacity alone, which the browser
+runs off the page's thread, in one layer over every card and line: a moving thing among the
+field's drawings makes the browser re-layer everything painted after it on every frame.
+Nothing else on the field moves: no sign turns. The working sign stands still on a card and
+a block, in a frame's count and in the key, as every other sign does, and so does the ring
+round work going on; shape and word tell working, asking, waiting, held and silent apart.
+Elsewhere the working sign turns, as on a tile and in the rail, where it stands alone. A
+frame of the stream changes a line's look or a sign at once, with nothing easing in or out:
+a background refresh is never animated. The layout and the camera do not move for live
 work: it is laid on the placed field by id and takes no part in what decides the layout,
-and a refresh never moves the camera. With nothing on the field moving there is nothing
-to stop, so the field offers no switch for motion, and a preference for reduced motion
-changes nothing there.
+and a refresh never moves the camera. Under a preference for reduced motion no dot moves:
+each stands in the middle of its cell, so the line still says that work goes on along it. That preference is the one way to still the dots: the field offers no switch
+of its own for them.
+
+Every line, live or not, says which way it runs without moving: a chevron stands on it every
+200px on the screen, the first 100px from its source, its point toward its target and its
+arms reaching 5px back and 5px across, drawn 1.5px wide in the line's own stroke, solid on a
+dashed line too. The arrow stands only at a line's end, and a long line between frames far
+apart is mostly seen in part, its arrow out of sight. A line shorter than one spacing carries
+none: its arrow is never far. The chevrons keep their size and spacing on the screen at the
+zoom's step, as the dots do, set again once the camera rests, and each stands where the
+spacing from the line's source puts it, so a pan shows the same chevrons; only those in sight
+or a view's width or height away are drawn, since a long line holds one for every spacing
+along all of it. Where another line runs within 10px on the screen of the place a chevron
+would stand, as in a bundle of lines side by side, none stands there: its arms reach 5px
+across, and their ends stay 5px clear of the next line, so a line says its way where it
+runs alone. Two lines a little farther apart may still set chevrons side by side, arms all
+but touching: where the arms of two lines' chevrons would come within 5px, the chevron of the
+line later in the lines' fixed order gives way. It gives way only to a chevron that stands: in
+a bundle the second line gives way to the first and the third stands, so every other line says
+its way. Which stand is worked out as if no card were in hand, over the whole field in the
+lines' order, so a pan never changes it. A line drawn to or from the chosen card, the one in
+hand, keeps every chevron, and another line's chevron gives way to them whatever the order,
+and no other changes: a card taken in hand gives no chevron back to the lines beyond those
+beside its own. The rest of the chain it lights keeps to both rules, since a lineage can light
+nearly the whole field and fill every bundle with chevrons again. The key names
+both marks, each with a sample of it: the dots, «по связи идёт работа», after the live
+line's word while it names that line, and the chevron, «направление связи», after the
+lines while lines are drawn. Out past the eighth both keep their place unseen, as the muted
+fill's word does nearer in, so crossing it moves no word of the key.
 
 A card is a bar that never moves and one scroller under it, and no layout in it
 depends on where that scroller stands. Its head waits for the record: going from a
@@ -3848,14 +4049,25 @@ measure of everything else on the page. Under its change the tokens cell and the
 what an hour of agent time took of them beside the period before's, «$17.9/h, was 8.1»; a
 period with no agent time has no such line
 and a period before with none gives no «was», the line's place kept either way, and the chart
-draws no second axis for it. Across the panel under the cells stands the period chart, stacked
+draws no second axis for it. Under the same two measures a step's hint says its own hour price
+under its rows, in the words that name the cell's line: «An estimate at API prices of an hour of
+agent time: $23.6/h», with no «was», since the step compared with stands beside the sum. Drawn
+as a row of figures, «1,4 млн/ч» widened the figures' column, and in a hint narrowed beside its
+column on a phone «понедельник» broke mid-word. It is a ratio, so an hour or a minute of a single
+day has one as a day does, and the step still running has the price of the time it has worked; a
+step with no agent time, or no figure in the measure, has none, and so has every step under the
+agent time. Across the panel under the cells stands the period chart, stacked
 by project, with the period before as a short line at its height; at a project's scope it is that
 project's one series of plain columns, which no legend names. The period before's steps and the
-accounts that mark its changes are read after the chart is drawn; when either could not be read the
-chart draws no such mark and the bar says the read failed, so nothing under the chart moves and
-nothing stands empty there. Stacked by task it named a few per
-cent of the time, the rest «Other», and the tasks have their own section; and under the chart one row of cards: the four tasks that grew or fell the most, each its name over its
-change, then the first five tasks, models and projects, each card opening its section. The
+accounts that mark its changes are read after the chart is drawn, and the legend keeps the room of
+their keys while they are read, so the read that lands moves nothing; one that brings nothing to
+key drops its key, and the chart then stands a legend line higher. When either could not be read
+the chart draws no such mark and the bar says the read failed, so nothing under the chart moves
+and nothing stands empty there. Stacked by task it named a few per cent of the time, the rest «Other», and the tasks have their own section; and under the chart one row of cards: the four tasks that grew or fell the most, each its name over its
+change, with «Nothing before» or «Nothing now» for a side that had nothing beside the change or,
+where the words do not fit there, whole on a line of their own under it, so that card, and the row
+with it, may stand a line taller, a line the chart's room gives up as it gives up any growth of the
+row; then the first five tasks, models and projects, each card opening its section. The
 roles have no card: there are two, and their rail tile says both. A cell not chosen takes the
 hovered ground under the pointer, and nothing moves. The overview may scroll: the chart's
 drawing field, where its columns stand without the scale and the steps' names, is never lower
@@ -3906,7 +4118,8 @@ and may. Ranked over what the filter left, every survivor moved up a hue. The da
 part of the section of its own, under the ranked chart and the small charts and 24px under the
 lower of them, as the table stands under it, whichever view either shows. The section runs in the panel's one scroll: the cells and the charts at their own height,
 and the table under them, held to about the window's height so it and its heading line stand
-in the window together, scrolling inside its frame with its heading row and total row at the
+in the window together — a table taller than that by less than a row stands at its own height
+instead of scrolling by the sliver — scrolling inside its frame with its heading row and total row at the
 frame's edges, so what focus brings into view stands clear of them. A «To the table» link over
 the charts brings the table into view with the focus on it. The table sorts by any column and downloads what it shows. A line under its heading row counts the
 values of the period that have a figure in the measure, as their tile does, and says apart
@@ -3919,8 +4132,9 @@ measure, so the switch beside it wraps alike whichever measure stands and choosi
 nothing under the chart either. Under the measure «tokens» each value's tokens by kind follow
 its change: the name,
 the three measures, the period before and the change stand in the table's width as it opens,
-at 1024px and wider and under every measure, their headings taking a second line rather than
-that width, and the kinds are reached by the table's own sideways scroll. A change cell that
+at 1024px and wider and under every measure, in the section and in the side panel of every
+value, their headings taking a second line rather than that width, and the kinds are reached by
+the table's own sideways scroll. A change cell that
 says why it has no figure says it in a figure's width, in every language: «Ранее без цены»,
 «Без токенов», «Оба без цены», «No price before»; the heading over it names the period it is
 compared with, and the section's tiles say the whole sentence. In whole sentences, «Нет цены ни
@@ -4227,7 +4441,10 @@ anew and never summed into them. In a table, the tokens a cost leaves without a 
 the quieter ink under its amount, which keeps to the row's line, and wrap inside the width the
 column's figures give them, between words and never inside a count: the row is taller and the
 column as wide as its figures. Kept to one line of their own, they made the cost's column 192px
-wide and stood the table 218px past its frame at 1280px.
+wide and stood the table 218px past its frame at 1280px. A cost with no price at all says only
+those words in its figure's place, and they, as every cell's words in a figure's place, keep to
+one line while the table has room and wrap the same way where it has not: on one line the cost's
+column stood twice its figures' width, and the change past the frame at 1280 and 1024.
 
 ### Agent decisions
 

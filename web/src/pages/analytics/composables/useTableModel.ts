@@ -50,12 +50,19 @@ export interface TableCell extends FigureWords {
   key: string
   /** The number the column sorts by; null for no figure. */
   sort: number | null
+  /**
+   * Whether the cell says in words why it has no figure, «Нет цены», «Оба без цены», «40 тыс.
+   * токенов без цены», rather than giving one.
+   */
+  words: boolean
 }
 
 /** A column's heading: its name, which its hint says whole while the heading cuts it. */
 interface TableColumn {
   /** Whether the column holds the chosen measure, which reads in the figures' own ink. */
   chosen: boolean
+  /** Whether the column must fit when the table first opens. */
+  core: boolean
   key: string
   text: string
 }
@@ -154,12 +161,16 @@ export function useTableModel(source: () => TableSource) {
     measure: Measure,
     spent: Spent,
     { chosen, total }: { chosen: boolean; total: boolean },
-  ) => ({
-    key,
-    chosen,
-    ...words.lineFigureWords(measure, total ? spent : entrySpent(measure, spent)),
-    sort: figureOf(measure, spent),
-  })
+  ) => {
+    const shown = total ? spent : entrySpent(measure, spent)
+    return {
+      key,
+      chosen,
+      ...words.lineFigureWords(measure, shown),
+      sort: figureOf(measure, spent),
+      words: figureOf(measure, shown) === null,
+    }
+  }
 
   const kindCells = (tokens: UsageTokens): TableCell[] =>
     source().measure === 'tokens'
@@ -171,6 +182,7 @@ export function useTableModel(source: () => TableSource) {
             text: count === null ? ABSENT : words.scale('tokens', count),
             remark: '',
             sort: count,
+            words: false,
           }
         })
       : []
@@ -181,6 +193,7 @@ export function useTableModel(source: () => TableSource) {
           key: kind,
           text: t(`analytics.panel.table.kinds.${kind}`),
           chosen: false,
+          core: false,
         }))
       : []
 
@@ -215,6 +228,7 @@ export function useTableModel(source: () => TableSource) {
         key,
         text: t(`analytics.panel.table.heads.${key}`),
         chosen: key === measure,
+        core: true,
       })),
       ...(comparison
         ? [
@@ -222,8 +236,9 @@ export function useTableModel(source: () => TableSource) {
               key: 'before',
               text: t('analytics.panel.table.heads.before', { period }),
               chosen: true,
+              core: true,
             },
-            { key: 'change', text: t('analytics.table.change'), chosen: false },
+            { key: 'change', text: t('analytics.table.change'), chosen: false, core: true },
           ]
         : []),
       ...kindColumns(),
@@ -248,6 +263,7 @@ export function useTableModel(source: () => TableSource) {
                 chosen: false,
                 ...words.lineChangeWords(measure, change, now, before),
                 sort: changeRank(change),
+                words: change.direction !== 'up' && change.direction !== 'down',
               },
             ]
           : []),

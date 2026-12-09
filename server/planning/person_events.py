@@ -250,7 +250,15 @@ def since_last_agent_write(
     """
 
     boundary, edits = _boundary_and_edits(conn, work_item_id, own_call)
-    return [entry for _call, entry in _window(conn, work_item_id, boundary, edits)]
+    return [
+        for_write_answer(entry) for _call, entry in _window(conn, work_item_id, boundary, edits)
+    ]
+
+
+def for_write_answer(entry: dict) -> dict:
+    """Keep the internal history address out of the existing write response."""
+
+    return {name: value for name, value in entry.items() if name != "event_id"}
 
 
 def since_call(
@@ -732,7 +740,8 @@ _BLOCKER_CHANGES = (
     " e.created_at, e.call_id, c.identity_state, c.identity_source, c.tool, c.session_id,"
     " c.agent_id, COALESCE(st.is_terminal, 0), e.id = (SELECT MAX(t.id) FROM work_item_events t"
     # The actions of `model.STATE_ENTRY_ACTIONS`: this module imports nothing of the product.
-    " WHERE t.work_item_id = b.work_item_id AND t.action IN ('created', 'transitioned', 'opened'))"
+    " WHERE t.work_item_id = b.work_item_id AND t.action IN ('created', 'transitioned', 'opened')),"
+    " e.id"
     " FROM work_item_links l JOIN work_items b ON b.work_item_id = l.from_id"
     " JOIN planning_spaces s ON s.planning_space_id = b.planning_space_id"
     " JOIN work_item_events e ON e.work_item_id = b.work_item_id"
@@ -769,6 +778,7 @@ def blocker_changes(
             str(row[4]),
             blocker=f"{row[0]}-{row[1]}",
             state=str(row[3]),
+            event_id=int(row[13]),
             text=str(row[2]),
         )
         source = str(row[7] or "")
@@ -906,6 +916,12 @@ def _comment_entry(row: tuple) -> dict:
 
 
 def _event_entry(conn: sqlite3.Connection, row: tuple, work_item_id: str) -> dict:
+    entry = _event_content(conn, row, work_item_id)
+    entry["event_id"] = int(row[0])
+    return entry
+
+
+def _event_content(conn: sqlite3.Connection, row: tuple, work_item_id: str) -> dict:
     action, detail, at = str(row[1]), str(row[2]), str(row[3])
     kind = KINDS[action]
     if action.startswith("request_"):

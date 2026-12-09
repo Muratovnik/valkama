@@ -3,7 +3,7 @@
  * it: where the camera stands, and which card a press opened.
  */
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { broadSpace } from '../fixtures/graphSpaces.ts'
 import { installBackend } from './backend.ts'
@@ -14,12 +14,20 @@ import { spaceAnswer } from './servedAnswers.ts'
 
 export const broadModel = broadSpace().model
 
-/** Serve the broad space at this window and open its field, in the open or the whole reading. */
-export async function openBroadField(page: Page, width: number, height = 900) {
+/**
+ * Serve the broad space, or the reading of it `read` gives, at this window and open its
+ * field, in the open or the whole reading.
+ */
+export async function openBroadField(
+  page: Page,
+  width: number,
+  height = 900,
+  read: object = broadRead(),
+) {
   await page.setViewportSize({ width, height })
   await installBackend(page)
   await page.route('**/api/planning?*', (route) =>
-    route.fulfill(spaceAnswer(new URL(route.request().url()).searchParams, broadRead())),
+    route.fulfill(spaceAnswer(new URL(route.request().url()).searchParams, read)),
   )
   await page.goto(graphRoute({}))
   await expect(page.locator('.graph-canvas.settled')).toBeVisible()
@@ -30,6 +38,21 @@ export const fitWhole = (page: Page) =>
 
 export const zoomOutButton = (page: Page) =>
   page.getByRole('button', { name: 'Zoom out', exact: true })
+
+/** Press «Zoom out» until the camera stands under `ceiling`, and say where it stopped. */
+export async function zoomOutUnder(page: Page, ceiling: number) {
+  await expect
+    .poll(
+      async () => {
+        if ((await settledZoom(page)) < ceiling) return true
+        await zoomOutButton(page).click()
+        return false
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true)
+  return settledZoom(page)
+}
 
 /** Where the camera stands now, read from the transform Vue Flow writes. */
 export async function camera(page: Page) {
@@ -66,6 +89,44 @@ export async function zoomNow(page: Page) {
 export async function settledZoom(page: Page) {
   const { zoom } = await settledCamera(page)
   return zoom
+}
+
+/** A notch of the wheel, and the most notches one turn of it takes the camera in by. */
+const NOTCH = 60
+const NOTCHES_AT_MOST = 4
+
+/**
+ * Nearer in with the wheel over `target`, which stays under it, until the camera stands at
+ * `zoom` or a little past it, and say where it stopped. At the whole field a frame's air or a
+ * card can be under a pixel, too thin to press by test. The first turn is a notch, and each
+ * turn shows how far a pixel of the wheel takes the camera; each after it takes the camera the
+ * rest of the way to 1% past `zoom`, or four notches where that is further. From the whole
+ * field that is a dozen turns, where a notch at a time took fifty and the test's whole time.
+ */
+export async function nearerOn(page: Page, target: Locator, zoom: number) {
+  let perPixel = 0
+  for (let turn = 0; turn < 60 && (await zoomNow(page)) < zoom; turn += 1) {
+    const box = await target.boundingBox()
+    if (!box) throw new Error('the target is not drawn')
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    const was = await zoomNow(page)
+    const rest = Math.log((zoom * 1.01) / was) / perPixel
+    const wheel = perPixel > 0 ? Math.min(NOTCH * NOTCHES_AT_MOST, rest) : NOTCH
+    await page.mouse.wheel(0, -wheel)
+    await expect.poll(() => zoomNow(page)).toBeGreaterThan(was)
+    perPixel = Math.log((await zoomNow(page)) / was) / wheel
+  }
+  return settledZoom(page)
+}
+
+/**
+ * Open the broad field as `read` gives it, fit the whole of it and wheel in over the card `id`
+ * until the camera stands at `zoom`, and say where it stopped.
+ */
+export async function openNearCard(page: Page, read: object, id: string, zoom: number) {
+  await openBroadField(page, 1500, 900, read)
+  await fitWhole(page)
+  return nearerOn(page, page.locator(`[data-walk-target="${id}"]`), zoom)
 }
 
 /** Wheel the camera out round the middle of the field until it stands under `ceiling`. */

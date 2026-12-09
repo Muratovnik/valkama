@@ -31,7 +31,15 @@
  *   opened or back to the element a closed one came from, is the page's, and its hint would make
  *   the next Escape close the hint instead of the layer under it. Focus moving from the anchor
  *   into the shown surface, or within it, keeps it and asks for nothing else.
- * - Escape closes the hint and goes no further; with no hint up it is not touched.
+ * - Focus on an element that names its highlighted row (`aria-activedescendant`), as a search
+ *   field over its list does, stands on that row (`focusAnchorOf`): a key that moves the highlight
+ *   shows the new row's hint at once, as a key moving focus does, and the old row's goes. Focus
+ *   arriving on it, a highlight the pointer moves, and one the page puts on arriving rows, after
+ *   words typed or a key that opened the list again, show nothing and take the old row's hint down
+ *   (`highlightWalk.ts`): the pointer's own hints are its own, and the list the page brought is its
+ *   answer, as is focus after an acting key.
+ * - Escape closes the hint and goes no further; with no hint up it is not touched. One focus raised
+ *   stays closed while focus stays, until another key moves it, whatever a width does to its anchor.
  * - A press closes the hint. Resting on what was pressed brings none back; another anchor, or
  *   another part of an area (`HintKind.isArea`), asks again.
  * - A surface a reader works on (`HintKind.interactive`), as a card with controls and text to
@@ -43,16 +51,20 @@
  *   scroll brought under it. A hint focus holds stays, since a Tab scrolls what it lands on into
  *   view.
  * - A finger shows none, and nor does a pointer with a button down: it is dragging.
- * - One surface shows at a time, and a surface claimed in `overlayStack` closes it. An open menu,
+ * - One surface shows at a time, and a surface claimed in `overlayStack` closes it (`hintPopups.ts`). An open menu,
  *   choice list or pinned help is a surface too (`underPopup`): while one is open, no hint of an
  *   element outside it shows, and one that shows goes as it opens; its own rows' hints speak.
  */
-import { computed, effectScope, onScopeDispose, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, shallowRef } from 'vue'
 
+import { activeRowOf } from '@/shared/ui/controlParts.ts'
+import { walkHighlight } from '@/shared/ui/highlightWalk.ts'
+import type { HighlightWalk } from '@/shared/ui/highlightWalk.ts'
+import { closeUnderPopups } from '@/shared/ui/hintPopups.ts'
 import { crossesReach, reachedAt } from '@/shared/ui/hintReach.ts'
 import { onWayTo } from '@/shared/ui/hintWay.ts'
 import type { Point } from '@/shared/ui/hintWay.ts'
-import { overlayTop, underPopup } from '@/shared/ui/overlayStack.ts'
+import { underPopup } from '@/shared/ui/overlayStack.ts'
 
 /** How long the pointer rests on an anchor before its hint shows, in ms. */
 const REST_MS = 500
@@ -143,6 +155,8 @@ let coolTimer: ReturnType<typeof setTimeout> | undefined
 let dismissed: { anchor: HTMLElement; part: Element | null } | null = null
 /** A key that moves focus, not a press, was the last input: focus that moves is the reader's. */
 let keyed = false
+/** Who moves the highlight of the row focus stands on, while the listeners run. */
+let walk: HighlightWalk | null = null
 /** Where the pointer stood last, and where it last stood on the shown hint's anchor. */
 let lastAt: Point | null = null
 let leftFrom: Point | null = null
@@ -429,16 +443,40 @@ function escape(event: KeyboardEvent) {
 function focusIn(event: FocusEvent) {
   const target = event.target instanceof Element ? event.target : null
   focused.value = target
+  walk?.follow(target)
   if (!keyed || !target) return
   // Focus a key moved is where the reader stands now, not where the pointer rests.
   pointed.value = null
+  showFocused(target)
+}
+
+/**
+ * Focus a key brought to `target` shows its anchor's hint, if that is `only` where one is named;
+ * on a highlighted row it names, only while a key's move put the highlight there and is the
+ * reader's last act.
+ */
+function showFocused(target: Element, only?: HTMLElement) {
   if (onShownSurface(target) || !target.matches(':focus-visible')) return
+  if (activeRowOf(target) && walk?.walked() !== true) return
   const asked = resolve(target, 'focus')
-  if (asked) open(asked, 'focus')
+  if (asked && (only === undefined || asked.anchor === only)) open(asked, 'focus')
+}
+
+/**
+ * The focused element names another row as highlighted, or none: the hint focus raised on the row
+ * it named goes, and a key that moved the highlight shows the new row's.
+ */
+function highlightMoved() {
+  const target = focused.value
+  if (!target) return
+  const now = shown.value
+  if (now?.by === 'focus' && resolve(target, 'focus')?.anchor !== now.anchor) close()
+  if (keyed) showFocused(target)
 }
 
 function focusOut(event: FocusEvent) {
   focused.value = null
+  walk?.follow(null)
   const now = shown.value
   if (now?.by !== 'focus') return
   const keeps = (target: EventTarget | null) =>
@@ -471,22 +509,20 @@ function scrollEnded(event: Event) {
 }
 
 /** Closes whatever hint shows: another surface took the reader, or its anchor went. */
-export function closeHint() {
-  close()
-}
+export const closeHint = close
 
 /**
  * An anchor's box changed size, as a text does when the window or a panel narrows or widens it:
  * whether its hint may show is asked again, with no pointer moving. One that no longer shows
- * closes; under a resting pointer, one that shows now asks for its hint as on arrival.
+ * closes; under a resting pointer, one that shows now asks for its hint as on arrival, and under
+ * focus a key brought it shows at once, as on focus, unless Escape or a press came since (`keyed`).
  */
 export function hintAnchorResized(anchor: HTMLElement) {
   const now = shown.value
   if (now?.anchor === anchor) {
     if (!kinds.get(now.kind)?.shows(anchor)) close()
-    return
-  }
-  if (hovered?.anchor === anchor && pending?.anchor !== anchor) enter(hovered)
+  } else if (hovered?.anchor === anchor && pending?.anchor !== anchor) enter(hovered)
+  else if (keyed && focused.value) showFocused(focused.value, anchor)
 }
 
 /** An anchor left the page or stopped asking for a hint. */
@@ -513,36 +549,17 @@ function listen(): () => void {
     },
     captured,
   )
+  walk = walkHighlight(signal, highlightMoved)
   // At the window, ahead of every listener on the page, so the key goes no further.
   window.addEventListener('keydown', escape, captured)
   document.addEventListener('focusin', focusIn, { signal })
   document.addEventListener('focusout', focusOut, { signal })
   document.addEventListener('scroll', scrolled, quietly)
   document.addEventListener('scrollend', scrollEnded, quietly)
-  // A popup opens with no event this hears, from a key or the page itself: while a hint shows,
-  // what the page adds or opens is looked at, and a popup over the hint's element takes it down.
-  // A hint the pointer raised on a menu's button stayed up over the menu Enter opened under it.
-  const popups = new MutationObserver(() => {
-    const now = shown.value
-    if (now && underPopup(now.anchor)) close()
-  })
-  const scope = effectScope(true)
-  scope.run(() => {
-    watch(overlayTop, close)
-    watch(shown, (now, before) => {
-      if (now && !before)
-        popups.observe(document.body, {
-          attributeFilter: ['data-state'],
-          childList: true,
-          subtree: true,
-        })
-      else if (!now) popups.disconnect()
-    })
-  })
+  closeUnderPopups(shown, close, signal)
   return () => {
     listening.abort()
-    popups.disconnect()
-    scope.stop()
+    walk = null
   }
 }
 

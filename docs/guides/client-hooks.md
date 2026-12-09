@@ -104,10 +104,35 @@ about the items where it holds the claim or a step and about replies in its own
 threads and answers to its own questions, each event once. `claude watch`,
 registered with Claude Code's `asyncRewake`, wakes an orchestrator that is idle,
 for example while it waits for a background subagent. Codex is told at its
-next prompt or tool call. `notify` switches this off (see
+next prompt or tool call and can opt into idle notifications. `notify` switches this off (see
 [Configuration](configuration.md)), and
 [the hook contract](../hook-contract.md#telling-the-agent-what-a-person-did)
 says who is told, what a notice holds and what it costs.
+
+### Idle Codex notifications
+
+Create `~/.valkama/codex-wake-executable` with the absolute path to your local
+Codex executable on a single line of UTF-8 text. On Windows choose the `.exe`.
+Its help must list `queue --thread` and `--message`. The chat needs
+the `UserPromptSubmit`, `Stop` and `SessionEnd` hooks and a local user-thread
+rollout in the default Codex home. Submit a normal prompt to start the first
+wait. When the turn stops, Valkama checks for committed changes every two
+seconds for ten minutes, then every ten seconds. It checks pending news once
+a minute even on a quiet database. An idle wait ends after 24 hours if the chat
+has not sent `SessionEnd` or received another prompt.
+
+The reserve on Codex Desktop uses the queue when the server that owns the
+chat has no verified event connection. An eligible reply or other event with
+a readable address queues a short message such as `Valkama · Question answered · MAIN-42`,
+in the owner's alert language. A loaded chat can pick it up. A closed chat
+does so on its next ordinary turn. The notification hook gives the agent the
+exact record address together with the work news. The queue result
+and the hook's delivery are recorded separately. An error or uncertain result
+gets no automatic retry. An ordinary prompt still lets the chat read pending news.
+
+Remove `~/.valkama/codex-wake-executable` to disable wakeups. If you enabled
+them with `VALKAMA_CODEX_WAKE_EXECUTABLE`, remove that variable before starting the
+client again. Setting `notify` to `off` in `config.json` also stops wakeups.
 
 ## The transcript archive
 

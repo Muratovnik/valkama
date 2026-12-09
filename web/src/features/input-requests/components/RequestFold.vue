@@ -17,6 +17,12 @@
  *
  * A question its task's closing took away says so with the task's number: nobody waits on it
  * any longer, and «closed» alone did not say why.
+ *
+ * An answer given here that the server recorded and did not carry out (`warned`), such as one
+ * to a review question that no longer applies to its task, says under who answered that it
+ * changed nothing, marked by the warning's glyph (`data-answer-warning`, at `warningId`). The
+ * card is described by it as well, so focus coming to the question says it; the server's own
+ * words are English, so the line says it in the reader's language with the task's number.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -31,21 +37,31 @@ import { spokenRequest } from '@/features/input-requests/utils/spokenFields.ts'
 import { endedByClose } from '@/shared/api/inputRequestModel.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { actorName } from '@/shared/lib/actor.ts'
+import { titleRuns } from '@/shared/lib/titleRuns.ts'
 import { unbroken } from '@/shared/lib/unbroken.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
 import MetaLine from '@/shared/ui/MetaLine.vue'
 import RichText from '@/shared/ui/RichText.vue'
+import { vTextRuns } from '@/shared/ui/textRuns.ts'
+import VIcon from '@/shared/ui/VIcon.vue'
 
-const props = defineProps<{
-  /** The id of the line that says how the question ended, which describes the question. */
-  outcomeId: string
-  request: InputRequestEntry['request']
-  /** What was still being written when the question closed. */
-  unsent: string
-  /** What was chosen and not sent when it closed, a line per field. */
-  unsentChosen: readonly string[]
-}>()
+const props = withDefaults(
+  defineProps<{
+    /** The id of the line that says how the question ended, which describes the question. */
+    outcomeId: string
+    request: InputRequestEntry['request']
+    /** What was still being written when the question closed. */
+    unsent: string
+    /** What was chosen and not sent when it closed, a line per field. */
+    unsentChosen: readonly string[]
+    /** The answer given here was recorded and carried nothing out. */
+    warned?: boolean
+    /** The id of the line that says so, which describes the question too. */
+    warningId?: string
+  }>(),
+  { warned: false, warningId: undefined },
+)
 const { t, te, d } = useI18n()
 /** The question with the service's own field and option words in the reader's language. */
 const spoken = computed(() => spokenRequest(props.request, t, te))
@@ -72,6 +88,10 @@ const replier = computed(() => {
   const signed = person === false ? 'requests.agentAnswered' : 'requests.answeredBy'
   return t(signed, { actor: actorName(by) })
 })
+/** The warning's sentence, its task's number one word no line breaks at its hyphen. */
+const warningRuns = computed(() =>
+  titleRuns(t('requests.answerMovedNothing', { reference: props.request.reference })),
+)
 const structured = computed(() => isStructured(props.request.fields))
 /** One text field reads as the sentence it is, with nothing to tell it from. */
 const bareText = computed(() => props.request.fields.length === 1)
@@ -116,6 +136,19 @@ const closing = computed(() => {
         phrase
         >{{ replier }}</MetaLine
       >
+      <p
+        v-if="warned"
+        :id="warningId"
+        class="request-reply-warning"
+        data-answer-warning
+      >
+        <VIcon
+          class="request-reply-warning-mark"
+          name="alert"
+          :size="16"
+        />
+        <span v-text-runs="warningRuns" />
+      </p>
       <RequestSummary
         v-if="structured"
         :request="spoken"
@@ -175,6 +208,23 @@ const closing = computed(() => {
   min-width: 0;
   padding-inline-start: var(--space-set-in);
   border-inline-start: 1px solid var(--color-rule-strong);
+}
+
+/* The words in the text's ink, the glyph in the warning's, as a warning stands before a press
+   elsewhere (`OpenPanel`): the glyph and its colour draw the eye, the words say why. */
+.request-reply-warning {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  margin: 0;
+  color: var(--color-text);
+  font: var(--font-note);
+}
+
+.request-reply-warning-mark {
+  flex: none;
+  margin-block-start: var(--space-half);
+  color: var(--color-warning);
 }
 
 .request-reply-note {

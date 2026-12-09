@@ -35,7 +35,6 @@ import type { AccountAliases } from '@/shared/lib/accountAliases.ts'
 import { accountLabel, idStart, resetWords } from '@/shared/lib/accountLabel.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
-import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
@@ -200,7 +199,7 @@ onMounted(() => void namesStore.read())
     <SettingsRow
       v-for="row in rows"
       :key="row.id"
-      :class="{ 'account-row': row.underOrganization }"
+      :set-in="row.underOrganization"
       :data-account-row="row.kind"
       :label="row.label"
       :hint="row.hint"
@@ -210,10 +209,10 @@ onMounted(() => void namesStore.read())
       </template>
       <div class="account-field">
         <VTextInput
-          v-tooltip.detail="t('settings.accountAliases.kept')"
           class="account-input"
           autocomplete="off"
           size="compact"
+          :detail="t('settings.accountAliases.kept')"
           :control-id="row.fieldId"
           :model-value="row.text"
           :label="row.fieldLabel"
@@ -252,11 +251,6 @@ onMounted(() => void namesStore.read())
 </template>
 
 <style scoped>
-/* An account stands under its organization, set in as a list's item is. */
-.account-row {
-  padding-inline-start: var(--space-8);
-}
-
 .account-id {
   font-family: var(--font-family-mono);
   overflow-wrap: anywhere;

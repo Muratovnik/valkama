@@ -26,7 +26,7 @@ import { computed } from 'vue'
 import { useResizeObserver } from '@vueuse/core'
 
 /** The least sideways scroll that brings anything into reach: the least target, in px. */
-const LEAST_SCROLL = 24
+export const CHART_TABLE_LEAST_SCROLL = 24
 
 /** The property the headings over figures take their floor's give from. */
 const GIVE = '--chart-table-give'
@@ -43,40 +43,40 @@ function atFloor(cell: HTMLTableCellElement) {
   return least > 0 && cell.getBoundingClientRect().width <= least + 0.5
 }
 
+/**
+ * Takes the give back and shares a small overflow among the headings at their floor.
+ * A column held wider by its figures or words gives nothing, so the remaining overflow
+ * is shared again among the other headings, twice at most. The names' column then gives
+ * the rest from its floor.
+ */
+export function fitChartTableGive(frame: HTMLElement, table: HTMLTableElement) {
+  frame.style.removeProperty(GIVE)
+  frame.style.removeProperty(NAMES_GIVE)
+  const pastOf = () => table.getBoundingClientRect().width - frame.clientWidth
+  if (pastOf() >= CHART_TABLE_LEAST_SCROLL) return
+  const headings = table.tHead?.querySelector<HTMLTableRowElement>(':scope > tr')?.cells
+  let give = 0
+  for (let round = 0; round < 3; round += 1) {
+    const past = pastOf()
+    if (past <= 0.5) return
+    const floored = [...(headings ?? [])].filter(
+      (cell) => cell.dataset.numeric === 'true' && atFloor(cell),
+    )
+    if (!floored.length) break
+    give += tenths(past / floored.length)
+    frame.style.setProperty(GIVE, `${give}px`)
+  }
+  const left = pastOf()
+  if (left > 0.5) frame.style.setProperty(NAMES_GIVE, `${tenths(left)}px`)
+}
+
 export function useChartTableGive(frame: Readonly<Ref<HTMLElement | null>>) {
   const table = computed(() => frame.value?.querySelector('table') ?? null)
 
-  /**
-   * Takes the give back, and where the table then runs a sliver past its frame, shares what it
-   * runs past among the headings at their floor; a column its figures or words hold wider gives
-   * nothing, so what is left is shared again among the rest, twice at most. What is left after
-   * them the names' column gives.
-   */
-  function fit() {
-    const box = frame.value
-    const held = table.value
-    if (!box || !held) return
-    box.style.removeProperty(GIVE)
-    box.style.removeProperty(NAMES_GIVE)
-    const pastOf = () => held.getBoundingClientRect().width - box.clientWidth
-    if (pastOf() >= LEAST_SCROLL) return
-    let give = 0
-    for (let round = 0; round < 3; round += 1) {
-      const past = pastOf()
-      if (past <= 0.5) return
-      const floored = [...(held.tHead?.rows[0]?.cells ?? [])].filter(
-        (cell) => cell.dataset.numeric === 'true' && atFloor(cell),
-      )
-      if (!floored.length) break
-      give += tenths(past / floored.length)
-      box.style.setProperty(GIVE, `${give}px`)
-    }
-    const left = pastOf()
-    if (left > 0.5) box.style.setProperty(NAMES_GIVE, `${tenths(left)}px`)
-  }
-
   useResizeObserver(
     computed(() => [frame.value, table.value]),
-    fit,
+    () => {
+      if (frame.value && table.value) fitChartTableGive(frame.value, table.value)
+    },
   )
 }

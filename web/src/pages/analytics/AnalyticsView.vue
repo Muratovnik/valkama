@@ -212,7 +212,10 @@ const showsPanel = computed(() => !narrowScreen.value || view.value.open)
 
 const quotaSection = computed(() => (isQuotaSection(view.value.by) ? view.value.by : null))
 
-/** How many times the bar asked a refresh, which the pauses' panel reads again on. */
+/**
+ * How many times the page was read again, by the bar's refresh or a live period's interval, which
+ * the pauses' panel reads again on.
+ */
 const refreshes = ref(0)
 
 /**
@@ -291,17 +294,23 @@ const detail = useDetail({
 })
 
 /**
- * The bar's refresh reads the page, every tile of the rail, the quota, the context composition and
- * the pauses again.
+ * Reads the page, every tile of the rail and the pauses again, as of now. Not the quota: it reads
+ * itself on its own interval whatever the period (`useQuotaRead`), so a live period's read again
+ * leaves it out rather than read it a second time and cut its own read short.
  */
-function refresh() {
+function readAgain() {
   shared.renew()
   places.renew()
   void read.retry()
   void refreshTiles()
+  refreshes.value += 1
+}
+
+/** The bar's refresh also reads the quota and context composition. */
+function refresh() {
+  readAgain()
   void quota.refresh()
   void context.refresh()
-  refreshes.value += 1
 }
 
 /**
@@ -310,7 +319,7 @@ function refresh() {
  * on the step running (`live`).
  */
 const live = computed(() => view.value.period === 'now' || view.value.period === 'today')
-const liveRefresh = useLiveRefresh({ live: () => live.value, refresh })
+const liveRefresh = useLiveRefresh({ live: () => live.value, refresh: readAgain })
 watch(
   () => read.askedAt.value,
   () => liveRefresh.restart(),
@@ -418,6 +427,7 @@ const emptyDescription = computed(() => {
           <template #default="{ payload }">
             <OverviewPanel
               v-if="overview"
+              class="analytics-panel-fill"
               :usage="payload"
               :accounts="read.accounts.value"
               :compared="read.comparedWith.value"
@@ -544,6 +554,17 @@ const emptyDescription = computed(() => {
   &:focus-visible {
     outline-offset: calc(-1 * (var(--size-focus-ring) + 2px));
   }
+}
+
+/* The overview takes the rest of the panel's height, what stands over it keeping its own, so its
+   chart's room is laid out rather than measured (`OverviewPanel`). */
+.analytics-panel:has(> .analytics-panel-fill) {
+  display: flex;
+  flex-direction: column;
+}
+
+.analytics-panel-fill {
+  flex: 1 0 auto;
 }
 
 /* One at a time: the list of sections on its ground across the screen, or the section in its

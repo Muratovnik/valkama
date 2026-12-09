@@ -27,6 +27,7 @@ withDefaults(
   <span
     class="usage-facts"
     :class="{ 'in-columns': columns }"
+    data-hint-walk
   >
     <span
       v-for="fact in facts"

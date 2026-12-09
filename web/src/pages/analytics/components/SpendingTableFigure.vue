@@ -13,8 +13,9 @@
  * In the Model section's table (`data-figures`, at the steps `SectionTable` names in `data-fit`)
  * the remark and a figure that is its sentence alone, «201.3K tokens without a price», stand on
  * one line while the table holds them so in its frame, and wrap between their words only once it
- * would not: there the room the ids keep whole comes first. A figure of words with no count, «No tokens», is a label and keeps
- * its line; wrapped, «Нет токенов» took three.
+ * would not. The ids keep their room first. A figure of words with no count, «No tokens», keeps
+ * its line there. At `close` in the other tables, every cell marked `data-words` can wrap in
+ * the width the column's figures give it.
  *
  * The table lays the cell out (`SpendingTable`): its width, its ink when it holds the chosen
  * measure, and its place in the total row that stays at the panel's edge. The cell is marked
@@ -30,10 +31,14 @@ import { REMARK_JOINT } from '@/shared/ui/chartGeometry.ts'
 const props = defineProps<{ cell: TableCell }>()
 
 /**
- * The remark with a break allowed wherever a no-break space joins words, «тыс. токенов»,
- * and kept inside a count, «40 тыс.», whose space follows its digits.
+ * Words with a break allowed wherever a no-break space joins words, «тыс. токенов», and kept
+ * inside a count, «40 тыс.», whose space follows its digits.
  */
-const remark = computed(() => props.cell.remark.replaceAll(/(?<!\d)\u{A0}/gu, ' '))
+const breakable = (words: string) => words.replaceAll(/(?<!\d)\u{A0}/gu, ' ')
+const text = computed(() => (props.cell.words ? breakable(props.cell.text) : props.cell.text))
+const remark = computed(() => breakable(props.cell.remark))
+const wordsMark = computed(() => (props.cell.words ? '' : undefined))
+
 /**
  * Whether the figure is words with a count in them, the remark's sentence alone, «201.3K tokens
  * without a price», which wraps as the remark does; a label with none, «No tokens», keeps its line.
@@ -47,8 +52,9 @@ const countWords = computed(() => props.cell.sort === null && /\d/u.test(props.c
     data-numeric="true"
     :data-measure="cell.key"
     :data-chosen="cell.chosen"
+    :data-words="wordsMark"
   >
-    <span :class="{ 'figure-words': countWords }">{{ cell.text }}</span>
+    <span :class="{ 'figure-words': countWords }">{{ text }}</span>
     <template v-if="cell.remark">
       <span class="visually-hidden">{{ REMARK_JOINT }}</span>
       <span class="chart-detail figure-remark">{{ remark }}</span>

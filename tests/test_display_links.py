@@ -288,13 +288,29 @@ class Writes:
             api.handle_post(self.conn, path, {"id": reference, "body": "A person's note"})
         self.conn.commit()
 
-    def prompt(self, session_id: str = ME) -> None:
+    def moment(self) -> str:
+        """Now by the store's clock, past the arrival of every row it holds.
+
+        The store stamps a row with the moment it arrived, so a prompt made of this time
+        happened after what was recorded before it and before what is recorded next, as
+        a real one did.
+        """
+
+        newest = self.conn.execute("SELECT MAX(received_at) FROM execution_events").fetchone()[0]
+        while True:
+            now = self.conn.execute("SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").fetchone()[0]
+            if newest is None or now > newest:
+                return str(now)
+
+    def prompt(self, session_id: str = ME, occurred_at: str | None = None) -> None:
+        """A prompt as its hook records it: now, or at `occurred_at` when it comes late."""
+
         event = normalize.lifecycle_event(
             "claude",
             "user-prompt-submit",
             {"session_id": session_id, "hook_event_name": "UserPromptSubmit"},
             event_uid=str(uuid.uuid4()),
-            occurred_at="2026-11-01T10:00:00.000Z",
+            occurred_at=occurred_at or self.moment(),
         )
         assert event is not None
         ingest.record(self.conn, event, delivery="direct")
@@ -419,6 +435,19 @@ class WrittenListTests(Writes, unittest.TestCase):
         before = self.create("Before the prompt")
         self.prompt()
         after = self.create("After the prompt")
+        content = self.reply() or ""
+        self.assertNotIn(before, content)
+        self.assertIn(line(after, "After the prompt", " — created"), content)
+
+    def test_a_prompt_the_spool_delivered_after_its_turns_calls_still_starts_the_list(
+        self,
+    ) -> None:
+        """The prompt happened before the call after it, but reached the store after it."""
+
+        before = self.create("Before the prompt")
+        happened = self.moment()
+        after = self.create("After the prompt")
+        self.prompt(occurred_at=happened)
         content = self.reply() or ""
         self.assertNotIn(before, content)
         self.assertIn(line(after, "After the prompt", " — created"), content)

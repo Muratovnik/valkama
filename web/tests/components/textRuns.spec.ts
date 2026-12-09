@@ -7,7 +7,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { titleRuns } from '@/shared/lib/titleRuns.ts'
-import { cutRuns, drawRuns, runsDrawnIn, runsWithin, writtenText } from '@/shared/ui/textRuns.ts'
+import { copyDrawings, drawingsOf } from '@/shared/ui/drawnText.ts'
+import { cutRuns, drawRuns, runsWithin, writtenText } from '@/shared/ui/textRuns.ts'
 
 function drawn(title: string) {
   const host = document.createElement('span')
@@ -59,10 +60,16 @@ describe('a title drawn in runs', () => {
 
     const anchor = document.createElement('button')
     anchor.append(host)
-    expect(runsDrawnIn(anchor, 'Bump `RELEASE`')?.map((run) => run.kind)).toEqual(['text', 'code'])
-    expect(writtenText(runsDrawnIn(anchor, 'Bump `RELEASE`') ?? [])).toBe('Bump `RELEASE`')
+    // Its drawing stands for the runs as written, the ones it was drawn again with.
+    expect(drawingsOf(anchor, 'Bump `RELEASE`')).toEqual([host])
+    expect(drawingsOf(anchor, 'Bump `VERSION`')).toBeNull()
     // A hint whose words are not the drawn title's is laid as its own text.
-    expect(runsDrawnIn(anchor, 'Bump RELEASE')).toBeNull()
+    expect(drawingsOf(anchor, 'Bump RELEASE')).toBeNull()
+    // The whole words over it cut are the same runs, drawn as it draws them, and still runs.
+    const copy = document.createElement('span')
+    copyDrawings(copy, [host])
+    expect(copy.innerHTML).toBe(host.innerHTML)
+    expect(copy.dataset.textRuns).toBe('')
   })
 })
 
@@ -95,8 +102,21 @@ describe('a line drawn in parts', () => {
     anchor.append(first, second)
     drawRuns(first, titleRuns('MAIN-7 Raise `STORE_SCHEMA_VERSION`'))
     drawRuns(second, [{ kind: 'text', text: ' · high' }])
-    expect(writtenText(runsDrawnIn(anchor, pair) ?? [])).toBe(pair)
-    expect(runsDrawnIn(anchor, 'MAIN-7 Raise STORE_SCHEMA_VERSION · high')).toBeNull()
+    expect(drawingsOf(anchor, pair)).toEqual([first, second])
+    expect(drawingsOf(anchor, 'MAIN-7 Raise STORE_SCHEMA_VERSION · high')).toBeNull()
+  })
+
+  it('is copied with the plain words laid between texts focus lays together', () => {
+    // A side panel's link cutting its goal and its title: the goal plain, the title in runs.
+    const title = document.createElement('span')
+    drawRuns(title, titleRuns('Raise `STORE_SCHEMA_VERSION`'))
+    const copy = document.createElement('span')
+    copyDrawings(copy, ['Release 3.0', ' › ', title])
+    expect(copy.textContent).toBe('Release 3.0 › Raise STORE_SCHEMA_VERSION')
+    expect(copy.querySelector('code')?.textContent, 'its code still a chip').toBe(
+      'STORE_SCHEMA_VERSION',
+    )
+    expect(copy.dataset.textRuns, 'still read as a title written').toBe('')
   })
 
   it('lays runs into the place a sentence of the interface keeps for them', () => {

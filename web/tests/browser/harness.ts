@@ -29,11 +29,13 @@ import '@/app/styles/index.css'
 import { chartsSurface } from './chartsSurface.ts'
 import { DocumentLinksSurface } from './documentLinksSurface.ts'
 import { GraphSurface } from './graphSurface.ts'
+import { hintsJoinSurface } from './hintsJoinSurface.ts'
 import { hintsSurface } from './hintsSurface.ts'
 import { marksSurface } from './marksSurface.ts'
 import { MenuSurface } from './menuSurface.ts'
 import { now } from './planningFixtures.ts'
 import { PreviewCardsSurface, previewSurface } from './previewSurface.ts'
+import { RefusedChoiceSurface } from './refusedChoiceSurface.ts'
 import { SettingsRowsSurface } from './settingsRowsSurface.ts'
 import { TimelineSurface } from './timelineSurface.ts'
 
@@ -194,8 +196,10 @@ const Harness = defineComponent({
     if (requestedSurface === 'charts') return chartsSurface()
     if (requestedSurface === 'graph') return () => h(GraphSurface)
     if (requestedSurface === 'hints') return hintsSurface
+    if (requestedSurface === 'hints-join') return hintsJoinSurface
     if (requestedSurface === 'marks') return marksSurface
     if (requestedSurface === 'menu') return () => h(MenuSurface)
+    if (requestedSurface === 'refused-choice') return () => h(RefusedChoiceSurface)
     if (requestedSurface === 'preview') return previewSurface
     if (requestedSurface === 'settings-rows')
       return () =>

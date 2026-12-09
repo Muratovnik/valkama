@@ -2,14 +2,15 @@
  * Which line a press finds (DESIGN.md, the graph's lines): the one whose route passes
  * nearest the press, within the reach the press is given, along any of its straight runs;
  * and which end the camera goes to: the one farther from where it looks, the arrow's when
- * both are as far, a frame's end by its header.
+ * both are as far, a frame's end by its header; and whether a line other than one runs within a
+ * reach of a point, wherever on the field the two stand.
  */
 import { describe, expect, it } from 'vitest'
 
 import { NO_PARENT_FRAME } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type { PlacedFrame, PlacedNode } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type { GraphLayout, RoutedEdge } from '@/widgets/work-item-graph/utils/graphLayout.ts'
-import { farEnd, lineAt } from '@/widgets/work-item-graph/utils/graphLineReach.ts'
+import { farEnd, lineAt, lineCrowdOf } from '@/widgets/work-item-graph/utils/graphLineReach.ts'
 
 import { validateWorkItemRecord } from '@/shared/api/planningModel.ts'
 
@@ -87,6 +88,67 @@ describe('the line a press finds', () => {
 
   it('finds nothing on a field with no line', () => {
     expect(lineAt([], { x: 400, y: 56 }, 14)).toBeNull()
+  })
+})
+
+describe('another line near a point', () => {
+  /** Right along the top, 1000 units: the line a chevron of which asks. */
+  const own = line('P', 'Q', [
+    { x: 0, y: 0 },
+    { x: 1000, y: 0 },
+  ])
+
+  it('is none where only the line asking runs', () => {
+    expect(lineCrowdOf([own]).clearOf(own.id, { x: 300, y: 0 }, 7)).toBe(true)
+  })
+
+  it('is a line running within the reach, and none past it', () => {
+    const beside = line('R', 'S', [
+      { x: 0, y: 6 },
+      { x: 1000, y: 6 },
+    ])
+    const crowd = lineCrowdOf([own, beside])
+    expect([
+      crowd.clearOf(own.id, { x: 300, y: 0 }, 7),
+      crowd.clearOf(own.id, { x: 300, y: 0 }, 5),
+    ]).toEqual([false, true])
+  })
+
+  it('is found across the squares the field is filed by, and along a run whose ends are far', () => {
+    // 644 stands in the square after 639's; the long run's ends stand thousands of units off.
+    const across = line('R', 'S', [
+      { x: 644, y: -50 },
+      { x: 644, y: 50 },
+    ])
+    const long = line('T', 'U', [
+      { x: -5000, y: -6 },
+      { x: 5000, y: -6 },
+    ])
+    expect([
+      lineCrowdOf([own, across]).clearOf(own.id, { x: 639, y: 0 }, 7),
+      lineCrowdOf([own, long]).clearOf(own.id, { x: 300, y: 0 }, 7),
+    ]).toEqual([false, false])
+  })
+
+  it("names each run passing within the reach once, the asking line's too, with how far along its route it starts", () => {
+    // Down 94, then right along y 100 across the squares' edge at 128: the second run is filed twice.
+    const bent = line('R', 'S', [
+      { x: 0, y: 6 },
+      { x: 0, y: 100 },
+      { x: 1000, y: 100 },
+    ])
+    const crowd = lineCrowdOf([own, bent])
+    const near = (point: { x: number; y: number }, reach: number) =>
+      crowd
+        .runsNear(point, reach)
+        .map(({ id, from, routeLength }) => [id, from, routeLength])
+        .sort((one, other) => String(one).localeCompare(String(other)))
+    expect(near({ x: 300, y: 0 }, 7)).toEqual([[own.id, 0, 1000]])
+    expect(near({ x: 4, y: 4 }, 7)).toEqual([
+      [own.id, 0, 1000],
+      [bent.id, 0, 1094],
+    ])
+    expect(near({ x: 130, y: 96 }, 7)).toEqual([[bent.id, 94, 1094]])
   })
 })
 

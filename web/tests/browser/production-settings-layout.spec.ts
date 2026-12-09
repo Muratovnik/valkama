@@ -3,11 +3,15 @@ import type { Locator, Page } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
+import { serveUsage } from '../fixtures/analytics.ts'
+import { quotaAt } from '../fixtures/quota.ts'
 import { installAlerts, READINESS_CASES } from './alertsFixtures.ts'
+import { serveQuota } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { frames } from './frames.ts'
-import { spaceScope } from './planningFixtures.ts'
+import { globalScope, spaceScope } from './planningFixtures.ts'
 import { missesOf, segmentLines } from './segmentLines.ts'
+import { WORLD } from './served/analyticsNames.ts'
 import { test } from './test.ts'
 
 /**
@@ -328,3 +332,74 @@ for (const locale of ['en', 'ru'] as const)
     await page.setViewportSize({ width: 1280, height: 900 })
     await expect.poll(lines).toEqual([3])
   })
+
+/**
+ * Accounts, served the organizations and accounts the past work and the quota saw: WORLD's two
+ * organizations with an account each and the quota's (`quotaAt`), six organizations and five
+ * accounts in all.
+ */
+async function openAccounts(page: Page, width: number, locale: 'en' | 'ru') {
+  const now = new Date(2026, 10, 11, 14, 30)
+  await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
+  await page.clock.setSystemTime(now)
+  await installBackend(page, { accountNames: {} })
+  await serveQuota(page, quotaAt(now))
+  await page.route('**/api/analytics/usage?*', async (route) => {
+    const query = new URL(route.request().url()).searchParams
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify(serveUsage(WORLD, query)),
+    })
+  })
+  await page.setViewportSize({ width, height: 900 })
+  await page.goto(serializePlatformRoute({ module_id: 'settings', scope: globalScope }))
+  await expect(page.locator('[data-account-row="account"]')).toHaveCount(5)
+  await expect(page.locator('[data-account-row="organization"]')).toHaveCount(6)
+  await page.evaluate(() => document.fonts.ready)
+}
+
+/** Where each row's name field and its clear stand across the page, by the kind of row. */
+function readAccountControls(page: Page) {
+  return page.locator('[data-account-row]').evaluateAll((rows) =>
+    (rows as HTMLElement[]).map((row) => {
+      const field = row.querySelector('input')
+      const clear = row.querySelector('button')
+      if (!field || !clear) throw new Error('Expected a name field and a clear in every row')
+      const [named, cleared] = [field, clear].map((element) => element.getBoundingClientRect())
+      return {
+        kind: row.dataset.accountRow,
+        field: [named.left, named.right],
+        clear: [cleared.left, cleared.right],
+      }
+    }),
+  )
+}
+
+/** How far the farther of a box's two edges stands off another's. */
+const offBy = (edges: number[], from: number[]) =>
+  Math.max(...edges.map((edge, side) => Math.abs(edge - from[side])))
+
+// An account's row was set in by its own padding, which narrowed both of its columns: its
+// name field started 8px past the column every other row's control starts in beside the name,
+// and 16px past it under the name. Only its name and hint are set in.
+for (const locale of ['en', 'ru'] as const)
+  for (const width of [1440, 1280, 1024, 390])
+    test(`an account's name field stands in the controls' column at ${width}px in ${locale}`, async ({
+      page,
+    }) => {
+      await openAccounts(page, width, locale)
+      const read = await readAccountControls(page)
+      const organizations = read.filter(({ kind }) => kind === 'organization')
+      const accounts = read.filter(({ kind }) => kind === 'account')
+      expect(organizations).toHaveLength(6)
+      expect(accounts).toHaveLength(5)
+      const [band] = organizations
+      const misses = read
+        .map(({ kind, field, clear }) => ({
+          kind,
+          field: offBy(field, band.field),
+          clear: offBy(clear, band.clear),
+        }))
+        .filter(({ field, clear }) => field > 0.5 || clear > 0.5)
+      expect(misses, JSON.stringify(band)).toEqual([])
+    })

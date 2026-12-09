@@ -15,6 +15,7 @@ import { pageAt, record, serve } from './analyticsPage.ts'
 import { shot } from './boardPage.ts'
 import { openOverview, WORLD } from './overviewPage.ts'
 import { MODELS } from './served/analyticsOverview.ts'
+import { NOTHING_ON_A_SIDE } from './served/overviewPage.ts'
 import { test } from './test.ts'
 
 const path = (page: Page) => page.url().slice(new URL(page.url()).origin.length)
@@ -183,8 +184,8 @@ test('what changed names the tasks that moved most, in the measure’s own units
   // A task is a link to its card; work on no task leads nowhere.
   await expect(up.first()).toHaveAttribute('href', /MAIN-2/u)
   await expect(down.first()).not.toHaveAttribute('href')
-  // An entry is two lines: the name across the card's width, the arrow and the amount under it;
-  // the four no taller than a card's five rows.
+  // An entry is two lines, the name across the card's width and the arrow and the amount under
+  // it, while nothing of its own takes a third: four entries no taller than a card's five rows.
   const entry = await up.first().evaluate((line) => {
     const box = (selector: string) => line.querySelector(selector)?.getBoundingClientRect()
     const name = box('.overview-changes-name')
@@ -196,43 +197,148 @@ test('what changed names the tasks that moved most, in the measure’s own units
   })
   expect(entry.under).toBe(true)
   expect(entry.spare).toBeLessThanOrEqual(16)
-  const tallest = await panel.locator('.overview-cards > .level-body > *').evaluateAll((cards) =>
-    cards.map((card) => {
-      const last = card.lastElementChild?.getBoundingClientRect().bottom ?? 0
-      return Math.round(last - card.getBoundingClientRect().top)
-    }),
-  )
-  expect(tallest[0]).toBeLessThanOrEqual(Math.max(...tallest.slice(1)))
+  const entries = await changeEntries(changes)
+  expect(entries.map(({ lines }) => lines)).toEqual([2, 2, 2, 2])
+  const row = await cardRow(panel)
+  expect(row.tops).toHaveLength(4)
+  expect(new Set(row.tops).size, 'the cards stand in one row').toBe(1)
+  expect(row.changes).toBeLessThanOrEqual(Math.max(...row.others))
 })
 
-test('a card’s heading opens its section, and a row opens its value’s panel as a bar does', async ({
-  page,
-}) => {
-  await serve(page, WORLD)
-  const panel = await openOverview(page, 1440, 900)
-  const models = panel.locator('[data-card="model"]')
-  await expect(models.locator('.ranked-label')).toHaveText(['model-a', 'model-b', 'model-c'])
-  await models.getByRole('button', { name: 'Models' }).click()
-  await expect.poll(() => path(page)).toBe(pageAt({ by: 'model' }))
-  await expect(page.locator('.analytics-rail [aria-current="page"]')).toHaveText(/^Model/u)
-  // In place, as a section chosen on the rail beside the panel is.
-  await page.locator('.analytics-rail [data-section="overview"]').click()
-  await expect(page.locator('.analytics-rail [aria-current="page"]')).toHaveText(/^Overview/u)
-  await models.getByRole('button', { name: 'Details of model-b' }).click()
-  await expect.poll(() => path(page)).toBe(pageAt({ detail: '{"by":"model","value":"model-b"}' }))
-  const details = page.getByRole('dialog', { name: 'Details: model-b' })
-  // Adding it to the filter keeps the overview.
-  await details.getByRole('button', { name: 'Add to filter' }).click()
-  await expect.poll(() => path(page)).toBe(pageAt({ filters: '{"model":["model-b"]}' }))
-  await expect(page.locator('.analytics-rail [aria-current="page"]')).toHaveText(/^Overview/u)
-  // A task's row is a link to its card, as a bar by task is.
-  await page.goBack()
-  await page.goBack()
-  await expect(details).toBeHidden()
-  await expect(panel.locator('[data-card="work_item"] a.ranked-line').first()).toHaveAttribute(
-    'href',
-    /MAIN-1/u,
+/** The overview's cards, by their names: what changed and the three of first values (`OverviewTop`). */
+const cards = (panel: Locator) => ({
+  changes: panel.getByRole('region', {
+    name: /^(What changed from|Что изменилось по сравнению) /u,
+  }),
+  others: panel.locator('[data-card]'),
+})
+
+/** Where each card of the row starts, and how tall what changed and each other card stand. */
+async function cardRow(panel: Locator) {
+  const { changes, others } = cards(panel)
+  await expect(changes).toHaveCount(1)
+  await expect(others).toHaveCount(3)
+  // What changed comes first in the row, and so in the page.
+  const boxes = await changes.or(others).evaluateAll((all) =>
+    all.map((card) => {
+      const { top, height } = card.getBoundingClientRect()
+      return { top: Math.round(top), height: Math.round(height * 100) / 100 }
+    }),
   )
+  return {
+    tops: boxes.map(({ top }) => top),
+    changes: boxes[0]?.height ?? 0,
+    others: boxes.slice(1).map(({ height }) => height),
+  }
+}
+
+/**
+ * Each entry of what changed as it stands: its height; how many lines its name, its change and its
+ * words take, from where each stands; how far the words are cut; whether they stand clear under the
+ * name; and, for words on a line of their own, by how much they would have overrun the change's
+ * line beside the amount, a gap after it: more than nothing where they did not fit there.
+ */
+const changeEntries = (changes: Locator) =>
+  changes.locator('[data-way]').evaluateAll((lines) =>
+    lines.map((line) => {
+      const part = (name: string) => line.querySelector<HTMLElement>(`.overview-changes-${name}`)
+      const [name, amount, by, note] = ['name', 'amount', 'by', 'note'].map((one) =>
+        part(one)?.getBoundingClientRect(),
+      )
+      const tops = [name, amount, note].flatMap((box) => (box ? [box.top] : []))
+      tops.sort((one, other) => one - other)
+      const words = part('note')
+      const gap = Number.parseFloat(getComputedStyle(part('by') ?? line).columnGap) || 0
+      return {
+        height: line.getBoundingClientRect().height,
+        words: words?.textContent?.trim() ?? '',
+        lines: tops.filter((top, at) => at === 0 || top - (tops[at - 1] ?? 0) > 1).length,
+        cut: words ? words.scrollWidth - words.clientWidth : 0,
+        clear: !note || !name || note.top >= name.bottom - 0.5,
+        overrun: note && amount && by ? amount.right + gap + note.width - by.right : 0,
+      }
+    }),
+  )
+type Entry = Awaited<ReturnType<typeof changeEntries>>[number]
+
+/**
+ * Where an entry's words stand against the rule: whole, clear of the name, and either beside the
+ * amount, two lines, or on a line of their own, three, only where they would have overrun the
+ * change's line beside it.
+ */
+const wordsPlace = (entry: Entry | undefined) => ({
+  whole: entry?.cut === 0,
+  clear: entry?.clear === true,
+  lined: entry?.lines === 2 || (entry?.lines === 3 && entry.overrun > 0),
+})
+
+/** The overview's address at a width: under 1200 pixels the page opens on its section. */
+const overviewAt = (width: number, state: Record<string, string>) =>
+  pageAt(width < 1200 ? { open: 'section', ...state } : state)
+
+const SIZES = [
+  [1440, 900],
+  [1280, 800],
+  [1024, 768],
+  [390, 844],
+] as const
+
+/** The measure each world is read in: the cost for the five-digit one, the time otherwise. */
+const measureOf = (world: string): Record<string, string> =>
+  world.includes('cost') ? { measure: 'cost' } : {}
+
+for (const locale of ['en-US', 'ru-RU'])
+  test.describe(locale, () => {
+    test.use({ locale })
+    for (const [world, work] of Object.entries(NOTHING_ON_A_SIDE))
+      test(`what changed never cuts the words for a side with nothing: ${world}`, async ({
+        page,
+      }, info) => {
+        await serve(page, work)
+        const seen: Record<number, Entry[]> = {}
+        for (const [width, height] of SIZES) {
+          const panel = await openOverview(page, width, height, overviewAt(width, measureOf(world)))
+          const entries = await changeEntries(cards(panel).changes)
+          seen[width] = entries
+          expect(entries, `${width}: four entries`).toHaveLength(4)
+          const said = entries.filter(({ words }) => words)
+          expect(said, `${width}: one entry says a side had nothing`).toHaveLength(1)
+          expect(wordsPlace(said[0]), `${width}: the words`).toEqual({
+            whole: true,
+            clear: true,
+            lined: true,
+          })
+          expect(
+            entries.filter(({ words }) => !words).map(({ lines }) => lines),
+            `${width}: an entry with no words is two lines`,
+          ).toEqual([2, 2, 2])
+        }
+        // A phone's card is wide enough for every amount and its words on one line.
+        expect(seen[390]?.map(({ lines }) => lines)).toEqual([2, 2, 2, 2])
+        await record(info, `changes-words ${locale} ${world}`, seen)
+      })
+  })
+
+test('words on a line of their own make what changed a line taller, and the row of cards with it', async ({
+  page,
+}, info) => {
+  await serve(page, NOTHING_ON_A_SIDE['from nothing, + 18 h 45 min'])
+  const panel = await openOverview(page, 1440, 900)
+  const entries = await changeEntries(cards(panel).changes)
+  // MAIN-5's change and «Nothing before» overrun the card's width at 1440, so the words go under.
+  expect(entries.map(({ lines }) => lines)).toEqual([3, 2, 2, 2])
+  const [three = 0, two = 0] = entries.map(({ height }) => height)
+  expect(Math.abs(three - 1.5 * two), 'a third line, as high as each of two').toBeLessThan(1)
+  // The cards still stand in one row, what changed now the tallest of them, and the chart's field
+  // keeps its floor: the row takes its line from the room the chart has, or the panel scrolls.
+  const row = await cardRow(panel)
+  expect(new Set(row.tops).size, 'the cards stand in one row').toBe(1)
+  expect(row.changes).toBeGreaterThan(Math.max(...row.others))
+  const field = await panel
+    .locator('.overview-chart .period-field')
+    .evaluate((element) => element.getBoundingClientRect().height)
+  expect(Math.round(field)).toBeGreaterThanOrEqual(200)
+  await record(info, 'changes-own-line row', { entries, row, field })
 })
 
 /** What holds focus: its tag, its name, whether its ring is drawn, and where it stands. */

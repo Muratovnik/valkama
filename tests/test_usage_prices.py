@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from datetime import datetime
 
 from server.telemetry import usage_prices
 from server.telemetry.usage_prices import request_cost
@@ -137,7 +138,7 @@ class OpenAiTests(unittest.TestCase):
         for model, expected in (
             ("gpt-6-astra", 0.3 * 20 + 75),
             ("gpt-6-luna", 0.3 * 0.20 + 0.75),
-            ("gpt-5.6-sol", 0.3 * 8 + 30),
+            ("gpt-5.6-sol", 0.3 * 10 + 45),
             ("gpt-6.1-terra", 0.3 * 2 + 7.5),
             ("gpt-6-sol", 0.3 * 4 + 15),
             ("gpt-5.6-terra", 0.3 * 4 + 18),
@@ -145,6 +146,29 @@ class OpenAiTests(unittest.TestCase):
         ):
             with self.subTest(model):
                 self.assertAlmostEqual(expected, request_cost(model, over))
+
+    def test_sol_prices_use_the_utc_dates_of_the_promotion(self) -> None:
+        for at, input_rate, output_rate in (
+            ("2026-08-20T23:59:59Z", 5, 30),
+            ("2026-08-21T00:00:00Z", 4, 20),
+            ("2026-11-30T23:59:59Z", 4, 20),
+            ("2026-12-01T00:00:00Z", 5, 30),
+        ):
+            with self.subTest(at=at):
+                timestamp = datetime.fromisoformat(at).timestamp()
+                self.assertAlmostEqual(
+                    0.1 * input_rate + output_rate,
+                    request_cost("gpt-5.6-sol", {"input": 100_000, "output": 10**6}, at=timestamp),
+                )
+                self.assertAlmostEqual(
+                    0.3 * 2 * input_rate + 1.5 * output_rate,
+                    request_cost("gpt-5.6-sol", {"input": 300_000, "output": 10**6}, at=timestamp),
+                )
+
+    def test_the_sol_listing_carries_the_current_cache_rates(self) -> None:
+        sol = usage_prices.listings()["gpt-5.6-sol"]
+        self.assertEqual(sol.rates, usage_prices.Rates(5, 0.50, 6.25, 12.5, 30))
+        self.assertEqual(sol.long, usage_prices.Rates(10, 1, 12.5, 25, 45))
 
     def test_a_model_with_no_long_prices_keeps_its_only_ones(self) -> None:
         self.assertAlmostEqual(

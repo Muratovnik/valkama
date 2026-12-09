@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import re
 import unittest
+from datetime import UTC, datetime, timedelta
+from unittest import mock
 
 from server import mcp_surface
 from server.hooks import notify
@@ -28,6 +30,7 @@ from server.planning import (
     participation,
     questions,
     read_model,
+    request_model,
     requests,
     service,
     waiting,
@@ -88,12 +91,19 @@ class Asked(Harness):
         self.agent("claim_work_item", AS_C, id=self.u)
         self.settle(A, B, C, E, F)
 
-    def ask(self, identity: calls.Identity, ref: str, *sessions: str) -> dict[str, dict]:
+    def ask(
+        self, identity: calls.Identity, ref: str, *sessions: str, expires_at: str | None = None
+    ) -> dict[str, dict]:
         """One request per session asked, in the call of `identity`, by addressee."""
 
         with calls.bind(identity, "test"):
             asked = requests.ask_sessions(
-                self.conn, ref, sessions=list(sessions), prompt=PROMPT, fields=[CHOICE, WHY]
+                self.conn,
+                ref,
+                sessions=list(sessions),
+                prompt=PROMPT,
+                fields=[CHOICE, WHY],
+                expires_at=expires_at,
             )
         self.conn.commit()
         return {str(record["addressee"]): record for record in asked}
@@ -198,6 +208,31 @@ class AskedOfASessionTests(Asked):
         self.assertNotIn("asks for your answer", told)
         self.nothing_for(E, F, C)
         self.assertIsNone(self.hook(A), "nor does A hear its own subagent withdraw it")
+
+    def test_a_request_withdrawn_before_first_read_does_not_wake(self) -> None:
+        asked = self.by_agent(A, A1, self.t1, B)[B]
+        self.agent(
+            "expire_work_item_request",
+            AS_A1,
+            id=asked["request_id"],
+            expected_revision=asked["revision"],
+        )
+        self.assertIsNone(self.hook(B, "stop"))
+        self.assertEqual((0, ""), self.watch(B, alive=1.0))
+        told = self.hook(B)
+        assert told is not None
+        self.assertIn("question_withdrawn", told)
+        self.assertNotIn("asks for your answer", told)
+        self.assertIsNone(self.hook(B))
+
+    def test_a_request_past_its_deadline_before_first_read_does_not_wake(self) -> None:
+        deadline = request_model.stamp(datetime.now(UTC) + timedelta(days=1))
+        asked = self.ask(calls.valkama(), self.t1, B, expires_at=deadline)[B]
+        with mock.patch.object(request_model, "now", return_value=deadline):
+            found = requests.get(self.conn, asked["request_id"])
+            self.assertEqual("deadline", found["expired_reason"])
+            self.assertIsNone(self.hook(B, "stop"))
+            self.assertIsNone(self.hook(B))
 
 
 class AgentAsksTests(Asked):

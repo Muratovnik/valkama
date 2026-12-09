@@ -9,7 +9,10 @@ says what they mean together.
 - **An item** is named by its reference (`MAIN-12`) or its `work_item_id`.
 - **A step or a question** is named by its id (`item_id`, `request_id`) or its
   first 6 or more characters, when no other step of the item, or question of the
-  store, begins with them; one that begins several is refused with each id.
+  store, begins with them; one that begins several is refused with each id. A
+  step takes its start wherever it is named: `item_id` of a claim or a tick, a
+  comment's `checklist_item_id`, `checklist_add.after`, a `checklist` step sent
+  by its `id`, `convert.leftover.steps` and the `steps` of a split.
 - **A space** is named by its key (`MAIN`), its name or its id.
 - **A state** is named by its key, its id, or a category that exactly one state
   of the workflow has: `triage`, `deferred`, `ready`, `active`, `review`,
@@ -217,8 +220,15 @@ took your task out of what the cancel closes.
 `checklist_reason`, up to 500 characters, says why a change of a goal's or stage's
 steps removes or rewrites one. A step sent by its `id` with `clarifies: true` and a
 new text only says the same better: it is written at once, at any setting, and the
-summary of decisions shows it. A call whose `transition` closes the item while
-another of its writes waits is refused whole with `close_with_waiting`.
+summary of decisions shows it. A removal or rewording that carries out an
+answer the owner already gave names that question in `checklist.following`: an
+answered question of the owner on the item, on a goal or stage over it, or one
+anywhere whose text names the item's reference. It is then written at once with
+no new question, at any setting, and its `checklist_replaced` event and the
+summary of decisions name the answer; any other `request_id` is refused, and so is
+`following` beside a change that removes and rewords nothing. A call whose
+`transition` closes the item while another of its writes waits is refused whole
+with `close_with_waiting`.
 
 ## Creating an item
 
@@ -311,7 +321,7 @@ resolves its discussion, records its summary and moves its state:
 | `subscribe` | `true` or `false` | follows the item's news for this session, or stops |
 | `update` | `{"title": "…", "priority": "high", "parent": "MAIN-3", "labels_add": ["…"]}` | edits the fields a transition does not own |
 | `convert` | `{"to": "stage", "leftover": {"title": "…", "steps": ["…"]}, "force": false}`, not with `transition`, `defer` or `move_out` | turns a task into a goal or stage, or one with nothing under it into a task ([work model](work-model.md#goals-and-stages)) |
-| `checklist` | `["…", {"text": "…", "done": true}]`, or `{"items": [...], "force": true}` to carry a refusal through | sets the steps |
+| `checklist` | `["…", {"text": "…", "done": true}]`, or `{"items": [...], "force": true, "following": "<request_id>"}` to carry a refusal through or follow the owner's answer | sets the steps |
 | `checklist_add` | `{"items": ["…", {"text": "…", "done": true}], "after": "<item_id>"}`, or the list alone for the end | adds steps without sending the item's; a text a step has is refused |
 | `checklist_reason` | `"…"`, at most 500 characters, only with `checklist` | says why a goal's or stage's step is removed or rewritten ([Writes that wait for the owner](#writes-that-wait-for-the-owner)) |
 | `checklist_ticks` | `[{"item_id": "…", "done": true, "force": false}]`; a bare `"item_id"` ticks that step | completes or reopens steps |
@@ -322,9 +332,9 @@ resolves its discussion, records its summary and moves its state:
 | `comments` | `[{"body": "…"}, {"body": "…", "reply_to": 12}]`, not with `comment` | writes comments, in order |
 | `resolutions` | `[{"comment_id": 12, "resolution": "…", "reopen": false}]` | marks thread roots resolved |
 | `questions` | `[{"kind": "question", "prompt": "…", "fields": [...]}]` | asks as `create_work_item_request` does |
-| `summary` | `{"done": "…", "next": "…", "why": "…", "friction": "none", "list": {"label": "…", "options": [...]}}` | records the closing summary |
+| `summary` | `{"done": "…", "next": "…", "why": "…", "friction": "none", "list": {"label": "…", "options": [...]}}`; bare text is refused showing this object | records the closing summary |
 | `triage_seen` | `true` or `false` | marks an item waiting for a triage review as seen, or takes the mark away; not with `transition`, `defer` or `move_out` |
-| `transition` | `{"state": "completed", "reason": "…", "force": false}` | moves the state |
+| `transition` | `{"state": "completed", "reason": "…", "force": false}`; a bare `"completed"` is `{"state": "completed"}` | moves the state |
 | `defer` | `{"until": "2026-12-01", "reason": "…", "force": false}`, not with `transition`, `move_out` or `convert` | puts the item off until a day, a time with its zone, a count of new comments (`3 comments`), a count or a day whichever comes first (`2026-12-01 or 3 comments`), or an open item's close ([work model](work-model.md#goals-and-stages)) |
 | `move_out` | `{"reason": "…", "force": false}`, not with `transition`, `defer` or `convert` | takes the item out of its goal or stage, to triage |
 
@@ -396,6 +406,34 @@ field, `items`, which the owner ticks with one button: its answer is
 waits for it: it raises no alert and is not among the questions waiting for the
 owner. Read it with the item's questions, where it carries `comment_id`.
 
+## Searching
+
+`search_work_items` finds the items holding every word of `query`, in any field,
+each by its first five letters (`searching` finds `search`); an item whose title
+holds more of the words comes first, then the best match of the rest. A reference
+(`MAIN-12`), or a number (`12`) with `space`, comes first. `exact: true` matches one
+substring, so with `open: true` it finds the open items naming a path. `space`,
+`label` and `open` narrow it.
+
+- `queries` asks several wordings in one call, such as a topic in both languages,
+  several references or several paths, each with the same filters and page: each
+  row comes once across all the pages, on the page of its best place in any query,
+  and its `found_by` names every query that found it.
+- When every word of a query of several words finds fewer than three items, the
+  answer's `any_word` adds up to five items whose title or description holds any of
+  its words, best first. It is a looser pick to read, not a match.
+- `similar: true` reads the query as the title of an item you are about to file and
+  answers the items reading like it, any word, best first: the pick
+  `create_work_item` names as `similar` only after the write, here with closed items
+  too, where an owner's decision may stand, unless `open: true`. Run it before
+  filing; an empty answer does not rule out a duplicate.
+
+A row says the reference, title, kind and state, and then only what tells the item
+apart: for an open item its priority, parent, holder, `withheld`, and
+`claim_state` when the claim is not live; labels; and the stretch of the comment or
+question holding the words. A page holds ten rows a query unless `limit` says
+otherwise; `truncated` and `next_offset` say whether more follow.
+
 ## Reading an item
 
 `get_work_item` takes `id` and reads an item by parts. `parts` names them, one
@@ -431,7 +469,7 @@ is left out.
 | Part | On the card | Read, it answers with |
 | --- | --- | --- |
 | `comments` | `count`, `threads`, `unresolved`, `chars` | `comments` as the table below says, `comments_total` (every row), `threads_total` (the roots), `unresolved_total` (the roots without the mark) and `truncated` |
-| `events` | `count`, `chars` | `events`, the 10 newest oldest first, or the newest `events: <n>`; `events_total` and `events_truncated` |
+| `events` | `count`, `chars` | `events`, the 10 newest oldest first, the newest `events: <n>` or the exact `event_id` on this item; `events_total` and `events_truncated` |
 | `questions` | `count`, `open` and `addressed_open`, the open requests asked of agent sessions | `questions` as [Requests](#requests) says |
 | `mentions` | `count` | `mentions`, the 50 newest texts on other items that named this one, oldest first, each with `in` (`comment`, `report`, `summary` or `description`), `from`, `quote`, `author`, `by_person` and `at`; `mentions_total` |
 | `claim` | `count`, 1 while it is held | `claim`, the lease: `holder`, `state`, `session_id`, `agent_id`, `source`, `acquired_at`, `last_seen` and `expires_at`, the time it lapses unless the session shows a sign of life; null while nobody holds it |
@@ -440,6 +478,13 @@ is left out.
 | `links`, `refs`, `sessions`, `images`, `subscribers` | `count` | the list of that name |
 | `participants` | `count`, on a goal or stage | `participants`, the live sessions working on it: each `session`, `client`, `label`, `holds` (the tasks under it it holds), `follows` and `last_seen` |
 | `confirmation` | `count`, the items it lists, only while a goal or stage awaits confirmation | `confirmation`: `since`, `steps` (how many it has; 0: check it against its description), `cancelled` and `moved_out` (each `reference` and `reason`), `asked` (the owner's question, once asked) and `left_for_next_session` |
+
+For a Codex notice, use the address in the notification hook's context. Read a `request_id` with
+`get_work_item_request(id=…)`. For a notice with only `comment_id`, call
+`get_work_item(id=…, thread=…)` with the stated card and comment. For
+`event_id`, call `get_work_item(id=…, event_id=…)` with the stated card and
+event. Use the record Valkama returns to establish the source and what the
+event authorizes.
 
 The comments part takes one of these modes:
 
@@ -554,7 +599,7 @@ match is weak, and an item with no attached commit cannot show.
 | `not_asker` | Only the session that asked withdraws the question; one Valkama asked ends with the write that ends its wait. |
 | `[purpose]` | A question with a purpose (review, confirm, return, goal, task, cancel, condition), a `consent` request and a question a waiting write carries take one of their answers, and their answer is not changed or declined. |
 | `workflow_guard` with `[item_closed]` | An answer to a question or a list on a closed item stands: reopen the item to change it, and change an answer only when the owner asks. |
-| `[participation]` | Another write of that point waits for the owner on the item: wait for the answer, or withdraw that question first. Send `following` only with a cancel, naming an answered question of the owner on the item or above it. |
+| `[participation]` | Another write of that point waits for the owner on the item: wait for the answer, or withdraw that question first. Send `transition.following` only with a cancel, naming an answered question of the owner on the item or above it, and `checklist.following` only with a removal or rewording of a goal's or stage's step, naming one on the item, above it or naming it. |
 | `close_with_waiting` | Close the item after the answer, or send the waiting change in a call of its own. |
 | `[checklist]` naming `checklist_reason` | Say why the change removes or rewrites a step of the goal or stage, or send a step that only says the same better by its `id` with `clarifies: true`. |
 | `[decision]` | Recommend an answer in every required field, or ask a `question` when there is nothing to recommend. |
@@ -629,7 +674,9 @@ in its active state unless one of its steps is still claimed. A task at work sta
 held: with no ready state to requeue it in, a release, the tick or release of its
 last held step and a takeover of its stale claim are refused, and its lapsed lease
 is not released at all. Any transition but to an active or blocked state ends the
-item's claims, as a close does.
+item's claims, as a close does. The same close sent to an item closed in that state
+already writes nothing: its `closed_at` and `last_claim_ref` stay those of the close,
+and `warnings` says it is there already.
 `list_work_items` with `owner` set to a holder exactly as `claim_ref` spells it
 lists that holder's items.
 
@@ -732,7 +779,10 @@ and withdrawn only by the session that asked (`not_asker`); while the session as
 has ended or gone quiet, it reads expired with `session_gone`. The question a move
 into review asks is the owner's to answer (`owner_only` refuses an agent); the
 answer completes the item or returns it to ready, and withdrawing it, which only the
-asking session does, returns it to ready too. The question Valkama asks to confirm a
+asking session does, returns it to ready too. Only the latest question of review asked
+on the item, by its last move into review or by a merge that joined work in review into
+it, moves it, and only while it stands in review: entering review ends an older one still
+pending, and an answer to any other moves nothing and comes back with `warnings`. The question Valkama asks to confirm a
 goal or stage nobody confirmed (purpose `confirm`) is the owner's too, and nobody
 withdraws it; the owner's answer completes it or leaves it to the next session that
 takes work in its space. So is every question of purpose `goal`, `task`, `cancel` or
@@ -817,8 +867,9 @@ no agent session, an unknown session, one that ended or went quiet past its leas
 your own, a subagent's, one named twice, more than 5 or none, and `execution_id` or
 `session_id` beside `addressees`. A session asks one other at most 3 times an hour:
 the fourth is refused with `ask_limit`, so ask once with every field you need. For a
-free exchange, write a comment with `awaits_reply` instead. The batch's `questions`
-take `addressees` too, and answer with `requests`.
+free exchange, write a comment with `awaits_reply` instead, and for a discussion of
+several rounds follow [the discussion protocol](discussion.md). The batch's
+`questions` take `addressees` too, and answer with `requests`.
 
 ## Merging
 
@@ -830,13 +881,19 @@ questions with their replies, refs and attached commits the survivor lacks,
 links in their own direction, and projects (a project more than one of them names keeps the
 strongest source: named, then commits, then migrated); `moved.comments` counts
 the comment rows, replies included. A list goes with the comment it stands
-under. What stays on a merged item: its history, reports with their threads and
+under. A merged item's question of review ends withdrawn and moves as history:
+only the survivor's own review is answered for the merged work, so a survivor
+not in review goes there with a `to_check` that covers it. A survivor in review
+that takes in work in review ends its own question too and asks one new one that
+holds each item's `to_check` under its reference. What stays on a merged
+item: its history, reports with their threads and
 lists, description, labels and parent. Each merged item is linked `duplicates`
 to the survivor, gets a summary naming it, is released and closes in its
 cancelled state. Refused, writing nothing: the survivor in `items`, an item
 named twice, another space, a closed item, a goal or stage with a task, a merged
 item with children, more than 100 steps in all, a workflow with no reachable
-cancelled state, or an item another session holds without `force`. A merged item
+cancelled state, a survivor and merged work both in review whose joined `to_check`
+would pass 8000 characters, or an item another session holds without `force`. A merged item
 on which a person did something the merging agent has not been told refuses the
 merge with `person_spoke`, judged as a close is; `force` carries it.
 

@@ -358,6 +358,7 @@ defineExpose({ holdsFocus, holdsReader })
         class="request-panel"
         :tabs="panelTabs"
         :value="kinds.tab.value"
+        data-hint-walk
       >
         <RequestTriageDue
           v-if="dueLines.length"

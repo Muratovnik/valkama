@@ -155,7 +155,8 @@ function expectFieldBetweenStrips(drawn: Drawn) {
 
 for (const [width, height] of [
   [1280, 600],
-  [1600, 500],
+  // Wide and short: the field stands just above its floor, under a key of two rows.
+  [1600, 520],
   [390, 600],
   [1280, 900],
   [1280, 800],

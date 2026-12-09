@@ -33,9 +33,8 @@ Build = Callable[[str], tuple[Arguments, dict | None]]
 
 #: The string fields the server holds to no length of its own, each with why.
 NO_LENGTH_OF_THEIR_OWN = {
-    ("create_work_item", "steps[]"): "names a step of split_from; an unknown one is refused",
-    ("apply_work_item_changes", "convert.leftover.steps[]"): "names a step of the item;"
-    " an unknown one is refused",
+    ("apply_work_item_changes", "summary"): "a text is refused whatever its length, with"
+    " the object to send instead",
     ("get_work_item", "section"): "names a section; an unknown one is refused",
     ("get_work_item", "section[]"): "names a section; an unknown one is refused",
     ("read_work_item_image", "sha256"): "its pattern fixes 64 hexadecimal digits",
@@ -67,6 +66,14 @@ SPELLED_OUT_ONCE = {
     ("apply_work_item_changes", "comments[].list"): "comment.list",
     ("apply_work_item_changes", "summary.list"): "comment.list",
 }
+
+
+def object_form(schema: dict) -> dict:
+    """The object a parameter takes: itself, or its one object alternative where it also
+    admits a text."""
+
+    [taken] = [entry for entry in schema.get("anyOf", [schema]) if entry.get("type") == "object"]
+    return taken
 
 
 def string_fields(schema: dict, path: str = "") -> Iterator[tuple[str, dict]]:
@@ -194,6 +201,7 @@ class SchemaLimitTests(unittest.TestCase):
             ("create_work_item", "source"): plain(lambda v: new(source=v)),
             ("create_work_item", "parent"): plain(lambda v: new(parent=v)),
             ("create_work_item", "split_from"): plain(lambda v: new(split_from=v)),
+            ("create_work_item", "steps[]"): plain(lambda v: new(split_from=three, steps=[v])),
             ("create_work_item", "checklist.items[]"): plain(
                 lambda v: new(checklist={"items": [v]})
             ),
@@ -219,6 +227,7 @@ class SchemaLimitTests(unittest.TestCase):
             ("list_work_items", "label"): plain(lambda v: {"space": "LIM", "label": v}),
             ("get_work_item_chain", "id"): plain(lambda v: {"id": v}),
             ("search_work_items", "query"): plain(lambda v: {"query": v}),
+            ("search_work_items", "queries[]"): plain(lambda v: {"queries": ["first", v]}),
             ("search_work_items", "space"): plain(lambda v: {"query": "first", "space": v}),
             ("search_work_items", "label"): plain(lambda v: {"query": "first", "label": v}),
             ("claim_work_item", "id"): plain(lambda v: {"id": v}),
@@ -321,7 +330,12 @@ class SchemaLimitTests(unittest.TestCase):
                 "id": three,
                 "convert": {"to": "goal", "leftover": {"title": v, "steps": [step]}},
             },
+            "convert.leftover.steps[]": lambda v: {
+                "id": three,
+                "convert": {"to": "goal", "leftover": {"steps": [v]}},
+            },
             "checklist.items[]": lambda v: batch(checklist={"items": [v]}),
+            "checklist.following": lambda v: batch(checklist={"items": ["A"], "following": v}),
             "checklist.items[].id": lambda v: batch(checklist={"items": [{"id": v, "text": "A"}]}),
             "checklist.items[].text": lambda v: batch(checklist={"items": [{"text": v}]}),
             "checklist_reason": lambda v: batch(checklist={"items": ["A"]}, checklist_reason=v),
@@ -332,6 +346,7 @@ class SchemaLimitTests(unittest.TestCase):
                 "checklist_add": {"items": ["Another step"], "after": v},
             },
             "checklist_ticks[].item_id": lambda v: batch(checklist_ticks=[{"item_id": v}]),
+            "checklist_ticks[]": lambda v: batch(checklist_ticks=[v]),
             "refs[].value": lambda v: batch(refs=[{"kind": "memory", "value": v}]),
             "refs[].label": lambda v: batch(
                 refs=[{"kind": "memory", "value": "mem_one", "label": v}]
@@ -372,6 +387,7 @@ class SchemaLimitTests(unittest.TestCase):
                 summary={"done": "All.", "next": "None.", "mentions": [v]}
             ),
             "transition.state": lambda v: batch(transition={"state": v}),
+            "transition": lambda v: batch(transition=v),
             "transition.to_check": lambda v: batch(transition={"state": "review", "to_check": v}),
             "transition.cancels": lambda v: {
                 "id": self.goal,

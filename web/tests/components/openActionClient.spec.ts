@@ -85,7 +85,7 @@ describe("the executor's sign is its client's, as a tile draws it", () => {
     expect(marks).toEqual(['Claude Code', 'идёт'])
     expect(button.find('[data-mark="place"]').exists()).toBe(false)
     expect(button.attributes('aria-label')).toContain('в терминале')
-    expect(tooltipOf(button.element)?.note).toBe('идёт в терминале')
+    expect(tooltipOf(button.element)?.note).toBe('Claude Code · идёт в терминале')
     wrapper.unmount()
   })
 })

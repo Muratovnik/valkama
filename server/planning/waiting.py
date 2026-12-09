@@ -316,7 +316,7 @@ def delivered(conn: sqlite3.Connection, call: int) -> list[dict]:
         starts[container] = min(starts.get(container, int(from_call)), int(from_call))
     found = []
     for container, words in containers_left(conn, session, starts.items(), call):
-        said = [entry for _call, entry in words]
+        said = [person_events.for_write_answer(entry) for _call, entry in words]
         shown = said[-person_events.MOST_SHOWN :]
         item = read_model.item_by_id(conn, container)
         entry: dict = {

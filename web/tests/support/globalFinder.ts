@@ -42,3 +42,16 @@ export function finderResponse(query = 'needle'): GlobalPlanningSearch {
     ],
   }
 }
+
+/** Every code a skipped source can be named by, as the server sends it: the finder
+ * needs a text for each, and any other code reads as `other`. */
+export const SKIPPED_SOURCE_CODES = [
+  'store_not_attached',
+  'store_unreadable',
+  'store_ambiguous',
+  'attached_list_unreadable',
+  'space_missing',
+  'binding_conflict',
+  'search_failed',
+  'requests_unavailable',
+]

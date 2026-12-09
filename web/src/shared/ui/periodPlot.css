@@ -8,7 +8,8 @@
  */
 
 /* A plot wider than the chart scrolls here, and the page never does. A period scrolled to
-   stands clear of the scale, which stays over the plot's start. */
+   stands clear of the scale, which stays over the plot's start. The frame's width is what the
+   periods' room is laid out by (`cqi` in the plot). */
 .period-frame {
   --period-gutter: 0px;
 
@@ -18,9 +19,10 @@
   --period-fade-end: black;
 
   min-width: 0;
-  scroll-padding-inline-start: var(--period-gutter);
   overflow-x: auto;
   overscroll-behavior-inline: contain;
+  container: period-frame / inline-size;
+  scroll-padding-inline-start: var(--period-gutter);
 
   /* Periods that act: the frame reaches past the chart's end by the gap the plot keeps after
      its periods, where the focus ring of the last one is drawn whole. */
@@ -89,21 +91,40 @@
   padding-block-start: var(--space-2);
 
   /* Periods that act: each at least `--period-reach`, with the gap the periods keep between
-     them, so the plot is as wide as that takes and no narrower than its chart; an empty track
-     after them leaves a gap, so the periods still end on the chart's own edge. A floor any wider
-     would scroll a span the chart has room for: four weeks beside the rail at 1440px stand at
-     27px each, and an inline action's 28px scrolled them by a few pixels. The plot's box grows
-     with its tracks: the scale can stay in view only inside the box that holds it, and keeps its
-     width only in a track that does not give it up. */
+     them (`--period-least`), so the plot is as wide as that takes and no narrower than its chart;
+     an empty track after them leaves a gap, so the periods still end on the chart's own edge. A
+     floor any wider would scroll a span the chart has room for: four weeks beside the rail at
+     1440px stand at 27px each, and an inline action's 28px scrolled them by a few pixels. The
+     plot's box grows with its tracks: the scale can stay in view only inside the box that holds
+     it, and keeps its width only in a track that does not give it up.
+
+     A plot scrolls by a column at least, never by a sliver that brings no period into reach. The
+     periods' room (`--period-room`) is the frame's width less the scale, as `usePlotFrame` reads
+     it for the frame (`--period-gutter`), and the gap after the periods. A room short of the
+     floor fits all the same down to
+     `--period-fit`, where each period is narrowed by half a gap and still makes the target with
+     its half of the gap on either side, the first and the last with the one they have. A room
+     under that takes the floor, or the room and a column more where the floor is nearer than a
+     column, as a span of few periods is: the hours of «Today» beside the rail scrolled by 1 to
+     22px between frames of 636 and 657px. The step between the two is a clamp scaled past any
+     width, so the layout chooses it and no script measures the scroll and nudges the plot. */
   .period-acting > & {
+    --period-least: calc(
+      var(--period-count) * var(--period-reach) + (var(--period-count) - 1) * var(--space-half)
+    );
+    --period-fit: calc(var(--period-least) - var(--period-count) * var(--space-half) / 2);
+    --period-room: calc(100cqi - var(--period-gutter) - var(--space-2));
+
     grid-template-areas:
       'scale field .'
       '. axis .';
     grid-template-columns:
       max-content
       minmax(
-        calc(
-          var(--period-count) * var(--period-reach) + (var(--period-count) - 1) * var(--space-half)
+        max(
+          min(var(--period-least), var(--period-room)),
+          max(var(--period-least), var(--period-room) + var(--period-reach)) -
+            clamp(0px, (var(--period-room) - var(--period-fit)) * 1000000, 1000000px)
         ),
         1fr
       )

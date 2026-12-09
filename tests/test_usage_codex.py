@@ -26,6 +26,32 @@ class CodexCase(Case):
 
 
 class CodexTests(CodexCase):
+    def test_both_rollout_formats_price_each_record_at_its_date(self) -> None:
+        usage = {"input_tokens": 100_000, "output_tokens": 1_000}
+        records = (
+            ("token_usage_record", {"usage": usage}),
+            (
+                "event_msg",
+                {
+                    "type": "token_count",
+                    "info": {"total_token_usage": usage, "last_token_usage": usage},
+                },
+            ),
+        )
+        for kind, payload in records:
+            for at, expected in (("2026-11-30T20:00:00Z", 0.42), ("2026-12-01T20:00:00Z", 0.53)):
+                with self.subTest(kind=kind, at=at):
+                    step = codex_step(
+                        {"type": kind, "timestamp": at, "payload": payload},
+                        {"model": "gpt-5.6-sol"},
+                    )
+                    self.assertIsNotNone(step)
+                    assert step is not None
+                    self.assertEqual(len(step.parts), 1)
+                    cost = step.parts[0].cost
+                    assert cost is not None
+                    self.assertAlmostEqual(cost, expected)
+
     def test_a_turn_counts_and_the_idle_time_after_it_does_not(self) -> None:
         run = self.rollout()
         self.ticks((0, 2 * HOUR))

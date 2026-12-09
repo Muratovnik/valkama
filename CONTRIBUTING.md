@@ -40,16 +40,15 @@ and the desktop app from source and rebuild them.
 
 Run all of these once, from the repository root, on the head that is about to
 go further: before you open a pull request, install the change or cut a release.
-While you work, run the targeted checks instead: between commits,
-`tests/affected.py` (below) picks the tests a change reaches. GitHub CI runs the
-same pinned Python, web, and desktop gates on Windows; run them locally first so
-a remote runner is not the first place the change is exercised.
+Run targeted checks while editing and verify the full task range before
+handoff. GitHub CI runs the same pinned Python, web, and desktop gates on
+Windows. Run them locally first.
 
 ```powershell
 python -m ruff check .
 python -m ruff format --check .
 python tests/commit_subjects.py
-python .github/relkit.pyz audit --history
+./.github/relkit.ps1 audit --history
 typos
 vulture server tests valkama.py vulture_whitelist.py --min-confidence 60
 mypy
@@ -75,10 +74,10 @@ first on `PATH` when you run `semgrep`.
 
 The history audit reads every commit and needs a clean tracked tree, so it runs
 on the clean head before publication, not between commits. Before each commit,
-`python .github/relkit.pyz audit --staged` checks what is about to be committed.
+`./.github/relkit.ps1 audit --staged` checks what is about to be committed.
 
-An owner checkout additionally runs `python .github/relkit.pyz protect install`
-once and `python .github/relkit.pyz audit --history --owner` before publication.
+An owner checkout additionally runs `./.github/relkit.ps1 protect install`
+once and `./.github/relkit.ps1 audit --history --owner` before publication.
 
 `tests/isolated.py` runs that list in one call, in a throwaway profile, so a run
 cannot write test projects or a store into your own. Run it with the virtual
@@ -118,12 +117,16 @@ commands of the migration itself run on the copy and your copied project registr
 `projects upgrade`, `projects map-items` and `migrate work-model`. Each writes its
 log under `logs/`, and one that fails stops the start, naming its log.
 
-Between commits, `tests/affected.py` picks the Python test modules a change
-reaches and runs them:
+Before handing off a task, run the [handoff checks](AGENTS.md#checks) on its
+final commit. Use `BASE..HEAD` to include changes from every commit in the task.
+Set `$base` to the last verified base revision and `$out` to the result
+directory for the revision you are handing off. An intermediate commit used on
+its own needs its own checks and record. The targeted step uses
+`tests/affected.py` to select and run the Python modules reached by the range:
 
 ```powershell
-# After a commit: the modules HEAD's change reaches, run with unittest.
-.venv/Scripts/python tests/affected.py HEAD~1..HEAD
+# Record the targeted tests for the full task range.
+.venv/Scripts/python tests/run_record.py run --out $out -- python tests/affected.py "${base}..HEAD"
 
 # The same for the index or, with neither, the working tree; --why says
 # why each module was picked, --list only names them.
@@ -137,7 +140,7 @@ a fixture or `valkama.py`, when the changed file is under a directory it reads
 whole and declares in `READS_DIRECTORIES = ("docs",)`, or when it is one of the
 modules that hold a whole surface of the server, which run on every change
 under `server/`. The modules that take over a minute, `SLOW` in the script with
-the reason for each, are left to the whole suite unless the change edits one: the
+the reason for each, are left to the whole suite unless the range edits one: the
 run names each it left out, and `--with-slow` runs them too. A test that reads
 a directory of the repository whole declares it. `tests/test_affected_readers.py` fails one that does not, for the reads it
 can see: a call of `rglob`, `glob`, `iterdir` or `walk` on a path, of
@@ -153,9 +156,9 @@ more than a quarter of the test modules runs under the machine's heavy-test
 lock, as the gates' `unittest` step does. For a change
 under `web/` the script prints the `npx vitest related` command to run from
 `web/` and runs no node itself. It picks no browser spec: those are chosen by
-the route, fixture or page helper they rely on, not by import. It is the
-targeted run between commits, not the gates: the full list above still runs
-once, on the head that goes to a pull request, an install or a release.
+the route, fixture or page helper they rely on, not by import. Run the full
+gate list above once on the head that goes to a pull request, an install or
+a release.
 
 ## Rules that will send a pull request back
 
@@ -190,6 +193,9 @@ something once.
    `tests/test_store_schema_pin.py` fails a declaration change without the raise.
 
 6. **Supported external MCP handshake and tool schemas stay compatible.**
+   Before changing either, read [ADR 0014](docs/decisions/0014-work-model-breaks-the-planning-schemas.md)
+   for the sole exception and its scope in Valkama 3.0. Consult the
+   [connection contract](docs/connection-contract.md) for how clients connect.
    Existing local data instead crosses a model change through a verified
    backup, one forward-only migration, and a tested restore path. The runtime
    keeps one schema; it does not keep parallel readers or writers. Somebody's
@@ -243,19 +249,19 @@ those. `tests/test_docs_lifecycle.py` refuses a document under `docs/`, outside
 
 ## Releasing
 
-A release is cut with the Release Kit bundled at `.github/relkit.pyz`, whose
-settings are `[release]` in `relkit.toml`. It runs `windows/release.py check`,
-`build` and `smoke`, each with the interpreter that launched it, so launch it
-with the project's virtual environment, not whatever `python` comes first on
-`PATH`:
+Release Kit runs the build in `.github/relkit.pin` through the PowerShell
+wrapper. Its `[release]` settings in `relkit.toml` select `windows/release.py
+check`, `build` and `smoke`. Activate the project's virtual environment before
+running Release Kit so it finds the pinned Python dependencies through PATH.
 
 ```powershell
 uv venv .venv --python 3.15              # or: python -m venv .venv
 uv pip install --python .venv/Scripts/python.exe -r requirements-dev.txt
 uv venv .venv-semgrep --python 3.14
 uv pip install --python .venv-semgrep/Scripts/python.exe -r requirements-semgrep.txt
-.venv/Scripts/python windows/release.py scope
-.venv/Scripts/python .github/relkit.pyz release prepare <version>
+. ./.venv/Scripts/Activate.ps1
+python windows/release.py scope
+./.github/relkit.ps1 release prepare <version>
 ```
 
 `scope` checks that no open bug is bound to the version in `VERSION`. A bug is
@@ -313,7 +319,7 @@ Write and commit the entry before `release prepare`. Release Kit composes it fro
 the history since the previous release:
 
 ```powershell
-python .github/relkit.pyz notes v<next> --draft --from-tag v<prev> --write
+./.github/relkit.ps1 notes v<next> --draft --from-tag v<prev> --write
 ```
 
 `--write` inserts the entry into `CHANGELOG.md` above the previous release's and
@@ -352,7 +358,7 @@ people who use the release:
 Then read the entry back as the release will:
 
 ```powershell
-python .github/relkit.pyz notes v<next>
+./.github/relkit.ps1 notes v<next>
 ```
 
 It prints the entry, or refuses it naming the line and the rule it breaks: the
@@ -396,8 +402,8 @@ run first, by the same commands, and `prepare` runs as soon as they pass:
    to both:
 
    ```powershell
-   .venv/Scripts/python .github/relkit.pyz audit
-   .venv/Scripts/python .github/relkit.pyz audit --history
+   ./.github/relkit.ps1 audit
+   ./.github/relkit.ps1 audit --history
    ```
 
 4. `build` and `smoke` as `[release]` in `relkit.toml` declares them, run the
@@ -429,11 +435,12 @@ run first, by the same commands, and `prepare` runs as soon as they pass:
    `npm run test:browser:allowed` in `web/`, under `tests/run_record.py run`,
    which the runner requires of it.
 
-Publication follows, on the day of it:
+Activate the same virtual environment in the shell that will publish:
 
 ```powershell
-.venv/Scripts/python .github/relkit.pyz release plan <version>
-.venv/Scripts/python .github/relkit.pyz release run <version> --publish --plan-hash <hash>
+. ./.venv/Scripts/Activate.ps1
+./.github/relkit.ps1 release plan <version>
+./.github/relkit.ps1 release run <version> --publish --plan-hash <hash>
 ```
 
 `plan` prints the plan, binds the prepared candidate to it and prints its

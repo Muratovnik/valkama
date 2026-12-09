@@ -8,6 +8,7 @@ import {
   planningSpaceRefSchema,
   planningTargetSchema,
 } from '@/shared/api/planningTarget.ts'
+import { serverText } from '@/shared/api/planningText.ts'
 import { ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 
 const FIELD_ID = /^[a-z][a-z0-9_-]{0,63}$/u
@@ -195,6 +196,8 @@ const requestSchema = strictObject({
   /** The write the question is about, which waits for the owner; only on such a question. */
   action: actionSchema.optional(),
   carried_out: carriedOutSchema.optional(),
+  /** Why an answer carried nothing out, on the answer's own record only: a review question that no longer applies. */
+  warnings: z.array(serverText()).optional(),
 })
   .refine(
     (request) => new Set(request.fields.map((field) => field.id)).size === request.fields.length,

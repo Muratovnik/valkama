@@ -22,7 +22,9 @@
  * from the top left corner. The host keeps the card in hand while the focus goes from it into
  * its labels or the list of one (`keeps`), and until the operator leaves them for anywhere but
  * that card (`release`). A label the focus or an open list is on stays where it stood when the
- * camera's move or a merge would take it away, until the operator leaves it.
+ * camera's move or a merge would take it away, until the operator leaves it. Where the field
+ * shrinks under it, it stays at that place along its edge, held inside the field as it is now
+ * (`withKept`), so neither it nor the list it opens is left outside the window.
  *
  * A wheel over a label zooms the field under it, as it would over the field.
  *
@@ -33,6 +35,7 @@ import { computed, onScopeDispose, ref, shallowRef, useTemplateRef, watch } from
 import { useI18n } from 'vue-i18n'
 
 import { useVueFlow } from '@vue-flow/core'
+import { useElementSize, useWindowSize } from '@vueuse/core'
 
 import {
   EDGE_LABEL,
@@ -41,6 +44,7 @@ import {
   labelWidth,
   leaving,
   taskEnds,
+  withKept,
 } from '@/widgets/work-item-graph/utils/graphEdgeLabels.ts'
 import type {
   EdgeLabel,
@@ -52,6 +56,8 @@ import { GRAPH_FLOW_ID } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type { GraphLayout } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
+import { overlayPagePointerSurface } from '@/shared/ui/overlayStack.ts'
+import { vScrimOpening } from '@/shared/ui/scrimOpenings.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
@@ -65,14 +71,33 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  /** Bring the drawn end `end` into sight; `keyboard` takes the focus there too. */
-  go: [end: string, keyboard: boolean]
+  /** Bring the drawn end into sight. While the drawer is open, only the visible width is usable. */
+  go: [end: string, keyboard: boolean, visibleWidth?: number]
   /** The operator has left the labels of `task`, for somewhere other than its card. */
   release: [task: string]
 }>()
 
 const { t } = useI18n()
 const { dimensions, viewport, vueFlowRef } = useVueFlow({ id: GRAPH_FLOW_ID })
+const drawer = computed(overlayPagePointerSurface)
+const { width: drawerWidth } = useElementSize(drawer, undefined, { box: 'border-box' })
+const { width: windowWidth } = useWindowSize()
+const pointerOnly = computed(() => drawer.value !== null)
+const labelTabIndex = computed(() => (pointerOnly.value ? -1 : undefined))
+const visibleWidth = computed(() => {
+  const width = dimensions.value.width
+  const field = vueFlowRef.value
+  const surface = drawer.value
+  if (!surface || !field) return width
+  // The grip reaches into the field, and moves with the drawer during its slide.
+  const grip = surface.querySelector(':scope > [data-overlay-resizer]')
+  const gripOutset = grip
+    ? Math.max(0, surface.getBoundingClientRect().left - grip.getBoundingClientRect().left)
+    : 0
+  // The drawer comes in from the right. Use its settled width throughout the slide.
+  const edge = windowWidth.value - (drawerWidth.value || surface.offsetWidth) - gripOutset
+  return Math.max(0, Math.min(width, edge - field.getBoundingClientRect().left))
+})
 
 const ends = computed(() => taskEnds(props.placed, props.task))
 
@@ -103,12 +128,16 @@ const mergedWidth = (count: number) => labelWidth(t('graph.edgeLabel.more', { co
 /** The labels for the camera as it stands now: none while the task in hand has no drawn line. */
 function update() {
   frame = 0
-  if (ends.value.length === 0) {
+  if (ends.value.length === 0 || !visibleWidth.value) {
     labels.value = []
     return
   }
   const camera = viewport.value
-  const size = { width: dimensions.value.width, height: dimensions.value.height }
+  const size = {
+    width: visibleWidth.value,
+    height: dimensions.value.height,
+    rightCovered: pointerOnly.value,
+  }
   const leavingEnds = ends.value.flatMap((end): LeavingEnd<TaskEnd>[] => {
     if (inSight(end.box, camera, size)) return []
     const at = leaving(end.route, camera, size, EDGE_LABEL.inset)
@@ -119,8 +148,7 @@ function update() {
     (label) => ({ ...label, key: keyOf(label.members) }),
   )
   const kept = new Set([focusedKey.value, openKey.value])
-  for (const label of now) kept.delete(label.key)
-  labels.value = [...now, ...labels.value.filter((label) => kept.has(label.key))]
+  labels.value = withKept(now, labels.value, kept, size)
 }
 
 let frame = 0
@@ -133,7 +161,7 @@ let frame = 0
 watch(
   () =>
     ends.value.length > 0
-      ? [ends.value, viewport.value, dimensions.value.width, dimensions.value.height]
+      ? [ends.value, viewport.value, visibleWidth.value, dimensions.value.height]
       : null,
   () => {
     if (frame === 0) frame = requestAnimationFrame(update)
@@ -167,13 +195,22 @@ function entries(label: Label): MenuEntry[] {
       label: t(end.folded ? 'graph.edgeLabel.entryFolded' : 'graph.edgeLabel.entry', named),
       // The choice takes the focus to its task, once the list has gone.
       opens: true,
-      select: () => emit('go', end.end, true),
+      select: () => goTo(end, true),
     }
   })
 }
 
+function goTo(end: TaskEnd, keyboard: boolean) {
+  emit(
+    'go',
+    end.end,
+    keyboard && !pointerOnly.value,
+    pointerOnly.value ? visibleWidth.value : undefined,
+  )
+}
+
 /** A press of the pointer sends a click with a count; Enter and Space send one without. */
-const go = (end: TaskEnd, event: MouseEvent) => emit('go', end.end, event.detail === 0)
+const go = (end: TaskEnd, event: MouseEvent) => goTo(end, event.detail === 0)
 
 const root = useTemplateRef<HTMLElement>('root')
 
@@ -209,6 +246,7 @@ function onOpen(key: string, open: boolean) {
     return
   }
   openKey.value = null
+  if (pointerOnly.value) return
   settling = window.setTimeout(() => {
     settling = window.setTimeout(() => {
       if (root.value?.contains(document.activeElement)) return
@@ -221,6 +259,7 @@ onScopeDispose(() => window.clearTimeout(settling))
 
 /** A wheel over a label is the field's: handed to the drawing Vue Flow zooms. */
 function onWheel(event: WheelEvent) {
+  if (pointerOnly.value) return
   const drawing = vueFlowRef.value?.querySelector('.vue-flow__viewport')
   if (!drawing) return
   event.preventDefault()
@@ -251,11 +290,13 @@ defineExpose({
     >
       <button
         v-if="label.members.length === 1"
+        v-scrim-opening="pointerOnly"
         v-tooltip.detail="hint(label.members[0])"
         class="graph-edge-label reach reach-box"
         type="button"
         :data-edge-label="label.key"
         :aria-label="t('graph.edgeLabel.go', { reference: words(label.members[0]) })"
+        :tabindex="labelTabIndex"
         @mousedown.prevent
         @click="(event) => go(label.members[0], event)"
       >
@@ -270,14 +311,17 @@ defineExpose({
         :entries="entries(label)"
         :label="mergedName(label)"
         :open="isOpen(label)"
+        :keep-focus="pointerOnly"
         @update:open="(open) => onOpen(label.key, open)"
       >
         <template #trigger>
           <button
+            v-scrim-opening="pointerOnly"
             class="graph-edge-label reach reach-box"
             type="button"
             :data-edge-label="label.key"
             :aria-label="mergedName(label)"
+            :tabindex="labelTabIndex"
           >
             <VIcon
               :name="ARROWS[label.place.side]"

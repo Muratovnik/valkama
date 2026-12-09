@@ -12,7 +12,7 @@
  * work whose organization nobody recorded is no account and marks nothing. The marks are the ones
  * read with the answer shown; a read of the accounts that failed is said where the page says its
  * reads failed (`useUsageRead`), and the chart draws no mark rather than a note of its own, its
- * legend keeping the room of the mark's key (`unread`).
+ * legend keeping the room of the mark's key (`unread`), as it does while the accounts are read.
  *
  * Each period that has begun is a control, in the chart and in its table, that narrows the view to
  * that period alone and breaks it down by task: a day, an hour of a single day or a minute of the
@@ -34,11 +34,28 @@
  * short mark at its height on the same scale, named in the legend and said in the period's hint
  * and the table; while those steps are read, and when they could not be read, there is no mark,
  * and the page says the read failed where it says its reads fail (`useUsageRead`); the legend
- * keeps the room of the key of a mark whose read failed, so the retry that reads it moves nothing.
+ * keeps the room of the key of a mark whose read is under way or failed, so the read that lands
+ * after the chart, or the retry that reads it, moves nothing. A read that lands with nothing to
+ * mark, no step of the period before above zero in the measure or no change of the accounts,
+ * drops its key.
  *
  * Split by a second dimension (`across`), the answer is read by both and the stack is of its
  * pairs, «claude-opus-5-5 · high», each in its hue of the page, the rest folded into «other» as
  * values are; a pair's segment acts as its first value does.
+ *
+ * Under the cost or the tokens, a step's hint says what an hour of agent time took of them in that
+ * step, as the summary tiles say it of the period (`perHour`), first among what it says of the
+ * step: «An estimate at API prices of an hour of agent time: $17.9/h», named as the tiles' line
+ * is, the cost's as an estimate, and keyed `per-hour` (`data-note`). It is a line across the hint
+ * and not a row of its figures, so a hint narrowed beside its column on a phone keeps the room of
+ * its names. It is a ratio, so it reads the same at every step: an hour or a minute is priced by
+ * the agent time it holds as a day is, and the step still running by the time it has worked so
+ * far. A step that worked no time, or has no figure in the measure, has no line, nor has any step
+ * under the time; it has no «was», since the step compared with is said beside the sum. The chart
+ * draws no axis for it, and its table no column.
+ *
+ * A chart that fills (`fill`) takes the rest of the column its host lays it in, its plot growing
+ * over its own height (`ChartSection`, `PeriodColumns`); as its table it stands at the table's.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -54,6 +71,7 @@ import { stepsSpan } from '@/pages/analytics/utils/analyticsPeriod.ts'
 import type { OwnPeriod } from '@/pages/analytics/utils/analyticsPeriod.ts'
 import { accountChanges, dayColumns, stackLines } from '@/pages/analytics/utils/dayFigures.ts'
 import type { StackLine } from '@/pages/analytics/utils/dayFigures.ts'
+import { perHour } from '@/pages/analytics/utils/panelAnswer.ts'
 import { figureOf, spentOf } from '@/pages/analytics/utils/usageFigures.ts'
 
 import { MEASURES } from '@/shared/api/analyticsAddress.ts'
@@ -75,6 +93,8 @@ const props = defineProps<{
   across?: UsageDimension | null
   /** The steps of the period before, to mark over each column; none marked without. */
   before?: BeforeSteps | null
+  /** Whether the drawn chart takes the rest of its host's column, its plot growing into it. */
+  fill?: boolean
   /** Whether the period is live, «Now» or «Today»: its chart opens on the step running. */
   live?: boolean
   /** Why the last press here did not narrow the view, in words; empty otherwise. */
@@ -108,18 +128,39 @@ const titles = computed(() =>
 /** The steps of the period before, when they were read. */
 const beforeSteps = computed(() => (Array.isArray(props.before) ? props.before : null))
 
-/** The marks whose read failed: the steps of the period before, the accounts. */
+/** Whether a read the chart's marks wait on has not brought them: it is under way, or failed. */
+const unreadAs = (read: AccountsRead | BeforeSteps | null | undefined) =>
+  read === 'loading' || read === 'failed'
+
+/**
+ * The marks whose read is under way or failed: the steps of the period before, the accounts. Their
+ * keys keep their room from the chart's first drawing, so the read that lands after it moves
+ * nothing under the legend.
+ */
 const unread = computed(() => {
-  const failed: PeriodLayer[] = []
-  if (props.before === 'failed') failed.push('outline')
-  if (props.accounts === 'failed') failed.push('change')
-  return failed
+  const held: PeriodLayer[] = []
+  if (unreadAs(props.before)) held.push('outline')
+  if (unreadAs(props.accounts)) held.push('change')
+  return held
 })
 
 /** What the step compared with the column at `index` holds; nothing when none is compared. */
 function beforeOf(index: number) {
   const step = beforeSteps.value?.[index]
   return step ? { before: figureOf(props.measure, spentOf(step)) } : {}
+}
+
+/**
+ * What an hour of agent time took in the step at `index`, as its hint says it under its rows;
+ * nothing under the time, or for a step with no agent time or no figure in the measure.
+ */
+function hourPriceOf(index: number) {
+  const point = props.usage.series[index]
+  if (!point || props.measure === 'time') return {}
+  const rate = perHour(props.measure, spentOf(point), null)
+  if (!rate) return {}
+  const said = words.perHour(props.measure, rate)
+  return { aside: { key: 'per-hour', name: said.detail, figure: said.line } }
 }
 
 /** A series' name: its value's, or «Other» for the rest. */
@@ -188,6 +229,7 @@ const chart = computed<PeriodChartProps>(() => ({
     ...column,
     ...words.stepName(column.key, step.value),
     ...beforeOf(index),
+    ...hourPriceOf(index),
     ...actionOf(index),
   })),
   formatShare: words.markShare,
@@ -229,10 +271,12 @@ function frame(firstKey: string, lastKey: string) {
     :title="title"
     :titles="titles"
     :notice="notice"
+    :fill="fill"
   >
     <template #chart>
       <PeriodColumns
         v-bind="chart"
+        :fill="fill"
         :live="live"
         frames
         @period="period"

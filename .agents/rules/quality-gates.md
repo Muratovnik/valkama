@@ -227,7 +227,7 @@ imports or names, the rest of `web/` but `web/dist`, `BROWSER_READS`, and, for a
 `server-` spec in a run whose log shows its project ran, `SERVER_READS`; a failed
 run counts once a newer run passed each spec that did not pass, if a change
 reached it; the vendored
-`.github/relkit.pyz` touches the release audit,
+Release Kit pin and wrappers in `.github/` touch the release audit,
 the test modules that name it and the coverage report; the other top-level paths,
 which `EVERY_STEP` in `tests/record_chain.py` lists and a test holds every
 tracked path to, touch every step. A touched step
@@ -241,7 +241,12 @@ script runs, including those the scripts it runs reach, so a touched one of them
 needs no run of its own. The same step is the same words in the same directory, for
 the browser runner but its list file, whose specs `run` keeps. The chain's Python reach is this
 checkout's import graph, so a worktree's chain is checked with that worktree's
-own `tests/run_record.py`. `check --specs-out FILE` writes what of the browser
+own `tests/run_record.py`. Reuse a passing step on the integrated head when its
+command and effective inputs still match. For `.gitattributes`, compare the
+effective attributes of files each step reads. For `.heavy-gate.toml`, compare
+the execution settings of the kinds used by the step. Tests that read either
+configuration file still count it as an input.
+`check --specs-out FILE` writes what of the browser
 suite the chain needs run again, as `check --help` says; the `server-` specs
 of a list run apart, with `--project=server` and `VALKAMA_BROWSER_STORE`
 naming an empty directory.

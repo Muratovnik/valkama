@@ -32,6 +32,7 @@ const documentBeside = useDocumentPane('card', () => props.label)
     :storage-key="INSPECTOR_DRAWER_STORAGE_KEY"
     :pane="documentBeside.pane"
     :pane-room="BOARD_ROOM_BESIDE_DOCUMENT"
+    allow-page-pointer
     @close="emit('close')"
     @pane-close="documentBeside.close"
     @pane-fit="documentBeside.stand"

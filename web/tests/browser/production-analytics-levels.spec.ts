@@ -23,10 +23,21 @@ import { quotaOfSix } from '../fixtures/quota.ts'
 import { NOW, openReport, pageAt, record, serve, serveQuota } from './analyticsPage.ts'
 import { test } from './test.ts'
 
-/** The air between each two parts of what `selector` holds that stand one under the other. */
+/**
+ * The air between each two parts of what `selector` holds that stand one under the other. A part
+ * is a box the level lays out: an element shown as `display: contents` draws no box of its own,
+ * so what it holds stands in its place, as the overview's chart stands in its wrapper. Read as one
+ * box of no height, the wrapper once dropped out and the figures and the cards measured 359 pixels
+ * apart across the chart.
+ */
 const gaps = (page: Page, selector: string) =>
   page.evaluate((body) => {
+    const laidOut = (part: Element): Element[] =>
+      getComputedStyle(part).display === 'contents'
+        ? [...part.children].flatMap((child) => laidOut(child))
+        : [part]
     const parts = [...(document.querySelector(body)?.children ?? [])]
+      .flatMap((part) => laidOut(part))
       .map((part) => part.getBoundingClientRect())
       .filter((box) => box.height > 0)
     return parts.slice(1).flatMap((box, index) => {

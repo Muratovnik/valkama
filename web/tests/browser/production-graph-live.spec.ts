@@ -1,8 +1,8 @@
 /**
  * Live work as the read model carries it, on the whole space's graph: a card
  * an agent's turn works on says «working», one its session holds aside «held», and
- * nothing on the field moves, neither a sign nor a line, so the field offers nothing
- * to stop.
+ * nothing on the field moves but the dots that run along a line work goes on along
+ * (`production-graph-live-flow.spec.ts`): no sign, no ring and no line.
  *
  * Served the broad synthetic space with `live_work` for each of its live claims.
  */
@@ -35,8 +35,9 @@ async function serveLiveSpace(page: Page, { holder = '' } = {}) {
 
 /**
  * Every animation the document runs on something inside the field, by name: a CSS
- * animation's or transition's own, or the script's id. The whole document's list, so an
- * animation is found wherever its target stands under the field.
+ * animation's or transition's own, or the script's id; a dot that runs along a live line
+ * (`data-flow-line`) as `dot`. The whole document's list, so an animation is found wherever
+ * its target stands under the field.
  */
 const animationsInField = (page: Page) =>
   page.evaluate(() => {
@@ -45,14 +46,26 @@ const animationsInField = (page: Page) =>
     return document.getAnimations().flatMap((animation) => {
       const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null
       if (!target || !field.contains(target)) return []
+      if (target instanceof HTMLElement && target.dataset.flowLine !== undefined) return ['dot']
       if (animation instanceof CSSAnimation) return [animation.animationName]
       if (animation instanceof CSSTransition) return [animation.transitionProperty]
       return [animation.id]
     })
   })
 
+/**
+ * The animations inside the field of anything but a dot, by name. Whether a line in sight
+ * carries dots, and that every dot runs, is `production-graph-live-flow.spec.ts`'s: at a
+ * phone's width the field opens at the drawing's beginning and goes no further out, so no
+ * live line need stand in sight here.
+ */
+async function othersInField(page: Page) {
+  const moving = await animationsInField(page)
+  return moving.filter((name) => name !== 'dot')
+}
+
 for (const width of [1500, 390]) {
-  test(`nothing on the field moves while live work is drawn on it at ${width}px`, async ({
+  test(`nothing on the field moves but the dots of work going on at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -67,8 +80,8 @@ for (const width of [1500, 390]) {
       'held',
     )
     await expect(page.locator('.graph-flow .vue-flow__edge.graph-edge.live').first()).toBeAttached()
-    // The field eases in once as it settles; past that, nothing inside it runs.
-    await expect.poll(() => animationsInField(page)).toEqual([])
+    // The field eases in once as it settles; past that, nothing inside it runs but a dot.
+    await expect.poll(() => othersInField(page)).toEqual([])
   })
 }
 

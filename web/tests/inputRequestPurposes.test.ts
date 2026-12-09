@@ -228,4 +228,17 @@ describe("the record of the owner's answer", () => {
       expect(() => validateInputRequestDetail(answered(carried)), JSON.stringify(carried)).toThrow()
     }
   })
+
+  it('reads why an answer that no longer applies carried nothing out', () => {
+    const entry = question(9, 'triage')
+    const warning = 'this review question no longer applies: TASK-9 is not in review'
+    const request = { ...(entry.request as object), warnings: [warning] }
+    const read = validateInputRequestDetail({
+      interface_version: 'valkama-planning-requests',
+      ...entry,
+      request,
+    })
+    expect(read.request.warnings).toEqual([warning])
+    expect(read.request.carried_out).toBeUndefined()
+  })
 })

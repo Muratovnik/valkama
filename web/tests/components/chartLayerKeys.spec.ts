@@ -8,12 +8,20 @@
  * The hatch of a period still running, a step line's readings and its now are no layer, and their
  * keys do not act. A layer the chart lacks because its read failed keeps its key's room in the
  * legend, unseen, so nothing under the legend moves when a later read brings it (DESIGN,
- * Analytics: nothing moves when a failure is said or when the next answer replaces it); a layer
- * the chart lacks with nothing failed drops its key.
+ * Analytics: nothing moves when a failure is said or when the next answer replaces it); so does a
+ * layer of the day chart whose read is still under way (DESIGN, Analytics, the legend's rule: from
+ * the chart's first drawing until a read brings it); a layer the chart lacks with nothing failed
+ * or under way, or whose read landed with nothing to key, drops its key.
  */
 import { mount } from '@vue/test-utils'
+import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import SpendingDays from '@/pages/analytics/components/SpendingDays.vue'
+import type { BeforeSteps } from '@/pages/analytics/composables/usePeriodBefore.ts'
+import type { AccountsRead } from '@/pages/analytics/composables/useUsageRead.ts'
+
+import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
 import type {
   PeriodChartProps,
   PeriodColumn,
@@ -23,6 +31,9 @@ import type {
 import PeriodColumns from '@/shared/ui/PeriodColumns.vue'
 import type { StepAhead } from '@/shared/ui/windowGeometry.ts'
 
+import { seatValue, task, usageAnswer } from '../fixtures/analytics.ts'
+import type { Stretch } from '../fixtures/analytics.ts'
+import { analyticsI18n } from '../support/analyticsReads.ts'
 import { HOUR, openLine, point, pointAt, START } from '../support/stepLineMount.ts'
 
 const words: PeriodWords = {
@@ -76,8 +87,10 @@ function mountDays(given: Partial<PeriodChartProps> = {}) {
 }
 
 type Chart = ReturnType<typeof mountDays>
+/** A mounted chart or a host of one, read by its legend's hooks. */
+type Host = Pick<VueWrapper, 'findAll' | 'get'>
 
-const legendKey = (chart: Chart, mark: string) =>
+const legendKey = (chart: Host, mark: string) =>
   chart.get(`[data-hint-list="legend"] [data-mark="${mark}"]`)
 /** The figure at the top of the value axis, in hours. */
 const top = (chart: Chart) =>
@@ -160,8 +173,8 @@ const unreadDays = {
   marks: [],
 }
 /** The lines of the legend, and those whose key keeps its room unseen, by the mark they key. */
-const legendLines = (chart: Chart) => chart.findAll('[data-hint-list="legend"] li')
-const unseenKeys = (chart: Chart) =>
+const legendLines = (chart: Host) => chart.findAll('[data-hint-list="legend"] li')
+const unseenKeys = (chart: Host) =>
   chart
     .findAll('[data-hint-list="legend"] [data-unseen] [data-mark]')
     .map((key) => [key.attributes('data-mark'), key.text()])
@@ -201,6 +214,99 @@ describe('the keys of the layers whose read failed', () => {
     expect(legendLines(chart)).toHaveLength(3)
     expect(chart.findAll('[data-hint-list="legend"] [data-mark="outline"]')).toHaveLength(0)
     expect(chart.findAll('[data-hint-list="legend"] [data-mark="change"]')).toHaveLength(0)
+  })
+})
+
+/** Monday to Wednesday afternoon, Wednesday still running. */
+const MONDAY = new Date(2026, 10, 9)
+const WEDNESDAY = new Date(2026, 10, 11, 14, 30)
+const A = 'org-a/acc-a'
+const B = 'org-a/acc-b'
+
+/** An hour of `group` on each day of three from `first`, or on none. */
+const threeDays = (first: Date, groupBy: UsageDimension[], groups: readonly Stretch['group'][]) =>
+  usageAnswer({
+    first,
+    days: 3,
+    groupBy,
+    stretches: groups.map((group, day) => ({ day, group, spend: { seconds: 3600 } })),
+  }).usage
+
+/** The week's days by two tasks, the running one hatched. */
+const days = usageAnswer({
+  first: MONDAY,
+  days: 3,
+  end: WEDNESDAY,
+  groupBy: ['work_item'],
+  stretches: [0, 1, 2].map((day) => ({
+    day,
+    group: { work_item: task(1 + (day % 2), `Task ${1 + (day % 2)}`) },
+    spend: { seconds: 3600 },
+  })),
+}).usage
+const WEEK_BEFORE = new Date(2026, 10, 2)
+/** The reads the marks wait on, landed with a layer: an hour a day before, a new account on Wednesday. */
+const steps = threeDays(WEEK_BEFORE, [], [{}, {}, {}]).series
+const changed = threeDays(
+  MONDAY,
+  ['seat'],
+  [A, A, B].map((id) => ({ seat: seatValue(id) })),
+)
+/** The same reads landed with nothing to mark: no work the week before, one account all week. */
+const noSteps = threeDays(WEEK_BEFORE, [], []).series
+const unchanged = threeDays(
+  MONDAY,
+  ['seat'],
+  [A, A, A].map((id) => ({ seat: seatValue(id) })),
+)
+
+function mountSpending(reads: { accounts: AccountsRead; before?: BeforeSteps }) {
+  const chart = mount(SpendingDays, {
+    attachTo: document.body,
+    props: { usage: days, by: 'work_item', measure: 'time', readAt: WEDNESDAY, ...reads },
+    global: { plugins: [analyticsI18n('en')] },
+  })
+  mounted.push(chart)
+  return chart
+}
+const lineTexts = (chart: Host) => legendLines(chart).map((line) => line.text())
+
+describe('the keys of the layers whose read is still under way', () => {
+  it('keeps the room of each key unseen while the read is under way, and shows the same lines in the same order as it lands', async () => {
+    const chart = mountSpending({ accounts: 'loading', before: 'loading' })
+    expect(chart.findAll('[data-region="field"] [data-mark="before"]')).toHaveLength(0)
+    expect(chart.findAll('[data-region="field"] [data-mark="change"]')).toHaveLength(0)
+    // The two tasks and the hatch, then the two keys whose reads are under way, unseen.
+    expect(legendLines(chart)).toHaveLength(5)
+    expect(unseenKeys(chart)).toEqual([
+      ['outline', 'period before'],
+      ['change', 'account change'],
+    ])
+    const first = lineTexts(chart)
+
+    await chart.setProps({ before: steps })
+    expect(chart.findAll('[data-region="field"] [data-mark="before"]')).toHaveLength(3)
+    expect(lineTexts(chart)).toEqual(first)
+    expect(unseenKeys(chart)).toEqual([['change', 'account change']])
+
+    await chart.setProps({ accounts: changed })
+    expect(chart.findAll('[data-region="field"] [data-mark="change"]')).toHaveLength(1)
+    expect(lineTexts(chart)).toEqual(first)
+    expect(unseenKeys(chart)).toEqual([])
+    expect(legendKey(chart, 'outline').attributes('aria-pressed')).toBe('true')
+    expect(legendKey(chart, 'change').attributes('aria-pressed')).toBe('true')
+  })
+
+  it('drops the key of a read that lands with nothing to mark', async () => {
+    const chart = mountSpending({ accounts: 'loading', before: 'loading' })
+    expect(legendLines(chart)).toHaveLength(5)
+    await chart.setProps({ before: noSteps, accounts: unchanged })
+    expect(legendLines(chart)).toHaveLength(3)
+    expect(chart.findAll('[data-hint-list="legend"] [data-mark="outline"]')).toHaveLength(0)
+    expect(chart.findAll('[data-hint-list="legend"] [data-mark="change"]')).toHaveLength(0)
+    // A chart with no period before to read holds no room for it while its accounts are read.
+    const alone = mountSpending({ accounts: 'loading' })
+    expect(unseenKeys(alone)).toEqual([['change', 'account change']])
   })
 })
 

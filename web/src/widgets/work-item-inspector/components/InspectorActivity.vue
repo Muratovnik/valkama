@@ -130,7 +130,10 @@ function referenceValue(entry: ActivityEntry) {
 </script>
 
 <template>
-  <div class="activity">
+  <div
+    class="activity"
+    data-hint-walk
+  >
     <HistoryFilterBar
       v-model:query="query"
       v-model:selected="selected"

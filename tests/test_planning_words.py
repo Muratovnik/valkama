@@ -182,12 +182,225 @@ class WordSearchTests(_Store):
         self.assertEqual([here["reference"]], self.found("wording", space="WRD"))
         self.assertEqual(2, len(self.found("wording")))
 
+    def test_a_title_holding_the_words_ranks_above_a_body_full_of_them(self) -> None:
+        """More of the words in the title ranks higher, whatever the rest holds."""
+
+        wordy = self.item("Unrelated heading", description="brass valve " * 20)
+        service.set_summary(
+            self.conn,
+            wordy["reference"],
+            {"done": "brass valve fitted", "next": "brass valve again"},
+        )
+        for _ in range(3):
+            service.comment_work_item(self.conn, wordy["reference"], "the brass valve again")
+        half = self.item("Brass fittings", description="the valve " * 20)
+        titled = self.item(
+            "Valve of brass sticks",
+            description="Seen on the test bench after a long run in the cold. " * 10,
+        )
+        # The body-heavy item is the newest change, which breaks a tie.
+        service.update_work_item(self.conn, wordy["reference"], priority="high")
+        self.assertEqual(
+            [titled["reference"], half["reference"], wordy["reference"]],
+            self.found("brass valve"),
+        )
+
+    def test_a_hit_is_the_stretch_around_the_words_on_one_line(self) -> None:
+        item = self.item("Plain title")
+        long = "lead " * 40 + "the flux\ncapacitor hums " + "tail " * 40
+        service.comment_work_item(self.conn, item["reference"], long)
+        [hit] = service.search_work_items(self.conn, "capacitor")
+        excerpt = str(hit["comment_hit"])
+        self.assertLessEqual(len(excerpt), words.EXCERPT)
+        self.assertIn("the flux capacitor hums", excerpt)
+        self.assertTrue(excerpt.startswith("…lead "), excerpt)
+        self.assertTrue(excerpt.endswith("…"), excerpt)
+
+    def test_a_report_is_excerpted_as_the_text_of_its_fields(self) -> None:
+        item = self.item("Plain title")
+        service.set_summary(
+            self.conn,
+            item["reference"],
+            {"done": "prefix " * 30 + "the gyroscope drifts", "next": "recalibrate"},
+        )
+        [hit] = service.search_work_items(self.conn, "gyroscope")
+        # The summary is written as a report under the item, and its excerpt is text.
+        self.assertTrue(str(hit["comment_hit"]).startswith("…prefix "), hit["comment_hit"])
+        self.assertIn("the gyroscope drifts recalibrate", hit["comment_hit"])
+        self.assertIs(True, hit["summary_hit"])
+
     def test_without_the_index_a_query_is_read_as_one_phrase(self) -> None:
         item = self.item("Two words", description="apart then together: words two")
         self.assertEqual([item["reference"]], self.found("two words"))
         self.conn.execute("DROP TABLE work_item_search")
         self.assertEqual([item["reference"]], self.found("words two"))
         self.assertEqual([], self.found("two together"))
+
+
+class SearchPageTests(_Store):
+    """One page for several queries, and the looser pick when every word found little."""
+
+    def page(self, query: object, **options: object) -> dict:
+        return service.search_work_items_page(self.conn, query, **options)  # type: ignore[arg-type]
+
+    @staticmethod
+    def references(rows: list[dict]) -> list[str]:
+        return [row["reference"] for row in rows]
+
+    def test_several_queries_answer_each_item_once_naming_what_found_it(self) -> None:
+        both = self.item("Kestrel and osprey survey")
+        kestrel = self.item("Kestrel nest box")
+        osprey = self.item("Osprey platform")
+        answer = self.page(["kestrel", "osprey"])
+        rows = {row["reference"]: row for row in answer["work_items"]}
+        self.assertEqual(3, len(answer["work_items"]))
+        self.assertEqual(["kestrel", "osprey"], rows[both["reference"]]["found_by"])
+        self.assertEqual(["kestrel"], rows[kestrel["reference"]]["found_by"])
+        self.assertEqual(["osprey"], rows[osprey["reference"]]["found_by"])
+        # The first query's items come first, in its order.
+        self.assertEqual(
+            {both["reference"], kestrel["reference"]},
+            set(self.references(answer["work_items"][:2])),
+        )
+        # One query, or the same one twice, names nothing: every row was found by it.
+        for asked in ("kestrel", ["kestrel", " kestrel "]):
+            with self.subTest(asked=asked):
+                self.assertNotIn(
+                    "found_by", {key for row in self.page(asked)["work_items"] for key in row}
+                )
+
+    def test_a_page_of_several_queries_is_cut_when_any_query_had_more(self) -> None:
+        for number in range(3):
+            self.item(f"Kestrel ring {number}")
+        self.item("Osprey platform")
+        first = self.page(["kestrel", "osprey"], limit=2)
+        self.assertEqual((True, 2), (first["truncated"], first["next_offset"]))
+        self.assertEqual(3, len(first["work_items"]))
+        rest = self.page(["kestrel", "osprey"], limit=2, offset=2)
+        self.assertEqual((False, None), (rest["truncated"], rest["next_offset"]))
+        self.assertEqual(1, len(rest["work_items"]))
+
+    def walk(self, query: object, **options: object) -> list[list[dict]]:
+        """Every page of a search, read from each `next_offset` until it is None."""
+
+        pages: list[list[dict]] = []
+        offset: int | None = 0
+        while offset is not None:
+            answer = self.page(query, offset=offset, **options)
+            pages.append(answer["work_items"])
+            offset = answer["next_offset"]
+        return pages
+
+    def test_a_walk_of_several_queries_answers_each_item_once_on_its_best_page(self) -> None:
+        """The queries rank an item at different places, and each page used to answer
+        the items of every query's own slice of it: an item first in one query and
+        second in another came again on the next page, and each page named only the
+        queries that found it there."""
+
+        self.item("Cedar")
+        self.item("Cedar birch")
+        self.item("Cedar fence post")
+        # Last for `cedar`, which only its description holds, and first or second for
+        # `birch`: its page is read before `cedar`'s reaches it.
+        self.item("Birch bark", description="stacked beside the cedar")
+        queries = ["cedar", "birch"]
+        # The controls: each query alone, paged as one query always was.
+        alone = {
+            query: [row["reference"] for page in self.walk(query, limit=1) for row in page]
+            for query in queries
+        }
+        self.assertEqual(4, len(alone["cedar"]))
+        self.assertEqual(2, len(alone["birch"]))
+        pages = self.walk(queries, limit=1)
+        walked = [row["reference"] for page in pages for row in page]
+        self.assertEqual(sorted(set(alone["cedar"]) | set(alone["birch"])), sorted(walked))
+        self.assertEqual(len(set(walked)), len(walked), walked)
+        for number, page in enumerate(pages):
+            for row in page:
+                with self.subTest(row=row["reference"]):
+                    # Every query that found it, whichever page that query had it on.
+                    self.assertEqual(
+                        [query for query in queries if row["reference"] in alone[query]],
+                        row["found_by"],
+                    )
+                    # It stands on the page of its best place among the queries.
+                    self.assertEqual(
+                        min(
+                            alone[query].index(row["reference"])
+                            for query in queries
+                            if row["reference"] in alone[query]
+                        ),
+                        number,
+                    )
+
+    def test_too_many_queries_or_none_are_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, f"at most {service.MAX_QUERIES} queries"):
+            self.page([f"word{number}" for number in range(service.MAX_QUERIES + 1)])
+        with self.assertRaisesRegex(ValueError, "query is required"):
+            self.page([])
+
+    def test_every_word_finding_little_adds_the_pick_by_any_word(self) -> None:
+        partial = self.item("Brass gasket", description="fitted last spring")
+        described = self.item("Pump overhaul", description="the gasket was replaced")
+        self.item("Unrelated heading")
+        whole = self.item("Brass gasket leak")
+        answer = self.page("brass gasket leak", any_word=True)
+        self.assertEqual([whole["reference"]], self.references(answer["work_items"]))
+        # The title weighs more than the description; the whole match is not repeated.
+        self.assertEqual(
+            [partial["reference"], described["reference"]], self.references(answer["any_word"])
+        )
+        # Without asking, as a screen's search does, the answer is as it was.
+        self.assertNotIn("any_word", self.page("brass gasket leak"))
+
+    def test_the_pick_by_any_word_stays_out_where_nothing_is_loose(self) -> None:
+        self.item("Brass gasket")
+        for number in range(service.ANY_WORD_BELOW):
+            self.item(f"Brass gasket leak {number}")
+        cases = {
+            "enough every-word matches": ("brass gasket leak", {}),
+            "a later page": ("brass valve", {"offset": 1}),
+            "one word": ("valve", {}),
+            "an exact substring": ("brass valve", {"exact": True}),
+            "a reference": ("WRD-1", {}),
+        }
+        for case, (query, options) in cases.items():
+            with self.subTest(case):
+                self.assertNotIn("any_word", self.page(query, any_word=True, **options))
+        # Each query of several loosens alone, and its pick names it.
+        answer = self.page(["brass valve", "brass gasket leak"], any_word=True)
+        self.assertEqual({("brass valve",)}, {tuple(row["found_by"]) for row in answer["any_word"]})
+
+    def test_the_pick_by_any_word_keeps_the_filters(self) -> None:
+        closed = self.item("Brass gasket")
+        service.transition_work_item(self.conn, closed["reference"], "cancelled", force=True)
+        open_one = self.item("Gasket for the brass pump", labels=["plumbing"])
+        self.item("Leaking brass tap")
+        answer = self.page("brass gasket valve", any_word=True, open_items=True, label="plumbing")
+        self.assertEqual([open_one["reference"]], self.references(answer["any_word"]))
+
+    def test_similar_reads_a_title_before_anything_is_filed(self) -> None:
+        """The pick create_work_item names after the write, asked for before it."""
+
+        decided = self.item(
+            "Name each courier by its delivery route", description="decided by the owner"
+        )
+        service.transition_work_item(self.conn, decided["reference"], "cancelled", force=True)
+        other = self.item("Courier van service schedule")
+        self.item("Unrelated heading")
+        count = "SELECT COUNT(*) FROM work_items"
+        before = self.conn.execute(count).fetchone()[0]
+        title = "Unique courier names across delivery shifts"
+        answer = self.page(title, similar=True)
+        self.assertEqual(before, self.conn.execute(count).fetchone()[0])
+        self.assertEqual(
+            [decided["reference"], other["reference"]], self.references(answer["work_items"])
+        )
+        self.assertNotIn("any_word", self.page(title, similar=True, any_word=True))
+        self.assertEqual(
+            [other["reference"]],
+            self.references(self.page(title, similar=True, open_items=True)["work_items"]),
+        )
 
 
 class SimilarTests(_Store):

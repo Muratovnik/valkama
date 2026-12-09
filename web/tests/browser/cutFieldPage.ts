@@ -183,8 +183,8 @@ export const DONE =
 export const DONE_WORDS = DONE.replaceAll('**', '')
 
 /** The card of the item whose outcome is `done`, and the preview of that outcome on it. */
-export async function outcomePreview(page: Page, done: string) {
-  await page.setViewportSize({ width: 1440, height: 900 })
+export async function outcomePreview(page: Page, done: string, width = 1440) {
+  await page.setViewportSize({ width, height: 900 })
   const backend = await installDiscussionBackend(page)
   backend.item.summary = { done, next: 'Review' }
   await page.goto(

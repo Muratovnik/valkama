@@ -318,6 +318,10 @@ def _launched_agent(payload: dict) -> dict[str, str | None] | None:
     one call to another and parallel launches cannot cross. The common
     `agent_id` and `agent_type` of this input are whoever made the call, and for
     a nested launch that is another agent.
+
+    The answer's `status` is kept in `reason` when it is one `turns.LAUNCH_STATUSES`
+    names: `completed` says the agent had stopped when the call answered,
+    `async_launched` that it runs on in the background.
     """
 
     if payload.get("tool_name") not in AGENT_TOOLS:
@@ -335,7 +339,14 @@ def _launched_agent(payload: dict) -> dict[str, str | None] | None:
         "agent_id": agent_id,
         "agent_type": _text(arguments.get("subagent_type"), "agent_type"),
         "label": agent_label(arguments.get("description")),
+        "reason": _launch_status(answer.get("status")),
     }
+
+
+def _launch_status(value: object) -> str | None:
+    """An Agent call's answered status when it is one this reads, or None."""
+
+    return value if isinstance(value, str) and value in turns.LAUNCH_STATUSES else None
 
 
 def spool_line(record: HookEvent, *, spooled_at: str, reason: str) -> bytes:
@@ -408,6 +419,8 @@ def read_spool_line(line: dict) -> tuple[HookEvent, str] | None:
         and record.reason is not None
         and record.reason != turns.notification_type(record.reason)
     ):
+        return None
+    if record.kind == AGENT_LAUNCH and record.reason != _launch_status(record.reason):
         return None
     if version == SPOOL_VERSION and not _valid_place(record):
         return None

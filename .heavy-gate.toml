@@ -111,7 +111,7 @@ level = "integration"
 # Hook-only: the release candidate's stages, the gates among them.
 [[kind]]
 name = "release-check"
-commands = ["python windows/release.py check", "python .github/relkit.pyz release prepare"]
+commands = ["python windows/release.py check", "./.github/relkit.ps1 release prepare"]
 self_gated = true
 level = "release"
 

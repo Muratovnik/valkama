@@ -335,6 +335,30 @@ test('a hint wider than either side of a mark is drawn narrower on the roomier o
   assert.equal(placeHint(setting({ ...bar(box(1100, 1200)), width: 180 })).side, 'left')
 })
 
+test('a hint drawn narrower beside its element and taller than the window stands above it, at its whole width', () => {
+  // The same 236px of room on either side of a mark and of a list's rows; drawn that narrow, the
+  // hint came out taller than the window.
+  assert.deepEqual(placeHint(setting({ ...bar(box(250, 1190)), width: 400, tall: true })), {
+    align: 'center',
+    aside: false,
+    mark: true,
+    through: true,
+    side: 'top',
+  })
+  assert.deepEqual(
+    placeHint(setting({ aside: box(250, 1190), list: 'rows', width: 400, tall: true })),
+    { align: 'center', aside: false, side: 'top' },
+  )
+  // A hint that fits beside at its whole width stands there, however tall.
+  assert.deepEqual(placeHint(setting({ ...bar(box(1100, 1200)), width: 400, tall: true })), {
+    align: 'start',
+    aside: true,
+    mark: true,
+    through: true,
+    side: 'left',
+  })
+})
+
 test('with no room on either side for 12rem a hint stands above its element, or its mark', () => {
   // 200 - 14 = 186 and 1440 - 1240 - 14 = 186, both under 192.
   assert.deepEqual(placeHint(setting({ aside: box(200, 1240), list: 'rows', width: 400 })), {

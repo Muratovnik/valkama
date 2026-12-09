@@ -16,6 +16,7 @@ withDefaults(
   defineProps<{
     label: string
     open: boolean
+    allowPagePointer?: boolean
     contentKey?: string
     defaultWidth?: number
     layer?: 'drawer' | 'command'
@@ -50,6 +51,7 @@ const emit = defineEmits<{
     variant="drawer"
     :layer="layer"
     :open="open"
+    :allow-page-pointer="allowPagePointer"
     :aria-label="label"
     :content-key="contentKey"
     :surface-class="surfaceClass"

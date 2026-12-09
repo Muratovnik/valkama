@@ -149,6 +149,7 @@ test('the state chip moves the item from the keyboard and says why the server re
 
   await page.keyboard.press('Enter')
   await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('option', { name: 'Выполнено', exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect
     .poll(() => moves)

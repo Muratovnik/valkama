@@ -13,9 +13,10 @@ import { messages } from '@/shared/i18n/index.ts'
 import type { SpaceName } from '@/shared/lib/spaceNames.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 import OverlayHost from '@/shared/ui/OverlayHost.vue'
+import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
 import { inAnotherStore } from '../support/anotherStore.ts'
-import { finderResponse, finderTarget } from '../support/globalFinder.ts'
+import { finderResponse, finderTarget, SKIPPED_SOURCE_CODES } from '../support/globalFinder.ts'
 import { present } from '../support/present.ts'
 
 vi.mock('@/shared/api/planningGlobalSearchApi.ts', () => ({
@@ -85,6 +86,9 @@ describe('global task finder', () => {
     expect(detail.map((mark) => mark.attributes('data-facet'))).toEqual(['priority'])
     expect(detail[0]?.attributes('data-tone')).toBe('danger')
     expect(option.get('.command-detail .semantic-state').attributes('data-tone')).toBe('info')
+    // Cut, the state and space open their whole words in the order the row draws them.
+    const hint = tooltipOf(option.get('.command-detail').element)
+    expect(hint).toMatchObject({ text: 'In progress · TASK · Read only' })
     expect(option.findAll('button')).toHaveLength(0)
     const input = wrapper.get('[role="combobox"]')
     await input.trigger('keydown', { key: 'ArrowDown' })
@@ -370,16 +374,7 @@ describe('global task finder', () => {
   // The shared reason mapping is the one the question list uses, so every code
   // it can return needs a text here: a missing key would print the raw key.
   it('gives every skipped-source code the finder text, never the raw key', async () => {
-    const codes = [
-      'store_not_attached',
-      'store_unreadable',
-      'attached_list_unreadable',
-      'space_missing',
-      'binding_conflict',
-      'search_failed',
-      'requests_unavailable',
-      'a raw server sentence',
-    ]
+    const codes = [...SKIPPED_SOURCE_CODES, 'a raw server sentence']
     const response = finderResponse()
     response.coverage = codes.map((code, index) => away(`K${index}`, code))
     vi.mocked(searchGlobalPlanningWorkItems).mockResolvedValue(response)
@@ -388,8 +383,11 @@ describe('global task finder', () => {
     const text = wrapper.get('.finder-feedback').text()
     expect(text).not.toContain('finder.reasons')
     expect(text).not.toContain('a raw server sentence')
-    // Seven codes name a reason of their own, and the raw sentence falls in `other`.
-    expect(wrapper.findAll('.finder-skipped-line')).toHaveLength(8)
+    // Eight codes name a reason of their own, and the raw sentence falls in `other`.
+    const lines = wrapper.findAll('.finder-skipped-line').map((line) => line.text())
+    expect(lines).toHaveLength(9)
+    // A space only a set-aside file holds says so, not «Could not be read».
+    expect(lines).toContain(`${globalFinderMessages.en.finder.reasons.store_ambiguous}: K2`)
     expect(text).toContain(globalFinderMessages.en.finder.reasons.requests_unavailable)
     expect(text).toContain(globalFinderMessages.en.finder.reasons.other)
   })

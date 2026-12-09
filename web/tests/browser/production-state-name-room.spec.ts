@@ -164,26 +164,28 @@ const cutFaults = (owner: Element) => {
 
 /**
  * What the name's drawn letters run into on its row: other words, glyphs or dots. A word's
- * letters are what its box shows of them, so a title cut short is read where it is drawn. In
- * the page.
+ * letters are what the boxes holding it on the row show of them, across and down, so a title
+ * cut short at its end or after its second line is read where it is drawn. In the page.
  */
 const meetFaults = (owner: Element, rows: string) => {
   const row = owner.closest(rows)
   if (!row) return ['stands on no row this check reads']
   const range = document.createRange()
   const drawn = (element: Element, rects: Iterable<DOMRect>) => {
-    const clips = getComputedStyle(element).overflowX !== 'visible'
-    const box = element.getBoundingClientRect()
-    return [...rects].map((rect) =>
-      clips
-        ? new DOMRect(
-            Math.max(rect.left, box.left),
-            rect.top,
-            Math.min(rect.right, box.right) - Math.max(rect.left, box.left),
-            rect.height,
-          )
-        : rect,
-    )
+    const { max, min } = Math
+    let [left, top, right, bottom] = [-Infinity, -Infinity, Infinity, Infinity]
+    for (let up: Element | null = element; up && up !== row.parentElement; up = up.parentElement) {
+      const [css, box] = [getComputedStyle(up), up.getBoundingClientRect()]
+      if (css.overflowX !== 'visible') [left, right] = [max(left, box.left), min(right, box.right)]
+      if (css.overflowY !== 'visible') [top, bottom] = [max(top, box.top), min(bottom, box.bottom)]
+    }
+    // A part no box shows keeps no width or height, and meets nothing: a rectangle of a negative
+    // size would read as its mirror.
+    return [...rects].map((rect) => {
+      const [x, y] = [max(rect.left, left), max(rect.top, top)]
+      const [width, height] = [min(rect.right, right) - x, min(rect.bottom, bottom) - y]
+      return new DOMRect(x, y, max(width, 0), max(height, 0))
+    })
   }
   // The words drawn under an element: words only a screen reader hears stand nowhere on the row.
   const words = (element: Element) => {
@@ -222,7 +224,7 @@ const meetFaults = (owner: Element, rows: string) => {
       !owner.contains(glyph) &&
       getComputedStyle(glyph).visibility !== 'hidden'
     )
-      meets(glyph.getBoundingClientRect(), glyph)
+      for (const box of drawn(glyph, [glyph.getBoundingClientRect()])) meets(box, glyph)
   return found
 }
 

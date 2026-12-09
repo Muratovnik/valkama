@@ -26,6 +26,7 @@ from . import (
     groups,
     images,
     item_projects,
+    leases,
     mention_records,
     model,
     person_events,
@@ -155,6 +156,13 @@ _VERBOSE = {
     "type": "boolean",
     "description": "Answer with the item's card instead of the short acknowledgement.",
 }
+#: A step of the item named by its id, or by the start of it a card or a summary quotes.
+_STEP_ID = _text(
+    model.UUID_LENGTH,
+    description=f"A step's item_id, or its first {model.SHORT_ID_LEAST} or more characters"
+    " when no other step of the item begins with them; a start several steps begin is"
+    " refused naming each.",
+)
 #: One checklist step as a caller sends it: its text, or its text and whether it is done.
 _STEP_TEXT = _text(model.MAX_CHECKLIST_TEXT)
 _STEP = {
@@ -192,7 +200,7 @@ _EDITED_STEPS = {
             {
                 "type": "object",
                 "properties": {
-                    "id": _text(model.UUID_LENGTH),
+                    "id": _STEP_ID,
                     "text": _STEP_TEXT,
                     "done": _BOOL,
                     "clarifies": _BOOL,
@@ -202,8 +210,11 @@ _EDITED_STEPS = {
         ]
     },
 }
-#: Rows a list or a search answers with when the caller names no limit.
+#: Rows a list answers with when the caller names no limit.
 COMPACT_LIMIT = 50
+#: Rows a search answers with for each query when the caller names no limit. Most
+#: of the rows of a search an agent goes on to name stand in its first ten.
+COMPACT_SEARCH_LIMIT = 10
 #: How much of a root's text and of its newest reply's an unresolved page carries:
 #: enough to tell which threads to read, which `thread` reads whole. Twenty roots in
 #: full ran past what a client shows of one answer.
@@ -338,13 +349,27 @@ _FRICTION = {
     " closing summary ends its friction here, not in done, next or why.",
 }
 # A parameter whose name reads as text but whose value is an object is the one an
-# agent writes as bare text, and the client then cannot read the call as JSON; it
-# fails before it reaches this server. Each such parameter shows its form.
+# agent writes as bare text, most often once its client has compacted the schema out
+# of view. Where the schema admits only an object the client may then fail to read
+# the call as JSON, and it never reaches this server. So a transition and a summary
+# also admit a text: a state's name is read as the move to it, and a summary's text
+# is refused by the server with the object to send instead, so one retry suffices.
+# Each such parameter shows its form.
 #: What a summary takes: an object, shown as one.
 _OUTCOME_FORM = (
     'An object, never bare text: {"done": "what was done", "next": "what comes next"},'
-    " with why and friction when they apply."
+    " with why and friction when they apply. Bare text is refused with this form."
 )
+#: A summary sent as text, which the server refuses with the object's form.
+_BARE_TEXT = {
+    "type": "string",
+    "description": "Refused, the refusal showing the object to send instead.",
+}
+#: A transition sent as a state's name alone, read as {"state": name}.
+_STATE_ALONE = {
+    **_STATE,
+    "description": 'A state alone, read as {"state": it}.',
+}
 #: What a batch's one comment takes, and where it stands in the discussion.
 _COMMENT_FORM = (
     'One comment, an object, never bare text: {"body": "the text"}, with the other'
@@ -398,8 +423,9 @@ _CONVERT_FORM = (
 )
 #: What a batch's transition takes, and the guards it meets.
 _TRANSITION_FORM = (
-    'An object, never a bare state name: {"state": "done"}, with reason, force,'
-    " acceptance, to_check or cancels when they apply. The one path a state changes by,"
+    'An object: {"state": "done"}, with reason, force, acceptance, to_check or cancels'
+    ' when they apply; a state\'s name alone is read as {"state": name}. The one path a'
+    " state changes by,"
     " except putting work off (defer) and taking it out of its goal or stage"
     " (move_out). The"
     " workflow's guards apply: an active state needs a holder after the write"
@@ -645,7 +671,7 @@ TOOLS = [
             "steps": {
                 "type": "array",
                 "maxItems": model.MAX_CHECKLIST,
-                "items": {"type": "string"},
+                "items": _STEP_ID,
                 "description": "With split_from: the ids of its steps the part takes.",
             },
             "force": {
@@ -729,7 +755,8 @@ TOOLS = [
         " comments_after the last root read; comments_after alone every comment after that"
         f" id, roots and replies alike, at most {read_model.COMMENTS_PAGE} with truncated, 0"
         f" starting from the first. events: the newest {read_model.PART_EVENTS} history"
-        " events, or the newest n, with events_total and events_truncated. questions: its"
+        " events, or the newest n, with events_total and events_truncated."
+        " event_id reads a single history record on this item. questions: its"
         " questions in compact form: total, open, at most"
         f" {requests.ITEM_QUESTIONS} items with the open ones first; requests asked of agent"
         " sessions stay out of them, and addressed_open counts the open ones; after a resume"
@@ -787,6 +814,11 @@ TOOLS = [
                 "minimum": 1,
                 "maximum": read_model.PART_EVENTS_MOST,
                 "description": "How many of the newest history events to read.",
+            },
+            "event_id": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The exact history event id from a Valkama notice. Leave events out.",
             },
             "section": {
                 "anyOf": [_STR, {"type": "array", "items": _STR, "minItems": 1}],
@@ -898,19 +930,42 @@ TOOLS = [
         "Search work items",
         "Find the items holding every word of the query, in any order and in any of their"
         " title, description, labels, projects, summary, comments and questions (a question's"
-        " prompt, field and option text and its answer and note), best match first, the title"
-        " weighing most. Each word matches by its first five letters, so searching finds"
-        " search; two or three telling words find more than a sentence. A query that is"
-        " exactly a reference, such as MAIN-12 in any case, is read as one phrase and"
-        " answers that item first; a number alone, such as 12, answers the item of that"
-        " number first in each space."
-        " One compact row per item, as list_work_items gives it, with the comment line or"
-        " question holding the words"
-        " when that is where they are."
-        f" A page holds at most {service.MAX_SEARCH_PAGE} items." + _PAGING,
+        " prompt, field and option text and its answer and note), best match first: an item"
+        " whose title holds more of the words before one whose title holds fewer. Each word"
+        " matches by its first five letters, so searching finds search; two or three telling"
+        " words find more than a sentence. A query that is exactly a reference, such as"
+        " MAIN-12 in any case, is read as one phrase and answers that item first; a number"
+        " alone, such as 12, answers the item of that number first in each space."
+        " queries asks several at once, such as a topic in two languages or a list of"
+        " references: each item comes once and names in found_by the queries that found it."
+        " When every word of a query of several words finds fewer than"
+        f" {service.ANY_WORD_BELOW} items, any_word adds up to {service.ANY_WORD_LIMIT} items"
+        " whose title or description holds any of its words, best first: a looser pick,"
+        " not a match. similar: true reads the query as the title of an item you are about"
+        " to file and answers that pick alone, the one create_work_item's similar makes"
+        " after the write; closed items too unless open: true."
+        " One compact row per item: reference, title, kind and state, then only what"
+        " says something: the priority, parent, holder and withheld of an open item,"
+        " claim_state when the claim is not live, labels, and the stretch of the comment"
+        " or question holding the words when that is where they are."
+        f" A page holds {COMPACT_SEARCH_LIMIT} items a query by default and at most"
+        f" {service.MAX_SEARCH_PAGE}." + _PAGING,
         READ_ONLY,
         {
             "query": _text(service.MAX_QUERY),
+            "queries": {
+                "type": "array",
+                "items": _text(service.MAX_QUERY),
+                "minItems": 1,
+                "maxItems": service.MAX_QUERIES,
+                "description": "Several queries in one call, each read as query is, with the"
+                " same filters and page; with query, query is the first of them.",
+            },
+            "similar": {
+                "type": "boolean",
+                "description": "Read the query as the title of an item about to be filed:"
+                " the items whose title or description holds any of its words, best first.",
+            },
             "space": _SPACE,
             "label": _LABEL_FILTER,
             "exact": {
@@ -924,9 +979,13 @@ TOOLS = [
             },
             "limit": _INT,
             "offset": _OFFSET,
-            "verbose": _VERBOSE_ROWS,
+            "verbose": {
+                "type": "boolean",
+                "description": "Answer with each item's list record instead of one compact"
+                " row per item. Without it the answer holds at most limit rows a query"
+                f" (default {COMPACT_SEARCH_LIMIT}).",
+            },
         },
-        ["query"],
     ),
     _tool(
         "claim_work_item",
@@ -1025,7 +1084,7 @@ TOOLS = [
         WRITES,
         {
             "id": WORK_ITEM_REFERENCE,
-            "item_id": _text(model.UUID_LENGTH),
+            "item_id": _STEP_ID,
             "author": _AUTHOR,
             "force": _FORCE,
             "release": _BOOL,
@@ -1109,7 +1168,9 @@ TOOLS = [
         " instead (waits_for_sessions). A call that closes the item while another of its"
         " writes waits is refused whole. checklist_reason says why a step of a goal or stage"
         " is removed or rewritten; a step sent by its id with clarifies: true only clarifies"
-        " its wording and is written at once. transition.following names the owner's answer a"
+        " its wording and is written at once. So is a removal or rewording that"
+        " checklist.following names the owner's answer to. transition.following names the"
+        " owner's answer a"
         " cancel follows, which is no act of a person against that cancel. While the owner has not answered whether an item is to be done,"
         " only a cancel moves it out of triage (acceptance_question). triage_seen true marks an"
         " item waiting for a triage review as seen; a later comment, owner question, move or"
@@ -1181,7 +1242,7 @@ TOOLS = [
                         " when left out, and the item_ids of the steps that go there.",
                         "properties": {
                             "title": _text(model.MAX_TITLE),
-                            "steps": {"type": "array", "items": _STR, "maxItems": 100},
+                            "steps": {"type": "array", "items": _STEP_ID, "maxItems": 100},
                         },
                     },
                     "force": _FORCE,
@@ -1203,7 +1264,20 @@ TOOLS = [
                 " instead. Leaving out a claimed or completed step is refused, naming"
                 " it; force discards it explicitly. applied.checklist lists every"
                 " item_id.",
-                "properties": {"items": _EDITED_STEPS, "force": _FORCE},
+                "properties": {
+                    "items": _EDITED_STEPS,
+                    "force": _FORCE,
+                    "following": {
+                        "type": "string",
+                        "maxLength": service.FOLLOWING_LIMIT,
+                        "description": "With removing or rewording a step of a goal or stage"
+                        " only: the request_id of the owner's answered question it carries"
+                        " out, on this item or a goal or stage over it, or one whose text"
+                        " names this item's reference. The change is then written at once,"
+                        " asking the owner nothing, and its event names the answer; any"
+                        " other request_id is refused.",
+                    },
+                },
                 "required": ["items"],
             },
             "checklist_add": {
@@ -1220,7 +1294,7 @@ TOOLS = [
                         "maxItems": model.MAX_CHECKLIST,
                         "items": _STEP,
                     },
-                    "after": _text(model.UUID_LENGTH),
+                    "after": _STEP_ID,
                 },
                 "required": ["items"],
             },
@@ -1238,15 +1312,20 @@ TOOLS = [
                 " last hold on an active task nobody holds, the batch's end puts the task"
                 " back in the first ready state, and with none to reach it is refused."
                 " Ticking a step again confirms a tick its lapsed holder made and clears"
-                " by_previous_holder.",
+                " by_previous_holder. A step's item_id alone, as text, ticks that step.",
                 "items": {
-                    "type": "object",
-                    "properties": {
-                        "item_id": _text(model.UUID_LENGTH),
-                        "done": _BOOL,
-                        "force": _FORCE,
-                    },
-                    "required": ["item_id"],
+                    "anyOf": [
+                        {
+                            "type": "object",
+                            "properties": {
+                                "item_id": _STEP_ID,
+                                "done": _BOOL,
+                                "force": _FORCE,
+                            },
+                            "required": ["item_id"],
+                        },
+                        _STEP_ID,
+                    ]
                 },
             },
             "refs": {
@@ -1311,7 +1390,7 @@ TOOLS = [
                 "description": _COMMENT_FORM,
                 "properties": {
                     "body": _text(service.COMMENT_LIMIT),
-                    "checklist_item_id": _text(model.UUID_LENGTH),
+                    "checklist_item_id": _STEP_ID,
                     "reply_to": _REPLY_TO,
                     "reply_to_request": _REPLY_TO_REQUEST,
                     "list": _LIST,
@@ -1332,7 +1411,7 @@ TOOLS = [
                     "type": "object",
                     "properties": {
                         "body": _text(service.COMMENT_LIMIT),
-                        "checklist_item_id": _text(model.UUID_LENGTH),
+                        "checklist_item_id": _STEP_ID,
                         "reply_to": _INT,
                         "reply_to_request": _text(service.REPLY_TO_REQUEST_LIMIT),
                         "list": _LIST_AS_COMMENTS,
@@ -1396,19 +1475,24 @@ TOOLS = [
                 },
             },
             "summary": {
-                "type": "object",
                 "description": "The closing summary: what was done, what comes next, and"
                 " why only when the choice is not obvious. A terminal state needs it; it"
                 " is what the next agent reads instead of re-deriving the work. " + _OUTCOME_FORM,
-                "properties": {
-                    "done": _text(model.SUMMARY_LIMIT),
-                    "next": _text(model.SUMMARY_LIMIT),
-                    "why": _text(model.SUMMARY_LIMIT),
-                    "friction": _FRICTION,
-                    "list": _LIST_AS_COMMENTS,
-                    "mentions": _MENTIONS_AS_UPDATES,
-                },
-                "required": ["done", "next"],
+                "anyOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "done": _text(model.SUMMARY_LIMIT),
+                            "next": _text(model.SUMMARY_LIMIT),
+                            "why": _text(model.SUMMARY_LIMIT),
+                            "friction": _FRICTION,
+                            "list": _LIST_AS_COMMENTS,
+                            "mentions": _MENTIONS_AS_UPDATES,
+                        },
+                        "required": ["done", "next"],
+                    },
+                    _BARE_TEXT,
+                ],
             },
             "triage_seen": {
                 "type": "boolean",
@@ -1417,40 +1501,45 @@ TOOLS = [
                 " Not with transition, defer or move_out in the same call.",
             },
             "transition": {
-                "type": "object",
                 "description": _TRANSITION_FORM,
-                "properties": {
-                    "state": _STATE,
-                    "reason": _STR,
-                    "force": _FORCE,
-                    "acceptance": _ACCEPTANCE,
-                    "to_check": {
-                        "type": "string",
-                        "maxLength": service.TO_CHECK_LIMIT,
-                        "description": "With a move into review only: what the owner is to"
-                        " check, asked as the owner's question on the item. The owner's"
-                        " answer completes the item or returns it to work; the answer names"
-                        " the question as review_request_id.",
+                "anyOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "state": _STATE,
+                            "reason": _STR,
+                            "force": _FORCE,
+                            "acceptance": _ACCEPTANCE,
+                            "to_check": {
+                                "type": "string",
+                                "maxLength": service.TO_CHECK_LIMIT,
+                                "description": "With a move into review only: what the owner is to"
+                                " check, asked as the owner's question on the item. The owner's"
+                                " answer completes the item or returns it to work; the answer names"
+                                " the question as review_request_id.",
+                            },
+                            "cancels": {
+                                "type": "string",
+                                "maxLength": service.CANCELS_LIMIT,
+                                "description": "With cancelling a goal or stage only: the list_token"
+                                " of the cancel_list refusal, confirming that list. Everything open"
+                                " under it is cancelled in the same write, and the answer names it"
+                                " as cancelled, the claims that ended as released and the work"
+                                " nothing blocks any more as freed.",
+                            },
+                            "following": {
+                                "type": "string",
+                                "maxLength": service.FOLLOWING_LIMIT,
+                                "description": "With a cancel only: the request_id of the owner's"
+                                " answered question, on this item or a goal or stage over it, that"
+                                " the cancel follows from. Such a cancel asks the owner nothing, and"
+                                " that answer does not count as a person's act against it.",
+                            },
+                        },
+                        "required": ["state"],
                     },
-                    "cancels": {
-                        "type": "string",
-                        "maxLength": service.CANCELS_LIMIT,
-                        "description": "With cancelling a goal or stage only: the list_token"
-                        " of the cancel_list refusal, confirming that list. Everything open"
-                        " under it is cancelled in the same write, and the answer names it"
-                        " as cancelled, the claims that ended as released and the work"
-                        " nothing blocks any more as freed.",
-                    },
-                    "following": {
-                        "type": "string",
-                        "maxLength": service.FOLLOWING_LIMIT,
-                        "description": "With a cancel only: the request_id of the owner's"
-                        " answered question, on this item or a goal or stage over it, that"
-                        " the cancel follows from. Such a cancel asks the owner nothing, and"
-                        " that answer does not count as a person's act against it.",
-                    },
-                },
-                "required": ["state"],
+                    _STATE_ALONE,
+                ],
             },
             "defer": {
                 "type": "object",
@@ -1892,6 +1981,7 @@ _MODE_PARTS = {
     "thread": "comments",
     "unresolved": "comments",
     "events": "events",
+    "event_id": "events",
     "section": "sections",
 }
 
@@ -1908,6 +1998,7 @@ def _work_item(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> dic
         "thread": arguments.get("thread"),
         "unresolved": _is_verbose(arguments, "unresolved") or None,
         "events": arguments.get("events"),
+        "event_id": arguments.get("event_id"),
         "section": _section_keys(arguments.get("section")),
     }
     named = [_MODE_PARTS[mode] for mode, value in modes.items() if value is not None]
@@ -1985,13 +2076,23 @@ def _image(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> object:
 
 
 def _search(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> object:
-    """`query` reads better than `q` in a tool call; the boundary keeps `q`."""
+    """`query` reads better than `q` in a tool call; the boundary keeps `q`, given once
+    a query. An agent always gets the pick by any word when every word found little,
+    which the boundary adds only when asked: a screen's suggestions do not."""
 
-    parameters = {"q": [str(arguments["query"])]}
+    queries = arguments.get("queries")
+    if queries is not None and (
+        not isinstance(queries, list) or not all(isinstance(text, str) for text in queries)
+    ):
+        raise api.PlanningHttpError(400, "invalid_request", "queries must be a list of strings")
+    asked = ([] if arguments.get("query") is None else [arguments["query"]]) + (queries or [])
+    if not asked:
+        raise api.PlanningHttpError(400, "invalid_request", "query or queries is required")
+    parameters = {"q": [str(text) for text in asked], "any_word": ["true"]}
     for name in ("space", "label", "limit", "offset"):
         if arguments.get(name) is not None:
             parameters[name] = [str(arguments[name])]
-    for name in ("exact", "open"):
+    for name in ("exact", "open", "similar"):
         if arguments.get(name) is not None:
             parameters[name] = ["true" if _is_verbose(arguments, name) else "false"]
     answer = api.handle_get(conn, "/api/planning/search", parameters)
@@ -2032,20 +2133,42 @@ def _compact_row(conn: sqlite3.Connection, item: dict) -> dict:
     if item.get("other_space") is not None:
         row["other_space"] = item["other_space"]
     # Why a search returned the item; a row without it cannot be told from noise.
-    hits = ("comment_hit", "question_hit", "summary_hit")
+    hits = ("comment_hit", "question_hit", "summary_hit", "found_by")
     return row | {name: item[name] for name in hits if name in item}
+
+
+#: What a closed item's row leaves out: nobody holds it, the queue never gives it,
+#: and how much it mattered is no reason to open it now.
+_CLOSED_NOISE = ("priority", "claim_ref", "claim_state", "withheld")
+
+
+def _search_row(conn: sqlite3.Connection, item: dict) -> dict:
+    """A list's row with only what tells this item apart: a search answers many
+    closed items, and every row carried an empty parent and holder and the same
+    `withheld` for each of them."""
+
+    row = _compact_row(conn, item)
+    if not item["open"]:
+        for name in _CLOSED_NOISE:
+            row.pop(name, None)
+    if row.get("claim_state") == leases.LIVE:
+        del row["claim_state"]
+    return {name: value for name, value in row.items() if value not in (None, "", [])}
 
 
 def _listing(
     read: Callable[[sqlite3.Connection, Mapping[str, object]], object],
+    shown: Callable[[sqlite3.Connection, dict], dict] = _compact_row,
+    default: int = COMPACT_LIMIT,
 ) -> Callable[[sqlite3.Connection, Mapping[str, object]], object]:
     """A read of many items, answered as rows unless the caller wants the items.
 
     The boundary answers every item with its checklist and labels, which is what
     a screen draws from and what floods a model that only wanted to find one
-    reference. `verbose` returns that answer untouched. Otherwise the default
-    limit is the compact one; either way the boundary's page says whether it was
-    cut and where the next page starts.
+    reference. `verbose` returns that answer untouched. Otherwise each item is
+    `shown` as a row, the search's `any_word` too, and the default limit is
+    `default`; either way the boundary's page says whether it was cut and where the
+    next page starts.
     """
 
     def run(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> object:
@@ -2054,13 +2177,14 @@ def _listing(
         if verbose:
             return read(conn, rest)
         if rest.get("limit") is None:
-            rest["limit"] = COMPACT_LIMIT
+            rest["limit"] = default
         answer = read(conn, rest)
         if not isinstance(answer, dict):  # pragma: no cover - both reads answer a mapping
             return answer
-        return {
-            **answer,
-            "work_items": [_compact_row(conn, item) for item in answer["work_items"]],
+        return answer | {
+            name: [shown(conn, item) for item in answer[name]]
+            for name in ("work_items", "any_word")
+            if name in answer
         }
 
     return run
@@ -2204,7 +2328,7 @@ OPS: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], object]] = {
         )
     ),
     "get_work_item_chain": _chain,
-    "search_work_items": _listing(_search),
+    "search_work_items": _listing(_search, _search_row, COMPACT_SEARCH_LIMIT),
     "claim_work_item": _rooted(
         _acknowledged("/api/planning/work-item/claim", acknowledgements.claimed),
         lambda arguments: arguments.get("release") is not True,

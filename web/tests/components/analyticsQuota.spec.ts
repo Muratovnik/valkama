@@ -12,13 +12,16 @@
  * panel, and nothing adds two shares or puts money beside one. A silent window's share is drawn as
  * solid as a fresh one's and says how long it has been silent; the forecast is the bar's hatched
  * tail, which the words name «Forecast ·» on the tile and in the panel, and the readings' table
- * ends with it.
+ * ends with it. The quota is read again once each live interval, whatever the period, and once
+ * more each time the bar asks: never twice an interval, where the second read cuts the first short.
  *
  * The figures come from `quotaAt`: the tightest five hours is the fourth account's 74 %, which runs
  * out first, the tightest week the second account's 88 %, whose forecast ends highest, and the
  * first account is neither.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { LIVE_INTERVAL } from '@/pages/analytics/composables/useLiveRefresh.ts'
 
 import { serveUsage, task, value } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
@@ -168,6 +171,48 @@ describe('the quota tiles', () => {
     expect(opened.get('[aria-current="page"]').attributes('data-section')).toBe('quota_week')
     // The panel's heading, the one of its level under the page's, names the section opened.
     expect(headings(opened, 2)).toEqual(['Week'])
+  })
+})
+
+/** The page over a period, every timer of it on the test's clock, and the reads it asked. */
+async function over(period: string) {
+  vi.useFakeTimers({
+    toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    now: NOW,
+  })
+  const reads = stubAnalyticsReads(usage, quotaOf([0, 1, 2, 3]))
+  const page = await mountAnalytics({ routeState: { period } })
+  return { page, reads }
+}
+
+describe('the quota read again', () => {
+  // «Now» and «Today» read the page again on the interval too; «Week» does not, and its quota
+  // still reads itself, since a window moves whatever period is on show.
+  it.each(['now', 'today', 'week'])(
+    'is one read an interval over «%s», never a second that cuts the first short',
+    async (period) => {
+      const { page, reads } = await over(period)
+      expect(reads.quotaAsked).toHaveLength(1)
+      const opened = reads.asked.length
+      await vi.advanceTimersByTimeAsync(3 * LIVE_INTERVAL)
+      expect(reads.quotaAsked, 'the opening and one an interval').toHaveLength(4)
+      const again = reads.asked.length > opened
+      expect(again, 'the page read itself again').toBe(period !== 'week')
+      page.unmount()
+    },
+  )
+
+  it('once more when the bar asks, and the next an interval after that', async () => {
+    const { page, reads } = await over('today')
+    await vi.advanceTimersByTimeAsync(10_000)
+    await page.get('.analytics-refresh').trigger('click')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reads.quotaAsked).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(LIVE_INTERVAL - 1)
+    expect(reads.quotaAsked).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(reads.quotaAsked).toHaveLength(3)
+    page.unmount()
   })
 })
 

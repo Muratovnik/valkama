@@ -377,6 +377,52 @@ class RegistryOwnerTests(unittest.TestCase):
         self.assertTrue(self._update(undo))
         self.assertEqual({"alpha": ("MAIN", True), "beta": None}, self._bindings())
 
+    def test_the_undo_a_write_hands_back_is_its_own_effect_alone(self) -> None:
+        for project_id in ("alpha", "beta", "gamma"):
+            self._add(project_id)
+        self._bind("alpha", "MAIN")
+        undo = registry_owner.update_with_undo(
+            self.inventory,
+            self.target,
+            [registry_owner.Rekey(_space("MAIN")["resource_id"], _space("ALPHA")["resource_id"])],
+        )
+        assert undo is not None
+        self.assertEqual(["alpha"], [entry["project_id"] for entry in undo.after])
+        self.assertEqual(["alpha"], [entry["project_id"] for entry in undo.before])
+        self._update(registry_owner.Edit("gamma", name="Gamma elsewhere"))
+        self.assertTrue(self._update(undo))
+        self.assertEqual({"alpha": ("MAIN", True), "beta": None, "gamma": None}, self._bindings())
+        names = {
+            e["project_id"]: e["display_name"]
+            for e in registry_owner.read_inventory(self.inventory)
+        }
+        self.assertEqual("Gamma elsewhere", names["gamma"])
+
+        removal = registry_owner.update_with_undo(
+            self.inventory, self.target, [registry_owner.Remove("beta")]
+        )
+        assert removal is not None
+        self._update(registry_owner.Edit("alpha", name="Alpha elsewhere"))
+        self.assertTrue(self._update(removal))
+        self.assertEqual({"alpha": ("MAIN", True), "beta": None, "gamma": None}, self._bindings())
+
+        moved = registry_owner.update_with_undo(
+            self.inventory, self.target, [registry_owner.Bind("beta", _space("BETA"))]
+        )
+        assert moved is not None
+        self._update(registry_owner.Edit("beta", name="Beta elsewhere"))
+        held = self._state()
+        with self.assertRaises(registry_owner.RegistryOwnerError) as refused:
+            self._update(moved)
+        self.assertEqual("changed_meanwhile", refused.exception.code)
+        self.assertIn("beta", str(refused.exception))
+        self.assertEqual(held, self._state())
+        self.assertIsNone(
+            registry_owner.update_with_undo(
+                self.inventory, self.target, [registry_owner.Edit("beta", name="Beta elsewhere")]
+            )
+        )
+
     def test_preview_refuses_as_update_would_and_writes_nothing(self) -> None:
         self._add("alpha")
         before = self._state()

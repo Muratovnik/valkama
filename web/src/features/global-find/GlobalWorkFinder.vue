@@ -169,7 +169,12 @@ const choices = computed(() =>
       subject,
       // With its marks the state is drawn, so the words after it are the rest.
       place: [space, ...readonly].join(' · '),
-      detail: [space, stateName(entry.item), ...readonly].join(' · '),
+      // The whole words of a cut detail read in the order the row draws it: drawn with its
+      // marks, the state before the space.
+      detail: (subject
+        ? [stateName(entry.item), space, ...readonly]
+        : [space, stateName(entry.item), ...readonly]
+      ).join(' · '),
     }
   }),
 )
@@ -280,10 +285,18 @@ function select(target: PlanningTarget) {
       <template #detail="{ item }">
         <template v-if="item.subject"
           ><FacetMarks
+            class="finder-state"
             surface="finder"
             :item="item.subject"
             :facets="['priority', 'state']"
-          /><span aria-hidden="true"> · </span>{{ item.place }}</template
+          /><span class="finder-place"
+            ><span
+              class="finder-dot"
+              aria-hidden="true"
+            >
+              · </span
+            >{{ item.place }}</span
+          ></template
         >
         <template v-else>{{ item.detail }}</template>
       </template>
@@ -372,6 +385,46 @@ function select(target: PlanningTarget) {
 
 .finder-retry {
   justify-self: start;
+}
+
+/* The space and the words after it are one piece of the detail's text, a dot before it. Where
+   the detail keeps one line, the piece runs on to its end and is cut there in its ellipsis, as
+   any of its text is. Where a narrow row wraps the detail, the piece moves to the next line whole,
+   still cut there when it is longer than the line, and the line starts without a dot: the dot
+   stands in the room the piece takes back from the state before it, and the detail clips it at
+   its start, as a thread mark's line does. Drawn as a box of its own, the piece did not fit beside
+   the state in one line, and the ellipsis hid it whole: «Done · …». */
+.finder-state,
+.finder-place {
+  --separator: 0.85em;
+}
+
+.finder-state {
+  margin-inline-end: calc(var(--separator));
+}
+
+/* When the detail stays on one line, keep the start of the project's name
+   visible beside even a long state. On narrow rows it can use the next line. */
+@container (width >= 560px) {
+  .finder-state {
+    max-inline-size: calc(100% - var(--separator) - 6ch);
+  }
+}
+
+.finder-place {
+  padding-inline-start: calc(var(--separator));
+  margin-inline-start: calc(-1 * var(--separator));
+  white-space: nowrap;
+}
+
+/* Its spaces are kept, so the text reads « · » between the state and the space, as it is drawn,
+   in the room of " · " in the interface font. */
+.finder-dot {
+  display: inline-block;
+  inline-size: var(--separator);
+  margin-inline-start: calc(-1 * var(--separator));
+  text-align: center;
+  white-space: pre;
 }
 
 /* A slot holds its glyph or nothing, and is as wide either way. */

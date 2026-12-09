@@ -16,8 +16,8 @@ tool call that ends its agent's wait for a person records a `resume` (`turns`). 
 are the two ways a tool hook writes the store, each only when there is something to
 record: otherwise a tool call reads one row.
 
-The contract with the client is the same in every case: exit 0, and print
-nothing but a notice or that note. A hook that failed its client
+The hooks exit 0 and print only the notice, the note or the decision to discard
+an obsolete wake before it reaches the Codex model. A hook that failed its client
 because Valkama is down would make Valkama the thing that breaks a session, and
 Claude adds `SessionStart` stdout to the model's context, so a stray line there
 is a prompt injection. A diagnostic goes to stderr. The one other exit status
@@ -112,6 +112,11 @@ def note(message: str, command: str = "hook") -> None:
 
 
 def _run(arguments: list[str], stdin: BinaryIO, stdout: BinaryIO) -> int:
+    if len(arguments) == 4 and arguments[:2] == ["codex", "watch"]:
+        from . import codex_wake
+
+        codex_wake.watch(arguments[2], arguments[3])
+        return 0
     if len(arguments) != 2:
         note(USAGE)
         return 0
@@ -130,6 +135,14 @@ def _run(arguments: list[str], stdin: BinaryIO, stdout: BinaryIO) -> int:
     # event, and a session end must stop its watcher whatever the store says.
     if event == "session-end" and payload is not None and client == "claude":
         _stage(notify.session_ended, payload)
+    if (
+        client == "codex"
+        and payload is not None
+        and event in ("user-prompt-submit", "stop", "session-end")
+    ):
+        from . import codex_wake
+
+        _stage(codex_wake.lifecycle, event, payload)
     if event == SESSION_START:
         _session_start(client, payload, stdout)
         return 0
@@ -145,10 +158,39 @@ def _run(arguments: list[str], stdin: BinaryIO, stdout: BinaryIO) -> int:
         return 0  # a failed tool call is no lifecycle event of its own
     delivery = notify.DELIVERY_EVENTS.get(client, {}).get(event)
     if delivery is not None and payload is not None:
-        answer = _stage(notify.deliver, client, event, payload, None, lines or "")
+        shown: list[tuple[str, str, dict]] | None = [] if client == "codex" else None
+        wake = None
+        if client == "codex" and event == "user-prompt-submit":
+            from . import codex_wake
+
+            if codex_wake.is_wake(payload.get("prompt")):
+                wake = _stage(codex_wake.pending_wake, payload)
+                if wake is None:
+                    return 0
+                reason = _stage(codex_wake.obsolete_question, wake)
+                if reason is not None:
+                    import json
+
+                    _stage(codex_wake.discard_wake, payload, wake)
+                    _write(stdout, json.dumps({"decision": "block", "reason": reason}).encode())
+                    return 0
+        answer = _stage(
+            notify.deliver,
+            client,
+            event,
+            payload,
+            None,
+            lines or "",
+            shown,
+            wake.address if wake else None,
+        )
         if answer is None and lines:
             answer = notify.output(delivery, lines)  # the notice failed; the lines still go
         _write(stdout, answer)
+        if answer is not None and shown:
+            from . import codex_wake
+
+            _stage(codex_wake.delivered, event, payload, shown, wake)
     if event == "post-tool-use" and (
         client != "claude" or payload is None or payload.get("tool_name") not in _AGENT_TOOLS
     ):
@@ -319,6 +361,8 @@ def _resume(event: str, payload: dict) -> None:
 
     One indexed read of the store, read-only, on every call; a write only after a
     notice that waits, which the next call then no longer finds as the last event.
+    The write reads the wait again under the store's lock (`ingest.record`), so a
+    parallel call that read the same wait adds no second resume.
     """
 
     import _sqlite3

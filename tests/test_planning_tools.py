@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
@@ -400,11 +401,11 @@ class PlanningAcknowledgementTests(unittest.TestCase):
             **dict.fromkeys(
                 ACKNOWLEDGED, "Answer with the item's card instead of the short acknowledgement."
             ),
-            **dict.fromkeys(
-                ROW_READS,
-                "Answer with each item's list record instead of one compact row per item."
-                " Without it the answer holds at most limit rows (default 50).",
-            ),
+            "list_work_items": "Answer with each item's list record instead of one compact"
+            " row per item. Without it the answer holds at most limit rows (default 50).",
+            # A search's default page is smaller, and holds that many rows a query.
+            "search_work_items": "Answer with each item's list record instead of one compact"
+            " row per item. Without it the answer holds at most limit rows a query (default 10).",
         }
         for tool in planning_tools.TOOLS:
             schema = tool["inputSchema"]
@@ -804,6 +805,130 @@ class PlanningCompactReadTests(unittest.TestCase):
         self.assertNotIn("checklist", row)
         self.assertFalse(answer["truncated"])
 
+    def test_a_search_row_carries_only_what_tells_the_item_apart(self) -> None:
+        closed = self.call("create_work_item", space="QA", title="Umbrella stand, retired")
+        self.call(
+            "apply_work_item_changes",
+            id=closed["reference"],
+            summary={"done": "gone", "next": "nothing"},
+            transition={"state": "cancelled"},
+        )
+        rows = {
+            row["reference"]: row
+            for row in self.call("search_work_items", query="umbrella")["work_items"]
+        }
+        self.assertEqual(3, len(rows))
+        # Closed: nobody holds it and the queue never gives it, so neither is said.
+        self.assertEqual(
+            {"reference": closed["reference"], "title": "Umbrella stand, retired"},
+            {k: v for k, v in rows[closed["reference"]].items() if k not in ("kind", "state")},
+        )
+        # Open and held: the same row as the list's, the holder's state kept while it
+        # is not live.
+        listed = {
+            row["reference"]: row for row in self.call("list_work_items", space="QA")["work_items"]
+        }
+        self.assertEqual(listed[self.child["reference"]], rows[self.child["reference"]])
+        self.assertEqual("unconfirmed", rows[self.child["reference"]]["claim_state"])
+        # An open goal nobody holds and with no parent names neither.
+        for empty in ("parent", "claim_ref", "claim_state"):
+            self.assertNotIn(empty, rows[self.epic["reference"]])
+
+    def test_a_live_claim_is_said_by_its_holder_alone(self) -> None:
+        item = {"open": True}
+        with mock.patch.object(
+            planning_tools,
+            "_compact_row",
+            return_value={"reference": "QA-9", "claim_ref": "one", "claim_state": "live"},
+        ):
+            row = planning_tools._search_row(self.conn, item)
+        self.assertEqual({"reference": "QA-9", "claim_ref": "one"}, row)
+
+    def test_a_search_takes_several_queries_and_names_what_found_each_row(self) -> None:
+        answer = self.call("search_work_items", query="umbrella", queries=["child"])
+        rows = {row["reference"]: row["found_by"] for row in answer["work_items"]}
+        self.assertEqual(
+            {
+                self.epic["reference"]: ["umbrella"],
+                self.child["reference"]: ["umbrella", "child"],
+            },
+            rows,
+        )
+        alone = self.call("search_work_items", queries=["child"])
+        self.assertEqual([self.child["reference"]], [r["reference"] for r in alone["work_items"]])
+        for arguments, said in (
+            ({}, "query or queries is required"),
+            ({"queries": "umbrella"}, "queries must be a list of strings"),
+            ({"queries": ["umbrella", 3]}, "queries must be a list of strings"),
+        ):
+            with (
+                self.subTest(arguments),
+                self.assertRaisesRegex(planning_api.PlanningHttpError, said),
+            ):
+                self.call("search_work_items", **arguments)
+
+    def test_paging_several_queries_answers_each_item_once_through_both_entries(self) -> None:
+        """An item two queries rank differently comes once over the whole walk, naming
+        both queries, whether the tool or the HTTP read pages it."""
+
+        for title in ("Cedar", "Cedar birch"):
+            self.call("create_work_item", space="QA", title=title)
+
+        def by_tool(queries: list[str], offset: int) -> dict:
+            return self.call("search_work_items", queries=queries, limit=1, offset=offset)
+
+        def by_http(queries: list[str], offset: int) -> dict:
+            status, answer = planning_api.handle_get(
+                self.conn,
+                "/api/planning/search",
+                {"q": queries, "limit": ["1"], "offset": [str(offset)]},
+            )
+            self.assertEqual(200, status)
+            return answer
+
+        def walk(read: Callable[[list[str], int], dict], queries: list[str]) -> list[dict]:
+            rows: list[dict] = []
+            offset: int | None = 0
+            while offset is not None:
+                answer = read(queries, offset)
+                rows.extend(answer["work_items"])
+                offset = answer["next_offset"]
+            return rows
+
+        for entry, read in (("tool", by_tool), ("http", by_http)):
+            with self.subTest(entry):
+                # The controls: each query alone.
+                alone = {
+                    query: [row["reference"] for row in walk(read, [query])]
+                    for query in ("cedar", "birch")
+                }
+                self.assertEqual(2, len(alone["cedar"]))
+                self.assertEqual(1, len(alone["birch"]))
+                rows = walk(read, ["cedar", "birch"])
+                self.assertEqual(sorted(alone["cedar"]), sorted(row["reference"] for row in rows))
+                self.assertEqual(
+                    {reference: ["cedar"] for reference in alone["cedar"]}
+                    | {alone["birch"][0]: ["cedar", "birch"]},
+                    {row["reference"]: row["found_by"] for row in rows},
+                )
+
+    def test_a_search_adds_the_pick_by_any_word_as_rows(self) -> None:
+        answer = self.call("search_work_items", query="umbrella stand")
+        self.assertEqual([], answer["work_items"])
+        self.assertEqual(
+            [self.epic["reference"], self.child["reference"]],
+            [row["reference"] for row in answer["any_word"]],
+        )
+        self.assertNotIn("checklist", answer["any_word"][0])
+
+    def test_similar_answers_the_pick_for_a_title_not_yet_filed(self) -> None:
+        answer = self.call("search_work_items", query="Umbrella repair kit", similar=True)
+        self.assertEqual(
+            [self.epic["reference"], self.child["reference"]],
+            [row["reference"] for row in answer["work_items"]],
+        )
+        self.assertNotIn("any_word", answer)
+
     def test_a_search_for_a_reference_answers_that_item_first(self) -> None:
         """The item a query names leads the first page; the rest keep their order.
 
@@ -858,10 +983,14 @@ class PlanningCompactReadTests(unittest.TestCase):
     def test_a_search_is_capped_by_default_and_says_so(self) -> None:
         self.fill(planning_tools.COMPACT_LIMIT + 5)
         answer = self.call("search_work_items", query="Filler")
-        self.assertEqual(planning_tools.COMPACT_LIMIT, len(answer["work_items"]))
-        self.assertTrue(answer["truncated"])
+        self.assertEqual(planning_tools.COMPACT_SEARCH_LIMIT, len(answer["work_items"]))
+        self.assertEqual(
+            (True, planning_tools.COMPACT_SEARCH_LIMIT),
+            (answer["truncated"], answer["next_offset"]),
+        )
         two = self.call("search_work_items", query="Filler", limit=2)
         self.assertEqual((2, True), (len(two["work_items"]), two["truncated"]))
+        # The boundary's own default is the list's, which a screen reads.
         verbose = self.call("search_work_items", query="Filler", verbose=True)
         self.assertEqual(planning_tools.COMPACT_LIMIT, len(verbose["work_items"]))
 

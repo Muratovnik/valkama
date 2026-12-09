@@ -8,3 +8,6 @@
 # literals. They are generated artifacts; source and every other tracked file
 # remain covered by the repository-wide whitespace checks.
 web/dist/assets/*.js -whitespace
+/.github/relkit text eol=lf
+/.github/relkit.ps1 text eol=lf
+/.github/relkit.pin text eol=lf

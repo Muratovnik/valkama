@@ -44,6 +44,7 @@ belongs to a process rather than to an installation:
 
 | Variable | Default | What it changes |
 | --- | --- | --- |
+| `VALKAMA_CODEX_WAKE_EXECUTABLE` | unset | overrides the executable path in the [idle Codex notification opt-in file](client-hooks.md#idle-codex-notifications) for this process |
 | `VALKAMA_NO_TRAY` | unset | set to anything to suppress the tray icon |
 | `VALKAMA_PORT` | `8642` | the port the desktop app expects the server on, and the one a work item's `url` names |
 | `VALKAMA_TRAY_MUTEX` | `Local\ValkamaTrayIcon` | the mutex tray sessions coordinate through |
@@ -90,8 +91,12 @@ its root to an existing directory, even if the old root is gone.
 Planning store untouched. `projects check` compares the inventory and
 projection; `projects doctor` reports the same health result. Both also list
 in `foreign_bindings` each planning binding whose space lives in neither the
-main store nor an attached one, and `unreadable_stores` counts the stores, main
-or attached, that could not be read. A foreign binding leaves `ok` unchanged,
+main store nor an attached one that the planning reads answer from: a store
+whose file they answer from cannot be read counts as not attached, even while
+another file on the list that carries it, set aside, can be.
+`unreadable_stores` counts the stores, main or attached, that could not be read,
+with each attached file that now holds another store than the one it recorded
+when attached. A foreign binding leaves `ok` unchanged,
 since the inventory and projection still agree. `projects apply`
 republishes the current inventory, and `projects rollback` restores the exact
 inventory and projection bytes saved before the preceding change. It never

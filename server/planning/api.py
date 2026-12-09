@@ -15,6 +15,7 @@ refusal, in the one place that can act on it.
 from __future__ import annotations
 
 import contextlib
+import json
 import sqlite3
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any
@@ -329,6 +330,9 @@ def _work_item(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) ->
 
     names = _part_names(parameters)
     section = parameters.get("section")
+    event_id = _count(parameters, "event_id")
+    if names is None and event_id is not None:
+        names = ["events"]
     if names is None and section:
         names = ["sections"]
     if names is not None:
@@ -342,6 +346,7 @@ def _work_item(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) ->
                 thread=_count(parameters, "thread"),
                 unresolved=_switch(parameters, "unresolved"),
                 events=_events_count(parameters),
+                event_id=event_id,
                 section=section or None,
             ),
         }
@@ -440,6 +445,7 @@ def _parts_of(
     thread: int | None,
     unresolved: bool,
     events: int | None = None,
+    event_id: int | None = None,
     section: list[str] | None = None,
 ) -> dict:
     """The parts named of one item, beside its reference and the revision they were read at.
@@ -458,6 +464,7 @@ def _parts_of(
         "unresolved": ("comments", unresolved or None),
         "comments_after": ("comments", comments_after),
         "events": ("events", events),
+        "event_id": ("events", event_id),
         "section": ("sections", section),
     }
     for mode, (cut, value) in modes.items():
@@ -477,7 +484,7 @@ def _parts_of(
                 conn, row, comments_after=comments_after, thread=thread, unresolved=unresolved
             )
         elif name == "events":
-            part = read_model.events_part(conn, row, events)
+            part = read_model.events_part(conn, row, events, event_id=event_id)
         elif name == "sections":
             described = str(row["description"])
             part = {
@@ -540,17 +547,24 @@ def _session_usage(
 
 
 def _search(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    """`q` once, or once a query for several (`service.search_work_items_page`)."""
+
+    queries = [value for value in parameters.get("q") or [] if value != ""]
+    if not queries:
+        _required(parameters, "q")
     return {
         "interface_version": PLANNING_API_INTERFACE,
         **service.search_work_items_page(
             conn,
-            _required(parameters, "q"),
+            queries,
             space=_first(parameters, "space"),
             label=_first(parameters, "label"),
             exact=_switch(parameters, "exact"),
             open_items=None if _first(parameters, "open") is None else _switch(parameters, "open"),
             limit=_int(_first(parameters, "limit"), "limit", 50),
             offset=_offset(parameters),
+            similar=_switch(parameters, "similar"),
+            any_word=_switch(parameters, "any_word"),
         ),
     }
 
@@ -970,6 +984,7 @@ def _checklist(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
         reason=payload.get("reason"),
         # The caller's own write: the owner's setting may keep part of it for their answer.
         gated=True,
+        following=payload.get("following"),
     )
 
 
@@ -1448,7 +1463,7 @@ APPLY_GROUPS: tuple[tuple[str, frozenset[str]], ...] = (
     ("subscribe", frozenset()),
     ("update", frozenset({*model.UPDATABLE_FIELDS, "mentions"})),
     ("convert", frozenset({"to", "leftover", "force"})),
-    ("checklist", frozenset({"items", "force"})),
+    ("checklist", frozenset({"items", "force", "following"})),
     ("checklist_add", frozenset({"items", "after"})),
     ("checklist_ticks", frozenset({"item_id", "done", "force"})),
     ("refs", frozenset({"kind", "value", "label"})),
@@ -1507,6 +1522,33 @@ MAX_APPLY_ENTRIES = 100
 #: What a batch says of each comment it wrote: the comment, the root a reply
 #: joined, and the list it carries and who hears the items it named, when it did.
 _COMMENT_ANSWER = ("comment_id", "reply_to", "reply_to_request", "list_request_id", "mentions")
+
+#: The groups whose entry may be one text, read as the object with that text at this field.
+_SHORTHANDS = {"checklist_ticks": "item_id", "transition": "state"}
+#: The groups whose text cannot be read as an object, with the object their refusal shows,
+#: so the caller writes it in its next call: a summary's text does not say what was done
+#: and what comes next apart.
+_OBJECT_FORMS = {
+    "summary": '{"done": "what was done", "next": "what comes next"}, with why and friction'
+    " beside them when they apply",
+}
+#: The groups whose schema admits a text beside the object: a client then hands the text
+#: over as it is, where for an object alone it may fail to read the call at all.
+_TEXT_TAKEN = frozenset({*_SHORTHANDS, *_OBJECT_FORMS})
+
+
+def _from_text(group: str, text: str) -> object:
+    """The entry a text sent for an object stands for: the object it spells as JSON, which
+    a client may hand over as text once the schema admits one, or the shorthand's object;
+    else the text, which the caller refuses."""
+
+    if text.lstrip().startswith("{"):
+        with contextlib.suppress(ValueError):
+            spelled = json.loads(text)
+            if isinstance(spelled, dict):
+                return spelled
+    return {_SHORTHANDS[group]: text} if group in _SHORTHANDS else text
+
 
 _Step = tuple[str, int, Mapping[str, object]]
 
@@ -1591,11 +1633,12 @@ def _steps(
         for index, entry in enumerate(entries):
             label = f"{group}[{index}]" if group in _APPLY_LISTS else group
             step = {"step": {"group": group, "index": index}}
-            if group == "checklist_ticks" and isinstance(entry, str):
-                # A step's id alone is a tick of that step: the one thing it can mean.
-                entry = {"item_id": entry}
+            if isinstance(entry, str) and group in _TEXT_TAKEN:
+                entry = _from_text(group, entry)
             if not isinstance(entry, Mapping):
-                raise PlanningHttpError(400, "invalid_request", f"{label} must be an object", step)
+                form = _OBJECT_FORMS.get(group)
+                said = f"{label} must be an object" + (f": {form}" if form else "")
+                raise PlanningHttpError(400, "invalid_request", said, step)
             unknown = sorted(set(entry) - fields)
             says = model.retired_field(unknown)
             if says is not None:

@@ -7,14 +7,17 @@
  * is one button, and a control inside a button is no control at all.
  *
  * A card an agent is working on now is ringed in the hue of work under way, close up and as a
- * block alike (`data-live-ring`): a held card is already that hue as a block, and the ring
- * is what tells work going on from a session's hold at a zoom where no word is left. The ring
- * stands 2px off the card and is 2px wide on the screen while the field leaves it room;
- * farther out each half stays 3 of the field's units and shrinks with the card
- * (`liveMarksAt`), so the ring keeps clear of the ink of a frame's header 8 units over it,
- * and of every neighbour's marks. Only a card with live work on it reads the zoom's scale
- * (`useGraphLiveScale`) and writes the marks' sizes on itself, for its ring and its block's
- * sign: every other card keeps no value that follows the zoom.
+ * block alike (`data-live-ring`, its stroke `data-live-ring-stroke`): a held card is already
+ * that hue as a block, and the ring is what tells work going on from a session's hold at a
+ * zoom where no word is left. The ring
+ * stands 2px off the card and is 2px wide on the screen down to a quarter; farther out each
+ * half stays 8 of the field's units and shrinks with the card (`liveMarksAt`). Zoomed out
+ * past a half it crosses the progress strip, the last row of a frame's header 8 units over
+ * the card, and never the header's words; past about
+ * a third meets the disc of the card over it, as the price of its one size. Only a card with live work on it reads the
+ * zoom's scale (`useGraphLiveScale`) and writes the marks' sizes on itself, for its ring and
+ * its block's sign: every other card keeps no value that follows the zoom, and of them only
+ * a held block reads the one zoom where its fill changes (`GraphNodeBlock`).
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -28,6 +31,7 @@ import { useLiveWord } from '@/widgets/work-item-graph/composables/useLiveWord.t
 import type { LiveWork, PlacedNode } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import { liveMarksAt, workGoesOn } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
 import type { LiveMarks } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
+import { nodeMarkerState } from '@/widgets/work-item-graph/utils/graphNodeMarker.ts'
 
 import FacetMarks from '@/entities/work-item/components/FacetMarks.vue'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
@@ -36,7 +40,6 @@ import { holderRef } from '@/entities/work-item/utils/facets.ts'
 import type { ChainGroup } from '@/shared/api/planningChainGroups.ts'
 import { holderName } from '@/shared/lib/actor.ts'
 import { statePresentation } from '@/shared/lib/uiSystem.ts'
-import type { SemanticStatePair } from '@/shared/lib/uiSystem.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
@@ -81,22 +84,8 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const stateName = useStandingName()
 
-type WorkItemNodeMarkerState = Extract<
-  SemanticStatePair,
-  { dimension: 'work-item-node-marker' }
->['state']
-
-/**
- * The marker answers the next operational question in priority order: an item
- * ready to start outranks ownership, ownership outranks its resting workflow
- * category, and the shared UI system owns the resulting tone.
- */
-const markerState = computed<WorkItemNodeMarkerState>(() => {
-  if (ready) return 'workable'
-  if (node.claim_ref && node.open) return 'claimed'
-  // A chain draws its goals and stages as nodes; an accepted open one stands in no category.
-  return node.state?.category ?? 'containers'
-})
+/** The marker's state (`nodeMarkerState`); the shared UI system owns its tone. */
+const markerState = computed(() => nodeMarkerState(node, ready))
 
 /** What the registry needs beyond the node: what it waits on. */
 const facetContext = computed(() => ({ waitingOn }))
@@ -200,12 +189,17 @@ const liveStyle = computed(() =>
     @focus="emit('focus', node.work_item_id)"
     @blur="(event) => emit('blur', node.work_item_id, event.relatedTarget)"
   >
-    <span
+    <svg
       v-if="working"
       class="flow-node-live-ring"
       aria-hidden="true"
       data-live-ring
-    />
+    >
+      <rect
+        class="flow-node-live-ring-stroke"
+        data-live-ring-stroke
+      />
+    </svg>
     <GraphNodeBlock
       v-if="overview"
       :reference="node.reference"
@@ -512,14 +506,32 @@ const liveStyle = computed(() =>
 /* The ring round work going on (see the script's head): off the card's edge by its gap, in
    the hue of work under way, round the card's border box, which the card's 1px border is
    inside. Its gap and width are the card's to write (`liveStyle`). It comes first in the
-   card, so the block's sign on its corner stands over it. */
+   card, so the block's sign on its corner stands over it.
+   The stroke is drawn, not a border: a border's width is cut down to whole pixels of the
+   field before the zoom scales it, so a width of 2.9 units drew 2 and came to 1.4px on the
+   screen at 0.68 instead of 2. A drawn stroke keeps its fraction. The drawing is the ring's
+   whole box, the stroke centred half its width in from the box's edge; it reaches past the
+   card, so the base rule that holds a drawing inside its container does not hold it. */
 .flow-node-live-ring {
   position: absolute;
-  inset: calc(-1px - var(--live-ring-gap) - var(--live-ring-width));
-  border: solid var(--color-info);
-  border-width: var(--live-ring-width);
-  border-radius: calc(var(--radius-status) + var(--live-ring-gap) + var(--live-ring-width));
+  inset-block-start: calc(-1px - var(--live-ring-gap) - var(--live-ring-width));
+  inset-inline-start: calc(-1px - var(--live-ring-gap) - var(--live-ring-width));
+  inline-size: calc(100% + 2 * (1px + var(--live-ring-gap) + var(--live-ring-width)));
+  max-inline-size: none;
+  block-size: calc(100% + 2 * (1px + var(--live-ring-gap) + var(--live-ring-width)));
+  overflow: visible;
   pointer-events: none;
+}
+
+.flow-node-live-ring-stroke {
+  x: calc(var(--live-ring-width) / 2);
+  y: calc(var(--live-ring-width) / 2);
+  rx: calc(var(--radius-status) + var(--live-ring-gap) + var(--live-ring-width) / 2);
+  width: calc(100% - var(--live-ring-width));
+  height: calc(100% - var(--live-ring-width));
+  fill: none;
+  stroke: var(--color-info);
+  stroke-width: var(--live-ring-width);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -533,8 +545,11 @@ const liveStyle = computed(() =>
    as a live line does, so it stays told from the card's own edge. */
 @media (forced-colors: active) {
   .flow-node-live-ring {
-    border-color: Highlight;
     forced-color-adjust: none;
+  }
+
+  .flow-node-live-ring-stroke {
+    stroke: Highlight;
   }
 }
 </style>

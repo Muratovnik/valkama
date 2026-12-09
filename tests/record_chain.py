@@ -52,14 +52,20 @@ otherwise, naming the step and the path. What a step reads, conservatively:
   over the specs a change reaches carries the suite; a failed run counts once
   each spec its log says did not pass is one a change reached and a newer run
   passed;
-- the vendored Release Kit, `.github/relkit.pyz`, is run by the release audit
+- the pin and wrappers of Release Kit in `.github/` are read by the release audit
   alone, and a test module that names it is reached as any module naming a file
   is, so an update of it needs again the audit, those modules and `coverage
   report`, which reads them, and leaves the other steps as true as they were.
   The rest of `.github/`, the workflows the audit reads among it, touches the
   audit, every test module and `coverage report`;
-- `desktop/` is read by the steps above that read it; its own `npm test` runs in
-  `desktop/`, a command no rule places;
+- an npm, npx or node command run in `desktop/` reads everything under `desktop/`,
+  and the files outside it that its tests and its package name, `DESKTOP_READS`:
+  two of the tests read their fixtures by a path that climbs out of it, and its
+  build and its source run name the icon. `desktop/` is read as well by the steps
+  above that read it;
+- Git attribute changes reach the paths whose effective attributes changed.
+  The heavy gate's command matching rules belong to the admission hook. Its
+  execution settings reach the steps that run under the changed kinds.
 - every other top-level path is not placed, and is an input of every step.
   `EVERY_STEP` lists those, and a test holds each tracked path to a placed one
   or to that list.
@@ -87,6 +93,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import tomllib
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -103,6 +110,7 @@ PYTHON = "python"
 SEMGREP = "semgrep"
 WEB = "web"
 BROWSER = "browser"
+DESKTOP = "desktop"
 
 #: Directories whose every path is placed, and the files outside them that are.
 PLACED_DIRECTORIES = (
@@ -115,7 +123,10 @@ PLACED_DIRECTORIES = (
     "windows/",
     ".github/",
 )
-PLACED_FILES = ("valkama.py", "pyproject.toml")
+ATTRIBUTES = ".gitattributes"
+GATE_CONFIG = ".heavy-gate.toml"
+VULTURE_WHITELIST = "vulture_whitelist.py"
+PLACED_FILES = ("valkama.py", "pyproject.toml", GATE_CONFIG, VULTURE_WHITELIST)
 #: The tracked top-level paths that stay an input of every step: no rule here says
 #: which steps read them. `tests/test_record_chain.py` holds every tracked path to a
 #: placed one or to this list, so a new top-level path does not get that silently.
@@ -124,24 +135,39 @@ EVERY_STEP = (
     ".claude-plugin/",
     ".editorconfig",
     ".git-blame-ignore-revs",
-    ".gitattributes",
     ".gitignore",
-    ".heavy-gate.toml",
     "LICENSE",
     "VERSION",
     "relkit.toml",
     "requirements-dev.txt",
     "requirements-semgrep.txt",
-    "vulture_whitelist.py",
 )
 #: Placed paths outside the import graph that a test module may read by its path
 #: without naming it as `tests/affected.py` reads a name, so a change in one reaches
 #: every test module. The vendored Release Kit is reached by its name instead.
 EVERY_TEST = ("desktop/", "windows/", ".github/", "pyproject.toml")
-RELEASE_KIT = ".github/relkit.pyz"
+RELEASE_KIT_FILES = frozenset({".github/relkit", ".github/relkit.pin", ".github/relkit.ps1"})
+_UNIT_KINDS = frozenset(
+    {"unittest-parallel-whole", "unittest-parallel", "unittest-suite-whole", "unittest-suite"}
+)
+_STEP_KINDS = {
+    UNITS: _UNIT_KINDS,
+    COVERAGE: _UNIT_KINDS,
+    WEB: frozenset({"vitest-suite"}),
+    BROWSER: frozenset({"browser-suite-whole", "browser-suite", "browser-targeted"}),
+}
+_KNOWN_KINDS = frozenset({"release-check"}).union(*_STEP_KINDS.values())
 WEB_BUILD = "web/dist/"
 #: The file outside `web/` a spec of the browser suite reads: the desktop page one renders.
 BROWSER_READS = ("desktop/startup_page.js",)
+#: The files outside `desktop/` an npm, npx or node command run there reads: the fixtures two of
+#: its tests read by a path that climbs out of it, and the icon its build and its source run name.
+#: `tests/test_record_chain.py` holds every path a desktop source climbs out of it to, to this list.
+DESKTOP_READS = (
+    "tests/fixtures/folder-samples.json",
+    "tests/fixtures/scheme-command-samples.json",
+    "windows/valkama.ico",
+)
 #: What only the real server reads, which the configuration starts for the `server` project
 #: alone: `server/`, its entry point, and the tray's and the toast's files in `windows/`.
 #: `tests/test_record_chain.py` holds every path a browser source climbs out of `web/` to, and
@@ -215,6 +241,7 @@ def placed(path: str) -> bool:
     return (
         path.startswith(PLACED_DIRECTORIES)
         or path in PLACED_FILES
+        or PurePosixPath(path).name == ATTRIBUTES
         or (top and path.endswith(".md"))
     )
 
@@ -223,7 +250,7 @@ def reaches_every_test(path: str) -> bool:
     """Whether a change of placed `path` reaches every test module, read by its path."""
 
     directories = tuple(name for name in EVERY_TEST if name.endswith("/"))
-    return path != RELEASE_KIT and (path.startswith(directories) or path in EVERY_TEST)
+    return path not in RELEASE_KIT_FILES and (path.startswith(directories) or path in EVERY_TEST)
 
 
 @dataclass(frozen=True)
@@ -322,6 +349,27 @@ def _argv(entry: Mapping[str, object]) -> list[str]:
     return [str(word) for word in found] if isinstance(found, list) else []
 
 
+# The interpreter's own options, which come before its script or `-m` and change how it runs, not
+# what a step reads. `-X` and `-W` take the next word or are joined to it, the others stand alone.
+_INTERPRETER_VALUED = frozenset({"-X", "-W"})
+_INTERPRETER_FLAGS = frozenset({"-I", "-S", "-E", "-s", "-u", "-B", "-O", "-OO", "-q", "-b", "-bb"})
+
+
+def _after_interpreter_options(arguments: Sequence[str]) -> list[str]:
+    """The words after the interpreter's options, which a step's placement does not depend on."""
+
+    words = list(arguments)
+    while words:
+        word = words[0]
+        if word in _INTERPRETER_VALUED:
+            del words[:2]
+        elif word in _INTERPRETER_FLAGS or (len(word) > 2 and word[:2] in _INTERPRETER_VALUED):
+            del words[:1]
+        else:
+            break
+    return words
+
+
 def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
     """What a recorded step reads, from its command, where it ran, and for some its log."""
 
@@ -331,6 +379,7 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
     program = _word(argv[0]).lower().rsplit(".", 1)[0]
     arguments = argv[1:]
     if program.startswith("python"):
+        arguments = _after_interpreter_options(arguments)
         if arguments[:1] == ["-m"] and len(arguments) > 1:
             tool, arguments = arguments[1], arguments[2:]
         elif arguments:
@@ -363,9 +412,11 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
         return Placement(PYTHON)
     elif tool == "semgrep":
         return Placement(SEMGREP)
-    elif tool in ("npm", "npx", "node") and _directory(entry) == _web(worktree):
+    elif tool in ("npm", "npx", "node") and _directory(entry) == _package(worktree, "web"):
         browser = any("test:browser" in word or "playwright" in word for word in arguments)
         return Placement(BROWSER if browser else WEB)
+    elif tool in ("npm", "npx", "node") and _directory(entry) == _package(worktree, "desktop"):
+        return Placement(DESKTOP)
     if isinstance(units, bool):
         return Placement(NEWEST)
     return Placement(UNITS, units, program=os.path.normcase(os.path.normpath(argv[0])))
@@ -427,8 +478,8 @@ def _directory(entry: Mapping[str, object]) -> str:
     return git_worktrees.canonical(str(entry.get("cwd", "")))
 
 
-def _web(worktree: str) -> str:
-    return git_worktrees.canonical(Path(worktree) / "web")
+def _package(worktree: str, name: str) -> str:
+    return git_worktrees.canonical(Path(worktree) / name)
 
 
 def _npm_script(entry: Mapping[str, object]) -> str | None:
@@ -697,6 +748,10 @@ def reads(kind: str, path: str, web_names: Names, scope: tuple[str, ...] | None 
     `scope` is a Python step's: the paths whose Python it reads, None for every one.
     """
 
+    if kind in (PYTHON, SEMGREP, WEB, BROWSER) and PurePosixPath(path).name == ATTRIBUTES:
+        return kind in (WEB, BROWSER) and web_names.names(path)
+    if path == GATE_CONFIG and kind in (WEB, BROWSER):
+        return False
     if kind == PYTHON:
         return configures_python(path) or (path.endswith(PYTHON_SOURCES) and _in_scope(path, scope))
     if kind == SEMGREP:
@@ -705,6 +760,8 @@ def reads(kind: str, path: str, web_names: Names, scope: tuple[str, ...] | None 
         return _in_web(path) or (not path.startswith("web/") and web_names.names(path))
     if kind == BROWSER:
         return _in_web(path) or serves(path) or path in BROWSER_READS
+    if kind == DESKTOP:
+        return path.startswith("desktop/") or path in DESKTOP_READS
     return True
 
 
@@ -729,6 +786,8 @@ class Link:
     record: dict
     newest: bool
     changed: list[str] = field(default_factory=list)
+    unknown_inputs: str | None = None
+    gate_kinds: frozenset[str] = frozenset()
 
     @property
     def tree(self) -> Mapping[str, object]:
@@ -803,7 +862,93 @@ def _place_earlier(link: Link, current: Mapping[str, object]) -> str | None:
         if now[name.encode("utf-8", "surrogateescape")].decode("ascii") != blob
     }
     link.changed = sorted(changed)
+    _place_configuration(link, current, ran_on)
     return None
+
+
+def _git_attributes(top: str, revision: str, paths: bytes) -> dict[tuple[str, str], str]:
+    found = processes.run_text(
+        ["git", "-C", top, "check-attr", f"--source={revision}", "-z", "--stdin", "--all"],
+        errors="surrogateescape",
+        stdin=paths,
+    )
+    if found.returncode or found.stderr:
+        raise OSError(found.stderr.strip())
+    fields = iter(found.stdout.split("\0")[:-1])
+    return {
+        (path, attribute): value
+        for path, attribute, value in zip(fields, fields, fields, strict=True)
+    }
+
+
+def _gate_settings(top: str, revision: str) -> tuple[dict, dict[str, dict]]:
+    config = tomllib.loads(_git(top, "show", f"{revision}:{GATE_CONFIG}")[0])
+    config.pop("wrapper", None)  # Only the admission hook reads command matching rules.
+    kinds = config.pop("kind", [])
+    by_name = {}
+    for kind in kinds:
+        settings = dict(kind)
+        name = settings.pop("name")
+        settings.pop("commands", None)
+        if not isinstance(name, str) or name in by_name:
+            raise ValueError(f"invalid heavy gate kind: {name}")
+        by_name[name] = settings
+    return config, by_name
+
+
+def _place_configuration(
+    link: Link, current: Mapping[str, object], ran_on: Mapping[str, str]
+) -> None:
+    top, head = str(current["worktree"]), str(current["head"])
+    listed = current.get("paths")
+    uncommitted = ran_on.keys() | (listed.keys() if isinstance(listed, dict) else set())
+    attr_files = [path for path in link.changed if PurePosixPath(path).name == ATTRIBUTES]
+    if attr_files:
+        # A dirty record names a blob but may never have written it to Git's object store.
+        if any(PurePosixPath(path).name == ATTRIBUTES for path in uncommitted):
+            link.unknown_inputs = attr_files[0]
+            return
+        paths = _git(top, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+        stdin = b"".join(path.encode("utf-8", "surrogateescape") + b"\0" for path in paths)
+        try:
+            before = _git_attributes(top, link.head, stdin)
+            after = _git_attributes(top, head, stdin)
+        except (OSError, ValueError):
+            link.unknown_inputs = attr_files[0]
+            return
+        affected_paths = {
+            key[0] for key in before.keys() | after.keys() if before.get(key) != after.get(key)
+        }
+        link.changed = sorted(set(link.changed) | affected_paths)
+    if GATE_CONFIG in link.changed:
+        link.unknown_inputs = GATE_CONFIG
+        if GATE_CONFIG in uncommitted:
+            return
+        try:
+            shared_before, kinds_before = _gate_settings(top, link.head)
+            shared_after, kinds_after = _gate_settings(top, head)
+        except (OSError, ValueError, TypeError, KeyError, IndexError):
+            return
+        changed = frozenset(
+            name
+            for name in kinds_before.keys() | kinds_after.keys()
+            if kinds_before.get(name) != kinds_after.get(name)
+        )
+        if shared_before == shared_after and changed <= _KNOWN_KINDS:
+            link.gate_kinds = changed
+            link.unknown_inputs = None
+
+
+def _step_gate_changed(kind: str, entry: Mapping[str, object], changed: frozenset[str]) -> bool:
+    if not changed:
+        return False
+    command = _argv(entry)
+    if "--" in command:
+        wrapper = command[: command.index("--")]
+        if "--kind" in wrapper:
+            args = wrapper[wrapper.index("--kind") + 1 :]
+            return bool(args and args[0] in changed)
+    return not changed.isdisjoint(_STEP_KINDS.get(kind, ()))
 
 
 def _order(links: list[Link]) -> list[Link]:
@@ -883,18 +1028,21 @@ def _judge(
     browsed: list[_Browsed] = []
     for rank, link in enumerate(links):
         worktree = str(link.tree.get("worktree", ""))
-        unplaced = next((path for path in link.changed if not placed(path)), None)
+        unplaced = next((path for path in link.changed if not placed(path)), link.unknown_inputs)
         for entry in link.record["steps"]:
             placement = place(entry, worktree, link.logs())
+            unknown = unplaced
+            if unknown is None and _step_gate_changed(placement.kind, entry, link.gate_kinds):
+                unknown = GATE_CONFIG
             if placement.kind == UNITS:
-                runs.append((link, entry, *_touched_units(link, placement, unplaced, reached)))
+                runs.append((link, entry, *_touched_units(link, placement, unknown, reached)))
                 continue
             if placement.kind == BROWSER and (
-                run := _browsed(link, entry, rank, unplaced, web_names, spec_reach)
+                run := _browsed(link, entry, rank, unknown, web_names, spec_reach)
             ):
                 browsed.append(run)
                 continue
-            touched = _touched(link, placement, unplaced, web_names, reached)
+            touched = _touched(link, placement, unknown, web_names, reached)
             plain.append((link, entry, (placement.kind, *identity(entry, worktree)), touched))
 
     problems: list[str] = []
@@ -966,7 +1114,14 @@ def _touched(
     if unplaced is not None:
         return f"may read {unplaced}, which changed {since} and which no rule places"
     if kind == COVERAGE:
-        python = next((path for path in link.changed if reads(PYTHON, path, web_names)), None)
+        python = next(
+            (
+                path
+                for path in link.changed
+                if path != VULTURE_WHITELIST and reads(PYTHON, path, web_names)
+            ),
+            None,
+        )
         if python is not None:
             return f"reads {python}, which changed {since}"
         module, why = next(iter(reached(link).items()), (None, ""))

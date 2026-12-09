@@ -28,6 +28,7 @@ vi.mock('@vue-flow/core', async (original) => ({
     ...zoomLimits,
     dimensions,
     viewport,
+    viewportRef: ref(null),
     vueFlowRef: ref(null),
     onMoveStart: vi.fn(),
   }),

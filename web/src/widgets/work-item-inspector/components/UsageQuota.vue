@@ -75,6 +75,7 @@ const unknown = computed(() => {
   <div
     v-if="weeks.length || unknown"
     class="usage-quota"
+    data-hint-walk
   >
     <span class="usage-quota-caption">{{ t('workItem.usage.quota') }}</span>
     <ul

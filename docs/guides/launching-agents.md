@@ -71,7 +71,9 @@ attempt records why compensation was skipped.
 
 Resume works only with the client's own stored session identity: a generated
 UUID for fresh Claude launches, the thread id from Codex's JSON event stream.
-The runner never guesses which task to continue from a title, a directory, a
+An attempt keeps that identity whether it ended on its own or was stopped, so a
+Codex attempt stopped after it announced its thread resumes on that thread, and
+one stopped before has nothing to resume. The runner never guesses which task to continue from a title, a directory, a
 timestamp or `--last`.
 
 ## Worktree launches

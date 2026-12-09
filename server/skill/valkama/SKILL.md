@@ -37,12 +37,12 @@ splitting one or a part off it, or handing items to other agents.
    directory name. Without `valkama` on PATH, run
    `%LOCALAPPDATA%\Valkama\bin\valkama.cmd`.
 2. **Find the item before filing one.** `search_work_items` with two or three
-   telling words, not a sentence: an item matches when it holds every word, in any
-   field, each by its first five letters (`searching` finds `search`), best match
-   first; a reference (`MAIN-12`), or a number (`12`) with `space`, comes first.
-   `exact: true` matches one substring, so with `open: true` it finds the open items
-   naming a path. `list_work_items` filters by `state`, `category`, `kind`, `parent`,
-   `owner`, `project` and `label` (a search too). Claim the item that covers the work.
+   telling words: an item holds every word by its first five letters, more of them
+   in its title first. `queries` asks each wording in one call (both languages,
+   references); `similar: true` reads the title you would file, closed items too;
+   see [searching](references/tools.md#searching). `list_work_items` filters by
+   `state`, `category`, `kind`, `parent`, `owner`, `project` and `label` (a search
+   too). Claim the item that covers the work.
 3. **File it only when none does.** `create_work_item` with a `title` and a
    `description` that is the brief: goal, context, constraints, the "done when" and
    its verify command. Name the projects the change touches (`projects`). A part of
@@ -187,10 +187,10 @@ A step's claim lapses with its session as a claim does, and Valkama releases it.
 gives; [the tool reference](references/tools.md#one-call-several-writes) lists
 every group. Every write to an item's fields, steps, refs, commits, links,
 discussion, summary and state goes through these groups; `questions` takes what
-`create_work_item_request` does. Every group but `claim` and `subscribe` is JSON,
-never bare text: `comment` is `{"body": "…"}`, `summary`
-`{"done": "…", "next": "…"}`, `transition` `{"state": "…"}`. Bare text fails in
-the client, as input not parsed as JSON. A refused step writes nothing and names
+`create_work_item_request` does. Every group but `claim` and `subscribe` is JSON:
+`comment` is `{"body": "…"}`, `summary` `{"done": "…", "next": "…"}`, `transition`
+`{"state": "…"}`. Other bare text fails in the client, as input not parsed as JSON,
+but a state's name alone is a `transition`. A refused step writes nothing and names
 the group and index to correct. Pass the `revision` of the last acknowledgement as
 `expected_revision` to refuse a stale write. A question or a list cannot go in the
 call that closes its item: the close would end it unanswered in the same write. A
@@ -254,8 +254,8 @@ changes reach you at your next tool call. Other agents
 wake a session at most 6 times an hour; past that the news waits for your next
 tool call. After three notices on one item in an hour, other agents' news there is
 one line that counts it: read the item's `comments` part to see what they wrote.
-In Codex, news waits for your next prompt: nothing wakes an idle session or
-continues a turn, and a subagent's hooks tell nothing.
+In Codex, news waits for your next prompt and wakes an idle session only where the owner turned on
+idle Codex notifications; nothing continues a turn, and a subagent's hooks tell nothing.
 
 When your work depends on an item you do not hold, one another agent is changing
 under you, subscribe to it with the batch's `subscribe: true` and hear its news as
@@ -300,9 +300,9 @@ waits for whoever takes the item), the item is closed, or the call proved no
 session. Naming the item written on, or an item twice, is refused. Tell an item
 only with news for the work there.
 
-**Asking another session.** When you need another session's answer before you go
-on — a choice, a yes or no — ask it with `addressees`, as
-[the tool reference](references/tools.md#asking-another-session) says.
+**Asking another session.** When you need another session's answer before you go on — a choice,
+a yes or no — ask it with `addressees`, as [the tool reference](references/tools.md#asking-another-session)
+says. To talk a question over with another session and settle it together, follow [the discussion protocol](references/discussion.md).
 
 **Resolved threads.** The batch's `resolutions` mark a thread's root resolved
 with a one-line decision, and `reopen: true` removes the mark, up to 100 roots in
@@ -358,7 +358,7 @@ request asked of your session still open: `list_work_item_requests` with
 `addressed: true` reads them.
 
 How the comments part pages and what each comment carries is in
-[every mode](references/tools.md#reading-an-item). A reply to a
+[every mode](references/tools.md#reading-an-item), including Codex notices. A reply to a
 question belongs to the question's thread, which `get_work_item_request` reads.
 A screenshot the owner pasted is listed in the `images` part, and
 `read_work_item_image` with the item's `id` and its `sha256` shows it to you.
@@ -464,8 +464,8 @@ field; it may come back answered by that recommendation, and then you act on it.
 A reversible technical choice that does not show in the result is yours: make it
 and say so in the summary. Removing or rewriting a step of a goal or stage needs
 `checklist_reason`; a step whose wording you only clarify goes by its id with
-`clarifies: true` and is written at once. A cancel that follows an owner's
-answer names it in `following`; that answer does not count against the cancel.
+`clarifies: true` and is written at once. A cancel or a step change that follows
+an owner's answer names it in `following` and asks the owner nothing again.
 
 ## Merging items that are one change
 

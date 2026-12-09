@@ -14,6 +14,7 @@ import unittest
 
 from server.planning import api, calls, model, tools
 from tests.test_planning_comment_lists import Harness
+from tests.test_planning_schema_limits import object_form
 
 FRICTION = "MAIN-1 needed two claims.\nThe gate read a stale bundle."
 SUMMARY = {"done": "Shipped the parser", "next": "Nothing", "friction": FRICTION}
@@ -86,7 +87,7 @@ class SummaryFrictionTests(Harness):
 
     def test_the_tool_schemas_name_friction_beside_why(self) -> None:
         schemas = {tool["name"]: tool["inputSchema"]["properties"] for tool in tools.TOOLS}
-        shape = schemas["apply_work_item_changes"]["summary"]
+        shape = object_form(schemas["apply_work_item_changes"]["summary"])
         friction = shape["properties"]["friction"]
         self.assertEqual("string", friction["type"])
         self.assertIn("none", friction["description"])

@@ -32,13 +32,16 @@ import GraphFrame from '@/widgets/work-item-graph/components/GraphFrame.vue'
 import GraphFrameHeads from '@/widgets/work-item-graph/components/GraphFrameHeads.vue'
 import GraphLayoutStatus from '@/widgets/work-item-graph/components/GraphLayoutStatus.vue'
 import GraphLegend from '@/widgets/work-item-graph/components/GraphLegend.vue'
+import GraphLiveFlow from '@/widgets/work-item-graph/components/GraphLiveFlow.vue'
 import GraphNodeCard from '@/widgets/work-item-graph/components/GraphNodeCard.vue'
 import { useGraphCamera } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
+import { provideGraphCameraRest } from '@/widgets/work-item-graph/composables/useGraphCameraRest.ts'
 import { provideGraphFarDash } from '@/widgets/work-item-graph/composables/useGraphFarDash.ts'
 import { useGraphFlowElements } from '@/widgets/work-item-graph/composables/useGraphFlowElements.ts'
 import { useGraphGroundTap } from '@/widgets/work-item-graph/composables/useGraphGroundTap.ts'
 import { useGraphKey } from '@/widgets/work-item-graph/composables/useGraphKey.ts'
 import { useGraphKeyboard } from '@/widgets/work-item-graph/composables/useGraphKeyboard.ts'
+import { provideGraphLineCrowd } from '@/widgets/work-item-graph/composables/useGraphLineCrowd.ts'
 import { useGraphLineJump } from '@/widgets/work-item-graph/composables/useGraphLineJump.ts'
 import { provideGraphLiveScale } from '@/widgets/work-item-graph/composables/useGraphLiveScale.ts'
 import { useGraphNodeMarks } from '@/widgets/work-item-graph/composables/useGraphNodeMarks.ts'
@@ -56,6 +59,7 @@ import type {
 } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type { GraphScope } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 import { endBox } from '@/widgets/work-item-graph/utils/graphLineReach.ts'
+import { workFillsAt } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
 import { foldTarget, frameTarget } from '@/widgets/work-item-graph/utils/graphWalk.ts'
 
 import { waitingOn } from '@/entities/work-item/utils/waiting.ts'
@@ -241,6 +245,8 @@ const {
 })
 provideGraphFarDash(farDash)
 provideGraphLiveScale(GRAPH_FLOW_ID)
+provideGraphCameraRest(GRAPH_FLOW_ID)
+provideGraphLineCrowd(() => drawnField.value?.edges, inHand)
 
 /** The chain has closed members, so the key keeps the place «Done» comes and goes from. */
 const keepDone = computed(() => inChain.value && hiddenDone.value > 0)
@@ -254,23 +260,36 @@ const switchCounts = computed(() => {
   const open = props.items.filter((item) => item.open).length
   return { open, done: props.items.length - open }
 })
-const { anyMoving, hasEdges, keepEdges, keptSigns, moving, signs, workingIn } = useGraphKey({
-  drawn: drawnField,
-  edges: () => props.edges,
-  live,
-  projected,
-})
+const { anyMoving, hasEdges, holds, keepEdges, keptHolds, keptSigns, moving, signs, workingIn } =
+  useGraphKey({
+    drawn: drawnField,
+    edges: () => props.edges,
+    farReachable: () => workFillsAt(minZoom.value),
+    inChain: () => inChain.value,
+    item: (id) => briefById.value.get(id),
+    live,
+    projected,
+    ready: () => readyIdSet.value,
+  })
 /** Whether the field has a key to draw: the bar offers it on a narrow workspace. */
 const keyed = computed(
   () =>
-    legend.value.groups.length > 0 || hasEdges.value || anyMoving.value || signs.value.length > 0,
+    legend.value.groups.length > 0 ||
+    hasEdges.value ||
+    anyMoving.value ||
+    signs.value.length > 0 ||
+    keptHolds.value,
 )
 
 const chainChip = computed(() =>
   props.chain ? { reference: props.chain.reference, total: props.chain.total } : null,
 )
 
-const { nodes: flowNodes, edges: flowEdges } = useGraphFlowElements({
+const {
+  nodes: flowNodes,
+  edges: flowEdges,
+  liveLines,
+} = useGraphFlowElements({
   focusSet,
   placed: drawnField,
   moving,
@@ -340,10 +359,10 @@ function briefOf(id: string) {
  * A label sends the camera to the drawn end its line runs to, at the operator's zoom, as a
  * press on the line does; from the keyboard, the keyboard walks there too.
  */
-function goToEnd(end: string, keyboard: boolean) {
+function goToEnd(end: string, keyboard: boolean, visibleWidth?: number) {
   if (keyboard && walkTo(end)) return
   const box = placed.value && endBox(placed.value, end)
-  if (box) reveal(box)
+  if (box) reveal(box, undefined, visibleWidth)
 }
 
 /** Which of a frame's two header buttons is the field's Tab stop, if either is. */
@@ -389,6 +408,8 @@ function toggleFrame(frameId: string) {
           :has-edges="hasEdges"
           :keep-done="keepDone"
           :keep-edges="keepEdges"
+          :holds="holds"
+          :kept-holds="keptHolds"
           :kept-signs="keptSigns"
           :moving="anyMoving"
           :signs="signs"
@@ -432,6 +453,8 @@ function toggleFrame(frameId: string) {
           :has-edges="hasEdges"
           :keep-done="keepDone"
           :keep-edges="keepEdges"
+          :holds="holds"
+          :kept-holds="keptHolds"
           :kept-signs="keptSigns"
           :ready-count="ready.length"
           :moving="anyMoving"
@@ -450,6 +473,8 @@ function toggleFrame(frameId: string) {
         <template #edge="edgeProps">
           <GraphEdge
             :id="edgeProps.id"
+            :source="edgeProps.source"
+            :target="edgeProps.target"
             :data="edgeProps.data"
             :marker-end="edgeProps.markerEnd"
           />
@@ -489,6 +514,9 @@ function toggleFrame(frameId: string) {
             @focus="onNodeFocus"
             @blur="onNodeBlur"
           />
+        </template>
+        <template #pane>
+          <GraphLiveFlow :lines="liveLines" />
         </template>
         <template #overlay>
           <GraphEdgeLabels

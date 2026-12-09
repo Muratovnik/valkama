@@ -361,7 +361,10 @@ class ManifestPins:
 
     A stat on every request is cheap; the hashes `launcher.status` checks are
     read only when the stat changed. A launcher that is not `installed` names no
-    release to follow, and the session keeps the one it has.
+    release to follow, and the session keeps the one it has. Only a release is
+    kept for a stamp, never that absence: a file that another process held or
+    was replacing at that moment says nothing about the release, and kept, it
+    left the session behind until the manifest next moved.
     """
 
     def __init__(self, directory: str | os.PathLike[str]) -> None:
@@ -369,7 +372,6 @@ class ManifestPins:
         self._manifest = self._directory / launcher.MANIFEST_NAME
         self._stamp: tuple[int, int] | None = None
         self._pin: Pin | None = None
-        self._read = False
 
     def __call__(self) -> Pin | None:
         try:
@@ -377,9 +379,9 @@ class ManifestPins:
             stamp: tuple[int, int] | None = (info.st_mtime_ns, info.st_size)
         except OSError:
             stamp = None
-        if self._read and stamp == self._stamp:
+        if self._pin is not None and stamp == self._stamp:
             return self._pin
-        self._read, self._stamp, self._pin = True, stamp, self._current()
+        self._stamp, self._pin = stamp, self._current()
         return self._pin
 
     def _current(self) -> Pin | None:

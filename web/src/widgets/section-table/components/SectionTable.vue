@@ -17,8 +17,10 @@
  * that keeps every column in the frame (`one`), on two once it would not (`two`), and every
  * column at the least that breaks no word where two lines still do not (`least`), the page
  * letting its own columns give way there; a page may keep its headings to two lines instead
- * (`least` off). Where even that does not fit, a table of figures keeps two lines and scrolls
- * sideways in its frame, the first column held at its start. A page whose cells may take more
+ * (`least` off), with figures closer together at `close`. Where even that does not fit, a table
+ * of figures scrolls sideways at `two` with `least` enabled, or at `close` without it. The
+ * first column holds at its start. Where the page marks a `core`, the columns after it stay
+ * reachable by scrolling and do not decide whether the table fits. A page whose cells may take more
  * lines asks to (`wrap`): where two lines over its figures do not fit, the table stands at
  * `wrap`, its headings as at `two` and the page's cells wrapped, before it scrolls; a page that
  * keeps its figures' words on one line until then says so in its own cells' rules.
@@ -34,7 +36,10 @@
  * the focus on it.
  *
  * The frame's height is the window's less what stands over the table, which the page says on the
- * table with `--size-section-table-over`.
+ * table with `--size-section-table-over`. Where that hold is about the window's height and the
+ * page around the table scrolls (`slack`), a table taller than it by less than a row stands at its
+ * own height instead of scrolling by that sliver (`useHeldHeight`); a page whose layout gives the
+ * frame its height exactly keeps it.
  *
  * A table of records read as words rather than compared as figures, as Agent decisions' (`stack`),
  * stands as one block a record as soon as its columns do not fit its frame (`data-fit="stack"`),
@@ -46,6 +51,7 @@
 import { computed, ref } from 'vue'
 
 import type { SortMark } from '@/widgets/section-table/composables/useColumnSort.ts'
+import { useHeldHeight } from '@/widgets/section-table/composables/useHeldHeight.ts'
 import { useTableFit } from '@/widgets/section-table/composables/useTableFit.ts'
 import type { TableFitRule } from '@/widgets/section-table/composables/useTableFit.ts'
 
@@ -56,7 +62,13 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = withDefaults(
   defineProps<{
     /** The columns, the first one's heading over the names; each sorts the rows by its column. */
-    columns: readonly { key: string; text: string; chosen?: boolean; numeric?: boolean }[]
+    columns: readonly {
+      key: string
+      text: string
+      chosen?: boolean
+      core?: boolean
+      numeric?: boolean
+    }[]
     /** Nothing to table: the page's empty words stand in the frame's place. */
     empty: boolean
     /** What an empty table says. */
@@ -71,11 +83,17 @@ const props = withDefaults(
     holds?: readonly unknown[]
     /**
      * Where two lines over its figures do not fit, its columns come down to their least before it
-     * scrolls; without it, its headings keep to two lines and it scrolls.
+     * scrolls; without it, its headings keep to two lines, its figures stand closer together and
+     * what the page lets give way gives it (`close`), and only then it scrolls.
      */
     least?: boolean
     /** Which columns take the width the others leave: the names' first column, or the figures'. */
     rest?: 'figures' | 'names'
+    /**
+     * Its frame is held to about the window's height with the page around it scrolling: a table
+     * taller than that by less than a row stands at its own height rather than scroll by less.
+     */
+    slack?: boolean
     /** Where its columns do not fit, each row stands as a block of its cells rather than scrolling. */
     stack?: boolean
     /** The rows are a tree's, every one of them drawn (`ChartTable`). */
@@ -90,6 +108,7 @@ const props = withDefaults(
     holds: () => [],
     least: true,
     rest: 'names',
+    slack: false,
     stack: false,
     tree: false,
     wrap: false,
@@ -116,19 +135,22 @@ const root = ref<HTMLElement | null>(null)
 
 /**
  * A table with figures has headings to give room, and scrolls with them on two lines where even
- * its least does not fit; one of words alone stands as it is.
+ * its least does not fit, or at its closest where it takes no least (`close`); one of words alone
+ * stands as it is.
  */
 const figures = computed(() => props.columns.some(({ numeric }) => numeric))
-const rule = computed((): TableFitRule =>
-  figures.value
-    ? { steps: props.least ? ['one', 'two', 'least'] : ['one', 'two'], otherwise: 'two' }
-    : { steps: ['one'], otherwise: 'one' },
-)
+const rule = computed((): TableFitRule => {
+  if (!figures.value) return { steps: ['one'], otherwise: 'one' }
+  if (props.least) return { steps: ['one', 'two', 'least'], otherwise: 'two' }
+  return { steps: props.wrap ? ['one', 'two'] : ['one', 'two', 'close'], otherwise: 'close' }
+})
 /** How it stands in its frame: the first step whose columns fit, else stacked or scrolling. */
 const fit = useTableFit(root, [() => props.holds, () => props.held], () => {
   if (props.stack) return { ...rule.value, otherwise: 'stack' }
   return props.wrap ? { ...rule.value, otherwise: 'wrap' } : rule.value
 })
+/** A frame that would scroll up and down by less than a row stands at its table's height. */
+useHeldHeight(root, [() => props.holds, () => props.held], () => props.slack)
 
 /** Brings the table into view, its heading row at the top, with the focus on it. */
 function reveal() {
@@ -173,6 +195,7 @@ defineExpose({ reveal })
             class="chart-cell chart-heading"
             :data-numeric="Boolean(column.numeric)"
             :data-chosen="Boolean(column.chosen)"
+            :data-core="column.core"
             :aria-sort="marks[column.key]?.aria"
           >
             <button
@@ -230,9 +253,14 @@ defineExpose({ reveal })
    through a view timeline instead, they lagged a frame behind the rows and shook. The room kept at
    its edges (`scroll-padding`) is the heading row's two lines and a total's, or the room of the
    page's foot where it holds more (`--size-section-table-foot`), so a row the focus brings into
-   view stands clear of both. */
+   view stands clear of both. A table taller than its hold by less than a row is given that row's
+   room (`--section-table-slack`, `useHeldHeight`), so the frame never scrolls by less. */
 .section-table-frame {
-  max-block-size: calc(100dvh - var(--size-section-table-over, 13rem));
+  --section-table-slack: 0px;
+
+  max-block-size: calc(
+    100dvh - var(--size-section-table-over, 13rem) + var(--section-table-slack, 0px)
+  );
   overflow: auto;
   scroll-padding-block: 4rem var(--size-section-table-foot, 3rem);
 }
@@ -311,9 +339,22 @@ defineExpose({ reveal })
    frame's edge rather than past it. Where the least would leave the table a sliver past its
    frame, the headings give it (`ChartTable`). The page's cells wrapped (`wrap`), they stand so
    as well. */
-.section-table:is([data-fit='two'], [data-fit='wrap']) .chart-heading[data-numeric='true'] {
+.section-table:is([data-fit='two'], [data-fit='close'], [data-fit='wrap'])
+  .chart-heading[data-numeric='true'] {
   min-inline-size: calc(7em - var(--chart-table-give, 0px));
   white-space: normal;
+}
+
+/* Where the headings keep to two lines and the table still runs past its frame (`close`), the
+   figures stand closer together: each column of figures keeps the room at its end that sets it
+   off from the frame's edge and the next column, and gives up most of the room at its start: at
+   their full room six columns of costs ran past the 601px frame of the side panel of every
+   value, with no words to give. The page's own columns give way at this step too. */
+.section-table[data-fit='close'] {
+  .chart-heading[data-numeric='true'],
+  :slotted(.chart-cell[data-numeric='true']) {
+    padding-inline-start: var(--space-1);
+  }
 }
 
 /* Where two lines still leave a column past the frame, each heading over figures is as narrow as

@@ -17,8 +17,10 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
+from collections.abc import Callable
 from datetime import timedelta
 from unittest import mock
 
@@ -234,8 +236,29 @@ class LaunchLifecycleTests(LaunchHarness):
         self.assertEqual([self.processes[0]], self.stopped, "the stop was not requested")
         detail = planning.get_work_item(self.conn, reference)
         self.assertIn("launch stopped from the platform", detail["comments"][-1]["body"])
+        self.assertNotIn("not every process", detail["comments"][-1]["body"])
         row = sessions.session_context(self.conn, started["client_session_id"])
         self.assertEqual("ended", row["status"])
+
+    def test_a_stop_that_ends_the_client_but_not_its_tree_says_so(self) -> None:
+        def client_only(process, *, wait_timeout: float) -> bool:  # noqa: ARG001
+            process.kill()
+            return False
+
+        reference = self.item("children left over")
+        executions.launch_work_item(self.conn, self.packet(reference))
+        with mock.patch.object(runner.processes, "stop_process_tree", side_effect=client_only):
+            stopped = executions.stop_work_item(self.conn, reference)
+        self.assertEqual((True, False), (stopped["stopped"], stopped["tree"]))
+        detail = planning.get_work_item(self.conn, reference)
+        attempt = execution_service.executions_for_work_item(
+            self.conn, str(detail["work_item_id"])
+        )[0]
+        self.assertEqual("cancelled", attempt["status"])
+        self.assertIn(
+            "; its client ended, but not every process it started was seen to end",
+            detail["comments"][-1]["body"],
+        )
 
     def test_a_finished_launch_leaves_its_item_where_its_agent_left_it(self) -> None:
         # Work enters review only with what the owner is to check, which the agent
@@ -508,6 +531,117 @@ class LaunchLifecycleTests(LaunchHarness):
         with self.assertRaisesRegex(runner.LaunchError, "no exact resumable codex session"):
             self.launch_codex(reference, resume=True)
 
+    def test_a_stopped_codex_launch_keeps_the_thread_it_announced(self) -> None:
+        # With or without a client hook that started the thread's own session row:
+        # the hook writes no link to the attempt, so the stop has to.
+        for hooked in (False, True):
+            with self.subTest(hooked=hooked):
+                reference = self.item(f"stop the thread, hooked={hooked}")
+                thread = f"thread-{int(hooked)}"
+                spawned = len(self.processes)
+                started = self.launch_codex(reference)
+                self.announce(reference, thread)
+                if hooked:
+                    sessions.op_ingest_session_event(
+                        self.conn,
+                        {"session_id": thread, "client": "codex", "event": "session_start"},
+                    )
+                executions.stop_work_item(self.conn, reference)
+
+                detail = planning.get_work_item(self.conn, reference)
+                attempt = execution_service.executions_for_work_item(
+                    self.conn, str(detail["work_item_id"])
+                )[0]
+                self.assertEqual("cancelled", attempt["status"])
+                links = {link["session_id"]: link for link in attempt["sessions"]}
+                self.assertEqual({started["launch_id"], thread}, set(links))
+                self.assertEqual("codex", links[thread]["client"], "a Codex session stays one")
+                self.assertIn(
+                    thread, [ref["value"] for ref in detail["refs"] if ref["kind"] == "session"]
+                )
+                self.assertEqual(
+                    thread,
+                    execution_service.resumable_session(
+                        self.conn, str(detail["work_item_id"]), "codex"
+                    ),
+                )
+                resumed = self.launch_codex(reference, resume=True)
+                self.assertEqual(thread, resumed["resumed_from"])
+                self.processes[spawned + 1].code = 0
+                executions.reap_launches(self.conn)
+
+    def test_a_stop_after_the_launch_ended_keeps_the_result_its_client_delivered(self) -> None:
+        # The client delivered its result and was on its way out when Stop came: it had
+        # exited before the watcher saw it, or it exits while the stop is under way, of
+        # itself or of the kill. Either way the attempt's verdict is the one it delivered,
+        # on Claude's output or in the file Codex writes, read before that file is cleared
+        # away.
+        def exits(process, *, wait_timeout: float) -> bool:  # noqa: ARG001
+            process.code = 0
+            return True
+
+        cases = [(c, e) for c in ("claude", "codex") for e in ("before", "during")]
+        for client, ended in cases:
+            with self.subTest(client=client, ended=f"{ended} the stop"):
+                reference = self.item(f"delivered by {client}, then stopped {ended} its end")
+                if client == "codex":
+                    self.launch_codex(reference)
+                    self.announce(reference, "thread-done")
+                    live = runner.RUNNER._running[reference]
+                    with open(live.result_path, "w", encoding="utf-8") as handle:
+                        json.dump(
+                            {
+                                "outcome": "complete",
+                                "expected_effect": "change_required",
+                                "delivery": "owned change",
+                                "oracle": "focused tests passed",
+                                "unresolved": "none",
+                            },
+                            handle,
+                        )
+                else:
+                    executions.launch_work_item(self.conn, self.packet(reference))
+                    self.deliver(reference)
+                if ended == "before":
+                    self.processes[-1].code = 0
+
+                with mock.patch.object(runner.processes, "stop_process_tree", side_effect=exits):
+                    stopped = executions.stop_work_item(self.conn, reference)
+                detail = planning.get_work_item(self.conn, reference)
+                attempt = execution_service.executions_for_work_item(
+                    self.conn, str(detail["work_item_id"])
+                )[0]
+                self.assertEqual(
+                    ("complete", "complete", 0),
+                    (attempt["status"], attempt["outcome"], attempt["exit_code"]),
+                )
+                self.assertIn("launch outcome=complete", detail["comments"][-1]["body"])
+                # Stopped is whether this stop saw the process end; the exit code is its own.
+                self.assertEqual(
+                    (ended == "during", 0), (stopped["stopped"], stopped.get("exit_code"))
+                )
+                self.assertNotIn("ending", stopped, "the answer carries no client output")
+                self.assertEqual([], executions.reap_launches(self.conn), "the stop recorded it")
+                if client == "codex":
+                    self.assertFalse(os.path.exists(os.path.dirname(live.result_path)))
+                    resumed = self.launch_codex(reference, resume=True)
+                    self.assertEqual("thread-done", resumed["resumed_from"])
+                    self.processes[-1].code = 0
+                    executions.reap_launches(self.conn)
+
+    def test_a_codex_launch_stopped_before_its_thread_offers_no_resume(self) -> None:
+        # An older attempt announced a thread; the newest was stopped before its own
+        # did. Neither the launch's own id nor the older thread is this attempt's.
+        reference = self.item("stopped early")
+        self.launch_codex(reference)
+        self.announce(reference, "thread-older")
+        self.processes[0].code = 0
+        executions.reap_launches(self.conn)
+        self.launch_codex(reference)
+        executions.stop_work_item(self.conn, reference)
+        with self.assertRaisesRegex(runner.LaunchError, "no exact resumable codex session"):
+            self.launch_codex(reference, resume=True)
+
     def test_zero_exit_without_structured_delivery_does_not_advance(self) -> None:
         reference = self.item("empty success")
         executions.launch_work_item(self.conn, self.packet(reference))
@@ -595,6 +729,51 @@ class LaunchLifecycleTests(LaunchHarness):
         self.assertEqual("failed", context["status"])
 
 
+class Elsewhere:
+    """Work on a thread and a connection of its own, as the watcher's and a request's are.
+
+    The connection is opened before the moment the work acts in, since theirs exist
+    by then; `act` lets the work go and waits up to `wait` seconds for it. What it
+    returned or raised is asserted on the test's thread through `finish`, because a
+    failure on its own thread is only printed.
+    """
+
+    def __init__(self, work: Callable[[sqlite3.Connection], list[str]]) -> None:
+        self._seen: list[str] = []
+        self._ready = threading.Event()
+        self._go = threading.Event()
+        self._thread = threading.Thread(target=self._run, args=(work,), daemon=True)
+        self._thread.start()
+        self._ready.wait(10)
+
+    def _run(self, work: Callable[[sqlite3.Connection], list[str]]) -> None:
+        try:
+            other = store.connect()
+        except Exception as error:  # noqa: BLE001 -- reported on the test's thread
+            self._seen.append(f"{type(error).__name__}: {error}")
+            return
+        finally:
+            self._ready.set()
+        try:
+            if not self._go.wait(10):
+                self._seen.append("never let go")
+                return
+            self._seen.extend(work(other))
+        except Exception as error:  # noqa: BLE001 -- reported on the test's thread
+            self._seen.append(f"{type(error).__name__}: {error}")
+        finally:
+            other.close()
+
+    def act(self, *, wait: float) -> None:
+        self._go.set()
+        self._thread.join(wait)
+
+    def finish(self, case: unittest.TestCase) -> list[str]:
+        self._thread.join(15)
+        case.assertFalse(self._thread.is_alive(), "the work on the other thread did not finish")
+        return self._seen
+
+
 class ExecutionRecordTests(LaunchHarness):
     """The row, its lifetime, and the evidence it carries."""
 
@@ -668,6 +847,435 @@ class ExecutionRecordTests(LaunchHarness):
         attempt = self.attempts(reference)[0]
         self.assertEqual("cancelled", attempt["status"])
         self.assertIsNotNone(attempt["ended_at"])
+
+    def test_an_unconfirmed_stop_leaves_the_attempt_live_until_its_end_is_seen(self) -> None:
+        reference = self.item("hard to stop")
+        started = executions.launch_work_item(self.conn, self.packet(reference))
+        with mock.patch.object(runner.processes, "stop_process_tree", return_value=False):
+            stopped = executions.stop_work_item(self.conn, reference)
+
+        # The process still runs, so nothing about the attempt has ended.
+        self.assertEqual((False, False), (stopped["stopped"], stopped["tree"]))
+        attempt = self.attempts(reference)[0]
+        self.assertEqual(("running", None), (attempt["status"], attempt["ended_at"]))
+        session = started["client_session_id"]
+        self.assertEqual("active", sessions.session_context(self.conn, session)["status"])
+        detail = planning.get_work_item(self.conn, reference)
+        self.assertIn("not confirmed", detail["comments"][-1]["body"])
+        self.assertEqual(
+            ("live", session), (detail["claim"]["state"], detail["claim"]["session_id"])
+        )
+        with self.assertRaisesRegex(runner.LaunchError, "already has a running launch"):
+            executions.launch_work_item(self.conn, self.packet(reference, resume=True))
+
+        # It ends later, of the kill the stop sent, with the exit code that kill gives.
+        # The reap records that ending once, as the stop the owner asked for rather than
+        # a failure of the client, and Stop then finds nothing.
+        self.processes[0].code = 1
+        self.assertEqual(
+            [reference], [item["reference"] for item in executions.reap_launches(self.conn)]
+        )
+        attempt = self.attempts(reference)[0]
+        self.assertEqual(
+            ("cancelled", "cancelled", 1),
+            (attempt["status"], attempt["outcome"], attempt["exit_code"]),
+        )
+        self.assertEqual("ended", sessions.session_context(self.conn, session)["status"])
+        self.assertIn(
+            "launch stopped from the platform",
+            planning.get_work_item(self.conn, reference)["comments"][-1]["body"],
+        )
+        with self.assertRaisesRegex(runner.LaunchError, "no launch in this platform"):
+            executions.stop_work_item(self.conn, reference)
+        self.assertEqual(attempt["revision"], self.attempts(reference)[0]["revision"])
+        self.assertEqual(1, len(self.processes))
+
+    def test_a_stopped_launch_whose_ending_cannot_be_recorded_still_closes_cancelled(
+        self,
+    ) -> None:
+        reference = self.item("hard to stop, hard to record")
+        executions.launch_work_item(self.conn, self.packet(reference))
+        with mock.patch.object(runner.processes, "stop_process_tree", return_value=False):
+            executions.stop_work_item(self.conn, reference)
+        self.processes[0].code = 1
+        unreadable = OSError("checkout unreadable")
+        with (
+            mock.patch.object(execution_service, "observe_outcome", side_effect=unreadable),
+            contextlib.redirect_stderr(io.StringIO()) as warned,
+        ):
+            executions.reap_launches(self.conn)
+        self.assertIn("could not record the ending", warned.getvalue())
+        attempt = self.attempts(reference)[0]
+        self.assertEqual(
+            ("cancelled", "cancelled", 1),
+            (attempt["status"], attempt["outcome"], attempt["exit_code"]),
+        )
+
+    def test_a_client_that_delivers_after_a_stop_that_left_it_running_keeps_its_verdict(
+        self,
+    ) -> None:
+        # The stop's kill fails, or cannot see the client end, and the client runs on
+        # to the result it delivers: that result is the attempt's verdict, not the stop.
+        left_running = {
+            "the kill failed": {"side_effect": OSError("access denied")},
+            "the kill was not seen to work": {"return_value": False},
+        }
+        for case, stop in left_running.items():
+            with self.subTest(case=case):
+                reference = self.item(case)
+                executions.launch_work_item(self.conn, self.packet(reference))
+                with mock.patch.object(runner.processes, "stop_process_tree", **stop):
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        executions.stop_work_item(self.conn, reference)
+                self.assertEqual("running", self.attempts(reference)[0]["status"])
+                self.deliver(reference)
+                self.processes[-1].code = 0
+                executions.reap_launches(self.conn)
+                attempt = self.attempts(reference)[0]
+                self.assertEqual(
+                    ("complete", "complete", 0),
+                    (attempt["status"], attempt["outcome"], attempt["exit_code"]),
+                )
+                self.assertIn(
+                    "launch outcome=complete",
+                    planning.get_work_item(self.conn, reference)["comments"][-1]["body"],
+                )
+
+    def test_a_stop_whose_kill_raises_is_unconfirmed_and_the_end_keeps_what_the_client_left(
+        self,
+    ) -> None:
+        # The kill raises: the stop is unconfirmed whatever the process did meanwhile, and
+        # the reap records its end. A client that ends with no result of its own ended of
+        # the stop; one that had delivered its result and exited as the kill failed keeps
+        # the verdict it delivered.
+        for delivered in (False, True):
+            with self.subTest(delivered=delivered):
+                reference = self.item(f"the kill raises, delivered={delivered}")
+                started = executions.launch_work_item(self.conn, self.packet(reference))
+                process = self.processes[-1]
+                if delivered:
+                    self.deliver(reference)
+
+                def raises(stopping, *, wait_timeout: float, exits: bool = delivered) -> bool:  # noqa: ARG001
+                    if exits:
+                        stopping.code = 0
+                    raise OSError("access denied")
+
+                refused = mock.patch.object(
+                    runner.processes, "stop_process_tree", side_effect=raises
+                )
+                with refused, contextlib.redirect_stderr(io.StringIO()) as logged:
+                    stopped = executions.stop_work_item(self.conn, reference)
+                self.assertEqual(
+                    (False, None, False, True),
+                    (
+                        stopped["stopped"],
+                        stopped["exit_code"],
+                        stopped["tree"],
+                        stopped.get("failed"),
+                    ),
+                )
+                self.assertIn("OSError: access denied", logged.getvalue())
+                self.assertEqual("running", self.attempts(reference)[0]["status"])
+                self.assertEqual(
+                    "stop not confirmed: stopping the launch's processes failed; stop it again,"
+                    " or its ending is recorded when it exits",
+                    planning.get_work_item(self.conn, reference)["comments"][-1]["body"],
+                )
+                self.assertEqual(
+                    [reference], [live["reference"] for live in runner.RUNNER.running()]
+                )
+
+                if not delivered:
+                    process.code = 1  # the kill landed after all
+                executions.reap_launches(self.conn)
+                attempt = self.attempts(reference)[0]
+                self.assertEqual(
+                    ("complete", "complete", 0) if delivered else ("cancelled", "cancelled", 1),
+                    (attempt["status"], attempt["outcome"], attempt["exit_code"]),
+                )
+                session = sessions.session_context(self.conn, started["client_session_id"])
+                self.assertEqual("ended", session["status"])
+
+    def test_a_launch_during_a_stop_is_refused_and_the_stop_closes_once(self) -> None:
+        reference = self.item("stop then resume")
+        executions.launch_work_item(self.conn, self.packet(reference))
+        before = planning.get_work_item(self.conn, reference)
+        refused: list[str] = []
+
+        def stopping(process, *, wait_timeout: float) -> bool:  # noqa: ARG001
+            process.kill()
+            other = store.connect()
+            try:
+                executions.launch_work_item(other, self.packet(reference, resume=True))
+            except runner.LaunchError as error:
+                refused.append(str(error))
+            finally:
+                other.close()
+            executions.reap_launches(self.conn)
+            return True
+
+        with mock.patch.object(runner.processes, "stop_process_tree", side_effect=stopping):
+            stopped = executions.stop_work_item(self.conn, reference)
+
+        self.assertTrue(stopped["stopped"])
+        self.assertEqual(1, len(refused), "a second launch started while the first was stopping")
+        self.assertIn("is being stopped", refused[0])
+        self.assertEqual(1, len(self.processes))
+        attempts = self.attempts(reference)
+        self.assertEqual(["cancelled"], [attempt["status"] for attempt in attempts])
+        after = planning.get_work_item(self.conn, reference)
+        self.assertEqual(before["claim"]["session_id"], after["claim"]["session_id"])
+        self.assertEqual(
+            1,
+            sum("launch stopped" in comment["body"] for comment in after["comments"]),
+            "the stop is recorded once",
+        )
+
+    def test_a_launch_that_ends_before_its_start_is_recorded_ends_once(self) -> None:
+        # The process is registered before the launch records its start. The watcher
+        # reaps on a thread and a connection of its own, and a person may press Stop:
+        # here either runs in that moment, after a client that exited at once.
+        for path in ("reap", "stop"):
+            with self.subTest(path=path):
+                self.end_in_the_launch_gap(path)
+
+    def end_in_the_launch_gap(self, path: str) -> None:
+        reference = self.item(f"gone at once by {path}")
+        ingest = executions.op_ingest_session_event
+
+        def end(other: sqlite3.Connection) -> list[str]:
+            if path == "reap":
+                return [item["reference"] for item in executions.reap_launches(other)]
+            executions.stop_work_item(other, reference)
+            return ["stopped"]
+
+        elsewhere = Elsewhere(end)
+
+        def start_then_end(conn: sqlite3.Connection, event: dict) -> object:
+            answer = ingest(conn, event)
+            if event["event"] == "session_start":
+                self.processes[-1].code = 0
+                elsewhere.act(wait=10)
+            return answer
+
+        with mock.patch.object(executions, "op_ingest_session_event", side_effect=start_then_end):
+            started = executions.launch_work_item(self.conn, self.packet(reference))
+        seen = elsewhere.finish(self)
+        if path == "reap":
+            self.assertEqual([], seen, "the launch was ended before its start was recorded")
+        else:
+            self.assertEqual(
+                [f"LaunchError: work item {reference} is still starting; stop it again"], seen
+            )
+        self.assertEqual("running", self.attempts(reference)[0]["status"])
+
+        self.assertEqual(
+            [reference], [item["reference"] for item in executions.reap_launches(self.conn)]
+        )
+        attempt = self.attempts(reference)[0]
+        self.assertEqual(
+            ("partial", "unexpected_no_change"), (attempt["status"], attempt["outcome"])
+        )
+        self.assertIsNotNone(attempt["ended_at"])
+        session = sessions.session_context(self.conn, started["client_session_id"])
+        self.assertEqual("ended", session["status"])
+        self.assertEqual([], runner.RUNNER.running())
+        self.assertEqual([], executions.reap_launches(self.conn))
+
+    def test_a_resume_and_the_earlier_attempts_end_never_interleave(self) -> None:
+        # A resume runs under the session the earlier attempt ran under, and that
+        # attempt's end ends the session unless an attempt still running carries it.
+        # Recorded between the resume's claim and its start, the end would end the
+        # session the claim names, and anybody asking for the item would take it over
+        # as abandoned. The watcher's reap or a stop hands that end over before the
+        # resume, which is then refused until the end is recorded, or after it.
+        for path in ("reap", "stop"):
+            with self.subTest(handed="before the resume", path=path):
+                self.resume_while_ending(path)
+        with self.subTest(handed="after the resume's start"):
+            self.end_after_the_resumes_start()
+
+    def resume_while_ending(self, path: str) -> None:
+        reference = self.item(f"resumed while ending by {path}")
+        first = executions.launch_work_item(self.conn, self.packet(reference))
+        shared = first["client_session_id"]
+        if path == "reap":
+            self.processes[-1].code = 0
+            taken = runner.RUNNER.reap()
+            self.assertEqual([reference], [item["reference"] for item in taken])
+            handed = mock.patch.object(runner.RUNNER, "reap", return_value=taken)
+        else:
+            released = runner.RUNNER.stop(reference)
+            self.assertTrue(released["stopped"])
+            handed = mock.patch.object(runner.RUNNER, "stop", return_value=released)
+
+        spawned = len(self.processes)
+        with self.assertRaisesRegex(runner.LaunchError, "is still ending; launch it again"):
+            executions.launch_work_item(self.conn, self.packet(reference, resume=True))
+        self.assertEqual(spawned, len(self.processes), "the refused resume spawned nothing")
+        self.assertEqual(
+            [first["execution_id"]], [a["execution_id"] for a in self.attempts(reference)]
+        )
+        claim = planning.get_work_item(self.conn, reference)["claim"]
+        self.assertEqual(("live", shared), (claim["state"], claim["session_id"]))
+
+        # The end is recorded as the watcher or the stop would, and the item is free.
+        with handed:
+            if path == "reap":
+                executions.reap_launches(self.conn)
+            else:
+                executions.stop_work_item(self.conn, reference)
+        self.assertEqual("ended", sessions.session_context(self.conn, shared)["status"])
+        second = executions.launch_work_item(self.conn, self.packet(reference, resume=True))
+        self.assert_resumed(reference, first, second, "partial" if path == "reap" else "cancelled")
+
+    def end_after_the_resumes_start(self) -> None:
+        # The earlier process ended unseen: the resume keeps its ending for the next
+        # reap, which hands it over once the resume has recorded its start.
+        reference = self.item("resumed before its end was seen")
+        first = executions.launch_work_item(self.conn, self.packet(reference))
+        self.processes[-1].code = 0
+        second = executions.launch_work_item(self.conn, self.packet(reference, resume=True))
+        self.assertEqual(
+            [first["execution_id"]],
+            [item["execution_id"] for item in executions.reap_launches(self.conn)],
+        )
+        self.assert_resumed(reference, first, second, "partial")
+
+    def assert_resumed(self, reference: str, first: dict, second: dict, earlier: str) -> None:
+        """The resume runs under the shared session, which the earlier end left running."""
+
+        shared = first["client_session_id"]
+        self.assertEqual(shared, second["client_session_id"], "a resume shares the session")
+        statuses = {a["execution_id"]: a["status"] for a in self.attempts(reference)}
+        self.assertEqual(
+            {first["execution_id"]: earlier, second["execution_id"]: "running"}, statuses
+        )
+        # The note is written only when the earlier attempt's end is recorded: an end
+        # that failed still closes its row with the same verdict (`reap_launches`).
+        earlier_note = (
+            "launch outcome=unexpected_no_change exit_code=0"
+            if earlier == "partial"
+            else "launch stopped from the platform"
+        )
+        item = planning.get_work_item(self.conn, reference)
+        self.assertEqual(
+            1,
+            sum(comment["body"].startswith(earlier_note) for comment in item["comments"]),
+            "the earlier attempt's end is recorded once",
+        )
+        self.assertEqual("active", sessions.session_context(self.conn, shared)["status"])
+        claim = item["claim"]
+        self.assertEqual(("live", shared), (claim["state"], claim["session_id"]))
+
+        # The resume's own end is the session's end.
+        self.processes[-1].code = 0
+        self.assertEqual(
+            [second["execution_id"]],
+            [item["execution_id"] for item in executions.reap_launches(self.conn)],
+        )
+        self.assertEqual("ended", sessions.session_context(self.conn, shared)["status"])
+
+    def test_a_resume_waits_for_every_end_of_its_item_one_reap_hands_over(self) -> None:
+        # The earlier attempt ended unseen, the resume that found it so ended too, and
+        # one reap hands over both. The earlier end recorded frees nothing: a resume
+        # before the later end is recorded would have that end end its claim's session.
+        reference = self.item("two ends in one reap")
+        first = executions.launch_work_item(self.conn, self.packet(reference))
+        self.processes[-1].code = 0
+        second = executions.launch_work_item(self.conn, self.packet(reference, resume=True))
+        self.processes[-1].code = 0
+        record = executions._record_ending
+        refused: list[str] = []
+
+        def resume_then_record(conn: sqlite3.Connection, item: dict) -> None:
+            if item["execution_id"] == second["execution_id"]:
+                other = store.connect()
+                try:
+                    executions.launch_work_item(other, self.packet(reference, resume=True))
+                except runner.LaunchError as error:
+                    refused.append(str(error))
+                finally:
+                    other.close()
+            record(conn, item)
+
+        with mock.patch.object(executions, "_record_ending", side_effect=resume_then_record):
+            reaped = executions.reap_launches(self.conn)
+        self.assertEqual(
+            [first["execution_id"], second["execution_id"]],
+            [item["execution_id"] for item in reaped],
+        )
+        self.assertEqual([f"work item {reference} is still ending; launch it again"], refused)
+        self.assertEqual(2, len(self.processes), "the refused resume spawned nothing")
+
+        third = executions.launch_work_item(self.conn, self.packet(reference, resume=True))
+        shared = first["client_session_id"]
+        self.assertEqual(shared, third["client_session_id"])
+        self.assertEqual("active", sessions.session_context(self.conn, shared)["status"])
+        claim = planning.get_work_item(self.conn, reference)["claim"]
+        self.assertEqual(("live", shared), (claim["state"], claim["session_id"]))
+        self.processes[-1].code = 0
+        executions.reap_launches(self.conn)
+
+    def test_an_escape_from_one_ends_record_holds_no_other_item(self) -> None:
+        # Not an Exception, so the batch stops at the first end. Nothing records the
+        # rest later, and their items are launched again rather than held to a restart.
+        class Escape(BaseException):
+            pass
+
+        escaped, left = self.item("escapes"), self.item("left unrecorded")
+        for reference in (escaped, left):
+            executions.launch_work_item(self.conn, self.packet(reference))
+            self.processes[-1].code = 0
+        with (
+            mock.patch.object(executions, "_record_ending", side_effect=Escape()),
+            self.assertRaises(Escape),
+        ):
+            executions.reap_launches(self.conn)
+        self.assertEqual([], runner.RUNNER.running())
+        for reference in (escaped, left):
+            with runner.RUNNER.reserve(reference):
+                pass
+
+    def test_an_attempt_left_open_with_no_process_does_not_keep_a_session_running(self) -> None:
+        # An attempt whose ending could not be recorded, nor its row closed, stays open
+        # with no process behind it. The resume of its session ends that session all the same.
+        reference = self.item("left open")
+        first = executions.launch_work_item(self.conn, self.packet(reference))
+        self.processes[-1].code = 1
+        refused = sqlite3.OperationalError("disk I/O error")
+        with (
+            mock.patch.object(execution_service, "close_execution", side_effect=refused),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            executions.reap_launches(self.conn)
+        left = {a["execution_id"]: a["ended_at"] for a in self.attempts(reference)}
+        self.assertEqual({first["execution_id"]: None}, left, "the row stays open")
+
+        second = executions.launch_work_item(self.conn, self.packet(reference, resume=True))
+        shared = first["client_session_id"]
+        self.assertEqual(shared, second["client_session_id"])
+        self.assertEqual("active", sessions.session_context(self.conn, shared)["status"])
+        self.processes[-1].code = 0
+        executions.reap_launches(self.conn)
+        self.assertEqual("ended", sessions.session_context(self.conn, shared)["status"])
+
+    def test_a_closed_attempt_is_not_marked_running_again(self) -> None:
+        reference = self.item("closed first")
+        started = executions.launch_work_item(self.conn, self.packet(reference))
+        self.processes[0].code = 0
+        executions.reap_launches(self.conn)
+        closed = self.attempts(reference)[0]
+        execution_service.mark_running(
+            self.conn, started["execution_id"], launch_id=started["launch_id"], cwd=self.repo
+        )
+        self.conn.commit()
+        after = self.attempts(reference)[0]
+        self.assertEqual(
+            (closed["status"], closed["ended_at"], closed["revision"]),
+            (after["status"], after["ended_at"], after["revision"]),
+        )
 
     def test_a_restart_closes_attempts_it_can_no_longer_see(self) -> None:
         reference = self.item("orphan me")

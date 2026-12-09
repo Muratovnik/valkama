@@ -41,9 +41,15 @@ export function useOverlayFocus(options: {
       : []
   }
 
-  /** The first thing to act on: the grip that resizes a drawer is not what it was opened for. */
+  /**
+   * The first thing to act on: the grip that resizes a drawer is not what it was opened for, and
+   * a cut text a Tab stands on to show its whole words (`cutTextStops.ts`) is no control.
+   */
   function firstControl() {
-    return focusable().find((control) => control.dataset.overlayResizer === undefined)
+    return focusable().find(
+      (control) =>
+        control.dataset.overlayResizer === undefined && control.dataset.tooltipStop === undefined,
+    )
   }
 
   /** Where focus waits on an open nobody asked for, until a Tab or a press takes it on. */

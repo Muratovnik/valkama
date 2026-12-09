@@ -98,5 +98,70 @@ class ClosedMomentTests(VolumesCase):
         self.assertEqual(2, self.categories(volumes)["completed"]["tasks"])
 
 
+class RepeatedCloseTests(VolumesCase):
+    """A move into the finished state an item already stands in is no new entry.
+
+    A held task closes in the period; the same close sent again after the period must
+    keep its moment, its last holder and its history, so the Volumes read and the
+    «Closed in a period» filter still find it in the period. A reopen and a second close
+    is a new entry, and so is a move from one finished state into another.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.place("MAIN", "goal", kind="goal", state="container")
+        self.held = self.place("MAIN", "held", parent="goal", state="dev", holder="worker")
+        self.conn.commit()
+        self.ref = self.trees["MAIN"].refs["held"]
+        service.set_summary(self.conn, self.ref, {"done": "Built", "next": "Nothing"})
+        self.move("done")
+        # The close happened inside the period; any write from now on comes after it.
+        self.conn.execute(
+            "UPDATE work_item_events SET created_at = ? WHERE work_item_id = ?"
+            " AND action = 'transitioned'",
+            (SECOND_CLOSE, self.held),
+        )
+        self.conn.commit()
+
+    def move(self, state: str) -> dict:
+        return service.transition_work_item(self.conn, self.ref, state, author="worker")
+
+    def record(self) -> dict:
+        return service.get_work_item(self.conn, self.ref)
+
+    def closed_days(self) -> dict[str, int]:
+        flow = self.volumes("MAIN")["flow"]["days"]
+        return {day["day"]: day["closed"] for day in flow if day["closed"]}
+
+    def test_a_repeated_close_keeps_the_moment_the_holder_and_the_history(self) -> None:
+        before = self.record()
+        self.assertEqual((SECOND_CLOSE, "worker"), (before["closed_at"], before["last_claim_ref"]))
+
+        answer = self.move("done")
+
+        after = self.record()
+        self.assertEqual("done", answer["state"]["key"])
+        self.assertEqual(
+            (SECOND_CLOSE, "worker", before["revision"]),
+            (after["closed_at"], after["last_claim_ref"], after["revision"]),
+        )
+        self.assertEqual(before["events"], after["events"])
+        self.assertEqual({"2026-11-14": 1}, self.closed_days())
+
+    def test_a_reopen_and_a_second_close_are_new_entries(self) -> None:
+        self.move("ready")
+        closed = self.move("done")
+
+        self.assertNotEqual(SECOND_CLOSE, closed["closed_at"])
+        self.assertEqual({}, self.closed_days())
+
+    def test_a_move_between_finished_states_is_a_new_entry(self) -> None:
+        moved = self.move("cancelled")
+
+        self.assertEqual("cancelled", moved["state"]["key"])
+        self.assertNotEqual(SECOND_CLOSE, moved["closed_at"])
+        self.assertEqual({}, self.closed_days())
+
+
 if __name__ == "__main__":
     unittest.main()

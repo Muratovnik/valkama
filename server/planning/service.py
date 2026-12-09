@@ -75,6 +75,16 @@ MAX_SEARCH_PAGE = 200
 #: The longest query a search reads.
 MAX_QUERY = 200
 
+#: The most queries one search reads at once.
+MAX_QUERIES = 10
+
+#: A first page of fewer matches holding every word than this adds the pick by any
+#: word, when the query has two words or more for it to loosen.
+ANY_WORD_BELOW = 3
+
+#: How many items the pick by any word adds to a search, for each query it loosens.
+ANY_WORD_LIMIT = 5
+
 # -- reading -----------------------------------------------------------------
 
 
@@ -489,6 +499,7 @@ def search_work_items(
     label: str | None = None,
     exact: bool = False,
     open_items: bool | None = None,
+    similar: bool = False,
 ) -> list[dict]:
     """Items whose text, labels, source, projects, summary, comments or questions carry the query.
 
@@ -515,71 +526,132 @@ def search_work_items(
     either case, such as a path a cleanup must find the open items naming. `label`
     keeps the items that carry it themselves, as the list's does, and `open_items`
     the open items, or with False the closed ones.
+
+    `similar` reads the query as the title of an item about to be filed and answers
+    the pick `create_work_item`'s similar makes after the write (`words.any_rows`):
+    the items whose title or description holds any of its words, best first.
     """
 
-    text = model.text_field(query, "query", limit=MAX_QUERY)
-    space_id = (
+    rows, present = _search_rows(
+        conn,
+        model.text_field(query, "query", limit=MAX_QUERY),
+        space_id=_space_id(conn, space),
+        label=_label(label) if label is not None else None,
+        closed=None if open_items is None else not open_items,
+        exact=exact,
+        similar=similar,
+        limit=limit,
+        offset=offset,
+    )
+    return present(rows)
+
+
+#: The rows one query found, best first, and how a list shows them.
+_Found = tuple[list[sqlite3.Row], Callable[[Sequence[sqlite3.Row]], list[dict]]]
+
+
+def _space_id(conn: sqlite3.Connection, space: str | None) -> str | None:
+    return (
         str(read_model.space_row(conn, space)["planning_space_id"]) if space is not None else None
     )
-    wanted = _label(label) if label is not None else None
-    closed = None if open_items is None else not open_items
+
+
+def _search_rows(
+    conn: sqlite3.Connection,
+    text: str,
+    *,
+    space_id: str | None,
+    label: str | None,
+    closed: bool | None,
+    exact: bool,
+    similar: bool,
+    limit: int,
+    offset: int,
+    among: list[str] | None = None,
+) -> _Found:
+    """The rows of one query of `search_work_items`, read as that search reads it, and
+    how a list shows them; `among`, when given, keeps only the items it names by id.
+
+    The rows come apart from their showing so that a page of several queries can
+    read where each query places every item before it shows the few on the page.
+    """
+
+    count = max(1, int(limit))
+    skipped = model.count_field(offset, "offset")
+    if similar:
+        picked = words.any_rows(
+            conn,
+            words.any_stems(text),
+            space_id=space_id,
+            limit=count,
+            offset=skipped,
+            label=label,
+            closed=closed,
+            among=among,
+        )
+        return list(picked or []), lambda shown: _presented(conn, shown)
     found = [] if exact else words.stems(text)
     if found and model.exact_reference(text) is None and model.exact_number(text) is None:
         rows = words.search_rows(
             conn,
             found,
             space_id=space_id,
-            limit=max(1, int(limit)),
-            offset=model.count_field(offset, "offset"),
-            label=wanted,
+            limit=count,
+            offset=skipped,
+            label=label,
             closed=closed,
+            among=among,
         )
         if rows is not None:
-            tree = _page_tree(conn, rows)
-            projects = item_projects.of_items(conn, rows)
-            settings = participation.load(conn)
-            stack = read_model.triage_stacks(conn, rows)
-            return [_word_hit(conn, row, found, tree, projects, settings, stack) for row in rows]
-    return _phrase_search(
+            return rows, lambda shown: _presented(
+                conn, shown, lambda row: words.hits(conn, row, found)
+            )
+    return _phrase_rows(
         conn,
         text,
         space_id=space_id,
-        limit=limit,
-        offset=offset,
-        label=wanted,
+        limit=count,
+        offset=skipped,
+        label=label,
         closed=closed,
+        among=among,
     )
 
 
-def _word_hit(
+def _presented(
     conn: sqlite3.Connection,
-    row: sqlite3.Row,
-    found: list[str],
-    tree: item_tree.Tree,
-    projects: Mapping[str, list[dict]],
-    settings: participation.Settings,
-    stack: Mapping[str, dict],
-) -> dict:
-    """One item a word search found, with the lines that say why (`words.hits`)."""
+    rows: Sequence[sqlite3.Row],
+    why: Callable[[sqlite3.Row], dict[str, object]] | None = None,
+) -> list[dict]:
+    """The items a search found as a list shows them, each with what `why` says of it,
+    such as the lines that hold the words (`words.hits`)."""
 
-    return {
-        **read_model.present(
-            conn, row, tree=tree, projects=projects, settings=settings, stack=stack
-        ),
-        **words.hits(conn, row, found),
-    }
+    tree = _page_tree(conn, rows)
+    projects = item_projects.of_items(conn, rows)
+    settings = participation.load(conn)
+    stack = read_model.triage_stacks(conn, rows)
+    return [
+        {
+            **read_model.present(
+                conn, row, tree=tree, projects=projects, settings=settings, stack=stack
+            ),
+            **(why(row) if why is not None else {}),
+        }
+        for row in rows
+    ]
 
 
-def _phrase_search(
+def _phrase_rows(
     conn: sqlite3.Connection,
     text: str,
     *,
     space_id: str | None,
     limit: int,
     offset: int,
-    label: str | None = None,
-    closed: bool | None = None,
-) -> list[dict]:
+    label: str | None,
+    closed: bool | None,
+    among: list[str] | None,
+) -> _Found:
     """The search before the word index: the whole query as one substring."""
 
     like = model.like_pattern(text)
@@ -606,6 +678,9 @@ def _phrase_search(
     if closed is not None:
         clauses.append("s.is_terminal = ?")
         parameters.append(int(closed))
+    if among is not None:
+        clauses.append("i.work_item_id IN (SELECT value FROM json_each(?))")
+        parameters.append(json.dumps(among))
     query = with_clauses(
         "SELECT i.*, ("
         "  SELECT CASE WHEN m.report != '' THEN m.report ELSE m.body END"
@@ -628,33 +703,35 @@ def _phrase_search(
         order = "CASE WHEN i.number = ? THEN 0 ELSE 1 END, " + order
         parameters.append(number)
     query += " ORDER BY " + order + " LIMIT ? OFFSET ?"
-    rows = conn.execute(
-        query, (*parameters, max(1, int(limit)), model.count_field(offset, "offset"))
-    ).fetchall()
-    found = []
-    tree = _page_tree(conn, rows)
-    projects = item_projects.of_items(conn, rows)
-    settings = participation.load(conn)
-    stack = read_model.triage_stacks(conn, rows)
-    for row in rows:
-        item = read_model.present(
-            conn, row, tree=tree, projects=projects, settings=settings, stack=stack
-        )
-        comment_hit = row["comment_hit"] or decisions.get(str(row["work_item_id"]))
-        if comment_hit:
-            item["comment_hit"] = str(comment_hit)[:240]
-        question = questions.get(str(row["work_item_id"]))
-        if question:
-            item["question_hit"] = question[:240]
-        if text.lower() in str(row["summary"] or "").lower():
-            item["summary_hit"] = True
-        found.append(item)
-    return found
+    rows = conn.execute(query, (*parameters, limit, offset)).fetchall()
+
+    def present(shown: Sequence[sqlite3.Row]) -> list[dict]:
+        found = []
+        tree = _page_tree(conn, shown)
+        projects = item_projects.of_items(conn, shown)
+        settings = participation.load(conn)
+        stack = read_model.triage_stacks(conn, shown)
+        for row in shown:
+            item = read_model.present(
+                conn, row, tree=tree, projects=projects, settings=settings, stack=stack
+            )
+            comment_hit = row["comment_hit"] or decisions.get(str(row["work_item_id"]))
+            if comment_hit:
+                item["comment_hit"] = words.excerpt(comment_hit, words.stems(text))
+            question = questions.get(str(row["work_item_id"]))
+            if question:
+                item["question_hit"] = words.excerpt(question, words.stems(text))
+            if text.lower() in str(row["summary"] or "").lower():
+                item["summary_hit"] = True
+            found.append(item)
+        return found
+
+    return rows, present
 
 
 def search_work_items_page(
     conn: sqlite3.Connection,
-    query: str,
+    query: str | Sequence[str],
     *,
     space: str | None = None,
     limit: int = 50,
@@ -662,21 +739,186 @@ def search_work_items_page(
     label: str | None = None,
     exact: bool = False,
     open_items: bool | None = None,
+    similar: bool = False,
+    any_word: bool = False,
 ) -> dict:
-    """One page of `search_work_items`, saying whether more follow and from where."""
+    """One page of `search_work_items` for one query or several, saying whether more
+    follow and from where.
 
+    Several queries are each read with the same filters, and `limit` and `offset`
+    count places in each query's own order (`_merged_page`): an item's place is the
+    best one any query gives it, and it is answered once, on the page holding that
+    place, naming in `found_by` every query that found it, a place past the page
+    included. On a page the items come in the order of the first query finding them
+    there, each query's in its own order. So a walk from each `next_offset` until it
+    is None answers every item once, as long as nothing writes in between. The page
+    was cut when any query's was, and the next one may then hold fewer items, none
+    even, where the queries' later places hold items already answered.
+
+    `any_word` adds to a first page the looser pick by any word (`words.any_rows`)
+    for each query whose every word found fewer than `ANY_WORD_BELOW` items, as
+    `any_word`: at most `ANY_WORD_LIMIT` items a query, none already on the page. A
+    reference, a number, an exact substring and a query of one word have nothing to
+    loosen, and `similar` is that pick already.
+    """
+
+    asked = [query] if isinstance(query, str) else list(query)
+    if not asked:
+        raise model.PlanningError("query is required")
+    if len(asked) > MAX_QUERIES:
+        raise model.PlanningError(f"queries must hold at most {MAX_QUERIES} queries")
+    texts = list(dict.fromkeys(model.text_field(text, "query", limit=MAX_QUERY) for text in asked))
+    many = len(texts) > 1
     size = max(1, min(int(limit), MAX_SEARCH_PAGE))
-    found = search_work_items(
+    if many:
+        page, read = _merged_page(
+            conn,
+            texts,
+            space_id=_space_id(conn, space),
+            label=_label(label) if label is not None else None,
+            closed=None if open_items is None else not open_items,
+            exact=exact,
+            similar=similar,
+            size=size,
+            offset=model.count_field(offset, "offset"),
+        )
+        truncated = any(count > offset + size for count in read.values())
+    else:
+        found = search_work_items(
+            conn,
+            texts[0],
+            space=space,
+            limit=size + 1,
+            offset=offset,
+            label=label,
+            exact=exact,
+            open_items=open_items,
+            similar=similar,
+        )
+        page = {str(item["work_item_id"]): item for item in found[:size]}
+        read = {texts[0]: len(found)}
+        truncated = len(found) > size
+    loosen = [
+        text
+        for text in texts
+        if any_word and not (exact or similar or offset) and read[text] < ANY_WORD_BELOW
+    ]
+    answer: dict = {
+        "work_items": list(page.values()),
+        "truncated": truncated,
+        "next_offset": offset + size if truncated else None,
+    }
+    loose: dict[str, dict] = {}
+    for text in loosen:
+        found = _any_word(
+            conn, text, space=space, label=label, open_items=open_items, seen=[*page, *loose]
+        )
+        _gather(loose, found, text if many else None)
+    if loose:
+        answer["any_word"] = list(loose.values())
+    return answer
+
+
+def _merged_page(
+    conn: sqlite3.Connection,
+    texts: list[str],
+    *,
+    space_id: str | None,
+    label: str | None,
+    closed: bool | None,
+    exact: bool,
+    similar: bool,
+    size: int,
+    offset: int,
+) -> tuple[dict[str, dict], dict[str, int]]:
+    """The items of several queries whose best place lies on the page, by id, each
+    naming the queries that found it; and how many rows each query had, read from its
+    first place to one past the page.
+
+    Each query is read from its first place, because an item answered on an earlier
+    page is one that any query places there. A query that places an item of the page
+    beyond what was read is asked about those items alone, so `found_by` is the same
+    whichever page the item falls on.
+    """
+
+    def first(text: str, count: int, among: list[str] | None = None) -> _Found:
+        return _search_rows(
+            conn,
+            text,
+            space_id=space_id,
+            label=label,
+            closed=closed,
+            exact=exact,
+            similar=similar,
+            limit=count,
+            offset=0,
+            among=among,
+        )
+
+    reads = {text: first(text, offset + size + 1) for text in texts}
+    best: dict[str, int] = {}
+    for rows, _present in reads.values():
+        for place, row in enumerate(rows):
+            key = str(row["work_item_id"])
+            best[key] = min(best.get(key, place), place)
+    # The page's rows, each kept by the first query placing it on the page.
+    kept: dict[str, tuple[str, sqlite3.Row]] = {}
+    for text, (rows, _present) in reads.items():
+        for row in rows[offset : offset + size]:
+            key = str(row["work_item_id"])
+            if best[key] >= offset:
+                kept.setdefault(key, (text, row))
+    shown: dict[str, dict] = {}
+    for text, (_rows, present) in reads.items():
+        for item in present([row for owner, row in kept.values() if owner == text]):
+            shown[str(item["work_item_id"])] = item
+    for text, (rows, _present) in reads.items():
+        found = {str(row["work_item_id"]) for row in rows}
+        unread = [key for key in kept if key not in found]
+        if unread:
+            found.update(str(row["work_item_id"]) for row in first(text, len(unread), unread)[0])
+        for key in kept:
+            if key in found:
+                shown[key].setdefault("found_by", []).append(text)
+    page = {key: shown[key] for key in kept}
+    return page, {text: len(rows) for text, (rows, _present) in reads.items()}
+
+
+def _gather(into: dict[str, dict], found: list[dict], text: str | None) -> None:
+    """Add items once each, by id; with `text`, each names the queries that found it."""
+
+    for item in found:
+        kept = into.setdefault(str(item["work_item_id"]), item)
+        if text is not None:
+            kept.setdefault("found_by", []).append(text)
+
+
+def _any_word(
+    conn: sqlite3.Connection,
+    text: str,
+    *,
+    space: str | None,
+    label: str | None,
+    open_items: bool | None,
+    seen: list[str],
+) -> list[dict]:
+    """The items holding any word of a query of several words, the ones in `seen` left
+    out; nothing for a reference or a number, which are read as a phrase."""
+
+    if model.exact_reference(text) is not None or model.exact_number(text) is not None:
+        return []
+    if len(words.stems(text)) < 2:
+        return []
+    rows = words.any_rows(
         conn,
-        query,
-        space=space,
-        limit=size + 1,
-        offset=offset,
-        label=label,
-        exact=exact,
-        open_items=open_items,
+        words.any_stems(text),
+        space_id=_space_id(conn, space),
+        limit=ANY_WORD_LIMIT,
+        label=_label(label) if label is not None else None,
+        closed=None if open_items is None else not open_items,
+        excluded=seen,
     )
-    return _page(found, size, offset)
+    return _presented(conn, rows or [])
 
 
 def _page(found: list[dict], size: int, offset: int) -> dict:
@@ -827,6 +1069,12 @@ def create_work_item(
     a triage review's group, which the same write proposes (`groups.propose`): the
     setting `proposed_goal` is read for the group there, so the goal lies in triage
     here and nobody is asked about it yet.
+
+    The write lock is taken before the space and the parent are read, so what the
+    item is decided from still holds when it is inserted. Read first and locked at
+    the number, a close of the parent that committed in between left an open item
+    under closed work; now whichever of the two comes second sees the other and is
+    refused, a refused creation before it spends a number.
     """
 
     named_kind = model.public_kind(kind)
@@ -835,6 +1083,7 @@ def create_work_item(
         raise model.PlanningError("a stage is a container under a parent; without one it is a goal")
     changes = item_projects.named(projects) or []
     item_projects.require_nameable(changes, container=stored_kind == model.CONTAINER_KIND)
+    _write_lock(conn)
     space_row = _placed_space(conn, space, changes, parent)
     space_id = str(space_row["planning_space_id"])
     workflow = store.workflow_for_space(conn, space_id)
@@ -2242,11 +2491,13 @@ def _transition(
     gated: bool = False,
     agreed: composed.Text | str | None = None,
     decided: Decided | None = None,
+    closing_with: frozenset[str] = frozenset(),
 ) -> dict:
     """`transition_work_item`, sparing the refusals named in `spared`; `ruled` is the
     label whose rule accepts the item on this move (`label_rule`); `agreed` is the line
     of the summary of decisions a cancel the sessions agreed to marks (`cancel_agreed`);
-    `decided` the agent's own decision the move carries out (`decided_move`)."""
+    `decided` the agent's own decision the move carries out (`decided_move`);
+    `closing_with` the items the same cancel closes, which this close brings none of back."""
 
     row = _row_for_write(conn, reference, expected_revision)
     # The agent's own decision names its basis, as an assignment does.
@@ -2258,9 +2509,12 @@ def _transition(
     followed = _following(conn, row, following, cancel)
     gate = _cancel_point(conn, row, followed) if gated and cancel else None
     opened = target["category"] == model.SERVICE_CATEGORY
-    if opened and current["state_id"] == target["state_id"]:
+    if (opened or target["is_terminal"]) and current["state_id"] == target["state_id"]:
+        # Not an entry: a finished item closed when it entered its finished state, and a
+        # second close would move that moment, drop its last holder and read as a new close.
         answer = read_model.present(conn, row, full=True)
-        answer["warnings"] = [f"{read_model.reference(conn, row)} is accepted and open already"]
+        stands = "accepted and open" if opened else f"in {target['name']}"
+        answer["warnings"] = [f"{read_model.reference(conn, row)} is {stands} already"]
         return answer
     into_review = (
         target["category"] == transitions.REVIEW and current["category"] != transitions.REVIEW
@@ -2328,7 +2582,7 @@ def _transition(
         closing.note(conn, identity, author)
     brought_back: list[str] = []
     if cancelling is not None:
-        warnings += _cancel_under(conn, cancelling, note, author, brought_back)
+        warnings += _cancel_under(conn, identity, cancelling, note, author, brought_back)
     _write(conn, row, updates, parameters)
     if gives is not None:
         _accepted(
@@ -2383,18 +2637,8 @@ def _transition(
     if target["is_terminal"] and not current["is_terminal"]:
         # What was put off until this item comes back in the same transaction.
         how = "cancelled" if target["category"] == "cancelled" else "completed"
-        brought_back += _return_waiting(conn, [identity], how)
-    asked = None
-    if into_review:
-        asked = questions.ask(
-            conn,
-            identity,
-            kind="question",
-            prompt=check,
-            fields=request_model.fields(list(request_model.REVIEW_FIELDS)),
-            author=author,
-            purpose=transitions.REVIEW,
-        )
+        brought_back += _return_waiting(conn, [identity], how, closing_with)
+    asked = _ask_review(conn, identity, check, author) if into_review else None
     # Out of triage or deferred the item had no basis, so the move that accepts it gave one.
     if opened and gives is not None and current["category"] in model.UNACCEPTED_CATEGORIES:
         # The order of bases for what is under it, read with the item now accepted.
@@ -2600,13 +2844,20 @@ def _return_counted_now(conn: sqlite3.Connection, identity: str) -> None:
         return_deferred(conn, due)
 
 
-def _return_waiting(conn: sqlite3.Connection, items: list[str], because: str) -> list[str]:
+def _return_waiting(
+    conn: sqlite3.Connection,
+    items: list[str],
+    because: str,
+    closing_with: frozenset[str] = frozenset(),
+) -> list[str]:
     """Bring back what was put off until one of `items`, which closed or goes; the
-    references of those whose condition came with it."""
+    references of those whose condition came with it. What `closing_with` names stays:
+    the write closes it too, and that move out of deferred ends its condition."""
 
     found = (
         return_deferred(conn, deferral.Due(waiting_id, because, until_id, None))
         for waiting_id, until_id in deferral.waiting(conn, items)
+        if waiting_id not in closing_with
     )
     return [reference for reference in found if reference is not None]
 
@@ -2932,14 +3183,25 @@ def _following(
             "[participation] following names the owner's answer a cancel follows from:"
             " leave it out of any other move"
         )
+    return _answer_followed(conn, row, following, naming=False)
+
+
+def _answer_followed(
+    conn: sqlite3.Connection, row: sqlite3.Row, following: object, *, naming: bool
+) -> str:
+    """The owner's answered question `following` names, refused unless it covers the item:
+    a question to the owner on the item or a goal or stage over it, or, with `naming`,
+    one anywhere whose text names the item's reference, answered by a person."""
+
     named = model.text_field(following, "following", limit=FOLLOWING_LIMIT)
     chain = [
         identity for identity, _kind, _category in item_tree.above(conn, str(row["work_item_id"]))
     ]
-    if not questions.answered_by_owner(conn, named, chain):
+    reference = read_model.reference(conn, row) if naming else None
+    if not questions.answered_by_owner(conn, named, chain, naming=reference):
         raise model.PlanningError(
             "[participation] following names no answered question of the owner on this item"
-            " or above it"
+            + (", above it or naming it" if naming else " or above it")
         )
     return named
 
@@ -3264,6 +3526,7 @@ _CASCADE_SPARES = frozenset({"person_spoke"})
 
 def _cancel_under(
     conn: sqlite3.Connection,
+    served_id: str,
     cancelling: _Cancelling,
     why: str,
     author: str | None,
@@ -3278,10 +3541,18 @@ def _cancel_under(
     keeps what it did and says nothing comes next. The new summary is a new report,
     and the one before stays in the comments. `why`, the reason the goal or stage was
     cancelled for, is each summary's `why` when there is one.
+
+    Nothing the cancel closes comes back on the way: a goal or stage `served_id`, or one
+    of the list, put off until an item of the list, is cancelled in this write, and
+    bringing it back first would move it, and the goal's own write, read before, would
+    meet a revision it never read.
     """
 
     warnings: list[str] = []
     served = cancelling.listing.reference
+    closing_with = frozenset(
+        [served_id, *(str(found["work_item_id"]) for found in cancelling.listing.rows)]
+    )
     reason = f"cancelled with {served}"
     for found, target in zip(cancelling.listing.rows, cancelling.targets, strict=True):
         identity = str(found["work_item_id"])
@@ -3293,6 +3564,7 @@ def _cancel_under(
             reason=reason,
             author=author,
             spared=_CASCADE_SPARES,
+            closing_with=closing_with,
         )
         warnings += moved["warnings"]
         brought_back += moved.get("brought_back", [])
@@ -3316,6 +3588,26 @@ def _cancelled_summary(row: sqlite3.Row, served: str, why: str) -> dict:
     if why:
         summary["why"] = why
     return summary
+
+
+def _ask_review(conn: sqlite3.Connection, identity: str, check: str, author: str | None) -> str:
+    """Ask the owner the question of review `check` on the item, and answer its id.
+
+    An item has one live question of review, the latest it asked: any older one still
+    pending, as a merge by an earlier build could leave on its survivor, ends withdrawn
+    first, so the owner is offered one confirmation of the work.
+    """
+
+    questions.end(conn, identity, "withdrawn", author, purpose=transitions.REVIEW)
+    return questions.ask(
+        conn,
+        identity,
+        kind="question",
+        prompt=check,
+        fields=request_model.fields(list(request_model.REVIEW_FIELDS)),
+        author=author,
+        purpose=transitions.REVIEW,
+    )
 
 
 def _to_check(value: object, into_review: bool, target: sqlite3.Row) -> str:
@@ -4184,16 +4476,19 @@ def claim_ready_work_item(
     (`model.QueueOffError`) before it writes anything or releases a lease; an item
     there is taken by its number with `claim_work_item`.
 
-    Choosing and writing are two statements, so the item chosen can be taken by
-    somebody else before this claim lands. The guarded write is what catches
-    that, and the loser looks for the next candidate instead of being handed an
-    item that is already held — which is how two agents asking at once end up
-    with two different items. A caller whose own transaction still holds an
-    older view keeps seeing the same candidate, so the attempts are bounded and
-    the last refusal is reported rather than looped on forever.
+    The call takes the write lock before it reads the queue, so the item it
+    chooses is still free when it writes the claim: chosen first and locked
+    second, a claim another agent committed in between was read back as the
+    item's state, and the write, naming that fresh revision, put this holder
+    over it and handed both agents the same item. Two agents asking at once
+    therefore take turns and end up with two different items. The guarded write
+    stays the backstop for a caller whose own transaction holds an older view:
+    the loser looks for the next candidate, the attempts are bounded, and the
+    last refusal is reported rather than looped on forever.
     """
 
     scope = _queue_scope(conn, space, within, label, project)
+    _write_lock(conn)
     settings = participation.load(conn)
     if not settings.on(scope.space_id, "queue"):
         # Before anything is written: the queue that is off releases no lease either.
@@ -4331,6 +4626,7 @@ def set_checklist(
     author: str | None = None,
     reason: object = None,
     gated: bool = False,
+    following: object = None,
 ) -> dict:
     """Set the steps, keeping every step the new list repeats.
 
@@ -4362,13 +4658,18 @@ def set_checklist(
     where `condition` says `human`. Then the rest of the write is made, those steps
     stay as they stand, and the answer names what waits in `waits_for_owner`
     (`_ask_about_steps`). Left to the agent, the change is marked in the summary of
-    decisions, and so is a clarification at any setting. The event of the new list
-    reads `<count>`, then `, clarified <positions>` and `: <reason>` when they apply.
+    decisions, and so is a clarification at any setting. `following` names the owner's
+    answered question such a removal or rewording carries out (`_answer_followed`, which
+    also takes one whose text names the item): it is then made at once, asking the
+    owner nothing again, and sent with any other change it is refused. The event of the
+    new list reads `<count>`, then `, clarified <positions>`, `, following question
+    <request_id>` and `: <reason>` when they apply.
     """
 
     row = _row_for_write(conn, reference, expected_revision)
     existing = model.checklist(row["checklist"])
     items, clarifying = _clarifying(items)
+    items = _whole_ids(items, existing, conn, row)
     sent_steps = model.checklist(items)
     # The steps as sent, beside the steps as read; anything but a list (a stored
     # checklist's JSON text) carries nothing new.
@@ -4430,9 +4731,11 @@ def set_checklist(
     # An agent's own change of a goal's or stage's steps is a point of the owner's setting.
     point = gated and calls.from_agent() and row["kind"] == model.CONTAINER_KIND
     why = _steps_reason(reason, needed=point and bool(removed or changed))
+    followed = _steps_following(conn, row, following, gated=point and bool(removed or changed))
     held = (
         point
         and bool(removed or changed)
+        and followed is None
         and participation.load(conn).mode(str(row["planning_space_id"]), "condition")
         == participation.HUMAN
     )
@@ -4462,7 +4765,7 @@ def set_checklist(
         step[model.PREVIOUS_HOLDER] = False
     _keep_held(conn, row, str(row["claim_ref"]), replacement)
     clarified = [entry for entry in reworded if entry.clarifies] if point else []
-    detail = _steps_detail(replacement, clarified, why if removed or changed else None)
+    detail = _steps_detail(replacement, clarified, why if removed or changed else None, followed)
     replaced = _write_checklist(conn, row, replacement, completed, author, detail=detail)
     for text in (
         *(step["text"] for step in removed),
@@ -4470,7 +4773,9 @@ def set_checklist(
     ):
         _log(conn, identity, "checklist_removed", str(text)[:120], author)
     if point and (removed or changed or clarified):
-        decisions.mark(conn, replaced, "condition", _steps_what(removed, changed, why, clarified))
+        decisions.mark(
+            conn, replaced, "condition", _steps_what(removed, changed, why, clarified, followed)
+        )
     overridden = record_overrides(conn, identity, guards, author)
     # A step completed or dropped here ends its claim, which may have been the last holder.
     _settle(conn, identity, author, "steps replaced")
@@ -4576,6 +4881,45 @@ def _clarifying(items: object) -> tuple[object, set[int]]:
     return stripped, flagged
 
 
+def _steps_following(
+    conn: sqlite3.Connection, row: sqlite3.Row, following: object, *, gated: bool
+) -> str | None:
+    """The owner's answer an agent's removal or rewording of a goal's or stage's steps
+    follows, or None; sent with any other change, it is refused rather than dropped."""
+
+    if following is None:
+        return None
+    # Its shape first, as every field of the write is held to it before its meaning.
+    model.text_field(following, "following", limit=FOLLOWING_LIMIT)
+    if not gated:
+        raise model.PlanningError(
+            "[participation] following names the owner's answer an agent's removal or"
+            " rewording of a goal's or stage's step follows: leave it out of any other change"
+        )
+    return _answer_followed(conn, row, following, naming=True)
+
+
+def _whole_ids(
+    items: object, existing: list[dict], conn: sqlite3.Connection, row: sqlite3.Row
+) -> object:
+    """The steps as sent, each named by the start of a step's id named by its whole id.
+
+    A whole id stays as it is sent: one the item does not have is a step carried over
+    from elsewhere. A start names the one step of the item it begins (`_step`)."""
+
+    if not isinstance(items, list):
+        return items
+    return [
+        {**raw, "id": _step(existing, raw["id"], conn, row)["id"]}
+        if isinstance(raw, dict)
+        and isinstance(raw.get("id"), str)
+        and raw["id"]
+        and len(raw["id"]) != model.UUID_LENGTH
+        else raw
+        for raw in items
+    ]
+
+
 def _steps_reason(reason: object, *, needed: bool) -> str | None:
     """Why the steps of a goal or stage are removed or reworded; refused where it is needed
     and missing."""
@@ -4589,15 +4933,23 @@ def _steps_reason(reason: object, *, needed: bool) -> str | None:
     return model.text_field(reason, "checklist_reason", limit=STEPS_REASON_LIMIT)
 
 
-def _steps_detail(replacement: list[dict], clarified: list[_Reworded], why: str | None) -> str:
+def _steps_detail(
+    replacement: list[dict],
+    clarified: list[_Reworded],
+    why: str | None,
+    followed: str | None = None,
+) -> str:
     """The detail of `checklist_replaced`: how many steps, which positions only clarify
-    their wording, and why steps were removed or reworded."""
+    their wording, the owner's answer a removal follows and why steps were removed or
+    reworded. The answer stands before the reason, which a long one would cut."""
 
     detail = str(len(replacement))
     if clarified:
         named = {entry.id for entry in clarified}
         positions = [str(index) for index, step in enumerate(replacement, 1) if step["id"] in named]
         detail += f", clarified {', '.join(positions)}"
+    if followed:
+        detail += f", following question {followed}"
     if why:
         detail += f": {why}"
     return detail[:EVENT_DETAIL_LIMIT]
@@ -4608,14 +4960,18 @@ def _steps_what(
     changed: list[_Reworded],
     why: str | None,
     clarified: Sequence[_Reworded] = (),
+    followed: str | None = None,
 ) -> composed.Text:
-    """What the summary of decisions says of steps removed or reworded: each, then why,
-    and each step whose wording was only clarified after them."""
+    """What the summary of decisions says of steps removed or reworded: each, then why
+    and the owner's answer it follows, and each step whose wording was only clarified
+    after them."""
 
     said = [f"removed step «{step['text']}»" for step in removed]
     said += [entry.said() for entry in changed]
     if said and why:
         said[-1] += f": {why}"
+    if said and followed:
+        said[-1] += f" following question {followed}"
     said += [entry.said() for entry in clarified]
     changes = [
         {"change": "removed", "before": str(step["text"]), "after": None} for step in removed
@@ -4988,7 +5344,10 @@ def merge_work_items(
     itself stays with it: its history, its reports with their threads, its
     description, its parent, a ref the survivor already has, and the links
     that would now tie the survivor to itself. A question whether to take up
-    again a merged item put off ends withdrawn unless the survivor is put off too.
+    again a merged item put off ends withdrawn unless the survivor is put off too, and
+    a merged item's question of review always does: only the survivor's own review
+    completes or returns the survivor. A survivor in review that takes in work in review
+    ends its own question too and asks one that holds every to_check (`_joined_review`).
 
     Each write is one a single tool makes, with that tool's event, so a build
     that knows nothing of merging reads the result as links, checklists
@@ -5020,6 +5379,7 @@ def merge_work_items(
             )
         cancels.append(target)
     note = model.text_field(reason, "reason", limit=MERGE_REASON_LIMIT, required=False)
+    review = _joined_review(conn, survivor, merged)
     conn.execute("SAVEPOINT planning_merge")
     try:
         answer = _fold(
@@ -5032,6 +5392,7 @@ def merge_work_items(
             note=note,
             force=force,
             author=author,
+            review=review,
         )
     except BaseException:
         conn.execute("ROLLBACK TO planning_merge")
@@ -5159,8 +5520,10 @@ def _fold(
     note: str,
     force: bool,
     author: str | None,
+    review: _JoinedReview | None,
 ) -> dict:
-    """The writes of a merge, in order, once every refusal has had its say."""
+    """The writes of a merge, in order, once every refusal has had its say; `review` is the
+    question of review the survivor asks once the merged items are folded in."""
 
     survivor_id = str(survivor["work_item_id"])
     survivor_ref = read_model.reference(conn, survivor)
@@ -5199,6 +5562,15 @@ def _fold(
             author=author,
         )
         _return_without_subject(conn, identity, survivor_state, author)
+        if _review_without_subject(conn, identity, author):
+            warnings.append(
+                _review_ended(
+                    reference,
+                    survivor_ref,
+                    survivor_state,
+                    joined=review is not None and identity in review.items,
+                )
+            )
         # Only a question to the owner is said to wait on the survivor: a list waits for
         # nobody, and a request asked of an agent session waits for that session.
         waiting_on = conn.execute(
@@ -5295,6 +5667,14 @@ def _fold(
                 "moved": moved,
             }
         )
+    if review is not None:
+        # The survivor's own question asked about its work alone: it ends, as history, and
+        # one question asks about the merged work, as entering review asks it.
+        _ask_review(conn, survivor_id, review.to_check, author)
+        warnings.append(
+            f"{survivor_ref} asks one new review question that holds the to_check of each item"
+            " in review, under its reference; its earlier one ended withdrawn"
+        )
     totals = {name: sum(entry["moved"][name] for entry in report) for name in report[0]["moved"]}
     body = (
         f"Merged {', '.join(entry['reference'] for entry in report)} into this item:"
@@ -5323,6 +5703,79 @@ def _return_without_subject(
 
     if survivor_state["category"] != "deferred":
         questions.end(conn, identity, "withdrawn", author, purpose=deferral.RETURN)
+
+
+def _review_without_subject(conn: sqlite3.Connection, identity: str, author: str | None) -> bool:
+    """End, withdrawn, the question of review of the merged item `identity` before the merge
+    moves it, and say whether there was one.
+
+    The question asks about the work as it stood in review in its own item, and that item
+    closes as a duplicate. Moved pending, its answer would complete or return the survivor,
+    which did not enter review with that work, and a survivor in review would offer two
+    confirmations of one change. It moves to the survivor ended, as history; a survivor in
+    review asks one question for the merged work instead (`_joined_review`).
+    """
+
+    return bool(questions.end(conn, identity, "withdrawn", author, purpose=transitions.REVIEW))
+
+
+@dataclasses.dataclass(frozen=True)
+class _JoinedReview:
+    """The one question of review a survivor in review asks for the work merged into it."""
+
+    to_check: str
+    #: The merged items, by id, whose `to_check` it holds.
+    items: frozenset[str]
+
+
+def _joined_review(
+    conn: sqlite3.Connection, survivor: sqlite3.Row, merged: list[sqlite3.Row]
+) -> _JoinedReview | None:
+    """The one question of review a survivor in review asks when work in review merges into
+    it; None when the merge asks none.
+
+    Each item in review gives the `to_check` of its live question, the latest it asked,
+    under its reference, the survivor's first. Refused when they would not fit one question.
+    """
+
+    if read_model.state_by_id(conn, str(survivor["state_id"]))["category"] != transitions.REVIEW:
+        return None
+    parts = []
+    joined: set[str] = set()
+    for row in [survivor, *merged]:
+        if read_model.state_by_id(conn, str(row["state_id"]))["category"] != transitions.REVIEW:
+            continue
+        live = questions.latest_asked(conn, str(row["work_item_id"]), transitions.REVIEW)
+        if live is not None and live["status"] == "pending":
+            parts.append(f"{read_model.reference(conn, row)}:\n{live['prompt']}")
+            if row is not survivor:
+                joined.add(str(row["work_item_id"]))
+    if not joined:
+        return None
+    check = "\n\n".join(parts)
+    if len(check) > TO_CHECK_LIMIT:
+        survivor_ref = read_model.reference(conn, survivor)
+        raise model.PlanningError(
+            f"the to_check of the items in review would take {len(check)} characters in"
+            f" {survivor_ref}'s one review question, which holds at most {TO_CHECK_LIMIT}:"
+            f" move {survivor_ref} out of review, merge, and enter review again with a"
+            " to_check that covers the merged work"
+        )
+    return _JoinedReview(check, frozenset(joined))
+
+
+def _review_ended(
+    reference: str, survivor_ref: str, survivor_state: sqlite3.Row, *, joined: bool
+) -> str:
+    """The warning that a merged item's question of review ended in the merge."""
+
+    if joined:
+        then = f"its to_check stands in {survivor_ref}'s new review question"
+    elif survivor_state["category"] == "review":
+        then = f"{survivor_ref}'s own review is the one the owner answers for the merged work"
+    else:
+        then = f"move {survivor_ref} to review to ask the owner about the merged work"
+    return f"{reference}'s review question ended withdrawn: {then}"
 
 
 def _moving_roots(conn: sqlite3.Connection, identity: str) -> list[int]:
@@ -5863,11 +6316,21 @@ def _row_for_write(
     written over.
     """
 
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    _write_lock(conn)
     row = read_model.item_row(conn, reference)
     _require_revision(row, expected)
     return row
+
+
+def _write_lock(conn: sqlite3.Connection) -> None:
+    """Take the store's write lock before a write decides from what it reads.
+
+    Nothing another connection commits can then land between the read and the
+    write. A caller already inside a transaction keeps it (`_row_for_write`).
+    """
+
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
 
 
 def _require_revision(row: sqlite3.Row, expected: int | None) -> None:
@@ -5889,8 +6352,8 @@ def _write(
     `_row_for_write` reads it under the write lock, so another connection cannot
     commit in between; naming the revision in the WHERE clause is what still
     makes the write mean "and nothing changed since I looked" wherever that lock
-    is not held — a row read outside it, or by the take-next queue, which picks
-    before it locks. Two agents both saw an unheld item and both wrote their own
+    is not held — a row read outside it, or inside a transaction the caller
+    opened without it. Two agents both saw an unheld item and both wrote their own
     name into it before this clause existed: one UPDATE matches, the other
     matches nothing and is refused here instead of landing on top of a claim.
 

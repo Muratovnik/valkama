@@ -237,6 +237,11 @@ export const en = {
     edgeDiscovered: 'context',
     legendAhead: 'Ahead',
     edgeLive: 'work going on',
+    // The dots that run along a line work goes on along, and the chevrons along every line, as the key names them.
+    edgeFlow: 'work runs along the link',
+    edgeChevron: 'which way the link runs',
+    // A held block with no work going on, muted far out, as the key names it.
+    legendHeldFill: 'held, no work going on',
     // What each session's sign a card draws means, as the key names it.
     legendSign: {
       working: 'a session working on it',
@@ -662,6 +667,9 @@ export const en = {
     attachConfirm: 'Attach',
     attachFailed: 'Could not attach the session: {message}',
     launchFailed: 'The launch was refused: {message}',
+    stopUnconfirmed:
+      'The stop is not confirmed: the launch is still being watched, and you can stop it again.',
+    stopRefused: 'The stop was refused: {message}',
   },
   scope: {
     all: 'All work',

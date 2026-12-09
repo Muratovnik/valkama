@@ -325,6 +325,7 @@ class SpaceWindowTests(unittest.TestCase):
     def test_a_store_that_refuses_its_commit_gets_the_registry_put_back(self) -> None:
         self.create_main()
         bindings = self.bindings()
+        before = self.registry_bytes()
         failing = mock.patch.object(
             window, "_commit", side_effect=sqlite3.OperationalError("disk I/O error")
         )
@@ -342,6 +343,80 @@ class SpaceWindowTests(unittest.TestCase):
         self.assertIn("disk I/O error", error["message"])
         self.assertEqual({"MAIN": "Атлас"}, self.spaces())
         self.assertEqual(bindings, self.bindings())
+        self.assertEqual(before, self.registry_bytes())
+
+    def names(self) -> dict[str, str]:
+        return {
+            entry["project_id"]: entry["display_name"]
+            for entry in registry_owner.read_inventory(self.inventory)
+        }
+
+    def another_writer(self, when: str, project_id: str, name: str) -> Any:
+        """The registry step with another command's rename landing just before or after it."""
+
+        own = window._write
+
+        def rename() -> None:
+            registry_owner.update(
+                self.inventory, self.target, [registry_owner.Edit(project_id, name=name)]
+            )
+
+        def write(changes: Any) -> Any:
+            if when == "before":
+                rename()
+            written = own(changes)
+            if when == "after":
+                rename()
+            return written
+
+        return mock.patch.object(window, "_write", write)
+
+    def test_a_failed_commit_puts_back_its_own_write_and_keeps_another_writers(self) -> None:
+        self.create_main()
+        bindings = self.bindings()
+        saves = {
+            "edited": {
+                "space": self.ref("MAIN"),
+                "name": "Атлас",
+                "key": "ATLAS",
+                "projects": [
+                    {"project_id": "app", "default": True},
+                    {"project_id": "docs", "default": False},
+                ],
+            },
+            "removed": {"space": self.ref("MAIN"), "remove": True},
+        }
+        failing = mock.patch.object(
+            window, "_commit", side_effect=sqlite3.OperationalError("disk I/O error")
+        )
+        for operation, payload in saves.items():
+            for when in ("before", "after"):
+                with self.subTest(operation=operation, when=when):
+                    renamed = f"Loose {operation} {when}"
+                    with failing, self.another_writer(when, "loose", renamed):
+                        self.refused("store_refused", **payload)
+                    self.assertEqual({"MAIN": "Атлас"}, self.spaces())
+                    self.assertEqual(bindings, self.bindings())
+                    self.assertEqual(renamed, self.names()["loose"])
+
+    def test_a_failed_commit_does_not_overwrite_a_later_change_to_a_project_it_moved(self) -> None:
+        self.create_main()
+        failing = mock.patch.object(
+            window, "_commit", side_effect=sqlite3.OperationalError("disk I/O error")
+        )
+        with failing, self.another_writer("after", "app", "App renamed meanwhile"):
+            error = self.refused(
+                "registry_diverged",
+                space=self.ref("MAIN"),
+                name="Атлас",
+                key="ATLAS",
+                projects=[{"project_id": "app", "default": True}],
+            )
+        self.assertIn("disk I/O error", error["message"])
+        self.assertIn("app", error["message"])
+        self.assertEqual({"MAIN": "Атлас"}, self.spaces())
+        self.assertEqual("App renamed meanwhile", self.names()["app"])
+        self.assertEqual(("ATLAS", True), self.bindings()["app"])
 
     # -- removing -------------------------------------------------------------
 

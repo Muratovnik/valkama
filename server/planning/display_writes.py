@@ -9,8 +9,10 @@ Whose writes: the calls of the payload's session made by its own conversation,
 `agent_id` NULL; what a subagent wrote is not listed. Since when: the newest call
 the last list covered, kept here in memory per session, because the listener opens
 the store read-only. With nothing kept (the session's first message, or a listener
-that restarted) the list starts after the session's latest prompt, and with no
-prompt either it lists nothing and starts from there.
+that restarted) the list starts after the session's latest prompt, the one that
+happened last, with the calls that reached the store before a prompt the spool
+delivered late though they came after it; with no prompt either it lists nothing and
+starts from there.
 
 An item has a line when one of those calls acted on it, the item its row names. A
 link's other end, an item a comment mentions and the duplicates a merge closed carry
@@ -38,7 +40,7 @@ from collections import Counter, OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from ..hooks import notify
+from ..hooks import notify, turns
 from .acknowledgements import work_item_url
 
 #: Sessions whose place is kept; past this the oldest goes, so a session that ended
@@ -128,6 +130,15 @@ _MARKDOWN = re.compile(r"[!-/:-@\[-`{-~]")
 _LAST_PROMPT = (
     "SELECT id FROM execution_events WHERE session_id = ? AND kind = 'prompt'"
     " ORDER BY id DESC LIMIT 1"
+)
+#: The session's own calls after its latest prompt, given the newest prompt `?2`: the
+#: prompt that happened last may be another the spool delivered late, and a call made
+#: after it may have reached the store before it (`turns.happened_after`).
+_PROMPT_LAST = turns.happened_last("?1", "?2", "e.kind = 'prompt'")
+_CALLS_AFTER_PROMPT = (
+    "SELECT e.id, e.work_item_id FROM execution_events e"  # noqa: S608 - constant text
+    f" WHERE e.session_id = ?1 AND {turns.happened_after('?1', _PROMPT_LAST)}"
+    " AND e.kind = 'planning_write' AND e.agent_id IS NULL ORDER BY e.id"
 )
 _NEWEST = "SELECT id FROM execution_events WHERE session_id = ? ORDER BY id DESC LIMIT 1"
 _CALLS = (
@@ -219,7 +230,9 @@ def listing(
             newest = conn.execute(_NEWEST, (session_id,)).fetchone()
             return Listing("", int(newest[0]) if newest is not None else 0)
         since = int(prompt[0])
-    written = conn.execute(_CALLS, (session_id, since)).fetchall()
+        written = conn.execute(_CALLS_AFTER_PROMPT, (session_id, since)).fetchall()
+    else:
+        written = conn.execute(_CALLS, (session_id, since)).fetchall()
     if not written:
         return Listing("", since)
     newest = int(written[-1][0])

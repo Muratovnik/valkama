@@ -21,53 +21,13 @@ is complete on its own.
   tools. A change to what a planning tool does updates it in the same change;
   `tests/test_skill_content.py` checks only that the tools it names exist, and
   `tests/test_planning_retired_words.py` that it names no retired word.
-- Preserve supported external MCP handshake and tool schemas. One exception
-  stands: Valkama 3.0 breaks them for the work model — its kinds, categories
-  and item record fields, the scope `tree`, `acceptance`, the computed order of
-  work and its queue (`rank` retired, `within`, `label`, `project`, the
-  session's space, `queue_order`, `withheld`, `lapsed_claim`,
-  `by_previous_holder`), a close that ends its item's requests (`expired_reason`
-  `item_completed` and `item_cancelled`, `[item_closed]`, `purpose`), the
-  guards a creation or a move meets (`new_item`, `blocker` with a stated reason
-  only, `checklist`, `summary` and `review_question` entering review,
-  `question`, `children`), a question with a purpose (`owner_only`,
-  `not_asker`, `[purpose]`; withdrawing review's returns its item to `ready`),
-  or one a write waiting for the owner carries, a goal an agent proposes, a
-  task it files in accepted goals and a task a label's rule accepts, which may
-  wait for the owner or be accepted at once (`waits_for_owner`, `agent`,
-  `label_rule`), a second write of a point that waits (`[participation]`),
-  the queue where the owner hands out work by hand (`queue_off`),
-  a decision that recommends an answer in every required field and may come
-  back answered by it (`[decision]`), a launch that no longer moves its item
-  to review, a cancel of a goal or stage with open work under it (`cancel_list`, `cancels`), a parent cleared only by
-  `move_out` and never under an unaccepted goal (`[parent]`), work put off
-  only by `defer` and brought back by itself (`deferred`, `returned`,
-  `brought_back`), work
-  the owner is asked whether to do or take up again (`acceptance_question`),
-  a cancel of work outside the agent's own or that other sessions do, which
-  waits for the owner or for those sessions (`waits_for_owner`,
-  `waits_for_sessions`, `consent`, `[consent]`),
-  an agent's change of a goal's or stage's steps, its confirmation or its
-  put-off, which may wait for the owner (`checklist_reason`, `clarifies`,
-  `close_with_waiting`),
-  the step's text alone as the detail of an expired step's
-  `checklist_released`, and the retired words
-  refused on input — for spaces and projects — the registry formats 2 and 4, a
-  space without `project_id`, an optional `space` on `create_work_item`, the
-  scope `space` and the module levels — and for reading an item by parts — the
-  arguments and answer of `get_work_item`, `section` among them, the `verbose`
-  answer of a write, the `work_item` of `claim_ready_work_item`, and the
-  handshake text about reading — and for commits — the ref kind `commit`,
-  commits among an item's refs, `kind=commit` and `space` on `GET /api/ref`,
-  and the handshake text about commits — and for the directory of spaces —
-  a `work_item_count` that is `null` for a space whose store could not be
-  read — and a finished item's `closed_at`, when it last entered its finished
-  state — as
-  `docs/decisions/0014-work-model-breaks-the-planning-schemas.md` records. It
-  covers nothing else and no later change. Preserve existing
-  local data through a verified backup, one forward-only migration, and a
-  tested restore path. A migrated store has one runtime schema: never add a
-  dual-read, dual-write, alias, or compatibility data layer.
+- Preserve supported external MCP handshake and tool schemas. Read
+  [ADR 0014](docs/decisions/0014-work-model-breaks-the-planning-schemas.md) before changing
+  either. The sole compatibility exception applies only to the changes it
+  lists for Valkama 3.0. Preserve existing local data through a verified
+  backup, one forward-only migration, and a tested restore path. A migrated
+  store has one runtime schema: never add a dual-read, dual-write, alias, or
+  compatibility data layer.
 - This server is dual-era: one process serves revision 2026-07-28 and the
   `initialize` handshake it replaced, choosing from how the client opens. The
   mechanics live in `docs/connection-contract.md`; the rule that lives here is
@@ -296,7 +256,7 @@ force, and the gates hold each:
   its own. `CONTRIBUTING.md` says how the entry is composed.
 - After each coherent task-owned green boundary, create an incremental local
   commit by default. Staging is transient and only inside one uninterrupted
-  stage → `python .github/relkit.pyz audit --staged` → inspect → commit step.
+  stage → `./.github/relkit.ps1 audit --staged` → inspect → commit step.
   The staged audit takes seconds and stops a secret, or a home path in a
   fixture, before a commit carries it into history. Never hand off task-owned
   staged changes, and preserve any pre-existing staged state. Push only when the
@@ -307,23 +267,23 @@ force, and the gates hold each:
 | Level | Who, when | Runs | Covers |
 |---|---|---|---|
 | `edit` | the author, while editing | a unittest module or subpackage by name; Vitest files through `npm run test:unit:files -- <file> ...` in `web/` and one browser spec, as `.agents/rules/quality-gates.md` says | the code being changed |
-| `handoff` | every worker, right after each commit | the route under `handoff` below | what the commit changed |
+| `handoff` | every worker, before handing off the task | the route under `handoff` below | the task's cumulative changes |
 | `integration` | whoever integrates, once, on the integrated head | the steps of the list below and the browser suite that the record chain names as touched | the whole suite and every gate |
-| `release` | the release session | `python .github/relkit.pyz release prepare <version>`, in the order `CONTRIBUTING.md` gives in "From candidate to publication" | the release candidate |
+| `release` | the release session | `./.github/relkit.ps1 release prepare <version>`, in the order `CONTRIBUTING.md` gives in "From candidate to publication" | the release candidate |
 
 A worker is the session or subagent doing one task in its own branch or
-worktree. A session that carries a change alone runs `handoff` as it works and
-`integration` once, before the head goes further: an install, a push or a
-release.
+worktree. A session that carries a change alone runs `handoff` before
+reporting the task complete and `integration` once before the head goes
+further to an install, a push or a release.
 
 Documents are `.agents/rules/` and `CLAUDE.md`. A change to documents alone
-runs the commit step's `python .github/relkit.pyz audit --staged` and, at
+runs the commit step's `./.github/relkit.ps1 audit --staged` and, at
 `handoff`, `python tests/commit_subjects.py` and `typos`, and no tests. A file a
 test reads is not a document, and its change runs `handoff` as code does:
 `AGENTS.md` (`tests/test_isolated.py`, `tests/test_commit_subjects.py`), every
 `*.md` under `docs/`, `README.md`, `SERVICE.md`, `CONTRIBUTING.md`,
 `CHANGELOG.md` and `DESIGN.md` (`tests/test_docs_lifecycle.py` and the modules
-`python tests/affected.py HEAD~1..HEAD --list --why` names; `DESIGN.md` is read
+`python tests/affected.py BASE..HEAD --list --why` names; `DESIGN.md` is read
 in `web/` too).
 
 - The `integration` list. For Valkama changes run:
@@ -332,7 +292,7 @@ in `web/` too).
 python -m ruff check .
 python -m ruff format --check .
 python tests/commit_subjects.py
-python .github/relkit.pyz audit --history
+./.github/relkit.ps1 audit --history
 typos
 vulture server tests valkama.py vulture_whitelist.py --min-confidence 60
 mypy
@@ -356,30 +316,33 @@ The history step reads every commit and refuses a tracked tree with uncommitted
 changes, so it is not a step between commits: it runs on the clean head before
 that head is published, in the integrator's run and before a push or a
 release. Between commits,
-`python .github/relkit.pyz audit --staged` in the commit step above checks what
+`./.github/relkit.ps1 audit --staged` in the commit step above checks what
 is about to be committed.
 
 On the owner workstation, install the private-value gate only when the user
 explicitly authorizes that hook mutation and its rollback:
-`python .github/relkit.pyz protect install`. Before the first push, verify with
-`python .github/relkit.pyz audit --history --owner`.
+`./.github/relkit.ps1 protect install`. Before the first push, verify with
+`./.github/relkit.ps1 audit --history --owner`.
 
-- At `handoff`, every worker runs, right after each commit and each through
-  `python tests/run_record.py run` into a result directory of that commit's
-  own, whose records its report cites: the targeted
-  tests of what the commit changed, `python tests/commit_subjects.py` and
+- At `handoff`, every worker checks the cumulative range `BASE..HEAD` before
+  handing off the task. `BASE` is the last verified base for that task. An
+  intermediate commit handed off or used on its own needs its own checks and
+  record for that revision. Use `python tests/run_record.py run` for each
+  step in a result directory of that revision's own. Cite its records in the
+  report. Run the targeted tests reached by the range,
+  `python tests/commit_subjects.py` and
   `typos`, the last as `python tests/run_record.py run --out DIR -- typos` so
-  the record holds a step named `typos`; when the commit touches `web/`, also `npm run lint`, `npm run typecheck`,
-  `npm run check:ui-system` and `npm run lint:dead` there; an export a commit
-  leaves unused fails nothing else short of the whole `npm test`. A step of an
-  earlier record whose inputs the commit did not touch is not run again:
+  the record holds a step named `typos`. When the range touches `web/`, also run
+  `npm run lint`, `npm run typecheck`, `npm run check:ui-system` and
+  `npm run lint:dead` there. An export the change leaves unused only fails the
+  whole `npm test`. Reuse an earlier step while its inputs are still valid:
   `python tests/run_record.py check NEW OLD ... --require typos` takes the
   records as a chain, the newest made at the tree as it is now, and names each
   step of an earlier one a change since touched, with the path; that step goes
   into the new record. The worker does not run the whole browser suite or the
-  history audit. The targeted tests, `python tests/affected.py HEAD~1..HEAD`,
+  history audit. The targeted tests, `python tests/affected.py BASE..HEAD`,
   leave the test modules that take over a minute, which `SLOW` in that script
-  declares with the reason for each, to `integration` unless the commit edits
+  declares with the reason for each, to `integration` unless the range edits
   one; the run names each it left out, and `--with-slow` runs them too. A
   record without them stands for none of them, so at `integration` the chain
   names the whole-suite step they touch and that step runs them.

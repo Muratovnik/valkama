@@ -23,6 +23,9 @@ import { styleBlocks } from './sfc.mjs'
 // of shares draws each part as a band of an annulus, a shape the pointer and the focus take
 // whole, which boxes of HTML cannot draw either. A timeline's lane draws hundreds of stretches
 // along one axis, cut where idle hours fold and drawn anew at each zoom, as bands of one drawing.
+// The ring round a graph card being worked on
+// is a stroke whose width keeps its fraction of a pixel under the field's zoom, where a
+// border's is cut down to whole pixels before the zoom scales it.
 const svgOwners = new Set([
   'shared/ui/VIcon.vue',
   'shared/ui/BrandMark.vue',
@@ -31,6 +34,7 @@ const svgOwners = new Set([
   'shared/ui/TimelineLane.vue',
   'widgets/work-item-inspector/components/ChainBranchMap.vue',
   'widgets/work-item-inspector/components/ChainScopeChart.vue',
+  'widgets/work-item-graph/components/GraphNodeCard.vue',
 ])
 const overlayOwners = new Set([
   'shared/ui/DialogFrame.vue',
@@ -402,6 +406,11 @@ export const FILL_BUDGET = new Map([
   ['widgets/work-item-graph/components/GraphNodeBlock.vue', 4],
   // edge: a frame's progress, its 3px edge in four tones, one part per group.
   ['widgets/work-item-graph/components/GraphFrameProgress.vue', 4],
+  // dot: the key's 12px sample of a held block's muted fill far out, and its 6px sample of
+  // work going on running along a line.
+  ['widgets/work-item-graph/components/GraphLegend.vue', 2],
+  // dot: work going on, a 6px disc running along its line.
+  ['widgets/work-item-graph/components/GraphLiveFlow.vue', 1],
   ['entities/work-item/components/StepMark.vue', 1], // check: a done step.
 ])
 

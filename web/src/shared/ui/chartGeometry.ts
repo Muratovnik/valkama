@@ -209,6 +209,12 @@ export interface PeriodColumn {
    */
   action?: string
   /**
+   * A figure of the period the chart does not draw, with what it is: its hint says it first among
+   * what it says of the period, «name: figure», under its `key` (`data-note`), such as the price
+   * of an hour of agent time. None where the period has no such figure.
+   */
+  aside?: { figure: string; key: string; name: string }
+  /**
    * What the period it is compared with held at this place, drawn as a short mark at that height
    * on the same scale; null where that period has no figure, and undefined where nothing is
    * compared.
@@ -295,9 +301,10 @@ export interface PeriodChartProps {
   words: PeriodWords
   marks?: readonly PeriodMark[]
   /**
-   * The layers beside the data whose read failed: the period compared with (`outline`), the
-   * changes at a period's start (`change`). While the chart has no such layer, the legend keeps
-   * the room of its key unseen, so nothing under the legend moves when a later read brings it.
+   * The layers beside the data whose read is under way or failed: the period compared with
+   * (`outline`), the changes at a period's start (`change`). While the chart has no such layer,
+   * the legend keeps the room of its key unseen, so nothing under the legend moves when a later
+   * read brings it.
    */
   unread?: readonly PeriodLayer[]
   /**

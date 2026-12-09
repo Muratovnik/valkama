@@ -822,6 +822,33 @@ class SettingHarness(Harness):
             )
         ]
 
+    def owners_question(
+        self, on: str, by: calls.Identity | None = None, prompt: str = "Which road?"
+    ) -> str:
+        """A question on `on`, answered by `by`, a person when not given; its id."""
+
+        with calls.bind(AGENT, "create_work_item_request"):
+            question = str(
+                requests.create(self.conn, on, kind="question", prompt=prompt, fields=FIELDS)[
+                    "request_id"
+                ]
+            )
+        self.conn.commit()
+        if by is None:
+            self.answer(question, "drop")
+            return question
+        with calls.bind(by, "answer_work_item_request"):
+            requests.resolve(
+                self.conn,
+                question,
+                status="answered",
+                expected_revision=int(self.request(question)["revision"]),
+                answers={"answer": "drop"},
+                author="claude",
+            )
+        self.conn.commit()
+        return question
+
     def waiting_on(self, reference: str) -> list[pending.Action]:
         return pending.open_on(self.conn, self.item_id(reference))
 
@@ -1561,31 +1588,6 @@ class CancelOutsideTests(SettingHarness):
         )
 
     # -- a cancel that follows the owner's answer -------------------------------------
-
-    def owners_question(self, on: str, by: calls.Identity | None = None) -> str:
-        """A question on `on`, answered by `by`, a person when not given; its id."""
-
-        with calls.bind(AGENT, "create_work_item_request"):
-            question = str(
-                requests.create(
-                    self.conn, on, kind="question", prompt="Which road?", fields=FIELDS
-                )["request_id"]
-            )
-        self.conn.commit()
-        if by is None:
-            self.answer(question, "drop")
-            return question
-        with calls.bind(by, "answer_work_item_request"):
-            requests.resolve(
-                self.conn,
-                question,
-                status="answered",
-                expected_revision=int(self.request(question)["revision"]),
-                answers={"answer": "drop"},
-                author="claude",
-            )
-        self.conn.commit()
-        return question
 
     def test_a_cancel_following_the_owners_answer_skips_the_question(self) -> None:
         self.at(participation.MAXIMAL)
@@ -2327,6 +2329,91 @@ class ConditionTests(SettingHarness):
                     api.error_response(refused.exception)[1]["error"]["message"],
                 )
                 self.assertEqual(before, (self.counts(), self.card(goal)["revision"]))
+
+    # -- a change that follows the owner's answer ------------------------------------
+
+    def follow(self, reference: str, steps: list[object], following: str) -> dict:
+        return self.tool(
+            "apply_work_item_changes",
+            id=reference,
+            checklist={"items": steps, "following": following},
+            checklist_reason=STEPS_REASON,
+        )
+
+    def test_a_removal_following_the_owners_answer_asks_nothing_again(self) -> None:
+        self.at(participation.DEFAULT)
+        goal, ids = self.goal()
+        stage = self.filed("A stage of it", kind="stage", parent=goal, by=calls.browser())
+        self.person("/api/planning/work-item/apply", id=stage, checklist=["X", "Y"])
+        stage_ids = {step["text"]: step["id"] for step in self.card(stage)["checklist"]}
+        elsewhere = self.filed("A review elsewhere", kind="goal", by=calls.browser())
+        # On the goal itself, on the goal over the stage, and elsewhere naming the stage.
+        for reference, keep, question in (
+            (goal, ids["Y"], self.owners_question(goal)),
+            (stage, stage_ids["Y"], self.owners_question(goal)),
+            (stage, stage_ids["Y"], self.owners_question(elsewhere, prompt=f"Keep {stage}?")),
+        ):
+            with self.subTest(reference=reference, question=question):
+                if self.steps(reference) != ["X", "Y"]:
+                    self.person("/api/planning/work-item/apply", id=reference, checklist=["X", "Y"])
+                    keep = {step["text"]: step["id"] for step in self.card(reference)["checklist"]}[
+                        "Y"
+                    ]
+                answer = self.follow(reference, [{"id": keep, "text": "Y"}], question)
+                self.assertNotIn("waits_for_owner", answer)
+                self.assertEqual(["Y"], self.steps(reference))
+                self.assertEqual(([], []), (self.waiting_on(reference), self.owners_list()))
+                self.assertEqual(
+                    f"1, following question {question}: {STEPS_REASON}",
+                    self.events(reference, "checklist_replaced")[-1],
+                )
+                self.assertIn(
+                    (
+                        "condition",
+                        reference,
+                        f"removed step «X»: {STEPS_REASON} following question {question}",
+                    ),
+                    self.decided(),
+                )
+
+    def test_following_needs_the_owners_answer_that_covers_the_item(self) -> None:
+        self.at(participation.DEFAULT)
+        goal, ids = self.goal()
+        elsewhere = self.filed("A review elsewhere", kind="goal", by=calls.browser())
+        by_agent = self.owners_question(goal, by=OTHER)
+        with calls.bind(AGENT, "create_work_item_request"):
+            still_open = str(
+                requests.create(
+                    self.conn, goal, kind="question", prompt="Which road?", fields=FIELDS
+                )["request_id"]
+            )
+        self.conn.commit()
+        unrelated = self.owners_question(elsewhere)
+        # A reference that only begins with the goal's names another item.
+        longer = self.owners_question(elsewhere, prompt=f"Keep {goal}7?")
+        before = (self.counts(), self.card(goal)["revision"])
+        for named in (by_agent, still_open, unrelated, longer, "no-such-question"):
+            with self.subTest(named=named):
+                with self.assertRaises(REFUSED) as refused:
+                    self.follow(goal, [{"id": ids["Y"], "text": "Y"}], named)
+                status, body = api.error_response(refused.exception)
+                self.assertEqual((400, "invalid_request"), (status, body["error"]["code"]))
+                self.assertEqual(
+                    "checklist: [participation] following names no answered question of the"
+                    " owner on this item, above it or naming it",
+                    body["error"]["message"],
+                )
+                self.assertEqual(before, (self.counts(), self.card(goal)["revision"]))
+        # Beside a change that removes and rewords nothing, it is refused as well.
+        answered = self.owners_question(goal)
+        before = (self.counts(), self.card(goal)["revision"])
+        with self.assertRaises(REFUSED) as added:
+            self.follow(goal, ["X", "Y", "Z"], answered)
+        self.assertIn(
+            "[participation] following names the owner's answer an agent's removal",
+            str(added.exception),
+        )
+        self.assertEqual(before, (self.counts(), self.card(goal)["revision"]))
 
     def test_a_tasks_steps_and_a_persons_change_meet_no_gate(self) -> None:
         self.at(participation.MANUAL)

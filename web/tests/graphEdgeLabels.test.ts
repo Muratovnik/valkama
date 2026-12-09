@@ -16,6 +16,7 @@ import {
   leaving,
   placeLabel,
   taskEnds,
+  withKept,
 } from '@/widgets/work-item-graph/utils/graphEdgeLabels.ts'
 import type { Leaving, LeavingEnd } from '@/widgets/work-item-graph/utils/graphEdgeLabels.ts'
 import { NO_PARENT_FRAME } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
@@ -32,6 +33,12 @@ const rule = { height: 28, inset: 4, gap: 16, merged: () => 60 }
 
 /** A far end's box, 100 by 50, at a point of the field. */
 const box = (x: number, y: number) => ({ x, y, width: 100, height: 50 })
+
+/** A label with its key, 80 wide, standing where its line crosses an edge of the field. */
+const label = (key: string, crossing: Leaving) => ({
+  key,
+  place: placeLabel(crossing, size, 80, rule),
+})
 
 /** A crossing at a point of an edge. */
 const at = (side: Leaving['side'], x: number, y: number): Leaving => ({ side, x, y })
@@ -158,6 +165,7 @@ describe('whether a far end shows', () => {
 describe('where a label stands', () => {
   it('stands against the edge it is on, its middle on the crossing', () => {
     expect(placeLabel(at('left', 4, 300), size, 80, rule)).toEqual({
+      at: at('left', 4, 300),
       side: 'left',
       x: 4,
       y: 300,
@@ -188,6 +196,66 @@ describe('where a label stands', () => {
     expect(placeLabel(at('left', 4, 599), size, 80, rule).y).toBe(582)
     expect(placeLabel(at('top', 990, 4), size, 80, rule).x).toBe(956)
     expect(placeLabel(at('bottom', 10, 596), size, 80, rule).x).toBe(44)
+  })
+})
+
+describe('which labels stay', () => {
+  const low = label('low', at('bottom', 500, 596))
+  const side = label('side', at('right', 996, 300))
+
+  it('keeps a label the camera took away while it is kept, where it stood, after the new ones', () => {
+    const fresh = label('fresh', at('left', 4, 100))
+    expect(withKept([fresh], [low, side], new Set(['low']), size)).toEqual([fresh, low])
+  })
+
+  it('draws a kept label the camera still has where the camera puts it, once', () => {
+    const moved = label('low', at('bottom', 300, 596))
+    expect(withKept([moved], [low], new Set(['low']), size)).toEqual([moved])
+  })
+
+  it('holds a kept label inside a field that shrank under it, along the same edge', () => {
+    const shorter = { width: 1000, height: 300 }
+    const narrower = { width: 600, height: 600 }
+    const [stayLow] = withKept([], [low], new Set(['low']), shorter)
+    expect([stayLow.place.side, stayLow.place.x, stayLow.place.y]).toEqual(['bottom', 500, 296])
+    expect(stayLow.place.box.y + stayLow.place.box.height).toBeLessThanOrEqual(shorter.height)
+    const [staySide] = withKept([], [side], new Set(['side']), narrower)
+    expect([staySide.place.side, staySide.place.x, staySide.place.y]).toEqual(['right', 596, 300])
+    expect(staySide.place.box.x + staySide.place.box.width).toBeLessThanOrEqual(narrower.width)
+  })
+
+  it('gives a kept label its place back when the field grows again under it', () => {
+    // On the top edge near the right corner: a field 400 narrower moves it in along the edge.
+    const corner = label('corner', at('top', 940, 4))
+    const kept = new Set(['corner'])
+    const [narrowed] = withKept([], [corner], kept, { width: 600, height: 600 })
+    expect(narrowed.place.x).toBe(556)
+    const [grown] = withKept([], [narrowed], kept, size)
+    expect([grown.place.side, grown.place.x, grown.place.y]).toEqual(['top', 940, 4])
+    expect(grown.place.box).toEqual(corner.place.box)
+  })
+
+  it('moves a kept label in only as far as clears the labels drawn now, and back once the field grows', () => {
+    // Held in at 556 it would cover a label at 500 (box 460 to 540): it stands a gap before it.
+    const fresh = label('fresh', at('top', 500, 4))
+    const corner = label('corner', at('top', 940, 4))
+    const kept = new Set(['corner'])
+    const [drawnFresh, moved] = withKept([fresh], [corner], kept, { width: 600, height: 600 })
+    expect(drawnFresh).toEqual(fresh)
+    expect([moved.place.side, moved.place.x, moved.place.y]).toEqual(['top', 404, 4])
+    expect(moved.place.box.x + moved.place.box.width).toBe(fresh.place.box.x - rule.gap)
+    const [grown] = withKept([], [moved], kept, size)
+    expect([grown.place.side, grown.place.x, grown.place.y]).toEqual(['top', 940, 4])
+  })
+
+  it('moves a kept label off one held against the same corner, a gap before it', () => {
+    // Both 95.1 wide and held at 948.45: a gap before the other comes out a rounding short.
+    const fresh = { key: 'fresh', place: placeLabel(at('top', 990, 4), size, 95.1, rule) }
+    const corner = { key: 'corner', place: placeLabel(at('top', 980, 4), size, 95.1, rule) }
+    expect(corner.place.box).toEqual(fresh.place.box)
+    const [, moved] = withKept([fresh], [corner], new Set(['corner']), size)
+    const room = fresh.place.box.x - (moved.place.box.x + moved.place.box.width)
+    expect(room).toBeCloseTo(rule.gap, 6)
   })
 })
 

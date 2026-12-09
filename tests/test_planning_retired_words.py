@@ -210,6 +210,8 @@ REQUEST_MAPPINGS = frozenset({"payload", "parameters"})
 def _mcp_census(schema: dict, path: str) -> Iterator[tuple[str, str]]:
     """Each argument of an input schema, at any depth, that has a census name."""
 
+    for alternative in schema.get("anyOf", []):
+        yield from _mcp_census(alternative, path)
     for name, sub in schema.get("properties", {}).items():
         where = f"{path}.{name}"
         if name in CENSUSED:

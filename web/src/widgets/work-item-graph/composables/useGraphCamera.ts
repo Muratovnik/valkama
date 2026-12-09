@@ -92,12 +92,33 @@ interface CameraInput {
 }
 
 export function useGraphCamera(input: CameraInput) {
-  const { dimensions, setViewport, viewport, vueFlowRef } = useVueFlow({ id: input.flowId })
+  const { dimensions, setViewport, viewport, viewportRef, vueFlowRef } = useVueFlow({
+    id: input.flowId,
+  })
   /** The field's size and its floor, read together: a width that crosses a phone's moves both. */
   const field = (): GraphFieldSize => ({
     ...dimensions.value,
     floor: fieldZoomFloor(vueFlowRef.value),
   })
+  /**
+   * The field as it stands now, measured as Vue Flow measures it. Vue Flow's own size learns a
+   * change only from a resize observation, which comes after the update that made it: words a
+   * layout brings to the key can make the strip above the field a row taller in the very update
+   * that places the camera, which would then frame a field taller than the one it draws in. A
+   * placement reads this; the limit (`minZoom`) follows the observation a frame later, so no
+   * render forces a layout of its own.
+   */
+  const fieldNow = (): GraphFieldSize => {
+    const flow = viewportRef.value
+    const drawn = flow && flow.offsetWidth > 0 && flow.offsetHeight > 0
+    return drawn
+      ? {
+          width: flow.offsetWidth,
+          height: flow.offsetHeight,
+          floor: fieldZoomFloor(vueFlowRef.value),
+        }
+      : field()
+  }
   const flowReady = ref(false)
   const fitted = ref(false)
   let cameraRequest = 0
@@ -121,12 +142,12 @@ export function useGraphCamera(input: CameraInput) {
     if (back) {
       taken = back.taken
       const held = back.viewport
-      return graphCameraMove('resized', placed, { camera: held, dimensions: field() }) ?? held
+      return graphCameraMove('resized', placed, { camera: held, dimensions: fieldNow() }) ?? held
     }
     return graphCameraMove(
       opening ? 'open' : cause,
       placed,
-      { camera: viewport.value, dimensions: field(), held: frame },
+      { camera: viewport.value, dimensions: fieldNow(), held: frame },
       { branch: input.branch(), selectedId: input.selectedId(), rootId: input.rootId() },
     )
   }
@@ -153,8 +174,12 @@ export function useGraphCamera(input: CameraInput) {
    * Bring one target into sight when the keyboard reaches it (`revealView`): whether the camera
    * moves for it, which it does not when the target is in sight already.
    */
-  function reveal(node: Box, margin = FRAME_GAP): boolean {
-    const target = revealView(node, viewport.value, dimensions.value, margin)
+  function reveal(node: Box, margin = FRAME_GAP, visibleWidth?: number): boolean {
+    const dimensionsToRevealIn = {
+      ...dimensions.value,
+      width: visibleWidth ?? dimensions.value.width,
+    }
+    const target = revealView(node, viewport.value, dimensionsToRevealIn, margin)
     if (target) void setViewport(target, { duration: 0 })
     return target !== null
   }
@@ -220,7 +245,7 @@ export function useGraphCamera(input: CameraInput) {
   /** «Fit whole graph»: set outright, so the limit, which is only as new as the last draw, cannot hold it. */
   function fitWhole() {
     const placed = input.placed.value
-    const whole = placed && graphWholeView(placed, field())
+    const whole = placed && graphWholeView(placed, fieldNow())
     if (whole) void setViewport(whole, { duration: 0 })
   }
 
