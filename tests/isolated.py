@@ -62,7 +62,8 @@ throwaway profile, together with any backup a migration writes beside it, and
 the whole profile goes when the server stops or fails. One process owns that:
 `serve` starts a supervisor and returns; the supervisor holds the server's
 process handle, so it cannot stop a process that merely reused the number, and
-it cleans up when the server dies with nobody watching.
+it cleans up when the server dies with nobody watching. Its ready record
+in `serve.json` includes the UTC time when the copy finished (`store_copied_at`).
 
 A build serves a store only at its own schema, so a copy of a store Valkama 2.9
 left is first carried there by the transition's own commands, `projects upgrade`,
@@ -95,6 +96,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import datetime as dt
 import hashlib
 import json
 import os
@@ -933,6 +935,7 @@ def supervise(
     server: subprocess.Popen | None = None
     port: int | None = None
     problems = []
+    copied: dict[str, str] = {}
     try:
         prepare_home(home)
         if config is not None:
@@ -940,6 +943,7 @@ def supervise(
             shutil.copy2(config, home / configuration.CONFIG_DIRECTORY / configuration.CONFIG_FILE)
         if source is not None:
             copy_home_store(source, home, registry_named() if registry is None else registry)
+            copied["store_copied_at"] = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
             migrate_copy(home, out / LOGS)
         argv = command or [sys.executable, "valkama.py", "serve", "--port", "0"]
         with log.open("wb") as output:
@@ -964,6 +968,7 @@ def supervise(
                 "port": port,
                 "url": f"http://127.0.0.1:{port}/",
                 "log": str(log),
+                **copied,
             },
         )
         while server.poll() is None and not stop_file.exists():

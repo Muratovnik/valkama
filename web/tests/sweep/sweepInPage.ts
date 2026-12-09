@@ -97,6 +97,7 @@ export interface Surface {
 
 declare global {
   interface Window {
+    sweepClip: { textIsClipped: (element: HTMLElement) => boolean }
     sweepData: { hooks: readonly string[]; owners: typeof OWNERS; whole: string }
     sweepHelpers: typeof hintHelpers & typeof layoutHelpers
   }
@@ -171,21 +172,9 @@ function shown(element: Element): boolean {
   )
 }
 
-/** Whether a box hides what overflows it, so its text can be cut. */
-function hides(overflow: string): boolean {
-  return overflow === 'hidden' || overflow === 'clip'
-}
-
-/** Cut as the hint system reads it: a box of it hides what overflows and holds more text. */
+/** Uses the same clipping rule as the product, installed by the sweep. */
 function cut(element: Element): boolean {
-  return [element, ...[...element.querySelectorAll('*')].slice(0, 40)].some((one) => {
-    if (!one.textContent?.trim() || one.classList.contains('visually-hidden')) return false
-    const style = getComputedStyle(one)
-    return (
-      (window.sweepHelpers.hides(style.overflowX) && one.scrollWidth > one.clientWidth) ||
-      (window.sweepHelpers.hides(style.overflowY) && one.scrollHeight > one.clientHeight + 1)
-    )
-  })
+  return element instanceof HTMLElement && window.sweepClip.textIsClipped(element)
 }
 
 /**
@@ -459,7 +448,6 @@ export const hintHelpers = {
   classes,
   cut,
   flat,
-  hides,
   hintSays,
   hookText,
   lineAround,

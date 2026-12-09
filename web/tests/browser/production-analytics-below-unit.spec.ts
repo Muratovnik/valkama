@@ -68,6 +68,6 @@ test('a row under a minute is in no view of the chart, and kept by the section t
   const small = analytics.locator('.spending-table tbody tr', { hasText: 'model-b' })
   await expect(small).toHaveCount(1)
   await expect(small.locator('td[data-measure="time"]')).toHaveText(/^0\smin$/u)
-  await expect(small).not.toContainText('under a minute')
+  await expect(small).not.toContainText(/<1\smin/u)
   await record(info, 'below the unit', { drawn, sectors })
 })

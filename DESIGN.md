@@ -1178,8 +1178,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   edge instead, a board tile's title cut at its third line lay on one line across the next
   columns over 38px of empty frame; laid from the first letter, the whole words over a table's
   column heading, whose lines end at the column's end, stood inside the column, narrower than
-  it, broke words in two and left the clamp's second line showing beside them. Where the window
-  has no room under it for all its lines
+  it, broke words in two and left the clamp's second line showing beside them. A column narrower
+  than a readable line (16 characters of its type) lets the whole words grow to that width.
+  The words keep the clamp's alignment and cover the adjacent column. Where the window
+  has no room under it for all its lines,
   it stands higher, 8px short of the window's bottom edge. A label a narrow place
   hides whole, as the icon rail's and the board's sign-only action's, is hidden rather than cut:
   no letter of it is on screen to lay its words from, and a glyph beside it hidden from assistive
@@ -1253,7 +1255,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   a row's past the list view's table — on the left where the right has no room, on the roomier
   side drawn narrower down to 12rem where neither holds it, and above its element where neither
   has even that, or where, drawn that narrow, it comes out taller than the window holds 8px
-  short of its top and its foot: there it takes its whole width. A list of rows wide enough to
+  short of its top and its foot: there it takes its whole width. A grid hint needs enough room
+  for its figures and a readable line of names up to 16 characters wide. It stands over its
+  mark when neither side has that room. A list of rows wide enough to
   hold a hint (`data-hint-list="wide-rows"`), as the settings sheet and a card's checklist are,
   keeps it inside its element's own row instead: beside the element on the side of the row with
   more room, level with the row's top, over the row's own label and no other row, and drawn as
@@ -1347,7 +1351,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   is — the period's hint does not list it, it draws nothing, and its table cell, a small chart's
   hint and the section table's cell read «0 мин» — while the period's total, the value's figure
   over the span and the section's total count it. A total under the unit, the running minute or
-  a whole day under a minute, keeps its words.
+  a whole day under a minute, uses the same short unit as the card, inspector and Volumes
+  (`<1 min` in English and `<1 мин` in Russian).
   `PeriodColumns` stands a column per day or hour, stacked by a few series. `SmallMultiples`
   draws one small chart of the span per leading value, all on one scale whose top is written
   once over them, each with its name on one line and its figure; the folded tail shares the
@@ -4419,9 +4424,12 @@ under them dense ranked bars say the
 models and the accounts it ran on, each in its colour on the page. Its reads are the page's with
 the value's filter added, and wait and fail as the page's do: a read again that fails keeps what
 the panel shows and says «Could not refresh · Retry» beside its actions, in room their row keeps
-for it while nothing failed, so nothing under them moves when it is said or when the next answer
-takes it away; said in room of its own on a phone, it took a line and moved the panel's figures
-36px down. «Add to filter» adds the value to
+for it while nothing failed, where the row holds both on one line; where it does not, as on a
+phone, the words stand in the actions' place while the failure lasts, and the actions are out of
+reach until the retry's answer or the next one takes the words away. Either way nothing under
+them moves when it is said or taken away, and the row keeps no empty line at rest: said in room
+of its own on a phone, it took a line and moved the panel's figures 36px down, and held there,
+that line stood empty under the actions. «Add to filter» adds the value to
 its dimension's filter beside the values already there, as choosing it in the filter's menu
 does, so A and B and then C is A, B and C: the page stays on its section and the panel closes, a
 step of the history too. A value the filter holds already offers it disabled, «Already in

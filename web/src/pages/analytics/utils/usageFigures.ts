@@ -72,7 +72,7 @@ export function measureOf(measure: Measure, spent: Spent): number | null {
 
 /**
  * Whether a line's figure in a measure is less than the least its words count, so that it reads as
- * a span «under a minute», a cost «< $0.01» or no token at all: a row that says nothing of how much,
+ * a span «<1 min», a cost «< $0.01» or no token at all: a row that says nothing of how much,
  * which no chart draws (`drawnLines`).
  * It is judged from the amount and the unit the words use, never from the words: time taken to the
  * millisecond as its words take it, against a minute; a cost against a cent; tokens against one. A
@@ -116,7 +116,7 @@ export function drawnLines<T extends { spent: Spent }>(measure: Measure, lines: 
 /**
  * The entries of a breakdown in one period that say nothing of how much: of each series' amount in
  * a day, an hour or a minute, by key, on the chart's scale (`measureOf`), every one above zero and
- * below the unit of its words (`belowUnit`), «under a minute». Every view of the period leaves
+ * below the unit of its words (`belowUnit`), «<1 min». Every view of the period leaves
  * them out as it leaves out a series that did not spend there: the day's hint does not list one,
  * its table cell and a small chart's say what a day with nothing says, and neither is drawn. The
  * period's total and each series' figure over the span still count them. An amount that leaves

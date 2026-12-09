@@ -110,6 +110,8 @@ the mark's own hint, the nearest of several, either of two within a pixel.
 Overflow reports a sideways scroll that is none of the design's: the page's,
 one widened by content out of flow, one whose content is neither a table nor a
 row of like items, and one shorter than the least target (`--period-reach`).
+`core-out` reports a core heading (`data-core`) outside its section table's frame at opening,
+at 1024px and wider. The run gives the count of core headings it measured.
 `--forbid <text>`, repeatable, counts every visible place a text stands, in the
 page and in a hint, as the product's own words: a place inside a name of the
 data shown, such as a task's title that quotes the text, is the data's, judged
@@ -119,10 +121,11 @@ shows):
 
 ```powershell
 python tests/isolated.py serve --out tmp/<name>/stand --store-copy
-node tests/sweep/analyticsSweep.ts --url <the stand's address> --out ../tmp/<name>/sweep --forbid "меньше минуты"
+node tests/sweep/analyticsSweep.ts --stand ../tmp/<name>/stand --out ../tmp/<name>/sweep --forbid "меньше минуты"
 python tests/isolated.py stop --out tmp/<name>/stand
 ```
 
+The sweep asks the heavy-process gate for its `--workers` count and uses the granted count.
 `--widths`, `--sections` and `--periods` narrow it; `--marks` sets how many
 marks of each sort it samples. It walks the measure the page opens on unless
 `--measures time,tokens,cost` names the ones to open each view with: a column
@@ -131,7 +134,8 @@ table that fits under the time may scroll a few pixels under the cost, and a
 sweep of the default measure never sees it. Its summary counts each group by
 measure too. It writes `sweep.json`, every miss with its
 state, selector path, owner, offset and what was found instead, prints a
-summary by class and owner, and exits 1 when anything missed. A hover or
+summary by class and owner, and exits 1 when anything missed. `--stand` records when the copy
+finished. The report groups quota freshness by width so runs can be compared on the same footing. A hover or
 overflow remark is closed by its group's number falling on a store copy, not
 by a test on the spot the remark named: such a test passes while the same
 defect stands at the next mark, period or width.

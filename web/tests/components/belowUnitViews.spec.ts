@@ -1,5 +1,5 @@
 /**
- * A value whose figure is less than the least its unit shows, «under a minute», says nothing of how
+ * A value whose figure is less than the least its unit shows, «<1 min», says nothing of how
  * much, so no view of a section names it: the ring's sectors and legend, the ranked bars, the small
  * charts, the day chart's legend and the table twin of each (DESIGN.md, Charts; `drawnLines`). The
  * oracle is that rule and the fixture's own seconds: a value of 30 seconds is left out of every

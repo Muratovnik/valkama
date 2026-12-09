@@ -361,6 +361,31 @@ export function scrollMiss(reading: ScrollReading): { by: number; rule: ScrollRu
   return by < LEAST_SCROLL ? { rule: 'sliver', by } : null
 }
 
+/** The least window width at which a section table's core stands in its width, in px. */
+const CORE_FROM = 1024
+
+/**
+ * A fraction of a pixel a core heading may end past its frame, in px: the frame's own width is
+ * read in whole pixels, so a heading flush with its end may read a part of one past it.
+ */
+const CORE_SLACK = 1
+
+/** Whether a window `width` px wide holds a section table's core in the table's width. */
+export const holdsCore = (width: number) => width >= CORE_FROM
+
+/**
+ * Whether a section table's core column is out of view as the table opens: `DESIGN.md` holds
+ * the name, the three measures, the period before and the change in the table's width as it
+ * opens, at 1024px and wider and under every measure, their headings taking a second line rather
+ * than that width, and leaves only the tokens by kind to the table's sideways scroll. `past` is
+ * how far the column's heading ends past its frame's end with the frame at its start, in px.
+ * Null below that width, where the core never fits a phone's table, and where the heading ends
+ * in the frame.
+ */
+export function coreMiss(width: number, past: number): { by: number; rule: 'core-out' } | null {
+  return !holdsCore(width) || past <= CORE_SLACK ? null : { rule: 'core-out', by: Math.round(past) }
+}
+
 /** A wider text a text stands in, and where that text starts in it. */
 export interface TextPlace {
   at: number

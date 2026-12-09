@@ -8,6 +8,7 @@ the owner of the machine uses, and the store it copies is one made here.
 from __future__ import annotations
 
 import contextlib
+import datetime as dt
 import functools
 import hashlib
 import http.client
@@ -1347,7 +1348,8 @@ class SupervisorTests(Workspace):
 
     def test_the_server_is_given_the_isolated_environment_and_no_pipe(self) -> None:
         self.supervise()
-        self.wait_for_state("ready")
+        ready = self.wait_for_state("ready")
+        self.assertNotIn("store_copied_at", ready)
         env = json.loads(self.report.read_text(encoding="utf-8"))["env"]
         quietly(isolated.stop, self.out)
 
@@ -1361,8 +1363,11 @@ class SupervisorTests(Workspace):
         source = self.source_store()
         before = source.read_bytes()
         self.supervise(source)
-        self.wait_for_state("ready")
+        ready = self.wait_for_state("ready")
         copy = isolated.store_path(self.home)
+        copied_at = dt.datetime.fromisoformat(ready["store_copied_at"])
+        self.assertEqual(dt.timedelta(), copied_at.utcoffset())
+        self.assertLess(abs(dt.datetime.now(dt.UTC) - copied_at), dt.timedelta(minutes=5))
 
         with contextlib.closing(sqlite3.connect(f"{copy.as_uri()}?mode=ro", uri=True)) as held:
             self.assertEqual([("private",)], held.execute("SELECT value FROM personal").fetchall())

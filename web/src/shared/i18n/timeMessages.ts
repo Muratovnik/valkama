@@ -3,7 +3,6 @@
 export const timeMessages = {
   en: {
     time: {
-      lessThanMinute: 'under a minute',
       minutes: '{count}\u{A0}min',
       hours: '{count}\u{A0}h',
       days: '{count}\u{A0}d',
@@ -13,7 +12,6 @@ export const timeMessages = {
   },
   ru: {
     time: {
-      lessThanMinute: 'меньше минуты',
       minutes: '{count}\u{A0}мин',
       hours: '{count}\u{A0}ч',
       days: '{count}\u{A0}дн.',
