@@ -1,6 +1,6 @@
 """The counts of how often each analytics surface is used: one row per day and kind.
 
-The table's name, its columns and the four kinds are stated here rather than read from
+The table's name, its columns and the kinds are stated here rather than read from
 the code under test. A row is a day, a kind and a count, so nothing finer than the day
 and no text of any use can be stored.
 """
@@ -29,6 +29,8 @@ KINDS = (
     "waits_open",
     "timeline_cli",
     "waits_cli",
+    "context_cli",
+    "context_mcp",
 )
 DAY = dt.date(2030, 3, 4)
 

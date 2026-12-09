@@ -770,7 +770,7 @@ def _usage_pauses_main(options: argparse.Namespace) -> None:
 
 
 def _usage_context_main(options: argparse.Namespace) -> None:
-    """Print what agent work's context held over a period; the store is only read."""
+    """Print what agent work's context held over a period."""
 
     try:
         request = usage_context.query(
@@ -786,6 +786,7 @@ def _usage_context_main(options: argparse.Namespace) -> None:
             answer = usage_context.read(conn, request)
     except (OSError, ValueError, sqlite3.Error) as error:
         raise SystemExit(f"usage context: {error}") from error
+    analytics_uses.count_read("context_cli")
     print(
         json.dumps(answer, ensure_ascii=False, indent=1)
         if options.json
@@ -806,18 +807,6 @@ def _usage_track_window(options: argparse.Namespace) -> tuple[str, str]:
     return dt.datetime.fromtimestamp(start, dt.UTC).isoformat(), dt.datetime.fromtimestamp(
         end, dt.UTC
     ).isoformat()
-
-
-def _count_usage_command(kind: str) -> None:
-    """Count a successful read on its local day, if the existing store is writable."""
-
-    try:
-        with contextlib.closing(
-            ingest.open_light(db_path(), store.STORE_SCHEMA_VERSION, timeout=0.05)
-        ) as conn:
-            analytics_uses.add(conn, kind, dt.datetime.now().astimezone().date())
-    except OSError, sqlite3.Error, ingest.UnwritableError:
-        return
 
 
 def _usage_timeline_main(options: argparse.Namespace) -> None:
@@ -841,7 +830,7 @@ def _usage_timeline_main(options: argparse.Namespace) -> None:
             report = usage_timeline.read(conn, request)
     except (OSError, ValueError, sqlite3.Error) as error:
         raise SystemExit(f"usage timeline: {error}") from error
-    _count_usage_command("timeline_cli")
+    analytics_uses.count_read("timeline_cli")
     if options.json:
         print(
             json.dumps(
@@ -886,7 +875,7 @@ def _usage_waits_main(options: argparse.Namespace) -> None:
             report = usage_waits.read(conn, request)
     except (OSError, ValueError, sqlite3.Error) as error:
         raise SystemExit(f"usage waits: {error}") from error
-    _count_usage_command("waits_cli")
+    analytics_uses.count_read("waits_cli")
     if options.json:
         print(
             json.dumps(

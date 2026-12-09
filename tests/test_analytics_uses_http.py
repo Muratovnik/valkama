@@ -208,6 +208,8 @@ class AnalyticsUsesHttpTests(UsageStore):
             {"kind": "PAGE_OPEN", "utc_offset": 0},
             {"kind": "timeline_cli", "utc_offset": 0},
             {"kind": "waits_cli", "utc_offset": 0},
+            {"kind": "context_cli", "utc_offset": 0},
+            {"kind": "context_mcp", "utc_offset": 0},
             {"kind": 1, "utc_offset": 0},
             {"kind": "page_open"},
             {"utc_offset": 0},
