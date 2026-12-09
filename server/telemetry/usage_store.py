@@ -181,7 +181,8 @@ from .usage_states import BACKGROUND, CALL, HOOK, HOOK_EVENTS, STATES, TOOL
 #: stand-in (`usage_sources.kept_id`): a run read at 6 has no tracks, and its state may
 #: hold an id as its record wrote it. 8 keeps each measured hook's own interval and
 #: the intervals a call held in the foreground or background (`usage_run_call_holds`).
-READING = 8
+#: 9 reads a wait between an unconfirmed notice and a new input as a gap.
+READING = 9
 
 #: The usage rows with tokens and no cost, by model, the most tokens first. A row's
 #: tokens are its priced kinds; `reasoning_tokens` is part of `output_tokens`.

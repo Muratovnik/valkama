@@ -959,6 +959,123 @@ class SubagentTests(WaitCase):
         self.assert_whole(4045, "sess-1", "worker")
 
 
+class NoticeWaitTests(WaitCase):
+    def test_notice_with_linked_completion_and_coordinator_survives_chunk_boundaries(self) -> None:
+        self.session()
+        self.ticks((0, HOUR))
+        for agent, incremental in (("whole", False), ("chunked", True)):
+            run = self.subagent("sess-1", agent)
+            run.prompt(0, "go", origin=None)
+            run.reply(10, tools=(("b1", "Bash"),), background=True)
+            run.background_text_result(12, "b1", "task-1")
+            run.end_turn(20)
+            run.notice(120, task="other-task")
+            if incremental:
+                self.read()
+                self.assertIn("b1", self.running(agent))
+
+            run.queued_notice(200, task="task-1")
+            run.queued_notice(205, task="task-1")
+            run.system(500, "compact_boundary")
+            if incremental:
+                self.read()
+                self.assertEqual({}, self.running(agent))
+                self.assertEqual(0, self.left_out(agent=agent)["external"])
+
+            run.prompt(900, "more", origin="coordinator", isMeta=True)
+            run.reply(910, tools=(("b2", "Bash"),))
+            run.notice(1000, task="another-task")
+            run.result(1010, "b2")
+            run.end_turn(1020)
+            run.notice(1100, task="next-task")
+            run.end_turn(2400)
+            run.prompt(2700, "more", origin="coordinator", isMeta=True)
+            run.end_turn(2710)
+            self.read()
+            self.assertEqual({}, self.running(agent))
+            self.assert_whole(2710, agent=agent)
+
+        wanted = {"gap": 780, "external": 1300, "parent": 300}
+        self.assertEqual(wanted, {name: self.left_out(agent="whole")[name] for name in wanted})
+        self.assertEqual(self.left_out(agent="whole"), self.left_out(agent="chunked"))
+        self.assertEqual(self.seconds(agent="whole"), self.seconds(agent="chunked"))
+        states, clocks = [], []
+        for agent in ("whole", "chunked"):
+            row = self.run_row(agent=agent)
+            states.append(
+                self.reader.execute(
+                    "SELECT state, started_at, ended_at, seconds, provisional"
+                    " FROM usage_run_states WHERE run_id = ? ORDER BY ordinal",
+                    (row["id"],),
+                ).fetchall()
+            )
+            clocks.append(json.loads(row["state"])["clock"])
+        self.assertTrue(states[0])
+        self.assertEqual(states[0], states[1])
+        self.assertEqual(clocks[0], clocks[1])
+
+    def test_bookkeeping_does_not_confirm_a_notice_before_a_new_prompt(self) -> None:
+        run = self.session()
+        self.ticks((0, 60), (600, 1800))
+        run.prompt(0)
+        run.end_turn(1)
+        run.notice(10, task="finished-task")
+        run.system(1200, "compact_boundary")
+        self.read()
+        self.assertEqual(0, self.run_row()["external_seconds"])
+
+        run.prompt(1202)
+        run.end_turn(1210)
+        self.read()
+        row = self.run_row()
+        self.assertEqual(0, row["external_seconds"])
+        self.assertEqual(1192, row["gap_seconds"])
+        self.assertEqual(9, self.seconds())
+
+    def test_a_reply_confirms_the_wait_after_the_notice(self) -> None:
+        run = self.session()
+        self.ticks((0, 60), (600, 1800))
+        run.prompt(0)
+        run.end_turn(1)
+        run.notice(10, task="finished-task")
+        run.system(1200, "compact_boundary")
+        run.end_turn(1201)
+        self.read()
+        row = self.run_row()
+        self.assertEqual(651, row["external_seconds"])
+        self.assertEqual(540, row["gap_seconds"])
+        self.assertEqual(1, self.seconds())
+
+    def test_an_api_failure_confirms_the_wait_after_the_notice(self) -> None:
+        run = self.session()
+        self.ticks((0, HOUR))
+        run.prompt(0)
+        run.end_turn(1)
+        run.notice(10, task="finished-task")
+        run.system(50, "compact_boundary")
+        run.system(70, "api_error")
+        run.end_turn(90)
+        self.read()
+        row = self.run_row()
+        self.assertEqual(20, row["external_seconds"])
+        self.assertEqual(0, row["gap_seconds"])
+        self.assertEqual(61, self.seconds())
+
+    def test_a_later_notice_starts_its_own_wait(self) -> None:
+        run = self.session()
+        self.ticks((0, HOUR))
+        run.prompt(0)
+        run.end_turn(1)
+        run.notice(10, task="first-task")
+        run.notice(900, task="second-task")
+        run.end_turn(904)
+        self.read()
+        row = self.run_row()
+        self.assertEqual(0, row["external_seconds"])
+        self.assertEqual(890, row["gap_seconds"])
+        self.assertEqual(5, self.seconds())
+
+
 class FailureTests(Case):
     def test_an_api_error_until_the_next_reply_is_external(self) -> None:
         run = self.session()
