@@ -470,6 +470,7 @@ def saved_tracks(
     *,
     include_context: bool = False,
     include_call_holds: bool = False,
+    keep_hook_calls: bool = False,
 ) -> Iterator[SavedTrack]:
     """Read the exact tracks before display sampling; surrounding items are optional."""
     parents = _parent_sessions(conn, current)
@@ -492,7 +493,9 @@ def saved_tracks(
             call_rows = [
                 row
                 for row in call_rows
-                if row["work_item_id"] in scope.items or row["ordinal"] in call_holds
+                if row["work_item_id"] in scope.items
+                or row["ordinal"] in call_holds
+                or (keep_hook_calls and row["kind"] == HOOK)
             ]
         yield SavedTrack(run, spans, call_rows, wanted, call_holds)
 

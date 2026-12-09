@@ -59,6 +59,11 @@ class StoredWaitsTests(UsageStore):
     def test_window_counts_clipped_holds_background_after_return_and_each_hook_once(self) -> None:
         self.segment("session", 0, 15)
         run = self.runs["session", ""]
+        self.conn.execute(
+            "INSERT INTO usage_run_states(run_id, ordinal, state, started_at, ended_at, seconds)"
+            " VALUES (?, 0, ?, ?, ?, 15)",
+            (run, TOOL, stamp(0), stamp(15)),
+        )
         self.conn.executemany(
             "INSERT INTO usage_run_calls(run_id, ordinal, kind, call_id, started_at,"
             " ended_at, tool, hook_event, held_seconds, ran_seconds, hook_before_ms, hook_after_ms)"
@@ -98,6 +103,30 @@ class StoredWaitsTests(UsageStore):
         self.assertEqual(hooks["PreToolUse"]["held"], 0.125)
         self.assertEqual(hooks["PreToolUse"]["count"], 1)
 
+    def test_overlapping_hooks_only_hold_their_share_of_work(self) -> None:
+        self.segment("session", 0, 8)
+        run = self.runs["session", ""]
+        self.conn.execute("UPDATE usage_runs SET reading=? WHERE id=?", (READING, run))
+        self.conn.execute(
+            "INSERT INTO usage_run_states(run_id, ordinal, state, started_at, ended_at, seconds)"
+            " VALUES (?, 0, ?, ?, ?, 8)",
+            (run, TOOL, stamp(0), stamp(8)),
+        )
+        self.conn.executemany(
+            "INSERT INTO usage_run_calls(run_id, ordinal, kind, started_at, ended_at,"
+            " hook_event, ran_seconds) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                (run, 0, HOOK, stamp(1), stamp(5), "PreToolUse", 4),
+                (run, 1, HOOK, stamp(3), stamp(9), "PostToolUse", 6),
+                (run, 2, HOOK, stamp(9), stamp(10), "Stop", 1),
+            ],
+        )
+        period = usage.query(start=stamp(0), end=stamp(10))
+        report = waits.read(self.conn, waits.query(period, by="hook"))
+        groups = {entry["group"]: (entry["held"], entry["ran"]) for entry in report["groups"]}
+        self.assertEqual(groups, {"PreToolUse": (2, 4), "PostToolUse": (5, 6), "Stop": (0, 1)})
+        self.assertEqual(report["seconds_by_state"][HOOK], 7)
+
     def test_http_and_cli_apply_time_varying_filters_and_keep_timeline_totals(self) -> None:
         reference, item = self.item()
         self.segment("session", 0, 5, item=item, model="first")
@@ -122,15 +151,20 @@ class StoredWaitsTests(UsageStore):
         self.conn.commit()
         opts = {"scope": ["item"], "id": [reference], "from": [stamp(0)], "to": [stamp(10)]}
 
-        _, timeline_response = api.handle_get(self.conn, api.TIMELINE_PATH, opts)
-        _, by_state = api.handle_get(self.conn, api.WAITS_PATH, opts)
+        timeline_result = api.handle_get(self.conn, api.TIMELINE_PATH, opts)
+        state_result = api.handle_get(self.conn, api.WAITS_PATH, opts)
+        assert timeline_result is not None and state_result is not None
+        _, timeline_response = timeline_result
+        _, by_state = state_result
         self.assertEqual(
             by_state["waits"]["seconds_by_state"], timeline_response["timeline"]["seconds_by_state"]
         )
 
-        _, body = api.handle_get(
+        tool_result = api.handle_get(
             self.conn, api.WAITS_PATH, {**opts, "model": ["first"], "by": ["tool"]}
         )
+        assert tool_result is not None
+        _, body = tool_result
         with contextlib.redirect_stdout(io.StringIO()) as output:
             cli.main(
                 [
