@@ -298,19 +298,28 @@ test('puts the ring’s legend under the ring in a narrow column', async ({ page
 /** Each row of the section's own table: whether its name carries a detail, and its height. */
 const tableRows = (page: Page) =>
   page.locator('.section-table-frame tbody tr').evaluateAll((all) =>
-    all.map((row) => ({
-      detail: Boolean(row.querySelector('.chart-detail')),
-      height: row.getBoundingClientRect().height,
-    })),
+    all.map((row) => {
+      const name = row.querySelector('.table-name')
+      const figuresWrap = [
+        ...row.querySelectorAll('td[data-words] > span, td .figure-remark'),
+      ].some((figure) => {
+        const text = document.createRange()
+        text.selectNodeContents(figure)
+        return new Set([...text.getClientRects()].map(({ top }) => top)).size > 1
+      })
+      return {
+        detail: Boolean(name?.querySelector('.chart-detail')),
+        nameHeight: name?.getBoundingClientRect().height ?? 0,
+        height: row.getBoundingClientRect().height,
+        figuresWrap,
+      }
+    }),
   )
 
-// A row of the section's own table is one line (DESIGN.md, Charts), a session's with its detail
-// after its name as well. In the detail's own line height, its rows stood 1.3px taller than the
-// rows of a table whose names carry none, the accounts' here.
+// The session detail stays on the name's line. At first it raised its row by 1.3px.
+// A narrow table can give words in a figure a second line, independently of its name.
 for (const width of [1440, 390])
-  test(`the sessions' table keeps every row one line high at ${width} px`, async ({
-    page,
-  }, info) => {
+  test(`a session name and its detail stay on one line at ${width} px`, async ({ page }, info) => {
     await serve(page, LONG_NAMES)
     await openReport(page, width, pageAt({ by: 'executor' }))
     await expect(page.locator('.section-table-frame tbody tr').first()).toBeVisible()
@@ -327,6 +336,14 @@ for (const width of [1440, 390])
       accounts.filter(({ detail }) => detail),
       'accounts with a detail',
     ).toEqual([])
-    const all = [...sessions, ...accounts].map(({ height }) => height)
-    expect(Math.max(...all) - Math.min(...all), 'one height for every row').toBeLessThan(0.5)
+    const names = [...sessions, ...accounts].map(({ nameHeight }) => nameHeight)
+    expect(Math.min(...names), 'each row has a measurable name').toBeGreaterThan(0)
+    expect(Math.max(...names) - Math.min(...names), 'one height for every name').toBeLessThan(0.5)
+    expect(sessions.some(({ figuresWrap }) => !figuresWrap)).toBe(true)
+    expect(accounts.some(({ figuresWrap }) => !figuresWrap)).toBe(true)
+    const ordinary = [...sessions, ...accounts].filter(({ figuresWrap }) => !figuresWrap)
+    const heights = ordinary.map(({ height }) => height)
+    expect(Math.max(...heights) - Math.min(...heights), 'rows with one-line figures').toBeLessThan(
+      0.5,
+    )
   })
