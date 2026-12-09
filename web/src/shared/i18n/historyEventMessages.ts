@@ -26,6 +26,7 @@ export const historyEventMessages = {
       watch_fired: 'Watch fired',
       watch_expired: 'Watch expired',
       watch_cancelled: 'Watch cancelled',
+      option_action: 'Action of the chosen option',
     },
     event: {
       byLabel: '{basis} “{label}”',
@@ -72,6 +73,7 @@ export const historyEventMessages = {
       watch_fired: 'Наблюдатель сработал',
       watch_expired: 'Срок наблюдателя вышел',
       watch_cancelled: 'Наблюдатель снят',
+      option_action: 'Действие выбранного варианта',
     },
     event: {
       byLabel: '{basis} «{label}»',

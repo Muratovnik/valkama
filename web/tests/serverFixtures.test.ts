@@ -358,5 +358,13 @@ describe('the server fixtures', () => {
       'later',
     ])
     expect(group.action?.proposed.items?.length).toBe(2)
+    // Options that carry writes: the chosen one's results, one write no longer applying.
+    const carrying = validateInputRequestDetail(read('request-option-actions.json')).request
+    expect(carrying.fields[0]?.options.map((option) => option.actions?.length)).toEqual([3, 1])
+    expect(carrying.option_results?.route?.map((result) => result.outcome)).toEqual([
+      'carried_out',
+      'inapplicable',
+      'carried_out',
+    ])
   })
 })

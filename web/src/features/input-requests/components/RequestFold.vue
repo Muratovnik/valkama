@@ -160,6 +160,7 @@ const closing = computed(() => {
         :field="field"
         :note="request.field_notes?.[field.id]"
         :own="request.own?.[field.id]"
+        :results="request.option_results?.[field.id]"
         :value="request.answers?.[field.id]"
       />
       <blockquote

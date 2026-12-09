@@ -3,7 +3,8 @@
  * every key in English and Russian, and a text with no key shown as it was stored. The English
  * says what the service's own text says, in the interface's words: a step is a condition, a
  * question names its answers as its buttons do and calls its own card «this», whose number and
- * title the head over it shows (`composedTextMessages.ts`).
+ * title the head over it shows (`composedTextMessages.ts`). The line under an option that
+ * carries a Valkama write names its card by number and title, since it may act on another.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -11,7 +12,10 @@ import { promptMessageSchema, whatMessageSchema } from '@/shared/api/composedTex
 import type { WhatMessage } from '@/shared/api/composedTextModel.ts'
 import { validateDecisionsPage } from '@/shared/api/decisionsApi.ts'
 import { validateInputRequestDetail } from '@/shared/api/inputRequestModel.ts'
+import { optionActionLineSchema } from '@/shared/api/optionActionModel.ts'
+import type { OptionActionLine } from '@/shared/api/optionActionModel.ts'
 import { promptShown, whatShown } from '@/shared/lib/composedText.ts'
+import { actionLine } from '@/shared/lib/optionActionText.ts'
 
 import { prompt, QUESTIONS, sayIn, state } from './support/composedQuestions.ts'
 import type { Locale } from './support/composedQuestions.ts'
@@ -99,6 +103,49 @@ const DECISIONS: [WhatMessage, string, string][] = [
   ],
 ]
 
+const card = { reference: 'MAIN-4', title: 'Old route' }
+/** Each key of an option's action, its values, and what it says in English and in Russian. */
+const ACTIONS: [OptionActionLine, string, string][] = [
+  [
+    { key: 'transition', values: { ...card, state: 'review', reason: null } },
+    'Move MAIN-4 «Old route» to Review',
+    'Перевести MAIN-4 «Old route» в состояние «Review»',
+  ],
+  [
+    { key: 'transition', values: { ...card, state: 'blocked', reason: 'waits for the vendor' } },
+    'Move MAIN-4 «Old route» to blocked: waits for the vendor',
+    'Перевести MAIN-4 «Old route» в состояние «blocked»: waits for the vendor',
+  ],
+  [
+    {
+      key: 'close',
+      values: { ...card, state: 'cancelled', summary: { done: 'Gone.', next: '-' } },
+    },
+    'Close MAIN-4 «Old route» as cancelled, with the summary: Gone.',
+    'Закрыть MAIN-4 «Old route» в состоянии «cancelled» с итогом: Gone.',
+  ],
+  [
+    { key: 'tick', values: { ...card, step: 'The route answers 410' } },
+    'Tick «The route answers 410» on MAIN-4 «Old route»',
+    'Отметить «The route answers 410» в MAIN-4 «Old route»',
+  ],
+  [
+    { key: 'defer', values: { ...card, until: '2026-12-01', reason: 'after the release' } },
+    'Put MAIN-4 «Old route» off until 2026-12-01: after the release',
+    'Отложить MAIN-4 «Old route» до 2026-12-01: after the release',
+  ],
+  [
+    { key: 'link', values: { ...card, kind: 'relates-to', other: 'MAIN-5' } },
+    'Link MAIN-4 «Old route»: relates to MAIN-5',
+    'Связать MAIN-4 «Old route»: связано с MAIN-5',
+  ],
+  [
+    { key: 'unlink', values: { ...card, kind: 'blocks', other: 'MAIN-5' } },
+    'Unlink MAIN-4 «Old route»: blocks MAIN-5',
+    'Убрать связь MAIN-4 «Old route»: блокирует MAIN-5',
+  ],
+]
+
 const keysOf = (union: { options: readonly { shape: { key: { value: string } } }[] }) =>
   union.options.map((option) => option.shape.key.value)
 const valuesOf = (option: { shape: { values: unknown } }) => {
@@ -171,6 +218,42 @@ describe('the server fixtures of composed texts', () => {
     for (const decision of keyed) {
       expect(whatShown(decision, sayIn('en'))).toBe(decision.what)
       expect(whatShown(decision, sayIn('ru'))).not.toBe(decision.what)
+    }
+  })
+})
+
+describe('the line under an option that carries a write', () => {
+  it.each(ACTIONS)('says the action %j in both languages', (line, en, ru) => {
+    expect(() => optionActionLineSchema.parse(line)).not.toThrow()
+    expect(actionLine(line, sayIn('en'), state)).toBe(en)
+    expect(actionLine(line, sayIn('ru'), state)).toBe(ru)
+  })
+
+  it('reads the keys and values the service defines, no more and no fewer', () => {
+    const defined = readServerFixture('composed-texts.json') as Record<
+      'actions',
+      Record<string, string[]>
+    >
+    const read = Object.fromEntries(
+      optionActionLineSchema.options.map((option) => [option.shape.key.value, valuesOf(option)]),
+    )
+    const sorted = Object.fromEntries(
+      Object.entries(defined.actions).map(([key, names]) => [key, names.toSorted()]),
+    )
+    expect(new Set(ACTIONS.map(([line]) => line.key))).toEqual(new Set(Object.keys(sorted)))
+    expect(read).toEqual(sorted)
+  })
+
+  it('says each line the server stored under the card it acts on, in both languages', () => {
+    const { request } = validateInputRequestDetail(readServerFixture('request-option-actions.json'))
+    const actions = request.fields.flatMap((field) =>
+      field.options.flatMap((option) => option.actions ?? []),
+    )
+    expect(actions).toHaveLength(4)
+    for (const action of actions) {
+      expect(action.line.values.reference).toBe(action.item)
+      for (const locale of ['en', 'ru'] as const)
+        expect(actionLine(action.line, sayIn(locale), state)).toContain(action.item)
     }
   })
 })

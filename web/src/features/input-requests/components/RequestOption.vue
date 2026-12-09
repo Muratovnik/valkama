@@ -19,14 +19,20 @@
  * its control stands on the edge of the comment's words, and a step less between its lines.
  * The control says what is ticked, and in an answered list a mark in the control's place does,
  * so the word on a chosen row is left to a reader.
+ *
+ * An option that carries Valkama writes says under its words what choosing it does
+ * (`RequestOptionActions`), in the form and once answered alike; `results` adds how each
+ * write ended, under the option the answer chose.
  */
 import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import RequestOptionActions from '@/features/input-requests/components/RequestOptionActions.vue'
 import RequestOptionText from '@/features/input-requests/components/RequestOptionText.vue'
 import type { DescriptionView } from '@/features/input-requests/utils/optionDescriptions.ts'
 
 import type { InputRequestOption } from '@/shared/api/inputRequestModel.ts'
+import type { OptionActionResult } from '@/shared/api/optionActionModel.ts'
 import LineEnd from '@/shared/ui/LineEnd.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -44,10 +50,12 @@ const props = withDefaults(
     disabled?: boolean
     /** The row takes a press. A form's row; an answered question's rows do not. */
     pressable?: boolean
+    /** How the option's writes ended, where the answer chose it. */
+    results?: readonly OptionActionResult[]
     /** Whether its toggle is a tab stop; a form keeps one, on the row the keyboard stands on. */
     toggleStop?: number
   }>(),
-  { dense: false, disabled: false, pressable: false, toggleStop: undefined },
+  { dense: false, disabled: false, pressable: false, toggleStop: undefined, results: undefined },
 )
 const open = defineModel<boolean>('open', { default: false })
 const { t } = useI18n()
@@ -123,6 +131,12 @@ const describedBy = computed(() => {
       v-if="option.description && open"
       class="request-option-detail"
       :source="option.description"
+    />
+    <RequestOptionActions
+      v-if="option.actions"
+      class="request-option-actions"
+      :actions="option.actions"
+      :results="results"
     />
     <div
       v-if="$slots.below"
@@ -240,7 +254,7 @@ const describedBy = computed(() => {
 /* In the words' column, and over the row's lower inset up to the step between the row's own
    lines: the first line of what opened stands where the excerpt's did. The row's inset is
    under it instead, and the press on the row stays whole while the row is closed. */
-:is(.request-option-detail, .request-option-below) {
+:is(.request-option-detail, .request-option-actions, .request-option-below) {
   grid-column: 2;
   padding: 0 var(--space-3) var(--space-2) 0;
   margin-block-start: calc(var(--space-half) - var(--space-2));

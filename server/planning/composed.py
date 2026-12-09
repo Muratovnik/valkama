@@ -11,9 +11,12 @@ never by parsing the English: `work_item_requests.prompt_key` and `prompt_values
 `agent_decisions.what_key` and `what_values`. A row written before them has neither,
 and is shown as its text.
 
-This module is the one definition of each key: `QUESTIONS` and `DECISIONS` name every
-key with the values it carries, and `question` and `decision` refuse a key not named
-there or values other than its own. The values are what the words need -- references,
+The line under an option that says what choosing it does is composed the same way, from
+the action the option carries, and stored beside it (`ACTIONS`).
+
+This module is the one definition of each key: `QUESTIONS`, `DECISIONS` and `ACTIONS`
+name every key with the values it carries, and `question`, `decision` and `action`
+refuse a key not named there or values other than its own. The values are what the words need -- references,
 counts, titles, a state's key, an agent's own reason or summary as it wrote it, lists
 of them -- never a fragment of English already put into words.
 `docs/connection-contract.md` («Texts the service composes») gives the same list.
@@ -105,7 +108,27 @@ DECISIONS: Mapping[str, tuple[str, ...]] = {
     "group": ("title", "answer", "count"),
 }
 
-__all__ = ["DECISIONS", "QUESTIONS", "Text", "decision", "plain", "question"]
+#: The line under an option that says what choosing it does, one per action it carries
+#: (`planning.option_actions`), by the action's kind, each with its values. Every one
+#: names the item it acts on, `reference`, with its `title` when the question was asked.
+#:
+#: - `transition`: move it to the state whose key is `state`, with the agent's `reason`
+#:   or null.
+#: - `close`: close it in the state whose key is `state`, with the agent's `summary`
+#:   (`done`, `next`, and `why` when given).
+#: - `tick`: tick its step whose text is `step`.
+#: - `defer`: put it off until `until`, as a person reads the condition, for `reason`.
+#: - `link`, `unlink`: add or remove its link of the kind `kind` to `other`.
+ACTIONS: Mapping[str, tuple[str, ...]] = {
+    "transition": ("reference", "title", "state", "reason"),
+    "close": ("reference", "title", "state", "summary"),
+    "tick": ("reference", "title", "step"),
+    "defer": ("reference", "title", "until", "reason"),
+    "link": ("reference", "title", "kind", "other"),
+    "unlink": ("reference", "title", "kind", "other"),
+}
+
+__all__ = ["ACTIONS", "DECISIONS", "QUESTIONS", "Text", "action", "decision", "plain", "question"]
 
 
 @dataclass(frozen=True)
@@ -142,6 +165,12 @@ def decision(key: str, text: str, **values: object) -> Text:
     """What the summary of decisions says, `text` in English, said by `key`."""
 
     return _composed(DECISIONS, key, text, values)
+
+
+def action(key: str, text: str, **values: object) -> Text:
+    """The line under an option that says what one of its actions does, `text` in English."""
+
+    return _composed(ACTIONS, key, text, values)
 
 
 def plain(said: Text | str) -> str:

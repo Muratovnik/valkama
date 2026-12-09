@@ -485,15 +485,21 @@ _WORK_ITEM_REFS = f"""(
     call_id INTEGER REFERENCES execution_events(id),
     UNIQUE(work_item_id, kind, value)
 )"""
+#: What the owner's answer carried out of the actions on the options it chose
+#: (`planning.option_actions`): by field, each action's outcome and why. Schema 31 appends
+#: it, and ALTER TABLE puts a column before the table's own CHECK, where this stands.
+OPTION_RESULTS_COLUMN = "option_results TEXT"
 _EXPIRED_REASON_SQL = ",".join(f"'{reason}'" for reason in request_model.EXPIRED_REASONS)
 _PURPOSE_SQL = ",".join(f"'{purpose}'" for purpose in request_model.PURPOSES)
 #: A question, a decision or a list, asked of the owner or of one agent session, and
 #: how it ended. Closing its item ends one still pending (`questions.end`), as done or
 #: cancelled. The 3.0 migration rebuilds the table from this text, so the columns
 #: later schemas appended stand in the order they were appended, then `purpose`, the
-#: action waiting for the owner the question is about (`action_id`), and, last, the key
-#: and values of a prompt the service composed (`planning.composed`), both null on a
-#: prompt an agent wrote and on every row written before schema 24.
+#: action waiting for the owner the question is about (`action_id`), the key and values
+#: of a prompt the service composed (`planning.composed`), both null on a prompt an agent
+#: wrote and on every row written before schema 24, and, last, what the owner's answer
+#: carried out of the actions on the options it chose (`option_results`), null on every
+#: other row, which schema 31 appends.
 _WORK_ITEM_REQUESTS = f"""(
     request_id TEXT PRIMARY KEY,
     work_item_id TEXT NOT NULL REFERENCES work_items(work_item_id) ON DELETE CASCADE,
@@ -516,6 +522,7 @@ _WORK_ITEM_REQUESTS = f"""(
     action_id TEXT REFERENCES pending_actions(action_id) ON DELETE CASCADE,
     prompt_key TEXT,
     prompt_values TEXT,
+    {OPTION_RESULTS_COLUMN},
     CHECK((prompt_key IS NULL) = (prompt_values IS NULL))
 )"""
 _REBUILT = {
@@ -668,6 +675,28 @@ def watches_missing(conn: sqlite3.Connection) -> bool:
         return True
     event = conn.execute("SELECT sql FROM sqlite_master WHERE name='work_item_events'").fetchone()
     return event is None or any(f"'{action}'" not in event[0] for action in WATCH_EVENTS)
+
+
+def option_results_missing(conn: sqlite3.Connection) -> bool:
+    """Whether a store lacks schema 31's results of option actions: the requests' column, or
+    the event that records each action."""
+
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(work_item_requests)")}
+    event = conn.execute("SELECT sql FROM sqlite_master WHERE name='work_item_events'").fetchone()
+    return "option_results" not in columns or event is None or "'option_action'" not in event[0]
+
+
+def add_option_results(conn: sqlite3.Connection) -> dict[str, object]:
+    """Schema 31's step, inside the caller's transaction and under its recovery point: the
+    requests' column of what an answer carried out of its options' actions, null on every
+    row, and the events' CHECK widened to every action this build declares."""
+
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(work_item_requests)")}
+    added = "option_results" not in columns
+    if added:
+        conn.execute(f"ALTER TABLE work_item_requests ADD COLUMN {OPTION_RESULTS_COLUMN}")
+    widen_event_actions(conn)
+    return {"columns": ["work_item_requests.option_results"] if added else [], "events": "widened"}
 
 
 def add_watches(conn: sqlite3.Connection) -> dict[str, object]:

@@ -14,6 +14,8 @@
  * is a quote under the field, named on screen as the comment on the whole question is. A
  * field with nothing given says so, as an older answer may have left one with a comment
  * standing in for it.
+ *
+ * Where the chosen option carried Valkama writes, its row says how each ended (`results`).
  */
 import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -24,6 +26,7 @@ import { fieldOptions } from '@/features/input-requests/utils/answerDisplay.ts'
 import { descriptionViews } from '@/features/input-requests/utils/optionDescriptions.ts'
 
 import type { InputAnswers, InputRequestField } from '@/shared/api/inputRequestModel.ts'
+import type { OptionActionResult } from '@/shared/api/optionActionModel.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import RichText from '@/shared/ui/RichText.vue'
 
@@ -34,6 +37,8 @@ const props = defineProps<{
   note: string | undefined
   own: string | undefined
   value: InputAnswers[string] | undefined
+  /** How the writes of the chosen option ended; only where the answer carried some out. */
+  results?: readonly OptionActionResult[]
 }>()
 const { t } = useI18n()
 const labelId = useId()
@@ -54,6 +59,8 @@ function isChosen(option: string) {
   if (Array.isArray(value)) return value.includes(option)
   return typeof value === 'boolean' ? String(value) === option : value === option
 }
+/** How the writes of an option ended: only the chosen option's carried any out. */
+const resultsOf = (option: string) => (isChosen(option) ? props.results : undefined)
 const { isOpen, toggle } = useFolds()
 </script>
 
@@ -97,6 +104,7 @@ const { isOpen, toggle } = useFolds()
             :chosen="isChosen(option.id)"
             :open="isOpen(option.id)"
             :option="option"
+            :results="resultsOf(option.id)"
             :view="viewOf(option.id)"
             @update:open="toggle(option.id)"
           />

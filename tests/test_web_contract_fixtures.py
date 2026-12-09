@@ -376,6 +376,83 @@ class _Scenario:
         question = answer["waits_for_owner"]["question"]
         return self.http(f"/api/modules/planning/request?{self.scope(id=question)}")
 
+    def option_actions(self) -> dict:
+        """A question whose options carry Valkama writes, as the owner's answer left it: the
+        line under each option, and the chosen one's results, one carried out and one that
+        no longer applied."""
+
+        asked = str(
+            self.tool(
+                "create_work_item",
+                space=SPACE,
+                title="Export of the old route",
+                checklist=["The route answers 410"],
+            )["reference"]
+        )
+        other = str(
+            self.tool("create_work_item", space=SPACE, title="Docs of the old route")["reference"]
+        )
+        card = self.http(f"/api/modules/planning/work-item?{self.scope(reference=asked)}")
+        step = card["state"]["payload"]["work_item"]["checklist"][0]["id"]
+        summary = {"done": "The route is gone.", "next": "Nothing."}
+        question = self.tool(
+            "create_work_item_request",
+            id=asked,
+            kind="decision",
+            prompt="Drop the old route?",
+            fields=[
+                {
+                    "id": "route",
+                    "label": "Route",
+                    "type": "choice",
+                    "required": True,
+                    "options": [
+                        {
+                            "id": "drop",
+                            "label": "Drop it",
+                            "recommended": True,
+                            "actions": [
+                                {
+                                    "do": "close",
+                                    "item": other,
+                                    "state": "cancelled",
+                                    "summary": summary,
+                                },
+                                {"do": "tick", "step": step},
+                                {"do": "link", "other": other, "kind": "relates-to"},
+                            ],
+                        },
+                        {
+                            "id": "keep",
+                            "label": "Keep it",
+                            "actions": [
+                                {
+                                    "do": "transition",
+                                    "state": "blocked",
+                                    "reason": "Waits for the vendor.",
+                                }
+                            ],
+                        },
+                    ],
+                }
+            ],
+            author="asking-agent",
+        )
+        self.http(
+            "/api/planning/work-item/checklist/tick",
+            {"id": asked, "item_id": step, "author": "user"},
+        )
+        self.http(
+            "/api/planning/request/answer",
+            {
+                "id": question["request_id"],
+                "expected_revision": question["revision"],
+                "author": "user",
+                "answers": {"route": "drop"},
+            },
+        )
+        return self.http(f"/api/modules/planning/request?{self.scope(id=question['request_id'])}")
+
     def triage_group(self) -> dict:
         """The question about a group of findings an agent proposes as one goal, with the
         write that waits for the owner's answer."""
@@ -1414,9 +1491,12 @@ class _Scenario:
             "composed-texts": {
                 "questions": {key: list(names) for key, names in composed.QUESTIONS.items()},
                 "decisions": {key: list(names) for key, names in composed.DECISIONS.items()},
+                "actions": {key: list(names) for key, names in composed.ACTIONS.items()},
             },
             # Last, so no reference an answer above names moves.
             **self.watched(),
+            # Last of all: the two cards it files take numbers no answer above holds.
+            "request-option-actions": self.option_actions(),
         }
 
 

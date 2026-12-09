@@ -1,7 +1,8 @@
 /**
  * The words of the texts the service composes, said from their key and values
  * (`shared/api/composedTextModel.ts`): the prompts of the questions it asks and what the
- * summary of agent decisions says was decided. Each English line says what the service's own
+ * summary of agent decisions says was decided, and the line under an option that carries a
+ * Valkama write (`optionActionText.ts`). Each English line says what the service's own
  * English text says, in the interface's words: a step of a goal or stage is a condition, as
  * everywhere on the screen, and a question names its answers in the words of the controls that
  * answer it (`questionKindMessages.ts`), not by the options the service offers an agent.
@@ -95,6 +96,21 @@ export const composedTextMessages = {
       comments: '{n} new comment | {n} new comments',
       either: '{until} or {comments}, whichever comes first',
     },
+    action: {
+      named: '{reference} «{title}»',
+      transition: 'Move {named} to {state}',
+      close: 'Close {named} as {state}, with the summary: {done}',
+      tick: 'Tick «{step}» on {named}',
+      defer: 'Put {named} off until {until}: {reason}',
+      link: 'Link {named}: {kind} {other}',
+      unlink: 'Unlink {named}: {kind} {other}',
+      kinds: {
+        'blocks': 'blocks',
+        'discovered-from': 'discovered from',
+        'duplicates': 'duplicates',
+        'relates-to': 'relates to',
+      },
+    },
   },
   ru: {
     question: {
@@ -177,6 +193,21 @@ export const composedTextMessages = {
     until: {
       comments: '{n} нового комментария | {n} новых комментариев | {n} новых комментариев',
       either: '{until} или {comments} — что наступит раньше',
+    },
+    action: {
+      named: '{reference} «{title}»',
+      transition: 'Перевести {named} в состояние «{state}»',
+      close: 'Закрыть {named} в состоянии «{state}» с итогом: {done}',
+      tick: 'Отметить «{step}» в {named}',
+      defer: 'Отложить {named} до {until}: {reason}',
+      link: 'Связать {named}: {kind} {other}',
+      unlink: 'Убрать связь {named}: {kind} {other}',
+      kinds: {
+        'blocks': 'блокирует',
+        'discovered-from': 'обнаружено из',
+        'duplicates': 'дублирует',
+        'relates-to': 'связано с',
+      },
     },
   },
 } as const

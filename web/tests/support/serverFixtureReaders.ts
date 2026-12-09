@@ -108,6 +108,7 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'refusal-apply-step.json': (value) => readRefusal(value) ?? unread(value),
   'refusal-cancel-list.json': (value) => readCancelList(value) ?? unread(value),
   'request-answered.json': validateInputRequestDetail,
+  'request-option-actions.json': validateInputRequestDetail,
   'request-pending.json': validateInputRequestDetail,
   'request-proposed-goal.json': validateInputRequestDetail,
   'request-session-gone.json': validateInputRequestDetail,

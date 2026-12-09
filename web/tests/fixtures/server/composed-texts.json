@@ -123,5 +123,42 @@
       "answer",
       "count"
     ]
+  },
+  "actions": {
+    "transition": [
+      "reference",
+      "title",
+      "state",
+      "reason"
+    ],
+    "close": [
+      "reference",
+      "title",
+      "state",
+      "summary"
+    ],
+    "tick": [
+      "reference",
+      "title",
+      "step"
+    ],
+    "defer": [
+      "reference",
+      "title",
+      "until",
+      "reason"
+    ],
+    "link": [
+      "reference",
+      "title",
+      "kind",
+      "other"
+    ],
+    "unlink": [
+      "reference",
+      "title",
+      "kind",
+      "other"
+    ]
   }
 }

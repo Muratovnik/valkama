@@ -350,7 +350,14 @@ CREATE TABLE IF NOT EXISTS owner_alert_settings(
 # Every migration creates the table and widens the events' CHECK in a step of its own
 # (`WATCHES`): the work-model migration carries a store at 18 straight to 30, `migrate 3.1`
 # one at 25, and `migrate 3.2` one the 3.1 line left at 29.
-STORE_SCHEMA_VERSION = 30
+#
+# 31 lets an option of a question carry Valkama writes the owner's choice of it carries
+# out (`planning.option_actions`): the requests' column of what an answer carried out
+# (`option_results`) and the event that records each action (`option_action`). A build at
+# 30 would show such a question without the line under each option and carry nothing out
+# when it is answered; the ratchet makes it refuse a store at 31. Every migration takes the
+# step `OPTION_RESULTS` after the watches'.
+STORE_SCHEMA_VERSION = 31
 
 
 class StoreTooNewError(RuntimeError):
@@ -1474,9 +1481,39 @@ WATCHES = store_steps.Step(
     _watches_present,
 )
 
+
+def _option_results_missing(conn: sqlite3.Connection, context: store_steps.Context) -> bool:
+    del context
+    return planning_store.option_results_missing(conn)
+
+
+def _add_option_results(
+    conn: sqlite3.Connection, context: store_steps.Context
+) -> Mapping[str, Any]:
+    del context
+    return planning_store.add_option_results(conn)
+
+
+def _option_results_present(conn: sqlite3.Connection, context: store_steps.Context) -> None:
+    del context
+    if planning_store.option_results_missing(conn):
+        raise store_steps.UnmetError("the store lacks the results of option actions or their event")
+
+
+#: Schema 31's results of the actions on a question's options: the requests' column, null
+#: on every row, and the event that records each action, which the events' CHECK refuses
+#: before it.
+OPTION_RESULTS = store_steps.Step(
+    "option-results",
+    "the results of the actions on a question's options and their event",
+    _add_option_results,
+    _option_results_missing,
+    _option_results_present,
+)
+
 #: Every explicit migration applies the steps of the 3.2 line after the 3.1 line's, in this
 #: order: a later raise of the 3.2 line appends its step here, and all three take it.
-LINE_3_2_STEPS: tuple[store_steps.Step, ...] = (WATCHES,)
+LINE_3_2_STEPS: tuple[store_steps.Step, ...] = (WATCHES, OPTION_RESULTS)
 
 
 def migrate_work_model(

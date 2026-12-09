@@ -117,6 +117,9 @@ KINDS = {
     "watch_fired": "watch_fired",
     "watch_expired": "watch_expired",
     "watch_cancelled": "watch_cancelled",
+    # What the owner's answer carried out of the actions on the option it chose, and what it
+    # did not, with why: the asker hears it with the answer.
+    "option_action": "option_action",
 }
 #: The kinds that say where the work stands: its state changed, it got its summary, it
 #: was left without a holder or changed holders, it came to wait for the owner or
