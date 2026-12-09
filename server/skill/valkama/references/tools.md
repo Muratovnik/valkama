@@ -867,8 +867,9 @@ no agent session, an unknown session, one that ended or went quiet past its leas
 your own, a subagent's, one named twice, more than 5 or none, and `execution_id` or
 `session_id` beside `addressees`. A session asks one other at most 3 times an hour:
 the fourth is refused with `ask_limit`, so ask once with every field you need. For a
-free exchange, write a comment with `awaits_reply` instead. The batch's `questions`
-take `addressees` too, and answer with `requests`.
+free exchange, write a comment with `awaits_reply` instead, and for a discussion of
+several rounds follow [the discussion protocol](discussion.md). The batch's
+`questions` take `addressees` too, and answer with `requests`.
 
 ## Merging
 
