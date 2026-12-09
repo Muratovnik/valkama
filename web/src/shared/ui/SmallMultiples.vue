@@ -291,6 +291,7 @@ const periodAttrs = (one: PlacedMultiple, index: number) =>
 .multiple {
   display: grid;
   grid-template-rows: auto auto var(--space-12);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   min-width: 0;
 }
@@ -329,7 +330,7 @@ const periodAttrs = (one: PlacedMultiple, index: number) =>
   color: var(--color-text-muted);
   font: var(--font-detail);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 /* A column per period standing on a floor, the full height being the shared scale's top. */

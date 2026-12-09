@@ -37,7 +37,7 @@ import { rest, sweepReach } from './sweepReach.ts'
 import { occurrences, panelNote, scrollMiss } from './sweepRules.ts'
 import { chartViews, chooseView, discover, MEASURES, openPanel, openView } from './sweepStates.ts'
 import type { PeriodChoice } from './sweepStates.ts'
-import { summarize } from './sweepSummary.ts'
+import { daysSpanned, summarize } from './sweepSummary.ts'
 import type { Miss, StateName } from './sweepSummary.ts'
 
 const { values } = parseArgs({
@@ -79,6 +79,7 @@ if (relative(scratch, out).startsWith('..') || resolve(scratch) === out)
   )
 mkdirSync(out, { recursive: true })
 const base = values.url
+const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone
 const forbid = values.forbid
 const perSort = Number(values.marks)
 const widths = (list(values.widths) ?? []).map(Number)
@@ -91,6 +92,7 @@ if (unknown.length) refuse(`--measures names no measure of the page: ${unknown.j
 interface Measured {
   misses: Miss[]
   pointed: number
+  state: StateName
 }
 
 /** The sideways scrolls of `scope` that are none of the design's. */
@@ -158,6 +160,7 @@ async function measure(
   state: StateName,
   { scope, names }: { names: Names; scope: string | null },
 ): Promise<Measured> {
+  const started = new Date()
   await rest(page)
   const known = await names()
   const misses = [
@@ -183,7 +186,8 @@ async function measure(
       owner: said.owner,
       detail: { where: 'hint', said: said.said },
     })
-  return { misses, pointed: reach.pointed }
+  if (state.period === 'today') state.days = daysSpanned(started, new Date())
+  return { misses, pointed: reach.pointed, state }
 }
 
 /** One period of one section at one width: the views it opens on, every other view, the panel. */
@@ -237,7 +241,11 @@ async function walkSection(
   section: string,
   periods: readonly PeriodChoice[],
 ) {
-  const context = await browser.newContext({ locale: 'ru-RU', viewport: { width, height: 1000 } })
+  const context = await browser.newContext({
+    locale: 'ru-RU',
+    timezoneId: timeZone,
+    viewport: { width, height: 1000 },
+  })
   await installHelpers(context)
   const watched = watchNames(context)
   const names = watched.names
@@ -274,6 +282,7 @@ async function walkSection(
 async function offered(browser: Browser) {
   const context = await browser.newContext({
     locale: 'ru-RU',
+    timezoneId: timeZone,
     viewport: { width: 1440, height: 1000 },
   })
   await installHelpers(context)
@@ -287,18 +296,22 @@ async function offered(browser: Browser) {
 }
 
 async function main() {
-  const started = Date.now()
+  const started = new Date()
   const browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] })
   const { sections, periods } = await offered(browser)
   const jobs = widths.flatMap((width) => sections.map((section) => ({ width, section })))
   const misses: Miss[] = []
   const notes: string[] = []
+  const today: StateName[] = []
   let pointed = 0
   let states = 0
   const worker = async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
       const done = await walkSection(browser, job.width, job.section, periods)
-      for (const result of done.results) misses.push(...result.misses)
+      for (const result of done.results) {
+        misses.push(...result.misses)
+        if (result.state.days) today.push(result.state)
+      }
       pointed += done.results.reduce((sum, result) => sum + result.pointed, 0)
       states += done.results.length
       notes.push(...done.notes)
@@ -309,7 +322,8 @@ async function main() {
   }
   await Promise.all(Array.from({ length: Number(values.workers) }, worker))
   await browser.close()
-  const minutes = Math.round((Date.now() - started) / 6000) / 10
+  const finished = new Date()
+  const minutes = Math.round((finished.getTime() - started.getTime()) / 6000) / 10
   const summary = summarize(misses)
   const run = {
     url: base,
@@ -322,6 +336,7 @@ async function main() {
     states,
     pointed,
     minutes,
+    calendar: { timeZone, ...daysSpanned(started, finished), today },
     notes,
   }
   writeFileSync(join(out, 'sweep.json'), JSON.stringify({ run, summary, misses }, null, 1))

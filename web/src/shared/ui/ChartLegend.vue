@@ -370,9 +370,11 @@ const entryAttrs = (one: PeriodSeries) => ({ ...keyAttrs(one), ...markAttrs(seri
 .chart-figure {
   flex: none;
   align-self: center;
+  max-inline-size: 100%;
   margin-inline-start: auto;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  text-align: end;
+  white-space: normal;
 }
 
 /* An entry that acts is a line of the legend, not a control standing in it: the same box and
