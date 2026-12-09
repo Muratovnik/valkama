@@ -8,6 +8,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { titleRuns } from '@/shared/lib/titleRuns.ts'
+import { textIsClipped } from '@/shared/ui/textClip.ts'
 import { drawRuns } from '@/shared/ui/textRuns.ts'
 
 import { hintHelpers } from '../sweep/sweepInPage.ts'
@@ -27,6 +28,7 @@ function drawn(title: string, after = ''): HTMLElement {
 }
 
 beforeAll(() => {
+  window.sweepClip = { textIsClipped }
   window.sweepHelpers = { ...hintHelpers, ...layoutHelpers }
 })
 

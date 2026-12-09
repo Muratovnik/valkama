@@ -2,7 +2,10 @@
  * The Analytics sweep's readings of a page, each one call into the helpers `sweepInPage.ts`
  * installs there (`installHelpers`), so every reading names an element the same way.
  */
+import { fileURLToPath } from 'node:url'
+
 import type { BrowserContext, Page } from '@playwright/test'
+import { build } from 'vite'
 
 import type { Hinted, MarkAround, Surface } from './sweepInPage.ts'
 import { helperScript } from './sweepInPage.ts'
@@ -10,9 +13,43 @@ import type { CoreHeading, Occurrence, Overflowing } from './sweepInPageLayout.t
 import { namesIn } from './sweepRules.ts'
 import type { Point } from './sweepRules.ts'
 
-/** Installs the helpers into every page of `context`, before the page's own scripts. */
+/** The product's module that decides whether a text is cut, which the sweep judges a hint by. */
+const CLIP_RULE = fileURLToPath(new URL('../../src/shared/ui/textClip.ts', import.meta.url))
+
+/** The product's rule of a cut text as a script, bundled once a run (`bundleClipRule`). */
+let clipScript: Promise<string> | null = null
+
+/**
+ * The product's rule of a cut text (`textClip.ts`) as a script that installs it as
+ * `window.sweepClip`: the module bundled from its source as it stands, so the sweep expects a hint
+ * exactly where the product's own rule raises one.
+ */
+async function bundleClipRule(): Promise<string> {
+  const built = await build({
+    configFile: false,
+    logLevel: 'silent',
+    publicDir: false,
+    root: fileURLToPath(new URL('../..', import.meta.url)),
+    build: {
+      write: false,
+      minify: false,
+      lib: { entry: CLIP_RULE, formats: ['iife'], name: 'sweepClip', fileName: () => 'clip.js' },
+    },
+  })
+  const [output] = Array.isArray(built) ? built : [built]
+  const chunk = output && 'output' in output ? output.output[0] : undefined
+  if (chunk?.type !== 'chunk') throw new Error(`${CLIP_RULE} gave no script to install`)
+  // The bundle declares its module as a `var`, which an init script keeps to itself.
+  return `window.sweepClip = (() => {\n${chunk.code};\nreturn sweepClip\n})()`
+}
+
+/**
+ * Installs the helpers into every page of `context`, before the page's own scripts: the product's
+ * rule of a cut text (`bundleClipRule`), then the sweep's own (`helperScript`).
+ */
 export async function installHelpers(context: BrowserContext) {
-  await context.addInitScript({ content: helperScript() })
+  clipScript ??= bundleClipRule()
+  await context.addInitScript({ content: `${await clipScript};\n${helperScript()}` })
 }
 
 /** How long the names wait for an answer's body, in ms: one a page never takes is never read. */
