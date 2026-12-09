@@ -9,7 +9,7 @@ The gap between neighbouring records counts as work, except:
 | `parent` | in a subagent's or a child thread's run only (`child`), a turn ended and the next thing starts a turn its main agent started (`Step.by_parent`): a Claude coordinator's message, a Codex turn an agent started, a reviewer thread's, or one whose client names nobody. A run of a session's own keeps `human` and `subagent` for these |
 | `background` | a turn ended and the run's own background work ended the pause: a notice naming one of its background commands, or a keep-warm wake or a service record the model replies to while one of them runs (below) |
 | `external` | after `system/api_error` until the next reply, and a model wait over `MODEL_WAIT_LIMIT_SECONDS` |
-| `gap` | what lies in a hole between liveness intervals, and everything between the last record of a run that fell (a prompt arrives with a tool call unanswered) and the next one: nothing is built on a run's end |
+| `gap` | a hole between liveness intervals, the end of a run with an unanswered tool call, or the time from a notice to another input before the notice showed any activity |
 
 A record that keeps the books (`usage_steps.SERVICE`: a stop hook's summary, a hook's
 message, a reminder the client writes, a compaction's boundary, a keep-warm wake) is
@@ -24,6 +24,11 @@ would give it, and the reply is work, not a person's turn.
 
 Time with no tick to read has no `gap` of its own but the limit of `liveness`, so a client
 closed while a reply was due reads as `external` there. It stays out of the work either way.
+
+A notice can start a turn whose first reply never arrives. Bookkeeping records can
+appear even while that turn produces nothing. The clock leaves the wait open until a
+reply, tool result or API failure confirms activity, or another input ends the wait as
+`gap`. Machine liveness alone says nothing about whether the run took up the notice.
 
 A script counts while the turn waits for it: the gap from a tool call to its result does.
 A background command goes on after its result, the clock holds it in `background` from
@@ -106,6 +111,7 @@ _FINISHING = "finishing"
 #: A turn ended and a service record came after it: what comes next may be the model's
 #: answer to what that record handed it.
 _SERVED = "served"
+_NOTICE_PENDING = "notice_pending"
 _FAILED = "failed"
 #: The phases in which nothing is expected of the model.
 _ENDED = (_IDLE, _FINISHING, _SERVED)
@@ -326,6 +332,8 @@ class Clock:
         )
 
     def _on_service(self, step: Step) -> None:
+        if self.phase == _NOTICE_PENDING:
+            return
         if self.phase == _IDLE:
             self.phase = _SERVED
             return
@@ -354,12 +362,12 @@ class Clock:
             # Nothing the clock holds: the second record of a notice already heard, or
             # another run's task. The record that starts the turn ends the pause.
             return
-        if self.phase not in _ENDED:
-            self._to(step.at, self._running_class(step.at))
-        else:
+        if self.phase in _ENDED:
             klass = self._paused(call, lost=step.lost)
             if klass is not None:
                 self._to(step.at, klass)
+        elif self.phase != _NOTICE_PENDING:
+            self._to(step.at, self._running_class(step.at))
         self._settle(call, step.final)
 
     def _input(self, step: Step, klass: str) -> None:
@@ -376,12 +384,16 @@ class Clock:
         call = self._linked(step.links)
         if self.open:
             self._to(step.at, self._tools_class(()))
-        elif self.phase in _ENDED:
-            self._input(step, self._paused(call, lost=step.lost, wake=step.wake) or SUBAGENT)
         else:
-            # Inside a turn no pause ends, and a notice keeps the class it had.
-            script = call is not None and self._counts_as_script(self.background[call])
-            self._input(step, WORK if script else SUBAGENT)
+            if self.phase == _NOTICE_PENDING:
+                klass = GAP
+            elif self.phase in _ENDED:
+                klass = self._paused(call, lost=step.lost, wake=step.wake) or SUBAGENT
+            else:
+                script = call is not None and self._counts_as_script(self.background[call])
+                klass = WORK if script else SUBAGENT
+            self._input(step, klass)
+            self.phase = _NOTICE_PENDING
         self._settle(call, step.final)
 
     def _waited(self, step: Step, otherwise: str) -> str:
@@ -394,10 +406,12 @@ class Clock:
         if self.open:
             self._to(step.at, self._tools_class(()))
         else:
-            self._input(step, self._waited(step, SUBAGENT))
+            klass = GAP if self.phase == _NOTICE_PENDING else self._waited(step, SUBAGENT)
+            self._input(step, klass)
 
     def _on_prompt(self, step: Step) -> None:
-        klass = GAP if self.open else self._waited(step, HUMAN)
+        interrupted = bool(self.open) or self.phase == _NOTICE_PENDING
+        klass = GAP if interrupted else self._waited(step, HUMAN)
         self.open = {}
         self._input(step, klass)
 

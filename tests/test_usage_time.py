@@ -959,6 +959,69 @@ class SubagentTests(WaitCase):
         self.assert_whole(4045, "sess-1", "worker")
 
 
+class NoticeWaitTests(Case):
+    def test_bookkeeping_does_not_confirm_a_notice_before_a_new_prompt(self) -> None:
+        run = self.session()
+        self.ticks((0, 60), (600, 1800))
+        run.prompt(0)
+        run.end_turn(1)
+        run.notice(10, task="finished-task")
+        run.system(1200, "compact_boundary")
+        self.read()
+        self.assertEqual(0, self.run_row()["external_seconds"])
+
+        run.prompt(1202)
+        run.end_turn(1210)
+        self.read()
+        row = self.run_row()
+        self.assertEqual(0, row["external_seconds"])
+        self.assertEqual(1192, row["gap_seconds"])
+        self.assertEqual(9, self.seconds())
+
+    def test_a_reply_confirms_the_wait_after_the_notice(self) -> None:
+        run = self.session()
+        self.ticks((0, 60), (600, 1800))
+        run.prompt(0)
+        run.end_turn(1)
+        run.notice(10, task="finished-task")
+        run.system(1200, "compact_boundary")
+        run.end_turn(1201)
+        self.read()
+        row = self.run_row()
+        self.assertEqual(651, row["external_seconds"])
+        self.assertEqual(540, row["gap_seconds"])
+        self.assertEqual(1, self.seconds())
+
+    def test_an_api_failure_confirms_the_wait_after_the_notice(self) -> None:
+        run = self.session()
+        self.ticks((0, HOUR))
+        run.prompt(0)
+        run.end_turn(1)
+        run.notice(10, task="finished-task")
+        run.system(50, "compact_boundary")
+        run.system(70, "api_error")
+        run.end_turn(90)
+        self.read()
+        row = self.run_row()
+        self.assertEqual(20, row["external_seconds"])
+        self.assertEqual(0, row["gap_seconds"])
+        self.assertEqual(61, self.seconds())
+
+    def test_a_later_notice_starts_its_own_wait(self) -> None:
+        run = self.session()
+        self.ticks((0, HOUR))
+        run.prompt(0)
+        run.end_turn(1)
+        run.notice(10, task="first-task")
+        run.notice(900, task="second-task")
+        run.end_turn(904)
+        self.read()
+        row = self.run_row()
+        self.assertEqual(0, row["external_seconds"])
+        self.assertEqual(890, row["gap_seconds"])
+        self.assertEqual(5, self.seconds())
+
+
 class FailureTests(Case):
     def test_an_api_error_until_the_next_reply_is_external(self) -> None:
         run = self.session()
