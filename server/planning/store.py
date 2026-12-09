@@ -171,6 +171,8 @@ WATCH_WAKES = ("all", "setter")
 WATCH_STATES = ("waiting", "fired", "expired", "cancelled")
 #: Where a moment came from when the watch did not name it: a quota window's reset.
 WATCH_MOMENT_SOURCES = ("quota",)
+#: The event actions a watch writes, which schema 30 added.
+WATCH_EVENTS = ("watch_set", "watch_fired", "watch_expired", "watch_cancelled")
 _WATCH_CONDITION_SQL = ",".join(f"'{value}'" for value in WATCH_CONDITIONS)
 _WATCH_ACTION_SQL = ",".join(f"'{value}'" for value in WATCH_ACTIONS)
 _WATCH_WAKE_SQL = ",".join(f"'{value}'" for value in WATCH_WAKES)
@@ -657,12 +659,15 @@ def has_table(conn: sqlite3.Connection, name: str) -> bool:
 
 
 def watches_missing(conn: sqlite3.Connection) -> bool:
-    """Whether a store lacks schema 30's watches: their table, or an event action of theirs."""
+    """Whether a store lacks schema 30's watches: their table, or an event action of theirs.
+
+    Only the watches' own actions are read: another action missing is another step's.
+    """
 
     if not has_table(conn, "work_item_watches"):
         return True
     event = conn.execute("SELECT sql FROM sqlite_master WHERE name='work_item_events'").fetchone()
-    return event is None or any(f"'{action}'" not in event[0] for action in model.EVENT_ACTIONS)
+    return event is None or any(f"'{action}'" not in event[0] for action in WATCH_EVENTS)
 
 
 def add_watches(conn: sqlite3.Connection) -> dict[str, object]:

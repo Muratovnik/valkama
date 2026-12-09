@@ -60,7 +60,6 @@ STEP_NAMES = [
     "analytics-kinds",
     "usage-timeline",
     "usage-holds",
-    "watches",
     "oracle",
     "states",
     "history",
@@ -86,6 +85,7 @@ STEP_NAMES = [
     "refs-without-commits",
     "baselines",
     "triage-marks",
+    "watches",
 ]
 #: Its postconditions in the order it checks them: a second run, then the fault check, last.
 POSTCONDITION_NAMES = [
@@ -1143,6 +1143,7 @@ class MigratedStoreTests(StoreCase):
                         "triage_marks",
                         "work_item_deferrals",
                         "work_item_waiting_notices",
+                        "work_item_watches",
                     ]
                 },
             },
@@ -2457,7 +2458,9 @@ class RefusalTests(unittest.TestCase):
 
 @contextlib.contextmanager
 def with_step(step: store_steps.Step) -> Iterator[None]:
-    with mock.patch.object(migration, "STEPS", (*migration.STEPS, step)):
+    """The migration with `step` taken last, after the later lines' steps too."""
+
+    with mock.patch.object(store, "LINE_3_2_STEPS", (*store.LINE_3_2_STEPS, step)):
         yield
 
 

@@ -22,6 +22,10 @@ export const historyEventMessages = {
       commit_detached: 'Commit detached',
       commit_rewritten: 'Commit rewritten',
       triage_seen: 'Triage mark',
+      watch_set: 'Watch set',
+      watch_fired: 'Watch fired',
+      watch_expired: 'Watch expired',
+      watch_cancelled: 'Watch cancelled',
     },
     event: {
       byLabel: '{basis} “{label}”',
@@ -64,6 +68,10 @@ export const historyEventMessages = {
       commit_detached: 'Коммит откреплён',
       commit_rewritten: 'Коммит переписан',
       triage_seen: 'Отметка разбора',
+      watch_set: 'Поставлен наблюдатель',
+      watch_fired: 'Наблюдатель сработал',
+      watch_expired: 'Срок наблюдателя вышел',
+      watch_cancelled: 'Наблюдатель снят',
     },
     event: {
       byLabel: '{basis} «{label}»',

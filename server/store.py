@@ -1501,10 +1501,9 @@ def migrate_work_model(
     beside it. Then, with
     foreign keys off -- set before the transaction, since SQLite ignores the pragma
     inside one -- schema 18's step (`QUOTA_NAMES`), which a store at 17 needs and one
-    at 18 does not, the steps of the 3.1 and 3.2 lines (`LINE_3_1_STEPS`,
-    `LINE_3_2_STEPS`), and the steps of
-    `planning.work_model_migration` run in one
-    transaction, the schema is stamped and every postcondition is checked; a failed
+    at 18 does not, the steps of the 3.1 line (`LINE_3_1_STEPS`), the steps of
+    `planning.work_model_migration`, and those of the 3.2 line (`LINE_3_2_STEPS`) on
+    the tables the work model left, run in one transaction, the schema is stamped and every postcondition is checked; a failed
     step or postcondition rolls all of it back and raises `store_steps.RunFailedError`
     carrying the report. After the commit the word index is brought current.
 
@@ -1525,7 +1524,7 @@ def migrate_work_model(
             "work-model",
             "2.9",
             WORK_MODEL_LABEL,
-            (QUOTA_NAMES, *LINE_3_1_STEPS, *LINE_3_2_STEPS, *work_model_migration.STEPS),
+            (QUOTA_NAMES, *LINE_3_1_STEPS, *work_model_migration.STEPS, *LINE_3_2_STEPS),
             (*work_model_migration.POSTCONDITIONS, RECOVERY_POINT),
             preconditions,
             after,

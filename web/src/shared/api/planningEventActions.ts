@@ -48,6 +48,10 @@ export const EVENT_ACTIONS = [
   'commit_detached',
   'commit_rewritten',
   'triage_seen',
+  'watch_set',
+  'watch_fired',
+  'watch_expired',
+  'watch_cancelled',
 ] as const
 
 /** The longest detail any event but `labels_changed` carries. */
