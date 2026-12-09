@@ -28,6 +28,7 @@ import {
 } from '@/shared/api/planningApi.ts'
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
+import { cancelWatch as cancelWaitingWatch } from '@/shared/api/watchApi.ts'
 import { isWebAuthor } from '@/shared/api/webAuthor.ts'
 import { holderName } from '@/shared/lib/actor.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
@@ -239,8 +240,16 @@ export function useInspectorWrites(options: {
     )
   }
 
+  /** The owner's cancel of a waiting watch, whoever set it; the re-read takes its row away. */
+  function cancelWatch(watchId: string) {
+    void write(() => cancelWaitingWatch({ id: options.reference(), watch_id: watchId }), {
+      title: t('workItem.watches.refused'),
+    })
+  }
+
   return {
     attachMemory,
+    cancelWatch,
     changeFacts,
     claim,
     closing,

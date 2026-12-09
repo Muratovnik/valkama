@@ -192,6 +192,7 @@ const reloaded = () => load().then(() => emit('changed'))
 
 const {
   attachMemory,
+  cancelWatch,
   claim,
   closing,
   dismiss: dismissNotice,
@@ -433,6 +434,7 @@ defineExpose({ close, openFrom })
               :reread="reloaded"
               :target="target"
               :writable="writable && !busy"
+              @cancel-watch="cancelWatch"
               @hold-focus="frame?.holdFocus"
               @refresh="load"
               @resume="(state) => changeFacts({ state })"

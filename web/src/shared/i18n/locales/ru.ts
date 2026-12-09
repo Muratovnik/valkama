@@ -49,6 +49,7 @@ import { workItemLinkMessages } from '@/shared/i18n/workItemLinkMessages.ts'
 import { workItemNextStepMessages } from '@/shared/i18n/workItemNextStepMessages.ts'
 import { workItemPreviewMessages } from '@/shared/i18n/workItemPreviewMessages.ts'
 import { workItemUsageMessages } from '@/shared/i18n/workItemUsageMessages.ts'
+import { workItemWatchMessages } from '@/shared/i18n/workItemWatchMessages.ts'
 
 export const ru = {
   workItemLink: workItemLinkMessages.ru.workItemLink,
@@ -771,6 +772,7 @@ export const ru = {
     ...workItemHeadMessages.ru,
     ...workItemFactMessages.ru,
     ...workItemNextStepMessages.ru,
+    ...workItemWatchMessages.ru,
     filter: workFilterMessages.ru.filter,
     ...viewMenuMessages.ru,
     kindLabel: 'Тип',

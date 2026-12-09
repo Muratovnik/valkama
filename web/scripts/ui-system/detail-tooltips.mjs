@@ -256,6 +256,10 @@ export const DETAIL_TOOLTIPS = new Map([
     'the whole agent id, of which the row prints the start',
   ],
   [
+    'widgets/work-item-inspector/components/InspectorWatches.vue <span> v-tooltip.detail="row.agent"',
+    'the whole id of the subagent that set a watch, of which the row prints the start',
+  ],
+  [
     'widgets/work-item-inspector/components/InspectorHolderRows.vue <span> v-tooltip.detail="holderHint"',
     "the holder's whole session id, where the card prints its start, and the lease behind the claim; the name only while it is cut",
   ],

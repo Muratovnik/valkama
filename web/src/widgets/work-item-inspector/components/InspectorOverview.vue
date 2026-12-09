@@ -6,6 +6,7 @@ import InspectorDescription from '@/widgets/work-item-inspector/components/Inspe
 import InspectorDiscussion from '@/widgets/work-item-inspector/components/InspectorDiscussion.vue'
 import InspectorHindrances from '@/widgets/work-item-inspector/components/InspectorHindrances.vue'
 import InspectorSummary from '@/widgets/work-item-inspector/components/InspectorSummary.vue'
+import InspectorWatches from '@/widgets/work-item-inspector/components/InspectorWatches.vue'
 import { provideCardSteps } from '@/widgets/work-item-inspector/utils/entrySteps.ts'
 import { checklistProgress } from '@/widgets/work-item-inspector/utils/inspectorActivity.ts'
 import type { StateMove } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
@@ -40,6 +41,8 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  /** The owner's cancel of a waiting watch, whoever set it. */
+  'cancel-watch': [watchId: string]
   /** What was pressed is about to go, and focus must not go with it. */
   'hold-focus': []
   'refresh': []
@@ -294,6 +297,11 @@ defineExpose({ askOutcome, readQuestions: questions.readNow, revealChecklist, re
       </ul>
     </section>
 
+    <InspectorWatches
+      :item="item"
+      :writable="writable"
+      @cancel="(watchId) => emit('cancel-watch', watchId)"
+    />
     <InspectorSummary :item="item" />
     <InspectorDiscussion
       ref="discussion"
