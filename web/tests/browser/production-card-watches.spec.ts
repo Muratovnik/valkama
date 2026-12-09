@@ -1,7 +1,7 @@
 /**
- * The watches waiting on a card, in the built application: Overview lists each by its condition in
- * the server's words, what it does when the condition comes, until when it waits and which session
- * set it, and the owner cancels any of them, asked first in place. The card then reads its item
+ * The watches waiting on a card, in the built application: Overview lists each by its condition,
+ * said in the interface's language from the key and values the server sends beside its English,
+ * what it does when the condition comes, until when it waits and which session set it, and the owner cancels any of them, asked first in place. The card then reads its item
  * again, and the cancelled watch is gone; a refused cancel stands in the band under the bar in the
  * server's words. The rows keep to the drawer at a wide, a laptop's and a phone's width.
  */
@@ -27,6 +27,10 @@ const SILENCE = {
   watch_id: '00000000-0000-4000-8000-000000000086',
   on: 'silence',
   condition: `when ${workItemRef.reference} stands 2 days with nothing new`,
+  condition_message: {
+    key: 'silence',
+    values: { reference: workItemRef.reference, question: null, days: 2 },
+  },
   action: 'to_triage',
   wakes: 'all',
   by: { session_id: '0f1e2d3c-4b5a-4968-8778-000000000001', agent_id: null },
@@ -39,7 +43,8 @@ const SIGNAL = {
   ...SILENCE,
   watch_id: '00000000-0000-4000-8000-000000000087',
   on: 'signal',
-  condition: 'when the signal release-candidate-artifacts-uploaded comes',
+  condition: 'on the signal release-candidate-artifacts-uploaded',
+  condition_message: { key: 'signal', values: { signal: 'release-candidate-artifacts-uploaded' } },
   action: 'ask',
   wakes: 'setter',
   by: {
@@ -179,8 +184,17 @@ test('in Russian at 390px the rows say the same in the interface’s words and k
   const { drawer } = await openCard(page, 390, undefined, 'ru')
   const listed = rows(drawer)
   await expect(listed).toHaveCount(2)
-  // The condition stays the server's words; what the card says of it is the interface's.
-  await expect(listed.first()).toContainText(SILENCE.condition)
+  // The condition is said in the interface's words from its key and values, not the server's
+  // English, in the row and in the name of its cancel.
+  const silence = `когда в ${workItemRef.reference} 2 дня не будет ничего нового`
+  await expect(listed.first().locator('[data-watch-part="condition"]')).toHaveText(silence)
+  await expect(listed.first()).not.toContainText(SILENCE.condition)
+  await expect(
+    listed.first().getByRole('button', { name: `Снять наблюдатель: ${silence}` }),
+  ).toBeVisible()
+  await expect(listed.nth(1).locator('[data-watch-part="condition"]')).toHaveText(
+    'по сигналу release-candidate-artifacts-uploaded',
+  )
   await expect(listed.first()).toContainText(
     'Вернёт карточку в разбор и разбудит поставившую сессию и исполнителей карточки',
   )

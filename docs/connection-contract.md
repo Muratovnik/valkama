@@ -570,12 +570,14 @@ carry it.
 
 Some texts a person reads are written by Valkama, not by an agent: the prompt of the
 question a waiting write asks, the question a put-off that came back asks, the
-sweep's question to confirm a goal, and the `what` of a decision. They are stored in
-English, and an agent reads that text as before. Beside it the answers carry the key
-the text was composed from and its values, so the interface says the same in the
-reader's language without reading the English: a request's `prompt_message` (the
-request detail and the list of `GET /api/modules/planning/requests`) and a decision's
-`what_message` (`GET /api/planning/decisions`), each `{"key": …, "values": {…}}`:
+sweep's question to confirm a goal, the question a fired watch asks, the `what` of a
+decision and the condition of a watch. They are stored in English, and an agent reads
+that text as before. Beside it the answers carry the key the text was composed from and
+its values, so the interface says the same in the reader's language without reading the
+English: a request's `prompt_message` (the request detail and the list of
+`GET /api/modules/planning/requests`), a decision's `what_message`
+(`GET /api/planning/decisions`) and a watch's `condition_message` (the item's
+[`watches`](#watches)), each `{"key": …, "values": {…}}`:
 
 ```json
 "prompt": "An agent proposes the goal MAIN-3: Exports. Take it on, put it off, or drop it.",
@@ -600,6 +602,7 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `confirm_asked`, `confirm_agent`, `confirm_agent_empty` | `reference`, `cancelled` and `moved_out` (`[{reference, reason}]`), `steps`, `hidden` (lines that did not fit); the agent's two add `summary` or `null` |
 | `steps_asked` | `reference`, `kind`, `title`, `removed` (texts), `rewritten` (`[{from, to}]`), `reason` |
 | `group_asked` | `count`, `title` |
+| `watch_fired` | `reference`, `condition` (the watch's `condition_message`): a watch set to ask the owner fired |
 
 | Key of a decision | Values |
 | --- | --- |
@@ -611,6 +614,17 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `steps` | `changes` (`[{change, before, after}]`, `change` `removed`, `rewrote` or `clarified`), `reason` or `null` |
 | `chose` | `labels` |
 | `group` | `title`, `answer` (`do`, `later` or `drop`), `count` |
+
+A watch's condition is composed each time the item is read, from the watch's row, and its
+key is the condition's own name, `on`:
+
+| Key of a watch's condition | Values |
+| --- | --- |
+| `state` | `reference` (the item it waits on, `null` once that item was deleted), `state` (a state's key or a category, as the watch names it) |
+| `answer` | `question` (the question's id) |
+| `silence` | `reference` or `question`, the other `null` (both `null` once the item was deleted), `days` |
+| `moment` | `at` (the stored time), `quota` (`true` for a quota window's reset) |
+| `signal` | `signal` (the signal's name) |
 
 A key or a value not in these lists is new in a release of the server and the web
 together.
@@ -3480,7 +3494,8 @@ and which wakes that session once when it holds. The batch's `watch` group sets 
 [skill's reference](../server/skill/valkama/references/watches.md) gives the fields.
 Each is a row of `work_item_watches`, waiting until it fires, expires or is cancelled;
 the item's record lists the waiting ones in `watches`, each with `watch_id`, `on`,
-`condition` in words, `action` (`wake`, `to_triage` or `ask`), `wakes` (`all` or
+`condition` in words and its key and values in `condition_message`
+([Texts the service composes](#texts-the-service-composes)), `action` (`wake`, `to_triage` or `ask`), `wakes` (`all` or
 `setter`), `by` (`session_id`, `agent_id`), `since`, `expires_at` and `state`. Its history
 records `watch_set`, and `watch_fired`, `watch_expired` or `watch_cancelled` with the
 detail `<watch_id> <outcome>`, the outcome followed by `; note (untrusted text): …`

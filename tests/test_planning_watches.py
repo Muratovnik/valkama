@@ -18,6 +18,7 @@ from __future__ import annotations
 import contextlib
 import functools
 import io
+import json
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from unittest import mock
@@ -222,6 +223,10 @@ class OnceTests(Watches):
         self.conn.commit()
         set_ = self.watch(on="moment", quota="five_hour", action="to_triage")
         self.assertEqual("at 2026-11-17T12:00:01Z (the quota window's reset)", set_["condition"])
+        self.assertEqual(
+            {"key": "moment", "values": {"at": "2026-11-17T12:00:01Z", "quota": True}},
+            set_["condition_message"],
+        )
         self.assertEqual({sweep.WATCHES: 1}, self.sweep(at(hours=2, minutes=31)))
         [(_action, detail)] = self.ended()
         self.assertIn("the quota window reset", detail)
@@ -329,11 +334,21 @@ class ActionTests(Watches):
         self.watch(on="signal", signal="ask", action="ask")
         self.agent("apply_work_item_changes", AS_D, id=self.alpha, signal={"name": "ask"})
         [question] = self.conn.execute(
-            "SELECT prompt, status, addressee FROM work_item_requests WHERE work_item_id = ?",
+            "SELECT prompt, status, addressee, prompt_key, prompt_values FROM work_item_requests"
+            " WHERE work_item_id = ?",
             (self.identity(self.alpha),),
         ).fetchall()
         self.assertEqual(("pending", None), (question[1], question[2]))
-        self.assertIn("on the signal ask", question[0])
+        self.assertEqual(
+            f"A watch on {self.alpha} fired: on the signal ask: ask. What should happen next?",
+            question[0],
+        )
+        # Beside the English, the key and values the interface says it from.
+        self.assertEqual("watch_fired", question[3])
+        self.assertEqual(
+            {"reference": self.alpha, "condition": {"key": "signal", "values": {"signal": "ask"}}},
+            json.loads(question[4]),
+        )
 
     def test_a_signal_carries_its_note_as_untrusted_text(self) -> None:
         set_ = self.watch(on="signal", signal="built")
@@ -385,6 +400,95 @@ class CancelAndReadTests(Watches):
             lambda: self.person(CANCEL, id=self.alpha, watch_id=kept["watch_id"])
         )
         self.assertEqual((404, "watch_not_found"), (status, code))
+
+
+class ComposedConditionTests(Watches):
+    """Each condition a person reads carries the key and values the interface says it from
+    (`composed.WATCHES`), beside the English an agent reads, which stays as it was."""
+
+    def ask(self) -> str:
+        return str(
+            self.agent(
+                "apply_work_item_changes",
+                AS_B,
+                id=self.alpha,
+                questions=[
+                    {
+                        "kind": "question",
+                        "prompt": "Which way?",
+                        "fields": [
+                            {"id": "way", "label": "Way", "type": "text", "required": True}
+                            | {"options": []}
+                        ],
+                    }
+                ],
+            )["applied"]["questions"][0]["request_id"]
+        )
+
+    def test_each_condition_on_the_card_carries_its_key_and_values(self) -> None:
+        question = self.ask()
+        moment = stamp(at(hours=1))
+        written: list[tuple[dict[str, object], str, dict[str, object]]] = [
+            (
+                {"on": "state", "item": self.beta, "state": "active"},
+                f"when {self.beta} comes to active",
+                {"key": "state", "values": {"reference": self.beta, "state": "active"}},
+            ),
+            (
+                {"on": "answer", "question": question},
+                f"when the question {question} is answered",
+                {"key": "answer", "values": {"question": question}},
+            ),
+            (
+                {"on": "silence", "item": self.beta, "quiet_days": 2},
+                f"when {self.beta} stands 2 days with nothing new",
+                {"key": "silence", "values": {"reference": self.beta, "question": None, "days": 2}},
+            ),
+            (
+                {"on": "silence", "question": question, "quiet_days": 3},
+                f"when the question {question} stands 3 days with nothing new",
+                {"key": "silence", "values": {"reference": None, "question": question, "days": 3}},
+            ),
+            (
+                {"on": "moment", "at": moment},
+                f"at {moment}",
+                {"key": "moment", "values": {"at": moment, "quota": False}},
+            ),
+            (
+                {"on": "signal", "signal": "built"},
+                "on the signal built",
+                {"key": "signal", "values": {"signal": "built"}},
+            ),
+        ]
+        for entry, _text, _message in written:
+            self.put(entry)
+        card = self.agent("get_work_item", AS_B, id=self.alpha)
+        self.assertEqual(
+            [(text, message) for _entry, text, message in written],
+            [(found["condition"], found["condition_message"]) for found in card["watches"]],
+        )
+
+    def test_a_deleted_target_is_named_by_no_reference(self) -> None:
+        self.watch(on="state", item=self.beta, state="active")
+        self.watch(on="silence", item=self.beta, quiet_days=2)
+        self.conn.execute(
+            "DELETE FROM work_items WHERE work_item_id = ?", (self.identity(self.beta),)
+        )
+        self.conn.commit()
+        card = self.agent("get_work_item", AS_B, id=self.alpha)
+        self.assertEqual(
+            [
+                ("when a deleted item comes to active", {"reference": None, "state": "active"}),
+                (
+                    "when a deleted item stands 2 days with nothing new",
+                    {"reference": None, "question": None, "days": 2},
+                ),
+            ],
+            [
+                (found["condition"], found["condition_message"]["values"])
+                for found in card["watches"]
+            ],
+        )
 
 
 class SignalCommandTests(Watches):

@@ -4,13 +4,24 @@
  * What a row says is the specification's: the condition, the action, who set it and until when;
  * the owner may cancel any. The planning client runs for real and only `fetch` is a double, so
  * the cancel leaves as the server receives it and its refusal arrives as the server words one.
+ *
+ * The condition is said in the interface's language from the key and values the server sends
+ * beside its English (`InspectorWatches.vue`): on the card the server answered
+ * (`card-watched.json`), the English an agent reads, and the same condition in Russian.
  */
-import { flushPromises } from '@vue/test-utils'
+import { createI18n } from 'vue-i18n'
+
+import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
+
+import InspectorWatches from '@/widgets/work-item-inspector/components/InspectorWatches.vue'
 
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { validatePlanningWorkItemPayload } from '@/shared/api/platformPlanningPayload.ts'
+import { messages, pluralRules } from '@/shared/i18n/index.ts'
 
+import cardWatched from '../fixtures/server/card-watched.json'
 import { getButton, workItemFixture } from '../fixtures/workItem.ts'
 import {
   json,
@@ -43,6 +54,10 @@ const SILENCE: Watch = {
   watch_id: '00000000-0000-4000-8000-000000000086',
   on: 'silence',
   condition: 'when QA-320 stands 2 days with nothing new',
+  condition_message: {
+    key: 'silence',
+    values: { reference: 'QA-320', question: null, days: 2 },
+  },
   action: 'to_triage',
   wakes: 'all',
   by: { session_id: SESSION, agent_id: null },
@@ -54,7 +69,8 @@ const SIGNAL: Watch = {
   ...SILENCE,
   watch_id: '00000000-0000-4000-8000-000000000087',
   on: 'signal',
-  condition: 'when the signal build-done comes',
+  condition: 'on the signal build-done',
+  condition_message: { key: 'signal', values: { signal: 'build-done' } },
   action: 'wake',
   wakes: 'setter',
   by: { session_id: OTHER, agent_id: 'a7f3c19e0b2d4e51' },
@@ -89,7 +105,7 @@ describe('the watches waiting on a card', () => {
     expect(first.text()).toContain('0f1e2d3c-4b5a')
     expect(first.text()).not.toContain(SESSION)
 
-    expect(second.text()).toContain('when the signal build-done comes')
+    expect(second.text()).toContain('on the signal build-done')
     expect(second.text()).toContain('Wakes the session that set it')
     expect(second.text()).not.toContain('holding the card')
     expect(second.text()).toContain('set by subagent a7f3c19e of session')
@@ -161,5 +177,46 @@ describe('the watches waiting on a card', () => {
     expect(rows(wrapper)).toHaveLength(1)
     expect(rows(wrapper)[0].findAll('button[aria-label^="Cancel the watch"]')).toHaveLength(0)
     wrapper.unmount()
+  })
+})
+
+/** The card the server answered with a watch waiting, its item read as the card reads it. */
+function serverItem() {
+  const card = validatePlanningWorkItemPayload(cardWatched)
+  if (card.state.status !== 'ready') throw new Error('the card read is not ready')
+  return card.state.payload.work_item
+}
+
+function mountWatches(locale: 'en' | 'ru') {
+  const activity = { year: 'numeric', month: 'short', day: '2-digit', timeZone: 'UTC' } as const
+  const i18n = createI18n({
+    legacy: false,
+    locale,
+    messages,
+    pluralRules,
+    datetimeFormats: { en: { activity }, ru: { activity } },
+  })
+  return mount(InspectorWatches, {
+    global: { plugins: [i18n] },
+    props: { item: serverItem(), writable: true },
+  })
+}
+
+const conditions = (wrapper: ReturnType<typeof mountWatches>) =>
+  wrapper.findAll('[data-watch-part="condition"]').map((part) => part.text())
+
+describe('a watch’s condition in the reader’s language', () => {
+  it('reads in English as the server wrote it for an agent', () => {
+    const wrapper = mountWatches('en')
+    expect(conditions(wrapper)).toEqual(['when MAIN-40 stands 2 days with nothing new'])
+  })
+
+  it('reads in Russian in the interface’s words, in the row and in its cancel', () => {
+    const wrapper = mountWatches('ru')
+    const said = 'когда в MAIN-40 2 дня не будет ничего нового'
+    expect(conditions(wrapper)).toEqual([said])
+    expect(wrapper.get('[data-watch] button').attributes('aria-label')).toBe(
+      `Снять наблюдатель: ${said}`,
+    )
   })
 })

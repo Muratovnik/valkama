@@ -38,7 +38,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from . import calls, deferral, leases, model, states
+from . import calls, composed, deferral, leases, model, states
 from .store import WATCH_ACTIONS, WATCH_CONDITIONS, WATCH_WAKES
 
 #: The tag a refusal of a watch carries.
@@ -752,44 +752,64 @@ def _event(
 def said(conn: sqlite3.Connection, watch: sqlite3.Row) -> str:
     """The condition and the action as a person reads them, in a line."""
 
-    condition = str(watch["condition"])
-    if condition == "state":
-        what = f"when {_target(conn, watch)} comes to {watch['target_state']}"
-    elif condition == "answer":
-        what = f"when the question {watch['request_id']} is answered"
-    elif condition == "silence":
-        on = (
-            f"the question {watch['request_id']}"
-            if watch["request_id"] is not None
-            else _target(conn, watch)
+    return f"{condition(conn, watch).text}: {_NAMED[str(watch['action'])]}"
+
+
+def condition(conn: sqlite3.Connection, watch: sqlite3.Row) -> composed.Text:
+    """The condition a watch waits for, in English and by its key (`composed.WATCHES`),
+    read from its row as it stands now."""
+
+    on = str(watch["condition"])
+    if on == "state":
+        target = _target(conn, watch)
+        named = "a deleted item" if target is None else target
+        state = str(watch["target_state"])
+        return composed.watch(on, f"when {named} comes to {state}", reference=target, state=state)
+    if on == "answer":
+        question = str(watch["request_id"])
+        return composed.watch(on, f"when the question {question} is answered", question=question)
+    if on == "silence":
+        days = int(watch["quiet_days"])
+        asked = None if watch["request_id"] is None else str(watch["request_id"])
+        target = None if asked is not None else _target(conn, watch)
+        if asked is not None:
+            named = f"the question {asked}"
+        else:
+            named = "a deleted item" if target is None else target
+        return composed.watch(
+            on,
+            f"when {named} stands {days} days with nothing new",
+            reference=target,
+            question=asked,
+            days=days,
         )
-        what = f"when {on} stands {watch['quiet_days']} days with nothing new"
-    elif condition == "moment":
-        source = " (the quota window's reset)" if watch["at_source"] == "quota" else ""
-        what = f"at {deferral.said(str(watch['at']))}{source}"
-    else:
-        what = f"on the signal {watch['signal']}"
-    return f"{what}: {_NAMED[str(watch['action'])]}"
+    if on == "moment":
+        at = str(watch["at"])
+        quota = watch["at_source"] == "quota"
+        source = " (the quota window's reset)" if quota else ""
+        return composed.watch(on, f"at {deferral.said(at)}{source}", at=at, quota=quota)
+    signal = str(watch["signal"])
+    return composed.watch(on, f"on the signal {signal}", signal=signal)
 
 
-def _target(conn: sqlite3.Connection, watch: sqlite3.Row) -> str:
+def _target(conn: sqlite3.Connection, watch: sqlite3.Row) -> str | None:
+    """The reference of the item the watch waits on, or None once it was deleted."""
+
     found = conn.execute(
         "SELECT 1 FROM work_items WHERE work_item_id = ?", (str(watch["target_item_id"]),)
     ).fetchone()
-    return (
-        "a deleted item"
-        if found is None
-        else deferral.reference(conn, str(watch["target_item_id"]))
-    )
+    return None if found is None else deferral.reference(conn, str(watch["target_item_id"]))
 
 
 def record(conn: sqlite3.Connection, watch: sqlite3.Row) -> dict:
     """One watch as a reader sees it."""
 
+    waits_for = condition(conn, watch)
     shown: dict[str, object] = {
         "watch_id": str(watch["watch_id"]),
         "on": str(watch["condition"]),
-        "condition": said(conn, watch).rsplit(": ", 1)[0],
+        "condition": waits_for.text,
+        "condition_message": waits_for.message(),
         "action": _NAMED[str(watch["action"])],
         "wakes": str(watch["wakes"]),
         "by": {"session_id": str(watch["session_id"]), "agent_id": watch["agent_id"]},

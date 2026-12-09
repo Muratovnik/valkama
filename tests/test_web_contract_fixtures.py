@@ -1414,6 +1414,7 @@ class _Scenario:
             "composed-texts": {
                 "questions": {key: list(names) for key, names in composed.QUESTIONS.items()},
                 "decisions": {key: list(names) for key, names in composed.DECISIONS.items()},
+                "watches": {key: list(names) for key, names in composed.WATCHES.items()},
             },
             # Last, so no reference an answer above names moves.
             **self.watched(),

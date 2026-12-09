@@ -149,6 +149,14 @@
             "watch_id": "00000000-0000-4000-8000-000000000086",
             "on": "silence",
             "condition": "when MAIN-40 stands 2 days with nothing new",
+            "condition_message": {
+              "key": "silence",
+              "values": {
+                "reference": "MAIN-40",
+                "question": null,
+                "days": 2
+              }
+            },
             "action": "to_triage",
             "wakes": "all",
             "by": {

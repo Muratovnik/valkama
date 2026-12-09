@@ -60,6 +60,12 @@ export function blankable(max: number) {
     .refine((value) => !/\u{0}/u.test(value), { message: 'expected bounded string' })
 }
 
+/**
+ * `MAIN-142`: what a person types and what a URL carries. It lives here, below every contract
+ * module, so one that `planningModel.ts` reads can name a card without importing it back.
+ */
+export const WORK_ITEM_REFERENCE = /^[A-Z][A-Z0-9]{1,7}-[1-9]\d{0,8}$/u
+
 const UNSAFE_TEXT = /<[^>]*>|\b(?:javascript|data|file)\s*:/iu
 
 /** Free text that reaches a view: bounded, and never markup or a scheme. */

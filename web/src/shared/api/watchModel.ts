@@ -4,6 +4,7 @@
  * from the history.
  */
 
+import { watchConditionSchema } from '@/shared/api/composedTextModel.ts'
 import { boundedText, strictObject } from '@/shared/api/contract.ts'
 import { callField, serverText } from '@/shared/api/planningText.ts'
 import { enumField, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
@@ -14,8 +15,10 @@ const WATCH_ACTIONS = ['wake', 'to_triage', 'ask'] as const
 export const watchSchema = strictObject({
   watch_id: boundedText(UUID, 36),
   on: enumField(WATCH_CONDITIONS),
-  /** The condition in words, as the server says it. */
+  /** The condition in words, as the server says it to an agent. */
   condition: serverText(),
+  /** The same condition by its key and values, which the interface says in its own words. */
+  condition_message: watchConditionSchema,
   action: enumField(WATCH_ACTIONS),
   wakes: enumField(['all', 'setter'] as const),
   by: strictObject({ session_id: callField(), agent_id: callField() }),

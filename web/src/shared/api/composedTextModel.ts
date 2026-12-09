@@ -1,6 +1,6 @@
 /**
  * The key and values of a text the service composed, beside the English text an agent reads:
- * a question's `prompt_message` and a decision's `what_message`. `server/planning/composed.py`
+ * a question's `prompt_message`, a decision's `what_message` and a watch's `condition_message`. `server/planning/composed.py`
  * defines each key with the values it carries, and `docs/connection-contract.md` («Texts the
  * service composes») lists them; the interface says the text from its own catalogue, never by
  * reading the English. A text an agent wrote, and one written before the service stored keys,
@@ -9,9 +9,15 @@
  * Strict like every planning contract: a key or a value nobody declared is refused, so the two
  * lists grow with the server's in the same release.
  */
-import { boundedList, boundedText, positiveInt, strictObject, z } from '@/shared/api/contract.ts'
-import { WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
-import { UUID } from '@/shared/api/platformApiGuards.ts'
+import {
+  boundedList,
+  boundedText,
+  positiveInt,
+  strictObject,
+  WORK_ITEM_REFERENCE,
+  z,
+} from '@/shared/api/contract.ts'
+import { ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 
 const reference = boundedText(WORK_ITEM_REFERENCE, 20)
 const title = z.string().min(1).max(200)
@@ -38,6 +44,26 @@ const confirmation = {
   steps: boundedList(step, 100),
   hidden: positiveInt(true),
 }
+
+/** A question, by its id. */
+const question = boundedText(UUID, 36)
+
+/**
+ * The condition a watch waits for, by the condition's own name: a card coming to a state (`null`
+ * once that card was deleted), a question answered, a card or a question standing days with nothing
+ * new, a moment or a quota window's reset, and a signal.
+ */
+export const watchConditionSchema = z.discriminatedUnion('key', [
+  message('state', { reference: reference.nullable(), state: written(64) }),
+  message('answer', { question }),
+  message('silence', {
+    reference: reference.nullable(),
+    question: question.nullable(),
+    days: positiveInt().max(30),
+  }),
+  message('moment', { at: boundedText(ISO, 96), quota: z.boolean() }),
+  message('signal', { signal: z.string().regex(/^[a-z0-9-]{1,40}$/u) }),
+])
 
 /** The prompt of a question the service asked. */
 export const promptMessageSchema = z.discriminatedUnion('key', [
@@ -82,6 +108,7 @@ export const promptMessageSchema = z.discriminatedUnion('key', [
     reason: written(500),
   }),
   message('group_asked', { count: positiveInt(), title }),
+  message('watch_fired', { reference, condition: watchConditionSchema }),
 ])
 
 /** What the summary of agent decisions says was decided. */
@@ -92,7 +119,7 @@ export const whatMessageSchema = z.discriminatedUnion('key', [
     label: written(200).nullable(),
   }),
   message('moved', { reference, under: reference }),
-  message('cancelled', { reference, question: boundedText(UUID, 36).nullable() }),
+  message('cancelled', { reference, question: question.nullable() }),
   message('closed', { reference }),
   message('put_off', {
     reference,
@@ -117,3 +144,4 @@ export const whatMessageSchema = z.discriminatedUnion('key', [
 
 export type PromptMessage = z.infer<typeof promptMessageSchema>
 export type WhatMessage = z.infer<typeof whatMessageSchema>
+export type WatchCondition = z.infer<typeof watchConditionSchema>

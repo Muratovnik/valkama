@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The watches waiting on an item, on Overview: each its condition in the server's words, then one
+ * The watches waiting on an item, on Overview: each its condition, then one
  * quiet line saying what it does when the condition comes, until when it waits and which session
  * set it, as every surface prints a session (`SessionStart`). Nothing stands here while none
  * waits: the record carries only the waiting ones, and an ended watch is read from the history.
@@ -12,6 +12,9 @@
  *
  * A signal's note is kept on a watch that fired, never on a waiting one, so no row shows one.
  *
+ * The condition is said in the interface's words from its key and values (`useComposedText`); the
+ * server's English is what an agent reads.
+ *
  * Each row carries `data-watch` with its id, and its condition and its quiet lines
  * `data-watch-part`, `condition` or `detail`, by which a check measures them.
  */
@@ -21,6 +24,7 @@ import { useI18n } from 'vue-i18n'
 import { agentIdStart } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { useComposedText } from '@/shared/lib/useComposedText.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
@@ -33,6 +37,7 @@ const props = defineProps<{ item: WorkItem; writable: boolean }>()
 const emit = defineEmits<{ cancel: [watchId: string] }>()
 
 const { t, d } = useI18n()
+const composed = useComposedText()
 
 /** The watch whose cancel is being asked; one at a time. */
 const asking = ref('')
@@ -47,7 +52,7 @@ const rows = computed(() =>
     .filter((watch) => watch.state === 'waiting')
     .map((watch) => ({
       id: watch.watch_id,
-      condition: watch.condition,
+      condition: composed.watch(watch.condition_message),
       does: t(`workItem.watches.action.${watch.action}.${watch.wakes}`),
       until: t('workItem.watches.until', { date: when(watch.expires_at) }),
       by: watch.by.agent_id

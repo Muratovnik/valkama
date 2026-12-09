@@ -10,11 +10,11 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { openBlockers } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
-import { usePutOffDay } from '@/widgets/work-item-inspector/utils/usePutOffDay.ts'
 import { putOffWords } from '@/widgets/work-item-inspector/utils/workEventWords.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { semanticStatePresentation } from '@/shared/lib/uiSystem.ts'
+import { usePutOffDay } from '@/shared/lib/usePutOffDay.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 

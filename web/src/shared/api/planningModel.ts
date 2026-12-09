@@ -17,6 +17,7 @@ import {
   positiveInt,
   strictObject,
   uniqueList,
+  WORK_ITEM_REFERENCE,
   z,
 } from '@/shared/api/contract.ts'
 import { executorSchema } from '@/shared/api/executorModel.ts'
@@ -38,8 +39,7 @@ import {
 } from '@/shared/api/planningSpaceModel.ts'
 import { actor, callField, holderField, serverText } from '@/shared/api/planningText.ts'
 import { enumField, ID, invalid, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
-
-export { SPACE_KEY, TITLE } from '@/shared/api/planningSpaceModel.ts'
+export { WORK_ITEM_REFERENCE } from '@/shared/api/contract.ts'
 
 export const PLANNING_READ_MODEL = 'valkama-planning-read-model' as const
 
@@ -73,8 +73,6 @@ export const PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const
 export const LINK_KINDS = ['blocks', 'discovered-from', 'duplicates', 'relates-to'] as const
 const REF_KINDS = ['memory', 'session', 'url'] as const
 
-/** `MAIN-142`: what a person types and what a URL carries. */
-export const WORK_ITEM_REFERENCE = /^[A-Z][A-Z0-9]{1,7}-[1-9]\d{0,8}$/u
 export const STATE_KEY = /^[a-z][a-z0-9-]{0,31}$/u
 
 /** A state as it reads outside its workflow: no id, which only that workflow resolves. */
@@ -597,3 +595,5 @@ export function validateWorkItemBrief(value: unknown, path = 'planning.workItem'
 export function workableIds(items: readonly WorkItemBrief[]): Set<string> {
   return new Set(items.filter((item) => item.workable).map((item) => item.work_item_id))
 }
+
+export { SPACE_KEY, TITLE } from '@/shared/api/planningSpaceModel.ts'

@@ -7,11 +7,16 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { promptMessageSchema, whatMessageSchema } from '@/shared/api/composedTextModel.ts'
-import type { WhatMessage } from '@/shared/api/composedTextModel.ts'
+import {
+  promptMessageSchema,
+  watchConditionSchema,
+  whatMessageSchema,
+} from '@/shared/api/composedTextModel.ts'
+import type { WatchCondition, WhatMessage } from '@/shared/api/composedTextModel.ts'
 import { validateDecisionsPage } from '@/shared/api/decisionsApi.ts'
 import { validateInputRequestDetail } from '@/shared/api/inputRequestModel.ts'
-import { promptShown, whatShown } from '@/shared/lib/composedText.ts'
+import { validatePlanningWorkItemPayload } from '@/shared/api/platformPlanningPayload.ts'
+import { promptShown, watchConditionText, whatShown } from '@/shared/lib/composedText.ts'
 
 import { prompt, QUESTIONS, sayIn, state } from './support/composedQuestions.ts'
 import type { Locale } from './support/composedQuestions.ts'
@@ -99,6 +104,64 @@ const DECISIONS: [WhatMessage, string, string][] = [
   ],
 ]
 
+/** A moment as stored: the reader's own words for it are the composable's, not the text's. */
+const asStored = (value: string) => value
+/** A moment marked, so a test sees which words said it. */
+const said = (value: string) => `<${value}>`
+const condition = (message: WatchCondition, locale: Locale) =>
+  watchConditionText(message, sayIn(locale), state, asStored)
+const QUESTION_ID = '6f1c2a8e-0000-4000-8000-0000000000b1'
+
+/** Each key of a watch's condition, its values, and what it says in English and in Russian. */
+const WATCHES: [WatchCondition, string, string][] = [
+  [
+    { key: 'state', values: { reference: 'MAIN-12', state: 'review' } },
+    'when MAIN-12 comes to Review',
+    'когда MAIN-12 перейдёт в «Review»',
+  ],
+  [
+    { key: 'state', values: { reference: null, state: 'done' } },
+    'when a deleted card comes to done',
+    'когда удалённая карточка перейдёт в «done»',
+  ],
+  [
+    { key: 'answer', values: { question: QUESTION_ID } },
+    `when the question ${QUESTION_ID} is answered`,
+    `когда на вопрос ${QUESTION_ID} ответят`,
+  ],
+  [
+    { key: 'silence', values: { reference: 'MAIN-12', question: null, days: 1 } },
+    'when MAIN-12 stands 1 day with nothing new',
+    'когда в MAIN-12 1 день не будет ничего нового',
+  ],
+  [
+    { key: 'silence', values: { reference: 'MAIN-12', question: null, days: 2 } },
+    'when MAIN-12 stands 2 days with nothing new',
+    'когда в MAIN-12 2 дня не будет ничего нового',
+  ],
+  [
+    { key: 'silence', values: { reference: null, question: QUESTION_ID, days: 5 } },
+    `when the question ${QUESTION_ID} stands 5 days with nothing new`,
+    `когда вопрос ${QUESTION_ID} 5 дней останется без ответа`,
+  ],
+  [
+    { key: 'silence', values: { reference: null, question: null, days: 2 } },
+    'when a deleted card stands 2 days with nothing new',
+    'когда в удалённой карточке 2 дня не будет ничего нового',
+  ],
+  [
+    { key: 'moment', values: { at: '2026-12-01T09:00:00Z', quota: false } },
+    'at 2026-12-01T09:00:00Z',
+    'когда наступит 2026-12-01T09:00:00Z',
+  ],
+  [
+    { key: 'moment', values: { at: '2026-12-01T09:00:00Z', quota: true } },
+    'at 2026-12-01T09:00:00Z (the quota window’s reset)',
+    'при сбросе окна квоты, 2026-12-01T09:00:00Z',
+  ],
+  [{ key: 'signal', values: { signal: 'built' } }, 'on the signal built', 'по сигналу built'],
+]
+
 const keysOf = (union: { options: readonly { shape: { key: { value: string } } }[] }) =>
   union.options.map((option) => option.shape.key.value)
 const valuesOf = (option: { shape: { values: unknown } }) => {
@@ -119,6 +182,25 @@ describe('a text the service composed', () => {
     expect(what(message, 'ru')).toBe(ru)
   })
 
+  it.each(WATCHES)('says the watch condition %j in both languages', (message, en, ru) => {
+    expect(() => watchConditionSchema.parse(message)).not.toThrow()
+    expect(condition(message, 'en')).toBe(en)
+    expect(condition(message, 'ru')).toBe(ru)
+  })
+
+  it('says a moment of a condition in the reader’s words, in a question too', () => {
+    const at = '2026-12-01T09:00:00Z'
+    const moment: WatchCondition = { key: 'moment', values: { at, quota: false } }
+    expect(watchConditionText(moment, sayIn('ru'), state, said)).toBe(`когда наступит <${at}>`)
+    const fired = {
+      key: 'watch_fired' as const,
+      values: { reference: 'MAIN-12', condition: moment },
+    }
+    expect(promptShown({ prompt: 'stored', prompt_message: fired }, sayIn('en'), state, said)).toBe(
+      `A watch on this fired: at <${at}>. What should happen next?`,
+    )
+  })
+
   it('has an example of every key the web reads', () => {
     expect(new Set(QUESTIONS.map(([message]) => message.key))).toEqual(
       new Set(keysOf(promptMessageSchema)),
@@ -126,19 +208,25 @@ describe('a text the service composed', () => {
     expect(new Set(DECISIONS.map(([message]) => message.key))).toEqual(
       new Set(keysOf(whatMessageSchema)),
     )
+    expect(new Set(WATCHES.map(([message]) => message.key))).toEqual(
+      new Set(keysOf(watchConditionSchema)),
+    )
   })
 
   it('reads the keys and values the service defines, no more and no fewer', () => {
     const defined = readServerFixture('composed-texts.json') as Record<
-      'questions' | 'decisions',
+      'questions' | 'decisions' | 'watches',
       Record<string, string[]>
     >
-    const read = (union: typeof promptMessageSchema | typeof whatMessageSchema) =>
+    const read = (
+      union: typeof promptMessageSchema | typeof whatMessageSchema | typeof watchConditionSchema,
+    ) =>
       Object.fromEntries(union.options.map((option) => [option.shape.key.value, valuesOf(option)]))
     const sorted = (keys: Record<string, string[]>) =>
       Object.fromEntries(Object.entries(keys).map(([key, names]) => [key, names.toSorted()]))
     expect(read(promptMessageSchema)).toEqual(sorted(defined.questions))
     expect(read(whatMessageSchema)).toEqual(sorted(defined.decisions))
+    expect(read(watchConditionSchema)).toEqual(sorted(defined.watches))
   })
 
   it('is refused with a key or a value the service does not define', () => {
@@ -147,6 +235,9 @@ describe('a text the service composed', () => {
       promptMessageSchema.parse({ key: 'group_asked', values: { count: 2, title: 'T', more: 1 } }),
     ).toThrow()
     expect(() => whatMessageSchema.parse({ key: 'closed', values: {} })).toThrow()
+    expect(() =>
+      watchConditionSchema.parse({ key: 'signal', values: { signal: 'built', days: 2 } }),
+    ).toThrow()
   })
 })
 
@@ -162,6 +253,17 @@ describe('the server fixtures of composed texts', () => {
     expect(request.prompt).toContain(request.title)
     expect(promptShown(request, sayIn('en'), state)).toBe(en)
     expect(promptShown(request, sayIn('ru'), state)).not.toBe(en)
+  })
+
+  it('say a waiting watch’s condition in English as the service wrote it', () => {
+    const card = validatePlanningWorkItemPayload(readServerFixture('card-watched.json'))
+    if (card.state.status !== 'ready') throw new Error('the card read is not ready')
+    const watches = card.state.payload.work_item.watches ?? []
+    expect(watches).toHaveLength(1)
+    for (const watch of watches) {
+      expect(condition(watch.condition_message, 'en')).toBe(watch.condition)
+      expect(condition(watch.condition_message, 'ru')).not.toBe(watch.condition)
+    }
   })
 
   it('say each decision in English as the service wrote it, and one without a key as stored', () => {

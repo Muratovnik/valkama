@@ -86,6 +86,10 @@
     "group_asked": [
       "count",
       "title"
+    ],
+    "watch_fired": [
+      "reference",
+      "condition"
     ]
   },
   "decisions": {
@@ -122,6 +126,27 @@
       "title",
       "answer",
       "count"
+    ]
+  },
+  "watches": {
+    "state": [
+      "reference",
+      "state"
+    ],
+    "answer": [
+      "question"
+    ],
+    "silence": [
+      "reference",
+      "question",
+      "days"
+    ],
+    "moment": [
+      "at",
+      "quota"
+    ],
+    "signal": [
+      "signal"
     ]
   }
 }

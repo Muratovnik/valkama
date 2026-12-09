@@ -1,7 +1,7 @@
 /**
  * The words of the texts the service composes, said from their key and values
- * (`shared/api/composedTextModel.ts`): the prompts of the questions it asks and what the
- * summary of agent decisions says was decided. Each English line says what the service's own
+ * (`shared/api/composedTextModel.ts`): the prompts of the questions it asks, what the
+ * summary of agent decisions says was decided, and the condition a watch waits for. Each English line says what the service's own
  * English text says, in the interface's words: a step of a goal or stage is a condition, as
  * everywhere on the screen, and a question names its answers in the words of the controls that
  * answer it (`questionKindMessages.ts`), not by the options the service offers an agent.
@@ -71,6 +71,7 @@ export const composedTextMessages = {
         reason: 'Its reason: {reason}',
       },
       group_asked: 'Group of {n} item | Group of {n} items',
+      watch_fired: 'A watch on this fired: {condition}. What should happen next?',
     },
     decision: {
       accepted: 'accepted {reference}',
@@ -94,6 +95,20 @@ export const composedTextMessages = {
     until: {
       comments: '{n} new comment | {n} new comments',
       either: '{until} or {comments}, whichever comes first',
+    },
+    watch: {
+      state: 'when {reference} comes to {state}',
+      stateGone: 'when a deleted card comes to {state}',
+      answer: 'when the question {question} is answered',
+      silence: {
+        card: 'when {reference} stands {n} day with nothing new | when {reference} stands {n} days with nothing new',
+        question:
+          'when the question {question} stands {n} day with nothing new | when the question {question} stands {n} days with nothing new',
+        gone: 'when a deleted card stands {n} day with nothing new | when a deleted card stands {n} days with nothing new',
+      },
+      moment: 'at {at}',
+      quota: 'at {at} (the quota window’s reset)',
+      signal: 'on the signal {signal}',
     },
   },
   ru: {
@@ -154,6 +169,7 @@ export const composedTextMessages = {
         reason: 'Причина: {reason}',
       },
       group_asked: 'Группа находок ({n})',
+      watch_fired: 'Сработал наблюдатель на этой карточке: {condition}. Что делать дальше?',
     },
     decision: {
       accepted: 'принято: {reference}',
@@ -177,6 +193,20 @@ export const composedTextMessages = {
     until: {
       comments: '{n} нового комментария | {n} новых комментариев | {n} новых комментариев',
       either: '{until} или {comments} — что наступит раньше',
+    },
+    watch: {
+      state: 'когда {reference} перейдёт в «{state}»',
+      stateGone: 'когда удалённая карточка перейдёт в «{state}»',
+      answer: 'когда на вопрос {question} ответят',
+      silence: {
+        card: 'когда в {reference} {n} день не будет ничего нового | когда в {reference} {n} дня не будет ничего нового | когда в {reference} {n} дней не будет ничего нового',
+        question:
+          'когда вопрос {question} {n} день останется без ответа | когда вопрос {question} {n} дня останется без ответа | когда вопрос {question} {n} дней останется без ответа',
+        gone: 'когда в удалённой карточке {n} день не будет ничего нового | когда в удалённой карточке {n} дня не будет ничего нового | когда в удалённой карточке {n} дней не будет ничего нового',
+      },
+      moment: 'когда наступит {at}',
+      quota: 'при сбросе окна квоты, {at}',
+      signal: 'по сигналу {signal}',
     },
   },
 } as const

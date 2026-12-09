@@ -3069,9 +3069,12 @@ def _watch_acts(conn: sqlite3.Connection, watch: sqlite3.Row) -> str | None:
             conn,
             item_id,
             kind="question",
-            prompt=(
+            prompt=composed.question(
+                "watch_fired",
                 f"A watch on {reference} fired: {watches.said(conn, watch)}."
-                " What should happen next?"
+                " What should happen next?",
+                reference=reference,
+                condition=watches.condition(conn, watch).message(),
             ),
             fields=request_model.fields(list(WATCH_ASK_FIELDS)),
             author=watches.AUTHOR,
