@@ -117,9 +117,16 @@ const drawn = (page: Page) =>
 const laneNames = (page: Page) =>
   page.locator('.board-lane').evaluateAll((nodes) => nodes.map((node) => node.ariaLabel ?? ''))
 
+/** The word and the sign are both mounted until the workspace style chooses one. */
+async function openViewMenu(page: Page) {
+  const trigger = page.locator('.view-menu').getByRole('button', { name: 'View', exact: true })
+  await expect(trigger).toHaveCount(1)
+  await trigger.click()
+}
+
 /** A choice of the view menu, opened and taken. */
 async function inMenu(page: Page, choice: string, option: string) {
-  await page.locator('.workspace-head').getByRole('button', { name: 'View', exact: true }).click()
+  await openViewMenu(page)
   await page
     .getByRole('menu')
     .locator(`[data-choice="${choice}"]`)
@@ -239,7 +246,7 @@ for (const width of [1280, 1024, 390]) {
     await expect(first).toHaveText('MAIN-442')
     await page.reload()
     await expect(first).toHaveText('MAIN-442')
-    await page.locator('.workspace-head').getByRole('button', { name: 'View', exact: true }).click()
+    await openViewMenu(page)
     await expect(
       page.getByRole('menu').getByRole('menuitemradio', { name: 'Created', exact: true }),
     ).toHaveAttribute('aria-checked', 'true')
