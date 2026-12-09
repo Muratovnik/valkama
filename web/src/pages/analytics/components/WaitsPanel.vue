@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
 import SectionScope from '@/pages/analytics/components/SectionScope.vue'
-import TimelineScopePicker from '@/pages/analytics/components/TimelineScopePicker.vue'
+import TimelineScopeSelect from '@/pages/analytics/components/TimelineScopeSelect.vue'
 import { periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
 import { momentSpan, timelineDays, timelinePageAddress } from '@/shared/api/analyticsAddress.ts'
@@ -125,7 +125,7 @@ function exampleHref(example: WaitExample) {
       <SectionScope />
     </template>
     <div class="waits-panel">
-      <TimelineScopePicker
+      <TimelineScopeSelect
         :view="view"
         allow-all
         @selection="(selection) => emit('selection', selection)"
