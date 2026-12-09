@@ -103,7 +103,7 @@ const answer = strictObject({
 
 export type TimelineRead = z.infer<typeof timeline>
 
-export function validateTimelineAnswer(payload: unknown): TimelineRead {
+function validateTimelineAnswer(payload: unknown): TimelineRead {
   return parseContract(answer, payload, 'analytics.timeline', invalid).timeline
 }
 
