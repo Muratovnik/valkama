@@ -1347,7 +1347,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   is — the period's hint does not list it, it draws nothing, and its table cell, a small chart's
   hint and the section table's cell read «0 мин» — while the period's total, the value's figure
   over the span and the section's total count it. A total under the unit, the running minute or
-  a whole day under a minute, keeps its words.
+  a whole day under a minute, uses the same short unit as the card, inspector and Volumes
+  (`<1 min` in English and `<1 мин` in Russian).
   `PeriodColumns` stands a column per day or hour, stacked by a few series. `SmallMultiples`
   draws one small chart of the span per leading value, all on one scale whose top is written
   once over them, each with its name on one line and its figure; the folded tail shares the

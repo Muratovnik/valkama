@@ -311,6 +311,20 @@ for (const locale of ['en', 'ru'] as const)
       await record(info, `failure ${kind} ${locale}`, { waiting, failed })
     })
 
+test('a task’s all-time agent work under a minute uses the short unit', async ({ page }) => {
+  await serve(page, WORLD)
+  await serveTask(page)
+  await page.route('**/api/planning/work-item/usage?*', (route) =>
+    route.fulfill({
+      json: usageAnswer(richUsage({ elapsed_seconds: 30, agent_seconds: 45, quality: 'observed' })),
+    }),
+  )
+  const panel = await openPanel(page, detail)
+  await expect(panel.locator('[data-part="all-time"] [data-figure="agents"] dd')).toHaveText(
+    '<1\u{A0}min',
+  )
+})
+
 for (const width of [1440, 1024])
   test(`at ${width}px the figures of all time stand whole inside the panel`, async ({
     page,

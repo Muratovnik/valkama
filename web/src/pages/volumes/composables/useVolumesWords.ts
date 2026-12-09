@@ -39,7 +39,7 @@ export function useVolumesWords() {
     if (gone >= DAY_MS) return t('time.days', { count: Math.floor(gone / DAY_MS) })
     if (gone >= HOUR_MS) return t('time.hours', { count: Math.floor(gone / HOUR_MS) })
     if (gone >= MINUTE_MS) return t('time.minutes', { count: Math.floor(gone / MINUTE_MS) })
-    return t('time.lessThanMinute')
+    return span(gone / 1000)
   }
 
   /** What a goal spent, as every place says it; «—» while no usage was counted to a card. */

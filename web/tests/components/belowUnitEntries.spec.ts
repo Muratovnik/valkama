@@ -1,6 +1,6 @@
 /**
  * An entry of a breakdown — one value in one day — whose figure is less than the least its unit
- * shows, «under a minute», says nothing of how much, so no view of that day names it, as none
+ * shows, «<1 min», says nothing of how much, so no view of that day names it, as none
  * names a value that did not work that day (DESIGN.md, Charts; `unnamedEntries`): the day's hint
  * does not list it, its table cell and a small chart's hint read «0 min», and the section's table
  * reads the same of a value whose whole period is under a minute. Every total still counts it:
@@ -60,7 +60,7 @@ const words = (text: string) => text.replaceAll(/\s+/gu, ' ').trim()
 const tableRows = (host: Pick<DOMWrapper<Element>, 'findAll'>) =>
   host.findAll('tbody tr').map((row) => row.findAll('th, td').map((cell) => words(cell.text())))
 
-const UNDER = 'under a minute'
+const UNDER = '<1 min'
 
 const days = () =>
   mount(SpendingDays, {

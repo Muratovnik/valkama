@@ -3,11 +3,11 @@
  * two largest units, each counted whole — `2 d 23 h`, `1 h 5 min`, `29 min`. A unit is
  * never rounded up, so a span never reads longer than it was, and the second unit keeps
  * what the first leaves out to under one of its own: 2.97 days is `2 d 23 h`, not
- * «2 days» and not «3 days».
+ * «2 days» and not «3 days». Under a minute uses the unit's short form, `<1 min` or `<1 мин`.
  */
 
 const SECOND = 1000
-/** The least span a figure counts, in milliseconds: under it a span reads «under a minute». */
+/** The least span a figure counts, in milliseconds: under it a span reads `<1 min`. */
 export const MINUTE = 60 * SECOND
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
@@ -16,8 +16,6 @@ const DAY = 24 * HOUR
 export interface SpanWords {
   /** Instead of «ago» for a span under a minute. */
   justNow: string
-  /** A span under a minute. */
-  lessThanMinute: string
   /** `{time} ago`, around a span. */
   ago: (time: string) => string
   days: (count: number) => string
@@ -36,7 +34,6 @@ export function spanWordsOf(
     days: (count) => t('time.days', { count }),
     hours: (count) => t('time.hours', { count }),
     justNow: t('time.justNow'),
-    lessThanMinute: t('time.lessThanMinute'),
     minutes: (count) => t('time.minutes', { count }),
   }
 }
@@ -53,7 +50,7 @@ const units = (larger: string, smaller: string) =>
 
 /** A span in its two largest units: `2 h 5 min`, `3 d 1 h`, `29 min`. */
 export function spanWords(milliseconds: number, words: SpanWords): string {
-  if (milliseconds < MINUTE) return words.lessThanMinute
+  if (milliseconds < MINUTE) return `<${words.minutes(1)}`
   const days = Math.floor(milliseconds / DAY)
   const hours = Math.floor((milliseconds % DAY) / HOUR)
   const minutes = Math.floor((milliseconds % HOUR) / MINUTE)
