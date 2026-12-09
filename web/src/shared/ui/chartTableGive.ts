@@ -52,17 +52,19 @@ function atFloor(cell: HTMLTableCellElement) {
 
 /** A width the small adjustment can bring into view and the headings it can use. */
 function giveTarget(frame: HTMLElement, table: HTMLTableElement) {
-  const row = table.tHead?.rows[0]
-  const headings = [...(row?.cells ?? [])]
+  const headings = [
+    ...table.querySelectorAll<HTMLTableCellElement>(':scope > thead > tr:first-child > th'),
+  ]
   const wholePast = () => table.getBoundingClientRect().width - frame.clientWidth
   if (wholePast() < CHART_TABLE_LEAST_SCROLL) return { headings, pastOf: wholePast }
-  const coreHeadings = row?.querySelectorAll<HTMLTableCellElement>(':scope > th[data-core="true"]')
-  const core = coreHeadings?.item(coreHeadings.length - 1)
+  let coreIndex = headings.length - 1
+  while (coreIndex >= 0 && headings[coreIndex]?.dataset.core !== 'true') coreIndex -= 1
+  const core = headings[coreIndex]
   if (!core) return null
   const pastOf = () =>
     core.getBoundingClientRect().right - table.getBoundingClientRect().left - frame.clientWidth
   return pastOf() < CHART_TABLE_LEAST_SCROLL
-    ? { headings: headings.slice(0, core.cellIndex + 1), pastOf }
+    ? { headings: headings.slice(0, coreIndex + 1), pastOf }
     : null
 }
 
