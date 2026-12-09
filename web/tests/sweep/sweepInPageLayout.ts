@@ -244,6 +244,39 @@ function pressPoint(index: number): Point | null {
   return null
 }
 
+/** A section table's core heading (`data-core`), measured against the frame it scrolls in. */
+export interface CoreHeading {
+  /** The heading's words, which say the column. */
+  column: string
+  owner: string
+  /** How far the heading ends past its frame's end with the frame at its start, in px. */
+  past: number
+  path: string
+}
+
+/**
+ * Every shown core heading of `scope` (the page and its panel where null), each against the frame
+ * of the table it heads (`data-region="table-frame"`): where it ends with the frame scrolled to
+ * its start, as the table opens, beside the end of what the frame shows.
+ */
+function readCore(scope: string | null): CoreHeading[] {
+  const help = window.sweepHelpers
+  const found: CoreHeading[] = []
+  for (const heading of document.querySelectorAll('[data-core="true"]')) {
+    const frame = heading.closest('[data-region="table-frame"]')
+    if (!frame || !heading.closest(scope ?? window.sweepData.whole) || !help.shown(heading))
+      continue
+    const end = frame.getBoundingClientRect().left + frame.clientLeft + frame.clientWidth
+    found.push({
+      column: (heading.textContent ?? '').trim(),
+      owner: help.owner(heading),
+      path: help.path(heading),
+      past: heading.getBoundingClientRect().right + frame.scrollLeft - end,
+    })
+  }
+  return found
+}
+
 /** The helpers of this module, by name, as `window.sweepHelpers` holds them. */
 export const layoutHelpers = {
   contextsOf,
@@ -255,6 +288,7 @@ export const layoutHelpers = {
   outOfFlow,
   overflowOf,
   pressPoint,
+  readCore,
   readForbidden,
   readOverflow,
   spaced,

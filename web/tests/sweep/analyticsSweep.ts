@@ -32,9 +32,9 @@ import { parseArgs } from 'node:util'
 import { chromium } from '@playwright/test'
 import type { Browser, Page } from '@playwright/test'
 
-import { installHelpers, readForbidden, readOverflow, watchNames } from './sweepPage.ts'
+import { installHelpers, readCore, readForbidden, readOverflow, watchNames } from './sweepPage.ts'
 import { rest, sweepReach } from './sweepReach.ts'
-import { occurrences, panelNote, scrollMiss } from './sweepRules.ts'
+import { coreMiss, holdsCore, occurrences, panelNote, scrollMiss } from './sweepRules.ts'
 import { chartViews, chooseView, discover, MEASURES, openPanel, openView } from './sweepStates.ts'
 import type { PeriodChoice } from './sweepStates.ts'
 import { daysSpanned, summarize } from './sweepSummary.ts'
@@ -90,6 +90,7 @@ if (unknown.length) refuse(`--measures names no measure of the page: ${unknown.j
 
 /** What one state of the page gave: its misses and how many points the pointer stood on. */
 interface Measured {
+  cores: number
   misses: Miss[]
   pointed: number
   state: StateName
@@ -119,6 +120,32 @@ async function overflowMisses(page: Page, state: StateName, scope: string | null
     })
   }
   return misses
+}
+
+/**
+ * The core columns of a section table in `scope` that stand out of view as the table opens
+ * (`coreMiss`): read only in a state the page or the panel has just opened in, since a mark the
+ * sweep brought into view before may have scrolled a table sideways.
+ */
+async function coreMisses(page: Page, state: StateName, scope: string | null) {
+  const misses: Miss[] = []
+  if (!holdsCore(state.width) || (state.view !== 'opening' && !state.panel)) {
+    return { misses, read: 0 }
+  }
+  const headings = await readCore(page, scope)
+  for (const heading of headings) {
+    const miss = coreMiss(state.width, heading.past)
+    if (miss)
+      misses.push({
+        class: 'overflow',
+        rule: miss.rule,
+        state,
+        path: heading.path,
+        owner: heading.owner,
+        detail: { by: miss.by, column: heading.column },
+      })
+  }
+  return { misses, read: headings.length }
 }
 
 /**
@@ -163,7 +190,9 @@ async function measure(
   const started = new Date()
   await rest(page)
   const known = await names()
+  const core = await coreMisses(page, state, scope)
   const misses = [
+    ...core.misses,
     ...(await overflowMisses(page, state, scope)),
     ...(await forbiddenMisses(page, state, { scope, names: known })),
   ]
@@ -187,7 +216,7 @@ async function measure(
       detail: { where: 'hint', said: said.said },
     })
   if (state.period === 'today') state.days = daysSpanned(started, new Date())
-  return { misses, pointed: reach.pointed, state }
+  return { misses, pointed: reach.pointed, cores: core.read, state }
 }
 
 /** One period of one section at one width: the views it opens on, every other view, the panel. */
@@ -304,12 +333,14 @@ async function main() {
   const notes: string[] = []
   const today: StateName[] = []
   let pointed = 0
+  let cores = 0
   let states = 0
   const worker = async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
       const done = await walkSection(browser, job.width, job.section, periods)
       for (const result of done.results) {
         misses.push(...result.misses)
+        cores += result.cores
         if (result.state.days) today.push(result.state)
       }
       pointed += done.results.reduce((sum, result) => sum + result.pointed, 0)
@@ -322,6 +353,8 @@ async function main() {
   }
   await Promise.all(Array.from({ length: Number(values.workers) }, worker))
   await browser.close()
+  if (!cores && widths.some((width) => holdsCore(width)))
+    notes.push('core-out read no section table core heading at a width it holds')
   const finished = new Date()
   const minutes = Math.round((finished.getTime() - started.getTime()) / 6000) / 10
   const summary = summarize(misses)
@@ -335,6 +368,7 @@ async function main() {
     perSort,
     states,
     pointed,
+    cores,
     minutes,
     calendar: { timeZone, ...daysSpanned(started, finished), today },
     notes,

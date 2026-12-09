@@ -6,7 +6,7 @@ import type { BrowserContext, Page } from '@playwright/test'
 
 import type { Hinted, MarkAround, Surface } from './sweepInPage.ts'
 import { helperScript } from './sweepInPage.ts'
-import type { Occurrence, Overflowing } from './sweepInPageLayout.ts'
+import type { CoreHeading, Occurrence, Overflowing } from './sweepInPageLayout.ts'
 import { namesIn } from './sweepRules.ts'
 import type { Point } from './sweepRules.ts'
 
@@ -91,6 +91,11 @@ export function readSurface(page: Page, aimed: string): Promise<Surface | null> 
  */
 export function readOverflow(page: Page, scope: string | null): Promise<Overflowing[]> {
   return page.evaluate((scope) => window.sweepHelpers.readOverflow(scope), scope)
+}
+
+/** Every shown core heading of a section table in `scope`, against its frame (`readCore`). */
+export function readCore(page: Page, scope: string | null): Promise<CoreHeading[]> {
+  return page.evaluate((scope) => window.sweepHelpers.readCore(scope), scope)
 }
 
 /** Every visible text of `scope`, or of the page and its panel, that holds one of `texts`. */

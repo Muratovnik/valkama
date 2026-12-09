@@ -17,6 +17,7 @@ import { MEASURES } from '@/shared/api/analyticsAddress.ts'
 
 import {
   answeringMarks,
+  coreMiss,
   expectedAmong,
   expectedOnLine,
   hintSays,
@@ -353,6 +354,25 @@ describe("whether a sideways scroll is the design's", () => {
   test('a box that does not scroll cuts its text, which is not a scroll', () => {
     assert.equal(scrollMiss(frame({ scrolls: false, maker: { kind: 'other', unit: 0 } })), null)
     assert.equal(scrollMiss(frame({ scrollWidth: 301 })), null)
+  })
+})
+
+describe("whether a section table's core column stands in its width as it opens", () => {
+  test('at 1024px and wider a core column whose heading ends past its frame is out', () => {
+    // As the change's column stood 76px past the frame at 1280px under the cost.
+    assert.deepEqual(coreMiss(1280, 76), { rule: 'core-out', by: 76 })
+    assert.deepEqual(coreMiss(1024, 12.4), { rule: 'core-out', by: 12 })
+  })
+
+  test('a heading that ends in its frame, or flush with its end, is in view', () => {
+    assert.equal(coreMiss(1440, -40), null)
+    assert.equal(coreMiss(1024, 0.6), null)
+  })
+
+  test("a phone's table is not held to its core", () => {
+    // 104px of name and five figures of 91px never fit a frame of 294px.
+    assert.equal(coreMiss(390, 265), null)
+    assert.equal(coreMiss(1023, 30), null)
   })
 })
 

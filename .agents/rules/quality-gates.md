@@ -110,6 +110,8 @@ the mark's own hint, the nearest of several, either of two within a pixel.
 Overflow reports a sideways scroll that is none of the design's: the page's,
 one widened by content out of flow, one whose content is neither a table nor a
 row of like items, and one shorter than the least target (`--period-reach`).
+`core-out` reports a core heading (`data-core`) outside its section table's frame at opening,
+at 1024px and wider. The run gives the count of core headings it measured.
 `--forbid <text>`, repeatable, counts every visible place a text stands, in the
 page and in a hint, as the product's own words: a place inside a name of the
 data shown, such as a task's title that quotes the text, is the data's, judged
