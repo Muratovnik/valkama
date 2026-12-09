@@ -123,12 +123,12 @@ export async function fetchTimeline(
   const path = '/api/analytics/timeline'
   const parameters = new URLSearchParams({
     scope: query.selection.scope,
+    id: query.selection.references.join(','),
     from: query.from,
     to: query.to,
     utc_offset: String(query.utcOffset),
     width: String(query.width),
   })
-  for (const reference of query.selection.references) parameters.append('id', reference)
   if (query.space) parameters.set('space', query.space)
   const { response, payload } = await readJsonResponse(`${path}?${parameters}`, { signal })
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`)
