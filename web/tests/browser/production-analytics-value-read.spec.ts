@@ -2,9 +2,10 @@
  * A value's side panel whose read again fails, in the real app over the browser double. The
  * oracle is the requirement (`DESIGN.md`, Analytics: nothing moves when a failure is said or when
  * the next answer replaces it): a read again of the panel's value that fails keeps what the panel
- * showed and says so beside its actions, «Could not refresh · Retry», in room the actions' row
- * keeps for it, so none of the panel's parts moves when it is said or when the retry's answer
- * takes it away. Today is read again every 30 s while it is on show, and the panel with it.
+ * showed and says so, «Could not refresh · Retry», beside its actions where their row holds both
+ * and in their place where it does not, as on a phone, so none of the panel's parts moves when it
+ * is said or when the retry's answer takes it away, and the row keeps no empty line for it at
+ * rest. Today is read again every 30 s while it is on show, and the panel with it.
  */
 import { expect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
@@ -54,8 +55,18 @@ async function placed(panel: Locator) {
   return boxes
 }
 
-for (const width of [1440, 390])
-  test(`at ${width}px a task's panel whose read again fails says so beside its actions, and nothing in it moves then or when the retry answers`, async ({
+/** Where a box stands and how large it is, or nothing where it is not laid out. */
+async function boxOf(part: Locator) {
+  const box = await part.boundingBox()
+  return box ?? { x: 0, y: 0, width: 0, height: 0 }
+}
+
+/** At each width, whether the failure's words stand beside the actions or in their place. */
+for (const [width, place, inPlace] of [
+  [1440, 'beside', false],
+  [390, 'in place of', true],
+] as const)
+  test(`at ${width}px a task's panel whose read again fails says so ${place} its actions, keeps no empty line for it, and nothing in it moves then or when the retry answers`, async ({
     page,
   }, info) => {
     const said = messages.en.analytics
@@ -89,12 +100,32 @@ for (const width of [1440, 390])
     const failed = panel.getByRole('status').filter({ hasText: said.frame.refreshFailed })
     await expect(failed).toBeHidden()
     const before = await placed(panel)
+    // The row is as tall as the tallest of what it shows: the card's link and «Add to filter».
+    const row = panel.locator('[data-part="actions"]')
+    const add = row.getByRole('button', { name: said.filters.add })
+    const link = row.getByRole('link', { name: said.detail.card })
+    await expect(add).toBeVisible()
+    await expect(link).toBeVisible()
+    const [button, anchor] = [await boxOf(add), await boxOf(link)]
+    const tallest = Math.max(button.height, anchor.height)
+    expect(tallest).toBeGreaterThan(0)
+    const rest = await boxOf(row)
+    expect(rest.height, 'no empty line under the actions').toBeLessThanOrEqual(tallest + 0.5)
 
     failing = true
     await page.clock.runFor(30_000)
     await expect(failed).toBeVisible()
     const during = await placed(panel)
-    expect(during, 'the failure said beside the actions').toEqual(before)
+    expect(during, `the failure said ${place} the actions`).toEqual(before)
+    // In the actions' place they are out of reach until the words go; beside them, in reach.
+    await expect(add).toBeVisible({ visible: !inPlace })
+    await expect(link).toBeVisible({ visible: !inPlace })
+    const words = await boxOf(failed)
+    expect(words.width).toBeGreaterThan(0)
+    expect(Math.abs(words.x - rest.x) < 1, 'the words start where the actions do').toBe(inPlace)
+    expect(words.y + words.height, 'the words inside the row').toBeLessThanOrEqual(
+      rest.y + rest.height + 0.5,
+    )
 
     failing = false
     await failed.getByRole('button', { name: retry }).click()

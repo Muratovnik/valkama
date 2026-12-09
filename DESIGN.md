@@ -4419,9 +4419,12 @@ under them dense ranked bars say the
 models and the accounts it ran on, each in its colour on the page. Its reads are the page's with
 the value's filter added, and wait and fail as the page's do: a read again that fails keeps what
 the panel shows and says «Could not refresh · Retry» beside its actions, in room their row keeps
-for it while nothing failed, so nothing under them moves when it is said or when the next answer
-takes it away; said in room of its own on a phone, it took a line and moved the panel's figures
-36px down. «Add to filter» adds the value to
+for it while nothing failed, where the row holds both on one line; where it does not, as on a
+phone, the words stand in the actions' place while the failure lasts, and the actions are out of
+reach until the retry's answer or the next one takes the words away. Either way nothing under
+them moves when it is said or taken away, and the row keeps no empty line at rest: said in room
+of its own on a phone, it took a line and moved the panel's figures 36px down, and held there,
+that line stood empty under the actions. «Add to filter» adds the value to
 its dimension's filter beside the values already there, as choosing it in the filter's menu
 does, so A and B and then C is A, B and C: the page stays on its section and the panel closes, a
 step of the history too. A value the filter holds already offers it disabled, «Already in

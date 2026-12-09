@@ -31,11 +31,10 @@
  * A task deleted since has no card to open. The first read's wait is
  * one quiet line, reported to the panel's status region (`useReadWaitReport`); a first read that
  * failed says so with a retry, and a read again that failed keeps what it showed and says so as the
- * page's bar does (`RefreshFailed`), in room the actions' row keeps for it while nothing failed:
- * on a phone, said in room of its own, it took a line under the actions and moved the figures
- * 36px down, and gave it back with the next answer. A period before that could not be read is said
- * there too: as a note under the days it moved the lists under them 25px down. A value with
- * nothing in the period says that.
+ * page's bar does (`RefreshFailed`), beside the actions or in their place (`ActionsRow`): the
+ * row keeps no empty line for it, and nothing moves when it is said or taken away. A period
+ * before that could not be read is said there too: as a note under the days it moved the lists
+ * under them 25px down. A value with nothing in the period says that.
  *
  * What a reader of the panel selects it by: the content is `data-detail="value"`, each part of it
  * `data-part` (`actions`, `figures`, `all-time`, `days`, `model`, `account`) and each figure
@@ -45,8 +44,8 @@
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import ActionsRow from '@/pages/analytics/components/ActionsRow.vue'
 import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
-import RefreshFailed from '@/pages/analytics/components/RefreshFailed.vue'
 import ValueDays from '@/pages/analytics/components/ValueDays.vue'
 import ValueFigures from '@/pages/analytics/components/ValueFigures.vue'
 import { useColourPlaces } from '@/pages/analytics/composables/useColourPlaces.ts'
@@ -341,9 +340,10 @@ const lists = computed(() =>
       <span v-whole-words="name" />
     </template>
     <template #facts>
-      <div
-        class="value-actions"
+      <ActionsRow
         data-part="actions"
+        :failed="failedAgain"
+        @retry="retry"
       >
         <a
           v-if="card"
@@ -360,12 +360,7 @@ const lists = computed(() =>
         >
           {{ addWords }}
         </VButton>
-        <RefreshFailed
-          :failed="failedAgain"
-          held
-          @retry="retry"
-        />
-      </div>
+      </ActionsRow>
       <FieldError
         v-if="notice"
         role="alert"
@@ -472,14 +467,6 @@ const lists = computed(() =>
 </template>
 
 <style scoped>
-/* What can be done with the value, on one line under its name while it fits. */
-.value-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  align-items: center;
-}
-
 /* A link to the card in the words of the page's links. */
 .value-card {
   color: var(--color-text);
