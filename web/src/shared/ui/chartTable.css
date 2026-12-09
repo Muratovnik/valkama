@@ -19,6 +19,13 @@
      (`chartTableGive.ts`), and a frame inside another starts from none. */
   --chart-table-give: 0px;
 
+  /* What the names' column gives from its floor, where the headings could not give enough. */
+  --chart-table-names-give: 0px;
+
+  /* A sliver that survives the floors comes out of the air around each cell. */
+  --chart-table-padding-give: 0px;
+  --chart-table-padding-reduced: calc(var(--space-3) - var(--chart-table-padding-give));
+
   position: relative;
   max-width: 100%;
   overflow-x: auto;
@@ -37,7 +44,7 @@
 
 .chart-cell {
   vertical-align: baseline;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) max(var(--space-2), var(--chart-table-padding-reduced));
   text-align: start;
 
   &[data-numeric='true'] {
@@ -90,9 +97,11 @@
 /* A name breaks between words and never inside one: its column is at least as wide as its
    longest word, and a table wider than its frame scrolls in it. Broken anywhere, the column kept
    to its least 8em on a phone and «понедельник» lost its last letter to the next line. A name
-   of one long run, an id, wraps at its hyphens. */
+   of one long run, an id, wraps at its hyphens. Where the table would run a sliver past its frame
+   and the headings could not give it, the names' least gives it (`chartTableGive.ts`): a longer
+   word still holds the column. */
 .chart-name {
-  min-inline-size: 8em;
+  min-inline-size: calc(8em - var(--chart-table-names-give, 0px));
   color: var(--color-text);
   font: inherit;
   overflow-wrap: break-word;

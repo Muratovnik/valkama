@@ -187,7 +187,7 @@ class PlanningRouting:
                     names_by_scope[item["name"]] = _space_names(store)
                 finally:
                     store.close()
-            except (sqlite3.Error, scopes.ScopeError, ContractError):
+            except sqlite3.Error, scopes.ScopeError, ContractError:
                 # A store that does not open, or opens and names no valid identity,
                 # is one unread source; the walk goes on to the next.
                 observed.append((item, None))
@@ -420,7 +420,7 @@ class PlanningRouting:
             for space_ref in first.values():
                 try:
                     opened.append(held.enter_context(self.store_connection(space_ref)))
-                except (PlatformHttpError, scopes.ScopeError, ScopeError, sqlite3.Error):
+                except PlatformHttpError, scopes.ScopeError, ScopeError, sqlite3.Error:
                     continue
             yield tuple(opened)
 

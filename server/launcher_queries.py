@@ -94,7 +94,7 @@ def main(argv: Sequence[str]) -> int | None:
         else:
             port = int(options.get("--port", "8642"))
             result = launcher.listener_status(options.get("--directory"), port=port)
-    except (ValueError, launcher.LauncherError):
+    except ValueError, launcher.LauncherError:
         return None
     write_utf8()
     print_document(result)

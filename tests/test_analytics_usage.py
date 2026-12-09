@@ -13,6 +13,8 @@ from server.analytics import usage
 from server.planning import live_sessions
 from server.planning import usage as item_usage
 from server.projects import project_registry
+from server.telemetry import usage_collect
+from server.telemetry.usage_states import BACKGROUND
 from tests.analytics_fixtures import DAY, HOUR, UsageStore, day, stamp, tokens_sum
 
 #: A project value with nothing to name: work on an item that names no project.
@@ -334,6 +336,44 @@ class GroupTests(UsageStore):
             executors[1],
         )
 
+    def test_executor_background_is_clipped_and_does_not_change_work(self) -> None:
+        _, selected = self.item("Selected")
+        _, outside = self.item("Outside")
+        self.segment("session", 5, 15, item=selected, model="first")
+        run = self.runs["session", ""]
+        self.conn.executemany(
+            "INSERT INTO usage_run_states(run_id, ordinal, state, started_at, ended_at, seconds,"
+            " work_item_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                (run, 0, BACKGROUND, stamp(15), stamp(35), 20, selected),
+                (run, 1, BACKGROUND, stamp(35), stamp(45), 10, outside),
+            ],
+        )
+        self.conn.commit()
+        request = {
+            "from": stamp(10),
+            "to": stamp(40),
+            "group_by": "executor",
+            "work_item": selected,
+        }
+
+        measured = self.read(**request)
+        together = self.read(**{key: value for key, value in request.items() if key != "work_item"})
+        uncertain = self.read(**{**request, "model": "first"})
+
+        self.assertEqual(measured["total"]["agent_seconds"], 5)
+        self.assertEqual(measured["rows"][0]["agent_seconds"], 5)
+        self.assertEqual(
+            measured["background"],
+            {"seconds": 20, "executors": {"session": 20}, "unavailable_filters": []},
+        )
+        self.assertEqual(together["background"]["seconds"], 25)
+        self.assertEqual(uncertain["total"]["agent_seconds"], 5)
+        self.assertEqual(
+            uncertain["background"],
+            {"seconds": None, "executors": {}, "unavailable_filters": ["model"]},
+        )
+
     def titled(self, session: str, *records: dict, client: str = "claude") -> None:
         """A session whose transcript holds these records, as its client writes them."""
 
@@ -618,6 +658,50 @@ class ProjectTests(UsageStore):
             groups[self.both]["combinations"],
         )
         self.assertIsNone(groups[self.alpha]["combinations"])
+
+    def test_a_codex_thread_no_session_row_places_stands_in_the_folder_its_rollout_names(
+        self,
+    ) -> None:
+        # A thread Valkama found under the Codex root, with no session row.
+        self.segment("crawled", 500, 560)
+        self.rollout_folder("crawled", self.beta_root / "src")
+        # A session row that names no folder: its run's folder places it.
+        self.session("bare", client="codex")
+        self.segment("bare", 560, 570)
+        self.rollout_folder("bare", self.alpha_root)
+        # A folder no project holds places nothing.
+        self.segment("elsewhere", 570, 590)
+        self.rollout_folder("elsewhere", self.root / "outside")
+        self.assertEqual(330.0 + 60, self.read_day(project="beta")["total"]["agent_seconds"])
+        self.assertEqual(300.0 + 10, self.read_day(project="alpha")["total"]["agent_seconds"])
+        read = self.read_day(group_by="project")
+        self.assertEqual(
+            [
+                ("several", 200.0),
+                ("beta", 130.0 + 60),
+                ("alpha", 100.0 + 10),
+                (None, 50.0),
+                ("unknown", 20.0 + 20),
+            ],
+            [
+                (
+                    "several"
+                    if row["group"]["project"]["combinations"]
+                    else "unknown"
+                    if row["group"]["project"]["unknown"]
+                    else row["group"]["project"]["id"],
+                    row["agent_seconds"],
+                )
+                for row in read["rows"]
+            ],
+        )
+
+    def rollout_folder(self, session: str, folder: object) -> None:
+        self.conn.execute(
+            "UPDATE usage_runs SET state = json_object(?, ?) WHERE id = ?",
+            (usage_collect.FOLDER, str(folder), self.runs[session, ""]),
+        )
+        self.conn.commit()
 
 
 class ComparisonTests(UsageStore):
@@ -978,10 +1062,10 @@ class RefusalTests(UsageStore):
                 self.assertEqual("invalid_request", body["error"]["code"])
                 self.assertTrue(body["error"]["message"])
 
-    def test_a_refusal_for_a_dimension_names_all_ten(self) -> None:
+    def test_a_refusal_for_a_dimension_names_all_twelve(self) -> None:
         _, body = self.answer(**{"from": day(0), "to": day(1), "group_by": "colour"})
         message = body["error"]["message"]
-        self.assertEqual(10, len(usage.DIMENSIONS))
+        self.assertEqual(12, len(usage.DIMENSIONS))
         for name in usage.DIMENSIONS:
             self.assertIn(name, message)
 

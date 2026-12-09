@@ -40,8 +40,12 @@ python valkama.py <command> [options]
 | `transcripts purge [--session ID]... [--before DATE] [--dry-run]` | delete archived transcripts now, on request, whatever retention says; prints counts only; see [The transcript archive](client-hooks.md#the-transcript-archive) |
 | `usage rebuild --session ID [--agent ID] \| --all [--dry-run] [--json]` | read a session's usage run again from its transcript; see [`usage rebuild`](#usage-rebuild) |
 | `usage pauses [--since WHEN] [--until WHEN] [--client NAME]... [--project ID] [--json]` | how much of the prompt cache model requests read after pauses of each length, per client, role, model and sign-in; reads only; see [`usage pauses`](#usage-pauses) |
+| `usage context [--since WHEN] [--until WHEN] [--item REF] [--session ID] [--by class\|source\|listing] [--limit N] [--json]` | what the model context of agent work held over a period and what it cost, by class and source. See [`usage context`](#usage-context) |
+| `usage timeline (--session ID \| --item REF \| --items REFS \| --goal REF) [--since WHEN] [--until WHEN] [--width N] [--space KEY] [--json]` | read the stored state and call tracks, their coverage and clock totals. See [`usage timeline`](#usage-timeline) |
+| `usage waits [--since WHEN] [--until WHEN] [--by state\|tool\|class\|program\|hook] [--limit N] [--json]` | read measured holding time, call runtime and long cases. See [`usage waits`](#usage-waits) |
 | `quota import --source FILE` | import subscription quota samples from a JSON-lines file, one window a line; importing again keeps nothing twice. The format is in [the connection contract](../connection-contract.md#subscription-quota-samples-and-accounts) |
 | `migrate work-model [--item-projects FILE] [--dry-run [--into DIR]]` | carry a store Valkama 2.9 left to the work model, once, with every session stopped; see [Migrating a 2.9 store](store-upgrades.md#migrating-a-29-store) |
+| `migrate 3.1 [--dry-run [--into DIR]]` | carry a store Valkama 3.0 left to this build, once, with every session stopped, then read every usage run again before letting the store go, with progress on stderr; see [Migrating a 3.0 store](store-upgrades.md#migrating-a-30-store) |
 | `attach NAME PATH [--label TEXT]` | attach another database file as a scope. A copy carries the identity of the store it was taken from, so a file that carries the identity of the main store, of an entry that recorded it or of a readable listed file is refused, since one store is read from one file. The refusal names that entry without calling either file a copy and, for an attached entry, says to detach it if it is the copy. The file's store is recorded unless the main store, or a listed file without a record of its store, cannot be read at that moment, since that file might be the store it was copied from; then it is listed without a record. A file that cannot be read when it is attached is recorded as unread instead, and holds back no later attach. Each attach also records the store of each listed file without a record once the main store and every such file, unread ones aside, can be read, when no other listed file carries the same store; two files that carry one store keep no record, and the order of the list decides between them. An attach reads these files within about a second in all, so locked files do not hold the list for long; a file it has not read by then counts as one that cannot be read. A refusal is printed as a message and the command exits non-zero. One attach or detach changes the list at a time: one that finds another under way waits for it, up to five seconds, and then refuses with "try again" and changes nothing |
 | `detach NAME` | drop a scope from every view; the file is untouched. Waits for another attach or detach, and prints a refusal as a message, as `attach` does |
 | `scopes [--json]` | list attached scopes and their Planning spaces. One store is read from one file, X: the main store, else the entry that recorded the store when attached, else the first readable file on the list that carries it. Every other file that carries the store is set aside: it shows `SET ASIDE: carries the same store as 'X', which is read instead; if 'X' is the copy, detach it` in place of `ok` (`SET ASIDE: carries the same store as the main store 'personal', which is read instead` when X is the main store), and none of its spaces are listed. The set-aside file is usually a copy, but not always: a store attached while its file could not be read records none, so a copy attached before that file is back is recorded and read, and the store's own file is set aside; detaching the copy makes the store's own file the one read again. A file is not read in place of a recorded entry even while that entry's file cannot be read. The main store is X only while it can be opened: with the main store unreadable, a file that carries its store is listed as read. A file that now holds another store than the one it recorded shows `SET ASIDE: the file holds another store than the one attached as 'NAME', not read`. With `--json` each scope carries `available`, `reason` (`null`, `store_unreadable`, `store_ambiguous` for a set-aside file or `store_replaced` for a replaced file) and `detail`, the text after `SET ASIDE: ` |
@@ -197,6 +201,80 @@ as `--project` takes it, and `space`, which narrows it to the runs with work a
 planning space holds; the command has no option for a space. The Analytics
 page's «Pauses» section draws it, narrowed to the space and project the page is
 scoped to.
+
+## `usage context`
+
+`usage context [--since WHEN] [--until WHEN] [--item REF] [--session ID] [--by
+class|source|listing] [--limit N] [--json]` reports what the model context of agent
+work held over a period and what it cost: the tokens of each kind, the cost estimate,
+the records the tokens came from and how many of them were estimated, by the class of
+their source (`base`, `instructions`, `skill`, `tool`, `hook`, `reminder`, `subagent`,
+`user`, `compaction`, `output`, `advisor`, `unattributed`) and by source. It reads what
+the background usage reader recorded; it opens the store read-only and changes nothing.
+
+`WHEN` is a date, the start of that day in UTC, or a time with its offset
+(`2030-03-04T10:00+02:00`). `--until` defaults to now and `--since` to 30 days
+before `--until`. A stretch of work that crosses either edge counts the part of it that
+falls inside, by time. `--item` (a reference such as `MAIN-12`, or a `work_item_id`)
+reads only the work on that item, a goal's or a stage's with everything under it.
+`--session` reads only that session's work, with its subagents'. `--by` says what the
+sources are:
+
+- `source`, the default: each class and subject, such as the tool `Bash`, an MCP
+  server's tool `mcp:valkama/get_work_item`, a skill's name, or the skill listing `*`;
+- `listing`: the skills of the skill listing, the listing's tokens shared out among them
+  by the characters of each skill's lines, so they add up to the listing exactly;
+- `class`: none, the classes alone.
+
+`--limit` (1 to 50, 10 by default) is how many sources are listed; the rest are one line.
+
+Last, whatever `--by` is, it lists up to `--limit` skills with what the requests made while
+each ran spent: from the record that brings the skill's call into the context to the end of
+that turn, with every subagent launched in that time. These lines are not a split: a
+request counts under every skill running when it was made, so they overlap the classes,
+the sources and one another, and are in no total.
+
+`--json` prints one object whose `interface_version` is `valkama-usage-context`; its
+fields and how they add up are in
+[the connection contract](../connection-contract.md#what-agent-works-context-held).
+Fields are only ever added to it. `GET /api/analytics/context` answers the same object
+under `context`, with the period as `from` and `to`, and the MCP tool
+`read_context_usage` returns it to an agent, held to 12 000 characters: past them its
+last skill windows go first, then its last sources join the rest, and `truncated` says so.
+
+## `usage timeline`
+
+Choose one scope with `--session`, `--item`, `--items` (comma-separated
+references), or `--goal`. Use `--space` to resolve short references in a
+particular planning space. Both timeline commands accept dates in UTC or times
+with a UTC offset. The default window is the 30 days ending at `--until` or now.
+
+```sh
+valkama usage timeline --item MAIN-42 --since 2026-12-01 --width 1280 --json
+```
+
+The report shows work, waiting and idle time on session and subagent tracks. Item
+strips also show recorded workflow states and time held without activity. Use
+`--width` (1–4096, default 1280) to choose the display resolution. The report
+limits the number of drawn tracks and includes totals for the remaining tracks.
+Coverage shows which runs have a timeline and why one may be unavailable.
+`--json` returns the `valkama-usage-timeline` envelope.
+
+## `usage waits`
+
+Read the whole period or choose one of the timeline scopes. Use `--project`,
+`--client`, or other usage filters to narrow the period. Group by state (the
+default), tool, command class, program, or hook with `--by`.
+
+```sh
+valkama usage waits --goal MAIN-42 --since 2026-12-01 --by class --limit 5 --json
+```
+
+Each group reports the number of cases, time measured as holding the agent,
+time spent running when recorded, and the median and 90th percentile of measured
+holding time. `--limit` controls how many long examples each group returns.
+`--json` returns the `valkama-usage-waits` envelope. In Analytics, select a long
+example to open its moment on the timeline.
 
 ## `usage rebuild`
 

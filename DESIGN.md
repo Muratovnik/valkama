@@ -1066,9 +1066,11 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   table still runs past its frame, it scrolls at `close`. For «Today» at $147,734 a day, the
   side panel of every value reached 137px past the frame under time at the second step and
   10px at `close`. A table whose page marks a core (`data-core`) fits when its core does.
-  The columns after it can be reached by scrolling at every step. The tables of one section
-  stand at one step and on one set of columns. Their names' column takes the widest of their
-  names' widths there, and
+  The columns after it can be reached by scrolling at every step. A scroll of less than 24px
+  is given back first by the headings at their floor and then by the names' column. The
+  context table in Russian at 1024 px scrolled 3 px before the names could give it back.
+  The tables of one section stand at one step and on one set of columns. Their names' column
+  takes the widest of their names' widths there, and
   the figures share the rest alike, so a column stands at one edge in each; laid out by its own
   words, each of the two tables of the work outside goals in Volumes stood its categories up to
   25px off the other's. Stacked by a phone's width alone, Agent decisions left «What
@@ -1157,7 +1159,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   and a chart period's, lets the pointer and a press through to what it covers. Where a hint
   stands follows what it is to its element, never a side its place writes: a detail stands
   below its element from the element's start, 6px off and at most 20rem wide, and above it only
-  where the window has no room below; a name stands below its icon, centred. A cut text's
+  where the window has no room below; a name stands below its icon, centred. A hint above its
+  element casts its shadow up, away from it: cast down, at 390px it dimmed the keyboard's ring
+  round the timeline's stop under it. A cut text's
   hint stands nowhere beside it: its whole words are laid over the cut ones, the first letter
   on the cut text's first letter in the type and ink of the line it stands in and on the ground
   under that line, never in the look of a run the text starts with, as code, a link or emphasis
@@ -1174,8 +1178,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   edge instead, a board tile's title cut at its third line lay on one line across the next
   columns over 38px of empty frame; laid from the first letter, the whole words over a table's
   column heading, whose lines end at the column's end, stood inside the column, narrower than
-  it, broke words in two and left the clamp's second line showing beside them. Where the window
-  has no room under it for all its lines
+  it, broke words in two and left the clamp's second line showing beside them. A column narrower
+  than a readable line (16 characters of its type) lets the whole words grow to that width.
+  The words keep the clamp's alignment and cover the adjacent column. Where the window
+  has no room under it for all its lines,
   it stands higher, 8px short of the window's bottom edge. A label a narrow place
   hides whole, as the icon rail's and the board's sign-only action's, is hidden rather than cut:
   no letter of it is on screen to lay its words from, and a glyph beside it hidden from assistive
@@ -1249,7 +1255,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   a row's past the list view's table — on the left where the right has no room, on the roomier
   side drawn narrower down to 12rem where neither holds it, and above its element where neither
   has even that, or where, drawn that narrow, it comes out taller than the window holds 8px
-  short of its top and its foot: there it takes its whole width. A list of rows wide enough to
+  short of its top and its foot: there it takes its whole width. A grid hint needs enough room
+  for its figures and a readable line of names up to 16 characters wide. It stands over its
+  mark when neither side has that room. A list of rows wide enough to
   hold a hint (`data-hint-list="wide-rows"`), as the settings sheet and a card's checklist are,
   keeps it inside its element's own row instead: beside the element on the side of the row with
   more room, level with the row's top, over the row's own label and no other row, and drawn as
@@ -1343,7 +1351,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   is — the period's hint does not list it, it draws nothing, and its table cell, a small chart's
   hint and the section table's cell read «0 мин» — while the period's total, the value's figure
   over the span and the section's total count it. A total under the unit, the running minute or
-  a whole day under a minute, keeps its words.
+  a whole day under a minute, uses the same short unit as the card, inspector and Volumes
+  (`<1 min` in English and `<1 мин` in Russian).
   `PeriodColumns` stands a column per day or hour, stacked by a few series. `SmallMultiples`
   draws one small chart of the span per leading value, all on one scale whose top is written
   once over them, each with its name on one line and its figure; the folded tail shares the
@@ -1695,6 +1704,70 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   arrows. Rows that are no part of
   the whole close it by name and figure under the legend, their figures ending with the
   legend's. Its table twin is `RankedBarsTable`.
+- **Timeline tracks:** `TimelineTracks` draws where the time of a session and of its subagents
+  went, state by state along one time axis that zooms and moves: a tree of rows (`treeRows`),
+  each a name and a lane (`TimelineLane`) drawn as bands of one SVG, the main track open with its
+  calls under it and a subagent folded under the track that started it. A look says first by its
+  height what it is, which needs no colour and holds on a mark a pixel wide: work — the model, a
+  tool, a hook, compaction — fills the lane's band; time observed outside work — a person, the
+  model service, another agent, a run's own background command — stands as the band's lower
+  half; time nothing observed is bare, an outline round the whole band in its hue's dim tone with
+  the ground showing through, the least mark of a lane; under the pointer or the keys its outline
+  lifts and the ground stays inside it. So work, a wait and no observation read
+  apart in grey too. Two looks of one height may stand side by side, so each such pair stays as
+  far apart as the palette's neighbours in a stack, the gap measured by the outline it draws:
+  work is solid, three states in a hue and compaction in the light neutral; outside work a wait
+  for another agent is the darker neutral and one for the model service the sixth hue, both
+  solid, and a wait for a person and the background command the soft tone of their hues, a
+  quarter toward the ground, the background's blue being too near the sixth hue solid. Every
+  filled look stands at 3:1 or more on the ground, as a chart's mark does, so a wait is quiet by
+  its height, not by a faint colour. Within a height a look is told apart by its colour, its
+  hint and the legend, which names each look the lanes draw beside a swatch in its tone and its
+  shape — whole, the lower half, an outline: every wait for a person is one look, and every wait
+  for another agent, a subagent or the main session, is another, the hint saying which. A pixel of
+  a track's lane that a state thinner than a pixel stands in shows one look: the one that took the
+  most of the pixel's time, a part wider than a pixel counting by its share of it, at that look's
+  height, and on a tie the look met first; a gap can win it, drawn as the line its outline makes.
+  So the same short states read alike wherever they fall on a pixel, and no state shows longer
+  than it was. The pixel takes the pointer and its hint lists the stretches in it; the keys still
+  stop on each, its ring drawn round it over every mark and pixel of the lane, a stop's at the
+  field's ends a ring's room inside them, whole, since the lane clips what it draws there (a
+  choice that can be reversed), and in a forced palette in its colour of a selection. A part wider than a pixel draws as before; the calls and
+  a card's strip draw each part as it is. Hours when no track works, half an hour or more, fold into a mark 56px wide
+  that names its length on the axis in its largest unit, «⋯ 7 h ⋯», whole in its hint; a
+  stretch the fold holds whole draws nothing, and the keys pass it. The axis writes each of its
+  words only where it keeps a space from every other and stands inside the axis: a fold's length
+  first, then each day's first moment, then the other moments, and a fold with no room for its
+  length its bare «⋯». Over the axis the whole scope stands as columns of how busy it was
+  against the busiest, with the frame of the part shown, a slider dragged by any pointer and
+  moved by the keys, edged by a line of the ink between two of the ground so it stands at 3:1 or
+  more on the bare ground and on a column, and ringed inside that edge when the keys hold it;
+  it says the part shown by the clock, with each end's day where that part crosses midnight.
+  The overview and the axis stay at the top of the page while the rows scroll under them. A
+  stretch still running reaches now and is hatched, the one sign of a figure not final yet, and a
+  pixel it stands in is hatched with it, whichever look won the pixel — a choice that can be
+  reversed, for one hatching only the pixel a running stretch wins; one
+  whose card may still move is underlined in the ink; one on another card is muted and its hint
+  names that card; the legend names the hatch and the underline while they stand. Each stretch
+  is a picture named by its whole sentence and hinted with its state, its two ends, each with its
+  day where they fall on two, its length and its card, a call with how long it held its agent
+  and how long it ran. A card's strip stands over the tracks, its claim, its state, its
+  questions and its stretches with no work, each span drawn whole through the folds and ending a gap short of the next, its words inside
+  it where they fit, a state marked along its top in its category's tone; no work is a part
+  without a value, filled in the lighter neutral's quiet tone under its row's own name, never
+  the gap's outline, since no work was observed where a gap observed nothing. The words are in
+  the ground's ink, and every row's fill stands at 4.5:1 or more to them, lifted or not, and at
+  3:1 or more on the ground: the claim, the state and no work in that quiet neutral, a question
+  in the hue of a wait for a person, whole; a forced palette writes them in its ground. The names stand
+  beside the lanes while the tracks are 580px wide or more and over them below; a name cut short
+  shows whole in its hint under the pointer and while the keys are on its row. Buttons under
+  the tracks zoom out, in and back to the whole scope at every width. The rows walk as a tree's
+  do; → goes into a lane, ← and → walk its stretches, Home and End go to its ends, + and − zoom
+  about the stretch, and ← from the first goes back to the row; Ctrl with the wheel zooms about
+  the pointer and the wheel sideways moves along. A read in progress holds the places of the
+  overview, the axis and three rows of empty lanes where the read draws them, the one loading
+  panel laid over the rows; a scope with no work says so (`DataEmptyState`), and a reread under
+  way says over the tracks how much of it is done.
 - **Details walked from the keyboard:** a text that is no control and whose hint is a detail —
   a whole id or date where the line prints its start, an exact figure, how a figure is counted —
   is a Tab stop always, by the rule a cut text follows while it is cut (`cutTextStops`), so focus
@@ -3670,6 +3743,13 @@ narrows it as it narrows the board, and «All spaces» reads every space of the 
 service writes, the one store usage is counted in. The quota is each
 account's and no space's: no scope narrows it.
 
+The Timeline draws recorded state and call tracks for sessions, work items and
+goals. Subagents keep their own tracks. The work-item strip shows workflow states
+and time held without activity by the holder. Coverage shows when some runs have
+no stored timeline. The Waits section groups measured holding time and running
+time separately. Selecting a longest example opens its exact moment on the
+Timeline within the current Analytics view.
+
 Each column has one scroll: the rail scrolls, the panel scrolls, and inside the panel only a
 dimension's table scrolls up and down, in its own frame about the window's height. Only a row
 of periods or a table wider than its column scrolls sideways, in a frame of its own. Held to
@@ -3853,6 +3933,18 @@ second beside it; the card's Agents tab names them alike, and a task's side pane
 says the second of all time. Under one name, «Work», a card's 7 h 38 min beside the 11 h 14 min
 Analytics gave the same task read as two answers to one question.
 
+How long a run waited for its own background work after its turn ended is «Background» («Фон»):
+not work, so no figure of work, total or share counts it, and it stands beside work under that
+word wherever a session's work is said whole. A session's row at the head of a card's Agents tab
+has it on a row of its own right under the session's, its figure in the column of the session's
+time and what it is in the figure's hint; an executor's side panel in Analytics says it between
+the session's agent time of all time and its cost, with what it is in that block's «ⓘ», and «No
+background» where there was none, so the block keeps its rows. The all-time figure adds a
+session's runs. Executors' period report reads the timeline's background states at the chosen
+period. The time tile names their sum and the table places each executor's background beside
+its agent time. A filter whose dimension those states cannot supply leaves the background
+cells without a figure and the tile says why. Work, cost and share retain their own measures.
+
 Words are said once, where they belong. A value carries a short label, never a sentence. A
 caveat common to a section is said once, in an «ⓘ» at the section's heading, never per block:
 that the time of agents working at once adds up, two agents for an hour each making two hours,
@@ -3870,8 +3962,8 @@ line, and on a narrow screen the way back over the section names nothing a secon
 sentence longer than 90 characters, and each caveat stands in its section's «ⓘ» alone.
 
 The rail holds a tile for the overview, one for the token kinds, two for the subscription
-quota — «Five hours» and «Week» —, an entry for «Pauses» and one tile for each dimension of the
-read: account, organization, project, task, executor, role, launch class, model, effort and
+quota — «Five hours» and «Week» —, an entry for «Pauses», a tile for «Context composition» and
+one tile for each dimension of the read: account, organization, project, task, executor, role, launch class, model, effort and
 environment. «Pauses» shows how much of the prompt cache a model request read after a pause of
 each length, a table per client, role, model and sign-in with a line per bucket of pause its
 requests fell in. The tables are stacked, and every one has the same seven columns at the same
@@ -3895,6 +3987,29 @@ first moment of the read. A first read can outlast the browser's wait, so the se
 many runs it has parsed and the page asks again, saying how far it got in the wait's one panel,
 on a line the panel holds from the wait's first moment (`PlatformStatePanel`'s `waitDetail`): a
 line of its own over the panel pushed it 41 px down and was a second sign of the one wait.
+«Context composition» shows what the period's requests held in their context: the period read
+grouped by source with the skill listing's shares (`useContextRead`), with the page's filters and
+scope, asked whatever section is on show, since its tile says the class with the most tokens, its
+share, how many classes there were and a bar of their shares, as the token kinds' tile does. Its
+section has the period's tokens and cost, the classes ranked by tokens with «Not attributed»
+closing them, and one tree table: class, source, and under the skill listing each skill's share
+of it, the first five and «Other N». The table has six columns — the name, the cost, what the
+source added, the cache reads, the cache writes and the input — sorted by cost first; what the
+model answered and how many calls brought a source stand on a line under its name, as the owner
+chose. No column is hidden at any width: a table wider than its frame scrolls in it, the names
+held at its start, and every row asks the names' column the width of the third level and the
+frame keeps its scrollbar's room, so opening a row moves no figure: the scrollbar coming moved
+each 10px. Sorted by its names, each level of the tree stands in the order of its names.
+«Not attributed» is the last row whatever the sort, its reasons in its
+hint, and a row's hint says how much of it is measured. A skill's window — what requests cost
+while it ran — is a line of its own under the skill's name, after the row's own line and saying
+it is the window's, in no sum and no bar; that windows overlap is
+said in the «ⓘ» with the split's other caveats. While runs wait to be read again a note over the
+figures says how far reading has come, and the rows a turn still running wrote say «running»
+under a note that the session is open. A first read that fails says so with a retry; a read again
+that fails keeps the figures, and the bar says so as it does for the page's own read. A source is
+no filter of the page, so its rows add none to the filter. Each opening
+of the section is counted (`context_open`).
 «Account» is the subscription account the work was spent on (`seat`), «Organization» the
 organization it was billed to; an old link's `account` filter still filters by organization.
 «Executor» lists the sessions of agents that did the work; planning calls a session by the same
@@ -4003,9 +4118,10 @@ overview, the table's lines and its total, the tokens by kind — none of them e
 changed most: which account that work ran under is not known, so a percent read the readings
 starting to place the work as growth, a rise of thousands of percent on an account that had
 worked all along. The rail's tile says it in words of its own, «Not known before», where the
-table and the cards say «Account not known before»: beside the tile's total the whole phrase cut
-«6 h» into an ellipsis by 9px at 1440px. The Russian table says «Ранее неизвестен», as short as
-a figure, where the rail keeps «Раньше не определён». Work with no value in the dimension, or of a value
+cards say «Account not known before»: beside the tile's total the whole phrase cut «6 h» into an
+ellipsis by 9px at 1440px. The table says it in a figure's width, «Unknown before» and «Был
+неизвестен», where the Russian cards say «Ранее неизвестен» and the rail «Раньше не определён».
+Work with no value in the dimension, or of a value
 nobody can place — an unknown model — is ranked where its figure puts it, in the neutral colour;
 a list of free text sets it apart after its values instead, with its bar on their scale. A value
 keeps one colour on the whole page: in its tile, its bar, its small chart and its share of
@@ -4036,7 +4152,12 @@ says why it has no figure says it in a figure's width, in every language: «Ра
 «Без токенов», «Оба без цены», «No price before»; the heading over it names the period it is
 compared with, and the section's tiles say the whole sentence. In whole sentences, «Нет цены ни
 в одном периоде» made the change's column 215px wide and stood the change 76px past the frame
-at 1280px.
+at 1280px. With the rail widened by the context composition's entry, the change's column has
+136px at 1280px in Russian under the tokens: «Account not known before», 186px, and «Ранее без
+токенов», 142px, stood the change past the frame, and the table says «Unknown before», «Был
+неизвестен» and «Токенов не было», none of them over 131px. The English column has 162px there:
+«No tokens in either», 139px, and «No price in either», 129px, keep their meaning, where «in
+both» read as perhaps in one.
 
 The second dimension is the section's, not the table's: «Split by» in the section's heading
 chooses it, and the ranked bars, the small charts, the period columns and the table all read
@@ -4297,19 +4418,25 @@ item, the panel reads nothing and has no such block. Without either, a week's
 cost in the panel beside the card's larger one read as two answers to one question. What
 qualifies them — that the cost is an
 estimate at API prices, what the tokens count and, read by the minute, that a minute's figures
-are shared out — the section's «ⓘ» says under the panel, so the «ⓘ» «About these figures» that
-ends the figures' heading says it for the value's own read, once and in that «ⓘ» alone,
-never as a line of the panel. Its days are the page's period and step with
-the period before marked, one series in the value's colour, its steps read with the panel's
+are shared out — the section's «ⓘ» says under the panel, so the «ⓘ» «About the period's
+figures» that ends the figures' heading says it for the value's own read, once and in that «ⓘ»
+alone, never as a line of the panel; an executor's «All time» has its own, «About the figures of
+all time», so a reader hears which figures each speaks of. The names of both lists set one column
+for both, so their figures start at one edge: each list sized by its own names, «Share of the
+whole» set the period's figures 41.6px right of those of all time under them. Its days are the
+page's period and step with the period before marked, one series in the value's colour, its steps read with the panel's
 answers; when they could not be read the days draw no mark and the panel says so beside its actions,
 as a read again that failed: said in a note under the days, it moved the lists under them 25px down;
 under them dense ranked bars say the
 models and the accounts it ran on, each in its colour on the page. Its reads are the page's with
 the value's filter added, and wait and fail as the page's do: a read again that fails keeps what
 the panel shows and says «Could not refresh · Retry» beside its actions, in room their row keeps
-for it while nothing failed, so nothing under them moves when it is said or when the next answer
-takes it away; said in room of its own on a phone, it took a line and moved the panel's figures
-36px down. «Add to filter» adds the value to
+for it while nothing failed, where the row holds both on one line; where it does not, as on a
+phone, the words stand in the actions' place while the failure lasts, and the actions are out of
+reach until the retry's answer or the next one takes the words away. Either way nothing under
+them moves when it is said or taken away, and the row keeps no empty line at rest: said in room
+of its own on a phone, it took a line and moved the panel's figures 36px down, and held there,
+that line stood empty under the actions. «Add to filter» adds the value to
 its dimension's filter beside the values already there, as choosing it in the filter's menu
 does, so A and B and then C is A, B and C: the page stays on its section and the panel closes, a
 step of the history too. A value the filter holds already offers it disabled, «Already in

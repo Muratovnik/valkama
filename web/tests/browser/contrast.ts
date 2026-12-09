@@ -121,16 +121,23 @@ function luminanceOf(colour: string): number {
 }
 
 /**
- * A token's colour (`--name`), or a colour CSS names such as a forced palette's `LinkText`, in
- * the form a computed style reports it, read through a probe, so a drawn colour can be held to
- * the colour a rule names rather than to another element's ink.
+ * A colour in the form a computed style reports it, read through a probe: a token (`var(--…)`)
+ * or a forced palette's system colour (`Highlight`), so a drawn colour can be held to the one a
+ * rule names rather than to another element's ink.
  */
-export const tokenInk = (page: Page, token: string) =>
-  page.evaluate((name) => {
+export const cssInk = (page: Page, colour: string) =>
+  page.evaluate((named) => {
     const probe = document.createElement('span')
-    probe.style.color = name.startsWith('--') ? `var(${name})` : name
+    probe.style.color = named
     document.body.append(probe)
     const ink = getComputedStyle(probe).color
     probe.remove()
     return ink
-  }, token)
+  }, colour)
+
+/**
+ * A token's colour (`--name`), or a colour CSS names such as a forced palette's `LinkText`, in
+ * the form a computed style reports it (`cssInk`).
+ */
+export const tokenInk = (page: Page, name: string) =>
+  cssInk(page, name.startsWith('--') ? `var(${name})` : name)

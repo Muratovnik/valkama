@@ -1,4 +1,5 @@
 /* How much work an item took: its line on the card, the Agents tab and the work a goal holds. */
+import { contextSourceMessages } from '@/shared/i18n/contextSourceMessages.ts'
 
 export const workItemUsageMessages = {
   en: {
@@ -13,7 +14,7 @@ export const workItemUsageMessages = {
       noPrice: 'no price',
       onTheSide: 'on the side',
       lineMeaning:
-        'Work on the clock is the time that passed: waiting for a script counts, waiting for a person or a computer that was off does not.',
+        'Work on the clock is the time that passed: waiting for a script within a turn counts; waiting for background work after a turn, for a person or a computer that was off does not.',
       lineChildren: 'With the work of its items.',
       lineDetails: 'Details are on the Agents tab.',
       parallel:
@@ -29,6 +30,10 @@ export const workItemUsageMessages = {
       processedNote: 'Input, cache writes and output. Reads from the cache are counted apart.',
       ownRun: 'The session itself',
       wholeSession: 'Whole session',
+      background: 'Background',
+      noBackground: 'no background',
+      backgroundNote:
+        'How long the session’s agents waited for their own background work after a turn ended, added up over its agents. It is not work and is in none of its figures.',
       noItem: 'No task',
       failed: 'Could not read how much work this took.',
       rootOwn: 'Its own work',
@@ -56,6 +61,19 @@ export const workItemUsageMessages = {
       quotaNote:
         'Assumes a quota is spent in proportion to the API price, which no published formula confirms. It leans high: the week’s percent holds work no stretch here records.',
       quotaUnknown: '≈\u{A0}{share} of its cost is on no account that can be shown.',
+      context: {
+        caption: 'What the context went to',
+        captionTree: 'What the context went to, with the contents',
+        under: '<\u{A0}{percent}',
+        rest: 'Other',
+        unattributed: 'Not attributed',
+        running: '{name} · running',
+        partial: 'Part of the item’s runs is still being re-read; it stands in “Not attributed”.',
+        named: '{kind}: {name}',
+        skill: 'skill: {name}',
+        listing: 'Skill list',
+        ...contextSourceMessages.en,
+      },
     },
   },
   ru: {
@@ -70,7 +88,7 @@ export const workItemUsageMessages = {
       noPrice: 'нет цены',
       onTheSide: 'попутно',
       lineMeaning:
-        'Работа по часам — прошедшее время: ожидание скриптов входит, ожидание человека и выключенный компьютер не входят.',
+        'Работа по часам — прошедшее время: ожидание скриптов внутри хода входит; ожидание фоновой работы после конца хода, человека и выключенный компьютер не входят.',
       lineChildren: 'Вместе с работой над составом.',
       lineDetails: 'Подробности на вкладке «Агенты».',
       parallel:
@@ -85,6 +103,10 @@ export const workItemUsageMessages = {
       processedNote: 'Ввод, запись в кэш и вывод. Чтение из кэша считается отдельно.',
       ownRun: 'Сама сессия',
       wholeSession: 'Вся сессия',
+      background: 'Фон',
+      noBackground: 'нет фона',
+      backgroundNote:
+        'Сколько агенты сессии ждали собственную фоновую работу после конца хода, в сумме по агентам. Это не работа, и ни в одну её цифру фон не входит.',
       noItem: 'Без задачи',
       failed: 'Не удалось прочитать, сколько заняла работа.',
       rootOwn: 'Своя работа',
@@ -113,6 +135,19 @@ export const workItemUsageMessages = {
         'Считается, что квота тратится пропорционально цене по API; опубликованной формулы, которая это подтверждает, нет. Число завышено: процент недели включает работу, которой здесь нет.',
       quotaUnknown:
         '≈\u{A0}{share} её цены приходится на работу без аккаунта, который можно показать.',
+      context: {
+        caption: 'На что ушёл контекст',
+        captionTree: 'На что ушёл контекст, с содержимым',
+        under: '<\u{A0}{percent}',
+        rest: 'Остальное',
+        unattributed: 'Не разнесено',
+        running: '{name} · идёт',
+        partial: 'Часть прогонов задачи ещё перечитывается; она стоит в «Не разнесено».',
+        named: '{kind}: {name}',
+        skill: 'навык: {name}',
+        listing: 'Список навыков',
+        ...contextSourceMessages.ru,
+      },
     },
   },
 }

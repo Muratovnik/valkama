@@ -95,3 +95,27 @@ for (const width of WIDTHS) {
     expect(await brokenWords(page, '[data-harness="multiples-table"] :is(th, td)')).toEqual([])
   })
 }
+
+test('a long value wraps inside its mini-chart without widening the plot', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/tests/browser/harness.html?lang=en&surface=charts')
+  const chart = page.locator('[data-harness="multiples"] .multiple').first()
+  await expect(chart.locator('.multiple-plot')).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  const seen = await chart.evaluate((one) => {
+    const value = one.querySelector('.multiple-value')
+    const plot = one.querySelector('.multiple-plot')
+    if (!value || !plot) throw new Error('Expected the value and plot')
+    value.textContent = '≈ $180,873.00 with 900,000,000 tokens without a price'
+    const box = one.getBoundingClientRect()
+    return {
+      needed: value.getBoundingClientRect().right - box.right,
+      plot: plot.getBoundingClientRect().right - box.right,
+      valueHeight: value.getBoundingClientRect().height,
+      lineHeight: Number.parseFloat(getComputedStyle(value).lineHeight),
+    }
+  })
+  expect(seen.valueHeight).toBeGreaterThan(seen.lineHeight)
+  expect(seen.needed).toBeLessThanOrEqual(0.5)
+  expect(seen.plot).toBeLessThanOrEqual(0.5)
+})

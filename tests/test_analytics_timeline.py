@@ -1,0 +1,245 @@
+"""A timeline read can change its resolution and labels without changing the clock."""
+
+import argparse
+import contextlib
+import io
+import json
+import unittest
+
+from server import cli
+from server.analytics import api, timeline, usage
+from server.analytics.timeline_intervals import (
+    FOLD_AFTER_MS,
+    Interval,
+    StateSpan,
+    idle_folds,
+    overlay_hooks,
+    render_spans,
+)
+from server.telemetry.usage_states import COMPACTION, HOOK, HUMAN_PROMPT, MODEL, TOOL
+from server.telemetry.usage_store import READING
+from tests.analytics_fixtures import UsageStore, stamp
+
+
+class ClockPartitionTests(unittest.TestCase):
+    def test_hooks_before_the_run_and_inside_a_pause_cannot_create_work(self) -> None:
+        rows = [StateSpan(Interval(4_000, 6_000), HUMAN_PROMPT, 2)]
+        hooks = [Interval(0, 3_900), Interval(4_100, 5_000)]
+        self.assertEqual(list(overlay_hooks(rows, hooks)), rows)
+
+    def test_concurrent_hooks_relabel_their_union_and_leave_other_states_alone(self) -> None:
+        rows = [
+            StateSpan(Interval(0, 3_000), MODEL, 3, "item-1", provisional=True),
+            StateSpan(Interval(3_000, 4_000), COMPACTION, 1, "item-1"),
+            StateSpan(Interval(4_000, 6_000), TOOL, 2, "item-2"),
+        ]
+        hooks = [Interval(1_000, 3_600), Interval(2_000, 4_500), Interval(7_000, 8_000)]
+        self.assertEqual(
+            list(overlay_hooks(rows, hooks)),
+            [
+                StateSpan(Interval(0, 1_000), MODEL, 1, "item-1", provisional=True),
+                StateSpan(Interval(1_000, 3_000), HOOK, 2, "item-1", provisional=True),
+                rows[1],
+                StateSpan(Interval(4_000, 4_500), HOOK, 0.5, "item-2"),
+                StateSpan(Interval(4_500, 6_000), TOOL, 1.5, "item-2"),
+            ],
+        )
+
+    def test_clipping_preserves_the_fraction_of_stored_clock_seconds(self) -> None:
+        span = StateSpan(Interval(1_000, 5_000), MODEL, 4.0002)
+        part = span.inside(Interval(2_000, 3_000))
+        self.assertEqual(part, StateSpan(Interval(2_000, 3_000), MODEL, 1.00005))
+        self.assertIsNone(span.inside(Interval(5_000, 6_000)))
+
+    def test_equal_millisecond_endpoints_keep_the_submillisecond_clock(self) -> None:
+        span = StateSpan(Interval(2_000, 2_000), MODEL, 0.0002)
+        self.assertEqual(span.inside(Interval(2_000, 3_000)), span)
+        self.assertIsNone(span.inside(Interval(1_000, 2_000)))
+        self.assertEqual(list(overlay_hooks([span], [Interval(1_000, 3_000)])), [span])
+
+    def test_points_preserve_each_state_even_when_a_span_crosses_the_boundary(self) -> None:
+        rows = [
+            StateSpan(Interval(0, 3), MODEL, 3),
+            StateSpan(Interval(3, 5), HOOK, 2),
+            StateSpan(Interval(5, 9), TOOL, 4),
+        ]
+        points = render_spans(rows, Interval(0, 9), 2)
+        self.assertEqual(
+            [point["seconds_by_state"] for point in points], [{MODEL: 3, HOOK: 2}, {TOOL: 4}]
+        )
+
+    def test_pauses_clip_to_claims_but_work_stays_and_session_labels_the_rest(self) -> None:
+        rows = [
+            StateSpan(Interval(0, 1000), MODEL, 1, "item"),
+            StateSpan(Interval(1000, 9000), HUMAN_PROMPT, 8, "item"),
+        ]
+        actor = ("main", None)
+        holds = {("item", actor): [Interval(2000, 3000), Interval(4000, 6000)]}
+        item = list(timeline._show_nonwork(rows, (actor,), holds, session_scope=False))
+        session = list(timeline._show_nonwork(rows, (actor,), holds, session_scope=True))
+        self.assertEqual(
+            [(row.interval, row.seconds) for row in item],
+            [(rows[0].interval, 1), (Interval(2000, 3000), 1), (Interval(4000, 6000), 2)],
+        )
+        self.assertEqual(
+            [row.interval for row in session if row.outside_claim],
+            [Interval(1000, 2000), Interval(3000, 4000), Interval(6000, 9000)],
+        )
+
+
+class IdleFoldsTests(unittest.TestCase):
+    def test_all_tracks_contribute_and_at_most_thirty_minutes_stays_open(self) -> None:
+        unit = FOLD_AFTER_MS
+        window = Interval(0, 10 * unit)
+        busy = [
+            Interval(-2 * unit, unit),
+            Interval(2 * unit, 3 * unit),
+            Interval(5 * unit, 6 * unit),
+            Interval(6 * unit, 7 * unit),
+            Interval(9 * unit, 11 * unit),
+        ]
+        self.assertEqual(
+            idle_folds(window, busy), [Interval(3 * unit, 5 * unit), Interval(7 * unit, 9 * unit)]
+        )
+
+
+class ScopeReadsTests(UsageStore):
+    def test_a_session_includes_a_codex_child_stored_under_its_own_session_id(self) -> None:
+        parent = self.add_run("main-session")
+        child = self.add_run("child-session")
+        self.add_run("unrelated-session")
+        self.conn.execute("UPDATE usage_runs SET parent_run_id=? WHERE id=?", (parent, child))
+        request = timeline.query(
+            scope="session", references=["main-session"], start=stamp(0), end=stamp(20)
+        )
+
+        found = timeline.runs(self.conn, request, timeline.resolve(self.conn, request))
+
+        self.assertEqual([row["id"] for row in found], [parent, child])
+
+    def test_goal_includes_descendants_and_keeps_unread_runs_in_coverage(self) -> None:
+        goal, _ = self.item("Goal", kind="goal")
+        stage, _ = self.item("Stage", kind="stage", parent=goal)
+        _, child = self.item("Child", parent=stage)
+        _, other = self.item("Other goal's work")
+        self.segment("old", 5, 15, item=child)
+        self.segment("stranger", 5, 15, item=other)
+        request = timeline.query(scope="goal", references=[goal], start=stamp(5), end=stamp(10))
+
+        scope = timeline.resolve(self.conn, request)
+        found = timeline.runs(self.conn, request, scope)
+
+        self.assertIn(child, scope.items)
+        self.assertNotIn(other, scope.items)
+        self.assertEqual([(row["session_id"], row["reading"]) for row in found], [("old", 0)])
+
+    def test_timeline_window_and_space_admit_only_their_states(self) -> None:
+        run = self.add_run("session")
+        _, item = self.item()
+        self.conn.executemany(
+            "INSERT INTO usage_run_states(run_id, ordinal, state, started_at, ended_at, seconds, work_item_id)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                (run, 0, MODEL, stamp(0), stamp(10), 10, item),
+                (run, 1, TOOL, stamp(10), stamp(20), 10, None),
+            ],
+        )
+        request = timeline.query(
+            scope="session", references=["session"], start=stamp(5), end=stamp(15), space="MAIN"
+        )
+
+        scope = timeline.resolve(self.conn, request)
+
+        self.assertEqual(
+            timeline.states(self.conn, run, request.window, scope.visible),
+            [
+                StateSpan(
+                    Interval(timeline.millis(stamp(5)), timeline.millis(stamp(10))), MODEL, 5, item
+                )
+            ],
+        )
+
+    def test_cli_and_http_report_the_same_item_hours_as_usage(self) -> None:
+        reference, item = self.item()
+        self.segment("session", 0, 10, item=item)
+        self.segment("session", 10, 20)
+        run = self.runs["session", ""]
+        self.conn.execute("UPDATE usage_runs SET reading=? WHERE id=?", (READING, run))
+        self.conn.executemany(
+            "INSERT INTO usage_run_states(run_id, ordinal, state, started_at, ended_at, seconds, work_item_id)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                (run, 0, MODEL, stamp(0), stamp(10), 10, item),
+                (run, 1, TOOL, stamp(10), stamp(20), 10, None),
+            ],
+        )
+        self.conn.commit()
+        params = {"scope": ["item"], "id": [reference], "from": [stamp(5)], "to": [stamp(15)]}
+        status, response = api.handle_get(self.conn, api.TIMELINE_PATH, params)
+        summary = usage.read(
+            self.conn,
+            usage.query(start=stamp(5), end=stamp(15), filters={usage.WORK_ITEM: [item]}),
+        )
+        options = argparse.Namespace(
+            item=reference,
+            items=None,
+            session=None,
+            goal=None,
+            since=timeline.millis(stamp(5)) / 1000,
+            until=timeline.millis(stamp(15)) / 1000,
+            width=timeline.DEFAULT_WIDTH,
+            space=None,
+            json=True,
+        )
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            cli._usage_timeline_main(options)
+
+        self.assertEqual(status, 200)
+        self.assertEqual(response["timeline"], json.loads(output.getvalue())["timeline"])
+        self.assertEqual(response["timeline"]["agent_seconds"], summary["total"]["agent_seconds"])
+        self.assertEqual(response["timeline"]["agent_seconds"], 5)
+        self.assertEqual(len(response["timeline"]["tracks"][0]["segments"]), 2)
+        self.assertEqual(
+            1,
+            self.conn.execute(
+                "SELECT SUM(count) FROM analytics_surface_uses WHERE kind = 'timeline_cli'"
+            ).fetchone()[0],
+        )
+
+    def test_cli_and_http_share_session_item_set_and_goal_scope(self) -> None:
+        goal, _ = self.item("Goal", kind="goal")
+        first, one = self.item("First", parent=goal)
+        second, two = self.item("Second", parent=goal)
+        _, outside = self.item("Outside")
+        for start, end, item in [(0, 3, one), (3, 5, two), (5, 10, outside)]:
+            self.segment("session", start, end, item=item)
+        for scope, reference, seconds in [
+            ("session", "session", 10),
+            ("items", f"{first},{second},{first}", 5),
+            ("goal", goal, 5),
+        ]:
+            with self.subTest(scope=scope):
+                params = {
+                    "scope": [scope],
+                    "id": [reference],
+                    "from": [stamp(0)],
+                    "to": [stamp(10)],
+                }
+                status, response = api.handle_get(self.conn, api.TIMELINE_PATH, params)
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    cli.main(
+                        [
+                            "usage",
+                            "timeline",
+                            f"--{scope}",
+                            reference,
+                            "--since",
+                            stamp(0),
+                            "--until",
+                            stamp(10),
+                            "--json",
+                        ]
+                    )
+                self.assertEqual(status, 200)
+                self.assertEqual(response["timeline"], json.loads(output.getvalue())["timeline"])
+                self.assertEqual(response["timeline"]["agent_seconds"], seconds)

@@ -2,7 +2,7 @@ import { defineComponent, h } from 'vue'
 
 /**
  * How the Analytics page says a span of agent time and a period, held to the requirement: exactly
- * nothing reads «0 min», more than nothing and under a minute «under a minute», a minute «1 min»,
+ * nothing reads «0 min», more than nothing and under a minute «<1 min», a minute «1 min»,
  * the same in a figure (cards, table, tiles) and on the chart's scale and in its hints, in both
  * languages; a period breaks only after its dash, never inside a date.
  */
@@ -48,8 +48,8 @@ const spent = (seconds: number) => ({ seconds, tokens: null, cost: null, unprice
 
 describe('a span of agent time', () => {
   for (const [locale, zero, under, minute] of [
-    ['en', `0${NBSP}min`, 'under a minute', `1${NBSP}min`],
-    ['ru', `0${NBSP}мин`, 'меньше минуты', `1${NBSP}мин`],
+    ['en', `0${NBSP}min`, `<1${NBSP}min`, `1${NBSP}min`],
+    ['ru', `0${NBSP}мин`, `<1${NBSP}мин`, `1${NBSP}мин`],
   ] as const)
     it(`reads one way as a figure and on the chart's scale (${locale})`, () => {
       const words = wordsIn(locale)

@@ -9,12 +9,15 @@ its own (`planning.usage.caller_zone`).
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import re
 import sqlite3
 
+from .. import store
+from ..hooks import light
 from ..planning import usage
-from .store import KINDS
+from .store import KINDS, OPEN_KINDS
 
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -42,9 +45,22 @@ def add(conn: sqlite3.Connection, kind: str, day: dt.date) -> int:
     return int(count)
 
 
+def count_read(kind: str) -> None:
+    """Count a successful CLI or MCP read on the local day when the store is writable."""
+    try:
+        with contextlib.closing(
+            light.open_light(store.db_path(), store.STORE_SCHEMA_VERSION, timeout=0.05)
+        ) as conn:
+            add(conn, kind, _now().astimezone().date())
+    except OSError, sqlite3.Error, light.UnwritableError:
+        return
+
+
 def record(conn: sqlite3.Connection, kind: str, utc_offset: int) -> dict:
     """Count one use of `kind` today, the day it is now at the caller's `utc_offset`."""
 
+    if kind not in OPEN_KINDS:
+        raise UseError(f"kind must be one of {', '.join(OPEN_KINDS)}")
     day = _now().astimezone(usage.caller_zone(utc_offset)).date()
     return {"day": day.isoformat(), "kind": kind, "count": add(conn, kind, day)}
 
@@ -82,4 +98,4 @@ def read(conn: sqlite3.Connection, start: str, end: str) -> dict:
     }
 
 
-__all__ = ["KINDS", "UseError", "add", "read", "record"]
+__all__ = ["KINDS", "UseError", "add", "count_read", "read", "record"]

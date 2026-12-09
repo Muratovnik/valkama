@@ -161,6 +161,29 @@ class EntryPointTests(unittest.TestCase):
         self.assertEqual("valkama", json.loads(printed)["component"])
         self.assertIn("server.cli", loaded)
 
+    def test_an_interpreter_older_than_the_minimum_is_refused_by_name(self) -> None:
+        # The interpreter running the test is new enough, so it reports an older one.
+        script = (
+            "import json, runpy, sys\n"
+            "sys.argv = ['valkama.py', 'capabilities']\n"
+            "sys.version_info = (3, 13, 9, 'final', 0)\n"
+            "try:\n"
+            "    runpy.run_path('valkama.py', run_name='__main__')\n"
+            "except SystemExit as stop:\n"
+            "    loaded = sorted(m for m in sys.modules if m.startswith('server'))\n"
+            "    print(json.dumps([str(stop.code), loaded]))\n"
+        )
+        done = subprocess.run(
+            [sys.executable, "-X", "utf8", "-c", script],
+            cwd=ROOT,
+            capture_output=True,
+            timeout=120,
+            check=True,
+        )
+        message, loaded = json.loads(done.stdout.decode("utf-8"))
+        self.assertIn("Valkama needs Python 3.14 or newer;", message)
+        self.assertEqual([], loaded)
+
 
 if __name__ == "__main__":
     unittest.main()

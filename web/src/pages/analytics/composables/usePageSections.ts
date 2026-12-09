@@ -1,9 +1,10 @@
 /**
  * The sections of the Analytics page, in the rail's order: the overview, the tokens by kind, the
- * quota's five hours and its week, the pauses before model requests, then each dimension filtered
- * on, each by its name; the name of the section on show, which names the panel; and the rail's
- * tiles: those the page reads (`tiles`), and the pauses', which are read only while on show, so
- * their entry says what the section shows where the others show figures, and stands as tall.
+ * quota's five hours and its week, the pauses before model requests, the context composition, then
+ * each dimension filtered on, each by its name; the name of the section on show, which names the
+ * panel; and the rail's tiles: those the page reads (`tiles`), the context composition's among
+ * them, and the pauses', which are read only while on show, so their entry says what the section
+ * shows where the others show figures, and stands as tall.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -13,10 +14,13 @@ import type { RailTileModel } from '@/pages/analytics/composables/useRailTiles.t
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 
 import {
+  CONTEXT_SECTION,
   OVERVIEW,
   PAUSES_SECTION,
   QUOTA_SECTIONS,
+  TIMELINE_SECTION,
   TOKEN_KINDS_SECTION,
+  WAITS_SECTION,
 } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsSection } from '@/shared/api/analyticsAddress.ts'
 import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
@@ -37,6 +41,9 @@ export function usePageSections(options: {
     { value: TOKEN_KINDS_SECTION, label: t('analytics.kinds.section') },
     ...QUOTA_SECTIONS.map((value) => ({ value, label: t(`analytics.quota.sections.${value}`) })),
     { value: PAUSES_SECTION, label: t('analytics.pauses.section') },
+    { value: CONTEXT_SECTION, label: t('analytics.context.section') },
+    { value: TIMELINE_SECTION, label: t('analytics.timeline.section') },
+    { value: WAITS_SECTION, label: t('analytics.waits.section') },
     ...options.dimensions().map((value) => ({ value, label: words.dimension(value) })),
   ])
 

@@ -178,7 +178,7 @@ export function useSpendingWords() {
 
   /**
    * A span of agent time, one wording wherever the page says one: exactly nothing «0 min», more
-   * than nothing and under a minute «under a minute», more in its two largest units. Seconds
+   * than nothing and under a minute «<1 min», more in its two largest units. Seconds
    * come from hours on a chart's scale, so they are taken to the millisecond first: a minute
    * read back from its hours is a minute, not a hair under one.
    */
@@ -266,10 +266,10 @@ export function useSpendingWords() {
   /**
    * How a measure's figure moved, against the period it is compared with; with a figure absent,
    * which period has none — no price, no token counted — and no change at all; for accounts whose
-   * figure before is not known (`LineChange`), the table's own words for it.
+   * figure before is not known (`LineChange`), that the account's figure before is not known.
    */
   function change(name: Measure, moved: LineChange, before: string) {
-    if (moved.direction === 'unplaced') return t('analytics.table.moved.unplaced')
+    if (moved.direction === 'unplaced') return t('analytics.change.unplaced')
     if (moved.direction === 'absent')
       return t(`analytics.change.absent.${name}.${moved.missing}`, { period: before })
     if (moved.direction === 'none') return t('analytics.change.none', { period: before })
@@ -644,6 +644,7 @@ export function useSpendingWords() {
     stepName,
     trend,
     dimension,
+    duration,
     figure,
     idLabel,
     lineChange,

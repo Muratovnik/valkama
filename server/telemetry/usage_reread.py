@@ -10,9 +10,12 @@ next pass comes as soon as one after a backlog does.
 
 - No liveness file, no reading again: observed time would come back as estimated.
 - Before the first run of a process is read again there is a verified snapshot of the
-  store with its liveness copy that this process took: the schema upgrade's own recovery
-  point, or else one `usage_rebuild.take_snapshot`, once. That one snapshot is not cut
-  to the pass's time: the pass that takes it lasts as long as copying the store does.
+  store with its liveness copy that this process took: the recovery point of the
+  migration this process ran (`valkama migrate 3.1`, which reads every run again itself
+  through `read_all`), or else one `usage_rebuild.take_snapshot`, once. That one snapshot
+  is not cut to the pass's time: the pass that takes it lasts as long as copying the
+  store does. A server started after such a migration finds no run waiting, so it takes
+  none.
 - At its first pass a reader makes stale, once per price table, every run holding tokens
   without a cost of a model this table prices (`mark_priced`).
 - A run that cannot be read again (its transcript is gone, shorter, changed, unreadable,
@@ -25,28 +28,48 @@ next pass comes as soon as one after a backlog does.
   stands where the reading started; one the live reading moved meanwhile drops it, goes
   after the other waiting runs and is read from its start. A restart loses it too.
 
-What the runs say is the summary `valkama doctor` prints: how many are current, how many
-wait, how many were read again, and how many were refused, by reason.
+What the runs say is the summary `valkama doctor` prints (`standing`): how many are
+current, how many wait, how many were read again, and how many were refused, by reason.
+
+`read_all` is the same reader with no pause between passes, for `valkama migrate 3.1`
+while every session is stopped: pass after pass until no run waits, a line of progress
+after each. Stopped part way, by Ctrl+C or a failure, it leaves every run it finished
+current and the rest waiting for the server's reader, at that reader's pace.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import sqlite3
 import time
 from collections.abc import Callable
+from typing import Any
 
+from .. import store
+from ..hooks.light import UnwritableError, open_light
 from . import liveness, usage_prices, usage_rebuild
 from .usage_collect import PASS_SECONDS, Collector, Rereading
 from .usage_prices import PRICE_BOOK
 from .usage_store import READING, UNPRICED_RUNS
 from .usage_targets import Target
 
+#: How long one pass of `read_all` lasts, which is how often it says how far it got.
+LINE_SECONDS = 10.0
+#: How long `read_all` waits for a writer, as the server's reader does.
+_BUSY_MS = 5000
+
 #: The runs waiting to be read again, newest first: stale, and not refused for the current
-#: reading. Both take `READING` twice.
+#: reading. A session's runs come together, where its main run stands, the main run first:
+#: a subagent's windows are those the main run's reading says its launch was made in
+#: (`usage_ledger.launched_in`), so one read before it would be read again after it. Both
+#: take `READING` twice.
 _WAITING = (
-    "SELECT id FROM usage_runs WHERE reading < ?"
-    " AND (refused_reading IS NULL OR refused_reading < ?) ORDER BY id DESC"
+    "SELECT run.id FROM usage_runs AS run WHERE run.reading < ?"
+    " AND (run.refused_reading IS NULL OR run.refused_reading < ?)"
+    " ORDER BY COALESCE((SELECT main.id FROM usage_runs AS main"
+    " WHERE main.session_id = run.session_id AND main.agent_id = ''), run.id) DESC,"
+    " run.agent_id != '', run.id DESC"
 )
 _WAITING_RUN = (
     "SELECT * FROM usage_runs WHERE id = ? AND reading < ?"
@@ -87,6 +110,54 @@ def mark_priced(conn: sqlite3.Connection) -> int:
     return marked
 
 
+#: The usage runs by where their reading stands: current, waiting to be read again, or
+#: refused for the current reading by reason, each with how many were read again.
+_READING_BY_CLASS = (
+    "SELECT CASE WHEN reading >= :reading THEN 'current'"
+    " WHEN reread_refused IS NOT NULL AND refused_reading >= :reading"
+    " THEN 'refused:' || reread_refused ELSE 'waiting' END AS class,"
+    " COUNT(*), COALESCE(SUM(reread_at IS NOT NULL), 0)"
+    " FROM usage_runs GROUP BY class ORDER BY class"
+)
+
+
+@dataclasses.dataclass(frozen=True)
+class Standing:
+    """Where reading the runs again stands, as the runs say it."""
+
+    current: int
+    waiting: int
+    #: Runs read again at some time, whatever they are now.
+    reread: int
+    #: Runs refused for the current reading, by reason, in the reasons' order.
+    refused: dict[str, int]
+
+    def listed(self) -> str:
+        return ", ".join(f"{reason} {count}" for reason, count in self.refused.items())
+
+    def describe(self) -> str:
+        return (
+            f"{self.current} usage run(s) current, {self.waiting} stale and waiting to be read"
+            f" again, {self.reread} read again; "
+            + (f"not readable again: {self.listed()}" if self.refused else "none refused")
+        )
+
+
+def standing(conn: sqlite3.Connection) -> Standing:
+    """Where reading the runs again stands. One query."""
+
+    found = conn.execute(_READING_BY_CLASS, {"reading": READING}).fetchall()
+    counts = {str(name): int(count) for name, count, _again in found}
+    current = counts.pop("current", 0)
+    waiting = counts.pop("waiting", 0)
+    return Standing(
+        current,
+        waiting,
+        sum(int(again) for _name, _count, again in found),
+        {name.removeprefix("refused:"): count for name, count in counts.items()},
+    )
+
+
 class Reader:
     """One store's background reader."""
 
@@ -99,6 +170,9 @@ class Reader:
         self._unfinished: tuple[int, Collector, Rereading] | None = None
         #: Runs whose reading in part was dropped because they moved: they go last.
         self._moving: set[int] = set()
+        #: What this reader did: runs read again, and runs refused for the current reading.
+        self.rebuilt = 0
+        self.refused = 0
 
     def run_pass(self, report: Callable[[str], None], seconds: float = PASS_SECONDS) -> bool:
         """Read what is new, then stale runs, for about `seconds`; whether anything is left."""
@@ -175,5 +249,86 @@ class Reader:
             self._moving.add(run_id)
         elif line.outcome == usage_rebuild.REBUILT:
             self._moving.discard(run_id)
+            self.rebuilt += 1
+        elif line.reason not in usage_rebuild.RETRIED:
+            self.refused += 1
         usage_rebuild.record_refusal(self.conn, line)
         return False
+
+
+def read_all(
+    store_path: str, say: Callable[[str], None], *, seconds: float = LINE_SECONDS
+) -> dict[str, Any]:
+    """Read every waiting run again, pass after pass with no pause, and report how it went.
+
+    For `valkama migrate 3.1`, run with every session stopped, after its recovery point:
+    that point is the one this process took (`liveness.recovery_point`), so no other
+    snapshot is taken. After each pass of `seconds` it says the runs read again, those
+    waiting, those refused and the time so far. It ends when nothing is left, or when
+    Ctrl+C or a failure stops it: what a run's transaction had not committed is gone,
+    every run read before stays current, and the server's reader reads the rest at its
+    own pace. Never raises for either; the report says which (`stopped`).
+    """
+
+    started = time.monotonic()
+    try:
+        conn = open_light(store_path, store.STORE_SCHEMA_VERSION)
+    except UnwritableError as refusal:
+        say(f"the store could not be opened to read the runs again: {refusal}")
+        return {"finished": False, "stopped": f"unwritable: {refusal}", "seconds": 0.0}
+    reader = Reader(conn, store_path)
+    passes = 0
+    stopped: str | None = None
+    try:
+        conn.execute(f"PRAGMA busy_timeout = {_BUSY_MS}")
+        before = standing(conn)
+        if not os.path.isfile(liveness.path_for(store_path)):
+            stopped = "no-liveness"
+            say(
+                f"no liveness file beside the store: {before.waiting} run(s) wait, and nothing"
+                " reads them again"
+            )
+        else:
+            say(
+                f"reading what is new, then again {before.waiting} run(s) that wait,"
+                " with no pause between passes"
+            )
+            try:
+                more = True
+                while more:
+                    more = reader.run_pass(say, seconds)
+                    passes += 1
+                    say(_progress(reader, standing(conn).waiting, time.monotonic() - started))
+            except KeyboardInterrupt:
+                stopped = "interrupted"
+            except Exception as error:  # noqa: BLE001 -- the store stays migrated; the report says it
+                stopped = f"{type(error).__name__}: {error}"
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+        after = standing(conn)
+    finally:
+        conn.close()
+    elapsed = round(time.monotonic() - started, 3)
+    if stopped not in (None, "no-liveness"):
+        say(
+            f"stopped ({stopped}) after {elapsed:.0f} s: the store is migrated, every run read"
+            f" again so far is kept, and the server reads the {after.waiting} left at its pace"
+        )
+    say(after.describe())
+    return {
+        "finished": stopped is None,
+        "stopped": stopped,
+        "seconds": elapsed,
+        "passes": passes,
+        "rebuilt": reader.rebuilt,
+        "refused": reader.refused,
+        "standing": dataclasses.asdict(after),
+        "summary": after.describe(),
+    }
+
+
+def _progress(reader: Reader, waiting: int, elapsed: float) -> str:
+    return (
+        f"read again {reader.rebuilt} run(s), {waiting} waiting, {reader.refused} refused,"
+        f" {elapsed:.0f} s"
+    )

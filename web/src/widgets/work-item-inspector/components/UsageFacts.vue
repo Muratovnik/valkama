@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 /**
  * A few figures of work in one line, a dot between them. A wrapped line starts without a dot:
  * the dot stands in the room each fact's margin takes from the line, which the line clips.
@@ -7,12 +6,17 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
  * With `columns`, and where the drawer has room, the figures stand in the columns of the grid
  * around them instead, so that a list of them can be compared down the page.
  *
+ * A figure with a `why` says what it counts when pointed at, focused or pressed (`WhyWords`), so
+ * the keyboard and a finger reach it as the pointer does.
+ *
  * Each figure is marked by its key, `data-fact`, which is what a reader of it selects it by.
  */
+import WhyWords from '@/shared/ui/WhyWords.vue'
+
 withDefaults(
   defineProps<{
     /** `label` stands with its figure, in the quieter ink, and wraps with it as one. */
-    facts: readonly { key: string; text: string; label?: string; title?: string }[]
+    facts: readonly { key: string; text: string; label?: string; why?: string }[]
     columns?: boolean
   }>(),
   { columns: false },
@@ -28,16 +32,16 @@ withDefaults(
     <span
       v-for="fact in facts"
       :key="fact.key"
-      v-tooltip.detail="fact.title"
       class="usage-fact"
       :data-fact="fact.key"
       ><span
         v-if="fact.label"
         class="usage-fact-label"
-        >{{ fact.label }}</span
-      >
-      {{ fact.text }}</span
-    >
+        >{{ fact.label }}&nbsp;</span
+      ><WhyWords
+        :text="fact.text"
+        :why="fact.why"
+    /></span>
   </span>
 </template>
 

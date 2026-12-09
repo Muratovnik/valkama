@@ -170,7 +170,10 @@ still owed and files no record names. For the usage read from transcripts it
 reports the models that spent tokens with no price, the requests met in more
 than one run, how many runs are current, wait to be read again, were read
 again, or were refused by reason, and what share of the usage segments, and of
-their seconds, names the organization they ran for. The fields, the spool format, the session
+their seconds, names the organization they ran for. For the segments of the last
+two weeks it reports what share of their context tokens is unattributed, by client
+and client version, and warns about segments whose context parts do not add up to
+them. The fields, the spool format, the session
 rules and the archive's retention are in
 [the client hook contract](../hook-contract.md).
 

@@ -14,6 +14,9 @@ import type {
   UsageRow,
 } from '@/shared/api/analyticsApi.ts'
 
+import { asksContext, contextServed } from './contextSection.ts'
+import type { ContextAnswer } from './contextSection.ts'
+
 const COST_BASIS =
   'An estimate at public API list prices for each request. A subscription pays differently, so this is not a bill.'
 
@@ -239,6 +242,20 @@ function dayEdges(from: number, to: number, offset: number, size = DAY) {
 }
 
 /**
+ * What a double of the server answers a usage read with: the context composition's read gets a
+ * made-up store's answer (`contextServed`), so every double built on this one draws that section
+ * and its tile; any other read gets `serveUsage`'s.
+ */
+export function answerUsage(
+  stretches: readonly TimedStretch[],
+  query: URLSearchParams,
+  lastEventAt?: Date,
+): Answer | ContextAnswer {
+  const plain = serveUsage(stretches, query, lastEventAt)
+  return asksContext(query) ? contextServed(plain) : plain
+}
+
+/**
  * What the read answers to `query` over `stretches`, from the query alone: only the work its
  * period, its filters and its project admit, by what it groups by, beside the period of the same
  * length before it when it compares. Its moments are written and its days cut at the query's
@@ -249,7 +266,7 @@ export function serveUsage(
   stretches: readonly TimedStretch[],
   query: URLSearchParams,
   lastEventAt?: Date,
-) {
+): Answer {
   const offset = Number(query.get('utc_offset') ?? 0)
   const from = instant(query.get('from') ?? '', offset)
   const to = instant(query.get('to') ?? '', offset)

@@ -251,7 +251,7 @@ def _is_clean_record_at(record_file: Path, commit: str) -> bool:
     try:
         tree = json.loads(record_file.read_bytes())["tree"]
         return tree["head"] == commit and not tree.get("dirty")
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except OSError, ValueError, KeyError, TypeError, AttributeError:
         return False
 
 

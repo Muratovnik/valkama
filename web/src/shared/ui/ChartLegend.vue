@@ -1,7 +1,9 @@
 <script setup lang="ts">
 /**
  * Which hue is which series, in words: each series' name beside a swatch of its hue, in the
- * stack's order. A chart of two series or more carries one, so a series is never told apart by
+ * stack's order. A series that is a state draws its swatch in its tone and its shape as its marks
+ * stand: whole, an outline where it is bare, and the swatch's lower half where it stands low in a
+ * timeline's lane (`height`), so the legend says what a mark's height says, not its colour alone. A chart of two series or more carries one, so a series is never told apart by
  * its hue alone; one series needs none, since the chart's title already says what it is, and the
  * legend names no lone series whatever keys it still carries (`named`). A chart
  * that hatches a period still running names the hatch after the series (`hatch`), beside a
@@ -63,7 +65,8 @@
  *
  * What a reader of the page selects it by: the list declares itself (`data-hint-list="legend"`),
  * and each line is an item of it. A series' key carries the series' key (`data-series`), its
- * swatch the slot of its hue (`data-slot`); a mark's key carries its mark (`data-mark`, `hatch`,
+ * swatch the slot of its hue (`data-slot`), its tone (`data-tone`) and, standing low, its height
+ * (`data-height="low"`); a mark's key carries its mark (`data-mark`, `hatch`,
  * `outline` or `change`), and a layer's key, a button, whether its layer shows (`aria-pressed`);
  * the line of a key whose room is held unseen is `data-unseen`.
  * In either, the name is `data-part="name"`, and the figure at a line's end `data-part="figure"`.
@@ -90,6 +93,8 @@ const props = defineProps<{
   hints?: ReadonlyMap<string, TooltipValue>
   /** The name of the mark of the period compared with, when the chart draws one. */
   outline?: string
+  /** The name of the line under a mark whose part may still change, when the chart draws one. */
+  underline?: string
   /**
    * The layers whose keys, named above, keep their room unseen: their read is under way or
    * failed.
@@ -201,7 +206,9 @@ const entryAttrs = (one: PeriodSeries) => ({ ...keyAttrs(one), ...markAttrs(seri
         <span
           class="chart-swatch series-fill"
           aria-hidden="true"
+          :data-height="one.height"
           :data-slot="one.slot"
+          :data-tone="one.tone"
         />
         <span
           :id="nameId(one)"
@@ -237,6 +244,26 @@ const entryAttrs = (one: PeriodSeries) => ({ ...keyAttrs(one), ...markAttrs(seri
           class="chart-mark-name one-line"
           data-part="name"
           >{{ hatch }}</span
+        >
+      </span>
+    </li>
+    <li
+      v-if="underline"
+      class="chart-entry chart-entry-mark"
+    >
+      <span
+        v-tooltip.clipped="underline"
+        class="chart-mark"
+        data-mark="underline"
+      >
+        <span
+          class="chart-underline"
+          aria-hidden="true"
+        />
+        <span
+          class="chart-mark-name one-line"
+          data-part="name"
+          >{{ underline }}</span
         >
       </span>
     </li>
@@ -343,9 +370,11 @@ const entryAttrs = (one: PeriodSeries) => ({ ...keyAttrs(one), ...markAttrs(seri
 .chart-figure {
   flex: none;
   align-self: center;
+  max-inline-size: 100%;
   margin-inline-start: auto;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  text-align: end;
+  white-space: normal;
 }
 
 /* An entry that acts is a line of the legend, not a control standing in it: the same box and
@@ -390,6 +419,22 @@ const entryAttrs = (one: PeriodSeries) => ({ ...keyAttrs(one), ...markAttrs(seri
   opacity: var(--layer-key-swatch-opacity, 1);
 }
 
+/* The hair under a mark whose part may still change, as a lane draws it (`TimelineLane`): a
+   short bar of the text's ink at the swatch's foot, a forced palette's ink there. */
+.chart-underline {
+  flex: none;
+  align-self: end;
+  inline-size: var(--space-3);
+  block-size: var(--space-half);
+  margin-block-end: var(--space-1);
+  background: var(--color-text);
+
+  @media (forced-colors: active) {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}
+
 /* The line of a change at a period's start, as the plot draws it (`periodPlot.css`): a hair
    upright in the tertiary ink, a forced palette's ink there. */
 .chart-change {
@@ -411,6 +456,12 @@ const entryAttrs = (one: PeriodSeries) => ({ ...keyAttrs(one), ...markAttrs(seri
   inline-size: var(--space-3);
   block-size: var(--space-3);
   border-radius: calc(var(--radius-status) / 2);
+}
+
+/* A state that stands low in its lane: the swatch's lower half, on the foot of a whole one. */
+.chart-swatch[data-height='low'] {
+  block-size: calc(var(--space-3) / 2);
+  margin-block-start: calc(var(--space-3) / 2);
 }
 
 /* The hatch a period still running is drawn with, on no hue of its own: the quiet ink, which a

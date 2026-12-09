@@ -219,10 +219,10 @@ describe('a change narrowed to an account whose organization placed work on no a
   it('holds each line of the table and its total to the same line of the work left out', () => {
     expect(tableChanges(UNPLACED, ACCOUNT)).toEqual([
       // Two unplaced hours on model-a against P's one.
-      ['model-a', '1 h', 'Account not known before'],
+      ['model-a', '1 h', 'Unknown before'],
       // Half an hour unplaced on model-b against nothing of P's own.
-      ['model-b', '0 min', 'Account not known before'],
-      ['Total', '1 h', 'Account not known before'],
+      ['model-b', '0 min', 'Unknown before'],
+      ['Total', '1 h', 'Unknown before'],
     ])
     expect(tableChanges(PLACED, ACCOUNT)).toEqual([
       ['model-a', '1 h', '↑ 200%'],
@@ -233,9 +233,9 @@ describe('a change narrowed to an account whose organization placed work on no a
 
   it('holds the total of the rows a search keeps to the work left out on those rows', () => {
     expect(tableChanges(UNPLACED, ACCOUNT, 'model-a')).toEqual([
-      ['model-a', '1 h', 'Account not known before'],
-      ['Total of those found', '1 h', 'Account not known before'],
-      ['Total for the period', '1 h', 'Account not known before'],
+      ['model-a', '1 h', 'Unknown before'],
+      ['Total of those found', '1 h', 'Unknown before'],
+      ['Total for the period', '1 h', 'Unknown before'],
     ])
     expect(tableChanges(PLACED, ACCOUNT, 'model-a')).toEqual([
       ['model-a', '1 h', '↑ 200%'],
@@ -246,11 +246,11 @@ describe('a change narrowed to an account whose organization placed work on no a
 
   it('holds each kind of the tokens to the same kind of the work left out', () => {
     expect(kindChanges(UNPLACED, ACCOUNT)).toEqual([
-      ['Input', 'Account not known before'],
-      ['Output', 'Account not known before'],
-      ['Cache write, 5 min', 'Account not known before'],
-      ['Cache read', 'Account not known before'],
-      ['Reasoning', 'Account not known before'],
+      ['Input', 'Unknown before'],
+      ['Output', 'Unknown before'],
+      ['Cache write, 5 min', 'Unknown before'],
+      ['Cache read', 'Unknown before'],
+      ['Reasoning', 'Unknown before'],
     ])
     expect(kindChanges(PLACED, ACCOUNT)).toEqual([
       ['Input', '↑ 100%'],

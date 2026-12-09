@@ -69,6 +69,8 @@ _ASKED = (
     _PENDING + " AND (i.planning_space_id IN (SELECT value FROM json_each(?))"  # noqa: S608 - constant text
     " OR r.work_item_id IN (SELECT value FROM json_each(?)))"
 )
+_BY_ITEM = " AND r.work_item_id IN (SELECT value FROM json_each(?))"
+_HISTORY = _FACTS + " WHERE " + OWNER_ASKED + _BY_ITEM
 _LIVE_EXECUTION = frozenset({"starting", "running"})
 
 
@@ -103,6 +105,26 @@ def expired(conn: sqlite3.Connection, request_id: str, at: str) -> str | None:
     if facts is None:
         raise model.PlanningError("work item disappeared mid-write")
     return lapse(facts, at)
+
+
+def owner_history(conn: sqlite3.Connection, item_ids: Sequence[str]) -> list[sqlite3.Row]:
+    """Owner requests on the named items, with their original answer time."""
+
+    first_answer = (
+        "(SELECT a.answered_at FROM work_item_request_answers a"
+        " WHERE a.request_id = r.request_id AND a.version = 1)"
+        if store.has_table(conn, "work_item_request_answers")
+        else "NULL"
+    )
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(work_item_requests)")}
+    version = "r.answer_version" if "answer_version" in columns else "0"
+    projection = (
+        "SELECT r.work_item_id, r.request_id, r.created_at, r.resolved_at, r.expires_at,"
+        " r.status, r.expired_reason, r.execution_id,"
+        f" {first_answer} AS first_answered_at, {version} AS answer_version,"
+    )
+    query = _HISTORY.replace("SELECT r.*,", projection)
+    return _read(conn, query, (json.dumps(item_ids),))
 
 
 def kept(conn: sqlite3.Connection) -> bool:

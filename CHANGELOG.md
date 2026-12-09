@@ -13,6 +13,28 @@ checkouts are therefore distinguishable even at the same version.
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- Valkama needs Python 3.14 or newer: its standard library reads the history Codex
+  compresses. On an older Python, `valkama.py` names the version it needs and stops.
+  Install a newer Python and run `python valkama.py launcher install` with it.
+
+### Features
+
+- Analytics shows how agent work unfolded in Timeline and what held it up in
+  Waits. Open a longest wait at its moment on the timeline, or read the same
+  history with `valkama usage timeline` and `valkama usage waits`.
+- Analytics shows which tools, skills and other sources filled model context.
+  Read it in Context composition, from an item's Agents tab, or with
+  `valkama usage context` and the `read_context_usage` MCP tool.
+
+### Bug Fixes
+
+- Usage counts every Codex thread: one Codex compressed after a week, a child thread
+  started days after its parent, a session whose client reported no rollout, and a
+  thread Valkama has no session of, which counts to the project of the folder it ran in.
+  A compressed thread no longer shows as gone, so its card offers to open it again.
+
 ## [3.0.1](https://github.com/Muratovnik/valkama/compare/v3.0.0...v3.0.1) (2026-12-09)
 
 ### Highlights

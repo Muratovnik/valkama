@@ -6,7 +6,8 @@
  * held there by the browser as the frame scrolls (`position: sticky`), and a row brought into view
  * by the focus stands clear of the heading row and of a total the page keeps at the bottom edge
  * (`foot`). A table shorter than that height stands at its own. It holds no words of its own: its
- * name, its columns' and what an empty table says are the page's.
+ * name, its columns' and what an empty table says are the page's. A tree's frame keeps its
+ * scrollbar's room from the start (`tree`), so rows opened past its height move no column.
  *
  * Each column's heading sorts by it (`sort`, through the page's `useColumnSort`), and the sorted
  * column's heading is marked, in the ink of the figures with its arrow and a rule under it. A
@@ -168,6 +169,7 @@ defineExpose({ reveal })
     tabindex="-1"
     :data-fit="fit"
     :data-rest="rest"
+    :data-tree="tree"
     :aria-label="label"
   >
     <slot name="head" />
@@ -261,6 +263,14 @@ defineExpose({ reveal })
   );
   overflow: auto;
   scroll-padding-block: 4rem var(--size-section-table-foot, 3rem);
+}
+
+/* A tree's rows open and close in place, so its frame keeps its scrollbar's room whether its rows
+   are taller than it or not: opening them past its height brings the scrollbar into room already
+   kept, and no column moves. Taken from the names' column as the bar came, that room moved every
+   figure of «Context composition» 10px left at 1280 and 1024, and back as the rows closed. */
+.section-table[data-tree='true'] .section-table-frame {
+  scrollbar-gutter: stable;
 }
 
 /* The heading row over the rows, the names' corner over both. */

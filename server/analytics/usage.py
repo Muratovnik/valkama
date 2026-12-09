@@ -27,13 +27,14 @@ and its refusals, is the one every read over a period takes (`planning.usage.per
 | Dimension | Value | Read from |
 | --- | --- | --- |
 | `account` | the organization a stretch was billed to | the segment, as stored |
-| `project` | the project the item names, `SEVERAL` when it names more than one and none when it names none; a goal's or stage's are those of the tasks under it. A filter admits an item that names any project it names. With no item, the project of the place the session stands (`sessions.session_place`) | the item's projects (`planning.item_projects`), the session and the projects registry |
+| `project` | the project the item names, `SEVERAL` when it names more than one and none when it names none; a goal's or stage's are those of the tasks under it. A filter admits an item that names any project it names. With no item, the project of the place the session stands (`sessions.session_place`), else of the folder its Codex rollout names | the item's projects (`planning.item_projects`), the session and the projects registry |
 | `work_item` | the item a stretch is counted to, `null` for work on no item | the segment |
 | `executor` | the session a card's holder opens: a subagent's work is its session's | `planning.executors` |
 | `role` | who spent it: `main`, a session's own run; `subagent`; `advisor`, a segment an adviser spent, in either | the run and the segment |
 | `launch_class` | how a subagent's run was launched, `null` for a session's own run | the run |
 | `model`, `effort`, `environment` | as the segment holds them | the segment |
 | `seat` | the quota account the stretch was spent on (`quota.accounts`): its organization, a slash, and its UUID or `weekly:` with its weekly reset; `<organization>/` where the organization is known and no sample names the account; `unknown` where neither is known | the quota samples (`quota.seats`) |
+| `context`, `context_source` | the class of what a stretch's context held, and the class with its subject: each a part of the stretch rather than the stretch, its tokens and cost cut by time as the stretch is, and with no seconds (`Tally.context`) | the stretch's parts (`context_parts`) |
 
 A value the store does not hold is its own group, `unknown`. Work on no item, a
 session's own run, which is launched by no one, and work on an item that names no project
@@ -52,17 +53,29 @@ beside the figures as `unplaced`, in total and by the same groups, for the perio
 for its comparison, so a reader can tell a rise from the samples starting to name the
 account. It is in no other figure, and an organization the filter admits itself is not
 in it: its work is in the figures already.
+
+Grouped by `context` or `context_source`, and only then, the answer also says what the
+requests made while each skill ran spent (`skill_windows`), cut by time as their stretches
+are and filtered as they are. A request counts in every window open when it was made, so the
+windows overlap the groups and one another, and no total, group or step holds them. Such an
+answer also says how far reading the runs again has come (`reading`, as `valkama doctor`
+counts it), and a group whose parts hold a turn still running says so (`running`): a later
+write can still move it. Grouped by `context_source` alone and asked for `listing`, it says each
+skill's share of the skill listing too (`listing`), apart from the rows, which the listing's own
+row already holds whole.
 """
 
 from __future__ import annotations
 
 import bisect
 import datetime as dt
+import json
 import operator
 import sqlite3
 import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 from .. import sessions
 from ..planning import executors, item_projects, live_sessions
@@ -70,7 +83,10 @@ from ..planning import usage as item_usage
 from ..planning.usage import MAX_STEPS, STEPS, UsageQueryError, Value
 from ..projects import project_registry
 from ..quota import accounts, seats
-from . import space_scope
+from ..telemetry import usage_reread
+from ..telemetry.usage_states import BACKGROUND
+from . import context_parts, skill_windows, space_scope
+from .timeline_intervals import Interval, joined
 
 ACCOUNT = "account"
 PROJECT = "project"
@@ -82,6 +98,8 @@ MODEL = "model"
 EFFORT = "effort"
 ENVIRONMENT = "environment"
 SEAT = "seat"
+CONTEXT = "context"
+CONTEXT_SOURCE = "context_source"
 DIMENSIONS = (
     ACCOUNT,
     PROJECT,
@@ -93,7 +111,12 @@ DIMENSIONS = (
     EFFORT,
     ENVIRONMENT,
     SEAT,
+    CONTEXT,
+    CONTEXT_SOURCE,
 )
+#: The dimensions a stretch's tokens are cut by rather than the stretch itself: what its
+#: context held (`context_parts`). A read groups by one of them at most and filters by neither.
+CONTEXT_DIMENSIONS = frozenset({CONTEXT, CONTEXT_SOURCE})
 #: Who spent a stretch: a session's own run, a subagent's, or an adviser in either.
 ROLES = item_usage.ROLES
 
@@ -118,8 +141,15 @@ _ORGANIZATION = _FIRST_TOKEN + _TOKENS
 _ITEM, _SESSION, _LAUNCH, _EFFORT, _ENVIRONMENT, _ITEM_HELD, _AGENT, _ADVISOR = range(
     _ORGANIZATION + 1, _ORGANIZATION + 9
 )
+#: The folder a Codex thread's rollout names, kept in its run's state as
+#: `usage_collect.FOLDER`, `folder`.
+_FOLDER = _ADVISOR + 1
+#: The stretch's own id, which its context's parts name (`context_parts`).
+_SEGMENT = _FOLDER + 1
+#: Whether a later write in the stretch's turn can still move it: the turn is running.
+_PROVISIONAL = _SEGMENT + 1
 #: Where a row carries its seat's value, added to the read's rows when a seat is needed.
-_SEAT = _ADVISOR + 1
+_SEAT = _PROVISIONAL + 1
 #: The token columns stand in `TOKEN_KINDS` order. `i.work_item_id` says whether the store
 #: still holds the item; its projects are read for the items the period holds, in one walk.
 SEGMENTS = (
@@ -127,7 +157,8 @@ SEGMENTS = (
     " s.input_tokens, s.cached_read_tokens, s.cache_write_5m_tokens, s.cache_write_1h_tokens,"
     " s.output_tokens, s.reasoning_tokens,"
     " s.organization, s.work_item_id, s.session_id, r.launch_class, s.effort, s.environment,"
-    " i.work_item_id, s.agent_id, s.advisor"
+    " i.work_item_id, s.agent_id, s.advisor, json_extract(r.state, '$.folder'), s.id,"
+    " s.provisional"
     " FROM usage_segments s"
     " LEFT JOIN usage_runs r ON r.id = s.run_id"
     " LEFT JOIN work_items i ON i.work_item_id = s.work_item_id"
@@ -155,6 +186,7 @@ _ONE_AT_A_TIME = threading.Lock()
 #: an item that names no project. Outside these `None` is a value the store does not hold;
 #: inside them that is `UNKNOWN`.
 _NONE_IS_A_VALUE = frozenset({WORK_ITEM, LAUNCH_CLASS, PROJECT})
+_TRACK_LOCATION_DIMENSIONS = frozenset({WORK_ITEM, PROJECT, EXECUTOR, LAUNCH_CLASS})
 
 
 @dataclass(frozen=True)
@@ -171,6 +203,11 @@ class UsageQuery:
     compare: bool = False
     #: The space the work is narrowed to, by its key, id or name; `None` reads every space.
     space: str | None = None
+    #: Grouped by `context_source`, the skill listing's part is also shared out among its
+    #: skills, each a group of its own (`LISTED`). Those groups overlap the listing's, so a
+    #: read that sets this takes them apart: the context read (`context`), and the period read,
+    #: which answers them in `listing`, beside the rows and in none of them.
+    listing: bool = False
 
 
 def _dimensions(names: Iterable[str], parameter: str) -> list[str]:
@@ -184,6 +221,11 @@ def _dimensions(names: Iterable[str], parameter: str) -> list[str]:
     if len(set(found)) != len(found):
         raise UsageQueryError(f"{parameter} names a dimension twice")
     return found
+
+
+def _not_context(dimension: str, parameter: str) -> None:
+    if dimension in CONTEXT_DIMENSIONS:
+        raise UsageQueryError(f"{parameter} takes no {dimension}: it is a dimension to group by")
 
 
 def _admitted(values: Sequence[str], dimension: str) -> set[Value]:
@@ -208,19 +250,27 @@ def query(
     none: Sequence[str] = (),
     compare: bool = False,
     space: str | None = None,
+    listing: bool = False,
 ) -> UsageQuery:
     """A request checked whole, or a refusal naming the first thing wrong in it; a space the
-    store does not hold is refused when the request is read."""
+    store does not hold is refused when the request is read. `listing` asks for each skill's
+    share of the skill listing, grouped by `context_source` alone."""
 
     begins, ends = item_usage.period(start, end, step=step, utc_offset=utc_offset, compare=compare)
     grouped = _dimensions(group_by, "group_by")
     if len(grouped) > MAX_GROUPS:
         raise UsageQueryError(f"group_by takes at most {MAX_GROUPS} dimensions")
+    if len(CONTEXT_DIMENSIONS.intersection(grouped)) > 1:
+        raise UsageQueryError(f"group_by takes one of {CONTEXT} and {CONTEXT_SOURCE}, not both")
+    if listing and grouped != [CONTEXT_SOURCE]:
+        raise UsageQueryError(f"listing is read grouped by {CONTEXT_SOURCE} alone")
     admitted: dict[str, set[Value]] = {}
     for dimension, values in (filters or {}).items():
         _dimensions([dimension], "a filter")
+        _not_context(dimension, "a filter")
         admitted[dimension] = _admitted(values, dimension)
     for dimension in _dimensions(none, "none"):
+        _not_context(dimension, "none")
         admitted.setdefault(dimension, set()).add(None)
     return UsageQuery(
         start=begins,
@@ -231,6 +281,7 @@ def query(
         filters={dimension: frozenset(values) for dimension, values in admitted.items()},
         compare=compare,
         space=space,
+        listing=listing,
     )
 
 
@@ -238,7 +289,7 @@ def query(
 
 
 @dataclass
-class _Tally:
+class Tally:
     """What the parts of some stretches add up to, in whole units."""
 
     milliseconds: int = 0
@@ -248,6 +299,15 @@ class _Tally:
     #: Millionths of a dollar; `None` while no part had a price.
     micro_usd: int | None = None
     unpriced: int = 0
+    #: A group of what the context held: its time is the stretches', which no source divides,
+    #: and it has the context's own figures instead.
+    context: bool = False
+    #: The records its parts came from; `None` while no part had records of its own.
+    calls: int | None = None
+    appended: int = 0
+    estimated_tokens: int = 0
+    #: Whether a part of a turn still running is in it, which a later write can move.
+    running: bool = False
 
     def add(self, part: _Part) -> None:
         self.milliseconds += part.milliseconds
@@ -259,12 +319,35 @@ class _Tally:
         if part.micro_usd is not None:
             self.micro_usd = (self.micro_usd or 0) + part.micro_usd
         self.unpriced += part.unpriced
+        if part.calls is not None:
+            self.calls = (self.calls or 0) + part.calls
+        self.appended += part.appended
+        self.estimated_tokens += part.estimated_tokens
+
+    def join(self, other: Tally) -> None:
+        """Add another tally's figures to this one's, as if its parts had been added here."""
+
+        self.add(
+            _Part(
+                milliseconds=other.milliseconds,
+                estimated=other.estimated,
+                tokens=other.tokens,
+                micro_usd=other.micro_usd,
+                unpriced=other.unpriced,
+                calls=other.calls,
+                appended=other.appended,
+                estimated_tokens=other.estimated_tokens,
+            )
+        )
+        self.running = self.running or other.running
+
+    def priced(self) -> int:
+        """Its tokens of the priced kinds: `reasoning` is part of `output`."""
+
+        return sum(int(self.tokens[index] or 0) for index in _PRICED)
 
     def measures(self) -> dict:
-        return {
-            "agent_seconds": self.milliseconds / _MILLISECOND,
-            "estimated_seconds": self.estimated / _MILLISECOND,
-            "quality": item_usage.quality(self.milliseconds - self.estimated, self.estimated),
+        spent = {
             "tokens": {
                 kind: self.tokens[index] for index, (kind, _) in enumerate(item_usage.TOKEN_KINDS)
             },
@@ -273,6 +356,47 @@ class _Tally:
             ),
             "unpriced_tokens": self.unpriced,
         }
+        if self.context:
+            return {
+                "agent_seconds": None,
+                "estimated_seconds": None,
+                "quality": None,
+                **spent,
+                **self.context_measures(),
+                "running": self.running,
+            }
+        return {
+            "agent_seconds": self.milliseconds / _MILLISECOND,
+            "estimated_seconds": self.estimated / _MILLISECOND,
+            "quality": item_usage.quality(self.milliseconds - self.estimated, self.estimated),
+            **spent,
+        }
+
+    def context_measures(self) -> dict:
+        """The context's own figures: records, appended and estimated tokens, and the basis."""
+
+        return {
+            "calls": self.calls,
+            "appended_tokens": self.appended,
+            "estimated_tokens": self.estimated_tokens,
+            "attribution": attribution(self.priced(), self.estimated_tokens),
+        }
+
+
+def attribution(tokens: int, estimated: int) -> str | None:
+    """How a context group's tokens were attributed: `measured` when none was estimated,
+    `estimated` when all were, `mixed` between, and `None` with no tokens."""
+
+    if tokens <= 0:
+        return None
+    if estimated <= 0:
+        return MEASURED
+    return ESTIMATED if estimated >= tokens else MIXED
+
+
+MEASURED = "measured"
+ESTIMATED = "estimated"
+MIXED = "mixed"
 
 
 @dataclass(frozen=True)
@@ -284,6 +408,10 @@ class _Part:
     tokens: Sequence[int | None]
     micro_usd: int | None
     unpriced: int
+    #: What a part of its context spends: records, appended and estimated tokens.
+    calls: int | None = None
+    appended: int = 0
+    estimated_tokens: int = 0
 
 
 def _bounds(request: UsageQuery) -> tuple[list[int], int]:
@@ -331,6 +459,38 @@ def _spent(total: int, moment: int, started: int, ended: int) -> int:
     return (2 * total * (moment - started) + length) // (2 * length)
 
 
+def _cut(
+    totals: Sequence[int | None], started: int, ended: int, bounds: Sequence[int]
+) -> list[tuple[int, list[int | None]]]:
+    """What a stretch's whole counts spend in each interval it falls in, by time: a count
+    `None` stays `None`."""
+
+    found = []
+    for interval in _intervals(started, ended, bounds):
+        low, high = bounds[interval], bounds[interval + 1]
+        if low <= started and ended <= high:
+            share: list[int | None] = list(totals)
+        else:
+            share = [
+                None
+                if total is None
+                else _spent(total, high, started, ended) - _spent(total, low, started, ended)
+                for total in totals
+            ]
+        found.append((interval, share))
+    return found
+
+
+def segment_work_milliseconds(
+    started_at: str, ended_at: str, seconds: float, start: int, end: int
+) -> int:
+    """The period share of one ledger segment, using the same rounding as the summary."""
+
+    totals = [item_usage.whole_units(seconds * _MILLISECOND)]
+    parts = _cut(totals, _stored(started_at), _stored(ended_at), (start, end))
+    return int(parts[0][1][0] or 0) if parts else 0
+
+
 def _parts(row: Sequence, bounds: Sequence[int]) -> list[tuple[int, _Part]]:
     """What a stretch spends in each interval it falls in."""
 
@@ -344,17 +504,7 @@ def _parts(row: Sequence, bounds: Sequence[int]) -> list[tuple[int, _Part]]:
     ]
     totals = [milliseconds, estimated, micro_usd, *tokens]
     parts = []
-    for interval in _intervals(started, ended, bounds):
-        low, high = bounds[interval], bounds[interval + 1]
-        if low <= started and ended <= high:
-            share: list[int | None] = list(totals)
-        else:
-            share = [
-                None
-                if total is None
-                else _spent(total, high, started, ended) - _spent(total, low, started, ended)
-                for total in totals
-            ]
+    for interval, share in _cut(totals, started, ended, bounds):
         spent_tokens = share[3:]
         parts.append(
             (
@@ -373,6 +523,104 @@ def _parts(row: Sequence, bounds: Sequence[int]) -> list[tuple[int, _Part]]:
             )
         )
     return parts
+
+
+def _context_parts(
+    row: Sequence,
+    stored: context_parts.Stored,
+    bounds: Sequence[int],
+    dimension: str,
+    *,
+    listing: bool,
+) -> list[list[tuple[Value, _Part]]]:
+    """What each part of a stretch's context spends in each interval `_parts` gives it, in
+    the same order, with the part's group: its class (`CONTEXT`) or its class and subject
+    (`CONTEXT_SOURCE`, as `source_value` writes it).
+
+    The parts are cut as their stretch is, in whole units, and so that in every interval they
+    add up to what the stretch spends there exactly: what a part spends between two moments
+    is what the parts up to it have spent by them, less what those before it have. With
+    `listing`, the listing's part is also shared out among its skills (`LISTED`).
+    """
+
+    started, ended = _stored(str(row[_STARTED])), _stored(str(row[_ENDED]))
+    cost = row[_COST]
+    micro_usd = None if cost is None else item_usage.whole_units(float(cost) * _SECOND)
+    tokens = [None if count is None else int(count) for count in row[_FIRST_TOKEN:_ORGANIZATION]]
+    parts = stored.whole(int(row[_SEGMENT]), tokens, micro_usd)
+    reached: list[list[int | None]] = []
+    running: list[int | None] = [0] * context_parts.FIGURES
+    for part in parts:
+        running = [
+            None if figure is None else int(held or 0) + figure
+            for held, figure in zip(running, part.figures, strict=True)
+        ]
+        reached.append(running)
+    found = []
+    for interval in _intervals(started, ended, bounds):
+        low, high = bounds[interval], bounds[interval + 1]
+        inside = low <= started and ended <= high
+        before: list[int | None] = [0] * context_parts.FIGURES
+        cut: list[tuple[Value, _Part]] = []
+        for part, upto in zip(parts, reached, strict=True):
+            now = [
+                total
+                if total is None or inside
+                else _spent(total, high, started, ended) - _spent(total, low, started, ended)
+                for total in upto
+            ]
+            figures = [
+                None if value is None else value - int(earlier or 0)
+                for value, earlier in zip(now, before, strict=True)
+            ]
+            before = now
+            source = part.source
+            value = (
+                source.klass if dimension == CONTEXT else source_value(source.klass, source.subject)
+            )
+            cut.append((value, _context_part(figures, cost)))
+            if listing and source.run is not None:
+                chars = stored.skills(source)
+                for skill, shared in (
+                    context_parts.split_listing(figures, chars) if chars else [(None, figures)]
+                ):
+                    cut.append((LISTED + (skill or ""), _context_part(shared, cost)))
+        found.append(cut)
+    return found
+
+
+def _context_part(figures: Sequence[int | None], cost: object) -> _Part:
+    tokens = figures[: context_parts.KINDS]
+    return _Part(
+        milliseconds=0,
+        estimated=0,
+        tokens=tokens,
+        micro_usd=figures[context_parts.MICROS],
+        unpriced=0 if cost is not None else context_parts.priced(list(figures)),
+        calls=figures[context_parts.CALLS],
+        appended=int(figures[context_parts.APPENDED] or 0),
+        estimated_tokens=int(figures[context_parts.ESTIMATED] or 0),
+    )
+
+
+#: The value of a skill's share of the listing among the groups of a `listing` read: this and
+#: the skill's name, or this alone for a version no share was kept for. No class has a `:`, so
+#: no source's value starts with it.
+LISTED = "listing:"
+
+
+def source_value(klass: str, subject: str | None) -> str:
+    """A source's value: its class, a slash and its subject, or its class and a slash where the
+    store holds no word for its subject. No class has a slash, so the first one splits it."""
+
+    return f"{klass}/{subject or ''}"
+
+
+def source_of(value: str) -> tuple[str, str | None]:
+    """The class and subject a `source_value` names."""
+
+    klass, _, subject = value.partition("/")
+    return klass, subject or None
 
 
 def _stored(text: str) -> int:
@@ -426,9 +674,12 @@ def scoped_runs(
 class _Window:
     """What one period adds up to, in total and by group."""
 
-    total: _Tally = field(default_factory=_Tally)
-    groups: dict[tuple[Value, ...], _Tally] = field(default_factory=dict)
+    total: Tally = field(default_factory=Tally)
+    groups: dict[tuple[Value, ...], Tally] = field(default_factory=dict)
     unpriced_models: set[str] = field(default_factory=set)
+    #: What the requests made while each skill ran spent, read beside the context's parts
+    #: and added to none of the figures above (`skill_windows`).
+    skills: dict[str | None, skill_windows.Window] = field(default_factory=dict)
 
 
 def _with_seats(
@@ -479,7 +730,8 @@ class _ProjectReads:
     An item's projects are the ones it names (`planning.item_projects`), read for every
     item of the period in one walk; a goal's or stage's are those of the tasks under it.
     Work on no item is the project of the place its session stands, as every reader of a
-    session's place has it.
+    session's place has it. A Codex thread with no session row, or whose row names no
+    folder, stands in the folder its rollout names, which its run keeps.
     """
 
     def __init__(
@@ -491,10 +743,15 @@ class _ProjectReads:
         self._items = item_projects.ids_of_items(
             conn, (str(row[_ITEM]) for row in rows if row[_ITEM_HELD] is not None)
         )
+        cardless = [row for row in rows if row[_ITEM] is None]
+        folders: dict[str, str] = {}
+        for row in cardless:
+            if row[_FOLDER]:
+                folders.setdefault(str(row[_SESSION]), str(row[_FOLDER]))
         self._places = {
             session: None if place is None else str(place["project_id"])
             for session, place in sessions.session_places(
-                conn, (row[_SESSION] for row in rows if row[_ITEM] is None), listing
+                conn, (str(row[_SESSION]) for row in cardless), listing, folders
             ).items()
         }
 
@@ -542,7 +799,14 @@ def _readers(
         readers[ROLE] = _role
     if project_reads is not None:
         readers[PROJECT] = project_reads.value
+    for dimension in CONTEXT_DIMENSIONS & needed:
+        # A stretch has no one value here: each of its parts takes the place (`_context_parts`).
+        readers[dimension] = _no_value
     return readers
+
+
+def _no_value(_row: Sequence) -> Value:
+    return None
 
 
 def _filters(
@@ -560,6 +824,143 @@ def _filters(
         return lambda row: reader(row) in admitted
 
     return [held_in(dimension, admitted) for dimension, admitted in filters.items()]
+
+
+_TRACK_PLACES = """
+WITH selected(id) AS (SELECT value FROM json_each(:runs)),
+places(run_id, item) AS (
+    SELECT t.run_id, t.work_item_id FROM usage_run_states t JOIN selected s ON s.id = t.run_id
+    WHERE t.started_at < :end AND t.ended_at >= :start
+    UNION
+    SELECT t.run_id, t.work_item_id FROM usage_run_calls t JOIN selected s ON s.id = t.run_id
+    WHERE t.started_at < :end AND (t.ended_at >= :start OR t.ended_at IS NULL)
+)
+SELECT p.item, r.session_id, r.agent_id, r.launch_class, json_extract(r.state, '$.folder'),
+       i.work_item_id
+FROM places p JOIN usage_runs r ON r.id = p.run_id
+LEFT JOIN work_items i ON i.work_item_id = p.item
+"""
+
+type TrackPlace = tuple[str, str, str | None]
+
+
+def _track_place(row: Sequence) -> TrackPlace:
+    return str(row[_SESSION]), str(row[_AGENT]), row[_ITEM]
+
+
+def _track_filter_row(place: Sequence) -> Sequence:
+    row: list[Any] = [None] * (_SEAT + 1)
+    row[_ITEM], row[_SESSION], row[_AGENT], row[_LAUNCH], row[_FOLDER], row[_ITEM_HELD] = place
+    return row
+
+
+def track_windows(
+    conn: sqlite3.Connection, request: UsageQuery, runs: Sequence[int], interval: Interval
+) -> dict[TrackPlace, tuple[Interval, ...]]:
+    """Where each track's rows pass the usage filters.
+
+    Item, project, executor, and launch class follow the run and its item. Account, model,
+    effort, environment, role, and seat may change within a run. Their time is read from the
+    same ledger rows as Usage; where no ledger row records them they are unknown, except for
+    the run's ordinary role.
+    """
+    bounds = {"start": _stamp(request.start, up=False), "end": _stamp(request.end, up=True)}
+    cursor = conn.cursor()
+    cursor.row_factory = None
+    places = [
+        _track_filter_row(row)
+        for row in cursor.execute(_TRACK_PLACES, {**bounds, "runs": json.dumps(runs)})
+    ]
+    static = {
+        key: values for key, values in request.filters.items() if key in _TRACK_LOCATION_DIMENSIONS
+    }
+    dynamic = {key: values for key, values in request.filters.items() if key not in static}
+    listing = (
+        project_registry.read_registry() if PROJECT in static or request.space is not None else None
+    )
+    projects = None if listing is None else _ProjectReads(conn, places, listing)
+    location = _filters(_readers(projects, set(static)), projects, static)
+    if request.space is not None and listing is not None and projects is not None:
+        location.append(_in_space(conn, request.space, static.get(PROJECT), listing, projects))
+    eligible = {_track_place(row): row for row in places if all(test(row) for test in location)}
+    if not dynamic:
+        return dict.fromkeys(eligible, (interval,))
+
+    readers = _filters(_readers(None, set(dynamic)), None, dynamic)
+    rows = [
+        row
+        for row in cursor.execute(SEGMENTS, (bounds["end"], bounds["start"]))
+        if _track_place(row) in eligible
+    ]
+    if SEAT in dynamic:
+        rows, _ = _with_seats(conn, rows)
+
+    seen: dict[TrackPlace, list[Interval]] = {}
+    matching: dict[TrackPlace, list[Interval]] = {}
+    for row in rows:
+        key = _track_place(row)
+        span = Interval(_stored(row[_STARTED]) // 1000, _stored(row[_ENDED]) // 1000)
+        part = span.inside(interval)
+        if part is not None:
+            seen.setdefault(key, []).append(part)
+            if all(test(row) for test in readers):
+                matching.setdefault(key, []).append(part)
+
+    windows = {}
+    for key, row in eligible.items():
+        spans = matching.get(key, [])
+        if all(test(row) for test in readers):
+            reached = interval.start
+            for covered in joined(seen.get(key, ())):
+                if reached < covered.start:
+                    spans.append(Interval(reached, covered.start))
+                reached = covered.end
+            if reached < interval.end:
+                spans.append(Interval(reached, interval.end))
+        windows[key] = tuple(joined(spans))
+    return windows
+
+
+def _executor_background(conn: sqlite3.Connection, request: UsageQuery) -> dict:
+    """The background clock, kept alongside the work ledger in the executor report."""
+    unknown = sorted(request.filters.keys() - _TRACK_LOCATION_DIMENSIONS)
+    if unknown:
+        return {"seconds": None, "executors": {}, "unavailable_filters": unknown}
+
+    start = _stamp(request.start, up=False)
+    end = _stamp(request.end, up=True)
+    window = Interval(request.start, request.end)
+    parts = conn.execute(
+        "SELECT t.run_id, r.session_id, r.agent_id, t.work_item_id, t.started_at, t.ended_at, t.seconds"
+        " FROM usage_run_states t JOIN usage_runs r ON r.id = t.run_id"
+        " WHERE t.state = ? AND t.started_at < ? AND t.ended_at > ?",
+        (BACKGROUND, end, start),
+    ).fetchall()
+    # The window for track filters is in milliseconds; the reported duration uses the exact request.
+    accepted = (
+        track_windows(
+            conn,
+            request,
+            list({row[0] for row in parts}),
+            Interval(window.start // 1000, -(-window.end // 1000)),
+        )
+        if request.filters or request.space is not None
+        else None
+    )
+    by_executor: dict[str, float] = {}
+    for _run, session, agent, item, begins, finishes, seconds in parts:
+        if accepted is not None and not accepted.get((session, agent, item)):
+            continue
+        span = Interval(_stored(begins), _stored(finishes))
+        within = span.inside(window)
+        if within is not None:
+            spent = seconds * (within.end - within.start) / (span.end - span.start)
+            by_executor[session] = by_executor.get(session, 0) + spent
+    return {
+        "seconds": round(sum(by_executor.values()), 6),
+        "executors": {session: round(seconds, 6) for session, seconds in by_executor.items()},
+        "unavailable_filters": [],
+    }
 
 
 def _in_space(
@@ -677,6 +1078,15 @@ class _Namer:
 
     def value(self, index: int, value: Value, key: tuple[Value, ...]) -> dict:
         dimension = self.group_by[index]
+        if dimension == CONTEXT_SOURCE and isinstance(value, str):
+            # A subject the store holds no plain word for is unknown; its class still says
+            # which group of that class it is.
+            klass, subject = source_of(value)
+            return {
+                **item_usage.value(value if subject is not None else None),
+                "class": klass,
+                "subject": subject,
+            }
         named = value if isinstance(value, str) else None
         return {
             # Work on no item, a session's own launch class, an item naming no project
@@ -704,7 +1114,7 @@ class _Namer:
         }
 
 
-def _order(entry: tuple[tuple[Value, ...], _Tally]) -> tuple:
+def _order(entry: tuple[tuple[Value, ...], Tally]) -> tuple:
     """The most time first, then the most cost, then by value with none and unknown last."""
 
     key, tally = entry
@@ -746,7 +1156,26 @@ def read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
         return _read(conn, request)
 
 
-def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
+@dataclass
+class _Pass:
+    """What one pass over the period's stretches added up, before it is named and written."""
+
+    bounds: list[int]
+    first: int
+    main: _Window
+    earlier: _Window
+    #: The work the seat filter leaves out that no sample placed on an account (`unplaced`).
+    loose: _Window
+    loose_earlier: _Window
+    loose_seats: frozenset[Value]
+    steps: list[Tally]
+    by_step: list[dict[tuple[Value, ...], Tally]]
+    combinations: dict[tuple[Value, ...], set[frozenset[str]]]
+    projects: Sequence[Mapping]
+    seat_names: dict[str, dict]
+
+
+def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
     bounds, first = _bounds(request)
     cursor = conn.cursor()
     cursor.row_factory = None
@@ -789,11 +1218,30 @@ def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
         else None
     )
     combinations: dict[tuple[Value, ...], set[frozenset[str]]] = {}
+    # Where the group's key holds what the context held, and the parts that say it.
+    split = next(
+        (index for index, name in enumerate(request.group_by) if name in CONTEXT_DIMENSIONS),
+        None,
+    )
+    stored = (
+        None
+        if split is None
+        else context_parts.Stored(
+            conn,
+            _stamp(bounds[-1], up=True),
+            _stamp(bounds[0], up=False),
+            listing=request.listing,
+        )
+    )
+    windows = (
+        None
+        if split is None
+        else skill_windows.stored(conn, _stamp(bounds[-1], up=True), _stamp(bounds[0], up=False))
+    )
     main, earlier = _Window(), _Window()
-    # The work the seat filter leaves out that no sample placed on an account (`unplaced`).
     loose, loose_earlier = _Window(), _Window()
-    steps = [_Tally() for _ in range(len(bounds) - 1 - first)]
-    by_step: list[dict[tuple[Value, ...], _Tally]] = [{} for _ in steps]
+    steps = [Tally() for _ in range(len(bounds) - 1 - first)]
+    by_step: list[dict[tuple[Value, ...], Tally]] = [{} for _ in steps]
     for row in rows:
         if not all(admits(row) for admits in filters):
             continue
@@ -805,8 +1253,19 @@ def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
         if not parts:
             continue
         key = tuple(reader(row) for reader in grouping)
+        cuts = (
+            None
+            if stored is None or split is None
+            else _context_parts(
+                row, stored, bounds, request.group_by[split], listing=request.listing
+            )
+        )
         if several is not None and project_reads is not None and key[several] is item_usage.SEVERAL:
             combinations.setdefault(key, set()).add(project_reads.of(row) or frozenset())
+        if windows is not None and placed:
+            _add_windows(row, windows.get(int(row[_SEGMENT]), ()), bounds, first, main, earlier)
+        # Only a group of what the context held says its turn is still running.
+        running = cuts is not None and bool(row[_PROVISIONAL])
         unpriced_model = (
             row[_MODEL]
             if row[_COST] is None
@@ -814,30 +1273,136 @@ def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
             and any(row[_FIRST_TOKEN:_ORGANIZATION])
             else None
         )
-        for interval, part in parts:
+        for at, (interval, part) in enumerate(parts):
             if placed:
                 window = earlier if interval < first else main
             else:
                 window = loose_earlier if interval < first else loose
             window.total.add(part)
-            window.groups.setdefault(key, _Tally()).add(part)
+            # Grouped by what the context held, the stretch's groups are its parts'.
+            grouped = (
+                [(key, part)]
+                if cuts is None or split is None
+                else [
+                    ((*key[:split], value, *key[split + 1 :]), share) for value, share in cuts[at]
+                ]
+            )
+            for group, share in grouped:
+                tally = window.groups.setdefault(group, Tally(context=cuts is not None))
+                tally.add(share)
+                if running:
+                    tally.running = True
             if unpriced_model is not None:
                 window.unpriced_models.add(unpriced_model)
             if placed and interval >= first:
                 steps[interval - first].add(part)
                 if key:
-                    by_step[interval - first].setdefault(key, _Tally()).add(part)
+                    for group, share in grouped:
+                        by_step[interval - first].setdefault(
+                            group, Tally(context=cuts is not None)
+                        ).add(share)
+    return _Pass(
+        bounds=bounds,
+        first=first,
+        main=main,
+        earlier=earlier,
+        loose=loose,
+        loose_earlier=loose_earlier,
+        loose_seats=loose_seats,
+        steps=steps,
+        by_step=by_step,
+        combinations=combinations,
+        projects=projects,
+        seat_names=seat_names,
+    )
+
+
+def _add_windows(
+    row: Sequence,
+    windows: Iterable[tuple[str | None, skill_windows.Figures]],
+    bounds: Sequence[int],
+    first: int,
+    main: _Window,
+    earlier: _Window,
+) -> None:
+    """A stretch's skill windows, each cut by time as the stretch is, to the period's skills."""
+
+    started, ended = _stored(str(row[_STARTED])), _stored(str(row[_ENDED]))
+    for skill, figures in windows:
+        for interval, share in _cut(figures, started, ended, bounds):
+            into = earlier if interval < first else main
+            into.skills.setdefault(skill, skill_windows.Window()).add(share)
+
+
+def tallies(
+    conn: sqlite3.Connection, request: UsageQuery
+) -> tuple[Tally, dict[tuple[Value, ...], Tally], dict[str | None, skill_windows.Window]]:
+    """What the period's work added up to, in total, by group and, grouped by what the context
+    held, in each skill's window, before anything names it: the figures `read` publishes, for a
+    read that writes them its own way (`context`)."""
+
+    with _ONE_AT_A_TIME:
+        found = _collect(conn, request)
+    return found.main.total, found.main.groups, found.main.skills
+
+
+def _listed_apart(found: _Pass) -> dict[str | None, Tally]:
+    """Takes each skill's share of the listing (`LISTED`) out of every group of the pass, so
+    the rows, the steps and the comparison add up as they do without it; the period's shares,
+    by skill, `None` for a version no share was kept for."""
+
+    listed: dict[str | None, Tally] = {}
+    for groups in (found.main.groups, found.earlier.groups, *found.by_step):
+        for key in [key for key in groups if str(key[0]).startswith(LISTED)]:
+            tally = groups.pop(key)
+            if groups is found.main.groups:
+                listed[str(key[0])[len(LISTED) :] or None] = tally
+    return listed
+
+
+def _listing_lines(listed: Mapping[str | None, Tally]) -> list[dict]:
+    """The skills' shares of the listing, the most tokens first, as the context read ranks
+    them, each with its share of the listing's tokens to four places."""
+
+    whole = sum(tally.priced() for tally in listed.values())
+    ranked = sorted(
+        listed.items(),
+        key=lambda entry: (
+            -entry[1].priced(),
+            -(entry[1].micro_usd or 0),
+            entry[0] is None,
+            entry[0] or "",
+        ),
+    )
+    return [
+        {
+            "skill": skill,
+            "share": round(tally.priced() / whole, 4) if whole else None,
+            **tally.measures(),
+        }
+        for skill, tally in ranked
+    ]
+
+
+def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
+    found = _collect(conn, request)
+    listed = _listed_apart(found) if request.listing else None
+    bounds, first, main, earlier = found.bounds, found.first, found.main, found.earlier
+    background = _executor_background(conn, request) if request.group_by == (EXECUTOR,) else None
+    if background is not None:
+        for session in background["executors"]:
+            main.groups.setdefault((session,), Tally())
     namer = _Namer(
         conn,
         request.group_by,
-        [*main.groups, *earlier.groups, *loose.groups, *loose_earlier.groups],
-        projects,
-        seat_names,
-        combinations,
+        [*main.groups, *earlier.groups, *found.loose.groups, *found.loose_earlier.groups],
+        found.projects,
+        found.seat_names,
+        found.combinations,
     )
 
     def unplaced(window: _Window) -> dict | None:
-        if not loose_seats:
+        if not found.loose_seats:
             return None
         return {"total": _total(window), "rows": _rows(window, namer)}
 
@@ -847,7 +1412,7 @@ def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
         return item_usage.at(moment, zone)
 
     last = conn.execute("SELECT MAX(last_at) FROM usage_runs").fetchone()[0]
-    return {
+    answer: dict[str, Any] = {
         "period": {
             "from": at(request.start),
             "to": at(request.end),
@@ -867,23 +1432,36 @@ def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
                 # The step by the same groups as `rows`: by the pair when there are two.
                 "groups": [
                     {"group": namer.group(key), **group.measures()}
-                    for key, group in sorted(by_step[index].items(), key=_order)
+                    for key, group in sorted(found.by_step[index].items(), key=_order)
                 ],
             }
-            for index, tally in enumerate(steps)
+            for index, tally in enumerate(found.steps)
         ],
-        "unplaced": unplaced(loose),
+        "unplaced": unplaced(found.loose),
         "comparison": (
             {
                 "period": {"from": at(bounds[0]), "to": at(bounds[1])},
                 "total": _total(earlier),
                 "rows": _rows(earlier, namer),
-                "unplaced": unplaced(loose_earlier),
+                "unplaced": unplaced(found.loose_earlier),
             }
             if request.compare
             else None
         ),
     }
+    # Only a read by the context carries the windows: an answer by any other dimension keeps
+    # the keys it had before them, for a reader whose schema admits no other.
+    if any(dimension in CONTEXT_DIMENSIONS for dimension in request.group_by):
+        answer["skill_windows"] = skill_windows.lines(main.skills)
+        if answer["comparison"] is not None:
+            answer["comparison"]["skill_windows"] = skill_windows.lines(earlier.skills)
+        standing = usage_reread.standing(conn)
+        answer["reading"] = {"runs_current": standing.current, "runs_waiting": standing.waiting}
+    if listed is not None:
+        answer["listing"] = _listing_lines(listed)
+    if background is not None:
+        answer["background"] = background
+    return answer
 
 
 __all__ = [
@@ -897,4 +1475,5 @@ __all__ = [
     "query",
     "read",
     "scoped_runs",
+    "tallies",
 ]

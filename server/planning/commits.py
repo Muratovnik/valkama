@@ -76,7 +76,7 @@ import subprocess
 import time
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, TypeVar
+from typing import Any
 
 from .. import git_worktrees
 from ..hooks import commit_records, notify
@@ -814,7 +814,6 @@ class Before:
 _WINDOWS: contextvars.ContextVar[list[Window] | None] = contextvars.ContextVar(
     "valkama_commit_net", default=None
 )
-_T = TypeVar("_T")
 
 
 @contextlib.contextmanager
@@ -929,7 +928,7 @@ def window_start(conn: sqlite3.Connection, row: sqlite3.Row) -> int | None:
     return int(min(starts).timestamp()) if starts else None
 
 
-def with_unreported(conn: sqlite3.Connection, windows: Sequence[Window], answer: _T) -> _T:
+def with_unreported[T](conn: sqlite3.Connection, windows: Sequence[Window], answer: T) -> T:
     """A committed write's answer, a dict, with what `unreported` found behind its closes
     added to it; the line goes among its `warnings`."""
 
@@ -1069,7 +1068,7 @@ def _made_since(root: str, since: int) -> list[dict] | None:
             # Shown to the agent: which commits these are was read from their hashes.
             errors="replace",
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except OSError, subprocess.TimeoutExpired:
         return None
     if logged.returncode != 0:
         return None

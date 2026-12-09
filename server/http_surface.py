@@ -40,6 +40,7 @@ from .alerts import presence as alert_presence
 from .alerts import readiness as alert_readiness
 from .alerts import settings as alert_settings
 from .analytics import api as analytics_api
+from .analytics import work_context
 from .executions import api as execution_api
 from .executions import lifecycle as execution_lifecycle
 from .executions import service as execution_service
@@ -502,10 +503,15 @@ def _planning_read(call: _Call) -> _Answer | None:
                 ),
             )
         )
-    # Planning reads an item's usage and Quota its share of each week; the item's usage
-    # read joins them here, as the exact card read is handed its loader.
+    # Planning reads an item's usage, Quota its share of each week and Analytics what its
+    # context held; the usage reads join them here, as the exact card read is handed its loader.
     answer = planning_api.handle_get(
-        call.store(), call.path, call.parameters, item_quota=quota_shares.of_segments
+        call.store(),
+        call.path,
+        call.parameters,
+        item_quota=quota_shares.of_segments,
+        item_context=work_context.for_item,
+        session_context=work_context.for_session,
     )
     if answer is not None and call.path == "/api/planning":
         return _read_model_answer(answer[1])
@@ -1696,7 +1702,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not send_live() and (view == "live" or not pushed):
                         self.wfile.write(b": keep-alive\n\n")
                         self.wfile.flush()
-            except (ui_state.PlatformHttpError, planning_model.StoreSchemaError):
+            except ui_state.PlatformHttpError, planning_model.StoreSchemaError:
                 self.close_connection = True
             except CLIENT_DISCONNECT_ERRORS:
                 pass

@@ -1,0 +1,173 @@
+/*
+ * The timeline's tracks (`TimelineTracks`) on two columns, the names and the lanes: the head of
+ * the overview and the axis stands over the lanes, and every row of the tree is a row of the same
+ * two columns, so a name, its lane and the axis keep one line each. Where the tracks are narrower
+ * than both need, a row's name stands over its lane and the lanes take the whole width.
+ *
+ * The head stays at the top of what scrolls the page while the rows pass under it, on the ground
+ * the tracks lie on, so a row far down still reads against the axis; it is a box of its own in a
+ * column of boxes rather than a cell of one grid, since a grid's cell holds a sticky box inside
+ * itself. A row the keyboard brings into view stops below the head rather than under it.
+ */
+.timeline-tracks {
+  min-width: 0;
+  margin: 0;
+  container: timeline / inline-size;
+}
+
+.timeline-body {
+  /* The head's height, which the component writes once the head is laid out. */
+  --timeline-head-size: 0px;
+  --timeline-names: 11.25rem;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.timeline-head {
+  position: sticky;
+  inset-block-start: var(--size-stuck-top, 0);
+  z-index: 1;
+  display: grid;
+  grid-template-columns: var(--timeline-names) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  background: var(--color-chart-table-ground, var(--color-canvas));
+}
+
+.timeline-lanes-column {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.timeline-counted {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+}
+
+/* The rows are a table to assistive technology and a grid of the two columns to the eye. */
+.timeline-rows {
+  display: grid;
+  min-width: 0;
+  border-collapse: collapse;
+}
+
+.timeline-rows-body {
+  display: grid;
+}
+
+.timeline-row {
+  display: grid;
+  grid-template-columns: var(--timeline-names) minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-items: center;
+  min-block-size: var(--space-6);
+
+  /* A row brought into view from above stops the head's height and some air under the edge it
+     is aligned to: the scroller's own edge, less only what the scroller keeps clear there
+     (`scroll-padding`), never its padding. The head stands at that same edge, since a host with
+     padding sets `--size-stuck-top` to minus it, so the stuck offset is no part of the margin:
+     counted in, it took the padding back off and left the row's top under the head. */
+  scroll-margin-block-start: calc(var(--timeline-head-size, 0px) + var(--space-2));
+}
+
+.timeline-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  color: var(--color-text);
+  font: var(--font-detail);
+  text-align: start;
+}
+
+.timeline-name-words {
+  min-width: 0;
+}
+
+.timeline-row:is([data-kind='calls'], [data-kind='strip']) .timeline-name {
+  color: var(--color-text-muted);
+}
+
+.timeline-lane-cell {
+  min-width: 0;
+  padding: 0;
+}
+
+/* A read in progress holds the place of the overview's band, the axis and three rows of lanes,
+   unlit, each where it stands once read, and lays the one loading panel over the rows, so the
+   read's end moves nothing that was already there. A held row is a row's two cells at a read
+   row's sizes: its name a line of the names' words, its lane as tall as a drawn lane with its
+   band where a track's states stand in it (`TimelineLane`), so the rows step down as read ones
+   do at every width. They stand at the top of the place the panel takes: stretched to the
+   panel's height, they stood a third of it apart. */
+.timeline-rows-loading {
+  grid-template-areas: 'rows';
+}
+
+.timeline-placeholder-rows,
+.timeline-loading {
+  grid-area: rows;
+  min-width: 0;
+}
+
+.timeline-placeholder-rows {
+  display: grid;
+  align-content: start;
+}
+
+.timeline-loading {
+  place-self: center;
+}
+
+.timeline-placeholder {
+  display: block;
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-control);
+}
+
+.timeline-placeholder-overview {
+  block-size: var(--space-6);
+}
+
+.timeline-placeholder-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.timeline-placeholder-name-cell {
+  min-block-size: 1lh;
+  font: var(--font-detail);
+}
+
+.timeline-placeholder-lane-cell {
+  block-size: var(--space-6);
+}
+
+.timeline-placeholder-name {
+  inline-size: 60%;
+  block-size: var(--space-3);
+}
+
+.timeline-placeholder-lane {
+  flex: 1;
+  block-size: calc(var(--space-3) + var(--space-half));
+}
+
+/* Narrower than a name's column and a useful lane, a row's name stands over its lane. */
+@container timeline (width < 580px) {
+  .timeline-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .timeline-lanes-column {
+    grid-column: 1;
+  }
+
+  .timeline-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

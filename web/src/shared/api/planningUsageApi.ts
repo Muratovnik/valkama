@@ -81,6 +81,8 @@ const summary = {
 const excludedSchema = strictObject({
   human: seconds(),
   subagent: seconds(),
+  parent: seconds(),
+  background: seconds(),
   external: seconds(),
   gap: seconds(),
 })
@@ -124,6 +126,60 @@ const quotaSchema = strictObject({
 /** The parts below add up to the item's whole exactly, in milliseconds and millionths of a dollar. */
 const part = { seconds: seconds(), ...spent }
 
+/** Every class of what a model's context held; `unattributed` is what no record explains. */
+const CONTEXT_CLASSES = [
+  'base',
+  'instructions',
+  'skill',
+  'tool',
+  'hook',
+  'reminder',
+  'subagent',
+  'user',
+  'compaction',
+  'output',
+  'unattributed',
+  'advisor',
+] as const
+
+/** A subject as the client wrote it, such as a tool's or a skill's name or a hook's event. */
+const SUBJECT = /^[^\u{0}]{1,512}$/u
+const subject = () => boundedText(SUBJECT, 512).nullable()
+
+/**
+ * A line's figures: what it spent, as a usage line does, with the records it came from, the
+ * tokens it added to the context and how many of its tokens were shared out by characters rather
+ * than measured, which `attribution` sums up.
+ */
+const contextMeasures = {
+  ...spent,
+  calls: positiveInt(true).nullable(),
+  appended_tokens: positiveInt(true),
+  estimated_tokens: positiveInt(true),
+  attribution: enumField(['measured', 'estimated', 'mixed'] as const).nullable(),
+}
+/** A line, and whether a turn still running holds any of its tokens, which may yet change. */
+const contextLine = { ...contextMeasures, provisional: z.boolean() }
+
+/**
+ * What the work's context went to, for the same work as the read it stands in: its classes, its
+ * first sources by tokens, the rest as one line and what no record explains by reason, which
+ * together add up to `total`, the read's own tokens. Null where no work was counted, and in a
+ * scope the split does not count an item by: a chain, or a goal's own work without its tree.
+ */
+const contextSchema = strictObject({
+  limit: positiveInt(),
+  attribution_basis: z.string().min(1).max(1024),
+  total: strictObject(contextMeasures),
+  provisional: z.boolean(),
+  classes: z.array(strictObject({ class: enumField(CONTEXT_CLASSES), ...contextLine })),
+  sources: z.array(
+    strictObject({ class: enumField(CONTEXT_CLASSES), subject: subject(), ...contextLine }),
+  ),
+  rest: strictObject({ count: positiveInt(), ...contextLine }).nullable(),
+  unattributed: z.array(strictObject({ reason: subject(), ...contextLine })),
+})
+
 const itemUsageSchema = strictObject({
   work_item_id: boundedText(UUID, 36),
   reference: boundedText(WORK_ITEM_REFERENCE, 20),
@@ -157,6 +213,7 @@ const itemUsageSchema = strictObject({
     }),
   ),
   quota: quotaSchema,
+  context: contextSchema.nullable(),
 })
 
 const sessionUsageSchema = strictObject({
@@ -176,6 +233,7 @@ const sessionUsageSchema = strictObject({
       excluded: excludedSchema,
     }),
   ),
+  context: contextSchema.nullable(),
 })
 
 const answer = <T extends z.ZodType>(usage: T) =>
@@ -195,6 +253,7 @@ export type UsageTokens = ItemUsage['tokens']
 export type UsageAgent = ItemUsage['agents'][number]
 export type UsageLine = ItemUsage['by_item'][number]
 export type UsageRole = ItemUsage['roles'][number]
+export type UsageContext = NonNullable<ItemUsage['context']>
 
 async function readUsage(path: string, parameters: URLSearchParams, signal?: AbortSignal) {
   const { response, payload } = await readJsonResponse(`${path}?${parameters}`, { signal })

@@ -8,10 +8,11 @@ earlier build.
 
 ## Migrating an older store
 
-This build opens only a store at its own schema, 25, and migrates none as it opens
-it. A store Valkama 2.9 left -- schema 18 with its word index, or 17 with it from a
-2.9 build before schema 18 -- is refused with "run `valkama migrate work-model` once"
-and left as it was. An older store, or one at 17 without the index, is refused with
+This build opens only a store at its own schema, 30, and migrates none as it opens
+it. A store Valkama 3.0 left, at schema 25, is refused with "run `valkama migrate 3.1`
+once" and left as it was. A store Valkama 2.9 left -- schema 18 with its word index, or
+17 with it from a 2.9 build before schema 18 -- is refused with "run `valkama migrate
+work-model` once" and left as it was. An older store, or one at 17 without the index, is refused with
 "open it with Valkama 2.9 first" and left exactly as it was, with no snapshot and no
 write. Open it with Valkama 2.9 once, which carries a store of any earlier schema
 forward under its own snapshots as that release describes, and then come back.
@@ -22,6 +23,62 @@ this build refuses stays where it is, with nothing moved, renamed or noted. When
 the move stops after the directory was moved, for instance because another program
 held one of its files, the next start finishes it and opens no new store until it
 has.
+
+## Migrating a 3.0 store
+
+Stop every process that holds the store -- the listener and every agent client --
+wait three minutes, and run:
+
+```powershell
+valkama migrate 3.1
+```
+
+It migrates the configured store as the work-model migration below does, with what
+that section says of a server still running, the report, `--dry-run` and `--into`.
+Before its first write it takes a verified snapshot labelled `pre3.1` in `backups/`
+beside the store, with the pictures beside it and a copy of the liveness file, which
+reading usage again needs. Then, in one transaction, it counts every table's rows,
+appends schema 26's two columns to the usage runs (`parent_seconds` and
+`background_seconds`, 0 on every run) and schema 28's two (the run that launched a
+subagent's or a child thread's run and the call that did, empty on every run), creates
+the empty tables of the context composition and creates empty tables for each run's
+states, calls, hooks and the intervals each call held. The Analytics counter table
+keeps its existing counts and accepts the context, Timeline and Waits section
+openings, successful reads from their CLI commands, and successful context reads
+from MCP. Its postconditions hold the
+store to the shape of a fresh one, every row to where it was, the keys and pages to
+SQLite's checks, a second run to having nothing to do and the snapshot to holding the
+store as it was.
+
+Every usage run is then read again from its transcript, which fills the new tables and
+the new columns. A run not read again has no timeline: what it reads later adds none until
+it is read again whole. The command does that itself before it lets the store go, pass after
+pass with no pause, and the `pre3.1` snapshot is the recovery point for it, so no
+`usagerebuild` snapshot is taken. Like the server's reader, it first reads what no build
+has read yet, such as the Codex threads this build reads and 3.0 did not; its lines
+then show no run read again and the same number waiting, which is expected. After each
+pass of about ten seconds it prints a line
+to stderr with the runs read again, those still waiting, those refused and the time so
+far, and at the end the summary `valkama doctor` gives: how many runs are current, how
+many wait, how many were read again and how many were refused, by reason. The report on
+stdout holds the same as `read_again`. A listener or a session started meanwhile waits
+up to a minute for the store and then gives up, so start them once the command has
+ended. A server started after a reading that ran to the end finds no run waiting and
+takes no snapshot.
+
+Each run is read again in a transaction of its own. Ctrl+C or a failure part way stops
+the reading and not the migration: the store stays at 30 and consistent, the runs read
+so far stay current, the one being read keeps the rows it had, the command says how
+many are left, and the server's background reader reads those at its own pace, about a
+second of work in six, after a `usagerebuild` snapshot of its own. Without the liveness file beside the store no run is read again,
+by the command or by the server, and the command says so. `--dry-run` reads nothing
+again, since its copy has no liveness file.
+
+To go back to Valkama 3.0, stop every process that holds the store, delete the `-wal`
+and `-shm` files beside it, put the `pre3.1` snapshot in place of the database and its
+`.images` folder in place of `images`, as [Restoring a snapshot](#restoring-a-snapshot)
+describes, and pin the 3.0 release with `launcher install --revision <commit>`.
+Everything written since the migration is lost. A 3.0 build refuses a store at 30.
 
 ## Migrating a 2.9 store
 
@@ -120,7 +177,8 @@ format `projects upgrade` wrote, and the downgrade returns the bytes it replaced
 ([Project registry](configuration.md#project-registry)). Only then pin the 2.9
 release with `launcher install --revision <commit>`; everything written since the
 migration, and every registry change since the upgrade, is lost. A 2.9 build
-refuses a store at 25.
+refuses a store at 30. The work-model migration takes the steps of the 3.0 store's
+migration as well, so a 2.9 store reaches 30 in one run.
 
 The sections below describe the snapshots the earlier upgrades took and how to go
 back from them.

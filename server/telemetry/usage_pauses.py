@@ -23,16 +23,16 @@ What a request is measured by:
   |---|---|
   | `wake` | a keep-warm wake (`Step.wake`) |
   | `person` | a person's prompt, or the answer to a question put to a person (`AskUserQuestion`, `request_user_input`, `ExitPlanMode`) |
-  | `machine` | anything else: a tool's result, a background command's or a subagent's notice, a peer's message, or none |
+  | `machine` | anything else: a tool's result, a background command's or a subagent's notice, a peer's message, a turn the main agent of a subagent's or a child thread's run may have started (`Step.by_parent`, as `usage_clock` reads it), or none |
 
   Bookkeeping (a stop hook's summary, a hook's other message) and a failed request's error
   change neither: they come after what was waited on. They give `sent_at` only when nothing
   else came since the request before.
 
 - `background`: whether a background command or subagent the run started was still running
-  when the request was sent: started by a tool result that said so and not yet ended by a
-  notice naming it, for at most `usage_clock.BACKGROUND_LIMIT_SECONDS` from its start, as the
-  clock counts one. A Codex rollout says nothing of background work, so there it is None.
+  when the request was sent: started by a tool result that said so and not yet ended by its
+  last notice or a TaskStop result naming it, however long ago it started, as the clock
+  holds one. A Codex rollout says nothing of background work, so there it is None.
 - the tokens it sent by kind, which do not overlap: `input` (not cached), `cached_read`, and
   the cache writes `cache_write_5m` and `cache_write_1h` (Codex reports one write kind, kept
   as `cache_write_5m`); and `cost`, its estimate at public API prices, None when unknown.
@@ -49,13 +49,11 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
-from .usage_clock import BACKGROUND_LIMIT_SECONDS, LATE_SECONDS
+from .usage_clock import LATE_SECONDS
 from .usage_collect import chunks, source, steps_of
 from .usage_steps import (
     ASKING,
     FAILURE,
-    NOTICE,
-    NOTIFIED,
     ORGANIZATION,
     PROMPT,
     REPLY,
@@ -98,8 +96,10 @@ class Request:
 class _Walk:
     """What the walk over one run's steps carries from one step to the next."""
 
-    def __init__(self, background_known: bool) -> None:
+    def __init__(self, background_known: bool, child: bool) -> None:
         self.background_known = background_known
+        #: Whether the run is a subagent's or a child thread's, which has a main agent.
+        self.child = child
         self.newest = float("-inf")
         #: When the next request was sent and what it waited on, from the last input.
         self.input_at: float | None = None
@@ -149,7 +149,7 @@ class _Walk:
             sent,
             pause,
             self.wait,
-            self._background(sent),
+            self._background(),
             part.model,
             self.organization,
             dict(part.tokens),
@@ -171,7 +171,7 @@ class _Walk:
         if step.wake:
             self.wait = WAKE
         elif step.kind == PROMPT:
-            self.wait = PERSON
+            self.wait = MACHINE if self.child and step.by_parent else PERSON
         elif step.kind == RESULT:
             asked = any(self.calls.pop(call, None) == ASKING for call in step.closed)
             self.wait = PERSON if asked else MACHINE
@@ -183,20 +183,24 @@ class _Walk:
                         self.names[name] = self._started
         else:
             self.wait = MACHINE
-        if step.kind in (NOTICE, NOTIFIED) and step.final:
+        if step.final:
+            # A notice's last word, or a TaskStop result's.
             for name in step.links:
                 self.running.pop(self.names.pop(name, -1), None)
 
-    def _background(self, at: float) -> bool | None:
+    def _background(self) -> bool | None:
         if not self.background_known:
             return None
-        return any(at - started <= BACKGROUND_LIMIT_SECONDS for started in self.running.values())
+        return bool(self.running)
 
 
-def requests_of(steps: Iterable[Step], *, background_known: bool = True) -> list[Request]:
-    """A run's requests in the order they were sent, from its steps in transcript order."""
+def requests_of(
+    steps: Iterable[Step], *, background_known: bool = True, child: bool = False
+) -> list[Request]:
+    """A run's requests in the order they were sent, from its steps in transcript order;
+    `child` says the run is a subagent's or a child thread's."""
 
-    walk = _Walk(background_known)
+    walk = _Walk(background_known, child)
     for step in steps:
         walk.step(step)
     return walk.order
@@ -217,4 +221,4 @@ def read_requests(target: Target) -> list[Request] | None:
         for lines in chunks(path):
             yield from steps_of(lines, target, memo)
 
-    return requests_of(steps(), background_known=target.client != CODEX)
+    return requests_of(steps(), background_known=target.client != CODEX, child=bool(target.agent))

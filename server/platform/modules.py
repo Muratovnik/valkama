@@ -165,9 +165,33 @@ _MODULES = (
         "platform.modules.analytics",
         "chart-no-axes-combined",
         # The page's view: web `shared/api/analyticsAddress.ts`.
-        ["period", "from", "to", "by", "measure", "filters", "open", "across", "detail"],
-        ["analytics.usage", "analytics.quota", "analytics.uses"],
-        ["analytics.usage", "analytics.quota", "analytics.uses"],
+        [
+            "period",
+            "from",
+            "to",
+            "by",
+            "measure",
+            "filters",
+            "open",
+            "across",
+            "detail",
+            "timeline",
+            "timeline_moment",
+        ],
+        [
+            "analytics.usage",
+            "analytics.quota",
+            "analytics.uses",
+            "analytics.timeline",
+            "analytics.waits",
+        ],
+        [
+            "analytics.usage",
+            "analytics.quota",
+            "analytics.uses",
+            "analytics.timeline",
+            "analytics.waits",
+        ],
         ["module.analytics.report-use"],
         ["module.analytics.report-use"],
         ["usage"],
@@ -257,7 +281,7 @@ _MODULES = (
 #: When the module list above last changed. A registration is never changed at
 #: runtime any more, so this is the one `updated_at` every registration reports;
 #: move it with a change to the list or to a manifest.
-DECLARED_AT = "2026-11-20T15:00:00Z"
+DECLARED_AT = "2026-12-09T14:55:49Z"
 
 
 def _registration(manifest: dict) -> dict:

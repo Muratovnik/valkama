@@ -37,6 +37,7 @@ import { now } from './planningFixtures.ts'
 import { PreviewCardsSurface, previewSurface } from './previewSurface.ts'
 import { RefusedChoiceSurface } from './refusedChoiceSurface.ts'
 import { SettingsRowsSurface } from './settingsRowsSurface.ts'
+import { TimelineSurface } from './timelineSurface.ts'
 
 import './harness.css'
 
@@ -207,6 +208,7 @@ const Harness = defineComponent({
           h('div', { class: 'settings-rows-stage' }, [h(SettingsRowsSurface)]),
         ])
     if (requestedSurface === 'preview-cards') return () => h(PreviewCardsSurface)
+    if (requestedSurface === 'timeline') return () => h(TimelineSurface)
     if (contextHarness) {
       return () =>
         h('main', { class: 'harness-shell' }, [

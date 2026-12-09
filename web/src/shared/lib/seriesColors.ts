@@ -26,6 +26,13 @@ export const SERIES_SLOT_COUNT = 6
 export type SeriesSlot = 1 | 2 | 3 | 4 | 5 | 6 | 'apart' | 'other'
 
 /**
+ * A tone of a slot's hue, where a mark is a state rather than a series (`seriesFill.css`): `soft`
+ * a quarter toward the ground, `quiet` past half of the way, `bare` the ground with the hue as its
+ * outline.
+ */
+export type SeriesTone = 'bare' | 'quiet' | 'soft'
+
+/**
  * The pairs of hues that stay apart beside each other in a stack but not in every pair: each
  * falls short, under protanopia, deuteranopia or ordinary vision, of what every other pair of the
  * palette keeps, and no hue of the dark band could take a fifth place beside the first four

@@ -39,11 +39,9 @@ import sys
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from typing import BinaryIO, TypeVar
+    from typing import BinaryIO
 
     from . import normalize, place
-
-    T = TypeVar("T")
 
 #: The most stdin a hook reads. A Valkama call's arguments are far below it;
 #: anything larger is not an input this command was written for.
@@ -109,7 +107,7 @@ def note(message: str, command: str = "hook") -> None:
         else:
             buffer.write(line.encode("utf-8", "replace"))
             buffer.flush()
-    except (OSError, ValueError):
+    except OSError, ValueError:
         pass
 
 
@@ -227,7 +225,7 @@ def _write(stdout: BinaryIO, answer: bytes | None) -> None:
         stdout.flush()
 
 
-def _stage(action: Callable[..., T], *arguments: object) -> T | None:
+def _stage[T](action: Callable[..., T], *arguments: object) -> T | None:
     """One stage of a hook; a failure is reported on stderr and the next stage runs."""
 
     try:

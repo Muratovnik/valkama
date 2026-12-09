@@ -228,6 +228,22 @@ class Coverage:
         start = max(start, self._first)
         return (end - start) - sum(part[1] - part[0] for part in self._observed(start, end))
 
+    def holes(self, start: float, end: float) -> list[tuple[float, float]]:
+        """The stretches of `start`..`end` that lie in holes, which `holes_within` adds up."""
+
+        if self._first is None or end <= self._first:
+            return []
+        start = max(start, self._first)
+        found: list[tuple[float, float]] = []
+        cursor = start
+        for part_start, part_end, _quality in self._observed(start, end):
+            if part_start > cursor:
+                found.append((cursor, part_start))
+            cursor = part_end
+        if cursor < end:
+            found.append((cursor, end))
+        return found
+
     def quality_at(self, moment: float) -> str:
         """Whether a tick can speak for this moment."""
 

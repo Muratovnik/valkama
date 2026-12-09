@@ -11,7 +11,11 @@ it still can is named below:
   `usage_requests` are not taken as seen: only what this reading counted is, and a
   request another run counts goes as `usage_claims` says.
 - Parsing happens outside the write transaction. The transaction only deletes the run's
-  segments and claims, inserts the new ones and moves the run's row, and the move names
+  segments, their context parts and skill windows with them, its claims, its listing's
+  shares and its timeline's tracks, inserts the new ones, names the run and call on the runs
+  its calls launched (`usage_collect.write_launches`), makes stale a subagent run read with other windows than the
+  reading says its launch was made in (`usage_ledger.mark_inheritors`) and moves the run's
+  row, and the move names
   the `read_offset` the rebuild started from, as the reader's does. A reader pass that
   moved the run meanwhile, or marked it, or a run that claimed one of its requests
   meanwhile, makes the rebuild of that run write nothing and say so. A claim the run no
@@ -52,10 +56,18 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .. import store, store_backups
-from . import liveness, usage_claims, usage_collect
-from .usage_clock import EXTERNAL, GAP, HUMAN, SUBAGENT
+from . import liveness, rollouts, usage_claims, usage_collect, usage_timeline
+from .usage_clock import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT
 from .usage_collect import Collector, Reading, Rereading
-from .usage_ledger import SEGMENT_COLUMNS, TOKEN_COLUMNS, segment_values, stamp, write_rows
+from .usage_ledger import (
+    SEGMENT_COLUMNS,
+    TOKEN_COLUMNS,
+    mark_inheritors,
+    segment_values,
+    stamp,
+    write_listing_shares,
+    write_rows,
+)
 from .usage_prices import PRICE_BOOK
 from .usage_store import READING
 from .usage_targets import Finder, Target
@@ -93,6 +105,8 @@ REASONS = {
 _RUN_SECONDS = {
     "human_seconds": HUMAN,
     "subagent_seconds": SUBAGENT,
+    "parent_seconds": PARENT,
+    "background_seconds": BACKGROUND,
     "external_seconds": EXTERNAL,
     "gap_seconds": GAP,
 }
@@ -312,7 +326,7 @@ def _readable(run: sqlite3.Row, target: Target | None) -> tuple[Target, str, int
     if path is None:
         raise _RefusedError("missing")
     end = int(run["read_offset"])
-    if os.path.getsize(path) < end:
+    if rollouts.size(path) < end:
         raise _RefusedError("shorter")
     return target, path, end
 
@@ -344,7 +358,7 @@ def _strands(collector: Collector, yielders: Sequence[sqlite3.Row]) -> bool:
             return True
         try:
             _readable(run, targets.get((str(run["session_id"]), str(run["agent_id"]))))
-        except (_RefusedError, OSError):
+        except _RefusedError, OSError:
             return True
     return False
 
@@ -361,7 +375,7 @@ def _stands(run: sqlite3.Row, again: Rereading) -> bool:
     if usage_collect.source(again.target) != again.path:
         return False
     try:
-        return os.path.getsize(again.path) >= again.end
+        return rollouts.size(again.path) >= again.end
     except OSError:
         return False
 
@@ -385,7 +399,7 @@ def _replace(collector: Collector, run: sqlite3.Row, target: Target, reading: Re
             or (
                 reading.last is not None
                 and not collector.record(
-                    run_id, run["read_offset"], int(run["read_offset"]), reading.last
+                    run_id, run["read_offset"], int(run["read_offset"]), reading.last, target
                 )
             )
         ):
@@ -398,7 +412,17 @@ def _replace(collector: Collector, run: sqlite3.Row, target: Target, reading: Re
                 raise _RefusedError("stranded")
             conn.execute("DELETE FROM usage_segments WHERE run_id = ?", (run_id,))
             conn.execute("DELETE FROM usage_requests WHERE run_id = ?", (run_id,))
+            conn.execute("DELETE FROM usage_skill_listing_shares WHERE run_id = ?", (run_id,))
             write_rows(conn, run_id, target.session, target.agent, reading.rows)
+            write_listing_shares(conn, run_id, reading.versions)
+            usage_timeline.replace(conn, run_id, reading.tracks)
+            usage_collect.write_launches(
+                conn,
+                run_id,
+                target.session,
+                reading.last.progress.state.get(usage_collect.LAUNCHES, {}),
+            )
+            mark_inheritors(conn, target.session, reading.last.ledger.launched)
             if not usage_claims.write(
                 conn, reading.last.claimant, reading.requests, reading.yielded, whole=True
             ):
@@ -536,10 +560,13 @@ def take_snapshot(conn: sqlite3.Connection, store_path: str) -> str:
     The snapshot is the store's own kind (`store_backups.verified_snapshot`, in the
     place and under the retention its recovery points have). The liveness copy is named
     as a store at the snapshot's path would look for its liveness file, so restoring one
-    is copying both.
+    is copying both. Both go beside `store_path`, the store read again, whichever store
+    the configuration names.
     """
 
-    location = store.backup_location
+    def location() -> store_backups.BackupLocation:
+        return store.backup_location(store_path)
+
     path, _identity = store_backups.verified_snapshot(conn, SNAPSHOT_LABEL, locate=location)
     liveness.copy_beside(store_path, path, location().prefix)
     return path

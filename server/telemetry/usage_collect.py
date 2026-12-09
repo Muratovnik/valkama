@@ -12,8 +12,31 @@ nothing, and a second listener on the same store loses the race and writes nothi
 Reading and parsing happen outside the transaction, so it holds the write lock only for
 its few rows, and a hook waiting on it gives up after a second.
 
-Only ids, times, counters and an item id are kept. A file that is gone or got shorter
-marks its run and costs the pass nothing.
+Only ids, times, counters and an item id are kept, and for a Codex thread the folder its
+rollout names (`FOLDER`), which places the work of a thread no session row places. A
+file that is gone or got shorter marks its run and costs the pass nothing. A Codex
+rollout is read through `rollouts`, plain or compressed alike.
+
+What the step parser needs of earlier records (`usage_sources.SourceMemo`) and the split of
+each request by what its context holds (`usage_context.Context`) go on from one chunk to
+the next in the same row, so a tool's result read in a later chunk than its call keeps the
+tool's name.
+
+The run's timeline (`usage_timeline`) is written in the same transaction as its segments:
+what settled is final, and the open part a chunk before wrote is written again in its place.
+A run read before its tracks were kept has none until it is read again whole (`TIMELINE`),
+and so has a run whose state keeps them in a layout this build does not read
+(`usage_timeline.SavedLayoutError`): its tracks are emptied and it is made stale.
+
+Which run launched a subagent's or a child thread's run, and by which call, is told from the
+launching run's records (`LAUNCHES`) and from a Codex child's first line (`Target`): written
+to the child's row when the launching run's chunk is read, or when the child's row is new.
+A Claude subagent whose launching call never returned is named by no record of its parent:
+the client's metadata beside its transcript names that call (`Parsed.launch_call`), and the
+run of the session whose call track holds it launched the subagent. A subagent may launch
+subagents of its own, so that run may be any of the session's. The child finds it when its
+chunk is read (`Collector.record`), and the launching run its children when its tracks are
+written (`write_launches`), so the order the runs are read in does not matter.
 """
 
 from __future__ import annotations
@@ -25,25 +48,49 @@ import sqlite3
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from typing import BinaryIO
 
 from .. import transcripts
+from ..hooks.turns import ASKS
 from ..planning import agents, calls, ladder
-from . import liveness, usage_claims
+from . import liveness, rollouts, usage_claims, usage_timeline
 from .usage_claims import Claimant
-from .usage_clock import EXTERNAL, GAP, HUMAN, SUBAGENT, Clock
-from .usage_ledger import SELECT_PROVISIONAL, Fallback, Ledger, Row, moment, row_from, stamp
+from .usage_clock import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT, Clock
+from .usage_context import Context
+from .usage_ledger import (
+    SELECT_PROVISIONAL,
+    Fallback,
+    Ledger,
+    Row,
+    launched_in,
+    mark_inheritors,
+    moment,
+    row_from,
+    stamp,
+    write_listing_shares,
+)
 from .usage_prices import PRICE_BOOK
+from .usage_sources import SourceMemo, unparsed
+from .usage_states import CALL
 from .usage_steps import (
+    AGENT,
+    ATTACHMENT_HEAD,
     ENVIRONMENT,
+    HOOK_KEY,
+    Spawned,
     Step,
+    claude_hook,
     claude_step,
     codex_step,
     environment,
     launch_class,
+    restored_marks,
+    saved_marks,
     worth_parsing,
 )
 from .usage_store import READING
 from .usage_targets import CLAUDE, CODEX, Finder, Target
+from .usage_timeline import SavedLayoutError, Timeline, Tracks, call_id
 
 #: How long one pass may keep starting work. The server has more to do than this: a
 #: second of parsing in six is what its other threads can spare, and the whole history
@@ -57,6 +104,48 @@ _MOST_LINE_BYTES = 64 * 1024 * 1024
 _TRANSCRIPT_SUFFIX = ".jsonl"
 _META_SUFFIX = ".meta.json"
 _MOST_META_BYTES = 64 * 1024
+#: The key of a run's state that holds the folder a Codex thread's rollout names.
+FOLDER = "folder"
+#: The key of a run's state that holds the last client version its records named, which
+#: `valkama doctor` reads by (`usage_store.UNATTRIBUTED_BY_CLIENT`).
+CLIENT_VERSION = "client_version"
+#: The keys of a run's state that hold the marks no step took yet (`usage_steps.saved_marks`),
+#: the open part of its timeline (`Timeline.saved`), and the runs its calls launched, each
+#: agent's or thread's id with the id of the call that launched it (None when the call's id
+#: is no short plain token).
+MARKS = "marks"
+TIMELINE = "timeline"
+LAUNCHES = "launches"
+
+#: A new run's launching run and call, from the runs of its session that launched it.
+_LAUNCHED_BY = """
+UPDATE usage_runs SET (parent_run_id, launch_call_id) = (
+    SELECT run.id, launch.value FROM usage_runs AS run, json_each(run.state, '$.launches') AS launch
+    WHERE run.session_id = :session AND run.id != usage_runs.id AND launch.key = :agent
+    ORDER BY run.id LIMIT 1
+) WHERE session_id = :session AND agent_id = :agent AND parent_run_id IS NULL
+"""
+
+#: A Claude subagent's launching call as the client's metadata names it, and while no launch
+#: named its parent, the run of its session whose call track holds that call.
+_LAUNCHED_AT = """
+UPDATE usage_runs SET launch_call_id = COALESCE(launch_call_id, :call),
+parent_run_id = COALESCE(parent_run_id, (
+    SELECT calls.run_id FROM usage_run_calls AS calls JOIN usage_runs AS run
+    ON run.id = calls.run_id WHERE run.session_id = :session AND run.id != :run
+    AND calls.kind = :kind AND calls.call_id = :call ORDER BY calls.run_id LIMIT 1
+)) WHERE id = :run
+"""
+
+#: The runs of a session with no parent yet whose launching call is one of `:run`'s calls.
+_ADOPTED = """
+UPDATE usage_runs SET parent_run_id = :run
+WHERE session_id = :session AND agent_id != '' AND id != :run AND parent_run_id IS NULL
+AND launch_call_id IS NOT NULL AND EXISTS (
+    SELECT 1 FROM usage_run_calls AS calls WHERE calls.run_id = :run
+    AND calls.kind = :kind AND calls.call_id = usage_runs.launch_call_id
+)
+"""
 
 
 @dataclass
@@ -108,6 +197,18 @@ class Parsed:
     yielded: set[int] = field(default_factory=set)
     #: The class a subagent's launch declared, when anything says it (`launch_class`).
     launch_class: str | None = None
+    #: The call that launched a Claude subagent as the client's metadata names it.
+    launch_call: str | None = None
+    #: The context composition of the run as this chunk left it: the parts are on the
+    #: ledger's rows, the listing versions it made in `versions`.
+    context: Context | None = None
+    #: The run's timeline as this chunk left it; None for a run read before tracks were kept.
+    timeline: Timeline | None = None
+    #: The runs this chunk's calls launched, by agent or thread (`LAUNCHES`).
+    launches: dict[str, str | None] = field(default_factory=dict)
+    #: Whether the run's state kept its timeline in a layout this build does not read: the
+    #: chunk was read without one, and the run is to be read again whole.
+    refused_timeline: bool = False
 
 
 @dataclass
@@ -122,6 +223,10 @@ class Reading:
     last: Parsed | None
     #: Every request left to another run.
     yielded: set[int] = field(default_factory=set)
+    #: Every listing version the reading made, each with its skills' characters.
+    versions: list[tuple[int, dict[str, int]]] = field(default_factory=list)
+    #: Both tracks of the run's timeline, settled and open.
+    tracks: Tracks = field(default_factory=Tracks)
 
 
 @dataclass
@@ -142,6 +247,8 @@ class Rereading:
     rows: list[Row] = field(default_factory=list)
     counted: dict[int, int | None] = field(default_factory=dict)
     yielded: set[int] = field(default_factory=set)
+    versions: list[tuple[int, dict[str, int]]] = field(default_factory=list)
+    tracks: Tracks = field(default_factory=Tracks)
     last: Parsed | None = None
 
     @classmethod
@@ -159,54 +266,116 @@ class Rereading:
     def reading(self) -> Reading:
         """What the whole reading gave, once `done`."""
 
+        tracks = Tracks(list(self.tracks.states), list(self.tracks.calls))
+        if self.last is not None and self.last.timeline is not None:
+            tracks.extend(self.last.timeline.tail())
         return Reading(
-            [*self.rows, *self.progress.provisional], self.counted, self.last, self.yielded
+            [*self.rows, *self.progress.provisional],
+            self.counted,
+            self.last,
+            self.yielded,
+            self.versions,
+            tracks,
         )
 
 
+def _launched(step: Step, found: dict[str, str | None]) -> None:
+    """The runs a step says its calls launched, into `found` by agent or thread: a Claude
+    subagent by the result of the call that ran it, at once or in the background, and a Codex
+    child thread by the record of the call that started it. The first call that names a run
+    launched it: a later one that names it again does not replace it."""
+
+    for call, agent in zip(step.closed, step.agents, strict=False):
+        found.setdefault(agent, call_id(call))
+    for call, entry in step.background.items():
+        task = entry.get("task")
+        if entry.get("kind") == AGENT and task:
+            found.setdefault(str(task), call_id(call))
+    for mark in step.marks:
+        if isinstance(mark, Spawned):
+            found.setdefault(mark.thread, call_id(mark.call))
+
+
+def write_launches(
+    conn: sqlite3.Connection, run_id: int, session: str, launches: dict[str, str | None]
+) -> None:
+    """Name `run_id` and its call on the runs of `session` its calls launched, inside the
+    caller's transaction and after its tracks are written: the runs its records name, and
+    those with no parent yet whose launching call is on its call track (`_ADOPTED`). A run
+    not read yet is named when its row is made (`_LAUNCHED_BY`) or read (`record`)."""
+
+    if launches:
+        conn.executemany(
+            "UPDATE usage_runs SET parent_run_id = ?, launch_call_id = ?"
+            " WHERE session_id = ? AND agent_id = ? AND agent_id != '' AND id != ?",
+            [(run_id, call, session, agent, run_id) for agent, call in launches.items()],
+        )
+    conn.execute(_ADOPTED, {"run": run_id, "session": session, "kind": CALL})
+
+
+def _spawner(target: Target) -> tuple[str, str] | None:
+    """The run a Codex child thread's first line names as the one that spawned it, as
+    `(session, agent)`: the session's own run when that is the session's own thread."""
+
+    if target.client != CODEX or not target.agent or not target.parent_thread:
+        return None
+    thread = target.parent_thread
+    return (target.session, "" if thread == target.session else thread)
+
+
 def source(target: Target) -> str | None:
-    """The file a run is read from: its own path while it is there, else Valkama's archive."""
+    """The file a run is read from: its own path while it is there, else Valkama's archive.
 
-    path = target.path if target.path and os.path.isfile(target.path) else target.archive
-    return path if path and os.path.isfile(path) else None
+    A Codex rollout's own path is there compressed as well (`rollouts.located`).
+    """
+
+    own = rollouts.located(target.path)
+    if own is not None:
+        return own
+    return target.archive if target.archive and os.path.isfile(target.archive) else None
 
 
-def _meta_description(transcript: str) -> object:
-    """The launch `description` in the metadata file a client keeps beside a subagent's
-    transcript (`agent-<id>.meta.json`), or None when there is none to read."""
+def _meta(transcript: str) -> dict:
+    """The metadata file a client keeps beside a subagent's transcript
+    (`agent-<id>.meta.json`), or an empty one when there is none to read."""
 
     if not transcript.endswith(_TRANSCRIPT_SUFFIX):
-        return None
+        return {}
     try:
         with open(transcript[: -len(_TRANSCRIPT_SUFFIX)] + _META_SUFFIX, "rb") as handle:
             found = json.loads(handle.read(_MOST_META_BYTES))
-    except (OSError, ValueError, RecursionError):
-        return None
-    return found.get("description") if isinstance(found, dict) else None
+    except OSError, ValueError, RecursionError:
+        return {}
+    return found if isinstance(found, dict) else {}
 
 
-def _read_lines(path: str, offset: int, limit: int) -> tuple[list[bytes], int, bool]:
-    """Whole lines from `offset`, about `limit` bytes of them; where they end; whether more."""
+def _read_lines(handle: BinaryIO, offset: int, limit: int) -> tuple[list[bytes], int, bool]:
+    """Whole lines from `offset`, about `limit` bytes of them; where they end; whether more.
+
+    `handle` is the file as `rollouts.open_bytes` opens it. It is moved only when it does
+    not stand at `offset`, since moving in a compressed rollout reads it again from its
+    start.
+    """
 
     lines: list[bytes] = []
-    with open(path, "rb") as handle:
+    if handle.tell() != offset:
         handle.seek(offset)
-        position = offset
-        while position - offset < limit:
-            line = handle.readline(_MOST_LINE_BYTES)
-            if not line:
-                return lines, position, False
-            if line.endswith(b"\n"):
-                lines.append(line)
+    position = offset
+    while position - offset < limit:
+        line = handle.readline(_MOST_LINE_BYTES)
+        if not line:
+            return lines, position, False
+        if line.endswith(b"\n"):
+            lines.append(line)
+            position += len(line)
+        elif len(line) == _MOST_LINE_BYTES:
+            while line and not line.endswith(b"\n"):
                 position += len(line)
-            elif len(line) == _MOST_LINE_BYTES:
-                while line and not line.endswith(b"\n"):
-                    position += len(line)
-                    line = handle.readline(_MOST_LINE_BYTES)
-                position += len(line)
-            else:
-                # The client is still writing this one, or it fell writing it.
-                return lines, position, False
+                line = handle.readline(_MOST_LINE_BYTES)
+            position += len(line)
+        else:
+            # The client is still writing this one, or it fell writing it.
+            return lines, position, False
     return lines, position, True
 
 
@@ -214,33 +383,48 @@ def chunks(path: str) -> Iterator[list[bytes]]:
     """A whole file's lines, a chunk at a time, as `_read_lines` gives them."""
 
     offset, more = 0, True
-    while more:
-        lines, offset, more = _read_lines(path, offset, CHUNK_BYTES)
-        yield lines
+    with rollouts.open_bytes(path) as handle:
+        while more:
+            lines, offset, more = _read_lines(handle, offset, CHUNK_BYTES)
+            yield lines
 
 
-def steps_of(lines: list[bytes], target: Target, memo: dict) -> list[Step]:
+def steps_of(
+    lines: list[bytes], target: Target, memo: dict, sources: SourceMemo | None = None
+) -> list[Step]:
     """The steps of a transcript's whole lines, in their order, read as `target`'s client.
 
     `memo` is what a Codex rollout's later records need of its earlier ones, carried from
     one chunk to the next by whoever reads the rollout; a Claude transcript needs none.
+    `sources` is what naming a record's sources needs of earlier ones (`usage_sources`),
+    for a caller that carries it on; without it, it lasts as long as these lines.
     """
 
     steps: list[Step] = []
+    joins = SourceMemo() if sources is None else sources
+    own = target.session.encode()
+    claude = target.client == CLAUDE
     # The path the client reported, which names a WSL distribution the client ran in.
     reported = target.path or target.parent
     for line in lines:
         if not worth_parsing(line):
+            if claude:
+                hook_at = line.find(HOOK_KEY, 0, ATTACHMENT_HEAD)
+                if hook_at >= 0:
+                    hook = claude_hook(line, own, hook_at)
+                    if hook is not None:
+                        joins.marks.append(hook)
+                found = unparsed(line, own, joins)
+                if found:
+                    joins.pending += found
             continue
         try:
             row = json.loads(line)
-        except (ValueError, RecursionError):
+        except ValueError, RecursionError:
             continue
         if not isinstance(row, dict):
             continue
-        step = (
-            claude_step(row, target.session) if target.client == CLAUDE else codex_step(row, memo)
-        )
+        step = claude_step(row, target.session, joins) if claude else codex_step(row, memo, joins)
         if step is not None:
             if ENVIRONMENT in step.settings:
                 step.settings[ENVIRONMENT] = environment(step.settings[ENVIRONMENT], reported)
@@ -268,7 +452,7 @@ class Collector:
                 return True
             try:
                 self._read(target, work)
-            except OSError:
+            except (OSError, *rollouts.DAMAGED):
                 self._mark(target, "unreadable")
             except Exception as error:  # noqa: BLE001 -- one run must not cost the others
                 report(f"usage reader skipped a run: {type(error).__name__}")
@@ -294,6 +478,8 @@ class Collector:
             " ON CONFLICT(session_id, agent_id) DO UPDATE SET path = excluded.path",
             (target.session, target.agent, target.client, path, READING, PRICE_BOOK),
         )
+        if found is None and target.agent:
+            conn.execute(_LAUNCHED_BY, {"session": target.session, "agent": target.agent})
         return conn.execute(*select).fetchone()
 
     def _mark(self, target: Target, status: str) -> None:
@@ -308,7 +494,7 @@ class Collector:
         if path is None:
             self._mark(target, "missing")
             return
-        size = os.path.getsize(path)
+        size = rollouts.size(path)
         run = self._run(target, path)
         offset = int(run["read_offset"])
         if size < offset:
@@ -319,21 +505,22 @@ class Collector:
                 self._mark(target, "reading")
             return
         work.moved.add(target.session)
-        while True:
-            if time.monotonic() >= work.deadline:
-                work.backlog = True
-                return
-            lines, reached, more = _read_lines(path, offset, CHUNK_BYTES)
-            if reached == offset:
-                return
-            run = self._run(target, path)
-            if int(run["read_offset"]) != offset or not self._apply(
-                run, target, lines, reached, work
-            ):
-                return
-            offset = reached
-            if not more:
-                return
+        with rollouts.open_bytes(path) as handle:
+            while True:
+                if time.monotonic() >= work.deadline:
+                    work.backlog = True
+                    return
+                lines, reached, more = _read_lines(handle, offset, CHUNK_BYTES)
+                if reached == offset:
+                    return
+                run = self._run(target, path)
+                if int(run["read_offset"]) != offset or not self._apply(
+                    run, target, lines, reached, work
+                ):
+                    return
+                offset = reached
+                if not more:
+                    return
 
     def _apply(
         self, run: sqlite3.Row, target: Target, lines: list[bytes], reached: int, work: _Pass
@@ -359,7 +546,7 @@ class Collector:
         conn.execute("BEGIN IMMEDIATE")
         try:
             # A claim lost since parsing fails the chunk; the next pass reads it again.
-            if not self.record(run_id, run["read_offset"], reached, parsed) or not (
+            if not self.record(run_id, run["read_offset"], reached, parsed, target) or not (
                 usage_claims.write(
                     conn,
                     parsed.claimant,
@@ -371,6 +558,19 @@ class Collector:
                 conn.execute("ROLLBACK")
                 return False
             parsed.ledger.flush(conn, run_id, target.session, target.agent)
+            if parsed.context is not None:
+                write_listing_shares(conn, run_id, parsed.context.versions)
+            if parsed.timeline is not None:
+                usage_timeline.write_chunk(conn, run_id, parsed.timeline)
+            elif parsed.refused_timeline:
+                usage_timeline.replace(conn, run_id, Tracks())
+                conn.execute(
+                    "UPDATE usage_runs SET reading = 0, reread_refused = NULL,"
+                    " refused_reading = NULL WHERE id = ?",
+                    (run_id,),
+                )
+            write_launches(conn, run_id, target.session, parsed.launches)
+            mark_inheritors(conn, target.session, parsed.ledger.launched)
             conn.execute("COMMIT")
         except BaseException:
             if conn.in_transaction:
@@ -390,25 +590,32 @@ class Collector:
         use.
         """
 
-        while not again.done:
-            offset, end = again.offset, again.end
-            lines, reached, _more = _read_lines(again.path, offset, min(CHUNK_BYTES, end - offset))
-            if reached == offset or reached > end:
-                return False
-            last = self.parse(
-                again.target,
-                again.progress,
-                lines,
-                again.work,
-                again.counted.__contains__,
-                again.run_id,
-            )
-            again.rows.extend(last.ledger.closed)
-            again.counted |= last.ledger.new_requests
-            again.yielded |= last.yielded
-            again.progress, again.last, again.offset = last.progress, last, reached
-            if time.monotonic() >= deadline:
-                break
+        if again.done:
+            return True
+        with rollouts.open_bytes(again.path) as handle:
+            while not again.done:
+                offset, end = again.offset, again.end
+                lines, reached, _more = _read_lines(handle, offset, min(CHUNK_BYTES, end - offset))
+                if reached == offset or reached > end:
+                    return False
+                last = self.parse(
+                    again.target,
+                    again.progress,
+                    lines,
+                    again.work,
+                    again.counted.__contains__,
+                    again.run_id,
+                )
+                again.rows.extend(last.ledger.closed)
+                again.counted |= last.ledger.new_requests
+                again.yielded |= last.yielded
+                if last.context is not None:
+                    again.versions.extend(last.context.versions)
+                if last.timeline is not None:
+                    again.tracks.extend(last.timeline.settled())
+                again.progress, again.last, again.offset = last.progress, last, reached
+                if time.monotonic() >= deadline:
+                    break
         return True
 
     def parse(
@@ -431,8 +638,16 @@ class Collector:
         """
 
         state = start.state
+        if target.folder:
+            state[FOLDER] = target.folder
         packet = {"item": start.packet_item}
         yielded: set[int] = set()
+        joins = SourceMemo.restored(state.get("sources"))
+        joins.marks = restored_marks(state.get(MARKS))
+        # A run read before its context was kept goes on with none of what it held.
+        context = Context(
+            state.get("context"), target.client, cold="clock" in state and "context" not in state
+        )
 
         def claimant() -> Claimant:
             first = stamp(clock.first) if clock.first is not None else None
@@ -452,9 +667,38 @@ class Collector:
             work.coverage,
             counted_before,
             self._fallback(target, packet, work),
+            context,
         )
-        clock = Clock(state.get("clock", {}), work.coverage, ledger, self._keeps(target))
-        steps = self._steps(lines, target, state)
+        if ledger.inherited is None:
+            # A subagent's windows are those its launch was made in, as the first chunk finds
+            # them: a later find makes the run stale instead (`mark_inheritors`).
+            ledger.inherited = (
+                launched_in(self.conn, target.session, target.agent)
+                if target.agent and target.client == CLAUDE
+                else []
+            )
+        clock = Clock(
+            state.get("clock", {}),
+            work.coverage,
+            ledger,
+            self._keeps(target),
+            child=bool(target.agent),
+        )
+        # A run read before its tracks were kept has none until it is read again whole,
+        # and one whose tracks this build cannot go on from joins it (`_apply`).
+        refused = False
+        try:
+            timeline = (
+                Timeline(clock, state.get(TIMELINE))
+                if "clock" not in state or TIMELINE in state
+                else None
+            )
+        except SavedLayoutError:
+            del state[TIMELINE]
+            timeline, refused = None, True
+        launches: dict[str, str | None] = {}
+        steps = self._steps(lines, target, state, joins)
+        context.inherited = context.inherited or joins.inherited
         events = self._events(target, start.events_after)
         cursor, after = 0, start.events_after
         for step in steps:
@@ -463,24 +707,51 @@ class Collector:
                 packet["item"] = ladder.first_named_item(self.conn, step.packet)
             step.packet = None
             while cursor < len(events) and events[cursor][0] <= step.at:
-                self._mark_event(clock, events[cursor])
+                self._mark_event(clock, timeline, events[cursor])
                 after = events[cursor][1]
                 cursor += 1
+            if step.version is not None:
+                state[CLIENT_VERSION] = step.version
+            context.see(step)
+            if timeline is not None:
+                timeline.before(step)
             clock.feed(step)
+            if timeline is not None:
+                timeline.step(step)
+            _launched(step, launches)
         if clock.high is not None:
             # A turn placed by `fallback` is placed again at the latest moment read.
             ledger.place_open_turn(clock.high)
+        # The context first: its flush charges the rows, whose splits the ledger's memo keeps.
+        state["sources"], state["context"] = joins.saved(), context.state()
         state["clock"], state["ledger"] = clock.state(), ledger.memo()
+        state[MARKS] = saved_marks(joins.marks)
+        if timeline is not None:
+            state[TIMELINE] = timeline.saved()
+        # A run an earlier chunk named keeps the call that named it first.
+        launches = {
+            agent: call for agent, call in launches.items() if agent not in state.get(LAUNCHES, {})
+        }
+        if launches:
+            state[LAUNCHES] = {**state.get(LAUNCHES, {}), **launches}
+        declared, launched_by = self._launch(target)
         return Parsed(
             Progress(state, packet["item"], after, ledger.rows),
             ledger,
             clock,
             claimant(),
             yielded,
-            self._launch_class(target),
+            launch_class=declared,
+            launch_call=launched_by,
+            context=context,
+            timeline=timeline,
+            launches=launches,
+            refused_timeline=refused,
         )
 
-    def record(self, run_id: int, read_from: object, reached: int, parsed: Parsed) -> bool:
+    def record(
+        self, run_id: int, read_from: object, reached: int, parsed: Parsed, target: Target
+    ) -> bool:
         """Move a run's row to what `parsed` leaves, inside the caller's transaction.
 
         Only while the row still stands at `read_from`: whether it moved. A reader that
@@ -488,13 +759,18 @@ class Collector:
         """
 
         clock = parsed.clock
-        return (
+        # A Codex child thread's spawner, from its first line, while no launch named one.
+        spawner = _spawner(target) or (None, None)
+        moved = (
             self.conn.execute(
                 "UPDATE usage_runs SET read_offset = ?, events_after = ?, state = ?, status = ?,"
                 " packet_item = COALESCE(?, packet_item),"
                 " launch_class = COALESCE(launch_class, ?), human_seconds = ?,"
-                " subagent_seconds = ?, external_seconds = ?, gap_seconds = ?, first_at = ?,"
-                " last_at = ?, read_at = ? WHERE id = ? AND read_offset = ?",
+                " subagent_seconds = ?, parent_seconds = ?, background_seconds = ?,"
+                " external_seconds = ?, gap_seconds = ?, first_at = ?,"
+                " last_at = ?, read_at = ?, parent_run_id = COALESCE(parent_run_id,"
+                " (SELECT id FROM usage_runs WHERE session_id = ? AND agent_id = ?))"
+                " WHERE id = ? AND read_offset = ?",
                 (
                     reached,
                     parsed.progress.events_after,
@@ -504,24 +780,42 @@ class Collector:
                     parsed.launch_class,
                     clock.left_out[HUMAN],
                     clock.left_out[SUBAGENT],
+                    clock.left_out[PARENT],
+                    clock.left_out[BACKGROUND],
                     clock.left_out[EXTERNAL],
                     clock.left_out[GAP],
                     stamp(clock.first) if clock.first is not None else None,
                     stamp(clock.high) if clock.high is not None else None,
                     stamp(time.time()),
+                    *spawner,
                     run_id,
                     read_from,
                 ),
             ).rowcount
             == 1
         )
+        if moved and parsed.launch_call is not None:
+            self.conn.execute(
+                _LAUNCHED_AT,
+                {
+                    "run": run_id,
+                    "session": target.session,
+                    "call": parsed.launch_call,
+                    "kind": CALL,
+                },
+            )
+        return moved
 
-    def _steps(self, lines: list[bytes], target: Target, state: dict) -> list[Step]:
+    def _steps(
+        self, lines: list[bytes], target: Target, state: dict, sources: SourceMemo
+    ) -> list[Step]:
         memo = state.setdefault("codex", {}) if target.client == CODEX else {}
-        return steps_of(lines, target, memo)
+        return steps_of(lines, target, memo, sources)
 
-    def _events(self, target: Target, after: int) -> list[tuple[float, int, str, str | None]]:
-        """What the store knows of this run since last time: writes and permission requests.
+    def _events(
+        self, target: Target, after: int
+    ) -> list[tuple[float, int, str, str | None, str | None]]:
+        """What the store knows of this run since last time: writes and notices.
 
         A Codex child thread reports under its own id as its session, since no hook names
         it as a subagent.
@@ -533,9 +827,15 @@ class Collector:
             else (target.session, target.agent)
         )
         return [
-            (moment(str(row["at"])), int(row["id"]), str(row["kind"]), row["work_item_id"])
+            (
+                moment(str(row["at"])),
+                int(row["id"]),
+                str(row["kind"]),
+                row["work_item_id"],
+                row["reason"],
+            )
             for row in self.conn.execute(
-                "SELECT id, kind, work_item_id, COALESCE(occurred_at, received_at) AS at"
+                "SELECT id, kind, work_item_id, reason, COALESCE(occurred_at, received_at) AS at"
                 " FROM execution_events WHERE session_id = ? AND id > ?"
                 " AND COALESCE(agent_id, '') = ? AND ((kind = ? AND identity_state = ?"
                 " AND work_item_id IS NOT NULL) OR kind = 'attention') ORDER BY id",
@@ -544,11 +844,17 @@ class Collector:
         ]
 
     @staticmethod
-    def _mark_event(clock: Clock, event: tuple[float, int, str, str | None]) -> None:
-        at, _identity, kind, item = event
+    def _mark_event(
+        clock: Clock,
+        timeline: Timeline | None,
+        event: tuple[float, int, str, str | None, str | None],
+    ) -> None:
+        at, _identity, kind, item, reason = event
         if kind == calls.KIND and item is not None:
             clock.mark_write(at, item)
-        elif kind == "attention":
+        elif kind == "attention" and (reason is None or reason in ASKS):
+            if timeline is not None:
+                timeline.attention(reason)
             clock.mark_attention(at)
 
     # -- what places a stretch of work ----------------------------------------
@@ -589,24 +895,27 @@ class Collector:
 
         return for_agent
 
-    def _launch_class(self, target: Target) -> str | None:
-        """The class a Claude subagent's launch declared in front of its description.
+    def _launch(self, target: Target) -> tuple[str | None, str | None]:
+        """The class a Claude subagent's launch declared in front of its description,
+        and the call that launched it.
 
         The description is the one in the client's metadata file beside the transcript
-        while it is there, else the one the hooks recorded as the subagent's label. A
-        Codex child thread declares none.
+        while it is there, else the one the hooks recorded as the subagent's label. The
+        call is the one that file names (`toolUseId`), kept when it is a short plain
+        token (`call_id`). A Codex child thread declares neither.
         """
 
         if not target.agent or target.client != CLAUDE:
-            return None
-        declared = launch_class(_meta_description(target.path))
+            return None, None
+        meta = _meta(target.path)
+        declared = launch_class(meta.get("description"))
         if declared is None:
             row = self.conn.execute(
                 "SELECT label FROM sessions WHERE parent_session_id = ? AND agent_id = ?",
                 (target.session, target.agent),
             ).fetchone()
             declared = launch_class(row[0]) if row else None
-        return declared
+        return declared, call_id(meta.get("toolUseId"))
 
     def _keeps(self, target: Target) -> Callable[[str], bool]:
         """Whether a subagent this run started keeps a transcript of its own.

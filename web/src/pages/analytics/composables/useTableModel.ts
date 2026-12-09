@@ -221,6 +221,29 @@ export function useTableModel(source: () => TableSource) {
   function besideBefore() {
     const { by, measure, usage, across = null } = source()
     const { comparison } = usage
+    const background = by === 'executor' && !across ? usage.background : undefined
+    const backgroundColumn: TableColumn = {
+      key: 'background',
+      text: t('workItem.usage.background'),
+      chosen: false,
+      core: true,
+    }
+    const backgroundCell = (seconds: number | null): TableCell => ({
+      key: 'background',
+      chosen: false,
+      sort: seconds,
+      text: seconds === null ? ABSENT : words.duration(seconds),
+      remark: '',
+      words: false,
+    })
+    const backgroundOf = (executor: string | null) => {
+      if (background?.seconds == null) return null
+      return executor ? (background.executors[executor] ?? 0) : 0
+    }
+    const withBackground = (cells: TableCell[], seconds: number | null) => {
+      if (background) cells.splice(1, 0, backgroundCell(seconds))
+      return cells
+    }
     const period = comparison ? words.period(comparison.period.from, comparison.period.to) : ''
     const kinds = kindsByValue(usage.rows, by, across)
     const columns: TableColumn[] = [
@@ -243,6 +266,7 @@ export function useTableModel(source: () => TableSource) {
         : []),
       ...kindColumns(),
     ]
+    if (background) columns.splice(1, 0, backgroundColumn)
     // A value's change is its line's (`comparedLines`); the total's, the tiles' own rule beside
     // what a read narrowed to accounts left out on no account (`unplacedBefore`). A row's figures
     // are entries, a total's say what they hold (`figureCell`).
@@ -280,18 +304,26 @@ export function useTableModel(source: () => TableSource) {
       across,
       unplaced: comparison?.unplaced?.rows ?? null,
     })
-    const lines = compared.map((line) =>
-      lineOf(line, [
-        rowCells(line.now, line.before, kindsOf(kinds, line.key), line.change),
-        whenOf(measure, line.now, line.before),
-      ]),
-    )
+    const lines = compared.map((line) => {
+      const seconds = backgroundOf(line.value.id)
+      const when = whenOf(measure, line.now, line.before)
+      return lineOf(line, [
+        withBackground(
+          rowCells(line.now, line.before, kindsOf(kinds, line.key), line.change),
+          seconds,
+        ),
+        when === 'neither' && seconds ? 'elsewhere' : when,
+      ])
+    })
     const before = comparison ? spentOf(comparison.total) : null
-    const total = totalCells(
-      spentOf(usage.total),
-      before,
-      usage.total.tokens,
-      before ? lineChangeOf(measure, spentOf(usage.total), before, unplacedBefore(usage)) : null,
+    const total = withBackground(
+      totalCells(
+        spentOf(usage.total),
+        before,
+        usage.total.tokens,
+        before ? lineChangeOf(measure, spentOf(usage.total), before, unplacedBefore(usage)) : null,
+      ),
+      background?.seconds ?? null,
     )
     /**
      * The total of the rows whose keys are given, column by column, as `total` is the period's: its
@@ -308,11 +340,16 @@ export function useTableModel(source: () => TableSource) {
         found.flatMap(({ unplaced }) => (unplaced ? [[unplaced.key, unplaced.spent]] : [])),
       )
       const loose = left.size ? spentTogether([...left.values()]) : undefined
-      return totalCells(
-        now,
-        was,
-        kindsTogether(kinds, [...held]),
-        was ? lineChangeOf(measure, now, was, loose) : null,
+      return withBackground(
+        totalCells(
+          now,
+          was,
+          kindsTogether(kinds, [...held]),
+          was ? lineChangeOf(measure, now, was, loose) : null,
+        ),
+        background?.seconds == null
+          ? null
+          : found.reduce((sum, line) => sum + (backgroundOf(line.value.id) ?? 0), 0),
       )
     }
     // The period compared with is named in its column's heading, so the title need not say it.

@@ -255,7 +255,7 @@ def _candidate(client: str, lines: Sequence[str], result_path: str) -> dict | No
                 candidate = json_object(handle.read(MAX_RESULT_CHARS + 1))
             if candidate is not None:
                 return candidate
-        except (OSError, UnicodeError):
+        except OSError, UnicodeError:
             pass
     driver = driver_for(client)
     for line in reversed(lines):

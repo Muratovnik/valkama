@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import json
+import os
 import unittest
+from unittest import mock
 
-from server.telemetry.usage_steps import codex_step
+from server.telemetry import usage_collect
+from server.telemetry.usage_steps import PEER, PROMPT, Step, codex_step
 from tests.usage_fixtures import HOUR, Case, CodexRun, stamp
 
 
@@ -174,6 +178,28 @@ class CodexTests(CodexCase):
         self.assertEqual(30.0, self.seconds("sess-1", "grand"))
         self.assertEqual([], self.segments("sess-1", "other"))
 
+    def test_a_child_thread_days_later_and_compressed_is_found_at_any_depth(self) -> None:
+        run = self.rollout()
+        self.ticks((0, HOUR))
+        run.settings(1)
+        run.started(1)
+        run.complete(10)
+        child = CodexRun(self.root / "codex" / "2030/03/08" / "rollout-kid.jsonl", "kid", "sess-1")
+        child.settings(1)
+        child.started(1)
+        child.usage_record(5, input_tokens=9, cached=0, output=1)
+        child.complete(20)
+        child.compress()
+        grand = CodexRun(self.root / "codex" / "2030/03/11" / "rollout-grand.jsonl", "grand", "kid")
+        grand.settings(1)
+        grand.started(1)
+        grand.complete(31)
+        grand.compress(sized=False)
+        self.read()
+        self.assertEqual(9, self.tokens("input_tokens", "sess-1", "kid"))
+        self.assertEqual(30.0, self.seconds("sess-1", "grand"))
+        self.assertTrue(self.run_row("sess-1", "grand")["path"].endswith(".jsonl.zst"))
+
     def test_a_child_with_a_session_row_of_its_own_is_counted_once(self) -> None:
         run = self.rollout()
         self.ticks((0, HOUR))
@@ -213,12 +239,246 @@ class CodexTests(CodexCase):
         self.assertEqual(9 + 10 + 5, self.seconds())
 
 
+class CodexRootTests(CodexCase):
+    """Every thread under the Codex roots is read: one whose session names no rollout,
+    one archived away from where it was reported, and one the store has no session of."""
+
+    def one_turn(self, run: CodexRun, tokens: int) -> None:
+        run.settings(1)
+        run.started(1)
+        run.usage_record(5, input_tokens=tokens, cached=0, output=1)
+        run.complete(20)
+
+    def codex_session(self, session: str, path: str) -> None:
+        self.conn.execute(
+            "INSERT INTO sessions(id, client, transcript_path, status, started_at, last_seen)"
+            " VALUES (?, 'codex', ?, 'ended', ?, ?)",
+            (session, path, stamp(0), stamp(0)),
+        )
+        self.conn.commit()
+
+    def test_a_session_that_names_no_rollout_is_read_by_its_thread_under_the_set_root(
+        self,
+    ) -> None:
+        root = self.root / "codex"
+        self.codex_session("sess-1", "")
+        self.ticks((0, HOUR))
+        self.one_turn(CodexRun(root / "2030/03/04" / "rollout-sess-1.jsonl", "sess-1"), 7)
+        unset = mock.patch.dict(os.environ, {"VALKAMA_CODEX_ROLLOUT_ROOT": ""})
+        with unset:
+            self.read()
+        self.assertIsNone(self.run_row())
+        with mock.patch.dict(os.environ, {"VALKAMA_CODEX_ROLLOUT_ROOT": str(root)}):
+            self.collector = usage_collect.Collector(self.reader, self.store_path)
+            self.read()
+        self.assertEqual(7, self.tokens("input_tokens"))
+
+    def test_an_archived_thread_is_read_beside_the_root_its_session_named(self) -> None:
+        home = self.root / "codex-home"
+        name = "rollout-2030-03-04T09-00-00-sess-1.jsonl"
+        self.codex_session("sess-1", str(home / "sessions" / "2030/03/04" / name))
+        self.ticks((0, HOUR))
+        archived = CodexRun(home / "archived_sessions" / name, "sess-1")
+        self.one_turn(archived, 7)
+        archived.compress()
+        self.read()
+        self.assertEqual(7, self.tokens("input_tokens"))
+
+    def test_a_thread_of_no_session_is_its_own_with_its_folder_from_the_first_day(self) -> None:
+        self.one_turn(self.rollout(), 1)
+        self.ticks((0, HOUR))
+        work = self.root / "work" / "beta"
+        stray = CodexRun(
+            self.root / "codex" / "2030/03/05" / "rollout-stray.jsonl", "stray", cwd=str(work)
+        )
+        self.one_turn(stray, 7)
+        stray.compress()
+        kid = CodexRun(self.root / "codex" / "2030/03/09" / "rollout-kid.jsonl", "kid", "stray")
+        self.one_turn(kid, 9)
+        kid.compress(sized=False)
+        # The day before the first session the store has is the first one walked.
+        edge = CodexRun(self.root / "codex" / "2030/03/03" / "rollout-edge.jsonl", "edge")
+        self.one_turn(edge, 3)
+        old = CodexRun(self.root / "codex" / "2030/03/02" / "rollout-old.jsonl", "old")
+        self.one_turn(old, 11)
+        self.read()
+        self.assertEqual(7, self.tokens("input_tokens", "stray"))
+        self.assertEqual(9, self.tokens("input_tokens", "stray", "kid"))
+        self.assertEqual(3, self.tokens("input_tokens", "edge"))
+        self.assertIsNone(self.run_row("old"))
+        # The folder its rollout names places its work and its child's (`analytics.usage`).
+        self.assertEqual(
+            [str(work), str(work), None],
+            [
+                json.loads(self.run_row(*run)["state"]).get(usage_collect.FOLDER)
+                for run in (("stray", ""), ("stray", "kid"), ("sess-1", ""))
+            ],
+        )
+        before = self.tokens("input_tokens", "stray")
+        self.read()
+        self.assertEqual(before, self.tokens("input_tokens", "stray"))
+
+
+class ParentTurnTests(CodexCase):
+    """A child thread's next turn, which its parent started: the wait before it is the
+    parent's (`parent_seconds`), in a child's run only.
+
+    The record that starts it is `task_started`. A client that attributes turns names the
+    agent that started one in `initiating_agent_path` and leaves it null for a person's,
+    whatever the trigger says: the parent's turn is triggered as `composer`, `queue` or
+    `resume_interrupted_task`, the words a person's turn has. An older client writes no
+    attribution, which in a child thread is read as the parent's, and a reviewer thread's
+    turn is triggered as `guardian_review`, which belongs to a turn of its parent.
+    """
+
+    def child(self, thread: str = "kid") -> CodexRun:
+        parent = self.rollout()
+        parent.settings(1)
+        parent.started(1)
+        parent.complete(10)
+        run = CodexRun(
+            self.root / "codex" / "2030/03/04" / f"rollout-{thread}.jsonl", thread, "sess-1"
+        )
+        run.settings(1)
+        return run
+
+    @staticmethod
+    def start_step(**options: object) -> Step:
+        payload: dict[str, object] = {"type": "task_started"}
+        payload.update(options)
+        step = codex_step({"timestamp": stamp(0), "type": "event_msg", "payload": payload}, {})
+        assert step is not None
+        return step
+
+    def test_a_turn_says_whether_its_parent_may_have_started_it(self) -> None:
+        by_parent = {
+            "turn_trigger": "composer",
+            "initiating_agent_path": "/main",
+            "parent_turn_id": "turn-p",
+        }
+        by_person = {
+            "turn_trigger": "composer",
+            "initiating_agent_path": None,
+            "parent_turn_id": None,
+        }
+        reviewer = {"turn_trigger": "guardian_review", "parent_turn_id": "turn-p"}
+        cases = (
+            ("unattributed", None, PROMPT, True),
+            ("by parent", by_parent, PROMPT, True),
+            ("by person", by_person, PROMPT, False),
+            ("reviewer", reviewer, PEER, True),
+        )
+        for name, attribution, kind, by in cases:
+            with self.subTest(name):
+                step = (
+                    self.start_step()
+                    if attribution is None
+                    else self.start_step(turn_attribution=attribution)
+                )
+                self.assertEqual((kind, by), (step.kind, step.by_parent))
+
+    def test_the_wait_before_a_turn_its_parent_started_is_the_parents(self) -> None:
+        run = self.child()
+        self.ticks((0, 2 * HOUR))
+        run.started(1, initiator="/main", parent_turn="turn-p1")
+        run.usage_record(5, input_tokens=9, cached=0, output=1)
+        run.complete(20)
+        run.started(HOUR + 20, initiator="/main", parent_turn="turn-p2")
+        run.usage_record(HOUR + 25, input_tokens=9, cached=0, output=1)
+        run.complete(HOUR + 40)
+        self.read()
+        row = self.run_row("sess-1", "kid")
+        self.assertEqual(HOUR, row["parent_seconds"])
+        self.assertEqual(0, row["human_seconds"])
+        self.assertEqual(0, row["subagent_seconds"])
+        self.assertEqual(19 + 20, self.seconds("sess-1", "kid"))
+
+    def test_the_wait_before_an_unattributed_next_turn_of_a_child_is_the_parents(self) -> None:
+        run = self.child()
+        self.ticks((0, 2 * HOUR))
+        run.started(1, attributed=False)
+        run.complete(20)
+        run.started(HOUR + 20, attributed=False)
+        run.complete(HOUR + 40)
+        self.read()
+        row = self.run_row("sess-1", "kid")
+        self.assertEqual(HOUR, row["parent_seconds"])
+        self.assertEqual(0, row["human_seconds"])
+
+    def test_the_wait_before_a_reviewer_threads_next_turn_is_the_parents(self) -> None:
+        run = self.child("reviewer")
+        self.ticks((0, 2 * HOUR))
+        run.started(1, "guardian_review", parent_turn="turn-p1")
+        run.complete(20)
+        run.started(HOUR + 20, "guardian_review", parent_turn="turn-p2")
+        run.complete(HOUR + 40)
+        self.read()
+        row = self.run_row("sess-1", "reviewer")
+        self.assertEqual(HOUR, row["parent_seconds"])
+        self.assertEqual(0, row["human_seconds"])
+        self.assertEqual(0, row["subagent_seconds"])
+
+    def test_a_child_threads_turn_a_person_started_waits_for_the_person(self) -> None:
+        run = self.child()
+        self.ticks((0, 2 * HOUR))
+        run.started(1, initiator="/main", parent_turn="turn-p1")
+        run.complete(20)
+        run.started(HOUR + 20)
+        run.complete(HOUR + 40)
+        self.read()
+        row = self.run_row("sess-1", "kid")
+        self.assertEqual(HOUR, row["human_seconds"])
+        self.assertEqual(0, row["parent_seconds"])
+
+    def test_a_command_that_ends_after_its_turn_gives_no_background(self) -> None:
+        """A rollout says nothing of a command's end but its output, which may come after
+        the turn completed; nothing ends a pause as background there. The output ends the
+        pause as a record after a turn's end does, and the parent's turn the rest of it."""
+
+        run = self.child()
+        self.ticks((0, 2 * HOUR))
+        run.started(1, initiator="/main", parent_turn="turn-p1")
+        run.call(5, "c1")
+        run.complete(10)
+        run.output(600, "c1")
+        run.started(HOUR, initiator="/main", parent_turn="turn-p2")
+        run.complete(HOUR + 20)
+        self.read()
+        row = self.run_row("sess-1", "kid")
+        self.assertEqual(
+            (590, HOUR - 600, 0),
+            (row["human_seconds"], row["parent_seconds"], row["background_seconds"]),
+        )
+        self.assertEqual(9 + 20, self.seconds("sess-1", "kid"))
+
+    def test_a_sessions_own_run_keeps_a_person_and_a_subagent_for_these_turns(self) -> None:
+        """A main rollout has no parent: an older client's turn is a person's there, and a
+        turn of another trigger a subagent's."""
+
+        run = self.rollout()
+        self.ticks((0, 3 * HOUR))
+        run.settings(1)
+        run.started(1, attributed=False)
+        run.complete(20)
+        run.started(HOUR + 20, attributed=False)
+        run.complete(HOUR + 40)
+        run.started(2 * HOUR + 40, "guardian_review", parent_turn="turn-p1")
+        run.complete(2 * HOUR + 50)
+        self.read()
+        row = self.run_row()
+        self.assertEqual(HOUR, row["human_seconds"])
+        self.assertEqual(HOUR, row["subagent_seconds"])
+        self.assertEqual(0, row["parent_seconds"])
+
+
 class CodexSettingsTests(CodexCase):
     """What a rollout says its work ran under: the account and client of the thread, the
     effort of each turn."""
 
     def test_the_thread_names_its_account_and_client_and_each_turn_its_effort(self) -> None:
-        run = self.rollout(originator="Codex Desktop", creator_account_id="acct-0001")
+        run = self.rollout(
+            originator="Codex Desktop", creator_account_id="acct-0001", cli_version="0.99.1-alpha.2"
+        )
         self.ticks((0, 2 * HOUR))
         run.settings(1, effort="high")
         run.started(1)
@@ -239,6 +499,7 @@ class CodexSettingsTests(CodexCase):
             ],
         )
         self.assertIsNone(self.run_row()["launch_class"])
+        self.assertEqual("0.99.1-alpha.2", json.loads(self.run_row()["state"])["client_version"])
 
     def test_a_turn_context_in_a_running_turn_ends_the_row_at_its_record(self) -> None:
         run = self.rollout(originator="codex_vscode")

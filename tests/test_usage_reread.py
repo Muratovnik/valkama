@@ -8,12 +8,15 @@ leaves every run, by its `reading` at 0.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sqlite3
 import unittest
+from typing import BinaryIO
 from unittest import mock
 
+from server import store, store_backups
 from server.ops import doctor
 from server.telemetry import (
     liveness,
@@ -143,6 +146,42 @@ class WorkOffTests(RereadCase):
         rows = self.reader.execute("SELECT reading, reread_at FROM usage_runs").fetchall()
         self.assertTrue(all(row[0] == READING and row[1] for row in rows))
 
+    def test_a_session_s_main_run_is_read_again_before_its_subagents_each_once(self) -> None:
+        main = self.session("sess-1")
+        inner = self.subagent("sess-1", "a-inner")
+        main.prompt(0)
+        main.skill(10, "s1", "review")
+        main.skill_loaded(20, "s1", "review")
+        main.reply(30, tools=(("t1", "Agent"),))
+        inner.prompt(31, origin=None)
+        inner.end_turn(40)
+        main.agent_done(50, "t1", "a-inner")
+        main.end_turn(60)
+        self.sessions(1)
+        ids = {
+            row["agent_id"]: row["id"]
+            for row in self.reader.execute(
+                "SELECT id, agent_id FROM usage_runs WHERE session_id = 'sess-1'"
+            )
+        }
+        # As a reading before the windows left it: the subagent came later, and the main run's
+        # state names no launch.
+        self.assertLess(ids[""], ids["a-inner"])
+        self.make_stale()
+        self.reader.execute(
+            "UPDATE usage_runs SET state = json_remove(state, '$.ledger.launched')"
+            " WHERE agent_id = ''"
+        )
+        drain(self.history)
+
+        # Each of the three runs once: none read twice.
+        self.assertEqual((3, 3), (len(self.attempts), len(set(self.attempts))))
+        self.assertLess(self.attempts.index(ids[""]), self.attempts.index(ids["a-inner"]))
+        self.assertEqual(
+            ["review"],
+            json.loads(self.run_row("sess-1", "a-inner")["state"])["ledger"]["inherited"],
+        )
+
     def test_nothing_is_read_again_while_something_new_is_left(self) -> None:
         self.sessions(2)
         self.make_stale()
@@ -249,11 +288,11 @@ class SlicedTests(RereadCase):
         real = usage_collect._read_lines
         big = os.path.normcase(os.path.abspath(self.big.path))
 
-        def timed(path: str, offset: int, limit: int) -> tuple[list[bytes], int, bool]:
-            if os.path.normcase(os.path.abspath(path)) == big:
+        def timed(handle: BinaryIO, offset: int, limit: int) -> tuple[list[bytes], int, bool]:
+            if os.path.normcase(os.path.abspath(handle.name)) == big:
                 self.chunks.append(offset)
                 self.clock.now += CHUNK_SECONDS
-            return real(path, offset, limit)
+            return real(handle, offset, limit)
 
         for patch in (
             mock.patch.object(usage_collect, "CHUNK_BYTES", CHUNK),
@@ -326,11 +365,11 @@ class SlicedTests(RereadCase):
         turns = os.path.normcase(os.path.abspath(run.path))
         lines: list[int] = []
 
-        def one_record(path: str, offset: int, limit: int) -> tuple[list[bytes], int, bool]:
-            if os.path.normcase(os.path.abspath(path)) == turns:
+        def one_record(handle: BinaryIO, offset: int, limit: int) -> tuple[list[bytes], int, bool]:
+            if os.path.normcase(os.path.abspath(handle.name)) == turns:
                 lines.append(offset)
                 self.clock.now += CHUNK_SECONDS
-            return timed(path, offset, limit)
+            return timed(handle, offset, limit)
 
         with (
             mock.patch.object(usage_collect, "CHUNK_BYTES", 1),
@@ -468,6 +507,135 @@ class RecoveryPointTests(RereadCase):
         self.make_stale()
         drain(self.history)
         self.assertEqual([snapshot], self.snapshots())
+
+
+class ReadAllTests(RereadCase):
+    """`read_all`, as `migrate 3.1` runs it once its recovery point is taken."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.lines: list[str] = []
+
+    def migration_point(self) -> str:
+        """The recovery point as the migration takes it in this process, liveness beside it."""
+
+        point, _identity = store_backups.verified_snapshot(
+            self.reader, "pre3.1", locate=lambda: store.backup_location(self.store_path)
+        )
+        self.assertTrue(liveness.copy_beside(self.store_path, point, store.DATA_PREFIX))
+        return point
+
+    def read_all(self) -> dict:
+        return usage_reread.read_all(self.store_path, self.lines.append, seconds=BUDGET)
+
+    def segments(self) -> list[tuple]:
+        return [
+            tuple(row)
+            for row in self.reader.execute(
+                "SELECT run_id, started_at, seconds, quality FROM usage_segments"
+                " ORDER BY run_id, started_at"
+            )
+        ]
+
+    def test_every_waiting_run_is_read_to_the_end_under_the_migration_s_point(self) -> None:
+        self.sessions(7)
+        self.make_stale()
+        self.migration_point()
+
+        report = self.read_all()
+
+        self.assertEqual(set(), self.stale())
+        self.assertEqual(
+            (True, None, 3, 7, 0),
+            tuple(report[key] for key in ("finished", "stopped", "passes", "rebuilt", "refused")),
+        )
+        # One line a pass; the clock moves a second for each run read.
+        self.assertEqual(
+            [
+                "reading what is new, then again 7 run(s) that wait, with no pause between passes",
+                "read again 3 run(s), 4 waiting, 0 refused, 3 s",
+                "read again 6 run(s), 1 waiting, 0 refused, 6 s",
+                "read again 7 run(s), 0 waiting, 0 refused, 7 s",
+                self.doctor_check()["detail"],
+            ],
+            self.lines,
+        )
+        self.assertEqual(self.doctor_check()["detail"], report["summary"])
+        # The migration's point is this process's: no second snapshot.
+        self.assertEqual([], self.snapshots())
+        # A server started after it is a process of its own, and finds nothing to read.
+        with mock.patch.dict(liveness._TAKEN, clear=True):
+            reader = usage_reread.Reader(self.reader, self.store_path)
+            self.assertFalse(reader.run_pass(self.said.append, BUDGET))
+        self.assertEqual(7, len(self.attempts))
+        self.assertEqual([], self.snapshots())
+
+    def test_ctrl_c_mid_run_keeps_the_runs_read_and_leaves_the_rest_to_the_server(self) -> None:
+        self.sessions(5)
+        before = self.segments()
+        self.make_stale()
+        self.migration_point()
+        real = usage_rebuild.write_rows
+
+        def fourth_interrupted(conn, run_id, *rest):  # type: ignore[no-untyped-def]
+            # Inside the run's transaction, once its old rows are deleted.
+            if len(self.attempts) == 4:
+                raise KeyboardInterrupt
+            return real(conn, run_id, *rest)
+
+        with mock.patch.object(usage_rebuild, "write_rows", fourth_interrupted):
+            report = self.read_all()
+
+        self.assertEqual(("interrupted", 3), (report["stopped"], report["rebuilt"]))
+        self.assertFalse(report["finished"])
+        self.assertEqual(2, len(self.stale()))
+        # The interrupted run's transaction is gone whole: its rows are the ones it had.
+        self.assertEqual(before, self.segments())
+        self.assertIn("stopped (interrupted)", self.lines[-2])
+        self.assertIn("the server reads the 2 left at its pace", self.lines[-2])
+        # The server's reader takes the rest, still under the same point.
+        drain(usage_reread.Reader(self.reader, self.store_path))
+        self.assertEqual(set(), self.stale())
+        self.assertEqual(before, self.segments())
+        self.assertEqual([], self.snapshots())
+
+    def test_a_failure_between_passes_stops_it_and_says_so(self) -> None:
+        self.sessions(5)
+        self.make_stale()
+        self.migration_point()
+        real = usage_reread.Reader.run_pass
+        passes: list[int] = []
+
+        def locked_second(reader, *arguments, **options):  # type: ignore[no-untyped-def]
+            passes.append(1)
+            if len(passes) == 2:
+                raise sqlite3.OperationalError("database is locked")
+            return real(reader, *arguments, **options)
+
+        with mock.patch.object(usage_reread.Reader, "run_pass", locked_second):
+            report = self.read_all()
+
+        self.assertEqual(
+            ("OperationalError: database is locked", 1, 3),
+            (report["stopped"], report["passes"], report["rebuilt"]),
+        )
+        self.assertEqual(2, len(self.stale()))
+        self.assertEqual(2, report["standing"]["waiting"])
+
+    def test_without_the_liveness_file_it_reads_nothing_and_says_why(self) -> None:
+        self.sessions(2)
+        self.make_stale()
+        os.remove(liveness.path_for(self.store_path))
+
+        report = self.read_all()
+
+        self.assertEqual(("no-liveness", 0), (report["stopped"], report["passes"]))
+        self.assertEqual([], self.attempts)
+        self.assertEqual(
+            "no liveness file beside the store: 2 run(s) wait, and nothing reads them again",
+            self.lines[0],
+        )
+        self.assertEqual(2, len(self.stale()))
 
 
 #: A model the price table did not list when its tokens were read.
@@ -633,6 +801,108 @@ class SecondReadingTests(RereadCase):
         self.assertEqual("code", self.run_row("advised", "w1")["launch_class"])
 
 
+class FourthReadingTests(RereadCase):
+    """A run reading 3 wrote kept what its turns left out while a background command ran
+    (`pending`), to give it back as work at the command's notice. Read again, nothing of
+    that is read: the run's totals are those of a fresh read."""
+
+    def test_a_run_read_at_three_reads_again_to_a_fresh_reads_totals(self) -> None:
+        run = self.session("waited")
+        run.prompt(0)
+        run.reply(10, tools=(("b1", "Bash"),), background=True)
+        run.background_result(12, "b1", "task-1")
+        run.end_turn(20)
+        run.enqueue(HOUR, tool="b1", task="task-1")
+        run.notice(HOUR, tool="b1", task="task-1")
+        run.end_turn(HOUR + 10)
+        self.read()
+
+        def totals() -> tuple:
+            row = self.run_row("waited")
+            left = tuple(
+                row[f"{name}_seconds"]
+                for name in ("human", "subagent", "parent", "background", "external", "gap")
+            )
+            return self.seconds("waited"), left
+
+        fresh = totals()
+        self.assertEqual((30.0, (0, 0, 0, HOUR - 20, 0, 0)), fresh)
+        # As reading 3 left it: the wait kept in `pending` and counted as a person's.
+        state = json.loads(self.run_row("waited")["state"])
+        state["clock"]["pending"] = [[20.0, float(HOUR), "human"]]
+        self.reader.execute(
+            "UPDATE usage_runs SET reading = 3, state = ?, human_seconds = ?,"
+            " background_seconds = 0 WHERE session_id = 'waited'",
+            (json.dumps(state), HOUR - 20),
+        )
+        drain(self.history)
+        self.assertEqual(set(), self.stale())
+        self.assertEqual(fresh, totals())
+        self.assertNotIn("pending", json.loads(self.run_row("waited")["state"])["clock"])
+
+
+class SeventhReadingTests(RereadCase):
+    """The runs reading 6 wrote: no tracks of their timeline and no parent for a subagent
+    whose launching call never returned. Read again in the background, as `migrate 3.1`
+    reads them, each gets the tracks and the parent a fresh reading gives."""
+
+    def timeline(self) -> tuple[list[tuple], list[tuple], list[tuple]]:
+        """Both tracks of every run, and each run's parent and launching call."""
+
+        return (
+            [
+                tuple(row)
+                for row in self.reader.execute(
+                    "SELECT * FROM usage_run_states ORDER BY run_id, ordinal"
+                )
+            ],
+            [
+                tuple(row)
+                for row in self.reader.execute(
+                    "SELECT * FROM usage_run_calls ORDER BY run_id, ordinal"
+                )
+            ],
+            [
+                tuple(row)
+                for row in self.reader.execute(
+                    "SELECT agent_id, parent_run_id, launch_call_id FROM usage_runs ORDER BY id"
+                )
+            ],
+        )
+
+    def test_a_run_read_at_six_reads_again_into_both_tracks_and_finds_its_parent(
+        self,
+    ) -> None:
+        run = self.session("tracked")
+        run.prompt(0)
+        run.reply(10, tools=(("call-out", "Agent"),))
+        worker = self.subagent("tracked", "w1")
+        worker.path.parent.mkdir(parents=True, exist_ok=True)
+        worker.path.with_name("agent-w1.meta.json").write_text(
+            json.dumps({"description": "do it", "toolUseId": "call-out"}), encoding="utf-8"
+        )
+        worker.prompt(12, "build it", origin=None)
+        worker.reply(14, tools=(("call-read", "Read"),))
+        worker.result(16, "call-read")
+        worker.end_turn(18)
+        self.read()
+        fresh = self.timeline()
+        main = int(self.run_row("tracked")["id"])
+        self.assertEqual([("", None, None), ("w1", main, "call-out")], fresh[2])
+        self.assertEqual({main, main + 1}, {row[0] for row in fresh[0]})
+        # As reading 6 left them: no timeline in the state, no tracks and no parent.
+        self.reader.execute(
+            "UPDATE usage_runs SET reading = 6, state = json_remove(state, '$.timeline'),"
+            " parent_run_id = NULL, launch_call_id = NULL"
+        )
+        self.reader.execute("DELETE FROM usage_run_states")
+        self.reader.execute("DELETE FROM usage_run_calls")
+        self.assertEqual({main, main + 1}, self.stale())
+        drain(self.history)
+        self.assertEqual(set(), self.stale())
+        self.assertEqual(fresh, self.timeline())
+
+
 class OrganizationShareTests(RereadCase):
     def check(self) -> dict:
         (found,) = [c for c in doctor._store_checks() if c["id"] == "usage-organization"]
@@ -669,6 +939,104 @@ class OrganizationShareTests(RereadCase):
         self.assertEqual(
             ("warn", "usage-organization-none"), (check["status"], check["presentation"]["code"])
         )
+
+
+class ContextCompositionCheckTests(RereadCase):
+    def check(self) -> dict:
+        (found,) = [c for c in doctor._store_checks() if c["id"] == "usage-context"]
+        return found
+
+    def context_tokens(self, *, unattributed: bool) -> int:
+        """The context tokens of every part read, or of the `unattributed` ones alone, but
+        the parts not read again, summed here rather than by the check's query."""
+
+        total = 0
+        for klass, subject, _part, *_rest, read, sent, five, hour, _o, _r, _c, _e in (
+            part for row in self.segments("versioned") for part in self.parts(row["id"])
+        ):
+            if (klass, subject) == ("unattributed", "not_reread"):
+                continue
+            if klass == "unattributed" or not unattributed:
+                total += read + sent + five + hour
+        return total
+
+    def test_the_doctor_says_the_unattributed_share_by_client_version(self) -> None:
+        run = self.session("versioned")
+        run.prompt(0)
+        run.reply(10, tools=(("t1", "Bash"),), version="9.8.6")
+        run.result(20, "t1")
+        run.reply(30, version="9.8.7")
+        # A version that is no short label of numbers names nothing: the one before stands.
+        run.end_turn(40, version="nine; rm -rf")
+        self.read()
+        # One part as a run not read again holds it: left out of the share.
+        self.reader.execute(
+            "UPDATE usage_context_parts SET class = 'unattributed', subject = 'not_reread',"
+            " part = NULL WHERE rowid = (SELECT MIN(rowid) FROM usage_context_parts"
+            " WHERE input_tokens + cached_read_tokens > 0)"
+        )
+        # And one as growth no record explains: counted.
+        self.reader.execute(
+            "UPDATE usage_context_parts SET class = 'unattributed', subject = 'no_records',"
+            " part = NULL WHERE rowid = (SELECT MAX(rowid) FROM usage_context_parts"
+            " WHERE input_tokens + cached_read_tokens > 0 AND class != 'unattributed')"
+        )
+        tokens = self.context_tokens(unattributed=False)
+        unattributed = self.context_tokens(unattributed=True)
+        self.assertGreater(tokens, unattributed)
+        self.assertGreater(unattributed, 0)
+
+        check = self.check()
+
+        self.assertEqual(("ok", "usage-context"), (check["status"], check["presentation"]["code"]))
+        parameters = check["presentation"]["parameters"]
+        self.assertEqual(
+            [
+                {
+                    "client": "claude",
+                    "version": "9.8.7",
+                    "tokens": tokens,
+                    "unattributed": unattributed,
+                    "share": round(100.0 * unattributed / tokens, 2),
+                }
+            ],
+            parameters["clients"],
+        )
+        self.assertEqual((0, 0), (parameters["uneven"], parameters["missing"]))
+        self.assertIn("claude 9.8.7", check["detail"])
+
+    def test_parts_that_do_not_add_up_warn(self) -> None:
+        run = self.session("versioned")
+        run.prompt(0)
+        run.end_turn(10)
+        self.read()
+        # A cost of an odd half millionth: the parts hold it rounded half to even, which
+        # SQLite's `ROUND` takes up. No difference yet.
+        (segment,) = [row["id"] for row in self.segments("versioned") if row["output_tokens"]]
+        self.reader.execute(
+            "UPDATE usage_segments SET estimated_api_cost_usd = 0.0000025 WHERE id = ?",
+            (segment,),
+        )
+        self.reader.execute(
+            "UPDATE usage_context_parts SET estimated_api_cost_usd ="
+            " CASE WHEN rowid = (SELECT MIN(rowid) FROM usage_context_parts WHERE segment_id = ?)"
+            " THEN 0.000002 ELSE 0 END WHERE segment_id = ?",
+            (segment, segment),
+        )
+        self.assertEqual(round(0.0000025 * 1_000_000), 2)
+        self.assertEqual(
+            ("ok", 0),
+            (self.check()["status"], self.check()["presentation"]["parameters"]["uneven"]),
+        )
+        self.reader.execute(
+            "UPDATE usage_context_parts SET output_tokens = output_tokens + 1"
+            " WHERE rowid = (SELECT MIN(rowid) FROM usage_context_parts)"
+        )
+        check = self.check()
+        self.assertEqual(
+            ("warn", "usage-context-uneven"), (check["status"], check["presentation"]["code"])
+        )
+        self.assertEqual(1, check["presentation"]["parameters"]["uneven"])
 
 
 if __name__ == "__main__":

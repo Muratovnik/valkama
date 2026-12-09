@@ -78,7 +78,8 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
       >
       <span
         v-if="tile.aside && !shown"
-        class="rail-tile-aside"
+        v-tooltip.clipped="tile.aside"
+        class="rail-tile-aside one-line"
         >{{ tile.aside }}</span
       >
     </span>
@@ -117,7 +118,7 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
   min-inline-size: 0;
 }
 
-/* One line whatever it says: the lead gives way, the aside keeps its words. */
+/* The lead gives way first. An aside wider than the line shows its full text on hover. */
 .rail-tile-line {
   display: flex;
   gap: var(--space-2);
@@ -140,8 +141,9 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
 
 .rail-tile-aside {
   flex: none;
+  min-inline-size: 0;
+  max-inline-size: calc(100% - var(--space-2));
   color: var(--color-text-muted);
-  white-space: nowrap;
 }
 
 /* The chart's place, kept at its height while there is nothing to draw in it. */

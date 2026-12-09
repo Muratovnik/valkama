@@ -5,11 +5,14 @@
  * A monitor screen that fills the module's frame: a bar of the period, the filters, how fresh the
  * figures are and a read of them again over the whole of it; under that a rail of the page's
  * sections — the overview, the tokens by kind, the subscription quota's five hours and week, the
- * pauses before model requests, then a dimension each — and the panel of the section on show.
+ * pauses before model requests, the context composition, then a dimension each — and the panel of
+ * the section on show.
  * The quota's two sections read where each account's quota stands now (`QuotaPanel`), which no
  * filter changes; the period reaches only each window's step line, which draws every window of
  * its kind the period overlaps. The pauses read the period in the page's scope, none of its filters, and only while their section is
- * on show (`PausesPanel`). The rail and the panel scroll on their own, so the bar and the rail stay in sight while the panel is
+ * on show (`PausesPanel`). The context composition reads the period by source with the page's
+ * filters whatever is on show, since its tile says its first class (`useContextRead`), and its
+ * panel draws that read (`ContextPanel`). The rail and the panel scroll on their own, so the bar and the rail stay in sight while the panel is
  * read. Where the page leaves the panel beside the rail too narrow for its charts (`usePanelRoom`)
  * the rail is the screen, a list, and a section chosen there takes its place as a new place in the
  * history, so Back returns to the list. Beside the rail a section chosen on it or from a card of
@@ -51,13 +54,18 @@ import { useI18n } from 'vue-i18n'
 
 import AnalyticsBar from '@/pages/analytics/components/AnalyticsBar.vue'
 import AnalyticsRail from '@/pages/analytics/components/AnalyticsRail.vue'
+import ContextPanel from '@/pages/analytics/components/ContextPanel.vue'
 import DetailPanel from '@/pages/analytics/components/DetailPanel.vue'
 import DimensionPanel from '@/pages/analytics/components/DimensionPanel.vue'
 import OverviewPanel from '@/pages/analytics/components/OverviewPanel.vue'
 import PausesPanel from '@/pages/analytics/components/PausesPanel.vue'
 import QuotaPanel from '@/pages/analytics/components/QuotaPanel.vue'
+import TimelinePanel from '@/pages/analytics/components/TimelinePanel.vue'
 import TokenKindsPanel from '@/pages/analytics/components/TokenKindsPanel.vue'
+import WaitsPanel from '@/pages/analytics/components/WaitsPanel.vue'
 import { provideColourPlaces } from '@/pages/analytics/composables/useColourPlaces.ts'
+import { useContextRead } from '@/pages/analytics/composables/useContextRead.ts'
+import { useContextTile } from '@/pages/analytics/composables/useContextTile.ts'
 import { useDetail } from '@/pages/analytics/composables/useDetail.ts'
 import { useLiveRefresh } from '@/pages/analytics/composables/useLiveRefresh.ts'
 import { providePageFilter } from '@/pages/analytics/composables/usePageFilter.ts'
@@ -77,12 +85,15 @@ import type { OwnPeriod } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
 import {
   addressFits,
+  CONTEXT_SECTION,
   isQuotaSection,
   localDay,
   OVERVIEW,
   PAUSES_SECTION,
   readAddress,
+  TIMELINE_SECTION,
   TOKEN_KINDS_SECTION,
+  WAITS_SECTION,
   writeAddress,
 } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsSection, AnalyticsView } from '@/shared/api/analyticsAddress.ts'
@@ -184,7 +195,11 @@ const filterDimensions = computed<UsageDimension[]>(() =>
 const { sections, sectionName, tiles } = usePageSections({
   dimensions: () => filterDimensions.value,
   shown: () => view.value.by,
-  tiles: () => ({ ...usageTiles.value, ...quota.tiles.value }),
+  tiles: () => ({
+    ...usageTiles.value,
+    ...quota.tiles.value,
+    [CONTEXT_SECTION]: contextTile.value,
+  }),
 })
 
 const overview = computed(() => view.value.by === OVERVIEW)
@@ -264,6 +279,9 @@ const { tiles: usageTiles, refresh: refreshTiles } = useRailTiles({
   view: () => view.value,
 })
 
+/** The context composition of the view, which its tile and its panel draw (`useContextRead`). */
+const context = useContextRead({ scope, view: () => view.value })
+const contextTile = useContextTile(() => context.read.value)
 /**
  * The quota of each account now, read whatever the view, on its own interval (`useQuota`), with
  * each window's earlier windows since the start of the period on show, which its line draws.
@@ -292,10 +310,11 @@ function readAgain() {
   refreshes.value += 1
 }
 
-/** The bar's refresh reads the page again, and the quota with it. */
+/** The bar's refresh also reads the quota and context composition. */
 function refresh() {
   readAgain()
   void quota.refresh()
+  void context.refresh()
 }
 
 /**
@@ -395,6 +414,28 @@ const emptyDescription = computed(() => {
           :view="view"
           :refreshes="refreshes"
           :scope="scope()"
+        />
+        <ContextPanel
+          v-else-if="view.by === CONTEXT_SECTION"
+          :read="context.read.value"
+          :anew="context.anew.value"
+          :empty-description="emptyDescription"
+          @retry="context.refresh"
+        />
+        <TimelinePanel
+          v-else-if="view.by === TIMELINE_SECTION"
+          :view="view"
+          :space="space"
+          :refreshes="refreshes"
+          @selection="(timeline) => change({ timeline, timelineMoment: undefined }, 'push')"
+        />
+        <WaitsPanel
+          v-else-if="view.by === WAITS_SECTION"
+          :view="view"
+          :space="space"
+          :project-id="projectId"
+          :refreshes="refreshes"
+          @selection="(timeline) => change({ timeline }, 'push')"
         />
         <PlatformStatePanel
           v-else

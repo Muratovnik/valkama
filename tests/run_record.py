@@ -789,7 +789,7 @@ def named_lists(argv: Sequence[str], cwd: Path) -> dict[str, list[str] | None]:
             name = word.removeprefix("--specs=")
             try:
                 text = (cwd / name).read_text(encoding="utf-8")
-            except (OSError, ValueError):
+            except OSError, ValueError:
                 found[name] = None
                 continue
             found[name] = sorted({line.strip() for line in text.splitlines() if line.strip()})

@@ -192,15 +192,21 @@ def handle_get(
     parameters: Mapping[str, list[str]],
     *,
     item_quota: usage.QuotaReader | None = None,
+    item_context: usage.ContextReader | None = None,
+    session_context: usage.ContextReader | None = None,
 ) -> tuple[int, dict] | None:
     """Answer one neutral read, or return None when the path is not ours.
 
     `item_quota` reads the quota of an item's usage, and only the item's usage read takes
     it: a caller that can read Quota passes it, and without it that read has no `quota`.
+    `item_context` and `session_context` read what the work's context held for the item's and
+    the session's usage read, as `context`, which neither has without them.
     """
 
     if path == _ITEM_USAGE:
-        return 200, _item_usage(conn, parameters, item_quota)
+        return 200, _item_usage(conn, parameters, item_quota, item_context)
+    if path == _SESSION_USAGE:
+        return 200, _session_usage(conn, parameters, session_context)
     reader = _READS.get(path)
     if reader is None:
         return None
@@ -511,23 +517,32 @@ def _item_usage(
     conn: sqlite3.Connection,
     parameters: Mapping[str, list[str]],
     quota: usage.QuotaReader | None = None,
+    context: usage.ContextReader | None = None,
 ) -> dict:
     """What work on one item took; `scope` `tree` or `chain` takes in what it grew into."""
 
     return {
         "interface_version": PLANNING_API_INTERFACE,
         "usage": usage.for_item(
-            conn, _required(parameters, "id"), _first(parameters, "scope"), quota=quota
+            conn,
+            _required(parameters, "id"),
+            _first(parameters, "scope"),
+            quota=quota,
+            context=context,
         ),
     }
 
 
-def _session_usage(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+def _session_usage(
+    conn: sqlite3.Connection,
+    parameters: Mapping[str, list[str]],
+    context: usage.ContextReader | None = None,
+) -> dict:
     """What one session took, by item, with what no item took as a line of its own."""
 
     return {
         "interface_version": PLANNING_API_INTERFACE,
-        "usage": usage.for_session(conn, _required(parameters, "session_id")),
+        "usage": usage.for_session(conn, _required(parameters, "session_id"), context=context),
     }
 
 
@@ -681,6 +696,8 @@ SCOPED_READS = frozenset({"/api/planning/volumes"})
 
 #: The item's usage read, the one read that takes a reader of the quota.
 _ITEM_USAGE = "/api/planning/work-item/usage"
+#: The session's usage read, which with the item's takes a reader of the context.
+_SESSION_USAGE = "/api/planning/session/usage"
 
 _READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict]] = {
     "/api/planning": _read_model,
@@ -694,7 +711,7 @@ _READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict]]
     "/api/planning/work-item": _work_item,
     "/api/planning/work-item/chain": _chain,
     _ITEM_USAGE: _item_usage,
-    "/api/planning/session/usage": _session_usage,
+    _SESSION_USAGE: _session_usage,
     "/api/planning/search": _search,
     "/api/planning/requests": _requests,
     "/api/planning/request": _request,

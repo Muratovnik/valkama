@@ -9,7 +9,7 @@ import type { Page, TestInfo } from '@playwright/test'
 import type { Quota } from '@/shared/api/analyticsApi.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { serveUsage } from '../fixtures/analytics.ts'
+import { answerUsage } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { quotaAnswer, quotaAt } from '../fixtures/quota.ts'
 import { servedOver } from '../fixtures/quotaHistory.ts'
@@ -81,7 +81,7 @@ export async function serve(
     }
     await route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify(serveUsage(answer, query)),
+      body: JSON.stringify(answerUsage(answer, query)),
     })
   })
   return installed

@@ -1,0 +1,761 @@
+{
+  "interface_version": "valkama-analytics-api",
+  "usage": {
+    "period": {
+      "from": "2030-03-04T00:00:00+00:00",
+      "to": "2030-03-05T00:00:00+00:00",
+      "step": "day",
+      "utc_offset": 0
+    },
+    "group_by": [
+      "context_source"
+    ],
+    "cost_basis": "An estimate at public API list prices for each request. A subscription pays differently, so this is not a bill.",
+    "last_event_at": "2030-03-04T07:00:00.000Z",
+    "total": {
+      "agent_seconds": 14400.0,
+      "estimated_seconds": 0.0,
+      "quality": "observed",
+      "tokens": {
+        "input": 415,
+        "cached_read": 5940,
+        "cache_write_5m": 455,
+        "cache_write_1h": null,
+        "output": 83,
+        "reasoning": 10
+      },
+      "estimated_api_cost_usd": 0.0269,
+      "unpriced_tokens": 0,
+      "unpriced_models": []
+    },
+    "rows": [
+      {
+        "group": {
+          "context_source": {
+            "id": "tool/Bash",
+            "unknown": false,
+            "class": "tool",
+            "subject": "Bash"
+          }
+        },
+        "agent_seconds": null,
+        "estimated_seconds": null,
+        "quality": null,
+        "tokens": {
+          "input": 210,
+          "cached_read": 2000,
+          "cache_write_5m": 230,
+          "cache_write_1h": null,
+          "output": 0,
+          "reasoning": 0
+        },
+        "estimated_api_cost_usd": 0.01,
+        "unpriced_tokens": 0,
+        "calls": 6,
+        "appended_tokens": 430,
+        "estimated_tokens": 0,
+        "attribution": "measured",
+        "running": true
+      },
+      {
+        "group": {
+          "context_source": {
+            "id": "base/system",
+            "unknown": false,
+            "class": "base",
+            "subject": "system"
+          }
+        },
+        "agent_seconds": null,
+        "estimated_seconds": null,
+        "quality": null,
+        "tokens": {
+          "input": 0,
+          "cached_read": 2000,
+          "cache_write_5m": 0,
+          "cache_write_1h": null,
+          "output": 0,
+          "reasoning": 0
+        },
+        "estimated_api_cost_usd": 0.004,
+        "unpriced_tokens": 0,
+        "calls": 0,
+        "appended_tokens": 0,
+        "estimated_tokens": 2000,
+        "attribution": "estimated",
+        "running": false
+      },
+      {
+        "group": {
+          "context_source": {
+            "id": "tool/Read",
+            "unknown": false,
+            "class": "tool",
+            "subject": "Read"
+          }
+        },
+        "agent_seconds": null,
+        "estimated_seconds": null,
+        "quality": null,
+        "tokens": {
+          "input": 50,
+          "cached_read": 500,
+          "cache_write_5m": 100,
+          "cache_write_1h": null,
+          "output": 0,
+          "reasoning": 0
+        },
+        "estimated_api_cost_usd": 0.003,
+        "unpriced_tokens": 0,
+        "calls": 2,
+        "appended_tokens": 140,
+        "estimated_tokens": 60,
+        "attribution": "mixed",
+        "running": false
+      },
+      {
+        "group": {
+          "context_source": {
+            "id": "output/response",
+            "unknown": false,
+            "class": "output",
+            "subject": "response"
+          }
+        },
+        "agent_seconds": null,
+        "estimated_seconds": null,
+        "quality": null,
+        "tokens": {
+          "input": 0,
+          "cached_read": 0,
+          "cache_write_5m": 0,
+          "cache_write_1h": null,
+          "output": 82,
+          "reasoning": 10
+        },
+        "estimated_api_cost_usd": 0.0029,
+        "unpriced_tokens": 0,
+        "calls": 0,
+        "appended_tokens": 0,
+        "estimated_tokens": 0,
+        "attribution": "measured",
+        "running": true
+      },
+      {
+        "group": {
+          "context_source": {
+            "id": "tool/mcp:valkama/get_work_item",
+            "unknown": false,
+            "class": "tool",
+            "subject": "mcp:valkama/get_work_item"
+          }
+        },
+        "agent_seconds": null,
+        "estimated_seconds": null,
+        "quality": null,
+        "tokens": {
+          "input": 40,
+          "cached_read": 300,
+          "cache_write_5m": 50,
+          "cache_write_1h": null,
+          "output": 0,
+          "reasoning": 0
+        },
+        "estimated_api_cost_usd": 0.002,
+        "unpriced_tokens": 0,
+        "calls": 1,
+        "appended_tokens": 80,
+        "estimated_tokens": 0,
+        "attribution": "measured",
+        "running": false
+      },
+      {
+        "group": {
+          "context_source": {
+            "id": "user/text",
+            "unknown": false,
+            "class": "user",
+            "subject": "text"
+          }
+        },
+        "agent_seconds": null,
+        "estimated_seconds": null,
+        "quality": null,
+        "tokens": {
+          "input": 40,
+          "cached_read": 300,
+          "cache_write_5m": 20,
+          "cache_write_1h": null,
+          "output": 0,
+          "reasoning": null
+        },
+        "estimated_api_cost_usd": 0.002,
+        "unpriced_tokens": 0,
+        "calls": 1,
+        "appended_tokens": 60,
+        "estimated_tokens": 0,
+        "attribution": "measured",
+        "running": true
+      },
+      {
+        "group": {
+          "context_source": {
+            "id": "skill/*",
+            "unknown": false,
+            "class": "skill",
+            "subject": "*"
+          }
+        },
+        "agent_seconds": null,
+        "estimated_seconds": null,
+        "quality": null,
+        "tokens": {
+          "input": 30,
+          "cached_read": 400,
+          "cache_write_5m": 30,
+          "cache_write_1h": null,
+          "output": 0,
+          "reasoning": 0
+        },
+        "estimated_api_cost_usd": 0.001,
+        "unpriced_tokens": 0,
+        "calls": 1,
+        "appended_tokens": 60,
+        "estimated_tokens": 0,
+        "attribution": "measured",
+        "running": false
+      },
+      {
+        "group": {
+          "context_source": {
+            "id": "skill/release-notes",
+            "unknown": false,
+            "class": "skill",
+            "subject": "release-notes"
+          }
+        },
+        "agent_seconds": null,
+        "estimated_seconds": null,
+        "quality": null,
+        "tokens": {
+          "input": 20,
+          "cached_read": 200,
+          "cache_write_5m": 20,
+          "cache_write_1h": null,
+          "output": 0,
+          "reasoning": 0
+        },
+        "estimated_api_cost_usd": 0.0009,
+        "unpriced_tokens": 0,
+        "calls": 1,
+        "appended_tokens": 40,
+        "estimated_tokens": 0,
+        "attribution": "measured",
+        "running": false
+      },
+      {
+        "group": {
+          "context_source": {
+            "id": "unattributed/no_records",
+            "unknown": false,
+            "class": "unattributed",
+            "subject": "no_records"
+          }
+        },
+        "agent_seconds": null,
+        "estimated_seconds": null,
+        "quality": null,
+        "tokens": {
+          "input": 10,
+          "cached_read": 90,
+          "cache_write_5m": 0,
+          "cache_write_1h": null,
+          "output": 0,
+          "reasoning": null
+        },
+        "estimated_api_cost_usd": 0.0004,
+        "unpriced_tokens": 0,
+        "calls": 0,
+        "appended_tokens": 0,
+        "estimated_tokens": 0,
+        "attribution": "measured",
+        "running": false
+      },
+      {
+        "group": {
+          "context_source": {
+            "id": "unattributed/not_reread",
+            "unknown": false,
+            "class": "unattributed",
+            "subject": "not_reread"
+          }
+        },
+        "agent_seconds": null,
+        "estimated_seconds": null,
+        "quality": null,
+        "tokens": {
+          "input": 5,
+          "cached_read": 50,
+          "cache_write_5m": 5,
+          "cache_write_1h": null,
+          "output": 1,
+          "reasoning": null
+        },
+        "estimated_api_cost_usd": 0.0004,
+        "unpriced_tokens": 0,
+        "calls": 0,
+        "appended_tokens": 0,
+        "estimated_tokens": 0,
+        "attribution": "measured",
+        "running": false
+      },
+      {
+        "group": {
+          "context_source": {
+            "id": "instructions/project",
+            "unknown": false,
+            "class": "instructions",
+            "subject": "project"
+          }
+        },
+        "agent_seconds": null,
+        "estimated_seconds": null,
+        "quality": null,
+        "tokens": {
+          "input": 10,
+          "cached_read": 100,
+          "cache_write_5m": 0,
+          "cache_write_1h": null,
+          "output": 0,
+          "reasoning": 0
+        },
+        "estimated_api_cost_usd": 0.0003,
+        "unpriced_tokens": 0,
+        "calls": 1,
+        "appended_tokens": 10,
+        "estimated_tokens": 10,
+        "attribution": "mixed",
+        "running": false
+      }
+    ],
+    "series": [
+      {
+        "start": "2030-03-04T00:00:00+00:00",
+        "end": "2030-03-05T00:00:00+00:00",
+        "agent_seconds": 14400.0,
+        "estimated_seconds": 0.0,
+        "quality": "observed",
+        "tokens": {
+          "input": 415,
+          "cached_read": 5940,
+          "cache_write_5m": 455,
+          "cache_write_1h": null,
+          "output": 83,
+          "reasoning": 10
+        },
+        "estimated_api_cost_usd": 0.0269,
+        "unpriced_tokens": 0,
+        "groups": [
+          {
+            "group": {
+              "context_source": {
+                "id": "tool/Bash",
+                "unknown": false,
+                "class": "tool",
+                "subject": "Bash"
+              }
+            },
+            "agent_seconds": null,
+            "estimated_seconds": null,
+            "quality": null,
+            "tokens": {
+              "input": 210,
+              "cached_read": 2000,
+              "cache_write_5m": 230,
+              "cache_write_1h": null,
+              "output": 0,
+              "reasoning": 0
+            },
+            "estimated_api_cost_usd": 0.01,
+            "unpriced_tokens": 0,
+            "calls": 6,
+            "appended_tokens": 430,
+            "estimated_tokens": 0,
+            "attribution": "measured",
+            "running": false
+          },
+          {
+            "group": {
+              "context_source": {
+                "id": "base/system",
+                "unknown": false,
+                "class": "base",
+                "subject": "system"
+              }
+            },
+            "agent_seconds": null,
+            "estimated_seconds": null,
+            "quality": null,
+            "tokens": {
+              "input": 0,
+              "cached_read": 2000,
+              "cache_write_5m": 0,
+              "cache_write_1h": null,
+              "output": 0,
+              "reasoning": 0
+            },
+            "estimated_api_cost_usd": 0.004,
+            "unpriced_tokens": 0,
+            "calls": 0,
+            "appended_tokens": 0,
+            "estimated_tokens": 2000,
+            "attribution": "estimated",
+            "running": false
+          },
+          {
+            "group": {
+              "context_source": {
+                "id": "tool/Read",
+                "unknown": false,
+                "class": "tool",
+                "subject": "Read"
+              }
+            },
+            "agent_seconds": null,
+            "estimated_seconds": null,
+            "quality": null,
+            "tokens": {
+              "input": 50,
+              "cached_read": 500,
+              "cache_write_5m": 100,
+              "cache_write_1h": null,
+              "output": 0,
+              "reasoning": 0
+            },
+            "estimated_api_cost_usd": 0.003,
+            "unpriced_tokens": 0,
+            "calls": 2,
+            "appended_tokens": 140,
+            "estimated_tokens": 60,
+            "attribution": "mixed",
+            "running": false
+          },
+          {
+            "group": {
+              "context_source": {
+                "id": "output/response",
+                "unknown": false,
+                "class": "output",
+                "subject": "response"
+              }
+            },
+            "agent_seconds": null,
+            "estimated_seconds": null,
+            "quality": null,
+            "tokens": {
+              "input": 0,
+              "cached_read": 0,
+              "cache_write_5m": 0,
+              "cache_write_1h": null,
+              "output": 82,
+              "reasoning": 10
+            },
+            "estimated_api_cost_usd": 0.0029,
+            "unpriced_tokens": 0,
+            "calls": 0,
+            "appended_tokens": 0,
+            "estimated_tokens": 0,
+            "attribution": "measured",
+            "running": false
+          },
+          {
+            "group": {
+              "context_source": {
+                "id": "tool/mcp:valkama/get_work_item",
+                "unknown": false,
+                "class": "tool",
+                "subject": "mcp:valkama/get_work_item"
+              }
+            },
+            "agent_seconds": null,
+            "estimated_seconds": null,
+            "quality": null,
+            "tokens": {
+              "input": 40,
+              "cached_read": 300,
+              "cache_write_5m": 50,
+              "cache_write_1h": null,
+              "output": 0,
+              "reasoning": 0
+            },
+            "estimated_api_cost_usd": 0.002,
+            "unpriced_tokens": 0,
+            "calls": 1,
+            "appended_tokens": 80,
+            "estimated_tokens": 0,
+            "attribution": "measured",
+            "running": false
+          },
+          {
+            "group": {
+              "context_source": {
+                "id": "user/text",
+                "unknown": false,
+                "class": "user",
+                "subject": "text"
+              }
+            },
+            "agent_seconds": null,
+            "estimated_seconds": null,
+            "quality": null,
+            "tokens": {
+              "input": 40,
+              "cached_read": 300,
+              "cache_write_5m": 20,
+              "cache_write_1h": null,
+              "output": 0,
+              "reasoning": null
+            },
+            "estimated_api_cost_usd": 0.002,
+            "unpriced_tokens": 0,
+            "calls": 1,
+            "appended_tokens": 60,
+            "estimated_tokens": 0,
+            "attribution": "measured",
+            "running": false
+          },
+          {
+            "group": {
+              "context_source": {
+                "id": "skill/*",
+                "unknown": false,
+                "class": "skill",
+                "subject": "*"
+              }
+            },
+            "agent_seconds": null,
+            "estimated_seconds": null,
+            "quality": null,
+            "tokens": {
+              "input": 30,
+              "cached_read": 400,
+              "cache_write_5m": 30,
+              "cache_write_1h": null,
+              "output": 0,
+              "reasoning": 0
+            },
+            "estimated_api_cost_usd": 0.001,
+            "unpriced_tokens": 0,
+            "calls": 1,
+            "appended_tokens": 60,
+            "estimated_tokens": 0,
+            "attribution": "measured",
+            "running": false
+          },
+          {
+            "group": {
+              "context_source": {
+                "id": "skill/release-notes",
+                "unknown": false,
+                "class": "skill",
+                "subject": "release-notes"
+              }
+            },
+            "agent_seconds": null,
+            "estimated_seconds": null,
+            "quality": null,
+            "tokens": {
+              "input": 20,
+              "cached_read": 200,
+              "cache_write_5m": 20,
+              "cache_write_1h": null,
+              "output": 0,
+              "reasoning": 0
+            },
+            "estimated_api_cost_usd": 0.0009,
+            "unpriced_tokens": 0,
+            "calls": 1,
+            "appended_tokens": 40,
+            "estimated_tokens": 0,
+            "attribution": "measured",
+            "running": false
+          },
+          {
+            "group": {
+              "context_source": {
+                "id": "unattributed/no_records",
+                "unknown": false,
+                "class": "unattributed",
+                "subject": "no_records"
+              }
+            },
+            "agent_seconds": null,
+            "estimated_seconds": null,
+            "quality": null,
+            "tokens": {
+              "input": 10,
+              "cached_read": 90,
+              "cache_write_5m": 0,
+              "cache_write_1h": null,
+              "output": 0,
+              "reasoning": null
+            },
+            "estimated_api_cost_usd": 0.0004,
+            "unpriced_tokens": 0,
+            "calls": 0,
+            "appended_tokens": 0,
+            "estimated_tokens": 0,
+            "attribution": "measured",
+            "running": false
+          },
+          {
+            "group": {
+              "context_source": {
+                "id": "unattributed/not_reread",
+                "unknown": false,
+                "class": "unattributed",
+                "subject": "not_reread"
+              }
+            },
+            "agent_seconds": null,
+            "estimated_seconds": null,
+            "quality": null,
+            "tokens": {
+              "input": 5,
+              "cached_read": 50,
+              "cache_write_5m": 5,
+              "cache_write_1h": null,
+              "output": 1,
+              "reasoning": null
+            },
+            "estimated_api_cost_usd": 0.0004,
+            "unpriced_tokens": 0,
+            "calls": 0,
+            "appended_tokens": 0,
+            "estimated_tokens": 0,
+            "attribution": "measured",
+            "running": false
+          },
+          {
+            "group": {
+              "context_source": {
+                "id": "instructions/project",
+                "unknown": false,
+                "class": "instructions",
+                "subject": "project"
+              }
+            },
+            "agent_seconds": null,
+            "estimated_seconds": null,
+            "quality": null,
+            "tokens": {
+              "input": 10,
+              "cached_read": 100,
+              "cache_write_5m": 0,
+              "cache_write_1h": null,
+              "output": 0,
+              "reasoning": 0
+            },
+            "estimated_api_cost_usd": 0.0003,
+            "unpriced_tokens": 0,
+            "calls": 1,
+            "appended_tokens": 10,
+            "estimated_tokens": 10,
+            "attribution": "mixed",
+            "running": false
+          }
+        ]
+      }
+    ],
+    "unplaced": null,
+    "comparison": null,
+    "skill_windows": [
+      {
+        "skill": "release-notes",
+        "requests": 3,
+        "tokens": {
+          "input": 20,
+          "cached_read": 1500,
+          "cache_write_5m": 40,
+          "cache_write_1h": null,
+          "output": 30,
+          "reasoning": null
+        },
+        "estimated_api_cost_usd": 0.005,
+        "unpriced_tokens": 0
+      }
+    ],
+    "reading": {
+      "runs_current": 2,
+      "runs_waiting": 1
+    },
+    "listing": [
+      {
+        "skill": "release-notes",
+        "share": 0.5,
+        "agent_seconds": null,
+        "estimated_seconds": null,
+        "quality": null,
+        "tokens": {
+          "input": 15,
+          "cached_read": 200,
+          "cache_write_5m": 15,
+          "cache_write_1h": null,
+          "output": 0,
+          "reasoning": 0
+        },
+        "estimated_api_cost_usd": 0.0005,
+        "unpriced_tokens": 0,
+        "calls": null,
+        "appended_tokens": 30,
+        "estimated_tokens": 230,
+        "attribution": "estimated",
+        "running": false
+      },
+      {
+        "skill": "code-review",
+        "share": 0.3326,
+        "agent_seconds": null,
+        "estimated_seconds": null,
+        "quality": null,
+        "tokens": {
+          "input": 10,
+          "cached_read": 133,
+          "cache_write_5m": 10,
+          "cache_write_1h": null,
+          "output": 0,
+          "reasoning": 0
+        },
+        "estimated_api_cost_usd": 0.000333,
+        "unpriced_tokens": 0,
+        "calls": null,
+        "appended_tokens": 20,
+        "estimated_tokens": 153,
+        "attribution": "estimated",
+        "running": false
+      },
+      {
+        "skill": "test-plan",
+        "share": 0.1674,
+        "agent_seconds": null,
+        "estimated_seconds": null,
+        "quality": null,
+        "tokens": {
+          "input": 5,
+          "cached_read": 67,
+          "cache_write_5m": 5,
+          "cache_write_1h": null,
+          "output": 0,
+          "reasoning": 0
+        },
+        "estimated_api_cost_usd": 0.000167,
+        "unpriced_tokens": 0,
+        "calls": null,
+        "appended_tokens": 10,
+        "estimated_tokens": 77,
+        "attribution": "estimated",
+        "running": false
+      }
+    ]
+  }
+}

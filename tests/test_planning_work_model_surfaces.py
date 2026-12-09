@@ -157,6 +157,8 @@ MCP_READS: dict[str, list[Args]] = {
     "get_work_item_request": [lambda case: {"id": case.pending}],
     "list_work_item_requests": [_none, lambda _case: {"space": KEY}],
     "list_platform_modules": [_none],
+    # Analytics' one tool: an item it names is read by its kind, a goal or a stage over its tree.
+    "read_context_usage": [_none, _ids(item="G"), _ids(item="S")],
 }
 MCP_WRITES: dict[str, list[Args]] = {
     "create_planning_space": [lambda _case: {"name": "Other", "key": "OX"}],

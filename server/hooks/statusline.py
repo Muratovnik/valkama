@@ -42,7 +42,7 @@ if TYPE_CHECKING:
 
 #: `store.STORE_SCHEMA_VERSION`, held equal by a test: importing the store module costs
 #: this command more than everything else it does.
-SCHEMA_VERSION = 25
+SCHEMA_VERSION = 30
 
 #: The most stdin read as a reading; a status line input is a few kilobytes.
 MAX_INPUT_BYTES = 1024 * 1024
@@ -180,7 +180,7 @@ def previous_command(arguments: list[str]) -> str | None:
     try:
         decoded = binascii.a2b_base64(encoded, strict_mode=True)
         command = decoded.decode("utf-8")
-    except (binascii.Error, ValueError):
+    except binascii.Error, ValueError:
         _note("--previous is not base64 of UTF-8 text")
         return None
     if not command.strip() or len(decoded) > MAX_PREVIOUS_BYTES:
@@ -250,7 +250,7 @@ def _window(kind: str, value: object) -> Window | None:
     if resets is not None:
         try:
             resets_at = dt.datetime.fromtimestamp(resets, dt.UTC).isoformat()
-        except (OverflowError, OSError, ValueError):
+        except OverflowError, OSError, ValueError:
             resets_at = None
     amount = _number(value.get("used_usd")) if kind == "spend_limit" else None
     currency = "USD" if amount is not None else None

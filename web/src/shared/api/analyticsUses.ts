@@ -9,8 +9,18 @@
 
 import { secureFetch } from '@/shared/api/secureFetch.ts'
 
-/** What was opened: the page, a panel or a miniature, or a task from one of them. */
-export type AnalyticsUseKind = 'page_open' | 'panel_open' | 'mini_open' | 'task_open'
+/**
+ * What was opened: the page, a panel or a miniature, a task from one of them, or the page's
+ * section of the context composition.
+ */
+export type AnalyticsUseKind =
+  | 'page_open'
+  | 'panel_open'
+  | 'mini_open'
+  | 'task_open'
+  | 'context_open'
+  | 'timeline_open'
+  | 'waits_open'
 
 /** A report is worth nothing late, and must not hold a connection while it waits. */
 const REPORT_DEADLINE_MS = 5000

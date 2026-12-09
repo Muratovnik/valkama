@@ -64,6 +64,7 @@ import {
   ListChecks,
   Menu,
   MessageSquare,
+  Minus,
   Monitor,
   Network,
   PanelRightOpen,
@@ -222,6 +223,8 @@ const ICONS: Record<string, Component> = {
   'language': Languages,
   'menu': Menu,
   'message-square': MessageSquare,
+  // Zooming the timeline's tracks out, beside its «+».
+  'minus': Minus,
   // A menu of what else can be done to what it stands beside: a card's «…».
   'more': Ellipsis,
   // Work put off, among the card's hindrances.

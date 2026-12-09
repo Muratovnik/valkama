@@ -156,7 +156,7 @@ def parse_input(raw: bytes) -> dict | None:
 
     try:
         payload = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except UnicodeDecodeError, ValueError:
         return None
     return payload if isinstance(payload, dict) else None
 

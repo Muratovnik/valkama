@@ -51,6 +51,14 @@ export const DETAIL_TOOLTIPS = new Map([
     'where steady use from the window start would stand now, which a quota tile draws only as a tick on its bar, and its forecast, which it draws only as a hatched tail, named here, with the share and the state the tile says',
   ],
   [
+    'pages/analytics/components/ContextPanel.vue <span> v-tooltip.detail="item.hint"',
+    'how much of a row of the context composition is measured and how much estimated, where the row shows only its figures',
+  ],
+  [
+    'pages/analytics/components/ContextPanel.vue <span> v-tooltip.detail="unattributed.hint"',
+    'why the tokens of «Not attributed» are not placed, each reason with its tokens, where the row says at most that a transcript was not read again',
+  ],
+  [
     'pages/analytics/components/QuotaAccount.vue <span> v-tooltip.detail="other.read"',
     'how old the reading of a window of money is and who read it, where its line names only the window and its state',
   ],
@@ -137,6 +145,18 @@ export const DETAIL_TOOLTIPS = new Map([
   [
     'shared/ui/MiniTrend.vue <span> v-tooltip.detail="label"',
     'a small trend draws columns and prints no word: its highest and last period, the last said as running where it is hatched, are its hint, since it has no legend to name the hatch',
+  ],
+  [
+    'shared/ui/TimelineLane.vue <rect> v-tooltip.detail="part.mark.hint"',
+    'a stretch of a track is a band of hue: its state, when it began and ended, how long, its card, and for a call how long it held its agent and ran, are its hint',
+  ],
+  [
+    'shared/ui/TimelineLane.vue <rect> v-tooltip.detail="column.hint"',
+    'a pixel holding states thinner than itself draws one look: which stretches stand in it, each by its state and how long it stood, is its hint',
+  ],
+  [
+    'shared/ui/TimelineAxis.vue <span> v-tooltip.detail="fold.hint"',
+    'a fold of idle hours prints its length in its largest unit; how long no track worked, whole, is its hint',
   ],
   [
     'shared/ui/DonutChart.vue <path> v-tooltip.detail="hintOf(sector)"',
@@ -254,10 +274,6 @@ export const DETAIL_TOOLTIPS = new Map([
   [
     'widgets/work-item-inspector/components/UsageAccounts.vue <span> v-tooltip.detail="row.full"',
     'the whole organization id, of which the row prints the start',
-  ],
-  [
-    'widgets/work-item-inspector/components/UsageFacts.vue <span> v-tooltip.detail="fact.title"',
-    'how a figure is counted, which the figure does not say',
   ],
   [
     'widgets/work-item-inspector/components/UsageQuota.vue <span> v-tooltip.detail="week.ids"',

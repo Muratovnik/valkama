@@ -324,7 +324,7 @@ class Reader:
                         self._flying[_key(target)] = job
                         jobs[_key(target)] = job
                     sent.append(job)
-            except (RuntimeError, futures.process.BrokenProcessPool):
+            except RuntimeError, futures.process.BrokenProcessPool:
                 if not sent:
                     self._pool = None
                     return None

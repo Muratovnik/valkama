@@ -153,8 +153,12 @@ def _anthropic_name(model: str) -> str:
 def prompt_tokens(tokens: Mapping[str, int]) -> int:
     """How long a request's prompt was: what it sent, read from the cache or not."""
 
-    return sum(
-        tokens.get(kind, 0) for kind in ("input", "cached_read", "cache_write_5m", "cache_write_1h")
+    get = tokens.get
+    return (
+        get("input", 0)
+        + get("cached_read", 0)
+        + get("cache_write_5m", 0)
+        + get("cache_write_1h", 0)
     )
 
 
@@ -213,6 +217,32 @@ def _speed_factor(model: str, anthropic: bool, speed: str | None) -> float | Non
     if speed in (None, "default", "auto", "standard"):
         return 1.0
     return _FAST if speed in ("priority", "fast") else None
+
+
+def kind_prices(model: str, tokens: Mapping[str, int]) -> dict[str, float] | None:
+    """What a token of each kind costs in a request of `tokens`, in USD per million.
+
+    The prices of the tier the request's prompt length selects, before what its speed,
+    region and searches add: those multiply every kind alike or stand apart from the
+    tokens, so the prices say how a request's cost divides between its kinds. None when no
+    price is known; a kind the page lists no price for is left out. The mapping is shared
+    by every request of the same prices: read it, never change it.
+    """
+
+    found = _rates(model, prompt_tokens(tokens))
+    if found is None:
+        return None
+    rates = found[0]
+    prices = _KIND_PRICES.get(rates)
+    if prices is None:
+        prices = _KIND_PRICES[rates] = {
+            kind: price for kind in PRICED_KINDS if (price := getattr(rates, kind)) is not None
+        }
+    return prices
+
+
+#: `kind_prices` by the table's rates, made once each: a reading asks for every request.
+_KIND_PRICES: dict[Rates, dict[str, float]] = {}
 
 
 def request_cost(

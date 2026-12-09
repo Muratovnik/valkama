@@ -2,8 +2,10 @@
 
 Like Planning's and Memory's, every function takes a connection, a path and the parsed
 query or body and returns `(status, body)`; the HTTP surface adds the framing. No MCP
-tool reads or writes this: the numbers would cost an agent context, as the per-item
-read's would, and a use is counted by the page a person opened.
+tool reads or writes this but one: the numbers would cost an agent context, as the
+per-item read's would, and a use is counted by the page a person opened. The one is
+`read_context_usage` (`tools`), which answers what the context read here answers, held
+to a length (`context.MAX_CHARACTERS`).
 
 A list travels as one parameter with its values separated by commas, because a repeated
 parameter is refused everywhere (`query_params`).
@@ -18,7 +20,7 @@ from collections.abc import Callable, Mapping
 
 from .. import query_params
 from ..quota import accounts
-from . import pauses, quota, usage, uses
+from . import context, pauses, quota, timeline, usage, uses, waits
 
 ANALYTICS_API_INTERFACE = "valkama-analytics-api"
 USAGE_PATH = "/api/analytics/usage"
@@ -30,9 +32,24 @@ QUOTA_WINDOW_PATH = "/api/analytics/quota/window"
 USES_PATH = "/api/analytics/uses"
 #: How much of the prompt cache requests read after pauses of each length (`pauses`).
 PAUSES_PATH = "/api/analytics/pauses"
+#: What agent work's context held over a period (`context`).
+CONTEXT_PATH = "/api/analytics/context"
+TIMELINE_PATH = "/api/analytics/timeline"
+WAITS_PATH = "/api/analytics/waits"
 
 _PARAMETERS = frozenset(
-    {"from", "to", "step", "utc_offset", "group_by", "compare", "none", "space", *usage.DIMENSIONS}
+    {
+        "from",
+        "to",
+        "step",
+        "utc_offset",
+        "group_by",
+        "compare",
+        "none",
+        "space",
+        "listing",
+        *usage.DIMENSIONS,
+    }
 )
 
 
@@ -51,6 +68,8 @@ def error_response(error: BaseException) -> tuple[int, dict]:
 
     if isinstance(error, AnalyticsHttpError):
         return error.status, {"error": {"code": error.code, "message": error.message}}
+    if isinstance(error, context.ItemNotFoundError):
+        return 404, {"error": {"code": "not_found", "message": str(error)}}
     if isinstance(error, (usage.UsageQueryError, uses.UseError)):
         return 400, {"error": {"code": "invalid_request", "message": str(error)}}
     raise error
@@ -83,19 +102,28 @@ def _offset(parameters: Mapping[str, list[str]]) -> int:
         ) from error
 
 
-def _compare(parameters: Mapping[str, list[str]]) -> bool:
-    value = _first(parameters, "compare")
+def _switch(parameters: Mapping[str, list[str]], name: str) -> bool:
+    value = _first(parameters, name)
     if value is None or value == "false":
         return False
     if value == "true":
         return True
-    raise AnalyticsHttpError(400, "invalid_request", "compare must be true or false")
+    raise AnalyticsHttpError(400, "invalid_request", f"{name} must be true or false")
+
+
+def _dimension_filters(parameters: Mapping[str, list[str]]) -> dict[str, list[str]]:
+    return {
+        dimension: _list(parameters, dimension)
+        for dimension in usage.DIMENSIONS
+        if _first(parameters, dimension) is not None
+    }
 
 
 def _usage(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
     """What agent work spent in a period: `from`, `to`, `step`, `utc_offset`, `group_by`,
-    a filter per dimension, `none`, `compare` and `space`, the one space it is narrowed to,
-    named as the other reads that take a space name it."""
+    a filter per dimension, `none`, `compare`, `space`, the one space it is narrowed to,
+    named as the other reads that take a space name it, and `listing`, each skill's share of
+    the skill listing beside the rows grouped by `context_source`."""
 
     _refuse_unknown(parameters, _PARAMETERS)
     request = usage.query(
@@ -104,14 +132,11 @@ def _usage(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dic
         step=_first(parameters, "step") or "day",
         utc_offset=_offset(parameters),
         group_by=_list(parameters, "group_by"),
-        filters={
-            dimension: _list(parameters, dimension)
-            for dimension in usage.DIMENSIONS
-            if _first(parameters, dimension) is not None
-        },
+        filters=_dimension_filters(parameters),
         none=_list(parameters, "none"),
-        compare=_compare(parameters),
+        compare=_switch(parameters, "compare"),
         space=_first(parameters, "space"),
+        listing=_switch(parameters, "listing"),
     )
     return {"interface_version": ANALYTICS_API_INTERFACE, "usage": usage.read(conn, request)}
 
@@ -149,6 +174,70 @@ def _quota(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dic
 PAUSES_BUDGET_SECONDS = 4.0
 
 
+def _timeline(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    _refuse_unknown(
+        parameters, frozenset({"scope", "id", "from", "to", "utc_offset", "width", "space"})
+    )
+    width = _first(parameters, "width")
+    try:
+        points = timeline.DEFAULT_WIDTH if width is None else int(width)
+    except ValueError as error:
+        raise usage.UsageQueryError("width must be a whole number") from error
+    request = timeline.query(
+        scope=query_params.required(parameters, "scope", error=AnalyticsHttpError),
+        references=_list(parameters, "id"),
+        start=query_params.required(parameters, "from", error=AnalyticsHttpError),
+        end=query_params.required(parameters, "to", error=AnalyticsHttpError),
+        utc_offset=_offset(parameters),
+        width=points,
+        space=_first(parameters, "space"),
+    )
+    return {"interface_version": ANALYTICS_API_INTERFACE, "timeline": timeline.read(conn, request)}
+
+
+def _waits(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    _refuse_unknown(
+        parameters,
+        frozenset(
+            {
+                "scope",
+                "id",
+                "from",
+                "to",
+                "utc_offset",
+                "space",
+                "by",
+                "limit",
+                "none",
+                "client",
+                *usage.DIMENSIONS,
+            }
+        ),
+    )
+    initial_limit = _first(parameters, "limit")
+    try:
+        limit = waits.DEFAULT_LIMIT if initial_limit is None else int(initial_limit)
+    except ValueError as error:
+        raise usage.UsageQueryError("limit must be a whole number") from error
+    period = usage.query(
+        start=query_params.required(parameters, "from", error=AnalyticsHttpError),
+        end=query_params.required(parameters, "to", error=AnalyticsHttpError),
+        utc_offset=_offset(parameters),
+        filters=_dimension_filters(parameters),
+        none=_list(parameters, "none"),
+        space=_first(parameters, "space"),
+    )
+    request = waits.query(
+        period,
+        scope=_first(parameters, "scope"),
+        references=_list(parameters, "id"),
+        by=_first(parameters, "by") or waits.DEFAULT_BY,
+        limit=limit,
+        clients=_list(parameters, "client"),
+    )
+    return {"interface_version": ANALYTICS_API_INTERFACE, "waits": waits.read(conn, request)}
+
+
 def _pauses(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> tuple[int, dict]:
     """The pauses before model requests over `from` to `to`, a date at `utc_offset` or a time
     with its offset as the usage read takes them, read in whole hours (`pauses`); `project`
@@ -182,6 +271,30 @@ def _pauses(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> tu
         reading = {"runs_read": unfinished.read, "runs_left": unfinished.left}
         return 202, {"interface_version": ANALYTICS_API_INTERFACE, "reading": reading}
     return 200, {"interface_version": ANALYTICS_API_INTERFACE, "pauses": report}
+
+
+def _context(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    """What agent work's context held over `from` to `to`, each a date in UTC or a time with
+    its offset, by default the 30 days up to now; `item`, `session`, `by` and `limit` as the
+    command `valkama usage context` takes them, and the same answer as its `--json`."""
+
+    _refuse_unknown(parameters, frozenset({"from", "to", "item", "session", "by", "limit"}))
+    limit = _first(parameters, "limit")
+    try:
+        count = None if limit is None else int(limit, 10)
+    except ValueError as error:
+        raise AnalyticsHttpError(
+            400, "invalid_request", f"limit must be a whole number from 1 to {context.MAX_LIMIT}"
+        ) from error
+    request = context.query(
+        since=_first(parameters, "from"),
+        until=_first(parameters, "to"),
+        item=_first(parameters, "item"),
+        session=_first(parameters, "session"),
+        by=_first(parameters, "by"),
+        limit=count,
+    )
+    return {"interface_version": ANALYTICS_API_INTERFACE, "context": context.read(conn, request)}
 
 
 #: The longest model name a window of one model's week is asked for by.
@@ -247,11 +360,14 @@ def _quota_window(conn: sqlite3.Connection, parameters: Mapping[str, list[str]])
 _READS: dict[
     str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict | tuple[int, dict]]
 ] = {
+    CONTEXT_PATH: _context,
     PAUSES_PATH: _pauses,
     QUOTA_PATH: _quota,
     QUOTA_WINDOW_PATH: _quota_window,
+    TIMELINE_PATH: _timeline,
     USAGE_PATH: _usage,
     USES_PATH: _uses,
+    WAITS_PATH: _waits,
 }
 
 
@@ -305,6 +421,7 @@ def handle_post(
 
 __all__ = [
     "ANALYTICS_API_INTERFACE",
+    "CONTEXT_PATH",
     "PAUSES_PATH",
     "QUOTA_PATH",
     "QUOTA_WINDOW_PATH",

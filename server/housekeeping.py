@@ -156,7 +156,7 @@ def _short_busy_timeout(conn: sqlite3.Connection) -> Iterator[None]:
     try:
         previous = int(conn.execute("PRAGMA busy_timeout").fetchone()[0])
         conn.execute(f"PRAGMA busy_timeout = {int(START_UP_BUSY_MS)}")
-    except (sqlite3.Error, TypeError, ValueError):
+    except sqlite3.Error, TypeError, ValueError:
         previous = None
     try:
         yield

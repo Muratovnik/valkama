@@ -21,7 +21,7 @@ import functools
 import json
 import sqlite3
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from typing import TypeVar, cast
+from typing import cast
 
 from . import agents as planning_agents
 from . import (
@@ -93,10 +93,7 @@ ANY_WORD_LIMIT = 5
 _SPACE_COLUMNS = "planning_space_id, name, key, provider_kind, launch_place, updated_at"
 
 
-_Write = TypeVar("_Write", bound=Callable[..., dict | None])
-
-
-def _marked(write: _Write) -> _Write:
+def _marked[Write: Callable[..., dict | None]](write: Write) -> Write:
     """A write of the service inside its own marks: its answer names what came to wait."""
 
     @functools.wraps(write)
@@ -107,7 +104,7 @@ def _marked(write: _Write) -> _Write:
             answer[closing.AWAITING] = entered
         return answer
 
-    return cast(_Write, run)
+    return cast(Write, run)
 
 
 def _space_record(row: sqlite3.Row) -> dict:

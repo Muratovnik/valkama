@@ -311,10 +311,12 @@ defineExpose({ columnsAt })
 }
 
 /* Each segment a tile: the row a grid of as many to a line as fit, each tile its words in the
-   page's type from its own start, as tall as the tallest of its line. */
+   page's type from its own start, as tall as the tallest of its line. A tile's least is 13.5rem:
+   the Analytics panel beside its rail at 1280px leaves each of three tiles 219px, where 14rem
+   stood them two over one, and 13.5rem still holds a figure of 124px beside the least trend. */
 .segmented.size-tile {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
   gap: var(--space-1);
   padding: var(--space-1);
 

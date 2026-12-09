@@ -11,7 +11,7 @@ import type { Page } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { serveUsage, task, value } from '../fixtures/analytics.ts'
+import { answerUsage, task, value } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { PAUSES, pausesAnswer, pausesOf } from '../fixtures/pauses.ts'
 import { record, serve } from './analyticsPage.ts'
@@ -59,7 +59,7 @@ async function serveSpaces(page: Page, locale: 'en' | 'ru') {
     const query = new URL(route.request().url()).searchParams
     const space = query.get('space')
     named.push(space)
-    await route.fulfill({ json: serveUsage(BY_SPACE[space ?? ''] ?? [], query) })
+    await route.fulfill({ json: answerUsage(BY_SPACE[space ?? ''] ?? [], query) })
   })
   return named
 }

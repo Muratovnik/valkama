@@ -25,7 +25,7 @@ python -m venv .venv-semgrep            # semgrep's own environment, see below
 python valkama.py serve                 # http://127.0.0.1:8642/
 ```
 
-Python 3.11 or newer. If you touch the UI or the desktop shell you also need
+Python 3.14 or newer. If you touch the UI or the desktop shell you also need
 Node 22.22.2+ or 24.15+:
 
 ```bash

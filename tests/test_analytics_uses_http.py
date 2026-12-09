@@ -122,7 +122,7 @@ class AnalyticsUsesHttpTests(UsageStore):
 
         status, _, answer = self.read(**{"from": "2030-03-04", "to": "2030-03-06"})
         self.assertEqual(200, status)
-        zero = {"page_open": 0, "panel_open": 0, "mini_open": 0, "task_open": 0}
+        zero = dict.fromkeys(uses.KINDS, 0)
         self.assertEqual(
             {
                 "interface_version": "valkama-analytics-api",
@@ -206,6 +206,10 @@ class AnalyticsUsesHttpTests(UsageStore):
         for body in (
             {"kind": "item_open", "utc_offset": 0},
             {"kind": "PAGE_OPEN", "utc_offset": 0},
+            {"kind": "timeline_cli", "utc_offset": 0},
+            {"kind": "waits_cli", "utc_offset": 0},
+            {"kind": "context_cli", "utc_offset": 0},
+            {"kind": "context_mcp", "utc_offset": 0},
             {"kind": 1, "utc_offset": 0},
             {"kind": "page_open"},
             {"utc_offset": 0},
@@ -242,7 +246,7 @@ class AnalyticsUsesHttpTests(UsageStore):
         self.assertEqual((200, 200), (browser[0], agent[0]))
         self.assertEqual(browser[2], agent[2])
         self.assertEqual(
-            {"page_open": 1, "panel_open": 1, "mini_open": 0, "task_open": 0},
+            {**dict.fromkeys(uses.KINDS, 0), "page_open": 1, "panel_open": 1},
             agent[2]["uses"]["total"],
         )
         for refused in (

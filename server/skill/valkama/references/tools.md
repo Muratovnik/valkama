@@ -1,6 +1,6 @@
 # Tool reference
 
-Exact shapes for the Valkama planning tools, for when the procedure in
+Exact shapes for the Valkama tools, for when the procedure in
 `SKILL.md` needs one. The published tool schemas are the contract; this page
 says what they mean together.
 
@@ -896,3 +896,32 @@ cancelled state, a survivor and merged work both in review whose joined `to_chec
 would pass 8000 characters, or an item another session holds without `force`. A merged item
 on which a person did something the merging agent has not been told refuses the
 merge with `person_spoke`, judged as a close is; `force` carries it.
+
+## What the context held
+
+`read_context_usage` reads what the model context of agent work held over a period
+and what it cost, the object `valkama usage context --json` prints. Every answer
+lands in your context, so call it when the question is what the context went to,
+not as a step of every task. It takes `since` and `until` (a date, the start of
+that day in UTC, or a time with its offset; by default the 30 days up to now),
+`item` (a reference or id: the work on that item, a goal's or stage's with
+everything under it), `session` (that session's work with its subagents'), `by`
+and `limit` (1 to 50 sources, 10 by default). `by` is `source` by default, each
+class and subject such as the tool `Bash` or a skill's name; `listing`, the skills
+of the skill listing with each one's `share` of it; `class`, no sources.
+
+The answer has `total`; `classes`, which add up to it; `sources`, the first by
+tokens; `rest`, the others as one line with their `count`; and `unattributed`, the
+tokens no record explains, by `reason`. Each line carries `tokens` by kind,
+`estimated_api_cost_usd`, `unpriced_tokens`, `calls`, `appended_tokens`,
+`estimated_tokens` and `attribution` (`measured`, `estimated` or `mixed`).
+`skill_windows` lists, apart from all of these, what the requests made while each skill
+ran spent, from its call to the end of that turn with the subagents launched meanwhile:
+`skill`, `requests`, `tokens`, `estimated_api_cost_usd`, `unpriced_tokens`, and
+`skill_windows_left` the skills not listed. A request counts under every skill running
+when it was made, so the windows overlap the classes and one another: never add them
+up or read them as a share of `total`. The answer is at most 12 000 characters: past
+them its last skill windows go first, then its last sources join `rest`, and
+`truncated` is true. Refused with `invalid_request`: an unknown argument, `by`
+outside the three, `limit` outside 1 to 50, a period that is not one; with
+`not_found`, an item the store does not hold.

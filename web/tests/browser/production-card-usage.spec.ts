@@ -8,7 +8,7 @@ import type { Locator, Page, Route } from '@playwright/test'
 
 import { readAddress } from '@/shared/api/analyticsAddress.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
-import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { NO_TOKENS, noUsage, richUsage, usageAnswer, whoUsage } from '../fixtures/usage.ts'
 import { deferred } from '../fixtures/workItem.ts'
@@ -71,6 +71,15 @@ test('the line says the time, the estimated cost and the tokens processed anew',
   expect(said).toContain('not a bill')
   expect(said).toContain('rebuilt from transcripts')
   expect(said).toContain('Agents worked in parallel')
+
+  const timeline = page.locator('.drawer').getByRole('link', { name: 'Timeline', exact: true })
+  await timeline.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Timeline', exact: true })).toBeVisible()
+  expect(readAddress(parsePlatformRoute(page.url()).state).timeline).toEqual({
+    scope: 'item',
+    references: [workItemRef.reference],
+  })
 })
 
 test('an item nobody worked on has no line, no zeros and no room for one', async ({ page }) => {
@@ -80,6 +89,16 @@ test('an item nobody worked on has no line, no zeros and no room for one', async
   await expect(page.locator('.drawer .overview')).toBeVisible()
   await expect(line(page)).toHaveCount(0)
   await expect(page.locator('.drawer .card-usage')).toBeHidden()
+})
+
+test('work under a minute uses the short unit in the card’s usage line', async ({ page }) => {
+  await installBackend(page)
+  await serveUsage(
+    page,
+    fulfil(richUsage({ elapsed_seconds: 20, agent_seconds: 50, quality: 'observed' })),
+  )
+  await page.goto(CARD)
+  await expect(line(page).locator('[data-fact="time"]')).toHaveText('Work on the clock <1\u{A0}min')
 })
 
 test('a failed read leaves the card working and says nothing on it', async ({ page }) => {
@@ -406,7 +425,7 @@ test('at 1440×900 the tab shows the figures and the way to Analytics without a 
   await expect(head).not.toContainText('effort')
   const rows = head.locator('[data-breakdown="roles"] .work-usage-row')
   await expect(rows).toHaveCount(3)
-  await expect(head).not.toContainText(/under a minute\s*no data/u)
+  await expect(head).not.toContainText(/<1\smin\s*no data/u)
   // The two halves of the subagent's work are one row again, as much as the read's whole row.
   await expect(rows.nth(0)).toContainText('Subagent · build')
   await expect(rows.nth(0)).toContainText('8\u{A0}h\u{A0}20\u{A0}min')

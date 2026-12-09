@@ -8,8 +8,10 @@
  * time is the sum of each agent's, the time Analytics counts, and never the time on the clock the
  * card's line starts with. Read again when the page's read is, no sooner than the card would. The
  * figures keep their rows while the read waits, with no words yet, and one row says so when it
- * failed. A value that is no task, and a task the read does not reach, where its card asks
- * nothing either (`injectUsageReach`), have no figures and ask nothing.
+ * failed. Its rows' names are said whatever the read answered (`names`), so the panel's column
+ * of names keeps its width when the read fails. A value that is no task, and a task the read does
+ * not reach, where its card asks nothing either (`injectUsageReach`), have no figures and ask
+ * nothing.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -39,10 +41,8 @@ export function useTaskAllTime(options: {
   }
   const read = useWorkItemUsage(target, options.readAt)
 
-  function figures() {
+  function rows() {
     const usage = read.usage.value
-    if (!usage && read.failed.value)
-      return [{ key: 'failed', name: t('analytics.detail.allTimeFailed'), text: '' }]
     return [
       {
         key: 'agents',
@@ -63,6 +63,14 @@ export function useTaskAllTime(options: {
     const title = t(
       asked.scope === 'tree' ? 'analytics.detail.allTimeTree' : 'analytics.detail.allTime',
     )
-    return { title, figures: figures() }
+    const each = rows()
+    const failed = !read.usage.value && read.failed.value
+    return {
+      title,
+      figures: failed
+        ? [{ key: 'failed', name: t('analytics.detail.allTimeFailed'), text: '' }]
+        : each,
+      names: each.map((row) => row.name),
+    }
   })
 }

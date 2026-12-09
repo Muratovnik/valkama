@@ -15,6 +15,7 @@ import sqlite3
 import tempfile
 import unittest
 import uuid
+from compression import zstd
 from pathlib import Path
 from unittest import mock
 
@@ -22,7 +23,7 @@ from server import store
 from server.hooks import ingest
 from server.planning import calls
 from server.planning import service as planning
-from server.telemetry import liveness, usage_collect
+from server.telemetry import liveness, usage_collect, usage_store
 
 START = dt.datetime(2030, 3, 4, 9, 0, 0, tzinfo=dt.UTC)
 SPACE = "MAIN"
@@ -81,6 +82,19 @@ def advised(adviser: str) -> dict:
             {"type": "advisor_message", "model": adviser, "input_tokens": 100, "output_tokens": 20},
         ],
     )
+
+
+def notification(tool: str, task: str, status: str | None, more: str = "") -> str:
+    """A notice's text: the ids it names, its status when it has one, then `more`."""
+
+    text = "<task-notification>"
+    if task:
+        text += f"<task-id>{task}</task-id>"
+    if tool:
+        text += f"<tool-use-id>{tool}</tool-use-id>"
+    if status:
+        text += f"<status>{status}</status>"
+    return text + more + "</task-notification>"
 
 
 class ClaudeRun:
@@ -159,9 +173,11 @@ class ClaudeRun:
         model: str | None = None,
         spent: dict | None = None,
         background: bool = False,
+        inputs: dict[str, dict] | None = None,
         **more: object,
     ) -> str:
-        """An assistant record; `tools` are (id, name). A new request unless one is named."""
+        """An assistant record; `tools` are (id, name), and `inputs` a call's input by its id.
+        A new request unless one is named."""
 
         if request is None:
             self._requests += 1
@@ -171,7 +187,9 @@ class ClaudeRun:
                 "type": "tool_use",
                 "id": ident,
                 "name": name,
-                "input": {"run_in_background": background} if background else {},
+                "input": (inputs or {}).get(
+                    ident, {"run_in_background": background} if background else {}
+                ),
             }
             for ident, name in tools
         ] or [{"type": "text", "text": "done"}]
@@ -203,20 +221,131 @@ class ClaudeRun:
     def background_result(self, at: float, ident: str, task: str) -> None:
         self.result(at, ident, backgroundTaskId=task, stdout="", stderr="")
 
+    def text_result(self, at: float, ident: str, text: str) -> None:
+        """A tool call's result as a subagent's transcript writes it: its text and no
+        `toolUseResult`."""
+
+        row = self._base(at, "user")
+        row["message"] = {
+            "role": "user",
+            "content": [{"type": "tool_result", "tool_use_id": ident, "content": text}],
+        }
+        self._write(row)
+
+    def background_text_result(self, at: float, ident: str, task: str) -> None:
+        """A background command's start as a subagent's transcript writes it: no
+        `toolUseResult`, and the command's id only in the result's text."""
+
+        self.text_result(
+            at,
+            ident,
+            f"Command running in background with ID: {task}. Output is being written to: out",
+        )
+
+    def moved_text_result(self, at: float, ident: str, task: str, printed: str = "") -> None:
+        """A command moved to the background as it ran, as a subagent's transcript writes
+        it: what the command printed, then the client's line naming its id."""
+
+        self.text_result(
+            at,
+            ident,
+            f"{printed}Command was moved to the background (ID: {task}) after running for "
+            "180s. Output is being written to: out",
+        )
+
+    def task_stop_result(self, at: float, ident: str, task: str, *, in_text: bool) -> None:
+        """A TaskStop call's result: in `toolUseResult`, or in the text alone as a
+        subagent's transcript writes it."""
+
+        stopped = {
+            "message": f"Successfully stopped task: {task} (sleep 600)",
+            "task_id": task,
+            "task_type": "local_bash",
+            "command": "sleep 600",
+        }
+        if in_text:
+            self.text_result(at, ident, json.dumps(stopped, separators=(",", ":")))
+            return
+        self.result(at, ident, **stopped)
+
     def agent_launched(self, at: float, ident: str, agent: str) -> None:
         self.result(at, ident, status="async_launched", agentId=agent, isAsync=True)
+
+    def agent_done(self, at: float, ident: str, agent: str) -> None:
+        """A foreground subagent call's result, once the subagent it ran has finished."""
+
+        self.result(at, ident, status="completed", agentId=agent)
+
+    def skill(self, at: float, ident: str, name: str, **options: object) -> str:
+        """A reply that calls the Skill tool for `name`."""
+
+        return self.reply(at, tools=((ident, "Skill"),), inputs={ident: {"skill": name}}, **options)
+
+    def skill_loaded(self, at: float, ident: str, name: str) -> None:
+        """What the client writes when a Skill call runs: the call's result, then the skill's
+        body as a message of its own that names the call."""
+
+        self.text_result(at, ident, f"Launching skill: {name}")
+        row = self._base(at, "user")
+        row["message"] = {
+            "role": "user",
+            "content": [{"type": "text", "text": "Base directory for this skill: x\n\nbody"}],
+        }
+        self._write({**row, "isMeta": True, "sourceToolUseID": ident})
 
     def enqueue(
         self, at: float, *, tool: str = "", task: str = "", status: str | None = "completed"
     ) -> None:
-        text = "<task-notification>"
-        if task:
-            text += f"<task-id>{task}</task-id>"
-        if tool:
-            text += f"<tool-use-id>{tool}</tool-use-id>"
-        if status:
-            text += f"<status>{status}</status>"
-        text += "<summary>finished</summary></task-notification>"
+        self._write(
+            {
+                "type": "queue-operation",
+                "operation": "enqueue",
+                "timestamp": stamp(at),
+                "sessionId": self.session,
+                "content": notification(tool, task, status, "<summary>finished</summary>"),
+            }
+        )
+
+    def queued_notice(
+        self, at: float, *, tool: str = "", task: str = "", status: str | None = "completed"
+    ) -> None:
+        """A notice as a subagent's transcript hands it over: a `queued_command` attachment,
+        its keys in the client's order, so its type sits as far into the line as it does."""
+
+        row: dict[str, object] = {"parentUuid": str(uuid.uuid4()), "isSidechain": bool(self.agent)}
+        if self.agent:
+            row["agentId"] = self.agent
+        row |= {
+            "attachment": {
+                "type": "queued_command",
+                "prompt": notification(tool, task, status, "<summary>finished</summary>"),
+                "commandMode": "task-notification",
+                "origin": {"kind": "task-notification"},
+            },
+            "type": "attachment",
+            "uuid": str(uuid.uuid4()),
+            "timestamp": stamp(at),
+            "sessionId": self.session,
+        }
+        self._write(row)
+
+    def notice(
+        self, at: float, *, tool: str = "", task: str = "", status: str | None = "completed"
+    ) -> None:
+        self.prompt(at, notification(tool, task, status), origin="task-notification")
+
+    def wake(self, at: float, message: str = "keepwarm: still running") -> None:
+        """A keep-warm wake as each role's transcript hands it over: a subagent's stop hook
+        feedback, and a session's asyncRewake notice with its enqueue."""
+
+        if self.agent:
+            self.prompt(at, f"Stop hook feedback:\n{message}", origin=None, isMeta=True)
+            return
+        text = (
+            "<task-notification>\n<summary>Stop hook feedback</summary>\n</task-notification>\n"
+            f'<system-reminder>\nStop hook blocking error from command "Stop": {message}\n'
+            "</system-reminder>"
+        )
         self._write(
             {
                 "type": "queue-operation",
@@ -226,18 +355,6 @@ class ClaudeRun:
                 "content": text,
             }
         )
-
-    def notice(
-        self, at: float, *, tool: str = "", task: str = "", status: str | None = "completed"
-    ) -> None:
-        text = "<task-notification>"
-        if task:
-            text += f"<task-id>{task}</task-id>"
-        if tool:
-            text += f"<tool-use-id>{tool}</tool-use-id>"
-        if status:
-            text += f"<status>{status}</status>"
-        text += "</task-notification>"
         self.prompt(at, text, origin="task-notification")
 
     def system(self, at: float, subtype: str) -> None:
@@ -285,6 +402,20 @@ class CodexRun:
         self._responses = 0
         self._thread = thread
 
+    def compress(self, *, sized: bool = True) -> Path:
+        """Compress the rollout in place as Codex does a cold one: `<name>.zst` beside it,
+        the plain file gone. `sized=False` writes a stream that declares no size."""
+
+        data = self.path.read_bytes()
+        packed = self.path.with_name(self.path.name + ".zst")
+        if sized:
+            packed.write_bytes(zstd.compress(data))
+        else:
+            with zstd.ZstdFile(packed, "wb") as out:
+                out.write(data)
+        self.path.unlink()
+        return packed
+
     def _row(self, at: float, kind: str, payload: dict) -> None:
         row = {"timestamp": stamp(at), "ordinal": 0, "type": kind, "payload": payload}
         with self.path.open("a", encoding="utf-8", newline="\n") as handle:
@@ -310,12 +441,27 @@ class CodexRun:
             },
         )
 
-    def started(self, at: float, trigger: str = "composer") -> None:
-        self._row(
-            at,
-            "event_msg",
-            {"type": "task_started", "turn_attribution": {"turn_trigger": trigger}},
-        )
+    def started(
+        self,
+        at: float,
+        trigger: str = "composer",
+        *,
+        initiator: str | None = None,
+        parent_turn: str | None = None,
+        attributed: bool = True,
+    ) -> None:
+        """A turn's start. `initiator` is the path of the agent that started it, which a
+        client writes in a child thread whose parent started the turn and leaves null for a
+        person's; an older client writes no attribution at all (`attributed=False`)."""
+
+        payload: dict[str, object] = {"type": "task_started"}
+        if attributed:
+            payload["turn_attribution"] = {
+                "turn_trigger": trigger,
+                "initiating_agent_path": initiator,
+                "parent_turn_id": parent_turn,
+            }
+        self._row(at, "event_msg", payload)
 
     def complete(self, at: float) -> None:
         self._row(at, "event_msg", {"type": "task_complete", "duration_ms": 1})
@@ -325,6 +471,20 @@ class CodexRun:
 
     def output(self, at: float, ident: str) -> None:
         self._row(at, "response_item", {"type": "custom_tool_call_output", "call_id": ident})
+
+    def spawned(self, at: float, ident: str, thread: str) -> None:
+        """The record of a child thread the call `ident` started, as a turn writes it."""
+
+        item = {"type": "SubAgentActivity", "id": ident, "kind": "started"}
+        payload = {
+            "type": "item_completed",
+            "thread_id": self._thread,
+            "turn_id": "turn-1",
+            "item": {**item, "agent_thread_id": thread, "agent_path": "/main/worker"},
+            "started_at_ms": int(epoch(at) * 1000),
+            "completed_at_ms": int(epoch(at) * 1000),
+        }
+        self._row(at, "event_msg", payload)
 
     def message(self, at: float, role: str = "assistant", text: str = "") -> None:
         self._row(
@@ -470,6 +630,30 @@ class Case(unittest.TestCase):
             "SELECT * FROM usage_segments WHERE session_id = ? AND agent_id = ? ORDER BY started_at, id",
             (session, agent),
         ).fetchall()
+
+    def parts(self, segment: int) -> list[tuple]:
+        """A segment's context parts, each its columns but the segment's id, in order."""
+
+        return sorted(
+            (
+                tuple(row)[1:]
+                for row in self.reader.execute(
+                    "SELECT * FROM usage_context_parts WHERE segment_id = ?", (segment,)
+                )
+            ),
+            key=repr,
+        )
+
+    def assert_parts_add_up(self) -> None:
+        """Every segment with tokens has parts, and they add up to it kind by kind and in
+        whole millionths of its cost: the store's own check (`usage_store.PARTS_UNEVEN`)."""
+
+        self.assertEqual(
+            [], self.reader.execute(usage_store.PARTS_UNEVEN, {"since": ""}).fetchall()
+        )
+        self.assertEqual(
+            (0,), tuple(self.reader.execute(usage_store.PARTS_MISSING, {"since": ""}).fetchone())
+        )
 
     def run_row(self, session: str = "sess-1", agent: str = "") -> sqlite3.Row:
         return self.reader.execute(

@@ -2,6 +2,7 @@
  * The Analytics page: what agent work was spent on in a period, and how that changed from the
  * period before. A cost is always said to be an estimate at API prices and never a bill.
  */
+import { analyticsContextMessages } from '@/shared/i18n/analyticsContextMessages.ts'
 import { analyticsDetailMessages } from '@/shared/i18n/analyticsDetailMessages.ts'
 import { analyticsFigureMessages } from '@/shared/i18n/analyticsFigureMessages.ts'
 import { analyticsFilterMessages } from '@/shared/i18n/analyticsFilterMessages.ts'
@@ -11,8 +12,10 @@ import { analyticsPausesMessages } from '@/shared/i18n/analyticsPausesMessages.t
 import { analyticsQuotaMessages } from '@/shared/i18n/analyticsQuotaMessages.ts'
 import { analyticsRailMessages } from '@/shared/i18n/analyticsRailMessages.ts'
 import { analyticsTableMessages } from '@/shared/i18n/analyticsTableMessages.ts'
+import { analyticsTimelineMessages } from '@/shared/i18n/analyticsTimelineMessages.ts'
 import { analyticsTimeMessages } from '@/shared/i18n/analyticsTimeMessages.ts'
 import { analyticsValueMessages } from '@/shared/i18n/analyticsValueMessages.ts'
+import { analyticsWaitsMessages } from '@/shared/i18n/analyticsWaitsMessages.ts'
 
 export const analyticsMessages = {
   en: {
@@ -120,6 +123,7 @@ export const analyticsMessages = {
         same: 'The same as {period}',
         none: 'Nothing spent in {period} to compare with',
         unread: 'The period before was not loaded, nothing to compare with',
+        unplaced: 'Account not known before',
         absent: {
           tokens: {
             before: 'No tokens counted in {period} to compare with',
@@ -171,12 +175,15 @@ export const analyticsMessages = {
           reasoning: 'Reasoning',
         },
       },
+      context: analyticsContextMessages.en,
       detail: analyticsDetailMessages.en,
       overview: analyticsOverviewMessages.en,
       panel: analyticsPanelMessages.en,
       pauses: analyticsPausesMessages.en,
       quota: analyticsQuotaMessages.en,
       time: analyticsTimeMessages.en,
+      timeline: analyticsTimelineMessages.en,
+      waits: analyticsWaitsMessages.en,
     },
   },
   ru: {
@@ -283,6 +290,7 @@ export const analyticsMessages = {
         same: 'Столько же, сколько за период {period}',
         none: 'За период {period} ничего не потрачено, сравнивать не с чем',
         unread: 'Предыдущий период не загружен, сравнивать не с чем',
+        unplaced: 'Ранее неизвестен',
         absent: {
           tokens: {
             before: 'За период {period} токены не учтены, сравнивать не с чем',
@@ -334,12 +342,15 @@ export const analyticsMessages = {
           reasoning: 'Рассуждения',
         },
       },
+      context: analyticsContextMessages.ru,
       detail: analyticsDetailMessages.ru,
       overview: analyticsOverviewMessages.ru,
       panel: analyticsPanelMessages.ru,
       pauses: analyticsPausesMessages.ru,
       quota: analyticsQuotaMessages.ru,
       time: analyticsTimeMessages.ru,
+      timeline: analyticsTimelineMessages.ru,
+      waits: analyticsWaitsMessages.ru,
     },
   },
 } as const

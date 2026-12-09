@@ -47,7 +47,7 @@ from ..projects import project_registry, scopes
 from ..quota import poll as quota_poll
 from ..quota import settings as quota_settings
 from ..telemetry import journal as telemetry_journal
-from ..telemetry import usage_store
+from ..telemetry import usage_reread, usage_store
 from ..telemetry.projections import JOURNAL_ADAPTERS
 from . import configuration, desktop_app, git_hook, skills, toast
 
@@ -328,6 +328,7 @@ def _store_checks() -> list[dict]:
     checks.append(_usage_copies_check(path))
     checks.append(_usage_reading_check(path))
     checks.append(_usage_organization_check(path))
+    checks.append(_usage_context_check(path))
     return checks
 
 
@@ -770,15 +771,83 @@ def _usage_organization_check(path: str) -> dict:
     )
 
 
-#: The usage runs by where their reading stands: current, waiting to be read again, or
-#: refused for the current reading by reason, each with how many were read again.
-_READING_BY_CLASS = (
-    "SELECT CASE WHEN reading >= :reading THEN 'current'"
-    " WHEN reread_refused IS NOT NULL AND refused_reading >= :reading"
-    " THEN 'refused:' || reread_refused ELSE 'waiting' END AS class,"
-    " COUNT(*), COALESCE(SUM(reread_at IS NOT NULL), 0)"
-    " FROM usage_runs GROUP BY class ORDER BY class"
-)
+#: How many client versions the context check names in its line; its parameters hold all.
+_CONTEXT_VERSIONS_SHOWN = 6
+
+
+def _usage_context_check(path: str) -> dict:
+    """The context composition of the segments of the last `EVENT_WINDOW_DAYS` days: the
+    share of `unattributed` context tokens by client and client version, and the segments
+    whose parts do not add up to them. Three queries, each from the segments of the window.
+
+    A client version whose share is larger than the others' says its records explain less
+    of its context, as a new format the reader does not know would. Parts that do not add
+    up are a defect of the reader, and so warn.
+    """
+
+    since = (datetime.now(UTC) - timedelta(days=EVENT_WINDOW_DAYS)).strftime(
+        "%Y-%m-%dT%H:%M:%S.000Z"
+    )
+    try:
+        with store.read_only(path) as conn:
+            uneven = conn.execute(usage_store.PARTS_UNEVEN, {"since": since}).fetchall()
+            (missing,) = conn.execute(usage_store.PARTS_MISSING, {"since": since}).fetchone()
+            found = conn.execute(usage_store.UNATTRIBUTED_BY_CLIENT, {"since": since}).fetchall()
+    except sqlite3.Error as failure:
+        return _check(
+            "usage-context",
+            "Context composition",
+            "unknown",
+            f"the context parts could not be read: {failure}",
+            "Open the store once with the current build; it adds the tables.",
+            presentation_code="usage-context-unreadable",
+        )
+    clients = [
+        {
+            "client": str(client),
+            "version": str(version),
+            "tokens": int(tokens or 0),
+            "unattributed": int(unattributed or 0),
+            # Two places: a share of a tenth of a percent is what tells one version from another.
+            "share": round(100.0 * (unattributed or 0) / tokens, 2) if tokens else 0.0,
+        }
+        for client, version, tokens, unattributed in found
+    ]
+    shown = "; ".join(
+        f"{entry['client']} {entry['version'] or '(no version)'} {entry['share']}%"
+        for entry in clients[:_CONTEXT_VERSIONS_SHOWN]
+    )
+    detail = (
+        f"unattributed context tokens of the last {EVENT_WINDOW_DAYS} days by client version:"
+        f" {shown or 'no parts yet'}; {len(uneven)} segment(s) whose parts do not add up,"
+        f" {int(missing)} with no parts yet"
+    )
+    parameters = {
+        "days": EVENT_WINDOW_DAYS,
+        "clients": clients,
+        "uneven": len(uneven),
+        "missing": int(missing),
+    }
+    if uneven:
+        return _check(
+            "usage-context",
+            "Context composition",
+            "warn",
+            detail,
+            "A segment's parts are written with it and add up to its tokens and cost; ones"
+            " that do not are a defect of the reader. `valkama usage rebuild --session <id>`"
+            " writes a run's parts again.",
+            presentation_code="usage-context-uneven",
+            parameters=parameters,
+        )
+    return _check(
+        "usage-context",
+        "Context composition",
+        "ok",
+        detail,
+        presentation_code="usage-context",
+        parameters=parameters,
+    )
 
 
 def _usage_reading_check(path: str) -> dict:
@@ -786,7 +855,7 @@ def _usage_reading_check(path: str) -> dict:
 
     try:
         with store.read_only(path) as conn:
-            found = conn.execute(_READING_BY_CLASS, {"reading": usage_store.READING}).fetchall()
+            found = usage_reread.standing(conn)
     except sqlite3.Error as failure:
         return _check(
             "usage-reading",
@@ -796,18 +865,14 @@ def _usage_reading_check(path: str) -> dict:
             "Open the store once with the current build; it adds the columns.",
             presentation_code="usage-reading-unreadable",
         )
-    counts = {str(name): int(count) for name, count, _again in found}
-    current = counts.pop("current", 0)
-    waiting = counts.pop("waiting", 0)
-    reread = sum(int(again) for _name, _count, again in found)
-    refused = {name.removeprefix("refused:"): count for name, count in counts.items()}
-    listed = ", ".join(f"{reason} {count}" for reason, count in refused.items())
-    detail = (
-        f"{current} usage run(s) current, {waiting} stale and waiting to be read again,"
-        f" {reread} read again; " + (f"not readable again: {listed}" if refused else "none refused")
-    )
-    parameters = {"current": current, "waiting": waiting, "reread": reread, "refused": listed}
-    if "failed" in refused:
+    detail = found.describe()
+    parameters = {
+        "current": found.current,
+        "waiting": found.waiting,
+        "reread": found.reread,
+        "refused": found.listed(),
+    }
+    if "failed" in found.refused:
         return _check(
             "usage-reading",
             "Usage read again",
@@ -1082,7 +1147,7 @@ def _json_object(path: Path) -> dict | None:
 def _plugin_name(folder: Path) -> str | None:
     try:
         manifest = _json_object(folder / ".claude-plugin" / "plugin.json")
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     name = manifest.get("name") if manifest else None
     return name if isinstance(name, str) else None
@@ -1840,7 +1905,7 @@ def _unavailable(code: str, message: str) -> tuple[str, dict]:
 def _execution_health(client: str) -> tuple[str, dict | None]:
     try:
         runner.client_binary(client)
-    except (OSError, runner.LaunchError):
+    except OSError, runner.LaunchError:
         return _unavailable("provider_unavailable", "The configured local provider is unavailable")
     return "ready", None
 

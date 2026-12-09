@@ -54,7 +54,7 @@ def read(conn: sqlite3.Connection) -> Settings:
     if row is not None:
         try:
             return validate(json.loads(str(row[0])))
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             pass  # a row no longer valid reads as the defaults, as the module says
     return validate({})
 

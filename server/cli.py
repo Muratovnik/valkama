@@ -19,6 +19,8 @@
   migrate work-model       carry a store Valkama 2.9 left to the work model, once
                            (--item-projects names the file `projects map-items`
                            wrote; --dry-run migrates a copy, --into keeps it)
+  migrate 3.1              carry a store Valkama 3.0 left to this build, once
+                           (--dry-run and --into as for work-model)
 
 This is the one module allowed to import more than one surface: choosing
 between them is exactly what it is for.
@@ -49,7 +51,12 @@ from . import (
     store_steps,
     transcripts,
 )
+from .analytics import context as usage_context
 from .analytics import pauses as usage_pauses
+from .analytics import timeline as usage_timeline
+from .analytics import usage as usage_summary
+from .analytics import uses as analytics_uses
+from .analytics import waits as usage_waits
 from .federation import federated_spaces
 from .hooks import ingest
 from .hooks.statusline import INTERFACE as STATUSLINE_INTERFACE
@@ -65,7 +72,7 @@ from .projects import project_registry, registry_owner, scopes, space_binding
 from .quota import history as quota_history
 from .static_assets import DIST_DIR, SOURCE_ROOT
 from .store import connect, data_root, db_path, open_read_only
-from .telemetry import journal, usage_rebuild
+from .telemetry import journal, usage_rebuild, usage_reread
 
 # --- session-probe summary and routa import ---------------------------------
 
@@ -112,6 +119,10 @@ def _shown_state(item: dict) -> str:
     return str(state["name"]) if state is not None else str(item["container_state"])
 
 
+#: The migrations `migrate` names: of a store Valkama 2.9 left, and of one Valkama 3.0 left.
+MIGRATIONS = ("work-model", "3.1")
+
+
 def migrate_main(
     target: str,
     *,
@@ -121,31 +132,42 @@ def migrate_main(
 ) -> None:
     """Run the one named migration and print its report as JSON.
 
-    The permission is this command and nothing else: `connect()` refuses a store
-    Valkama 2.9 left, and no environment value or setting a spawned session could
-    inherit lets it through. A dry run copies the store with `VACUUM INTO` and
+    `work-model` carries a store Valkama 2.9 left, `3.1` one Valkama 3.0 left. The
+    permission is this command and nothing else: `connect()` refuses either store, and
+    no environment value or setting a spawned session could inherit lets it through. A dry run copies the store with `VACUUM INTO` and
     migrates the copy, in `into` when it is named and kept there, or in a directory
     that goes when the run ends; the store itself is only read. A SQLite the
     migration refuses is refused before the copy too. A run that fails
     prints its report too, naming the step or the postconditions, and exits 1; one
     refused before it starts prints its report and exits with the refusal.
+
+    `3.1` then reads every run again to the end before it lets the store go
+    (`usage_reread.read_all`), a line of progress on stderr after each pass; a dry run
+    does not, since its copy has no liveness file to read them with.
     """
 
-    if target != "work-model":
+    if target not in MIGRATIONS:
         raise SystemExit(f"unknown migration target {target!r}")
-    source = db_path()
+    work_model = target == "work-model"
     if item_projects is not None:
+        if not work_model:
+            raise SystemExit("--item-projects is the work-model migration's alone")
         item_projects = os.path.abspath(os.path.expanduser(item_projects))
+
+    def migrate(path: str, *, read_again: bool = False) -> dict[str, Any]:
+        if work_model:
+            return store.migrate_work_model(path, item_projects=item_projects)
+        return store.migrate_release_3_1(path, read_again=_read_all_saying if read_again else None)
+
+    source = db_path()
     try:
-        if not dry_run:
-            _print_report(store.migrate_work_model(source, item_projects=item_projects))
+        if not dry_run or store.store_generation(source) == "current":
+            _print_report(migrate(source, read_again=True))
             return
-        if store.store_generation(source) == "current":
-            _print_report(store.migrate_work_model(source))
-            return
-        refused = store_steps.new_report("work-model")
+        refused = store_steps.new_report(target)
         refused.update(dry_run=True, source=os.path.abspath(source))
-        store.refuse_an_old_sqlite(refused)
+        if work_model:
+            store.refuse_an_old_sqlite(refused)
         with contextlib.ExitStack() as stack:
             directory = into or stack.enter_context(
                 tempfile.TemporaryDirectory(prefix="valkama-trial-", ignore_cleanup_errors=True)
@@ -153,7 +175,7 @@ def migrate_main(
             started = time.perf_counter()
             copy = store.copy_store(source, directory)
             copied = round(time.perf_counter() - started, 6)
-            report = store.migrate_work_model(copy, item_projects=item_projects)
+            report = migrate(copy)
             report["phases"].insert(0, {"name": "copy", "seconds": copied})
             report.update(dry_run=True, source=os.path.abspath(source), kept=into is not None)
             _print_report(report)
@@ -165,6 +187,12 @@ def migrate_main(
         raise SystemExit(str(refused)) from refused
     except (OSError, RuntimeError) as error:
         raise SystemExit(str(error)) from error
+
+
+def _read_all_saying(path: str) -> dict[str, Any]:
+    """`migrate 3.1`'s reading again, its progress on stderr: stdout carries the report."""
+
+    return usage_reread.read_all(path, lambda line: print(line, file=sys.stderr, flush=True))
 
 
 def _print_report(report: dict[str, Any]) -> None:
@@ -741,9 +769,139 @@ def _usage_pauses_main(options: argparse.Namespace) -> None:
     )
 
 
+def _usage_context_main(options: argparse.Namespace) -> None:
+    """Print what agent work's context held over a period."""
+
+    try:
+        request = usage_context.query(
+            since=options.since,
+            until=options.until,
+            item=options.item,
+            session=options.session,
+            by=options.by,
+            limit=options.limit,
+        )
+        with contextlib.closing(open_read_only()) as conn:
+            conn.row_factory = sqlite3.Row
+            answer = usage_context.read(conn, request)
+    except (OSError, ValueError, sqlite3.Error) as error:
+        raise SystemExit(f"usage context: {error}") from error
+    analytics_uses.count_read("context_cli")
+    print(
+        json.dumps(answer, ensure_ascii=False, indent=1)
+        if options.json
+        else usage_context.render(answer)
+    )
+
+
+def _usage_track_scope(options: argparse.Namespace) -> tuple[str | None, list[str]]:
+    for name in ("session", "item", "items", "goal"):
+        if (reference := getattr(options, name)) is not None:
+            return name, reference.split(",") if name == "items" else [reference]
+    return None, []
+
+
+def _usage_track_window(options: argparse.Namespace) -> tuple[str, str]:
+    end = options.until if options.until is not None else time.time()
+    start = options.since if options.since is not None else end - _PAUSES_DAYS * 86400
+    return dt.datetime.fromtimestamp(start, dt.UTC).isoformat(), dt.datetime.fromtimestamp(
+        end, dt.UTC
+    ).isoformat()
+
+
+def _usage_timeline_main(options: argparse.Namespace) -> None:
+    """Print the timeline of work stored for this scope."""
+
+    scope, references = _usage_track_scope(options)
+    if scope is None:
+        raise SystemExit("usage timeline: select a session, item, set of items or goal")
+    try:
+        start, end = _usage_track_window(options)
+        request = usage_timeline.query(
+            scope=scope,
+            references=references,
+            start=start,
+            end=end,
+            width=options.width,
+            space=options.space,
+        )
+        with contextlib.closing(open_read_only()) as conn:
+            conn.row_factory = sqlite3.Row
+            report = usage_timeline.read(conn, request)
+    except (OSError, ValueError, sqlite3.Error) as error:
+        raise SystemExit(f"usage timeline: {error}") from error
+    analytics_uses.count_read("timeline_cli")
+    if options.json:
+        print(
+            json.dumps(
+                {"interface_version": "valkama-usage-timeline", "timeline": report},
+                ensure_ascii=False,
+            )
+        )
+        return
+    coverage = report["coverage"]
+    print(
+        f"{report['agent_seconds']:,.3f} s of work; {coverage['current']} of {coverage['total']} runs read"
+    )
+    for state, seconds in sorted(report["seconds_by_state"].items()):
+        print(f"  {state:<20} {seconds:>12,.3f} s")
+
+
+def _usage_waits_main(options: argparse.Namespace) -> None:
+    scope, references = _usage_track_scope(options)
+    try:
+        start, end = _usage_track_window(options)
+        period = usage_summary.query(
+            start=start,
+            end=end,
+            space=options.space,
+            filters={
+                dimension: values
+                for dimension in usage_summary.DIMENSIONS
+                if (values := getattr(options, dimension, None)) is not None
+            },
+            none=options.none,
+        )
+        request = usage_waits.query(
+            period,
+            scope=scope,
+            references=references,
+            by=options.by,
+            limit=options.limit,
+            clients=options.client,
+        )
+        with contextlib.closing(open_read_only()) as conn:
+            conn.row_factory = sqlite3.Row
+            report = usage_waits.read(conn, request)
+    except (OSError, ValueError, sqlite3.Error) as error:
+        raise SystemExit(f"usage waits: {error}") from error
+    analytics_uses.count_read("waits_cli")
+    if options.json:
+        print(
+            json.dumps(
+                {"interface_version": "valkama-usage-waits", "waits": report}, ensure_ascii=False
+            )
+        )
+        return
+    coverage = report["coverage"]
+    print(f"{coverage['current']} of {coverage['total']} runs read")
+    for group in report["groups"]:
+        held = group["held"]
+        duration = "unknown" if held is None else f"{held:,.3f} s"
+        print(
+            f"  {group['group']:<20} {duration:>14}  ({group['holding_measured']}/{group['count']})"
+        )
+
+
 def _usage_main(parser: argparse.ArgumentParser, options: argparse.Namespace) -> None:
     if options.usage_command == "pauses":
         _usage_pauses_main(options)
+    elif options.usage_command == "context":
+        _usage_context_main(options)
+    elif options.usage_command == "timeline":
+        _usage_timeline_main(options)
+    elif options.usage_command == "waits":
+        _usage_waits_main(options)
     else:
         _usage_rebuild_main(parser, options)
 
@@ -769,6 +927,7 @@ _STORE_REFUSALS = (
     store.StoreTooNewError,
     store.StoreTooOldError,
     store.WorkModelMigrationRequiredError,
+    store.ReleaseMigrationRequiredError,
 )
 
 
@@ -1036,7 +1195,7 @@ def main(argv: list[str] | None = None) -> None:
     migrate_cmd = commands.add_parser(
         "migrate", help="run one named forward-only data migration, once"
     )
-    migrate_cmd.add_argument("target", choices=("work-model",))
+    migrate_cmd.add_argument("target", choices=MIGRATIONS)
     migrate_cmd.add_argument(
         "--dry-run",
         action="store_true",
@@ -1113,6 +1272,74 @@ def main(argv: list[str] | None = None) -> None:
         help="only the runs with work in this project, as the usage read places work",
     )
     pauses_cmd.add_argument("--json", action="store_true")
+    context_cmd = usage_sub.add_parser(
+        "context",
+        help="what agent work's model context held over a period and what it cost, by class"
+        " and source; reads the store, changes nothing",
+    )
+    context_cmd.add_argument(
+        "--since",
+        metavar="WHEN",
+        help=f"a date (UTC) or a time with its offset; {usage_context.DEFAULT_DAYS} days before"
+        " --until if not given",
+    )
+    context_cmd.add_argument(
+        "--until", metavar="WHEN", help="a date (UTC) or a time with its offset; now if not given"
+    )
+    context_cmd.add_argument(
+        "--item",
+        metavar="REF",
+        help="only the work on this item; a goal's or a stage's with everything under it",
+    )
+    context_cmd.add_argument(
+        "--session", metavar="ID", help="only this session's work, with its subagents'"
+    )
+    context_cmd.add_argument(
+        "--by",
+        choices=usage_context.BY,
+        default=usage_context.DEFAULT_BY,
+        help="what the sources are: none (class), each class and subject (source), or the"
+        " skills of the skill listing (listing); source if not given",
+    )
+    context_cmd.add_argument(
+        "--limit",
+        type=int,
+        default=usage_context.DEFAULT_LIMIT,
+        metavar="N",
+        help=f"how many sources, 1 to {usage_context.MAX_LIMIT};"
+        f" {usage_context.DEFAULT_LIMIT} if not given",
+    )
+    context_cmd.add_argument("--json", action="store_true")
+    timeline_cmd = usage_sub.add_parser("timeline", help="read the stored timeline of one scope")
+    timeline_scope = timeline_cmd.add_mutually_exclusive_group(required=True)
+    timeline_scope.add_argument("--session", metavar="ID")
+    timeline_scope.add_argument("--item", metavar="REF")
+    timeline_scope.add_argument("--items", metavar="REF,REF")
+    timeline_scope.add_argument("--goal", metavar="REF")
+    timeline_cmd.add_argument("--since", type=_pauses_moment, metavar="WHEN")
+    timeline_cmd.add_argument("--until", type=_pauses_moment, metavar="WHEN")
+    timeline_cmd.add_argument("--width", type=int, default=usage_timeline.DEFAULT_WIDTH)
+    timeline_cmd.add_argument("--space", metavar="SPACE")
+    timeline_cmd.add_argument("--json", action="store_true")
+    waits_cmd = usage_sub.add_parser("waits", help="read the stored waits and longest examples")
+    waits_scope = waits_cmd.add_mutually_exclusive_group()
+    waits_scope.add_argument("--session", metavar="ID")
+    waits_scope.add_argument("--item", metavar="REF")
+    waits_scope.add_argument("--items", metavar="REF,REF")
+    waits_scope.add_argument("--goal", metavar="REF")
+    waits_cmd.add_argument("--since", type=_pauses_moment, metavar="WHEN")
+    waits_cmd.add_argument("--until", type=_pauses_moment, metavar="WHEN")
+    waits_cmd.add_argument("--space", metavar="SPACE")
+    waits_cmd.add_argument("--by", choices=usage_waits.BY, default=usage_waits.DEFAULT_BY)
+    waits_cmd.add_argument("--limit", type=int, default=usage_waits.DEFAULT_LIMIT)
+    waits_cmd.add_argument("--client", action="append", default=[], metavar="NAME")
+    wait_dimensions = [
+        name for name in usage_summary.DIMENSIONS if name not in usage_summary.CONTEXT_DIMENSIONS
+    ]
+    for dimension in wait_dimensions:
+        waits_cmd.add_argument("--" + dimension.replace("_", "-"), action="append", metavar="VALUE")
+    waits_cmd.add_argument("--none", action="append", default=[], choices=wait_dimensions)
+    waits_cmd.add_argument("--json", action="store_true")
     quota_cmd = commands.add_parser("quota", help="act on the subscription quota samples")
     quota_sub = quota_cmd.add_subparsers(dest="quota_command", required=True)
     quota_import_cmd = quota_sub.add_parser(

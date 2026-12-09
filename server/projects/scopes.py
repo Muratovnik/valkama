@@ -395,7 +395,7 @@ def _identity(scope: dict, wait: float = 5.0) -> str | None:
 
     try:
         connection = open_readonly(scope, wait)
-    except (ScopeError, sqlite3.Error):
+    except ScopeError, sqlite3.Error:
         return None
     try:
         return identity_in(connection)
@@ -408,7 +408,7 @@ def identity_in(connection: sqlite3.Connection) -> str | None:
 
     try:
         return str(store_metadata.read_store_metadata(connection)["data_scope_id"])
-    except (sqlite3.Error, ContractError):
+    except sqlite3.Error, ContractError:
         return None
 
 

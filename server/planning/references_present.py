@@ -66,7 +66,7 @@ def _attached_present(
                         found = _present_in(store, pairs)
                 finally:
                     store.close()
-            except (sqlite3.Error, scopes.ScopeError, ScopeError):
+            except sqlite3.Error, scopes.ScopeError, ScopeError:
                 identity, found = None, set()
         observed.append((scope, identity))
         held.append(found)

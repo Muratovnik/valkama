@@ -68,7 +68,7 @@ import {
   tooltipRowOf,
 } from '@/shared/ui/tooltipAnchors.ts'
 import TooltipBody from '@/shared/ui/TooltipBody.vue'
-import { bodyWidth, hintWidth } from '@/shared/ui/tooltipWidth.ts'
+import { bodyWidths, hintWidth } from '@/shared/ui/tooltipWidth.ts'
 import WholeText from '@/shared/ui/WholeText.vue'
 
 /** The element whose hint an event's target asks for, unless its hint is its words whole. */
@@ -300,8 +300,10 @@ watch(shown, (element) => {
     : [element, tooltip.asked, tooltip.clipped ? ('name' as const) : tooltip.kind]
   const placeNow = () => {
     if (shown.value !== element) return
-    const width = body.value ? bodyWidth(body.value) : hintWidth(lines)
-    place.value = hintPlaceOf(against, { asked, kind, tall }, width)
+    const { width, least } = body.value
+      ? bodyWidths(body.value)
+      : { width: hintWidth(lines), least: undefined }
+    place.value = hintPlaceOf(against, { asked, kind, least, tall }, width)
   }
   placeAgain = placeNow
   placeNow()
@@ -416,6 +418,13 @@ onScopeDispose(() => markWatch?.disconnect())
 
   /* A hint the pointer raised can be entered, and stays while the pointer is on it. */
   pointer-events: auto;
+
+  /* Over its element the hint casts its shadow up, away from it: cast down, it lay over the
+     element, and over a chart's mark at a phone's width it dimmed the keyboard's ring round the
+     mark below it, a ring's room under the hint. */
+  &[data-side='top'] {
+    box-shadow: 0 -8px 24px var(--color-shadow);
+  }
 
   /* It fades in after the rest; passing on from a neighbour, or brought by a key, it is already
      there and does not appear again, as the reference's card does. */

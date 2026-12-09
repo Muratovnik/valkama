@@ -17,6 +17,7 @@ import { MEASURES } from '@/shared/api/analyticsAddress.ts'
 
 import {
   answeringMarks,
+  coreMiss,
   expectedAmong,
   expectedOnLine,
   hintSays,
@@ -30,7 +31,7 @@ import {
 } from './sweep/sweepRules.ts'
 import type { Answer, Box, ScrollReading } from './sweep/sweepRules.ts'
 import { MEASURES as SWEPT_MEASURES } from './sweep/sweepStates.ts'
-import { summarize } from './sweep/sweepSummary.ts'
+import { daysSpanned, quotaByWidth, summarize } from './sweep/sweepSummary.ts'
 import type { Miss } from './sweep/sweepSummary.ts'
 
 const box = (left: number, top: number, width: number, height: number): Box => ({
@@ -356,6 +357,25 @@ describe("whether a sideways scroll is the design's", () => {
   })
 })
 
+describe("whether a section table's core column stands in its width as it opens", () => {
+  test('at 1024px and wider a core column whose heading ends past its frame is out', () => {
+    // As the change's column stood 76px past the frame at 1280px under the cost.
+    assert.deepEqual(coreMiss(1280, 76), { rule: 'core-out', by: 76 })
+    assert.deepEqual(coreMiss(1024, 12.4), { rule: 'core-out', by: 12 })
+  })
+
+  test('a heading that ends in its frame, or flush with its end, is in view', () => {
+    assert.equal(coreMiss(1440, -40), null)
+    assert.equal(coreMiss(1024, 0.6), null)
+  })
+
+  test("a phone's table is not held to its core", () => {
+    // 104px of name and five figures of 91px never fit a frame of 294px.
+    assert.equal(coreMiss(390, 265), null)
+    assert.equal(coreMiss(1023, 30), null)
+  })
+})
+
 test('a forbidden text is counted wherever it stands, whatever space it is written with', () => {
   assert.equal(
     occurrences('a: less than a minute · b: less than a minute', 'less than a minute'),
@@ -416,6 +436,21 @@ test('misses are grouped by class, rule and owner, counted by width, period and 
   assert.deepEqual(table.byPeriod, { week: 2, today: 1 })
 })
 
+test('a sweep keeps the local dates of measurements on each side of midnight', () => {
+  const evening = new Date(2026, 10, 23, 23, 59, 59)
+  const morning = new Date(2026, 10, 24, 0, 0, 1)
+  assert.deepEqual(daysSpanned(evening, morning), {
+    startedOn: '2026-11-23',
+    finishedOn: '2026-11-24',
+    crossedMidnight: true,
+  })
+  assert.deepEqual(daysSpanned(morning, morning), {
+    startedOn: '2026-11-24',
+    finishedOn: '2026-11-24',
+    crossedMidnight: false,
+  })
+})
+
 test('misses are counted by the measure their view was opened with, the opening one apart', () => {
   const summary = summarize([
     miss(1280, 'week', 'a', { measure: 'cost' }),
@@ -431,4 +466,34 @@ test('misses are counted by the measure their view was opened with, the opening 
 
 test('the sweep opens views with the measures the page has, every one of them', () => {
   assert.deepEqual([...SWEPT_MEASURES].sort(), [...MEASURES].sort())
+})
+
+/** A reading of the quota at 10:`minute` UTC, at `width`, with `fresh` of four windows fresh. */
+const at = (minute: number, width: number, fresh: number) => ({
+  width,
+  at: `2026-01-05T10:${String(minute).padStart(2, '0')}:00.000+00:00`,
+  fresh,
+  silent: 4 - fresh,
+})
+
+describe('which state the quota was in while each width was walked', () => {
+  test('a width read fresh throughout is fresh, one read with none fresh is stale', () => {
+    const [wide, narrow] = quotaByWidth([at(1, 1440, 2), at(3, 1440, 1), at(20, 390, 0)])
+    assert.deepEqual(wide, {
+      width: 1440,
+      state: 'fresh',
+      from: '2026-01-05T10:01:00.000+00:00',
+      to: '2026-01-05T10:03:00.000+00:00',
+      fresh: [2, 1],
+      silent: [2, 3],
+    })
+    assert.equal(narrow?.state, 'stale')
+  })
+
+  test('a width its windows fell silent during is turned, read in the order they were read', () => {
+    // A store copy's last fresh window falls silent a quarter of an hour after the copy.
+    const [only] = quotaByWidth([at(16, 1280, 0), at(14, 1280, 1)])
+    assert.equal(only?.state, 'turned')
+    assert.deepEqual(only?.fresh, [1, 0])
+  })
 })

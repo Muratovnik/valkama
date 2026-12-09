@@ -9,7 +9,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { seatValue, serveUsage, task, value } from '../fixtures/analytics.ts'
+import { answerUsage, seatValue, task, value } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { quotaAt } from '../fixtures/quota.ts'
 import { openDimension } from './analyticsFilter.ts'
@@ -45,7 +45,7 @@ async function serve(page: Page) {
     const query = new URL(route.request().url()).searchParams
     await route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify(serveUsage(WORLD, query)),
+      body: JSON.stringify(answerUsage(WORLD, query)),
     })
   })
 }

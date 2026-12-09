@@ -67,7 +67,7 @@ Every tool carries a `title`, a description, a JSON Schema, and MCP behaviour
 
 | Set | `readOnlyHint` | `destructiveHint` | `idempotentHint` | Tools |
 | --- | --- | --- | --- | --- |
-| read-only | `true` | — | `true` | the reading tools: `list_planning_spaces`, `get_planning_space`, `get_work_item`, `get_work_item_chain`, `read_work_item_image`, `list_work_items`, `search_work_items`, `list_platform_modules` |
+| read-only | `true` | — | `true` | the reading tools: `list_planning_spaces`, `get_planning_space`, `get_work_item`, `get_work_item_chain`, `read_work_item_image`, `list_work_items`, `search_work_items`, `list_platform_modules`, `read_context_usage` |
 | writing | `false` | `false` | — | everything else |
 | destructive | `false` | `true` | — | `delete_work_item` |
 
@@ -2111,13 +2111,18 @@ high: a week's percent holds work no stretch here records, such as another clien
 chat in a browser, while the share counts only the recorded stretches.
 
 A session's adds
-`session_id`, `first_at`, `last_at`, `excluded` (`human`, `subagent`, `external` and
-`gap` in seconds) and `runs`, one per transcript: `agent_id`, `client`, `status`
+`session_id`, `first_at`, `last_at`, `excluded` (`human`, `subagent`, `parent`,
+`background`, `external` and `gap` in seconds; `parent` is the time a subagent's run waited
+for its main agent, and `background` the time a run waited for its own background work
+after its turn ended) and `runs`, one per transcript: `agent_id`, `client`, `status`
 (`reading`, or `missing`, `truncated` or `unreadable` for one that cannot be read now),
 `first_at`, `last_at`, `read_at` and its own `excluded`. For any run, work and
 `excluded` add up to its span. A session not read yet reads empty rather than unknown.
 
-The tools an agent calls do not carry these numbers: they would cost it context.
+The tools an agent calls do not carry these numbers: they would cost it context. One
+tool is the exception, by the owner's choice: `read_context_usage` answers
+[what agent work's context held](#what-agent-works-context-held), and the limit on its
+answer, 12 000 characters, bounds what a call costs.
 
 ### What agent work spent in a period
 
@@ -2125,18 +2130,21 @@ The Analytics module reads the same usage rows over a period rather than for one
 session: in total, by up to two dimensions, step by step, and beside the period before.
 It answers `GET /api/analytics/usage` with `interface_version`
 `valkama-analytics-api` and `usage`. A later build only adds fields to this answer. No
-MCP tool reads it, for the same reason as above.
+MCP tool reads it, for the same reason as above, except through its two context
+dimensions: `read_context_usage` answers the [context read](#what-agent-works-context-held),
+which groups by them, held to 12 000 characters.
 
 | Parameter | What it takes |
 | --- | --- |
 | `from`, `to` | required. A date, `2030-03-04`, meaning the start of that day at `utc_offset`, or a time with its own offset, `2030-03-04T09:00:00Z` or `2030-03-04T09:00:00%2B03:00`: in a query string a `+` reads as a space, so it is sent as `%2B`. `to` is not included and must be later than `from`. Both, and with `compare` the period before too, lie between 1970 and the start of 9999 |
 | `step` | `day` (the default), `hour` or `minute` |
 | `utc_offset` | the caller's offset from UTC in minutes, from `-840` to `840`; `0` by default. A day, an hour or a minute of the series starts at the caller's midnight, full hour or full minute. The server has no time-zone database: a period across a change of daylight saving time is cut at one offset, so a caller that minds asks for it in two |
-| `group_by` | none, one or two dimensions, separated by a comma: `account`, `project`, `work_item`, `executor`, `role`, `launch_class`, `model`, `effort`, `environment`, `seat` |
-| a dimension's name | a filter: the values admitted, separated by a comma, up to 100 of 1 to 512 characters; `role` takes only `main`, `subagent` and `advisor`. A work item is named by its `work_item_id`, an executor by its session id, a project by its `project_id`, a seat by its `id` |
-| `none` | the dimensions, separated by a comma, whose missing value a filter admits: work on no item for `work_item`, a session's own run for `launch_class`, work on an item that names no project for `project`, an unknown value for the rest. `none=launch_class` does not admit a subagent's run whose launch class is unknown, `none=project` does not admit work whose project is unknown, and `none=role` admits nothing, since every stretch has a role. Alone it keeps only the work with no value there |
+| `group_by` | none, one or two dimensions, separated by a comma: `account`, `project`, `work_item`, `executor`, `role`, `launch_class`, `model`, `effort`, `environment`, `seat`, `context`, `context_source`; at most one of the last two |
+| a dimension's name | a filter: the values admitted, separated by a comma, up to 100 of 1 to 512 characters; `role` takes only `main`, `subagent` and `advisor`, and `context` and `context_source` take no filter. A work item is named by its `work_item_id`, an executor by its session id, a project by its `project_id`, a seat by its `id` |
+| `none` | the dimensions, separated by a comma, whose missing value a filter admits: work on no item for `work_item`, a session's own run for `launch_class`, work on an item that names no project for `project`, an unknown value for the rest; neither `context` nor `context_source`. `none=launch_class` does not admit a subagent's run whose launch class is unknown, `none=project` does not admit work whose project is unknown, and `none=role` admits nothing, since every stretch has a role. Alone it keeps only the work with no value there |
 | `compare` | `true` adds the preceding period of the same length; `false` by default |
 | `space` | the one space the work is narrowed to, by its key, as the other reads that take a space name it, or by its id or name; every space by default |
+| `listing` | `true`, grouped by `context_source` alone, adds each skill's share of the skill listing (`listing`, below); refused with any other `group_by`. `false` by default |
 
 A filter admits a stretch of work when its value is among those named, and every filter
 must admit it. A parameter given with an empty value, `model=` or `none=`, is taken as
@@ -2201,7 +2209,10 @@ that name it in every space.
 | `rows` | one line per group of values that spent anything, the most time first: `group`, one value per dimension of `group_by`, and the measures. With no `group_by` it is one line with an empty `group` |
 | `series` | one point per step, oldest first, every step present: `start`, `end`, the measures, and `groups`, the step broken down by the groups of `rows`: by the one dimension of `group_by`, or by the pair of both with two, each `group` naming every dimension as a row's does; empty with none |
 | `unplaced` | with a `seat` filter that admits an account, the work of that account's organization no sample places on an account, `<organization>/`, which the filter leaves out: `total` and `rows`, grouped as `rows` are and held to every other filter, for each organization of an admitted account whose own `<organization>/` the filter does not admit. It is in no other figure. `null` with no `seat` filter, or one that admits no account |
-| `comparison` | with `compare=true`, `period` (`from`, `to`), `total`, `rows` and `unplaced` of the preceding period of the same length; otherwise `null` |
+| `skill_windows` | grouped by `context` or `context_source`, what the requests made while each skill ran spent, one line per skill, the most tokens first; in no other figure (see below). Absent grouped by neither |
+| `reading` | grouped by `context` or `context_source`, how far reading the runs again has come, over the whole store as `valkama doctor` counts it: `runs_current`, the runs the current reading wrote, and `runs_waiting`, the runs waiting to be read again, whose stretches stand as `unattributed` `not_reread` until they are. A run that cannot be read again is in neither. Absent grouped by neither |
+| `listing` | with `listing=true`, each skill's share of the skill listing's part, `context_source` `skill/*`, the most tokens first: `skill`, the name as the client wrote it or `null` for a listing version no share was kept for; `share`, its part of the listing's tokens to four places, `null` when the listing has none; and a context group's measures. The listing splits by the characters of each skill's lines in the run's listing version, kind by kind in whole units, so the lines add up to the listing's row exactly; they are in no row, `total`, point or `comparison`. Absent otherwise |
+| `comparison` | with `compare=true`, `period` (`from`, `to`), `total`, `rows`, `unplaced`, and `skill_windows` when the answer has it, of the preceding period of the same length; otherwise `null` |
 
 The measures are the reads' above: `agent_seconds`, `estimated_seconds`, `quality`
 (`observed`, `estimated`, `mixed`, or `null` when no time was counted), `tokens` by
@@ -2248,6 +2259,41 @@ no project or several, are groups of their own too, with an `id` of `null` and `
 | `launch_class` | how a subagent's run was launched, as the usage rows hold it. A session's own run is launched by no one, so it has none (`unknown` `false`); a subagent's run that does not say is unknown | — |
 | `model`, `effort`, `environment` | as the usage rows hold them | — |
 | `seat` | the subscription account the work was spent on, read from the quota samples when the answer is made: a stretch is on the seat the latest sample of each feed at or before it says, until that window resets, its own session's feeds first, and the seat is the account the rules of [Subscription quota samples and accounts](#subscription-quota-samples-and-accounts) make it. The `id` is the account's key: its organization, a `/` and its UUID, `org-a/0b7d4e19-…`, or, for an account no sample names a UUID for, `weekly:` and the time of week its week resets, `org-a/weekly:5T09:00Z`, which holds from week to week. The organization and a `/` alone, `org-a/`, is that organization's work no sample places on an account: one group per organization, never counted to an account. The same UUID in two organizations is two accounts. Unknown where the work names no organization: one group | `organization`, `account_uuid` and `weekly_reset`, the parts of the `id`, with `weekly_reset` also for an account known by its UUID whose samples name a week; and `shared`, `true` for an account known by its weekly reset that two accounts' readings run under. `null` and `false` where the `id` does not say them |
+| `context` | the class of what the stretches' model context held: `base`, `instructions`, `skill`, `tool`, `hook`, `reminder`, `subagent`, `user`, `compaction`, `output`, `advisor` or `unattributed`; see below. Never unknown | — |
+| `context_source` | the class and its subject: a tool's, a skill's or an MCP server's name as the client wrote it, the kind of an instruction file or a reminder, the event of a hook, or for `unattributed` the reason; the `id` is the class, a `/` and the subject, `tool/Bash`. A subject the store holds no plain word for is unknown under its class: `id` `null`, `unknown` `true` | `class` and `subject`, the parts of the `id`; `subject` `null` where unknown |
+
+Grouped by `context` or `context_source`, a group is a part of what the model's context
+held rather than a set of stretches of work. The usage reader records, for each stretch,
+how its tokens and cost share out among the sources of its requests' context, and the
+period read cuts those parts by time as it cuts the stretch: what the parts up to one have
+spent by a moment, less what those before it have, in whole tokens and millionths of a
+dollar. So in every step a stretch's parts add up to it exactly, and the groups add up to
+`total`, a point's `groups` to the point and the `rows` of `comparison` to its `total`, for
+any period and filters, as the other dimensions' do. A stretch with tokens and no recorded
+parts, read before they were kept and not read again yet, is one `unattributed` part with
+the subject `not_reread`. Time does not divide by source: a context group's
+`agent_seconds`, `estimated_seconds` and `quality` are `null`, while `total` and every point
+of `series` keep their own. A context group adds five measures:
+
+| Measure | What it holds |
+| --- | --- |
+| `calls` | how many transcript records its tokens came from; `null` where none was its own |
+| `appended_tokens` | how many tokens those records added to the context when they came |
+| `estimated_tokens` | how many of its tokens were shared out by characters, among several sources that came at once or in the first request of a context, rather than measured from one source alone |
+| `attribution` | `measured` when none of its tokens were estimated, `estimated` when all were, `mixed` between, `null` with no tokens |
+| `running` | `true` when some of its tokens are of a turn still running, whose stretches a later write in the turn can still move to another item, so the group's figures will still change |
+
+Grouped by `context` or `context_source`, the answer also says what the requests made while
+each skill ran spent, in `skill_windows`. A skill's window runs from the record that brings
+its call into the context, the Skill tool's result or a skill's message, to the end of that
+turn, and takes in every subagent launched within it, whole: Claude Code subagents, whose
+launch names them; a Codex child thread is not tied to the window it was launched in. The
+request that called the skill has not read it and is outside. A request counts in every
+window open when it was made, so the windows overlap the groups and one another: they are
+in no `total`, row, point or share, and adding them up says nothing. Each is cut by time and
+filtered as its stretches are. A line holds `skill`, the name as the client wrote it or
+`null` for a call that names none; `requests`, how many requests were made in it, cut by
+time as tokens are; `tokens` by kind, `estimated_api_cost_usd` and `unpriced_tokens`.
 
 The answer carries ids, the names and numbers a card already shows, times and counts.
 It holds no path and no folder. The one text from a transcript is an executor's
@@ -2261,6 +2307,62 @@ session, the `title` is one of two values in the answer that two reads of the sa
 give differently. The other is `seat`: a quota sample that arrives later, such as imported
 history, can say where earlier work was, and one that names an account's UUID turns an
 account known by its weekly reset into the account of that UUID.
+
+### What agent work's context held
+
+`GET /api/analytics/context` answers what the model context of agent work held over a
+period and what it cost, by class and source. The answer is `{"interface_version":
+"valkama-analytics-api", "context": {...}}`. The object under `context` is what `valkama
+usage context --json` prints ([`usage context`](guides/commands.md#usage-context)) and what
+the MCP tool `read_context_usage` returns for the same request. Its figures are the
+[period read](#what-agent-work-spent-in-a-period)'s grouped by `context_source`, to the
+token and the millionth of a dollar, over whole days of UTC.
+
+| Parameter | What it takes |
+| --- | --- |
+| `from`, `to` | a date, the start of that day in UTC, or a time with its offset. `to` is now and `from` 30 days before it when not given; `to` is not included. The command takes them as `--since` and `--until`, the tool as `since` and `until` |
+| `item` | a work item's reference or `work_item_id`: only the work on it, a goal's or a stage's with everything under it, as its card counts it |
+| `session` | a session id: only its work, with its subagents' |
+| `by` | what the sources are: `source` (the default), each class and subject; `listing`, the skills of the skill listing; `class`, none |
+| `limit` | how many sources, 1 to 50; 10 by default |
+
+Any other parameter, or a value out of its range, is refused with `400` and
+`invalid_request`; an item the store does not hold with `404` and `not_found`. The tool
+refuses a call in the same body, as an error result.
+
+| Field | What it holds |
+| --- | --- |
+| `interface_version` | `valkama-usage-context` |
+| `period` | `from` and `to`, in UTC |
+| `item` | the item named, with `work_item_id`, `reference`, `title`, `kind` and `scope`: `tree` for a goal or stage, `item` otherwise; `null` with none |
+| `session`, `by`, `limit` | as the request named them, `session` `null` with none |
+| `cost_basis` | what the cost is: an estimate at public API prices, not a bill |
+| `attribution_basis` | how a request's tokens are shared out among its sources |
+| `total` | the measures of all the work read |
+| `classes` | each class that spent anything, `class` and the measures, the most tokens first. They add up to `total` |
+| `sources` | the first `limit` sources by tokens, each with the measures: by `source`, `class` and `subject` (`null` where the store holds no word for it), every class but `unattributed`; by `listing`, each skill of the listing as `skill` (`null` for a listing version whose shares were not kept), with `share`, its part of the listing's tokens; by `class`, none |
+| `rest` | the sources past the first ones as one line: `count` and the measures; `null` when there are none |
+| `unattributed` | the tokens no record explains, one line per `reason`, such as `not_reread` (read before parts were kept), `no_records` (growth with no record between two requests), `inherited` (a context a run took over from another) or `unknown_kind` (a record of a kind the reader does not know) |
+| `window_basis` | what a skill's window is, and that the windows add up with nothing |
+| `skill_windows` | the first `limit` skills by tokens, each what the requests made while it ran spent, as the [period read](#what-agent-work-spent-in-a-period) gives it: `skill`, `requests`, `tokens` by kind, `estimated_api_cost_usd` and `unpriced_tokens`. Whatever `by` is. They overlap `classes`, `sources` and one another, and no field adds them up |
+| `skill_windows_left` | how many skills' windows past the first ones are not shown |
+| `truncated` | `true` when the tool's limit on length left windows out or moved sources into `rest` |
+
+The measures of a line are `tokens` by kind, `estimated_api_cost_usd`, `unpriced_tokens`,
+`calls`, `appended_tokens`, `estimated_tokens` and `attribution`, as a context group of the
+period read has them; reasoning is part of `output` and counts once. By `source`, the
+`sources`, `rest` and `unattributed` add up to `total`. By `listing`, the listing's part,
+the source `skill/*`, is shared out among its skills by the characters of each skill's
+lines in the listing version each stretch had: every kind, the cost and the appended
+tokens in whole units, the largest remainders taking the odd ones, so `sources` and `rest`
+add up to the listing exactly. A skill's tokens there are all estimated, and its `calls`
+are `null`: each record of the listing names every skill.
+
+The tool's answer is at most 12 000 characters as one line of JSON, the form a tool's
+answer takes. A longer one leaves out its last skill windows first, counting them in
+`skill_windows_left`, then moves its last sources into `rest`, until it fits, and says
+`truncated: true`. The command and the HTTP read give every source and window the limit
+allows, so their answer is the tool's whenever the tool's needs no cutting. The store is only read.
 
 ### How much work stands and what it took
 
@@ -2661,11 +2763,33 @@ the four numbers take nothing from usage.
 | `old_store` | an earlier build wrote the space's store, which is attached and read as it is: its states stand in the categories of before. The rest of the record is what the store gives |
 | `unreadable` | the space's store was listed when the read began, then did not open or did not answer. The record holds what is known without it: `space_ref`, the projects the registry binds, the key as `title`, and `work_item_count` `null`, since no count is known. The directory still answers for every other space |
 
+### The stored timeline and waits
+
+`GET /api/analytics/timeline` requires `from`, `to` and `scope` (`session`,
+`item`, `items`, or `goal`). Pass each scope reference as an `id`. Optional
+parameters are `space`, `utc_offset` and `width` (1–4096 pixels, default 1280).
+The `timeline` member holds the drawn `tracks`, work-item state and holding
+strips, coverage and clock totals. `more_tracks` reports how many runs were
+rolled up and their state totals. `coverage.unavailable` gives reasons runs
+have no current timeline. `client_limits` names unavailable client measurements.
+
+`GET /api/analytics/waits` requires `from` and `to`. It accepts the same scope
+reference parameters, or reads across the period when the scope is omitted.
+It accepts the usage filters, `client`, `by` (`state` by default, `tool`,
+`class`, `program`, or `hook`) and `limit` (10 longest cases per group by
+default). The `waits` member gives coverage, state totals and the measured
+holding and running time of each group. A group's `median` and `p90` use the
+`holding_measured` cases. `longest` supplies the run and moment for each case.
+
+Both GETs read saved history and return the normal Analytics interface version.
+Times in the reports are in seconds. See [the CLI commands](guides/commands.md#usage-timeline).
+
 ### How often each analytics surface is opened
 
-The Analytics module counts, on this machine, how often each of its surfaces is opened
-and how often a task is opened from one, so that the owner can tell the surfaces that
-are used from the ones nobody opens. A count is kept per day and kind and holds nothing
+The Analytics module counts openings of its surfaces and tasks opened from them. It also
+counts successful reads by its timeline, waits and context CLI commands and the context
+MCP tool.
+A count is kept per day and kind and holds nothing
 else: no text, no item, no session and no time finer than the day. Nothing is sent
 anywhere. The kinds are a closed list:
 
@@ -2675,6 +2799,17 @@ anywhere. The kinds are a closed list:
 | `panel_open` | an opening of an analytics panel |
 | `mini_open` | an opening of a miniature analytics view |
 | `task_open` | a task opened from any of those |
+| `context_open` | an opening of the page's context composition section |
+| `timeline_open` | an opening of the Timeline section |
+| `waits_open` | an opening of the Waits section |
+| `timeline_cli` | a successful `valkama usage timeline` read |
+| `waits_cli` | a successful `valkama usage waits` read |
+| `context_cli` | a successful `valkama usage context` read |
+| `context_mcp` | a successful `read_context_usage` call |
+
+The CLI and MCP tool count successful reads on the machine's local day. If the current
+store is unwritable or busy, the report still returns without a count. The context HTTP
+read leaves both context command counters alone.
 
 `POST /api/analytics/uses` counts one use, under the rules of every write from the page
 ([local HTTP security](guides/http-security.md#browser-writes-and-the-installation-token)): an allowed `Origin`
@@ -2688,7 +2823,7 @@ object for a body:
 
 `utc_offset` is the caller's offset from UTC in minutes, from `-840` to `840`, as the
 usage read takes it, and is required: the use is counted on the day it is then at that
-offset. A body with another field or without one of these, a kind outside the list, or
+offset. A body with another field or without one of these, a kind outside the opening kinds, or
 an offset that is not a whole number in that range is refused with `400` and
 `{"error": {"code": "invalid_request", "message": …}}`, and counts nothing. The answer is
 the day's count of that kind, the use included:
@@ -2708,14 +2843,18 @@ refused as above.
 ```json
 {"interface_version": "valkama-analytics-api",
  "uses": {"from": "2030-03-01", "to": "2030-03-08",
-          "total": {"page_open": 3, "panel_open": 0, "mini_open": 0, "task_open": 1},
+          "total": {"page_open": 3, "panel_open": 0, "mini_open": 0, "task_open": 1,
+                    "context_open": 0, "timeline_open": 0, "waits_open": 0,
+                    "timeline_cli": 0, "waits_cli": 0, "context_cli": 0, "context_mcp": 0},
           "days": [{"day": "2030-03-04",
                     "counts": {"page_open": 3, "panel_open": 0, "mini_open": 0,
-                               "task_open": 1}}]}}
+                               "task_open": 1, "context_open": 0, "timeline_open": 0,
+                               "waits_open": 0, "timeline_cli": 0, "waits_cli": 0,
+                               "context_cli": 0, "context_mcp": 0}}]}}
 ```
 
 `total` names every kind, `0` for one not counted in the period; `days` lists each day
-with a count, oldest first, with every kind. No MCP tool counts or reads uses.
+with a count, oldest first, with every kind. Read the counters through HTTP.
 
 ### Pauses before model requests
 

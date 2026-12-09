@@ -129,7 +129,7 @@ def _title(path: str) -> str | None:
     known = _titles.get(path)
     try:
         status = os.stat(path)
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None if known is None else known.title
     now = _clock()
     if known is not None and (

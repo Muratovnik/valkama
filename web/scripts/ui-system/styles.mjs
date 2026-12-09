@@ -21,7 +21,9 @@ import { styleBlocks } from './sfc.mjs'
 // along the lane it came from, which no icon set can draw. A window's step line draws its
 // readings as steps beside a sloped line of steady pace, which boxes of HTML cannot draw. A ring
 // of shares draws each part as a band of an annulus, a shape the pointer and the focus take
-// whole, which boxes of HTML cannot draw either. The ring round a graph card being worked on
+// whole, which boxes of HTML cannot draw either. A timeline's lane draws hundreds of stretches
+// along one axis, cut where idle hours fold and drawn anew at each zoom, as bands of one drawing.
+// The ring round a graph card being worked on
 // is a stroke whose width keeps its fraction of a pixel under the field's zoom, where a
 // border's is cut down to whole pixels before the zoom scales it.
 const svgOwners = new Set([
@@ -29,6 +31,7 @@ const svgOwners = new Set([
   'shared/ui/BrandMark.vue',
   'shared/ui/DonutChart.vue',
   'shared/ui/StepLine.vue',
+  'shared/ui/TimelineLane.vue',
   'widgets/work-item-inspector/components/ChainBranchMap.vue',
   'widgets/work-item-inspector/components/ChainScopeChart.vue',
   'widgets/work-item-graph/components/GraphNodeCard.vue',
@@ -612,10 +615,9 @@ export function scanTokenHygiene(sources) {
   const { declared, resolved, named } = collectTokenUse(sources)
   const violations = []
   for (const token of [...resolved].sort(byName)) {
-    if (token.startsWith('--reka-')) continue // Declared by the library at runtime.
-    if (!declared.has(token)) {
-      violations.push(`app/styles/tokens.css: ${token} is used but declared nowhere`)
-    }
+    // Reka declares its own variables at runtime.
+    if (token.startsWith('--reka-') || declared.has(token)) continue
+    violations.push(`app/styles/tokens.css: ${token} is used but declared nowhere`)
   }
   for (const [token, file] of [...declared].sort(([left], [right]) => byName(left, right))) {
     if (file === 'app/styles/tokens.css' && !resolved.has(token) && !named.has(token)) {
