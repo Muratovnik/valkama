@@ -173,13 +173,6 @@ for (const locale of ['ru', 'en'] as const)
  */
 const NONE_FITS_PAST = 12
 
-/**
- * How many of the views read fit at no step, at least: in Russian «Ранее, 10 нояб., 00:00–14:29»
- * keeps its date and time together, so the side panel of every value fits at no step under the
- * tokens; English headings are shorter, and every view may fit.
- */
-const NONE_FITS_AT_LEAST = { ru: 1, en: 0 } as const
-
 for (const locale of ['ru', 'en'] as const)
   test.describe(`at 18 000 dollars a task, in ${locale}`, () => {
     test.use({ locale: locale === 'ru' ? 'ru-RU' : 'en-US' })
@@ -214,10 +207,28 @@ for (const locale of ['ru', 'en'] as const)
           }
       await record(info, `table core ${locale} none fits`, seen)
       const none = Object.entries(seen).filter(([, at]) => (at.corePast ?? 0) > 0.5)
-      expect(none.length, 'views whose core fits at no step').toBeGreaterThanOrEqual(
-        NONE_FITS_AT_LEAST[locale],
-      )
       for (const [where, at] of none)
         expect.soft(at.fit, `${where}: the step of a table no step fits`).toBe('close')
+    })
+
+    test('a core wider than its frame still scrolls at the closest step', async ({ page }) => {
+      const { root } = PLACES.every
+      await open(page, 'every', 1024, addressOf('every', 'today', 'tokens'))
+      await expect(page.locator(`${root} tbody tr`)).toHaveCount(ROWS)
+      const frame = page.locator(`${root} [data-region="table-frame"]`)
+      const removed = 80
+      await frame.evaluate((element, width) => {
+        element.style.maxInlineSize = `${element.clientWidth - width}px`
+      }, removed)
+      await expect(page.locator(root)).toHaveAttribute('data-fit', 'close')
+      await expect
+        .poll(async () => {
+          const layout = await stand(page, root)
+          return layout.corePast
+        })
+        .toBeGreaterThanOrEqual(24)
+      const fallback = await stand(page, root)
+      expect(fallback.corePast).toBeLessThanOrEqual(removed + NONE_FITS_PAST)
+      expect(fallback.scroll).toBeGreaterThanOrEqual(24)
     })
   })

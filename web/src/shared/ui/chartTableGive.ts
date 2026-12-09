@@ -9,6 +9,8 @@
  * difference between them (`--chart-table-give`), and the table fits; a table wider by more
  * scrolls, as one wider than its column does. What a column holds is never cut for it: a figure
  * keeps its line and a note its words, so a column held by them gives nothing.
+ * A section table may mark core headings. When its trailing columns need a longer scroll,
+ * the same small adjustment can bring its core into view. The trailing columns stay scrollable.
  *
  * What the headings cannot give, their columns held by their figures, the names' column gives
  * from its floor (`--chart-table-names-give`), which is room the names' least keeps and no word
@@ -48,8 +50,25 @@ function atFloor(cell: HTMLTableCellElement) {
   return least > 0 && cell.getBoundingClientRect().width <= least + 0.5
 }
 
+/** A width the small adjustment can bring into view and the headings it can use. */
+function giveTarget(frame: HTMLElement, table: HTMLTableElement) {
+  const row = table.tHead?.rows[0]
+  const headings = [...(row?.cells ?? [])]
+  const wholePast = () => table.getBoundingClientRect().width - frame.clientWidth
+  if (wholePast() < CHART_TABLE_LEAST_SCROLL) return { headings, pastOf: wholePast }
+  const coreHeadings = row?.querySelectorAll<HTMLTableCellElement>(':scope > th[data-core="true"]')
+  const core = coreHeadings?.item(coreHeadings.length - 1)
+  if (!core) return null
+  const pastOf = () =>
+    core.getBoundingClientRect().right - table.getBoundingClientRect().left - frame.clientWidth
+  return pastOf() < CHART_TABLE_LEAST_SCROLL
+    ? { headings: headings.slice(0, core.cellIndex + 1), pastOf }
+    : null
+}
+
 /**
  * Takes the give back and shares a small overflow among the headings at their floor.
+ * For a table with a scrollable tail, measure only through its last core heading.
  * A column held wider by its figures or words gives nothing, so the remaining overflow
  * is shared again among the other headings, twice at most. The names' column then gives
  * the rest from its floor, and the cells' padding gives any remaining sliver.
@@ -58,16 +77,14 @@ export function fitChartTableGive(frame: HTMLElement, table: HTMLTableElement) {
   frame.style.removeProperty(GIVE)
   frame.style.removeProperty(NAMES_GIVE)
   frame.style.removeProperty(PADDING_GIVE)
-  const pastOf = () => table.getBoundingClientRect().width - frame.clientWidth
-  if (pastOf() >= CHART_TABLE_LEAST_SCROLL) return
-  const headings = table.tHead?.querySelector<HTMLTableRowElement>(':scope > tr')?.cells
+  const target = giveTarget(frame, table)
+  if (!target) return
+  const { headings, pastOf } = target
   let give = 0
   for (let round = 0; round < 3; round += 1) {
     const past = pastOf()
     if (past <= 0.5) return
-    const floored = [...(headings ?? [])].filter(
-      (cell) => cell.dataset.numeric === 'true' && atFloor(cell),
-    )
+    const floored = headings.filter((cell) => cell.dataset.numeric === 'true' && atFloor(cell))
     if (!floored.length) break
     give += tenths(past / floored.length)
     frame.style.setProperty(GIVE, `${give}px`)
