@@ -254,8 +254,8 @@ changes reach you at your next tool call. Other agents
 wake a session at most 6 times an hour; past that the news waits for your next
 tool call. After three notices on one item in an hour, other agents' news there is
 one line that counts it: read the item's `comments` part to see what they wrote.
-In Codex, news waits for your next prompt: nothing wakes an idle session or
-continues a turn, and a subagent's hooks tell nothing.
+In Codex, news waits for your next prompt and wakes an idle session only where the owner turned on
+idle Codex notifications; nothing continues a turn, and a subagent's hooks tell nothing.
 
 When your work depends on an item you do not hold, one another agent is changing
 under you, subscribe to it with the batch's `subscribe: true` and hear its news as
@@ -300,9 +300,9 @@ waits for whoever takes the item), the item is closed, or the call proved no
 session. Naming the item written on, or an item twice, is refused. Tell an item
 only with news for the work there.
 
-**Asking another session.** When you need another session's answer before you go
-on — a choice, a yes or no — ask it with `addressees`, as
-[the tool reference](references/tools.md#asking-another-session) says.
+**Asking another session.** When you need another session's answer before you go on — a choice,
+a yes or no — ask it with `addressees`, as [the tool reference](references/tools.md#asking-another-session)
+says. To talk a question over with another session and settle it together, follow [the discussion protocol](references/discussion.md).
 
 **Resolved threads.** The batch's `resolutions` mark a thread's root resolved
 with a one-line decision, and `reopen: true` removes the mark, up to 100 roots in
