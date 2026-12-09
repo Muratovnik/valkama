@@ -12,6 +12,9 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 
+import { readAddress } from '@/shared/api/analyticsAddress.ts'
+import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
+
 import { task } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { WORK_GROUP as WORK } from '../fixtures/quotaSpent.ts'
@@ -136,12 +139,14 @@ const SESSION_WORLD: TimedStretch[] = [
 const WORDS = {
   en: {
     figures: ['Agent time', 'Background', 'Cost'],
+    timeline: 'Timeline',
     background: '2\u{A0}h\u{A0}3\u{A0}min',
     agents: '≈\u{A0}11\u{A0}h\u{A0}6\u{A0}min',
     period: '7\u{A0}h',
   },
   ru: {
     figures: ['Время агентов', 'Фон', 'Стоимость'],
+    timeline: 'Шкала',
     background: '2\u{A0}ч\u{A0}3\u{A0}мин',
     agents: '≈\u{A0}11\u{A0}ч\u{A0}6\u{A0}мин',
     period: '7\u{A0}ч',
@@ -190,6 +195,14 @@ for (const locale of ['en', 'ru'] as const)
     expect(new Set(asked)).toEqual(new Set([`?session_id=${SESSION.id}`]))
     await record(info, `session all time ${locale}`, {
       figures: await allTime.locator('dt, dd').allTextContents(),
+    })
+
+    const name = WORDS[locale].timeline
+    await allTime.getByRole('link', { name, exact: true }).click()
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+    expect(readAddress(parsePlatformRoute(page.url()).state).timeline).toEqual({
+      scope: 'session',
+      references: [SESSION.id],
     })
   })
 

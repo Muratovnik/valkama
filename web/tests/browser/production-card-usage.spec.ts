@@ -8,7 +8,7 @@ import type { Locator, Page, Route } from '@playwright/test'
 
 import { readAddress } from '@/shared/api/analyticsAddress.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
-import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { NO_TOKENS, noUsage, richUsage, usageAnswer, whoUsage } from '../fixtures/usage.ts'
 import { deferred } from '../fixtures/workItem.ts'
@@ -71,6 +71,15 @@ test('the line says the time, the estimated cost and the tokens processed anew',
   expect(said).toContain('not a bill')
   expect(said).toContain('rebuilt from transcripts')
   expect(said).toContain('Agents worked in parallel')
+
+  const timeline = page.locator('.drawer').getByRole('link', { name: 'Timeline', exact: true })
+  await timeline.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Timeline', exact: true })).toBeVisible()
+  expect(readAddress(parsePlatformRoute(page.url()).state).timeline).toEqual({
+    scope: 'item',
+    references: [workItemRef.reference],
+  })
 })
 
 test('an item nobody worked on has no line, no zeros and no room for one', async ({ page }) => {
