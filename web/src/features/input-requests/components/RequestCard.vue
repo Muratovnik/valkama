@@ -145,6 +145,7 @@ const {
   canRefresh,
   changeable,
   changing,
+  declinable,
   declining,
   error,
   fieldsDisabled,
@@ -432,6 +433,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, reveal, send })
       :asking-cancel="askingCancel"
       :busy="busy"
       :changing="changing"
+      :declinable="declinable"
       :declining="stepStands"
       :disabled="sendDisabled"
       :dismissable="standalone && !inForm"

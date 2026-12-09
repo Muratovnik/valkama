@@ -1,0 +1,162 @@
+{
+  "interface_version": "valkama-planning-requests",
+  "target": {
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    },
+    "reference": "MAIN-41",
+    "writable": true
+  },
+  "request": {
+    "request_id": "00000000-0000-4000-8000-000000000088",
+    "work_item_id": "00000000-0000-4000-8000-000000000089",
+    "reference": "MAIN-41",
+    "title": "Export of the old route",
+    "kind": "decision",
+    "prompt": "Drop the old route?",
+    "prompt_message": null,
+    "fields": [
+      {
+        "id": "route",
+        "label": "Route",
+        "options": [
+          {
+            "actions": [
+              {
+                "do": "close",
+                "item": "MAIN-42",
+                "line": {
+                  "key": "close",
+                  "values": {
+                    "reference": "MAIN-42",
+                    "state": "cancelled",
+                    "summary": {
+                      "done": "The route is gone.",
+                      "next": "Nothing."
+                    },
+                    "title": "Docs of the old route"
+                  }
+                },
+                "seen": {
+                  "state": "triage"
+                },
+                "state": "cancelled",
+                "summary": {
+                  "done": "The route is gone.",
+                  "next": "Nothing."
+                },
+                "text": "Close MAIN-42 «Docs of the old route» in cancelled, with the summary: The route is gone."
+              },
+              {
+                "do": "tick",
+                "item": "MAIN-41",
+                "line": {
+                  "key": "tick",
+                  "values": {
+                    "reference": "MAIN-41",
+                    "step": "The route answers 410",
+                    "title": "Export of the old route"
+                  }
+                },
+                "seen": {
+                  "state": "triage",
+                  "step_text": "The route answers 410"
+                },
+                "step": "00000000-0000-4000-8000-000000000090",
+                "text": "Tick «The route answers 410» on MAIN-41 «Export of the old route»"
+              },
+              {
+                "do": "link",
+                "item": "MAIN-41",
+                "kind": "relates-to",
+                "line": {
+                  "key": "link",
+                  "values": {
+                    "kind": "relates-to",
+                    "other": "MAIN-42",
+                    "reference": "MAIN-41",
+                    "title": "Export of the old route"
+                  }
+                },
+                "other": "MAIN-42",
+                "seen": {
+                  "state": "triage"
+                },
+                "text": "Link MAIN-41 «Export of the old route» relates-to MAIN-42"
+              }
+            ],
+            "id": "drop",
+            "label": "Drop it",
+            "recommended": true
+          },
+          {
+            "actions": [
+              {
+                "do": "transition",
+                "item": "MAIN-41",
+                "line": {
+                  "key": "transition",
+                  "values": {
+                    "reason": "Waits for the vendor.",
+                    "reference": "MAIN-41",
+                    "state": "blocked",
+                    "title": "Export of the old route"
+                  }
+                },
+                "reason": "Waits for the vendor.",
+                "seen": {
+                  "state": "triage"
+                },
+                "state": "blocked",
+                "text": "Move MAIN-41 «Export of the old route» to blocked: Waits for the vendor."
+              }
+            ],
+            "id": "keep",
+            "label": "Keep it"
+          }
+        ],
+        "required": true,
+        "type": "choice"
+      }
+    ],
+    "answers": {
+      "route": "drop"
+    },
+    "own": {},
+    "field_notes": {},
+    "note": null,
+    "answer_version": 1,
+    "status": "answered",
+    "author": "asking-agent",
+    "answered_by": "user",
+    "execution_id": null,
+    "session_id": null,
+    "addressee": null,
+    "expires_at": null,
+    "created_at": "2026-01-02T03:04:05.000000Z",
+    "resolved_at": "2026-01-02T03:04:05.000000Z",
+    "revision": 1,
+    "expired_reason": null,
+    "comment_id": null,
+    "purpose": null,
+    "option_results": {
+      "route": [
+        {
+          "outcome": "carried_out",
+          "why": null
+        },
+        {
+          "outcome": "inapplicable",
+          "why": "the step of MAIN-41 was ticked since"
+        },
+        {
+          "outcome": "carried_out",
+          "why": null
+        }
+      ]
+    },
+    "by_person": true,
+    "history": []
+  }
+}

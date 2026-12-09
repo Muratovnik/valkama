@@ -29,6 +29,7 @@ from . import (
     leases,
     mention_records,
     model,
+    option_actions,
     person_events,
     read_model,
     request_model,
@@ -268,6 +269,42 @@ _WHY = {
     "description": "Markdown: why you recommend it, shown where the owner points at the"
     " recommendation. Give it whenever you recommend; taken only beside recommended.",
 }
+#: The Valkama writes an option of a choice field carries out when the owner chooses it.
+_OPTION_ACTIONS = {
+    "type": "array",
+    "minItems": 1,
+    "maxItems": request_model.MAX_OPTION_ACTIONS,
+    "description": "Only on an option of a choice field in a question to the owner: Valkama"
+    " writes the owner's choice of this option carries out, in order, as the owner's. do is"
+    " transition (state, reason), close (summary, state: a completed or cancelled one,"
+    " completed by default), tick (step: a step's item_id), defer (until, reason), link or"
+    " unlink (other, kind). item is the item, of this space, it acts on: this one when left"
+    " out. Each is checked now as its write would be; the server writes under the option"
+    " what it will do. On the answer each runs under its item's refusals; one whose item"
+    " moved since, or that is refused, is not made, and you hear why. Only the owner"
+    " answers such a question, never declined or changed.",
+    "items": {
+        "type": "object",
+        "properties": {
+            "do": {"type": "string", "enum": list(option_actions.KINDS)},
+            "item": WORK_ITEM_REFERENCE,
+            "state": _STR,
+            "reason": _STR,
+            "summary": {
+                "type": "object",
+                "properties": {
+                    name: _text(model.SUMMARY_LIMIT) for name in ("done", "next", "why", "friction")
+                },
+                "required": ["done", "next"],
+            },
+            "step": _STR,
+            "until": _STR,
+            "other": WORK_ITEM_REFERENCE,
+            "kind": {"type": "string", "enum": sorted(model.LINK_KINDS)},
+        },
+        "required": ["do"],
+    },
+}
 #: One field of a question to the owner or to agent sessions.
 _REQUEST_FIELD = {
     "type": "object",
@@ -330,6 +367,7 @@ _REQUEST_FIELD = {
                         " choice field; any number in a multi_choice field.",
                     },
                     "why": _WHY,
+                    "actions": _OPTION_ACTIONS,
                 },
                 "required": ["id", "label"],
             },

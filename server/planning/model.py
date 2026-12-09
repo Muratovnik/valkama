@@ -267,6 +267,10 @@ EVENT_ACTIONS = (
     "watch_fired",
     "watch_expired",
     "watch_cancelled",
+    # Schema 31: one action of an option the owner's answer chose, on the item the question
+    # was asked on (`planning.option_actions`): `<outcome>: <line>`, and `: <why>` behind
+    # one not carried out.
+    "option_action",
 )
 _EVENT_ACTION_SET = frozenset(EVENT_ACTIONS)
 #: The actions that say which state an item came to stand in: `created` and

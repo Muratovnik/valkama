@@ -1,7 +1,9 @@
 /**
  * The words of the texts the service composes, said from their key and values
  * (`shared/api/composedTextModel.ts`): the prompts of the questions it asks, what the
- * summary of agent decisions says was decided, and the condition a watch waits for. Each English line says what the service's own
+ * summary of agent decisions says was decided, the condition a watch waits for, and the line
+ * under an option that carries a Valkama write (`optionActionText.ts`). Each English line says
+ * what the service's own
  * English text says, in the interface's words: a step of a goal or stage is a condition, as
  * everywhere on the screen, and a question names its answers in the words of the controls that
  * answer it (`questionKindMessages.ts`), not by the options the service offers an agent.
@@ -110,6 +112,21 @@ export const composedTextMessages = {
       quota: 'at {at} (the quota window’s reset)',
       signal: 'on the signal {signal}',
     },
+    action: {
+      named: '{reference} «{title}»',
+      transition: 'Move {named} to {state}',
+      close: 'Close {named} as {state}, with the summary: {done}',
+      tick: 'Tick «{step}» on {named}',
+      defer: 'Put {named} off until {until}: {reason}',
+      link: 'Link {named}: {kind} {other}',
+      unlink: 'Unlink {named}: {kind} {other}',
+      kinds: {
+        'blocks': 'blocks',
+        'discovered-from': 'discovered from',
+        'duplicates': 'duplicates',
+        'relates-to': 'relates to',
+      },
+    },
   },
   ru: {
     question: {
@@ -207,6 +224,21 @@ export const composedTextMessages = {
       moment: 'когда наступит {at}',
       quota: 'при сбросе окна квоты, {at}',
       signal: 'по сигналу {signal}',
+    },
+    action: {
+      named: '{reference} «{title}»',
+      transition: 'Перевести {named} в состояние «{state}»',
+      close: 'Закрыть {named} в состоянии «{state}» с итогом: {done}',
+      tick: 'Отметить «{step}» в {named}',
+      defer: 'Отложить {named} до {until}: {reason}',
+      link: 'Связать {named}: {kind} {other}',
+      unlink: 'Убрать связь {named}: {kind} {other}',
+      kinds: {
+        'blocks': 'блокирует',
+        'discovered-from': 'обнаружено из',
+        'duplicates': 'дублирует',
+        'relates-to': 'связано с',
+      },
     },
   },
 } as const

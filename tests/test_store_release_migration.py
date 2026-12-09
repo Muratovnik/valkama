@@ -94,6 +94,7 @@ class ReleaseMigrationTests(unittest.TestCase):
                 "usage-timeline",
                 "usage-holds",
                 "watches",
+                "option-results",
             ],
             list(steps),
         )
@@ -116,7 +117,11 @@ class ReleaseMigrationTests(unittest.TestCase):
         self.assertEqual(
             {"tables": ["work_item_watches"], "events": "widened"}, steps["watches"]["result"]
         )
-        self.assertEqual([(30,)], self.read("PRAGMA user_version"))
+        self.assertEqual(
+            {"columns": ["work_item_requests.option_results"], "events": "widened"},
+            steps["option-results"]["result"],
+        )
+        self.assertEqual([(31,)], self.read("PRAGMA user_version"))
         self.assertEqual(
             {"kinds": ["context_open"], "counts": 1}, steps["analytics-kinds"]["result"]
         )
@@ -362,7 +367,9 @@ class Release32MigrationTests(unittest.TestCase):
 
         self.assertEqual("migrated", report["status"])
         self.assertEqual({"from": 29, "to": store.STORE_SCHEMA_VERSION}, report["schema"])
-        self.assertEqual(["rows-before", "watches"], [step["name"] for step in report["steps"]])
+        self.assertEqual(
+            ["rows-before", "watches", "option-results"], [step["name"] for step in report["steps"]]
+        )
         self.assertEqual(
             {"tables": ["work_item_watches"], "events": "widened"}, report["steps"][1]["result"]
         )
@@ -382,6 +389,39 @@ class Release32MigrationTests(unittest.TestCase):
         conn.execute(
             "INSERT INTO work_item_events(work_item_id, action, detail) VALUES"
             " ('i1', 'watch_fired', 'w outcome')"
+        )
+        conn.rollback()
+
+    def test_the_migration_adds_the_results_of_option_actions_and_their_event(self) -> None:
+        """Every question keeps its row with nothing carried out, and the events take the line
+        an option's action records, which the store before refused."""
+
+        with contextlib.closing(sqlite3.connect(self.path)) as conn:
+            conn.execute(
+                "INSERT INTO work_item_requests(request_id, work_item_id, kind, prompt,"
+                " fields_json, author, created_at) VALUES"
+                " ('r1', 'i1', 'question', 'Which?', '[]', 'user', '2030-03-04T10:00:00Z')"
+            )
+            conn.commit()
+        requests = self.read("SELECT request_id, status, fields_json FROM work_item_requests")
+
+        report = store.migrate_release_3_2()
+
+        [step] = [step for step in report["steps"] if step["name"] == "option-results"]
+        self.assertEqual(
+            {"columns": ["work_item_requests.option_results"], "events": "widened"},
+            step["result"],
+        )
+        self.assertTrue(all(check["passed"] for check in report["postconditions"]))
+        self.assertEqual(
+            requests, self.read("SELECT request_id, status, fields_json FROM work_item_requests")
+        )
+        self.assertEqual([(None,)], self.read("SELECT option_results FROM work_item_requests"))
+        conn = store.connect()
+        self.addCleanup(conn.close)
+        conn.execute(
+            "INSERT INTO work_item_events(work_item_id, action, detail) VALUES"
+            " ('i1', 'option_action', 'carried_out: Move MAIN-1 «one» to ready')"
         )
         conn.rollback()
 

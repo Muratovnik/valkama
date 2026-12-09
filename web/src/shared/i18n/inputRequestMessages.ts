@@ -94,6 +94,13 @@ export const inputRequestMessages = {
       answerMovedNothing:
         'This question no longer applies to {reference}: your answer is recorded and changed nothing.',
       youDeclined: 'You declined',
+      optionActions: {
+        label: 'What choosing it does',
+        carried_out: 'Done',
+        inapplicable: 'Not done: no longer applies',
+        refused: 'Not done: refused',
+        because: '{outcome} — {why}',
+      },
       agentAnswered: 'Answered by agent {actor}',
       answeredBy: 'Answered by {actor}',
       agentDeclined: 'Declined by agent {actor}',
@@ -201,6 +208,13 @@ export const inputRequestMessages = {
       answerMovedNothing:
         'Этот вопрос больше не относится к {reference}: ответ записан, но ничего не изменил.',
       youDeclined: 'Вы отклонили',
+      optionActions: {
+        label: 'Что сделает этот выбор',
+        carried_out: 'Сделано',
+        inapplicable: 'Не сделано: уже неприменимо',
+        refused: 'Не сделано: отказ',
+        because: '{outcome} — {why}',
+      },
       agentAnswered: 'Ответил агент {actor}',
       answeredBy: 'Ответил: {actor}',
       agentDeclined: 'Отклонил агент {actor}',

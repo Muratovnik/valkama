@@ -14,7 +14,9 @@ to answer, in Valkama; its answer is carried out in the write that gives it
 it withdraws it. A question about a write that waits for the owner (`pending`) carries
 that write out, declines it or drops it, by its point (`CARRIERS`); the answer about a
 triage review's group of findings is carried out by `groups.carry_out`, and its
-withdrawal dissolves the group (`groups.withdrawn`).
+withdrawal dissolves the group (`groups.withdrawn`). A question whose options carry
+Valkama writes (`option_actions`) is answered the same way: only by the owner, in
+Valkama, never declined or changed, and its answer carries out the chosen option's writes.
 
 A decision recommends an answer in every required field. Where the owner's setting
 leaves decisions to the agent, an agent's decision to the owner is answered by those
@@ -39,6 +41,7 @@ from . import (
     groups,
     leases,
     model,
+    option_actions,
     participation,
     pending,
     questions,
@@ -184,6 +187,12 @@ def _present(conn: sqlite3.Connection, row: sqlite3.Row, at: str) -> dict:
         "purpose": row["purpose"] if "purpose" in columns else None,
         # The write waiting for the owner the question is about, only on such a question.
         **_action_part(conn, row),
+        # What the answer carried out of its options' actions, only on such an answer.
+        **(
+            {"option_results": json.loads(row["option_results"])}
+            if "option_results" in columns and row["option_results"]
+            else {}
+        ),
     }
 
 
@@ -600,6 +609,12 @@ def create(
     setting of the item's space leaves decisions to the agent (`decision`), an
     agent's decision is answered in the same write by its recommendations, in the
     asker's name, and the summary of decisions marks the answer.
+
+    An option of a choice field may carry Valkama writes (`option_actions`), each checked
+    now as its write would be and stored as checked, with the line the owner reads under
+    the option; the agent that asks follows the item, to hear what the answer did. Such a
+    decision is refused where the agent's recommendation would answer it in this write:
+    nothing but the owner's answer carries an option's writes out.
     """
 
     parsed_kind, parsed_prompt, parsed_fields = _request_parts(kind, prompt, fields)
@@ -609,6 +624,16 @@ def create(
         item = read_model.item_row(conn, reference)
         execution, session = _bindings(conn, item, execution_id, session_id)
         _refuse_closed(conn, item, live)
+        acting = option_actions.carries(parsed_fields)
+        if acting:
+            if parsed_kind == "decision" and _agent_decides(conn, item):
+                option_actions.refuse_any(
+                    parsed_fields,
+                    "the owner's setting leaves decisions in this space to you, so your"
+                    " recommendation answers this one now and no owner's answer would carry"
+                    " an option's actions out: make those writes yourself, or ask a question",
+                )
+            parsed_fields = option_actions.prepare(conn, item, parsed_fields)
         identity = questions.ask(
             conn,
             str(item["work_item_id"]),
@@ -620,6 +645,8 @@ def create(
             session_id=session,
             expires_at=deadline,
         )
+        if acting:
+            pending.follow_asker(conn, str(item["work_item_id"]))
         row = _row(conn, identity)
         if _expired(conn, row, request_model.now()):
             raise model.PlanningError(live)
@@ -746,6 +773,9 @@ def ask_sessions(
     """
 
     parsed_kind, parsed_prompt, parsed_fields = _request_parts(kind, prompt, fields)
+    option_actions.refuse_any(
+        parsed_fields, "only the owner's answer carries an option's actions out: ask the owner"
+    )
     deadline = request_model.timestamp(expires_at)
     identities: list[str] = []
     with _transaction(conn):
@@ -1045,11 +1075,14 @@ def _purpose(row: sqlite3.Row) -> str | None:
 
 def _carries(row: sqlite3.Row) -> str | None:
     """What a question's answer carries out: its purpose, `action` for one a waiting write
-    carries with none, and None for a question whose answer is only recorded."""
+    carries with none, `actions` for one whose options carry writes (`option_actions`),
+    and None for a question whose answer is only recorded."""
 
     purpose = _purpose(row)
     if purpose is None and pending.of_request(row) is not None:
         return "action"
+    if purpose is None and option_actions.carries(json.loads(row["fields_json"])):
+        return "actions"
     return purpose
 
 
@@ -1101,7 +1134,8 @@ def carry_out(
     The owner's note is the move's reason when it fits the event that records the
     move; the answer keeps it whole either way. The answer to confirm a goal or
     stage is carried out by `_confirmed`, and the answer about put-off work that came
-    back by `_returned`. Only the item's live question of review moves it
+    back by `_returned`, and the writes on the options an answer chose by
+    `option_actions.carry_out`. Only the item's live question of review moves it
     (`_review_gone`); an answer to any other moves nothing and says why (`Inapplicable`).
     Answers what the move did: the category it reached, `deferred` or
     `left_for_next_session`; None for a question with no purpose.
@@ -1111,6 +1145,10 @@ def carry_out(
     if action is not None:
         return _carry_action(conn, row, pending.get(conn, action), answers, note, author)
     purpose = _purpose(row)
+    if purpose is None and answers is not None:
+        # The record keeps what the chosen options' writes did (`option_results`).
+        option_actions.carry_out(conn, row, answers, author)
+        return None
     if purpose == closing.CONFIRM:
         return _confirmed(conn, row, answers, note, author)
     if purpose == deferral.RETURN:

@@ -391,13 +391,12 @@ a comment. A transition to a blocked state is refused without a reason.
 `create_work_item_request` puts a typed `question` or `decision` on the item,
 with a `prompt` and up to 40 `fields` (`text`, `choice`, `multi_choice`,
 `boolean` or `verdict`). An option may add a markdown `description` of what
-choosing it means, and `recommended`: at most one in a `choice`, any number in a
-`multi_choice`. A field may add a markdown `description`, a `group` (the heading
-its section stands under; the fields of one group stand together) and `under`
-(below); a `verdict` may add `recommended`: `accept`, `later` or `reject`.
-Whenever you recommend an option or a verdict, give `why` beside it: markdown on
-why that one, which the owner reads by pointing at the recommendation. It is
-taken only beside `recommended` (true on an option).
+choosing it means, and `recommended`: at most one in a `choice`. A field may add a
+`description`, a `group` (its section's heading) and `under` (below); a `verdict`
+may add `recommended`: `accept`, `later` or `reject`. Whenever you recommend, give
+`why` beside it: markdown on why that one, read by pointing at the recommendation.
+An option of a `choice` may carry the Valkama writes the owner's choice of it makes:
+[options that carry writes](references/tools.md#options-that-carry-writes).
 
 A review of many points is one `verdict` field per proposal: see
 [the tool reference](references/tools.md#a-review-of-many-points).

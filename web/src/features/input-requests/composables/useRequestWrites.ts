@@ -148,9 +148,18 @@ export function useRequestWrites(host: {
   const changing = computed(
     () => request.value.status === 'answered' && host.draft().changing !== null,
   )
+  /**
+   * Its options carry Valkama writes, which the owner's answer carries out once: the server
+   * refuses to decline it or to change the answer, so neither is offered.
+   */
+  const carriesActions = computed(() =>
+    request.value.fields.some((field) => field.options.some((option) => option.actions)),
+  )
+  const declinable = computed(() => !carriesActions.value)
   /** Whether this answer can be changed from here, as far as the card can tell. */
   const changeable = computed(
     () =>
+      !carriesActions.value &&
       host.entry().target.writable &&
       local.value.target.writable &&
       request.value.status === 'answered' &&
@@ -308,6 +317,7 @@ export function useRequestWrites(host: {
     canRefresh,
     changeable,
     changing,
+    declinable,
     declining,
     error,
     fieldsDisabled,

@@ -718,6 +718,35 @@ option of it (a verdict's word under a verdict); it leaves `group` out or repeat
 its parent's, and it is shown and answered only while the parent's answer holds
 that option. The fields of one question fit in 64 KiB as stored.
 
+### Options that carry writes
+
+An option of a `choice` field may carry `actions`: 1 to 20 Valkama writes the
+owner's choice of it makes, so that the answer does the work instead of you doing it
+after reading the answer. Only these, and no script or command:
+
+- `{"do": "transition", "state": "blocked", "reason": "…"}`: a state that is not
+  terminal, deferred or review, and not the one the item stands in;
+- `{"do": "close", "summary": {"done": "…", "next": "…"}, "state": "cancelled"}`:
+  `state` is terminal, `completed` when left out;
+- `{"do": "tick", "step": "<step item_id>"}`: an open step;
+- `{"do": "defer", "until": "2026-12-01", "reason": "…"}`;
+- `{"do": "link", "other": "MAIN-5", "kind": "relates-to"}`, and `unlink` the same.
+
+Each takes `item`, an item of the same space, and acts on the item asked about
+without it. One option moves an item once. Each action is checked when you ask, as
+its write would be, and a wrong one refuses the question naming its option. Under
+the option the owner reads the line the server composed from the action, never your
+words about it, so the label says why and the line says what. Only the owner answers
+such a question: it is refused to sessions, on a list under a comment and on a
+decision you decide yourself, never declined, and its answer never changed.
+
+When the owner answers, each action of the chosen option is checked again: one whose
+item moved, closed, or lost or changed its step or link since you asked is not made,
+and one its item refuses is undone, the others still made. You follow the item and
+hear `option_action` for each, `<outcome>: <line>` with `: <why>` behind one not
+made; `option_results` on the question says the same by field. Act on what was not
+made: it is yours to do, or to ask again.
+
 ### A review of many points
 
 A review of many points is one `verdict` field per proposal: the owner

@@ -604,6 +604,14 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `group_asked` | `count`, `title` |
 | `watch_fired` | `reference`, `condition` (the watch's `condition_message`): a watch set to ask the owner fired |
 
+| Key of an option's action | Values |
+| --- | --- |
+| `transition` | `reference`, `title`, `state`, `reason` or `null` |
+| `close` | `reference`, `title`, `state`, `summary` (`{done, next, why?, friction?}`) |
+| `tick` | `reference`, `title`, `step` (the step's text) |
+| `defer` | `reference`, `title`, `until`, `reason` |
+| `link`, `unlink` | `reference`, `title`, `kind`, `other` |
+
 | Key of a decision | Values |
 | --- | --- |
 | `accepted` | `reference`, `under` (a goal or stage, or `null`), `label` (the rule's label, or `null`) |
@@ -5300,12 +5308,71 @@ of one group stand together`. An answer is refused the same way:
 In the first, the parent reads as its answer: its verdict, its chosen option ids,
 `own variant`, or `unanswered`.
 
-An option is `{id, label, description?, recommended?, why?}` and takes no other key.
+An option is `{id, label, description?, recommended?, why?, actions?}` and takes no other key.
 `description` is markdown of 1 to 8000 characters and `recommended` a boolean, true
 on at most one option of a `choice` and on any number of a `multi_choice`. `why` is
 markdown of 1 to 8000 characters on an option whose `recommended` is true, and
 nowhere else: why the asker recommends it. A list under a comment takes the same
 option.
+
+#### Options that carry writes
+
+**Since schema 31**, an option of a `choice` field may carry `actions`: 1 to 20
+Valkama writes the owner's choice of that option carries out. The set is closed, and
+no script or command can be attached:
+
+| `do` | Keys | The write |
+| --- | --- | --- |
+| `transition` | `state`, `reason?` | moves the item to a state that is not terminal, deferred or review, and not the one it stands in |
+| `close` | `summary` (`{done, next, why?, friction?}`), `state?` | closes the item with its summary, in `completed` unless `state` names another terminal state |
+| `tick` | `step` | ticks an open step of the item, named by its `item_id` or a prefix of it |
+| `defer` | `until`, `reason` | puts the item off, as the defer of `apply_work_item_changes` does |
+| `link`, `unlink` | `other`, `kind` | adds a link the item lacks, or removes one it has |
+
+Every action may name the item it acts on in `item`, an item of the same space;
+without it the action acts on the item asked about. One option moves an item once:
+`transition`, `close` and `defer` together name each item at most once.
+
+The server checks each action when the question is asked, as its write would be
+checked, and refuses the question naming the option: `[option_actions] option drop:
+MAIN-4 stands in ready already`. It stores the action as checked, with `seen`, where
+its item stood (`state`, and a tick's `step_text`), and with the line under the option
+it composed from the action itself: `text`, the English an agent reads, and `line`,
+its key and values ([Texts the service composes](#texts-the-service-composes)):
+
+```json
+{"do": "close", "item": "MAIN-41", "state": "cancelled",
+ "summary": {"done": "The route is gone.", "next": "Nothing."},
+ "seen": {"state": "triage"},
+ "line": {"key": "close", "values": {"reference": "MAIN-41", "title": "Docs of the old route",
+          "state": "cancelled", "summary": {"done": "The route is gone.", "next": "Nothing."}}},
+ "text": "Close MAIN-41 «Docs of the old route» in cancelled, with the summary: The route is gone."}
+```
+
+`actions` on any other field, on a list under a comment or on a question to a session
+is refused, and so is a decision the agent decides itself: only the owner's answer
+carries them out. Such a question is answered only by the owner, from the interface;
+it is never declined, its answer is never changed, and an own variant in place of the
+choice carries nothing out. Only the session that asked withdraws it. The asking
+session follows the item.
+
+When the owner answers, each action of the chosen option is checked again against
+`seen`. One that no longer applies is not made: its item is gone or closed, a move
+finds its item in another state, a tick finds its step gone, reworded or ticked, a
+link finds the link there already or an unlink gone already. The rest are made one
+by one, each under its item's ordinary refusals; one refused is undone whole and the
+others still run. Each records an `option_action` event on the item asked about,
+`<outcome>: <text>`, with `: <why>` behind one not made, which the asking agent hears
+as the owner's act. The question keeps the results by field in `option_results`,
+present once an answer carried out some:
+
+```json
+"option_results": {"route": [{"outcome": "carried_out", "why": null},
+                             {"outcome": "inapplicable", "why": "the step of MAIN-40 was ticked since"}]}
+```
+
+`outcome` is `carried_out`, `inapplicable` or `refused`, and `why` is the server's
+reason, `null` for one carried out.
 
 `answer_work_item_request` and `POST /api/modules/planning/request/answer` take
 `answers` and an optional `note` of at most 8000 characters. A comment over an open

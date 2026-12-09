@@ -3203,6 +3203,17 @@ class _Condition:
     named: str | None
 
 
+def put_off_checked(
+    conn: sqlite3.Connection, row: sqlite3.Row, until: object, reason: object
+) -> str:
+    """The condition a put-off of `row` until `until` for `reason` names, as a person reads
+    it, checked as `defer_work_item` checks both before it writes, and refused as it
+    refuses them; nothing is written."""
+
+    _put_off_reason(reason)
+    return _condition(conn, row, until).said
+
+
 def _condition(conn: sqlite3.Connection, row: sqlite3.Row, until: object) -> _Condition:
     """The condition `until` names for the item, refused with what it may name."""
 
@@ -5446,7 +5457,7 @@ def link_work_items(
     if from_id == to_id:
         raise model.PlanningError("a work item cannot be linked to itself")
     link = model.link_kind(kind)
-    stored = _stored_link(conn, from_id, to_id, link)
+    stored = stored_link(conn, from_id, to_id, link)
     if remove:
         changed = stored is not None
         if changed:
@@ -6034,7 +6045,7 @@ def _repoint_links(
     return moved
 
 
-def _stored_link(conn: sqlite3.Connection, source: str, target: str, kind: str) -> int | None:
+def stored_link(conn: sqlite3.Connection, source: str, target: str, kind: str) -> int | None:
     """The id of the record that holds this link, or None when there is none.
 
     A symmetric kind is one record whichever end wrote it, so it is looked for in

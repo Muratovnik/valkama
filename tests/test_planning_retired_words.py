@@ -100,6 +100,14 @@ def _watch_on_state(case: RetiredWordTests, word: str) -> dict:
     return {"on": "state", "item": case.item, "state": word}
 
 
+def _acting(word: str) -> list[dict]:
+    """A question whose one option moves the item asked about to the state `word`."""
+
+    action = {"do": "transition", "state": word}
+    option = {"id": "move", "label": "Move it", "actions": [action]}
+    return [{"id": "way", "label": "Way", "type": "choice", "required": True, "options": [option]}]
+
+
 #: Every input that took a retired word, by the field it is read as. A key that
 #: starts with `mcp ` is the tool and the path of the argument in its schema.
 INPUTS: dict[str, dict[str, Call]] = {
@@ -185,6 +193,24 @@ INPUTS: dict[str, dict[str, Call]] = {
         "GET /api/planning/work-items": _get(
             "/api/planning/work-items", lambda _case, word: {"space": KEY, "state": word}
         ),
+        "mcp create_work_item_request.fields[].options[].actions[].state": _mcp(
+            "create_work_item_request",
+            lambda case, word: {
+                "id": case.item,
+                "kind": "question",
+                "prompt": "Which way?",
+                "fields": _acting(word),
+            },
+        ),
+        "mcp apply_work_item_changes.questions[].fields[].options[].actions[].state": _mcp(
+            "apply_work_item_changes",
+            lambda case, word: {
+                "id": case.item,
+                "questions": [
+                    {"kind": "question", "prompt": "Which way?", "fields": _acting(word)}
+                ],
+            },
+        ),
     },
 }
 
@@ -201,6 +227,8 @@ NOT_WORK_MODEL_KINDS: dict[str, str] = {
     "mcp apply_work_item_changes.refs[].kind": "a ref kind: commit, memory, session or url",
     "mcp apply_work_item_changes.questions[].kind": "a question kind: question or decision",
     "mcp create_work_item_request.kind": "a request kind: question or decision",
+    "mcp create_work_item_request.fields[].options[].actions[].kind": "a link kind",
+    "mcp apply_work_item_changes.questions[].fields[].options[].actions[].kind": "a link kind",
     "POST /api/planning/work-items links": "a link kind",
     "POST /api/planning/work-item/apply links": "a link kind",
     "POST /api/planning/work-item/apply refs": "a ref kind",
