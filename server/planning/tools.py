@@ -158,6 +158,9 @@ _VERBOSE = {
     "description": "Answer with the item's card instead of the short acknowledgement.",
 }
 #: A step of the item named by its id, or by the start of it a card or a summary quotes.
+#: A signal's name as the watch that waits for it and the signal that fires it take it.
+_SIGNAL_NAME = _text(watches.SIGNAL_LIMIT, pattern=watches.SIGNAL_NAME.pattern)
+_WATCH_ID = _text(watches.TEXT_LIMIT)
 _STEP_ID = _text(
     model.UUID_LENGTH,
     description=f"A step's item_id, or its first {model.SHORT_ID_LEAST} or more characters"
@@ -1497,11 +1500,14 @@ TOOLS = [
                         " defaults to this one.",
                     },
                     "state": _text(64),
-                    "question": {**_STR, "description": "The request_id a watch waits on."},
+                    "question": {
+                        **_text(watches.TEXT_LIMIT),
+                        "description": "The request_id a watch waits on.",
+                    },
                     "quiet_days": {"type": "integer", "minimum": 1, "maximum": watches.MOST_DAYS},
-                    "at": _STR,
+                    "at": _text(watches.TEXT_LIMIT),
                     "quota": {"type": "string", "enum": list(watches.QUOTA_WINDOWS)},
-                    "signal": {"type": "string", "pattern": watches.SIGNAL_NAME.pattern},
+                    "signal": _SIGNAL_NAME,
                     "action": {"type": "string", "enum": list(watches.ACTIONS)},
                     "wakes": {"type": "string", "enum": list(watches.WAKES)},
                     "expires_days": {
@@ -1517,10 +1523,10 @@ TOOLS = [
                 "anyOf": [
                     {
                         "type": "object",
-                        "properties": {"watch_id": _STR},
+                        "properties": {"watch_id": _WATCH_ID},
                         "required": ["watch_id"],
                     },
-                    _STR,
+                    _WATCH_ID,
                 ],
             },
             "signal": {
@@ -1531,12 +1537,12 @@ TOOLS = [
                     {
                         "type": "object",
                         "properties": {
-                            "name": {"type": "string", "pattern": watches.SIGNAL_NAME.pattern},
+                            "name": _SIGNAL_NAME,
                             "note": _text(watches.NOTE_LIMIT),
                         },
                         "required": ["name"],
                     },
-                    _STR,
+                    _SIGNAL_NAME,
                 ],
             },
             "summary": {

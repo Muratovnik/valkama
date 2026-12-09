@@ -38,7 +38,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from . import calls, deferral, leases, model
+from . import calls, deferral, leases, model, states
 from .store import WATCH_ACTIONS, WATCH_CONDITIONS, WATCH_WAKES
 
 #: The tag a refusal of a watch carries.
@@ -65,7 +65,10 @@ MOST_PER_ITEM = 20
 #: The longest silence a watch waits for, in days.
 MOST_QUIET_DAYS = MOST_DAYS
 #: A signal's name, and the longest note it carries.
-SIGNAL_NAME = re.compile(r"^[a-z0-9-]{1,40}$")
+SIGNAL_LIMIT = 40
+SIGNAL_NAME = re.compile(rf"^[a-z0-9-]{{1,{SIGNAL_LIMIT}}}$")
+#: The longest text a watch takes for a name: an item, a state, a question, a moment, an id.
+TEXT_LIMIT = 64
 NOTE_LIMIT = 500
 #: The quota windows whose reset a moment may be read from.
 QUOTA_WINDOWS = ("five_hour", "week")
@@ -164,7 +167,7 @@ def _now() -> datetime:
 # -- parsing and checking a watch -------------------------------------------------------
 
 
-def _text(entry: Mapping[str, object], name: str, limit: int = 64) -> str:
+def _text(entry: Mapping[str, object], name: str, limit: int = TEXT_LIMIT) -> str:
     return model.text_field(entry.get(name), f"watch.{name}", limit=limit)
 
 
@@ -239,12 +242,7 @@ def check(
     elif condition == "moment":
         values.update(_moment(conn, entry, now, expires))
     else:
-        name = entry.get("signal")
-        if not isinstance(name, str) or SIGNAL_NAME.match(name) is None:
-            raise model.PlanningError(
-                f"{TAG} a signal's name is 1 to 40 lowercase letters, digits and hyphens"
-            )
-        values["signal"] = name
+        values["signal"] = signal_name(entry.get("signal"), "watch.signal")
     return Spec(condition, action, wakes, stamp(expires), **values)  # type: ignore[arg-type]
 
 
@@ -252,21 +250,20 @@ def _state(conn: sqlite3.Connection, target: sqlite3.Row, awaited: str) -> dict[
     """A state condition on `target`: open, and not standing where the watch waits for it."""
 
     named = _reference(conn, target)
+    public = states.public_states(conn, str(target["workflow_id"]))
+
+    def unknown() -> str:
+        return (
+            f"{TAG} {named} has no state named {awaited}: name a category"
+            f" ({', '.join(model.PUBLIC_CATEGORIES)}) or a state of its workflow;"
+            f" {states.listed(public)}"
+        )
+
+    model.refuse_retired("state", awaited, unknown)
+    if awaited not in {str(state["key"]) for state in public} and awaited not in _CATEGORIES:
+        raise model.PlanningError(unknown())
     if _closed(conn, str(target["state_id"])):
         raise _impossible(f"{named} is closed already: watch an open item")
-    keys = {
-        str(row[0]): str(row[1])
-        for row in conn.execute(
-            "SELECT key, category FROM workflow_states WHERE workflow_id = ?",
-            (str(target["workflow_id"]),),
-        )
-    }
-    if awaited not in keys and awaited not in _CATEGORIES:
-        raise model.PlanningError(
-            f"{TAG} {named} has no state {awaited}: name a category"
-            f" ({', '.join(sorted(_CATEGORIES))}) or a state of its workflow"
-            f" ({', '.join(sorted(keys))})"
-        )
     if _stands_in(conn, str(target["state_id"]), awaited):
         raise _impossible(f"{named} is in {awaited} already: the watch would fire at once")
     return {"target_item_id": str(target["work_item_id"]), "target_state": awaited}
@@ -424,7 +421,7 @@ def row(conn: sqlite3.Connection, watch_id: str) -> sqlite3.Row:
 def cancellable(conn: sqlite3.Connection, item: sqlite3.Row, watch_id: str) -> sqlite3.Row:
     """The waiting watch on `item` a caller cancels: the owner any, an agent its session's."""
 
-    text = model.text_field(watch_id, "watch_cancel.watch_id", limit=64)
+    text = model.text_field(watch_id, "watch_cancel.watch_id", limit=TEXT_LIMIT)
     found = row(conn, text)
     if str(found["work_item_id"]) != str(item["work_item_id"]):
         raise WatchRefusedError(
@@ -649,13 +646,21 @@ def _unanswerable(conn: sqlite3.Connection, watch: sqlite3.Row) -> Due:
     return Due(watch, "expired", f"the question was {status}; no answer comes")
 
 
-def signalled(conn: sqlite3.Connection, item: sqlite3.Row, name: str) -> list[sqlite3.Row]:
-    """The waiting watches on `item` that wait for the signal `name`; refused when none."""
+def signal_name(value: object, field: str) -> str:
+    """A signal's name as a watch waits for it and a signal sends it, or refused."""
 
-    if not isinstance(name, str) or SIGNAL_NAME.match(name) is None:
+    name = model.text_field(value, field, limit=SIGNAL_LIMIT)
+    if SIGNAL_NAME.match(name) is None:
         raise model.PlanningError(
-            f"{TAG} a signal's name is 1 to 40 lowercase letters, digits and hyphens"
+            f"{TAG} a signal's name is 1 to {SIGNAL_LIMIT} lowercase letters, digits and hyphens"
         )
+    return name
+
+
+def signalled(conn: sqlite3.Connection, item: sqlite3.Row, name: str) -> list[sqlite3.Row]:
+    """The waiting watches on `item` that wait for the signal `name` (`signal_name`);
+    refused when none."""
+
     rows: list[sqlite3.Row] = conn.execute(
         f"SELECT {_COLUMNS} FROM work_item_watches WHERE work_item_id = ?"  # noqa: S608 - constant columns
         " AND state = 'waiting' AND condition = 'signal' AND signal = ? ORDER BY since, rowid",

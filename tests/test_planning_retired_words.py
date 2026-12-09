@@ -94,6 +94,12 @@ def _post(path: str, build: Callable[[RetiredWordTests, str], dict]) -> Call:
     return lambda case, word: api.handle_post(case.conn, path, build(case, word))
 
 
+def _watch_on_state(case: RetiredWordTests, word: str) -> dict:
+    """A watch waiting for the item to come to the state `word` names."""
+
+    return {"on": "state", "item": case.item, "state": word}
+
+
 #: Every input that took a retired word, by the field it is read as. A key that
 #: starts with `mcp ` is the tool and the path of the argument in its schema.
 INPUTS: dict[str, dict[str, Call]] = {
@@ -167,6 +173,14 @@ INPUTS: dict[str, dict[str, Call]] = {
         "POST /api/planning/work-item/apply transition": _post(
             "/api/planning/work-item/apply",
             lambda case, word: {"id": case.item, "transition": {"state": word}},
+        ),
+        "mcp apply_work_item_changes.watch.state": _mcp(
+            "apply_work_item_changes",
+            lambda case, word: {"id": case.item, "watch": _watch_on_state(case, word)},
+        ),
+        "POST /api/planning/work-item/apply watch": _post(
+            "/api/planning/work-item/apply",
+            lambda case, word: {"id": case.item, "watch": _watch_on_state(case, word)},
         ),
         "GET /api/planning/work-items": _get(
             "/api/planning/work-items", lambda _case, word: {"space": KEY, "state": word}

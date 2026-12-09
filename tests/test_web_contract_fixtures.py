@@ -49,7 +49,6 @@ from server.planning import (
     requests,
     service,
     subscriptions,
-    watches,
 )
 from server.projects import project_registry
 from server.quota import samples

@@ -26,7 +26,7 @@ CARD = frozenset(
     {
         "reference", "title", "kind", "priority", "revision", "created_at", "updated_at",
         "labels", "source", "state", "open", "container_state", "acceptance", "triage_stack",
-        "started_at", "waits_for", "cancelled_blockers", "deferred", "returned", "workable",
+        "started_at", "waits_for", "cancelled_blockers", "deferred", "returned", "watches", "workable",
         "withheld", "projects", "claim_ref", "claim_state",
         "last_claim_ref", "closed_at", "lapsed_claim", "url", "parent", "description",
         "checklist", "summary",

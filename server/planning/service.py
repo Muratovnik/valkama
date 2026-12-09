@@ -3019,12 +3019,13 @@ def send_signal(
     fire as Valkama's own call; the sender's call keeps a row of its own."""
 
     row = read_model.item_row(conn, reference)
-    expecting = watches.signalled(conn, row, str(name) if isinstance(name, str) else "")
+    named = watches.signal_name(name, "signal.name")
     kept = watches.note_text(note)
+    expecting = watches.signalled(conn, row, named)
     fired = end_watches(
-        conn, [watches.Due(watch, "fired", f"the signal {name} came", kept) for watch in expecting]
+        conn, [watches.Due(watch, "fired", f"the signal {named} came", kept) for watch in expecting]
     )
-    return {"signal": name, "fired": fired}
+    return {"signal": named, "fired": fired}
 
 
 def end_watches(conn: sqlite3.Connection, dues: Sequence[watches.Due]) -> list[str]:

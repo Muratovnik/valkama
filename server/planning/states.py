@@ -219,8 +219,15 @@ def _listing(states: list[sqlite3.Row]) -> str:
     for state in states:
         counts[str(state["category"])] = counts.get(str(state["category"]), 0) + 1
     named = [category for category in model.PUBLIC_CATEGORIES if counts.get(category) == 1]
-    listed = ", ".join(f"{state['key']} ({state['category']})" for state in states)
     return (
-        f"its states are {listed}; a category names a state when exactly one state has it:"
+        f"{listed(states)}; a category names a state when exactly one state has it:"
         f" {', '.join(named) if named else 'none here'}"
+    )
+
+
+def listed(states: list[sqlite3.Row]) -> str:
+    """Every state as `key (category)`."""
+
+    return "its states are " + ", ".join(
+        f"{state['key']} ({state['category']})" for state in states
     )

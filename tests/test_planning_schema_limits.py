@@ -397,6 +397,16 @@ class SchemaLimitTests(unittest.TestCase):
             "transition.following": lambda v: batch(
                 transition={"state": "cancelled", "following": v}
             ),
+            "watch.item": lambda v: batch(watch={"on": "state", "item": v, "state": "review"}),
+            "watch.state": lambda v: batch(watch={"on": "state", "item": two, "state": v}),
+            "watch.question": lambda v: batch(watch={"on": "answer", "question": v}),
+            "watch.at": lambda v: batch(watch={"on": "moment", "at": v}),
+            "watch.signal": lambda v: batch(watch={"on": "signal", "signal": v}),
+            "watch_cancel": lambda v: batch(watch_cancel=v),
+            "watch_cancel.watch_id": lambda v: batch(watch_cancel={"watch_id": v}),
+            "signal": lambda v: batch(signal=v),
+            "signal.name": lambda v: batch(signal={"name": v}),
+            "signal.note": lambda v: batch(signal={"name": "built", "note": v}),
             "defer.until": lambda v: batch(defer={"until": v, "reason": "Later."}),
             "defer.reason": lambda v: batch(defer={"until": "2027-01-01", "reason": v}),
             "author": lambda v: batch(comment={"body": "A note."}, author=v),

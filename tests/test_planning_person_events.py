@@ -140,12 +140,19 @@ class WhatCountsTests(Harness):
         )
         self.assertLessEqual(person_events.WORK_KINDS, set(person_events.KINDS.values()))
 
-    def test_the_one_record_of_valkamas_that_asks_for_a_session_is_a_wait_for_confirmation(
+    def test_valkamas_records_that_ask_for_a_session_are_a_wait_and_a_watchs_end(
         self,
     ) -> None:
-        """A goal or stage left with nothing open under it wakes whoever closed its last item."""
+        """A goal or stage left with nothing open under it wakes whoever closed its last item;
+        a watch that fired or ran out wakes the session that set it."""
 
-        self.assertEqual({"awaiting_confirmation"}, set(person_events.SERVER_ASKS))
+        self.assertEqual(
+            {"awaiting_confirmation", "watch_fired", "watch_expired"},
+            set(person_events.SERVER_ASKS),
+        )
+        self.assertEqual(
+            person_events.WATCH_KINDS, person_events.SERVER_ASKS - {"awaiting_confirmation"}
+        )
         self.assertEqual("awaiting_confirmation", person_events.KINDS["awaiting_confirmation"])
         self.assertNotIn("awaiting_confirmation", person_events.WORK_KINDS)
 
