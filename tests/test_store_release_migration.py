@@ -25,7 +25,7 @@ from server.analytics import store as analytics_store
 from server.analytics import uses
 from server.hooks import light
 from server.telemetry import liveness, usage_reread, usage_store
-from tests import schema17, schema25
+from tests import schema17, schema25, schema29
 
 DAY = "2030-03-04"
 
@@ -93,6 +93,7 @@ class ReleaseMigrationTests(unittest.TestCase):
                 "analytics-kinds",
                 "usage-timeline",
                 "usage-holds",
+                "watches",
             ],
             list(steps),
         )
@@ -112,7 +113,10 @@ class ReleaseMigrationTests(unittest.TestCase):
             ["usage_run_states", "usage_run_calls"], steps["usage-timeline"]["result"]["tables"]
         )
         self.assertEqual(["usage_run_call_holds"], steps["usage-holds"]["result"]["tables"])
-        self.assertEqual([(29,)], self.read("PRAGMA user_version"))
+        self.assertEqual(
+            {"tables": ["work_item_watches"], "events": "widened"}, steps["watches"]["result"]
+        )
+        self.assertEqual([(30,)], self.read("PRAGMA user_version"))
         self.assertEqual(
             {"kinds": ["context_open"], "counts": 1}, steps["analytics-kinds"]["result"]
         )
@@ -134,6 +138,7 @@ class ReleaseMigrationTests(unittest.TestCase):
             *usage_store.CONTEXT_TABLES,
             *usage_store.TIMELINE_TABLES,
             *usage_store.HOLD_TABLES,
+            "work_item_watches",
         ):
             self.assertEqual([(0,)], self.read(f"SELECT COUNT(*) FROM {table}"))
         # The run read before keeps its place and its rows, with no launching run named.
@@ -291,6 +296,162 @@ class ReleaseMigrationTests(unittest.TestCase):
                 - {row[1] for row in self.read("PRAGMA table_info(usage_runs)")}
             ),
         )
+
+
+class Release32MigrationTests(unittest.TestCase):
+    """`valkama migrate 3.2`: a store the 3.1 line left, at schema 29, carried here once."""
+
+    def setUp(self) -> None:
+        home = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(home.cleanup)
+        self.home = home.name
+        self.path = os.path.join(self.home, "valkama.sqlite3")
+        patch = mock.patch.dict(
+            os.environ, {"VALKAMA_DB": self.path, "USERPROFILE": self.home, "HOME": self.home}
+        )
+        patch.start()
+        self.addCleanup(patch.stop)
+        schema29.build(self.path)
+        with contextlib.closing(sqlite3.connect(self.path)) as conn:
+            conn.execute(
+                "INSERT INTO planning_spaces(planning_space_id, name, key) VALUES ('s1', 'Main', 'MAIN')"
+            )
+            conn.execute(
+                "INSERT INTO workflows(workflow_id, planning_space_id, name, initial_state_id)"
+                " VALUES ('w1', 's1', 'default', 'st1')"
+            )
+            conn.execute(
+                "INSERT INTO workflow_states(state_id, workflow_id, key, name, category, position)"
+                " VALUES ('st1', 'w1', 'triage', 'Triage', 'triage', 0)"
+            )
+            conn.execute(
+                "INSERT INTO work_items(work_item_id, planning_space_id, number, workflow_id,"
+                " state_id, title) VALUES ('i1', 's1', 1, 'w1', 'st1', 'one')"
+            )
+            conn.execute(
+                "INSERT INTO work_item_events(work_item_id, action, detail) VALUES"
+                " ('i1', 'created', ''), ('i1', 'triage_seen', 'seen')"
+            )
+            conn.commit()
+
+    def digest(self) -> str:
+        with open(self.path, "rb") as handle:
+            return hashlib.sha256(handle.read()).hexdigest()
+
+    def read(self, sql: str) -> list[tuple]:
+        with store.read_only(self.path) as conn:
+            return [tuple(row) for row in conn.execute(sql)]
+
+    def test_a_store_the_3_1_line_left_is_refused_untouched_until_the_migration(self) -> None:
+        before = self.digest()
+        with self.assertRaises(store.Release32MigrationRequiredError) as raised:
+            store.connect()
+        self.assertEqual(
+            "this store is at schema 29; run `valkama migrate 3.2` once with every session"
+            " stopped; it takes a verified recovery point first",
+            str(raised.exception),
+        )
+        self.assertEqual("3.1", store.store_generation(self.path))
+        self.assertEqual(before, self.digest())
+        self.assertFalse(os.path.exists(os.path.join(self.home, "backups")))
+
+    def test_the_migration_adds_the_watches_and_keeps_every_row(self) -> None:
+        events = self.read("SELECT id, work_item_id, action, detail FROM work_item_events")
+
+        report = store.migrate_release_3_2()
+
+        self.assertEqual("migrated", report["status"])
+        self.assertEqual({"from": 29, "to": store.STORE_SCHEMA_VERSION}, report["schema"])
+        self.assertEqual(["rows-before", "watches"], [step["name"] for step in report["steps"]])
+        self.assertEqual(
+            {"tables": ["work_item_watches"], "events": "widened"}, report["steps"][1]["result"]
+        )
+        self.assertEqual(
+            ["fresh-shape", "integrity", "rows-kept", "second-run", "recovery-point"],
+            [check["name"] for check in report["postconditions"]],
+        )
+        self.assertTrue(all(check["passed"] for check in report["postconditions"]))
+        self.assertEqual([(store.STORE_SCHEMA_VERSION,)], self.read("PRAGMA user_version"))
+        self.assertEqual(
+            events, self.read("SELECT id, work_item_id, action, detail FROM work_item_events")
+        )
+        self.assertEqual([(0,)], self.read("SELECT COUNT(*) FROM work_item_watches"))
+        # The events take a watch's now, which the store before refused.
+        conn = store.connect()
+        self.addCleanup(conn.close)
+        conn.execute(
+            "INSERT INTO work_item_events(work_item_id, action, detail) VALUES"
+            " ('i1', 'watch_fired', 'w outcome')"
+        )
+        conn.rollback()
+
+    def test_the_recovery_point_restores_the_store_the_3_1_line_left(self) -> None:
+        before = self.read("SELECT id, action FROM work_item_events")
+        report = store.migrate_release_3_2()
+        point = report["recovery_point"]
+        self.assertIn("pre3.2", os.path.basename(point))
+        self.assertEqual(os.path.join(self.home, "backups"), os.path.dirname(point))
+
+        # Restoring is putting the point in the store's place, its journal gone.
+        for suffix in ("-wal", "-shm"):
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(self.path + suffix)
+        shutil.copyfile(point, self.path)
+
+        self.assertEqual("3.1", store.store_generation(self.path))
+        self.assertEqual([(29,)], self.read("PRAGMA user_version"))
+        self.assertEqual(before, self.read("SELECT id, action FROM work_item_events"))
+        self.assertEqual(
+            [],
+            self.read("SELECT name FROM sqlite_master WHERE name = 'work_item_watches'"),
+        )
+
+    def test_a_second_run_finds_the_store_current(self) -> None:
+        store.migrate_release_3_2()
+        before = self.digest()
+        report = store.migrate_release_3_2()
+        self.assertEqual(
+            ("current", "the 3.2 migration has already run"), (report["status"], report["message"])
+        )
+        self.assertEqual(before, self.digest())
+
+    def test_the_other_migrations_refuse_it_and_it_refuses_theirs_untouched(self) -> None:
+        before = self.digest()
+        for other in (store.migrate_work_model, store.migrate_release_3_1):
+            with self.assertRaises(store.WorkModelPreconditionError) as refused:
+                other()
+            self.assertIn("one Valkama 3.1 left", str(refused.exception))
+            self.assertEqual(before, self.digest())
+
+        os.remove(self.path)
+        for suffix in ("-wal", "-shm"):
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(self.path + suffix)
+        schema25.build(self.path)
+        before = self.digest()
+        with self.assertRaises(store.WorkModelPreconditionError) as refused:
+            store.migrate_release_3_2()
+        self.assertIn("one Valkama 3.0 left", str(refused.exception))
+        self.assertEqual(before, self.digest())
+        self.assertFalse(os.path.exists(os.path.join(self.home, "backups")))
+
+    def test_the_command_migrates_it(self) -> None:
+        liveness.tick(self.path, time.time() - 10 * liveness.BREAK_SECONDS)
+        output = io.StringIO()
+        with mock.patch.dict(liveness._TAKEN, clear=True), contextlib.redirect_stdout(output):
+            cli.main(["migrate", "3.2"])
+        report = json.loads(output.getvalue())
+        self.assertEqual(("3.2", "migrated"), (report["migration"], report["status"]))
+        self.assertEqual("current", store.store_generation(self.path))
+
+    def test_a_step_left_out_fails_the_run_and_the_store_stays_at_29(self) -> None:
+        with (
+            mock.patch.object(store, "LINE_3_2_STEPS", ()),
+            self.assertRaises(store_steps.RunFailedError) as failed,
+        ):
+            store.migrate_release_3_2()
+        self.assertIn("fresh-shape", failed.exception.report["failed"])
+        self.assertEqual([(29,)], self.read("PRAGMA user_version"))
 
 
 if __name__ == "__main__":

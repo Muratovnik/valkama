@@ -260,6 +260,13 @@ EVENT_ACTIONS = (
     # by the call that wrote it (`planning.triage`): `seen` or `cleared`. A mark the
     # store takes away, when the item changes, writes none.
     "triage_seen",
+    # Schema 30: a watch set on the item, and how it ended (`planning.watches`): its
+    # condition and action as the detail when set; when it fired, lapsed or was
+    # cancelled, the watch's id and why, `<watch_id> <outcome>`.
+    "watch_set",
+    "watch_fired",
+    "watch_expired",
+    "watch_cancelled",
 )
 _EVENT_ACTION_SET = frozenset(EVENT_ACTIONS)
 #: The actions that say which state an item came to stand in: `created` and

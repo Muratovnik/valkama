@@ -112,6 +112,11 @@ KINDS = {
     # A write that waited for the owner, dropped without being carried out: news of the
     # owner's participation, not of where the work stands, which it leaves as it was.
     "action_dropped": "action_dropped",
+    # A watch that fired or lapsed (`planning.watches`): its outcome is what it waited for.
+    # One cancelled is told too: the session that set it learns it will not come.
+    "watch_fired": "watch_fired",
+    "watch_expired": "watch_expired",
+    "watch_cancelled": "watch_cancelled",
 }
 #: The kinds that say where the work stands: its state changed, it got its summary, it
 #: was left without a holder or changed holders, it came to wait for the owner or
@@ -131,6 +136,7 @@ WORK_KINDS = frozenset(
 #: `returned`: why put-off work came back, beside the move that brought it, which is told.
 #: `split_from`: a part's origin, which says no more than its creation does.
 #: `triage_seen`: a review's mark on an item it left where it is, which decides nothing.
+#: `watch_set`: a watch set, which its setter knows and the card shows; how it ends is told.
 NOT_TOLD = frozenset(
     {
         "created",
@@ -145,6 +151,7 @@ NOT_TOLD = frozenset(
         "commit_detached",
         "commit_rewritten",
         "triage_seen",
+        "watch_set",
     }
 )
 #: What a goal or stage put off is told with, after the move's own words: the work

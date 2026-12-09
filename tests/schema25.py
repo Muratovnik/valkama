@@ -7,6 +7,8 @@ with itself. The shadow tables of the word index are left out of it, since SQLit
 them with the virtual table.
 
 `build` writes such a store holding its identity row, in WAL mode, as 3.0 leaves one.
+`statements` and `build` take another captured catalog and its schema too
+(`tests/schema29.py`).
 """
 
 from __future__ import annotations
@@ -18,12 +20,12 @@ FIXTURE = Path(__file__).resolve().parent / "fixtures" / "store-schema-25.sql"
 CREATED_AT = "2026-11-20T00:00:00Z"
 
 
-def statements() -> list[str]:
+def statements(fixture: Path = FIXTURE) -> list[str]:
     """Every captured statement, in order."""
 
     collected: list[str] = []
     pending = ""
-    for line in FIXTURE.read_text(encoding="utf-8").splitlines(keepends=True):
+    for line in fixture.read_text(encoding="utf-8").splitlines(keepends=True):
         if not pending and line.startswith("--"):
             continue
         pending += line
@@ -31,17 +33,23 @@ def statements() -> list[str]:
             collected.append(pending.strip())
             pending = ""
     if pending.strip():
-        raise ValueError(f"{FIXTURE.name} ends inside a statement")
+        raise ValueError(f"{fixture.name} ends inside a statement")
     return collected
 
 
-def build(path: str, *, data_scope_id: str = "00000000-0000-4000-8000-000000000025") -> None:
-    """Write a store at schema 25, holding its identity row."""
+def build(
+    path: str,
+    *,
+    data_scope_id: str = "00000000-0000-4000-8000-000000000025",
+    fixture: Path = FIXTURE,
+    version: int = 25,
+) -> None:
+    """Write a store at schema `version` from `fixture`, holding its identity row."""
 
     conn = sqlite3.connect(path)
     try:
         conn.execute("PRAGMA journal_mode=WAL")
-        for statement in statements():
+        for statement in statements(fixture):
             conn.execute(statement)
         conn.execute(
             "INSERT INTO platform_store_metadata"
@@ -49,7 +57,7 @@ def build(path: str, *, data_scope_id: str = "00000000-0000-4000-8000-0000000000
             " VALUES (1,?,'valkama',1,1,?)",
             (data_scope_id, CREATED_AT),
         )
-        conn.execute("PRAGMA user_version=25")
+        conn.execute(f"PRAGMA user_version={int(version)}")
         conn.commit()
     finally:
         conn.close()

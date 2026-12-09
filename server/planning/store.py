@@ -158,6 +158,72 @@ DEFERRALS_UNTIL_ITEM_INDEX = (
     " ON work_item_deferrals(until_item_id) WHERE until_item_id IS NOT NULL"
 )
 
+#: The kinds of condition a watch waits for (`planning.watches`): another item reaching a
+#: state or a category, a question answered, silence on an item or a question, a moment,
+#: and a signal named by a process outside.
+WATCH_CONDITIONS = ("state", "answer", "silence", "moment", "signal")
+#: What a watch does when its condition comes: wake whom it names, return its item to
+#: triage, or ask the owner.
+WATCH_ACTIONS = ("wake", "triage", "ask")
+#: Whom it wakes: the session that set it and the item's holders, or that session alone.
+WATCH_WAKES = ("all", "setter")
+#: Where a watch stands: waiting, or ended by its condition, its expiry or a cancel.
+WATCH_STATES = ("waiting", "fired", "expired", "cancelled")
+#: Where a moment came from when the watch did not name it: a quota window's reset.
+WATCH_MOMENT_SOURCES = ("quota",)
+_WATCH_CONDITION_SQL = ",".join(f"'{value}'" for value in WATCH_CONDITIONS)
+_WATCH_ACTION_SQL = ",".join(f"'{value}'" for value in WATCH_ACTIONS)
+_WATCH_WAKE_SQL = ",".join(f"'{value}'" for value in WATCH_WAKES)
+_WATCH_STATE_SQL = ",".join(f"'{value}'" for value in WATCH_STATES)
+_WATCH_SOURCE_SQL = ",".join(f"'{value}'" for value in WATCH_MOMENT_SOURCES)
+#: A watch on a work item: when its condition comes, Valkama does its action once, no
+#: later than `expires_at` (`planning.watches`). The item it waits on and the question
+#: are named by id and held by no key: a watch whose target went is ended by the sweep,
+#: never by a cascade a CHECK would refuse. `session_id` and `agent_id` are who set it,
+#: through the call `set_call`; `ended_call` is Valkama's call that fired, expired or
+#: cancelled it, `ended_event` the event that records it on the item, and `outcome` why,
+#: in a line. `note` is the text a signal carried, kept as untrusted. It goes with the item.
+WATCHES = f"""CREATE TABLE IF NOT EXISTS work_item_watches(
+    watch_id TEXT PRIMARY KEY,
+    work_item_id TEXT NOT NULL REFERENCES work_items(work_item_id) ON DELETE CASCADE,
+    condition TEXT NOT NULL CHECK(condition IN ({_WATCH_CONDITION_SQL})),
+    target_item_id TEXT,
+    target_state TEXT,
+    request_id TEXT,
+    quiet_days INTEGER,
+    at TEXT,
+    at_source TEXT CHECK(at_source IS NULL OR at_source IN ({_WATCH_SOURCE_SQL})),
+    signal TEXT,
+    action TEXT NOT NULL CHECK(action IN ({_WATCH_ACTION_SQL})),
+    wakes TEXT NOT NULL CHECK(wakes IN ({_WATCH_WAKE_SQL})),
+    session_id TEXT NOT NULL,
+    agent_id TEXT,
+    set_call INTEGER REFERENCES execution_events(id),
+    since TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'waiting' CHECK(state IN ({_WATCH_STATE_SQL})),
+    ended_at TEXT,
+    ended_call INTEGER REFERENCES execution_events(id),
+    ended_event INTEGER,
+    outcome TEXT,
+    note TEXT,
+    CHECK((state = 'waiting') = (ended_at IS NULL)),
+    CHECK(CASE condition WHEN 'state' THEN target_item_id IS NOT NULL AND target_state IS NOT NULL WHEN 'answer' THEN request_id IS NOT NULL WHEN 'silence' THEN quiet_days IS NOT NULL AND (target_item_id IS NOT NULL OR request_id IS NOT NULL) WHEN 'moment' THEN at IS NOT NULL ELSE signal IS NOT NULL END)
+)"""
+#: An item's watches, the waiting ones read first; the waiting ones by what they wait on,
+#: by whom they were set and by when they lapse.
+WATCH_INDEXES = (
+    "CREATE INDEX IF NOT EXISTS work_item_watches_item ON work_item_watches(work_item_id, state)",
+    "CREATE INDEX IF NOT EXISTS work_item_watches_target ON work_item_watches(target_item_id)"
+    " WHERE state = 'waiting' AND target_item_id IS NOT NULL",
+    "CREATE INDEX IF NOT EXISTS work_item_watches_request ON work_item_watches(request_id)"
+    " WHERE state = 'waiting' AND request_id IS NOT NULL",
+    "CREATE INDEX IF NOT EXISTS work_item_watches_session"
+    " ON work_item_watches(session_id) WHERE state = 'waiting'",
+    "CREATE INDEX IF NOT EXISTS work_item_watches_expires"
+    " ON work_item_watches(expires_at) WHERE state = 'waiting'",
+)
+
 #: The keys of the owner's participation setting (`planning.participation` says what
 #: each means and which values it takes): the points and switches a set gives, then
 #: the numbers beside them.
@@ -575,6 +641,7 @@ TRIAGE_MARKS = (
     f"WHEN NEW.work_item_id IS NOT OLD.work_item_id AND {_NEW_OWNER_QUESTION}\n{_UNMARK}",
 )
 _TRIAGE_MARKS = "".join(f"{statement};\n" for statement in TRIAGE_MARKS)
+_WATCHES = "".join(f"{statement};\n" for statement in (WATCHES, *WATCH_INDEXES))
 
 
 def has_table(conn: sqlite3.Connection, name: str) -> bool:
@@ -587,6 +654,27 @@ def has_table(conn: sqlite3.Connection, name: str) -> bool:
         ).fetchone()
         is not None
     )
+
+
+def watches_missing(conn: sqlite3.Connection) -> bool:
+    """Whether a store lacks schema 30's watches: their table, or an event action of theirs."""
+
+    if not has_table(conn, "work_item_watches"):
+        return True
+    event = conn.execute("SELECT sql FROM sqlite_master WHERE name='work_item_events'").fetchone()
+    return event is None or any(f"'{action}'" not in event[0] for action in model.EVENT_ACTIONS)
+
+
+def add_watches(conn: sqlite3.Connection) -> dict[str, object]:
+    """Schema 30's step, inside the caller's transaction and under its recovery point: the
+    table of watches and its indexes, empty, from the fresh declaration, and the events'
+    CHECK widened to every action this build declares (`widen_event_actions`)."""
+
+    created = not has_table(conn, "work_item_watches")
+    for statement in (WATCHES, *WATCH_INDEXES):
+        conn.execute(statement)
+    widen_event_actions(conn)
+    return {"tables": ["work_item_watches"] if created else [], "events": "widened"}
 
 
 def table_definition(table: str, name: str) -> str:
@@ -725,7 +813,7 @@ CREATE INDEX IF NOT EXISTS work_item_images_sha256 ON work_item_images(sha256);
 {_PENDING}{_ITEM_PROJECTS}
 {_COMMITS}
 {ITEM_BASELINES};
-{_TRIAGE_MARKS}"""
+{_TRIAGE_MARKS}{_WATCHES}"""
 
 
 def interactions_migration_needed(conn: sqlite3.Connection) -> bool:
@@ -1170,6 +1258,7 @@ SCHEMA_TABLES = (
     "work_item_commits",
     "work_item_baselines",
     "triage_marks",
+    "work_item_watches",
 )
 
 

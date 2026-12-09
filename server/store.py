@@ -342,7 +342,15 @@ CREATE TABLE IF NOT EXISTS owner_alert_settings(
 # 29 keeps the measured holding intervals of each call and the precise times of hooks
 # associated with calls. The new table is added by USAGE_HOLDS, and reading 8 fills it
 # and the hook rows when the 3.1 migration reads the runs again.
-STORE_SCHEMA_VERSION = 29
+#
+# 30 keeps the watches set on work items (`work_item_watches`, `planning.watches`) and the
+# four events that record one set and how it ended (`watch_set`, `watch_fired`,
+# `watch_expired`, `watch_cancelled`). A build at 29 would neither fire nor expire a watch
+# and would refuse to write beside its events; the ratchet makes it refuse a store at 30.
+# Every migration creates the table and widens the events' CHECK in a step of its own
+# (`WATCHES`): the work-model migration carries a store at 18 straight to 30, `migrate 3.1`
+# one at 25, and `migrate 3.2` one the 3.1 line left at 29.
+STORE_SCHEMA_VERSION = 30
 
 
 class StoreTooNewError(RuntimeError):
@@ -404,6 +412,8 @@ class WorkModelMigrationRequiredError(RuntimeError):
 
 #: The schema Valkama 3.0 leaves a store at, which `migrate 3.1` carries to this build.
 RELEASE_3_0_SCHEMA_VERSION = 25
+#: The schema the Valkama 3.1 line leaves a store at, which `migrate 3.2` carries to this build.
+RELEASE_3_1_SCHEMA_VERSION = 29
 
 
 class ReleaseMigrationRequiredError(RuntimeError):
@@ -416,6 +426,21 @@ class ReleaseMigrationRequiredError(RuntimeError):
     def __init__(self, stored: int) -> None:
         super().__init__(
             f"this store is at schema {stored}; run `valkama migrate 3.1` once"
+            " with every session stopped; it takes a verified recovery point first"
+        )
+        self.stored = stored
+
+
+class Release32MigrationRequiredError(RuntimeError):
+    """A store the Valkama 3.1 line left, which this build opens only after `migrate 3.2`.
+
+    It has no table of watches and its events refuse theirs, so nothing of this build reads
+    or writes it until the one explicit command has carried it forward.
+    """
+
+    def __init__(self, stored: int) -> None:
+        super().__init__(
+            f"this store is at schema {stored}; run `valkama migrate 3.2` once"
             " with every session stopped; it takes a verified recovery point first"
         )
         self.stored = stored
@@ -695,7 +720,8 @@ def refuse_another_generation(conn: sqlite3.Connection, *, first_store: bool = F
     """Refuse a store of any schema but this build's, naming what brings it here.
 
     Newer is `StoreTooNewError`. A store Valkama 3.0 left (`RELEASE_3_0_SCHEMA_VERSION`)
-    is `ReleaseMigrationRequiredError`. A store Valkama 2.9 left, at one of its schemas
+    is `ReleaseMigrationRequiredError`, one the 3.1 line left (`RELEASE_3_1_SCHEMA_VERSION`)
+    `Release32MigrationRequiredError`. A store Valkama 2.9 left, at one of its schemas
     (`SCHEMAS_2_9`) with the word index, is `WorkModelMigrationRequiredError`; any
     other, a store of 2.8 at 17 included, is `StoreTooOldError`. A file that holds no table
     yet is not a store of an earlier build: it is created as a fresh one, as a
@@ -711,6 +737,8 @@ def refuse_another_generation(conn: sqlite3.Connection, *, first_store: bool = F
         return
     if stored_version == RELEASE_3_0_SCHEMA_VERSION:
         raise ReleaseMigrationRequiredError(stored_version)
+    if stored_version == RELEASE_3_1_SCHEMA_VERSION:
+        raise Release32MigrationRequiredError(stored_version)
     indexed = (
         conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -1046,8 +1074,8 @@ WORK_MODEL_LABEL = "pre3.0"
 
 
 def store_generation(path: str) -> str:
-    """`current` for a store of this build, `2.9` for one Valkama 2.9 left and `3.0` for one
-    Valkama 3.0 left.
+    """`current` for a store of this build, `2.9` for one Valkama 2.9 left, `3.0` for one
+    Valkama 3.0 left and `3.1` for one the 3.1 line left.
 
     Any other store is refused as `refuse_another_generation` refuses it, and a file
     that holds no table as a store older than 2.9 would be: none of them is one a
@@ -1064,6 +1092,8 @@ def store_generation(path: str) -> str:
             return "2.9"
         except ReleaseMigrationRequiredError:
             return "3.0"
+        except Release32MigrationRequiredError:
+            return "3.1"
         stored = int(probe.execute("PRAGMA user_version").fetchone()[0])
         if stored != STORE_SCHEMA_VERSION:
             raise StoreTooOldError(stored)
@@ -1418,6 +1448,37 @@ ANALYTICS_KINDS = store_steps.Step(
 LINE_3_1_STEPS = (USAGE_COLUMNS, USAGE_CONTEXT, ANALYTICS_KINDS, USAGE_TIMELINE, USAGE_HOLDS)
 
 
+def _watches_missing(conn: sqlite3.Connection, context: store_steps.Context) -> bool:
+    del context
+    return planning_store.watches_missing(conn)
+
+
+def _add_watches(conn: sqlite3.Connection, context: store_steps.Context) -> Mapping[str, Any]:
+    del context
+    return planning_store.add_watches(conn)
+
+
+def _watches_present(conn: sqlite3.Connection, context: store_steps.Context) -> None:
+    del context
+    if planning_store.watches_missing(conn):
+        raise store_steps.UnmetError("the store lacks the watches or their events")
+
+
+#: Schema 30's watches: their table, empty, and the events that record them, which the
+#: events' CHECK refuses before it, widened by rebuilding that table with every row.
+WATCHES = store_steps.Step(
+    "watches",
+    "the watches on work items and their events",
+    _add_watches,
+    _watches_missing,
+    _watches_present,
+)
+
+#: Every explicit migration applies the steps of the 3.2 line after the 3.1 line's, in this
+#: order: a later raise of the 3.2 line appends its step here, and all three take it.
+LINE_3_2_STEPS: tuple[store_steps.Step, ...] = (WATCHES,)
+
+
 def migrate_work_model(
     path: str | None = None, *, item_projects: str | None = None
 ) -> dict[str, Any]:
@@ -1440,7 +1501,8 @@ def migrate_work_model(
     beside it. Then, with
     foreign keys off -- set before the transaction, since SQLite ignores the pragma
     inside one -- schema 18's step (`QUOTA_NAMES`), which a store at 17 needs and one
-    at 18 does not, the steps of the 3.1 line (`LINE_3_1_STEPS`), and the steps of
+    at 18 does not, the steps of the 3.1 and 3.2 lines (`LINE_3_1_STEPS`,
+    `LINE_3_2_STEPS`), and the steps of
     `planning.work_model_migration` run in one
     transaction, the schema is stamped and every postcondition is checked; a failed
     step or postcondition rolls all of it back and raises `store_steps.RunFailedError`
@@ -1463,7 +1525,7 @@ def migrate_work_model(
             "work-model",
             "2.9",
             WORK_MODEL_LABEL,
-            (QUOTA_NAMES, *LINE_3_1_STEPS, *work_model_migration.STEPS),
+            (QUOTA_NAMES, *LINE_3_1_STEPS, *LINE_3_2_STEPS, *work_model_migration.STEPS),
             (*work_model_migration.POSTCONDITIONS, RECOVERY_POINT),
             preconditions,
             after,
@@ -1544,7 +1606,8 @@ def migrate_release_3_1(
     `liveness.BREAK_SECONDS` (`WorkModelPreconditionError` otherwise, before any write), a
     verified recovery point labelled `RELEASE_3_1_LABEL` with the pictures and the liveness
     file beside it, then in one transaction with foreign keys off every table's rows
-    counted (`ROWS_BEFORE`), `LINE_3_1_STEPS`, the stamp, and the postconditions: the
+    counted (`ROWS_BEFORE`), `LINE_3_1_STEPS` and `LINE_3_2_STEPS`, the stamp, and the
+    postconditions: the
     shape of a fresh store, keys and pages, every row kept, a second run with nothing to
     do and the recovery point holding the store as it was. A failed step or
     postcondition rolls all of it back and raises `store_steps.RunFailedError` with the
@@ -1564,16 +1627,52 @@ def migrate_release_3_1(
             "3.1",
             "3.0",
             RELEASE_3_1_LABEL,
-            (ROWS_BEFORE, *LINE_3_1_STEPS),
-            (
-                work_model_migration.FRESH_SHAPE,
-                work_model_migration.INTEGRITY,
-                ROWS_KEPT,
-                work_model_migration.SECOND_RUN,
-                RECOVERY_POINT,
-            ),
+            (ROWS_BEFORE, *LINE_3_1_STEPS, *LINE_3_2_STEPS),
+            _RELEASE_POSTCONDITIONS,
             liveness_beside=True,
             read_again=read_again,
+        ),
+    )
+
+
+#: What a release's migration leaves true: the shape of a fresh store, keys and pages,
+#: every row kept, a second run with nothing to do and the recovery point as it was.
+_RELEASE_POSTCONDITIONS = (
+    work_model_migration.FRESH_SHAPE,
+    work_model_migration.INTEGRITY,
+    ROWS_KEPT,
+    work_model_migration.SECOND_RUN,
+    RECOVERY_POINT,
+)
+
+#: The label of the recovery point `migrate_release_3_2` takes before its first write.
+RELEASE_3_2_LABEL = "pre3.2"
+
+
+def migrate_release_3_2(path: str | None = None) -> dict[str, Any]:
+    """Carry a store the Valkama 3.1 line left (`RELEASE_3_1_SCHEMA_VERSION`) to this build,
+    once, and report the run.
+
+    The only way such a store reaches this build: `connect()` refuses it with
+    `Release32MigrationRequiredError`, which names this. A store of this build is left alone
+    and reported `current`; any other is refused as `store_generation` refuses it, untouched.
+
+    The procedure of `migrate_release_3_1` with the 3.2 line's steps: no Valkama server seen
+    running in the last `liveness.BREAK_SECONDS`, a verified recovery point labelled
+    `RELEASE_3_2_LABEL`, then in one transaction with foreign keys off every table's rows
+    counted (`ROWS_BEFORE`), `LINE_3_2_STEPS`, the stamp and the release postconditions. A
+    failed step or postcondition rolls all of it back and raises
+    `store_steps.RunFailedError` with the report. No run is left to be read again.
+    """
+
+    return _migrate(
+        path,
+        _Migration(
+            "3.2",
+            "3.1",
+            RELEASE_3_2_LABEL,
+            (ROWS_BEFORE, *LINE_3_2_STEPS),
+            _RELEASE_POSTCONDITIONS,
         ),
     )
 
