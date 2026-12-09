@@ -121,6 +121,8 @@ class ReleaseMigrationTests(unittest.TestCase):
                     "waits_open",
                     "timeline_cli",
                     "waits_cli",
+                    "context_cli",
+                    "context_mcp",
                 ],
                 "counts": 1,
             },

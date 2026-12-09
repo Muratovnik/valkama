@@ -23,12 +23,15 @@ value is made up.
 from __future__ import annotations
 
 import contextlib
+import datetime as dt
 import io
 import json
+import sqlite3
 from collections.abc import Mapping, Sequence
+from unittest import mock
 
-from server import cli, mcp_surface
-from server.analytics import api, context, usage
+from server import cli, mcp_surface, store
+from server.analytics import api, context, usage, uses
 from tests.analytics_fixtures import HOUR, UsageStore, day, stamp
 
 TOOL = "read_context_usage"
@@ -478,6 +481,48 @@ class AnswerTests(ContextCase):
                 self.assertEqual(command, http)
                 self.assertEqual(command, tool)
                 self.assertEqual(context.INTERFACE, command["interface_version"])
+
+    def test_only_successful_cli_and_mcp_reads_count_by_their_local_day(self) -> None:
+        arguments = {"since": day(0), "until": day(1)}
+        argv = ("--json", "--since", day(0), "--until", day(1))
+        with self.assertRaises(SystemExit):
+            self.command(*argv, "--limit", "51")
+        with self.assertRaises(usage.UsageQueryError):
+            mcp_surface.run_tool_call(self.conn, TOOL, {**arguments, "limit": 51})
+        status, _ = api.handle_get(
+            self.conn, api.CONTEXT_PATH, {"from": [day(0)], "to": [day(1)]}
+        ) or (0, {})
+        self.assertEqual(200, status)
+        self.assertEqual([], self.conn.execute("SELECT * FROM analytics_surface_uses").fetchall())
+
+        read_at = dt.datetime(2030, 3, 4, 23, 45, tzinfo=dt.UTC)
+        with mock.patch.object(uses, "_now", return_value=read_at):
+            answer = json.loads(self.command(*argv))
+            self.assertEqual(answer, mcp_surface.run_tool_call(self.conn, TOOL, arguments))
+            self.assertEqual(answer, json.loads(self.command(*argv)))
+        self.assertEqual(
+            [
+                (read_at.astimezone().date().isoformat(), "context_cli", 2),
+                (read_at.astimezone().date().isoformat(), "context_mcp", 1),
+            ],
+            [
+                tuple(row)
+                for row in self.conn.execute(
+                    "SELECT day, kind, count FROM analytics_surface_uses ORDER BY kind"
+                )
+            ],
+        )
+
+    def test_a_writer_holding_the_counter_store_does_not_change_the_read(self) -> None:
+        arguments = {"since": day(0), "until": day(1)}
+        answer = context.read(self.conn, context.query(since=day(0), until=day(1)))
+        with contextlib.closing(sqlite3.connect(store.db_path())) as writer:
+            writer.execute("BEGIN IMMEDIATE")
+            self.assertEqual(
+                answer, json.loads(self.command("--json", "--since", day(0), "--until", day(1)))
+            )
+            self.assertEqual(answer, mcp_surface.run_tool_call(self.conn, TOOL, arguments))
+        self.assertEqual([], self.conn.execute("SELECT * FROM analytics_surface_uses").fetchall())
 
     def test_the_classes_and_the_sources_add_up_to_the_period(self) -> None:
         prior = self.usage()["total"]
