@@ -173,6 +173,8 @@ WATCH_STATES = ("waiting", "fired", "expired", "cancelled")
 WATCH_MOMENT_SOURCES = ("quota",)
 #: The event actions a watch writes, which schema 30 added.
 WATCH_EVENTS = ("watch_set", "watch_fired", "watch_expired", "watch_cancelled")
+#: The event actions schema 31 adds: each write an option carried out, or did not.
+OPTION_RESULT_EVENTS = ("option_action",)
 _WATCH_CONDITION_SQL = ",".join(f"'{value}'" for value in WATCH_CONDITIONS)
 _WATCH_ACTION_SQL = ",".join(f"'{value}'" for value in WATCH_ACTIONS)
 _WATCH_WAKE_SQL = ",".join(f"'{value}'" for value in WATCH_WAKES)
@@ -679,11 +681,16 @@ def watches_missing(conn: sqlite3.Connection) -> bool:
 
 def option_results_missing(conn: sqlite3.Connection) -> bool:
     """Whether a store lacks schema 31's results of option actions: the requests' column, or
-    the event that records each action."""
+    the event that records each action.
+
+    Only the step's own actions are read: another action missing is another step's.
+    """
 
     columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(work_item_requests)")}
+    if "option_results" not in columns:
+        return True
     event = conn.execute("SELECT sql FROM sqlite_master WHERE name='work_item_events'").fetchone()
-    return "option_results" not in columns or event is None or "'option_action'" not in event[0]
+    return event is None or any(f"'{action}'" not in event[0] for action in OPTION_RESULT_EVENTS)
 
 
 def add_option_results(conn: sqlite3.Connection) -> dict[str, object]:
