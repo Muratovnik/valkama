@@ -84,7 +84,7 @@ describe('the quota tiles', () => {
     const sections = page
       .findAll('.analytics-rail-entry')
       .map((one) => one.attributes('data-section'))
-    expect(sections.slice(0, 8)).toEqual([
+    expect(sections.slice(0, 9)).toEqual([
       'overview',
       'token_kind',
       'quota_five_hour',
@@ -92,6 +92,7 @@ describe('the quota tiles', () => {
       'pauses',
       'context_composition',
       'timeline',
+      'waits',
       'seat',
     ])
     expect(reads.quotaAsked).toHaveLength(1)

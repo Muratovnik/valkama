@@ -6,7 +6,7 @@ import { useElementSize } from '@vueuse/core'
 
 import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
 import SectionScope from '@/pages/analytics/components/SectionScope.vue'
-import TimelineScopePicker from '@/pages/analytics/components/TimelineScopePicker.vue'
+import TimelineScopeSelect from '@/pages/analytics/components/TimelineScopeSelect.vue'
 import { periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
 import type { AnalyticsView, TimelineSelection } from '@/shared/api/analyticsAddress.ts'
@@ -195,7 +195,7 @@ const open = (reference: string) =>
       ref="frame"
       class="timeline-panel"
     >
-      <TimelineScopePicker
+      <TimelineScopeSelect
         :view="view"
         @selection="(selection) => emit('selection', selection)"
       />

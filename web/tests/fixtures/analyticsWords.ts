@@ -156,6 +156,12 @@ export const ANALYTICS_WORDS: Record<string, WordKind> = {
   'analytics.timeline.empty': 'value',
   'analytics.timeline.counted': 'value',
   'analytics.timeline.strip.inState': 'value',
+  'analytics.waits': 'label',
+  'analytics.waits.coverage': 'value',
+  'analytics.waits.seconds': 'value',
+  'analytics.waits.empty': 'value',
+  'analytics.waits.failed': 'value',
+  'analytics.waits.moment': 'value',
 }
 
 /**
