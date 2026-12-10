@@ -15,7 +15,7 @@ import WhyWords from '@/shared/ui/WhyWords.vue'
 
 withDefaults(
   defineProps<{
-    /** `label` stands with its figure, in the quieter ink, and wraps with it as one. */
+    /** `label` stands with its figure, in the quieter ink. Both wrap together when they fit. */
     facts: readonly { key: string; text: string; label?: string; why?: string }[]
     columns?: boolean
   }>(),
@@ -56,9 +56,13 @@ withDefaults(
 
 .usage-fact {
   position: relative;
+
+  /* A fact moves to a line of its own if it needs the room. One wider than the whole
+     line wraps inside that line so the clipped separator never hides part of the figure. */
+  max-inline-size: 100%;
   padding-inline-start: var(--space-4);
   margin-inline: calc(-1 * var(--space-4)) var(--space-4);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 
   &::before {
     content: '·' / '';
@@ -78,9 +82,11 @@ withDefaults(
     display: contents;
 
     .usage-fact {
+      max-inline-size: none;
       padding: 0;
       margin: 0;
       text-align: end;
+      white-space: nowrap;
 
       &::before {
         content: none;

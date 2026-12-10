@@ -399,6 +399,30 @@ for (const language of ['en', 'ru'] as const) {
       await requestedShot(page, `card-1280-provisional-block-${language}`)
     })
 
+    test('the goal’s clock label and value fit at 320px', async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 720 })
+      await serveGoal(page, richUsage({ scope: 'tree', context: contextUsage() }), () =>
+        richUsage(),
+      )
+      await page.goto(CARD)
+      const fact = page.locator('.drawer .usage-line [data-fact="time"]')
+      await expect(fact).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      const overflow = await fact.evaluate((element) => {
+        const line = element.closest('.usage-facts')
+        if (!line) throw new Error('no usage line around the clock')
+        const words = document.createRange()
+        words.selectNodeContents(element)
+        const text = words.getBoundingClientRect()
+        const frame = line.getBoundingClientRect()
+        return Math.max(frame.left - text.left, text.right - frame.right)
+      })
+      expect(
+        overflow,
+        'the complete clock label and value fit inside the usage line',
+      ).toBeLessThanOrEqual(0.5)
+    })
+
     test('a goal’s block counts its contents and says so', async ({ page }) => {
       const whole: ItemUsage = richUsage({ scope: 'tree', context: contextUsage() })
       await serveGoal(page, whole, () => richUsage())
