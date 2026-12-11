@@ -27,7 +27,7 @@ import re
 import sqlite3
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from .. import sessions, transcript_roots
 from . import calls, executors
@@ -381,13 +381,40 @@ def _on_item(
     return [_present(agent, steps) for agent in listed]
 
 
-def signal(conn: sqlite3.Connection) -> int | None:
-    """A number that moves when anything is recorded about any agent.
+@dataclass(frozen=True)
+class AgentSignal:
+    """Only the event id leaves the server. File times identify changes between hooks."""
 
-    The card's event stream sends it, so an open card reads its agents again when
-    one starts, stops or is named. None of that changes a list row, and a stream
-    frame is written only for a changed payload, so no frame would otherwise say it.
-    """
+    event_id: int
+    writes: dict[tuple[str, str], str]
+
+
+def _recent_writes(conn: sqlite3.Connection) -> dict[tuple[str, str], str]:
+    """Bound file checks to the last day of unfinished agents, as in live work."""
+
+    since = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S")
+    rows = conn.execute(
+        "SELECT a.parent_session_id, a.agent_id, a.client, a.last_seen, p.transcript_path"
+        " FROM sessions a JOIN sessions p ON p.id = a.parent_session_id"
+        " WHERE a.parent_session_id != '' AND a.agent_id != '' AND a.status = 'active'"
+        " AND a.last_seen >= ? AND COALESCE(p.transcript_path, '') != ''",
+        (since,),
+    )
+    roots = transcript_roots.read_roots()
+    writes = {}
+    for parent, agent, client, last_seen, path in rows:
+        if sessions.client_family(client) != _LISTED_FAMILY:
+            continue
+        if not transcript_roots.readable(path, roots):
+            continue
+        written = transcript_moment(path, parent, agent)
+        if written > _moment(last_seen):
+            writes[parent, agent] = written
+    return writes
+
+
+def signal(conn: sqlite3.Connection, *, reuse: AgentSignal | None = None) -> AgentSignal | None:
+    """Read hook news immediately. Between file checks keep the stream's last sample."""
 
     if not _holds_activity(conn):
         return None
@@ -395,4 +422,6 @@ def signal(conn: sqlite3.Connection) -> int | None:
         "SELECT id FROM execution_events WHERE COALESCE(agent_id, '') != ''"
         " ORDER BY id DESC LIMIT 1"
     ).fetchone()
-    return int(row[0]) if row is not None else None
+    if row is None:
+        return None
+    return AgentSignal(int(row[0]), reuse.writes if reuse is not None else _recent_writes(conn))

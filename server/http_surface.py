@@ -86,6 +86,9 @@ CLIENT_DISCONNECT_ERRORS = (
 #: time alone, as when a session or a subagent falls silent while nothing else happens.
 STREAM_REREAD_SECONDS = 60.0
 
+#: Transcript writes do not change SQLite. Sample their times without rebuilding the board.
+AGENT_FILE_SECONDS = 10.0
+
 
 class EventFrames:
     """What an event stream writes for each rebuilt payload.
@@ -1677,7 +1680,25 @@ class Handler(BaseHTTPRequestHandler):
             live = LiveFrames(interval=LIVE_FRAME_SECONDS) if view in ("planning", "live") else None
             observed_version = source.execute("PRAGMA data_version").fetchone()[0]
             primary_version = conn.execute("PRAGMA data_version").fetchone()[0]
-            agents_seen = planning_agents.signal(source)
+            agents_seen = planning_agents.signal(source) if view == "planning" else None
+            next_files = time.monotonic() + AGENT_FILE_SECONDS
+
+            def agent_news(pushed: bool) -> None:
+                nonlocal agents_seen, next_files
+                if view != "planning":
+                    return
+                now = time.monotonic()
+                due = now >= next_files
+                if not pushed and not due:
+                    return
+                if due:
+                    next_files = now + AGENT_FILE_SECONDS
+                seen = planning_agents.signal(source, reuse=None if due else agents_seen)
+                if seen != agents_seen:
+                    agents_seen = seen
+                    event_id = seen.event_id if seen else 0
+                    self.wfile.write(f"event: agents\ndata: {event_id}\n\n".encode())
+                    self.wfile.flush()
 
             def send_live() -> bool:
                 if live is None:
@@ -1729,19 +1750,10 @@ class Handler(BaseHTTPRequestHandler):
                 if frame is not None:
                     self.wfile.write(frame)
                     self.wfile.flush()
-                if view != "planning":
-                    return
-                # Its own short event, not a field of the frame above: it reloads
-                # an open card and leaves the board and the graph as they are.
-                nonlocal agents_seen
-                seen = planning_agents.signal(source)
-                if seen != agents_seen:
-                    agents_seen = seen
-                    self.wfile.write(f"event: agents\ndata: {seen}\n\n".encode())
-                    self.wfile.flush()
 
             try:
                 push()
+                agent_news(True)
                 send_live()
                 last_read = time.monotonic()
                 while True:
@@ -1764,6 +1776,7 @@ class Handler(BaseHTTPRequestHandler):
                         observed_version = current_version
                         last_read = time.monotonic()
                         push()
+                    agent_news(pushed)
                     # A read model's frames say when the stream is quiet; `live` has none.
                     if not send_live() and (view == "live" or not pushed):
                         self.wfile.write(b": keep-alive\n\n")
