@@ -84,7 +84,7 @@ describe('the quota tiles', () => {
     const sections = page
       .findAll('.analytics-rail-entry')
       .map((one) => one.attributes('data-section'))
-    expect(sections.slice(0, 9)).toEqual([
+    expect(sections.slice(0, 10)).toEqual([
       'overview',
       'token_kind',
       'quota_five_hour',
@@ -93,6 +93,7 @@ describe('the quota tiles', () => {
       'context_composition',
       'timeline',
       'waits',
+      'mcp_activity',
       'seat',
     ])
     expect(reads.quotaAsked).toHaveLength(1)
@@ -118,8 +119,10 @@ describe('the quota tiles', () => {
     expect(tile(page, 'quota_week').get('.window-fill').classes()).toEqual(['window-fill'])
     expect(tile(page, 'quota_week').findAll('.window-ahead')).toHaveLength(1)
     expect(tile(page, 'quota_five_hour').findAll('.window-ahead')).toHaveLength(1)
-    expect(tile(page, 'quota_five_hour').get('.window-track').attributes('aria-label')).toBe(
-      'Five hours: 74% used, steady use since the window started would be at 70% now, up to date. Forecast · Limit runs out at 15:10',
+    expect(
+      plain(tile(page, 'quota_five_hour').get('.window-track').attributes('aria-label') ?? ''),
+    ).toBe(
+      'Five hours: 74% used, steady use since the window started would be at 70% now, up to date. Forecast · Limit runs out at 15:10. Read 5 min ago from the mod',
     )
   })
 

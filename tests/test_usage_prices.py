@@ -5,8 +5,13 @@ from __future__ import annotations
 import unittest
 from datetime import datetime
 
-from server.telemetry import usage_prices
+from server.telemetry import liveness, usage_prices
+from server.telemetry.usage_context import Context
+from server.telemetry.usage_ledger import Ledger
 from server.telemetry.usage_prices import request_cost
+from server.telemetry.usage_sources import OUTPUT, RESPONSE
+from server.telemetry.usage_steps import REPLY, Part, Step
+from server.telemetry.usage_targets import CODEX
 
 ONE_OF_EACH = {
     "input": 1_000_000,
@@ -125,6 +130,26 @@ class OpenAiTests(unittest.TestCase):
             request_cost("gpt-6.1-sol", long_prompt),
         )
 
+    def test_62_prices_use_the_context_and_pacific_ultrafast_cutover(self) -> None:
+        before = datetime.fromisoformat("2027-03-01T07:59:59Z").timestamp()
+        after = before + 1
+        for model, short, long_cost in (
+            ("gpt-6.2-sol", 0.1 * 2 + 0.1 * 0.10 + 10, 0.3 * 4 + 15),
+            ("gpt-6.2-astra", 0.1 * 8 + 0.1 * 0.40 + 40, 0.3 * 16 + 60),
+        ):
+            with self.subTest(model=model):
+                tokens = {"input": 100_000, "cached_read": 100_000, "output": 1_000_000}
+                self.assertAlmostEqual(short, request_cost(model, tokens))
+                long_tokens = {"input": 300_000, "output": 1_000_000}
+                self.assertAlmostEqual(
+                    2 * long_cost, request_cost(model, long_tokens, speed="fast")
+                )
+                for at, factor in ((before, 3), (after, 6)):
+                    self.assertAlmostEqual(
+                        factor * short, request_cost(model, tokens, speed="ultrafast", at=at)
+                    )
+        self.assertIsNone(request_cost("gpt-6.2-sol-wm", {"input": 1}))
+
     def test_the_flagship_is_priced(self) -> None:
         self.assertAlmostEqual(
             0.1 * 10 + 0.1 * 1 + 50,
@@ -234,6 +259,31 @@ class UnknownTests(unittest.TestCase):
                     self.assertAlmostEqual(
                         listing.long.input * over / 1e6, request_cost(model, {"input": over})
                     )
+
+    def test_record_date_prices_the_context_parts_and_the_whole_request(self) -> None:
+        for moment, inputs, outputs in (
+            ("2026-11-30T23:59:59Z", 4_000, 20_000),
+            ("2026-12-01T00:00:00Z", 5_000, 30_000),
+        ):
+            with self.subTest(moment=moment):
+                at = datetime.fromisoformat(moment).timestamp()
+                context = Context(None, CODEX)
+                ledger = Ledger(
+                    [],
+                    {},
+                    liveness.Coverage([]),
+                    lambda _n: False,
+                    lambda _at: (None, None),
+                    context,
+                )
+                model = "gpt-5.6-sol"
+                tokens = {"input": 1_000, "output": 1_000}
+                part = Part(model, tokens, request_cost(model, tokens, at=at))
+                ledger.count(Step(at, REPLY, request="req_1", parts=[part]))
+                context.flush()
+                parts = ledger.rows[0].parts
+                self.assertEqual(outputs, parts[OUTPUT, RESPONSE, RESPONSE, None].micros)
+                self.assertEqual(inputs + outputs, sum(p.micros or 0 for p in parts.values()))
 
     def test_the_book_is_a_date(self) -> None:
         self.assertRegex(usage_prices.PRICE_BOOK, r"^\d{4}-\d{2}-\d{2}$")

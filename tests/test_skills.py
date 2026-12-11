@@ -256,7 +256,7 @@ class DoctorSkillTests(SkillTestCase):
     def test_no_client_needs_no_skill(self) -> None:
         [check] = self.checks()
         self.assertEqual(
-            ("ok", "skill-no-client"), (check["status"], check["presentation"]["code"])
+            ("off", "skill-no-client"), (check["status"], check["presentation"]["code"])
         )
 
     def test_each_state_reads_as_a_finding_with_its_fix(self) -> None:

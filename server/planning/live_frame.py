@@ -226,6 +226,7 @@ def _row(
         "agents": placement.agents.get(item.identity, 0),
         "long": bool(state and state.get("long")),
         "asks": bool(state and state.get("asks")),
+        **({"wait_reason": state["wait_reason"]} if state and state.get("asks") else {}),
         "since": work.since if timed and work else None,
         "quiet_since": None if state is None else state.get("quiet_since"),
         "executor": executor_of.get(session) if session else None,

@@ -170,8 +170,20 @@ class RowTests(FrameCase):
         self.hook(session, "notification", ago(minutes=4))
         row = self.rows()[reference]
         self.assertEqual(
-            ("waiting", True, second(minutes=4)), (row["state"], row["asks"], row["since"])
+            ("waiting", True, "unknown", second(minutes=4), session),
+            (
+                row["state"],
+                row["asks"],
+                row["wait_reason"],
+                row["since"],
+                row["executor"]["session"],
+            ),
         )
+        self.hook(session, "notification", ago(minutes=2), notification_type="permission_prompt")
+        row = self.rows()[reference]
+        self.assertEqual(("permission", second(minutes=2)), (row["wait_reason"], row["since"]))
+        self.hook(session, "stop", ago(minutes=1))
+        self.assertNotIn("wait_reason", self.rows()[reference])
 
     def test_a_row_names_the_session_its_state_comes_from(self) -> None:
         reference = self.item(["step"])

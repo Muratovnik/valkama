@@ -43,6 +43,9 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from collections.abc import Iterator
+
+from . import model
 
 #: The index itself, and the plain table that marks what it lags behind on.
 INDEX = "work_item_search"
@@ -510,6 +513,90 @@ def hits(conn: sqlite3.Connection, row: sqlite3.Row, found: list[str]) -> dict[s
     if holds(row["summary"], found):
         answer["summary_hit"] = True
     return answer
+
+
+def _finder_fields(
+    conn: sqlite3.Connection, row: sqlite3.Row, item: dict
+) -> Iterator[tuple[str, str]]:
+    """The texts actually indexed for this item, fetched only until one explains the hit."""
+
+    yield "title", row["title"]
+    yield "description", row["description"]
+    yield "summary", _plain(row["summary"] or "")
+    for label in item["labels"]:
+        yield "label", label
+    yield "source", row["source"]
+    for project in item["projects"]:
+        yield "project", project["project_id"]
+    for comment in conn.execute(
+        "SELECT * FROM work_item_comments WHERE work_item_id = ? ORDER BY id DESC",
+        (row["work_item_id"],),
+    ):
+        yield "report", _plain(comment["report"] or "")
+        yield "comment", comment["body"]
+        if "resolution" in comment.keys():  # noqa: SIM118 - sqlite3.Row keys are not its values
+            yield "decision", comment["resolution"]
+    if conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='work_item_requests'"
+    ).fetchone():
+        for request in conn.execute(
+            "SELECT prompt, fields_json, answers_json FROM work_item_requests"
+            " WHERE work_item_id = ? ORDER BY created_at DESC",
+            (row["work_item_id"],),
+        ):
+            yield "question", request["prompt"]
+            for field in _strings(_json(request["fields_json"]), _FIELD_TEXT):
+                yield "question", field
+            for answer in _strings(_json(request["answers_json"])):
+                yield "answer", answer
+    yield "reference", item["reference"]
+
+
+def finder_detail(
+    conn: sqlite3.Connection,
+    row: sqlite3.Row,
+    item: dict,
+    query: str,
+    found: list[str] | None,
+) -> dict:
+    """One bounded, attributable fragment for the ranked result, in its actual search mode."""
+
+    if model.names_exactly(query, item["reference"]):
+        return {
+            "match": {"source": "reference", "before": "", "hit": item["reference"], "after": ""}
+        }
+    phrase = re.compile(re.escape(query), re.IGNORECASE | re.ASCII) if found is None else None
+    prefixes = tuple(found or ())
+    for source, value in _finder_fields(conn, row, item):
+        if not value:
+            continue
+        if phrase is not None:
+            # SQLite LIKE saw the literal phrase before whitespace was collapsed for display.
+            match = phrase.search(value)
+        else:
+            match = next(
+                (
+                    word
+                    for word in _WORD.finditer(value)
+                    if _fold(word.group()).startswith(prefixes)
+                ),
+                None,
+            )
+        if match is None:
+            continue
+        left = max(0, match.start() - EXCERPT // 4)
+        right = min(len(value), left + EXCERPT - 2)
+        return {
+            "match": {
+                "source": source,
+                "before": ("…" if left else "") + re.sub(r"\s+", " ", value[left : match.start()]),
+                "hit": re.sub(r"\s+", " ", value[match.start() : min(match.end(), right)]),
+                "after": re.sub(r"\s+", " ", value[match.end() : right])
+                + ("…" if right < len(value) else ""),
+            }
+        }
+
+    return {}
 
 
 def _matching(

@@ -16,6 +16,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import McpUsageNote from '@/widgets/work-item-inspector/components/McpUsageNote.vue'
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
 import {
   isEstimated,
@@ -111,6 +112,13 @@ const rows = computed(() => {
       >{{ t('analytics.timeline.section') }}</ScreenLink
     >
   </div>
+  <McpUsageNote
+    v-if="session?.mcp?.writes"
+    dimension="executor"
+    :counts="session.mcp"
+    :measured="saysAnything({ ...session, seconds: session.agent_seconds })"
+    :value="session.session_id"
+  />
 </template>
 
 <style scoped>

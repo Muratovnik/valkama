@@ -26,6 +26,8 @@ import CancelReasonStrip from '@/features/work-item-closing/CancelReasonStrip.vu
 import DividingStrip from '@/features/work-item-dividing/DividingStrip.vue'
 
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
+import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   /** Whether the draft question is open. */
@@ -38,16 +40,22 @@ const props = defineProps<{
   takeover: string
   /** The kinds of draft that would be lost, as the draft guard names them. */
   unsaved: readonly string[]
+  recoverable?: boolean
+  storageError?: boolean
+  undoLabel?: string
 }>()
 
 const emit = defineEmits<{
   'discard': []
   'dismiss': []
   'force': []
+  'forget-undo': []
   'guard': [guard: string]
   'keep': []
   'keep-holder': []
+  'stash': []
   'take-over': []
+  'undo': []
 }>()
 
 const { t } = useI18n()
@@ -85,6 +93,25 @@ const discardQuestion = computed(() =>
 
 <template>
   <div class="head-stack">
+    <div
+      v-if="undoLabel && !asking && !takeover"
+      class="fact-undo"
+    >
+      <VButton
+        size="compact"
+        :disabled="busy"
+        @click="emit('undo')"
+        >{{ undoLabel }}</VButton
+      >
+      <VButton
+        size="compact"
+        variant="ghost"
+        :aria-label="t('workItem.refusal.dismiss')"
+        icon
+        @click="emit('forget-undo')"
+        ><VIcon name="close"
+      /></VButton>
+    </div>
     <InspectorRefusal
       v-if="notice"
       :notice="notice"
@@ -117,6 +144,20 @@ const discardQuestion = computed(() =>
       @confirm="emit('discard')"
       @cancel="emit('keep')"
     />
+    <VButton
+      v-if="asking && recoverable"
+      size="compact"
+      @click="emit('stash')"
+    >
+      {{ t('workItem.versions.keepTab') }}
+    </VButton>
+    <p
+      v-if="asking && storageError"
+      role="alert"
+      class="head-error"
+    >
+      {{ t('workItem.versions.storageError') }}
+    </p>
     <CancelReasonStrip
       v-if="cancelling"
       :item="cancelling.item"
@@ -143,6 +184,13 @@ const discardQuestion = computed(() =>
   flex: 1 1 100%;
   gap: var(--space-2);
   min-width: 0;
+}
+
+.fact-undo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
 }
 
 .head-error {

@@ -21,6 +21,7 @@ from ..store_identity.refs import (
 )
 from . import (
     api,
+    author_sessions,
     item_projects,
     model,
     participation,
@@ -125,7 +126,7 @@ def search(routing: PlanningRouting, parameters: Mapping[str, list[str]]) -> dic
             with routing.planning_store(_store_parameters(space_ref)) as (conn, _key):
                 entry["reason"] = "search_failed"
                 found = service.search_work_items(
-                    conn, query, space=space_ref["space_key"], limit=limit + 1
+                    conn, query, space=space_ref["space_key"], limit=limit + 1, finder=True
                 )
                 more = more or len(found) > limit
                 for item in found:
@@ -159,6 +160,7 @@ def search(routing: PlanningRouting, parameters: Mapping[str, list[str]]) -> dic
                                 "open": item["open"],
                                 "container_state": item["container_state"],
                                 "claim_ref": item["claim_ref"],
+                                **({"match": item["match"]} if "match" in item else {}),
                             },
                         }
                     )
@@ -265,6 +267,8 @@ def request_detail(routing: PlanningRouting, parameters: Mapping[str, list[str]]
         _capability(conn)
         record = requests.get(conn, _one(parameters, "id"))
         _request_item(conn, record, space_ref["space_key"])
+        if conn is routing.conn:
+            author_sessions.enrich(conn, {"request": record})
     return {
         "interface_version": "valkama-planning-requests",
         "target": _target(routing, space_ref, record["reference"]),
@@ -374,9 +378,13 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
         key=lambda entry: (entry["request"]["created_at"], entry["request"]["request_id"]),
         reverse=True,
     )
+    page = items[offset : offset + limit]
+    local = [item["request"] for item in page if item["target"]["writable"]]
+    author_sessions.enrich(routing.conn, {"requests": local})
+    author_sessions.name_askers(routing.conn, local)
     return {
         "interface_version": "valkama-planning-requests",
-        "items": items[offset : offset + limit],
+        "items": page,
         "coverage": coverage,
         "limit": limit,
         "total": len(items),
@@ -567,6 +575,8 @@ def request_command(routing: PlanningRouting, path: str, payload: dict) -> dict:
             if answer is None:
                 raise api.PlanningHttpError(400, "invalid_request", "unknown_request_operation")
             record = answer[1]
+            if conn is routing.conn:
+                author_sessions.enrich(conn, {"request": record})
     return {
         "interface_version": "valkama-planning-requests",
         "target": _target(routing, space_ref, record["reference"]),

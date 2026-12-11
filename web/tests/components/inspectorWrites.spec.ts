@@ -13,7 +13,7 @@ import { fetchWorkItem } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
-import { getButton, workItemFixture } from '../fixtures/workItem.ts'
+import { getButton, stateOf, workItemFixture } from '../fixtures/workItem.ts'
 import { hintOf } from '../support/hint.ts'
 import {
   choose,
@@ -48,6 +48,89 @@ const transitions = (writes: ReturnType<typeof serveWrites>) =>
 
 describe('inspector writes and their refusals', () => {
   useInspectorHarness()
+
+  it('restores a field at the acknowledged revision and never changes the holder', async () => {
+    let current = { ...workItemFixture('Owned by another session', 4), claim_ref: 'claude' }
+    const writes = serveWrites({
+      '/api/planning/work-item/update': (body) => {
+        expect(body.expected_revision).toBe(current.revision)
+        current = { ...current, labels: body.labels as string[], revision: current.revision + 1 }
+        vi.mocked(fetchWorkItem).mockResolvedValue(current)
+        return json(current)
+      },
+    })
+    const wrapper = mountInspector(current)
+    await flushPromises()
+    wrapper.getComponent({ name: 'InspectorFacts' }).vm.$emit('fact', { labels: ['review'] })
+    await flushPromises()
+    await getButton(wrapper, 'Restore previous labels').trigger('click')
+    await flushPromises()
+    expect(writes.map((entry) => entry.body)).toEqual([
+      { id: current.work_item_id, author: 'user', labels: ['review'], expected_revision: 4 },
+      { id: current.work_item_id, author: 'user', labels: [], expected_revision: 5 },
+    ])
+    expect(current.claim_ref).toBe('claude')
+    expect(wrapper.text()).not.toContain('Restore previous labels')
+    wrapper.unmount()
+  })
+
+  it('keeps an intervening agent edit, explains the refusal and leaves text undo to the editor', async () => {
+    const item = workItemFixture('Reranked', 4)
+    let current: WorkItem = item
+    const writes = serveWrites({
+      '/api/planning/work-item/update': (body) => {
+        if (body.expected_revision !== current.revision)
+          return json(
+            { error: { code: 'revision_conflict', message: 'Expected revision 5, found 6' } },
+            409,
+          )
+        current = { ...item, priority: 'urgent', revision: 5 }
+        vi.mocked(fetchWorkItem).mockResolvedValue(current)
+        return json(current)
+      },
+    })
+    const wrapper = mountInspector(item)
+    await flushPromises()
+    wrapper.getComponent({ name: 'InspectorFacts' }).vm.$emit('fact', { priority: 'urgent' })
+    await flushPromises()
+    const editor = wrapper.get('textarea[aria-label="Comment"]')
+    const nativeUndo = new KeyboardEvent('keydown', {
+      bubbles: true,
+      cancelable: true,
+      key: 'z',
+      ctrlKey: true,
+    })
+    expect(editor.element.dispatchEvent(nativeUndo)).toBe(true)
+    expect(writes).toHaveLength(1)
+    current = { ...current, priority: 'low', revision: 6, claim_ref: 'agent' }
+    vi.mocked(fetchWorkItem).mockResolvedValue(current)
+    await getButton(wrapper, 'Restore previous priority').trigger('click')
+    await flushPromises()
+    expect(writes.map((entry) => entry.body.expected_revision)).toEqual([4, 5])
+    expect(wrapper.get('.refusal').text()).toContain('The later edit was kept')
+    expect(wrapper.text()).not.toContain('Restore previous priority')
+    expect(current.priority).toBe('low')
+    expect(current.claim_ref).toBe('agent')
+    wrapper.unmount()
+  })
+
+  it('does not offer to put a removed label back on a triage task it could accept', async () => {
+    const initial = workItemFixture('Triage', 4)
+    const item: WorkItem = {
+      ...initial,
+      labels: ['auto'],
+      state: { ...stateOf(initial), key: 'triage', category: 'triage' },
+    }
+    serveWrites({
+      '/api/planning/work-item/update': () => json({ ...item, labels: [], revision: 5 }),
+    })
+    const wrapper = mountInspector(item)
+    await flushPromises()
+    wrapper.getComponent({ name: 'InspectorFacts' }).vm.$emit('fact', { labels: [] })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Restore previous labels')
+    wrapper.unmount()
+  })
 
   it('shows a refused move in the server’s words, with its next step and a confirmed override', async () => {
     const item = workItemFixture('Close me', 4)

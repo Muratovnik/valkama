@@ -13,6 +13,7 @@ import type { LiveWork } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import { signOf } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
 
 import SessionSign from '@/shared/ui/SessionSign.vue'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const { live } = defineProps<{
   live: LiveWork
@@ -20,11 +21,15 @@ const { live } = defineProps<{
 
 const liveWord = useLiveWord()
 const word = computed(() => liveWord(live))
+const detail = computed(() =>
+  live.state === 'waiting' && live.asks && live.wait_reason ? liveWord(live, true) : undefined,
+)
 const sign = computed(() => signOf(live))
 </script>
 
 <template>
   <span
+    v-tooltip.name="detail"
     class="graph-live"
     :data-live="sign"
   >

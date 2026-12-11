@@ -37,6 +37,16 @@ describe('the executor on a tile', () => {
       // is over, long or not.
       [{ state: 'waiting', long: false, asks: true }, 'asks', 'workItem.facet.heldAsking'],
       [{ state: 'waiting', long: true, asks: true }, 'asks', 'workItem.facet.heldAsking'],
+      [
+        { state: 'waiting', long: false, asks: true, wait_reason: 'permission' },
+        'asks',
+        'workItem.facet.waitReason.permission',
+      ],
+      [
+        { state: 'waiting', long: true, asks: true, wait_reason: 'question' },
+        'asks',
+        'workItem.facet.waitReason.question',
+      ],
       [{ state: 'waiting', long: false, asks: false }, 'waiting', 'workItem.facet.heldWaiting'],
       [{ state: 'waiting', long: true, asks: false }, 'waiting', 'workItem.facet.heldWaiting'],
     ] as const

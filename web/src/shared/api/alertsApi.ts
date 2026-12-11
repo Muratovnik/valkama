@@ -86,6 +86,7 @@ export interface AlertPresence {
   hub_open: boolean
   page_id: string
   work_item_id: string | null
+  request_ids?: string[]
 }
 
 /** Whichever words the server's refusal carries; the surfaces do not all answer alike. */

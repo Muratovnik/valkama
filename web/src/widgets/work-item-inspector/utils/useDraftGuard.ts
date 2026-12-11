@@ -20,8 +20,14 @@ import { registerLeaveCheck } from '@/shared/lib/leaveGuard.ts'
 
 export type DraftKind = 'answer' | 'comment' | 'description' | 'outcome' | 'reply' | 'resolution'
 
+interface Recovery {
+  forget: () => void
+  save: () => boolean
+}
+
 interface DraftSource {
   kind: DraftKind
+  recovery?: Recovery
   dirty: () => boolean
 }
 
@@ -76,7 +82,28 @@ export function provideDraftGuard() {
   }
 
   const keep = () => answer?.(false)
-  const discard = () => answer?.(true)
+  const storageError = ref(false)
+  const changed = computed(() => [...sources.values()].filter((source) => source.dirty()))
+  const recoverable = computed(
+    () => changed.value.length > 0 && changed.value.every((s) => s.recovery),
+  )
+  function discard() {
+    for (const source of changed.value) source.recovery?.forget()
+    answer?.(true)
+  }
+  function stash() {
+    if (!recoverable.value) return
+    storageError.value = !changed.value.every((source) => source.recovery?.save())
+    if (!storageError.value) answer?.(true)
+  }
+  function saveOnReload() {
+    for (const source of changed.value) source.recovery?.save()
+  }
+  watch(asking, () => {
+    storageError.value = false
+  })
+  window.addEventListener('pagehide', saveOnReload)
+  onBeforeUnmount(() => window.removeEventListener('pagehide', saveOnReload))
 
   /**
    * A discard the operator already answered, for the navigation it starts. The
@@ -122,14 +149,14 @@ export function provideDraftGuard() {
     window.removeEventListener('beforeunload', holdUnload)
   })
 
-  return { asking, discard, keep, leave, unsaved }
+  return { asking, discard, keep, leave, unsaved, stash, recoverable, storageError }
 }
 
 /** A section's side: it says what its draft is and when it differs from what is saved. */
-export function useDraftSource(kind: DraftKind, dirty: () => boolean) {
+export function useDraftSource(kind: DraftKind, dirty: () => boolean, recovery?: Recovery) {
   const registry = inject(DRAFTS, null)
   if (registry === null) return
   const id = Symbol(kind)
-  registry.register(id, { kind, dirty })
+  registry.register(id, { kind, dirty, recovery })
   onBeforeUnmount(() => registry.unregister(id))
 }

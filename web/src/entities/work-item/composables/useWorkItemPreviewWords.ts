@@ -14,6 +14,7 @@ import { surfaceMarks } from '@/entities/work-item/utils/facets.ts'
 import type { FacetId, FacetMark } from '@/entities/work-item/utils/facets.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
+import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 
 /** Why the card has no item to show: what a read answered instead of a record. */
 type PreviewFailure = Exclude<PreviewRead['status'], 'ready'>
@@ -32,6 +33,7 @@ export interface WorkItemPreviewSubject {
   since?: number | null
   /** The space's name, for an item from a space other than the open one. */
   space?: string | null
+  target?: PlanningTarget
   /** The reference of an open item this one waits on, where the caller knows it. */
   waitingOn?: string | null
 }

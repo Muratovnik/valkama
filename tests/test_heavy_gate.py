@@ -26,6 +26,7 @@ from pathlib import Path
 from unittest import mock
 
 import tests
+from server import processes
 from tests import heavy_gate, heavy_gate_double, legacy_lock, parallel
 from tests.test_legacy_lock import DEADLINE_SECONDS, earlier_whole_machine_run
 
@@ -439,11 +440,7 @@ def _running(pid: int) -> bool:
             return _winapi.WaitForSingleObject(handle, 0) != _winapi.WAIT_OBJECT_0
         finally:
             _winapi.CloseHandle(handle)
-    try:
-        os.kill(pid, 0)
-    except OSError:
-        return False
-    return True
+    return processes.posix_running(pid)
 
 
 @unittest.skipUnless(sys.platform == "win32", "a process is watched through its handle there")
@@ -476,6 +473,33 @@ class WatchedTests(unittest.TestCase):
         self.assertTrue(gone(os.getpid(), before=mine))
         self.assertFalse(gone(os.getppid(), before=mine))
         self.assertTrue(gone(0x7FFFFFF0))  # a pid that does not exist
+
+
+@unittest.skipUnless(sys.platform == "linux" and hasattr(os, "pidfd_open"), "Linux pid descriptors")
+class UnreapedTests(unittest.TestCase):
+    def test_a_child_exits_before_its_parent_collects_the_status(self) -> None:
+        with (
+            subprocess.Popen(
+                [sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE
+            ) as child,
+            heavy_gate.Watched(child.pid) as watched,
+        ):
+            self.assertFalse(watched.gone())
+            assert child.stdin is not None
+            child.stdin.close()
+            deadline = time.monotonic() + DEADLINE_SECONDS
+            while not os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG):
+                self.assertLess(time.monotonic(), deadline, "the child never exited")
+                time.sleep(0.01)
+            # The pid still exists, but its lease should already be released.
+            os.kill(child.pid, 0)
+            self.assertTrue(watched.gone())
+            self.assertFalse(_running(child.pid))
+            if Path("/proc/self/stat").is_file():
+                with mock.patch.object(os, "pidfd_open", side_effect=PermissionError):
+                    self.assertTrue(_running(os.getpid()))
+                    self.assertFalse(_running(child.pid))
+            self.assertEqual(0, child.wait(DEADLINE_SECONDS))
 
 
 class AbandonedWaitTests(GateCase):

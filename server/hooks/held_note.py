@@ -329,7 +329,7 @@ def _open(path: str) -> sqlite3.Connection | None:
     import os
     import sqlite3
 
-    from .. import store
+    from .. import store, store_shape
     from ..sqlite_uri import file_uri
     from . import light
 
@@ -341,9 +341,10 @@ def _open(path: str) -> sqlite3.Connection | None:
         return None
     try:
         current = int(conn.execute("PRAGMA user_version").fetchone()[0])
+        compatible = current == store.STORE_SCHEMA_VERSION and store_shape.matches(conn)
     except sqlite3.Error:
-        current = None
-    if current != store.STORE_SCHEMA_VERSION:
+        compatible = False
+    if not compatible:
         conn.close()
         return None
     conn.row_factory = sqlite3.Row

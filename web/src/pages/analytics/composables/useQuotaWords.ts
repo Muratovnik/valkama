@@ -221,7 +221,12 @@ export function useQuotaWords() {
    */
   function forecast(window: QuotaShareWindow, today: string) {
     const found = window.forecast
-    if (!found) return t('analytics.quota.forecast.none')
+    if (!found)
+      return t(
+        window.resets_at === null
+          ? 'analytics.quota.forecast.noReset'
+          : 'analytics.quota.forecast.none',
+      )
     if ('low_percent' in found) return range(window, found, today)
     if (found.outcome === 'spent') return t('analytics.quota.forecast.spent')
     if (found.outcome === 'runs_out' && found.runs_out_at)

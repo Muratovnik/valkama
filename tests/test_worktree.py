@@ -29,7 +29,7 @@ class WorktreeCase(unittest.TestCase):
         self.main = self.base / "main"
         self.main.mkdir()
         self.git(self.main, "init", "-q", "-b", "main")
-        (self.main / ".gitignore").write_bytes(b"node_modules/\n")
+        (self.main / ".gitignore").write_bytes(b"node_modules\n")
         for name, lock in (("web", WEB_LOCK), ("desktop", DESKTOP_LOCK)):
             (self.main / name).mkdir()
             (self.main / name / "package-lock.json").write_bytes(lock)

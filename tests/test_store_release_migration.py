@@ -18,15 +18,18 @@ import sqlite3
 import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from server import cli, store, store_steps
 from server.analytics import store as analytics_store
 from server.analytics import uses
 from server.hooks import light
+from server.ops import doctor
 from server.planning import store as planning_store
 from server.telemetry import liveness, usage_reread, usage_store
 from tests import schema17, schema25, schema30
+from tests.test_store_schema_pin import declaration_digest
 
 DAY = "2030-03-04"
 
@@ -67,6 +70,11 @@ class ReleaseMigrationTests(unittest.TestCase):
         with store.read_only(self.path) as conn:
             return [tuple(row) for row in conn.execute(sql)]
 
+    def test_doctor_names_the_migration_for_the_older_store(self) -> None:
+        check = next(row for row in doctor._store_checks() if row["id"] == "store-schema")
+        self.assertEqual("warn", check["status"])
+        self.assertIn("valkama migrate 3.1", check["fix"])
+
     def test_a_store_3_0_left_is_refused_untouched_until_the_migration(self) -> None:
         before = self.digest()
         with self.assertRaises(store.ReleaseMigrationRequiredError) as raised:
@@ -97,6 +105,9 @@ class ReleaseMigrationTests(unittest.TestCase):
                 "watches",
                 "option-results",
                 "watch-outcomes",
+                "check-receipts",
+                "description-versions",
+                "mcp-activity",
             ],
             list(steps),
         )
@@ -116,6 +127,15 @@ class ReleaseMigrationTests(unittest.TestCase):
             ["usage_run_states", "usage_run_calls"], steps["usage-timeline"]["result"]["tables"]
         )
         self.assertEqual(["usage_run_call_holds"], steps["usage-holds"]["result"]["tables"])
+        self.assertEqual(["analytics_tunnel_reads"], steps["mcp-activity"]["result"]["tables"])
+        self.assertEqual([(0,)], self.read("SELECT count(*) FROM analytics_tunnel_reads"))
+        self.assertEqual(
+            [("execution_events_write_item",), ("execution_events_write_time",)],
+            self.read(
+                "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='execution_events'"
+                " AND name GLOB 'execution_events_write_*' ORDER BY name"
+            ),
+        )
         self.assertEqual(
             {"tables": ["work_item_watches"], "events": "widened"}, steps["watches"]["result"]
         )
@@ -127,7 +147,7 @@ class ReleaseMigrationTests(unittest.TestCase):
             {"columns": ["work_item_watches.outcome_key", "work_item_watches.outcome_values"]},
             steps["watch-outcomes"]["result"],
         )
-        self.assertEqual([(33,)], self.read("PRAGMA user_version"))
+        self.assertEqual([(34,)], self.read("PRAGMA user_version"))
         self.assertEqual(
             {
                 "kinds": [
@@ -335,7 +355,10 @@ class Release32MigrationTests(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         schema30.build(self.path)
-        with contextlib.closing(sqlite3.connect(self.path)) as conn:
+        self.seed(self.path)
+
+    def seed(self, path: str) -> None:
+        with contextlib.closing(sqlite3.connect(path)) as conn:
             conn.execute(
                 "INSERT INTO planning_spaces(planning_space_id, name, key) VALUES ('s1', 'Main', 'MAIN')"
             )
@@ -370,6 +393,213 @@ class Release32MigrationTests(unittest.TestCase):
         with store.read_only(self.path) as conn:
             return [tuple(row) for row in conn.execute(sql)]
 
+    def test_missing_picture_stops_migration_and_repaired_source_restores(self) -> None:
+        from tests.test_planning_images import png
+
+        data = png(5)
+        digest = hashlib.sha256(data).hexdigest()
+        with contextlib.closing(sqlite3.connect(self.path)) as conn:
+            conn.execute(
+                "INSERT INTO work_item_images(work_item_id, sha256, media_type, size)"
+                " VALUES('i1', ?, 'image/png', ?)",
+                (digest, len(data)),
+            )
+            conn.commit()
+        folder = Path(self.home, "images")
+        folder.mkdir()
+        [(scope,)] = self.read("SELECT data_scope_id FROM platform_store_metadata")
+        (folder / ".store").write_text(scope, encoding="utf-8")
+        before = self.digest()
+        with self.assertRaisesRegex(RuntimeError, "image"):
+            store.migrate_release_3_2(self.path)
+        self.assertEqual(before, self.digest())
+        self.assertEqual([(30,)], self.read("PRAGMA user_version"))
+        self.assertEqual([], list(Path(self.home, "backups").glob("*.sqlite3")))
+
+        (folder / digest).write_bytes(data)
+        result = store.migrate_release_3_2(self.path)
+        point = Path(result["recovery_point"])
+        pictures = point.with_suffix(".images")
+        self.assertEqual(data, (pictures / digest).read_bytes())
+        self.assertEqual(
+            "backups-available", doctor._backup_check(self.path)["presentation"]["code"]
+        )
+        for broken in (b"corrupt", None):
+            with self.subTest(broken=broken):
+                if broken is None:
+                    (pictures / digest).unlink()
+                else:
+                    (pictures / digest).write_bytes(broken)
+                self.assertEqual(
+                    "backups-unreadable", doctor._backup_check(self.path)["presentation"]["code"]
+                )
+
+    def test_doctor_rejects_another_stores_copy_or_a_wrong_schema(self) -> None:
+        result = store.migrate_release_3_2(self.path)
+        point = Path(result["recovery_point"])
+        self.assertEqual(
+            "backups-available", doctor._backup_check(self.path)["presentation"]["code"]
+        )
+        with contextlib.closing(sqlite3.connect(point)) as conn:
+            conn.execute("PRAGMA user_version=25")
+        self.assertEqual(
+            "backups-unreadable", doctor._backup_check(self.path)["presentation"]["code"]
+        )
+        with contextlib.closing(sqlite3.connect(point)) as conn:
+            conn.execute("PRAGMA user_version=30")
+            conn.execute(
+                "UPDATE platform_store_metadata SET data_scope_id='54ec1344-049b-4dc7-ae47-ce4d691427cb'"
+            )
+            conn.commit()
+        self.assertEqual(
+            "backups-unreadable", doctor._backup_check(self.path)["presentation"]["code"]
+        )
+
+    def test_missing_snapshot_after_upgrade_and_a_restore_to_the_old_generation(self) -> None:
+        result = store.migrate_release_3_2(self.path)
+        self.assertEqual("migrated", result["status"])
+        self.assertEqual(
+            "backups-available", doctor._backup_check(self.path)["presentation"]["code"]
+        )
+        point = Path(result["recovery_point"])
+        saved = Path(self.home, "untouched.sqlite3")
+        shutil.copyfile(point, saved)
+        shutil.rmtree(point.parent)
+        check = doctor._backup_check(self.path)
+        self.assertEqual(
+            ("warn", "backups-missing"), (check["status"], check["presentation"]["code"])
+        )
+        shutil.copyfile(saved, self.path)
+        self.assertEqual("3.1", store.store_generation(self.path))
+        self.assertEqual(
+            "backups-history-unknown", doctor._backup_check(self.path)["presentation"]["code"]
+        )
+
+    def test_original_schema_30_backed_up_restored_and_reopened(self) -> None:
+        self.migrate_30_with_checklist(early=True)
+
+    def test_schema_30_with_context_counts_backed_up_restored_and_reopened(self) -> None:
+        self.migrate_30_with_checklist(early=False)
+
+    def migrate_30_with_checklist(self, *, early: bool) -> None:
+        with contextlib.closing(sqlite3.connect(self.path)) as conn:
+            if early:
+                # The earlier schema-30 build did not yet count context CLI and MCP reads.
+                sql = conn.execute(
+                    "SELECT sql FROM sqlite_master WHERE name='analytics_surface_uses'"
+                ).fetchone()[0]
+                conn.execute("ALTER TABLE analytics_surface_uses RENAME TO old_counts")
+                conn.execute(sql.replace(", 'context_cli', 'context_mcp'", ""))
+                conn.execute("INSERT INTO analytics_surface_uses SELECT * FROM old_counts")
+                conn.execute("DROP TABLE old_counts")
+            checklist = '[{"id":1,"text":"Writes the result","done":false}]'
+            conn.execute("UPDATE work_items SET checklist=? WHERE work_item_id='i1'", (checklist,))
+            conn.commit()
+            expected = (
+                "d3132ccf10a8630eb810df39c892db306436d8ef1ff6b348751dd96fed89006b"
+                if early
+                else "4635aa19a62b6eace50d004ac8185ebe659869b7aa32d3b58676fba53042c3ed"
+            )
+            self.assertEqual(expected, declaration_digest(conn))
+        report = store.migrate_release_3_2(self.path)
+        self.assertEqual({"from": 30, "to": 34}, report["schema"])
+        self.assertNotIn("read_again", report)
+        self.assertEqual([(checklist,)], self.read("SELECT checklist FROM work_items"))
+        self.assertEqual([(3,)], self.read("SELECT count FROM analytics_surface_uses"))
+        self.assertEqual([(0,)], self.read("SELECT count(*) FROM work_item_check_receipts"))
+        self.assertEqual("current", store.migrate_release_3_2(self.path)["status"])
+        restored = self.path + "-restored"
+        shutil.copyfile(report["recovery_point"], restored)
+        self.assertEqual("3.1", store.store_generation(restored))
+        with store.read_only(restored) as conn:
+            self.assertEqual(
+                checklist, conn.execute("SELECT checklist FROM work_items").fetchone()[0]
+            )
+        self.assertEqual("migrated", store.migrate_release_3_2(restored)["status"])
+
+    def test_schema_33_preserves_watch_and_answer_history_after_rollback_and_retry(self) -> None:
+        preview = os.path.join(self.home, "preview.sqlite3")
+        fixture = Path(__file__).parent / "fixtures" / "store-schema-33.sql"
+        schema25.build(preview, fixture=fixture, version=33)
+        self.seed(preview)
+        result = '[{"status":"applied","option_id":"one"}]'
+        with contextlib.closing(sqlite3.connect(preview)) as conn:
+            self.assertEqual(
+                "2d09b986b83b0a57f53836ac4482cb5d5c43a0438755d86fd0b8f2664bd886a8",
+                declaration_digest(conn),
+            )
+            conn.execute(
+                "INSERT INTO work_item_requests(request_id, work_item_id, kind, prompt, fields_json,"
+                " author, created_at, status, option_results)"
+                " VALUES('q1','i1','question','Keep it?','[]','owner',?,'answered',?)",
+                (DAY, result),
+            )
+            conn.execute(
+                "INSERT INTO work_item_watches(watch_id, work_item_id, condition, request_id,"
+                " action, wakes, session_id, since, expires_at, state, ended_at, outcome_key,"
+                " outcome_values) VALUES('w1','i1','answer','q1','wake','all','session',"
+                " ?,?,'fired',?,'old-key','{}')",
+                (DAY, DAY, DAY),
+            )
+            conn.commit()
+        self.assertEqual("3.2 preview", store.store_generation(preview))
+        with self.assertRaises(store.Release32MigrationRequiredError):
+            store.connect(preview)
+        without_history = tuple(s for s in store.LINE_3_2_STEPS if s.name != "description-versions")
+        with (
+            mock.patch.object(store, "LINE_3_2_STEPS", without_history),
+            self.assertRaises(store_steps.RunFailedError),
+        ):
+            store.migrate_release_3_2(preview)
+        with store.read_only(preview) as conn:
+            self.assertEqual(33, conn.execute("PRAGMA user_version").fetchone()[0])
+            self.assertIsNone(
+                conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='work_item_check_receipts'"
+                ).fetchone()
+            )
+        report = store.migrate_release_3_2(preview)
+        self.assertEqual({"from": 33, "to": 34}, report["schema"])
+        self.assertEqual(
+            {"check-receipts", "description-versions", "mcp-activity"},
+            {s["name"] for s in report["steps"] if s["needed"] and s["name"] != "rows-before"},
+        )
+        self.assertEqual("current", store.migrate_release_3_2(preview)["status"])
+        restored = preview + "-restored"
+        shutil.copyfile(report["recovery_point"], restored)
+        for path, version in ((preview, 34), (restored, 33)):
+            with self.subTest(version=version), store.read_only(path) as conn:
+                self.assertEqual(version, conn.execute("PRAGMA user_version").fetchone()[0])
+                self.assertEqual(
+                    ("fired", "old-key", "{}"),
+                    conn.execute(
+                        "SELECT state,outcome_key,outcome_values FROM work_item_watches"
+                    ).fetchone(),
+                )
+                self.assertEqual(
+                    result,
+                    conn.execute("SELECT option_results FROM work_item_requests").fetchone()[0],
+                )
+        self.assertEqual("migrated", store.migrate_release_3_2(restored)["status"])
+
+    def test_schema_33_stamp_without_preview_tables_is_refused_before_backup(self) -> None:
+        with contextlib.closing(sqlite3.connect(self.path)) as conn:
+            conn.execute("PRAGMA user_version=33")
+        before = self.digest()
+        with self.assertRaisesRegex(sqlite3.OperationalError, "schema-33 preview declaration"):
+            store.migrate_release_3_2(self.path)
+        self.assertEqual(before, self.digest())
+        self.assertFalse(os.path.exists(os.path.join(self.home, "backups")))
+        self.assertEqual("fail", doctor._store_checks()[0]["status"])
+        with self.assertRaisesRegex(SystemExit, "schema-33 preview declaration"):
+            cli.main(["migrate", "3.2", "--dry-run"])
+
+    def test_release_report_names_the_required_migration_without_writing(self) -> None:
+        before = self.digest()
+        with self.assertRaisesRegex(SystemExit, "valkama migrate 3.2"):
+            cli.main(["released", "--space", "MAIN", "--repo", self.home, "--range", "old..new"])
+        self.assertEqual(before, self.digest())
+
     def test_a_store_3_1_0_left_is_refused_untouched_until_the_migration(self) -> None:
         before = self.digest()
         with self.assertRaises(store.Release32MigrationRequiredError) as raised:
@@ -389,20 +619,29 @@ class Release32MigrationTests(unittest.TestCase):
         report = store.migrate_release_3_2()
 
         self.assertEqual("migrated", report["status"])
-        self.assertEqual({"from": 30, "to": 33}, report["schema"])
+        self.assertEqual({"from": 30, "to": 34}, report["schema"])
         self.assertEqual(
-            ["rows-before", "watches", "option-results", "watch-outcomes"],
+            [
+                "rows-before",
+                "analytics-kinds",
+                "watches",
+                "option-results",
+                "watch-outcomes",
+                "check-receipts",
+                "description-versions",
+                "mcp-activity",
+            ],
             [step["name"] for step in report["steps"]],
         )
         self.assertEqual(
-            {"tables": ["work_item_watches"], "events": "widened"}, report["steps"][1]["result"]
+            {"tables": ["work_item_watches"], "events": "widened"}, report["steps"][2]["result"]
         )
         self.assertEqual(
             ["fresh-shape", "integrity", "rows-kept", "second-run", "recovery-point"],
             [check["name"] for check in report["postconditions"]],
         )
         self.assertTrue(all(check["passed"] for check in report["postconditions"]))
-        self.assertEqual([(33,)], self.read("PRAGMA user_version"))
+        self.assertEqual([(34,)], self.read("PRAGMA user_version"))
         self.assertEqual(
             events, self.read("SELECT id, work_item_id, action, detail FROM work_item_events")
         )
@@ -592,8 +831,15 @@ class Release32MigrationTests(unittest.TestCase):
                 before = self.digest()
                 with self.assertRaises(store.StoreTooOldError):
                     store.connect()
-                with self.assertRaises(store.StoreTooOldError):
+                with self.assertRaises(store.StoreTooOldError) as rejected:
                     store.store_generation(self.path)
+                self.assertIn("development", str(rejected.exception))
+                self.assertNotIn("open it with Valkama 2.9", str(rejected.exception))
+                with self.assertRaises(store.StoreTooOldError):
+                    store.migrate_release_3_2(self.path)
+                check = next(row for row in doctor._store_checks() if row["id"] == "store-schema")
+                self.assertEqual("fail", check["status"])
+                self.assertEqual("store-schema-development", check["presentation"]["code"])
                 self.assertEqual(before, self.digest())
 
 

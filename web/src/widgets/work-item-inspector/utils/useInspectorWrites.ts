@@ -12,7 +12,7 @@
  * first, in a window or in place, and are the card's closing writes' (`provideInspectorClosing`),
  * which this provides for the card.
  */
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -57,6 +57,7 @@ export interface RefusalNotice {
 /** How a write is named if it is refused, and how it is carried through if overriding is allowed. */
 interface WriteContext {
   title: string
+  conflictTitle?: string
   /** An override the server accepts for exactly one refusal code. */
   force?: { label: string; overrides: string; question: string; run: () => Promise<unknown> }
   move?: StateMove
@@ -109,7 +110,7 @@ export function useInspectorWrites(options: {
       notice.value = {
         title:
           refusal.code === 'revision_conflict'
-            ? t('workItem.refusal.conflict')
+            ? (context?.conflictTitle ?? t('workItem.refusal.conflict'))
             : (context?.title ?? t('workItem.refusal.generic')),
         reason: refusal.message,
         guards: refusal.guards,
@@ -191,34 +192,76 @@ export function useInspectorWrites(options: {
     })
   }
 
+  type FieldEdit = Exclude<FactChange, { state: string }>
+  const receipt = ref<{ before: FieldEdit; id: string; revision: number } | null>(null)
+  let place = 0
+  watch(
+    [options.reference, options.writable],
+    () => {
+      place++
+      receipt.value = null
+    },
+    { flush: 'sync' },
+  )
+  const undoLabel = computed(() => {
+    const saved = receipt.value
+    if (!saved || !options.writable() || saved.id !== options.item.value?.work_item_id) return ''
+    return t('priority' in saved.before ? 'workItem.head.undoPriority' : 'workItem.head.undoLabels')
+  })
+
   function changeFacts(change: FactChange) {
-    if ('state' in change) moveTo(change.state)
-    else if ('priority' in change) setPriority(change.priority)
-    else setLabels(change.labels)
-  }
-
-  function setPriority(priority: string) {
-    if (!priority || priority === options.item.value?.priority) return
-    void write(() => updateWorkItemFacts({ id: options.reference(), priority }), {
-      title: t('workItem.refusal.priority'),
-    })
-  }
-
-  /**
-   * The whole list, at the revision it was read at: a label attached or taken off elsewhere
-   * meanwhile is a conflict the card re-reads, not a change this one silently undoes.
-   */
-  function setLabels(labels: readonly string[]) {
+    if ('state' in change) {
+      moveTo(change.state)
+      return
+    }
     const item = options.item.value
-    if (!item) return
+    if (!item || item.reference !== options.reference()) return
+    if ('priority' in change && (!change.priority || change.priority === item.priority)) return
+    const here = place
+    const before: FieldEdit =
+      'priority' in change ? { priority: item.priority } : { labels: [...item.labels] }
     void write(
-      () =>
-        updateWorkItemFacts({
-          id: options.reference(),
-          labels,
+      async () => {
+        const after = await updateWorkItemFacts({
+          id: item.work_item_id,
           expected_revision: item.revision,
-        }),
-      { title: t('workItem.refusal.labels') },
+          ...change,
+        })
+        if (here !== place || after.work_item_id !== item.work_item_id) return
+        receipt.value = null
+        // An automatic acceptance changes more than the labels. Adding a removed label
+        // back to a triage task could also accept it under the space's current rule.
+        if (after.revision !== item.revision + 1 || after.state?.key !== item.state?.key) return
+        if ('labels' in before) {
+          const removed = before.labels.some((label) => !after.labels.includes(label))
+          const added = after.labels.some((label) => !before.labels.includes(label))
+          if (!added && !removed) return
+          if (removed && !after.acceptance && after.state?.category === 'triage') return
+        }
+        receipt.value = { id: after.work_item_id, revision: after.revision, before }
+      },
+      { title: t('priority' in change ? 'workItem.refusal.priority' : 'workItem.refusal.labels') },
+    )
+  }
+
+  function undoFact() {
+    const saved = receipt.value
+    if (!saved || !undoLabel.value) return
+    void write(
+      async () => {
+        try {
+          await updateWorkItemFacts({
+            id: saved.id,
+            expected_revision: saved.revision,
+            ...saved.before,
+          })
+        } catch (error_) {
+          if (planningRefusal(error_)?.code === 'revision_conflict') receipt.value = null
+          throw error_
+        }
+        receipt.value = null
+      },
+      { title: t('workItem.head.undoRefused'), conflictTitle: t('workItem.head.undoConflict') },
     )
   }
 
@@ -260,5 +303,10 @@ export function useInspectorWrites(options: {
     release,
     takeOver,
     tick,
+    undoFact,
+    undoLabel,
+    forgetUndo: () => {
+      receipt.value = null
+    },
   }
 }

@@ -16,7 +16,7 @@ import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import { answerInputRequest } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { i18n, messages } from '@/shared/i18n/index.ts'
 
 import { firstAnswer, requestEntry } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
@@ -26,10 +26,13 @@ vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
   answerInputRequest: vi.fn(),
 }))
 
-const WARNING = 'this review question no longer applies: TASK-7 is not in review'
+const WARNING =
+  'this review question no longer applies: TASK-7 is not in review, so the answer moved nothing'
+const OLD_QUESTION =
+  'this review question no longer applies: TASK-7 answers only the latest review question asked on it, so the answer moved nothing'
 const SHOWN = {
-  en: 'This question no longer applies to TASK-7: your answer is recorded and changed nothing.',
-  ru: 'Этот вопрос больше не относится к TASK-7: ответ записан, но ничего не изменил.',
+  en: 'This question no longer applies to TASK-7: your answer is recorded and changed nothing. The task is no longer in review.',
+  ru: 'Этот вопрос больше не относится к TASK-7: ответ записан, но ничего не изменил. Задача больше не на проверке.',
 }
 
 /** A review question, as the server asks it, waiting for the owner. */
@@ -83,7 +86,19 @@ function card(locale: 'en' | 'ru' = 'en') {
       },
     },
     attachTo: document.body,
-    global: { plugins: [createI18n({ legacy: false, locale, messages })] },
+    global: {
+      plugins: [
+        createI18n({
+          legacy: false,
+          locale,
+          messages,
+          datetimeFormats: {
+            en: i18n.global.getDateTimeFormat('en'),
+            ru: i18n.global.getDateTimeFormat('ru'),
+          },
+        }),
+      ],
+    },
   })
   wrappers.push(wrapper)
   return wrapper
@@ -126,6 +141,48 @@ describe('an answer that carried nothing out', () => {
     await wrapper.setProps({ entry: answered({ revision: 2 }) })
     await flushPromises()
     expect(warning(wrapper).text()).toBe(SHOWN.en)
+  })
+
+  it('distinguishes a superseded review and preserves unknown server details as text', async () => {
+    const other = '<em>Unexpected warning</em>'
+    vi.mocked(answerInputRequest).mockResolvedValueOnce(
+      answered({ warnings: [OLD_QUESTION, other] }),
+    )
+    const wrapper = card('ru')
+    await send(wrapper)
+    expect(warning(wrapper).text()).toContain(
+      `У задачи есть более новый вопрос о проверке. ${other}`,
+    )
+    expect(warning(wrapper).text()).not.toContain(OLD_QUESTION)
+    expect(warning(wrapper).find('em').exists()).toBe(false)
+  })
+
+  it('never attributes an earlier warning to a new answer version', async () => {
+    vi.mocked(answerInputRequest).mockResolvedValueOnce(answered({ warnings: [WARNING] }))
+    const wrapper = card()
+    await send(wrapper)
+    expect(warning(wrapper).exists()).toBe(true)
+    await wrapper.setProps({
+      entry: answered({
+        revision: 3,
+        answer_version: 2,
+        answers: { answer: 'return' },
+        history: [
+          {
+            version: 1,
+            answers: { answer: 'accept' },
+            own: {},
+            field_notes: {},
+            note: '',
+            answered_by: 'user',
+            by_person: true,
+            answered_at: '2026-10-24T12:00:00Z',
+          },
+        ],
+      }),
+    })
+    await flushPromises()
+    expect(warning(wrapper).exists()).toBe(false)
   })
 
   it('says nothing after an answer that carried itself out', async () => {

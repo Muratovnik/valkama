@@ -109,7 +109,16 @@ class ProjectRegistryTests(unittest.TestCase):
 
     def test_v4_fixture_is_read_with_two_projects_of_one_space(self) -> None:
         fixture = Path(__file__).with_name("fixtures") / "valkama-projects-v4.fixture.json"
-        listing = project_registry.parse_registry(fixture.read_bytes())
+        raw = fixture.read_bytes()
+        if os.name != "nt":
+            # Project roots are host paths. Keep the Windows example intact on Windows.
+            project_data = json.loads(raw)
+            for project in project_data["projects"]:
+                root = project["canonical_root"]
+                self.assertTrue(root.startswith("C:\\workspace\\"))
+                project["canonical_root"] = root[2:].replace("\\", "/")
+            raw = json.dumps(project_data).encode()
+        listing = project_registry.parse_registry(raw)
         self.assertEqual("available", listing["status"])
         self.assertEqual(
             ["alpha", "alpha-tool", "beta"], [item["project_id"] for item in listing["projects"]]

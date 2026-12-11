@@ -21,7 +21,9 @@ def _refusal(winerror: int) -> PermissionError:
     """What a rename raises on Windows, on any platform these tests run on."""
 
     error = PermissionError(13, "Access is denied")
-    error.winerror = winerror  # type: ignore[attr-defined]
+    vars(error)["winerror"] = winerror
+    if os.name == "nt":
+        error.winerror = winerror
     return error
 
 
@@ -69,14 +71,27 @@ class LauncherTests(unittest.TestCase):
         self.temporary.cleanup()
 
     def install(self, *, platform_name: str | None = None, **options):
-        return launcher.install(
-            self.directory,
-            platform_name=platform_name or os.name,
-            python=sys.executable,
-            checkout=options.pop("checkout", self.checkout),
-            releases=self.releases,
-            **options,
-        )
+        with contextlib.ExitStack() as fixtures:
+            if platform_name == "nt" and os.name != "nt":
+                # A native POSIX executable has no drive. Windows inventory tests
+                # need the same drive-qualified interpreter in the command and
+                # the manifest. Keep listener classification and all guards real.
+                python = mock.MagicMock(spec=Path)
+                python.configure_mock(
+                    **{"__str__.return_value": r"C:\Program Files\Python\python.exe"}
+                )
+                python.is_file.return_value = True
+                fixtures.enter_context(
+                    mock.patch.object(launcher, "_environment_base", return_value=(True, python))
+                )
+            return launcher.install(
+                self.directory,
+                platform_name=platform_name or os.name,
+                python=sys.executable,
+                checkout=options.pop("checkout", self.checkout),
+                releases=self.releases,
+                **options,
+            )
 
     def listener_owner(
         self,

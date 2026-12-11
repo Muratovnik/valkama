@@ -61,6 +61,33 @@ describe('WorkItemComposer description', () => {
     document.body.innerHTML = ''
   })
 
+  it.each(['en', 'ru'])('inserts one editable bug outline on demand in %s', async (locale) => {
+    const wrapper = mountComposer(locale)
+    const field = wrapper.get<HTMLTextAreaElement>('textarea')
+    const label = locale === 'ru' ? '## Как воспроизвести' : '## Steps to reproduce'
+    const insert = wrapper.get('.composer-example')
+    await insert.trigger('click')
+    expect(field.element.value).toContain(label)
+    expect(document.activeElement).toBe(field.element)
+    expect(wrapper.find('.composer-example').exists()).toBe(false)
+    expect(createWorkItem).not.toHaveBeenCalled()
+    await typeDescription(wrapper, 'My own version')
+    await wrapper.get('input').setValue('A reproducible issue')
+    await field.trigger('keydown', { key: 'Enter', ctrlKey: true })
+    await flushPromises()
+    expect(createWorkItem).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ description: 'My own version' }),
+    )
+    expect(Object.keys(vi.mocked(createWorkItem).mock.calls[0][0])).not.toContain('due_at')
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('')
+    expect(wrapper.find('.composer-example').exists()).toBe(true)
+    await typeDescription(wrapper, ' ')
+    expect(wrapper.find('.composer-example').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('creates on Ctrl+Enter in the description, and only once there is a title', async () => {
     const wrapper = mountComposer()
     await typeDescription(wrapper, 'See **MAIN-12**')

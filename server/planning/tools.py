@@ -22,6 +22,7 @@ from . import (
     api,
     calls,
     commits,
+    continuation,
     deferral,
     groups,
     images,
@@ -31,6 +32,7 @@ from . import (
     model,
     option_actions,
     person_events,
+    planned_files,
     read_model,
     request_model,
     requests,
@@ -57,6 +59,10 @@ def _text(limit: int, **rest: object) -> dict:
 
 _INT = {"type": "integer"}
 _BOOL = {"type": "boolean"}
+_CONTINUATION = {
+    "type": "boolean",
+    "description": "Include the latest report, direct blockers, open threads and questions.",
+}
 _LABELS = {"type": "array", "items": _text(model.MAX_LABEL_LENGTH)}
 #: The label a list or a search keeps the items of.
 _LABEL_FILTER = {
@@ -805,7 +811,9 @@ TOOLS = [
         " or a compaction, your session's Valkama note names the items with one asked of"
         " it in Waiting for your answer. claim: the"
         " lease, with"
-        " expires_at. sections: the description's sections, by heading or, without"
+        " expires_at. description_versions: the last 20 replaced descriptions, newest first,"
+        " each with its revision, replaced_by and replaced_at. sections: the description's"
+        " sections, by heading or, without"
         " headings, by paragraph, each with its key and size; section reads the ones named,"
         " so a long description is refreshed without reading it all. Each comment names its"
         " parent in reply_to or reply_to_request (null on a root), by_person, resolution, a"
@@ -825,6 +833,11 @@ TOOLS = [
         READ_ONLY,
         {
             "id": WORK_ITEM_REFERENCE,
+            "continuation": _CONTINUATION,
+            "session_check": {
+                "type": "boolean",
+                "description": "Proved caller's remaining work here and unattached commits to check.",
+            },
             "parts": {
                 "anyOf": [_PART, {"type": "array", "items": _PART}],
                 "description": "What to read: card, the default, or any other part by"
@@ -1047,7 +1060,9 @@ TOOLS = [
         " released blocked task stays blocked, held by nobody. A transition to any state"
         " but an active or blocked one releases the item already: no release follows it."
         " The answer names the root of each project the task changes in project_roots:"
-        " read each one's instructions before editing it."
+        " read each one's instructions before editing it. A valkama-files block in the task"
+        " description declares repository-relative files; file_overlaps names each shared path,"
+        " the other active task and its holder."
         " The answer carries from_person when"
         " a person acted on the item in the interface since an agent last wrote to it:"
         " their words about this work, to read before the next step, each text whole up to"
@@ -1059,6 +1074,7 @@ TOOLS = [
         WRITES,
         {
             "id": WORK_ITEM_REFERENCE,
+            "continuation": _CONTINUATION,
             "author": _AUTHOR,
             "force": _FORCE,
             "release": _BOOL,
@@ -1109,6 +1125,7 @@ TOOLS = [
                 " registry; a task that names none is kept by no project.",
             },
             "author": _AUTHOR,
+            "continuation": _CONTINUATION,
         },
     ),
     _tool(
@@ -1363,6 +1380,25 @@ TOOLS = [
                                 "item_id": _STEP_ID,
                                 "done": _BOOL,
                                 "force": _FORCE,
+                                "evidence": {
+                                    "description": "Bind a run ID from the card's verification.runs, or explain why this condition has no check.",
+                                    "oneOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "receipt": {"type": "integer", "minimum": 1}
+                                            },
+                                            "required": ["receipt"],
+                                            "additionalProperties": False,
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {"skip": _text(400)},
+                                            "required": ["skip"],
+                                            "additionalProperties": False,
+                                        },
+                                    ],
+                                },
                             },
                             "required": ["item_id"],
                         },
@@ -1767,6 +1803,12 @@ TOOLS.extend(
                     "type": "string",
                     "enum": ["pending", "answered", "declined", "expired"],
                 },
+                "decision": {
+                    "type": "string",
+                    "maxLength": 160,
+                    "description": "Find previous human decisions within space or id, including"
+                    " superseded answers. Check by_person and history before relying on one.",
+                },
                 "answered_after": {
                     "type": "string",
                     "description": "An ISO timestamp with a timezone: only answers given after it,"
@@ -2019,6 +2061,8 @@ def _told(
 def _rooted(
     write: Callable[[sqlite3.Connection, Mapping[str, object]], object],
     claims: Callable[[Mapping[str, object]], bool],
+    *,
+    handoff: bool = False,
 ) -> Callable[[sqlite3.Connection, Mapping[str, object]], object]:
     """A write whose claim began or held the item answers with its `project_roots`.
 
@@ -2030,6 +2074,9 @@ def _rooted(
     """
 
     def run(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> object:
+        include = handoff and _is_verbose(arguments, "continuation")
+        if handoff and "continuation" in arguments:
+            arguments = {k: v for k, v in arguments.items() if k != "continuation"}
         answer = write(conn, arguments)
         if not claims(arguments) or not isinstance(answer, dict):
             return answer
@@ -2037,10 +2084,10 @@ def _rooted(
         if not isinstance(item, dict) or not isinstance(item.get("reference"), str):
             return answer
         claimed = read_model.item_row(conn, item["reference"])
-        return {
-            **answer,
-            "project_roots": item_projects.project_roots(conn, str(claimed["work_item_id"])),
-        }
+        extra = planned_files.claim_context(conn, claimed)
+        if include:
+            extra["continuation"] = continuation.read(conn, claimed)
+        return {**answer, **extra}
 
     return run
 
@@ -2132,6 +2179,12 @@ def _work_item(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> dic
     item = answer[1]["work_item"]
     if modes["unresolved"]:
         item["comments"] = [_unresolved_root(root) for root in item["comments"]]
+    if _is_verbose(arguments, "continuation"):
+        item["continuation"] = continuation.read(conn, read_model.item_row(conn, arguments["id"]))
+    if _is_verbose(arguments, "session_check"):
+        item["session_check"] = continuation.session_check(
+            conn, read_model.item_row(conn, arguments["id"])
+        )
     return item
 
 
@@ -2367,7 +2420,7 @@ def _request_list(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> 
 
     parameters = {
         name: [str(arguments[name])]
-        for name in ("space", "id", "status", "answered_after", "limit", "offset")
+        for name in ("space", "id", "status", "answered_after", "decision", "limit", "offset")
         if arguments.get(name) is not None
     }
     if arguments.get("addressed") is not None:
@@ -2441,8 +2494,9 @@ OPS: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], object]] = {
     "claim_work_item": _rooted(
         _acknowledged("/api/planning/work-item/claim", acknowledgements.claimed),
         lambda arguments: arguments.get("release") is not True,
+        handoff=True,
     ),
-    "claim_ready_work_item": _rooted(_claim_ready, lambda _arguments: True),
+    "claim_ready_work_item": _rooted(_claim_ready, lambda _arguments: True, handoff=True),
     "claim_work_item_checklist_item": _acknowledged(
         "/api/planning/work-item/checklist/claim", acknowledgements.step_changed
     ),

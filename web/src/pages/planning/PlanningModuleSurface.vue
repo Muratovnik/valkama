@@ -32,7 +32,7 @@
  * and only the stage under it waits. It used to give way to a page that said
  * «Loading», which took the view away for as long as the read ran.
  */
-import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useOpenCardModel } from '@/pages/planning/composables/useOpenCardModel.ts'
@@ -83,6 +83,7 @@ import {
   rejectResource,
   resolveResource,
 } from '@/shared/api/resourceState.ts'
+import { historyEventId } from '@/shared/api/turnResultApi.ts'
 import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 
@@ -246,7 +247,22 @@ const { openRecord, parent } = useOpenCardModel(model, open)
 /** The card on show, in the panel every host of a card shares. */
 const panel = useTemplateRef<InstanceType<typeof PlanningCardPanel>>('panel')
 /** The workspace owns the filter; the card's label chips reach it here. */
-const workspace = useTemplateRef<{ toggleFilter: (token: WorkFilterToken) => void }>('workspace')
+const workspace = useTemplateRef<InstanceType<typeof PlanningWorkspace>>('workspace')
+const triageFocus = ref<string | null>(null)
+function nextTriage(reference: string | null) {
+  triageFocus.value = reference
+  if (reference) openItem(reference)
+  else closeItem()
+}
+watch(open, (reference) => {
+  if (reference !== triageFocus.value) triageFocus.value = null
+})
+watch(open, (reference, previous) => {
+  if (!reference && previous)
+    nextTick(() => {
+      if (!open.value) workspace.value?.returnToList()
+    })
+})
 const filterFromCard = (token: WorkFilterToken) => workspace.value?.toggleFilter(token)
 
 const selectedId = computed(() => openRecord.value?.work_item_id ?? null)
@@ -256,6 +272,7 @@ const shownCard = computed((): PlanningCardProps | null =>
   open.value && boundSpaceResourceRef.value
     ? {
         reference: open.value,
+        historyEvent: historyEventId(props.route.state?.history_event, open.value),
         resourceRef: boundSpaceResourceRef.value,
         projectId: workspaceProject.value,
         refreshToken: cardVersion.value,
@@ -266,8 +283,13 @@ const shownCard = computed((): PlanningCardProps | null =>
         parent: parent.value,
         ownChain: ownChain.value,
         kind: openRecord.value?.kind,
+        timing: openRecord.value?.timing,
+        neighbours: workspace.value?.neighbours(open.value),
         questionAsked: props.questionAsked,
         onChanged: loadPlanning,
+        triageQueue: writable.value ? workspace.value?.triageQueue : null,
+        triageFocus: open.value === triageFocus.value,
+        onTriageNext: nextTriage,
         onChain: showChain,
         onFilter: filterFromCard,
         onQuestionTaken: () => emit('question-taken'),
@@ -416,7 +438,7 @@ function show(reference: string | null) {
 }
 
 // References written in this space's texts open its items (see the composable).
-usePlanningReferenceLinks(boundSpace, model, openFromPage)
+usePlanningReferenceLinks(boundSpace, model, primaryStore, openFromPage)
 
 /**
  * What this layer answers while a card is open is a document standing beside it, and the
@@ -463,7 +485,14 @@ async function refresh() {
   reconnect()
 }
 
-defineExpose({ refresh, selectedId })
+/** The board button and the finder enter the same form in the same space. */
+function openComposer() {
+  if (!writable.value || portfolioShown.value) return false
+  composerOpen.value = true
+  return true
+}
+
+defineExpose({ openComposer, refresh, selectedId, writable })
 </script>
 
 <template>
@@ -487,6 +516,7 @@ defineExpose({ refresh, selectedId })
       :route-state="route.state"
       :state-bytes="stateBytes"
       :view-place="viewPlace"
+      :space-ref="boundSpace"
       :chain="chainScope"
       :chain-branch="chainBranch"
       :chain-pending="chainPending"
@@ -501,7 +531,8 @@ defineExpose({ refresh, selectedId })
       :writable="writable"
       @chain-closed="setChainClosed"
       @retry-chain="retryChain"
-      @create="composerOpen = true"
+      @create="openComposer"
+      @fields-changed="loadPlanning"
       @exit-chain="narrow(null)"
       @exit-branch="exitBranch"
       @find="(text) => emit('find', text)"

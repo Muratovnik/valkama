@@ -17,14 +17,18 @@
  * on any of them reaches it as one token, the bar edits it, and the address
  * keeps it so a reload and Back come back to the same narrowing.
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { useEventListener } from '@vueuse/core'
 
 import { usePlanningCensus } from '@/pages/planning/composables/usePlanningCensus.ts'
 import { VIEW_GROUPINGS } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import type { ViewGrouping } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import { usePlanningFilter } from '@/pages/planning/composables/usePlanningFilter.ts'
+import PlanningBulkEdit from '@/pages/planning/PlanningBulkEdit.vue'
 import PlanningChainFailure from '@/pages/planning/PlanningChainFailure.vue'
+import PlanningKeyHelp from '@/pages/planning/PlanningKeyHelp.vue'
 import PlanningWorkspaceBar from '@/pages/planning/PlanningWorkspaceBar.vue'
 import { graphView } from '@/pages/planning/utils/graphView.ts'
 import { sortOf, withSort } from '@/pages/planning/utils/viewSortRoute.ts'
@@ -32,14 +36,20 @@ import { sortOf, withSort } from '@/pages/planning/utils/viewSortRoute.ts'
 import WorkItemBoard from '@/widgets/work-item-views/components/WorkItemBoard.vue'
 import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
 import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
+import { visitNeighbours } from '@/widgets/work-item-views/utils/listVisit.ts'
+import type { ListVisit } from '@/widgets/work-item-views/utils/listVisit.ts'
+import { orderedWork } from '@/widgets/work-item-views/utils/workOrder.ts'
 import type { ViewSort } from '@/widgets/work-item-views/utils/workOrder.ts'
 
 import { otherSpaceEndBriefs } from '@/entities/work-item/utils/otherSpaceEnds.ts'
+import { taskShortcut } from '@/entities/work-item/utils/workCommands.ts'
 import { filterTokens } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
+import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
+import { useStandingName } from '@/shared/lib/useStateName.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { LOADING_DELAY_MS } from '@/shared/ui/loadingPresence.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
@@ -76,6 +86,7 @@ const props = defineProps<{
   /** The space is being read: the bar stands, and the stage says so in place of a view. */
   reading?: boolean
   selectedId?: string | null
+  spaceRef?: PlanningSpaceRef
 }>()
 
 const emit = defineEmits<{
@@ -83,6 +94,7 @@ const emit = defineEmits<{
   'create': []
   'exit-branch': []
   'exit-chain': []
+  'fields-changed': []
   'find': [text: string]
   'group': [grouping: ViewGrouping]
   'open': [reference: string]
@@ -95,6 +107,20 @@ const emit = defineEmits<{
 
 /** The graph pulls in Vue Flow, which no other view needs on first paint. */
 const WorkItemGraph = graphView.component
+
+const workspace = ref<HTMLElement | null>(null)
+const keyHelp = ref(false)
+const bulkOpen = ref(false)
+
+function workspaceShortcut(event: KeyboardEvent) {
+  const command = taskShortcut(event, props.writable)
+  if (command === null) return
+  event.preventDefault()
+  if (command === 'help') keyHelp.value = true
+  else emit('create')
+}
+
+useEventListener(workspace, 'keydown', workspaceShortcut)
 
 export type PlanningViewMode = 'graph' | 'kanban' | 'list'
 
@@ -249,6 +275,25 @@ const barGrouping = computed<ViewGrouping | null>(() =>
 )
 const barGroupings = computed(() => VIEW_GROUPINGS[stageView.value])
 /** The order of the view on the stage; the graph is drawn by its links and has none. */
+const bulkItems = computed(() => {
+  const own = matchedItems.value.filter(
+    (item) =>
+      !item.other_space && item.planning_space_id === props.model.planning_space?.planning_space_id,
+  )
+  return orderedWork(own, sort.value, standingName, { space: props.model.work_items })
+})
+const canBulk = computed(() =>
+  Boolean(
+    props.spaceRef &&
+    props.writable &&
+    !props.reading &&
+    stageView.value !== 'graph' &&
+    !props.chainPending,
+  ),
+)
+watch([() => props.viewPlace, () => props.project, canBulk], () => {
+  bulkOpen.value = false
+})
 const barSort = computed(() => (stageView.value === 'graph' ? null : sort.value))
 /**
  * The space's projects where the list names each row's: a space of several with «All
@@ -285,16 +330,63 @@ const stageReading = computed(() => props.reading === true || props.chainPending
 const stageState = computed(() => (stageReading.value ? READING : STAGED))
 
 /** A mark pressed outside the views — the card beside them — reaches the same filter. */
-defineExpose({ toggleFilter })
+const standingName = useStandingName()
+const triageQueue = computed(() =>
+  filter.value.triage
+    ? orderedWork(matchedItems.value, sort.value, standingName, {
+        space: props.model.work_items,
+      }).map((item) => item.reference)
+    : null,
+)
+const bar = useTemplateRef<InstanceType<typeof PlanningWorkspaceBar>>('bar')
+const listView = useTemplateRef<InstanceType<typeof WorkItemList>>('listView')
+const visit = shallowRef<ListVisit | null>(null)
+function openFromList(reference: string) {
+  visit.value = listView.value?.captureVisit(reference) ?? null
+  emit('open', reference)
+}
+function neighbours(reference: string) {
+  return visit.value && listView.value
+    ? visitNeighbours(visit.value.references, listView.value.visitReferences, reference)
+    : null
+}
+function returnToList() {
+  const from = visit.value
+  visit.value = null
+  if (!from || !listView.value) return
+  if (listView.value.visitReferences.length) listView.value.restoreVisit(from)
+  else bar.value?.focusField()
+}
+watch([() => props.viewPlace, () => props.project, () => props.view], () => {
+  visit.value = null
+})
+const bulkAvailable = computed(
+  () => canBulk.value && matchedItems.value.some((item) => !item.other_space),
+)
+const emptyTitle = computed(() =>
+  t(props.project || props.chain ? 'workBrief.emptyScope' : 'workBrief.emptySpace'),
+)
+const filteredTitle = computed(() =>
+  countedItems.value.length ? t('workItem.filter.empty') : emptyTitle.value,
+)
+const hiddenDescription = computed(() =>
+  countedItems.value.length
+    ? t('workBrief.hidden', { count: countedItems.value.length })
+    : undefined,
+)
+defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
 </script>
 
 <template>
   <main
+    ref="workspace"
     class="workspace"
     :aria-label="t('platform.modules.planning')"
   >
     <PlanningWorkspaceBar
+      ref="bar"
       :busy="stale"
+      :bulk="bulkAvailable"
       :reading="reading"
       :categories="categories"
       :chain="chipReference"
@@ -311,8 +403,10 @@ defineExpose({ toggleFilter })
       :view-place="viewPlace"
       :view="view"
       :writable="writable"
+      @bulk="bulkOpen = true"
       @update:filter="setFilter"
       @create="emit('create')"
+      @help="keyHelp = true"
       @exit-chain="emit('exit-chain')"
       @find="(text) => emit('find', text)"
       @group="(value) => emit('group', value)"
@@ -321,6 +415,19 @@ defineExpose({ toggleFilter })
       @view="(mode) => emit('view', mode)"
     />
 
+    <PlanningBulkEdit
+      v-if="bulkOpen && canBulk && spaceRef"
+      :items="bulkItems"
+      :space="spaceRef"
+      @changed="emit('fields-changed')"
+      @close="bulkOpen = false"
+    />
+    <PlanningKeyHelp
+      :open="keyHelp"
+      :writable="writable"
+      :view="stageView"
+      @close="keyHelp = false"
+    />
     <PlanningChainFailure
       v-if="chainFailure"
       :failure="chainFailure"
@@ -334,16 +441,27 @@ defineExpose({ toggleFilter })
       >
         <DataEmptyState
           v-if="!matchedItems.length && filtered"
-          :title="t('workItem.filter.empty')"
-          :description="t('workItem.filter.emptyHint')"
+          :title="filteredTitle"
+          :description="hiddenDescription"
         >
           <template #action
             ><VButton @click="resetFilter">{{ t('workItem.filter.resetAll') }}</VButton></template
           >
         </DataEmptyState>
+        <DataEmptyState
+          v-else-if="!countedItems.length && !reading && !chainPending"
+          :title="emptyTitle"
+        >
+          <template
+            v-if="writable"
+            #action
+          >
+            <VButton @click="emit('create')">{{ t('workItem.create') }}</VButton>
+          </template>
+        </DataEmptyState>
         <WorkItemBoard
           v-if="stageView === 'kanban' && model.workflow"
-          v-show="matchedItems.length || !filtered"
+          v-show="matchedItems.length > 0"
           :workflow="model.workflow"
           :items="visibleItems"
           :scope-items="scopeItems"
@@ -364,7 +482,8 @@ defineExpose({ toggleFilter })
         />
         <WorkItemList
           v-else-if="stageView === 'list'"
-          v-show="matchedItems.length || !filtered"
+          v-show="matchedItems.length > 0"
+          ref="listView"
           :key="listKind"
           :items="visibleItems"
           :links="model.links"
@@ -375,12 +494,12 @@ defineExpose({ toggleFilter })
           :sort="sort"
           :goal-volumes="writable"
           @filter="toggleFilter"
-          @open="(reference) => emit('open', reference)"
+          @open="openFromList"
           @sort="setSort"
         />
         <WorkItemGraph
           v-else-if="stageView === 'graph'"
-          v-show="matchedItems.length || !filtered"
+          v-show="matchedItems.length > 0"
           :scope-kind="graphScopeKind"
           :space="model.planning_space?.planning_space_id ?? ''"
           :items="visibleItems"

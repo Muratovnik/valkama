@@ -1,0 +1,116 @@
+<script setup lang="ts">
+/** Selecting the next outcome never writes. Only the separate Send or date confirmation does. */
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.ts'
+import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
+
+import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
+import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import VButton from '@/shared/ui/VButton.vue'
+
+const props = defineProps<{
+  answers: readonly KindAnswer[]
+  busy: boolean
+  disabled: boolean
+  entry: InputRequestEntry
+  laterOpen: boolean
+  refreshable: boolean
+}>()
+const emit = defineEmits<{ answer: [index: number, confirmed: boolean]; refresh: [] }>()
+const { t, te } = useI18n()
+const selected = ref('')
+const offered = computed(() =>
+  props.answers.map((answer) => ({
+    label: answer.label,
+    value: String(answer.answer.answer),
+    disabled: Boolean(answer.blocked),
+    description: answer.blocked,
+  })),
+)
+const index = computed(() => offered.value.findIndex((option) => option.value === selected.value))
+const choice = computed(() => props.answers[index.value])
+const blocked = computed(() => props.answers.find((answer) => answer.blocked)?.blocked)
+const effect = computed(() => {
+  const request = props.entry.request
+  const name = `requests.kinds.effects.${request.purpose}.${selected.value}`
+  const values = { reference: request.reference, answer: choice.value?.label ?? '' }
+  return t(te(name) ? name : 'requests.kinds.effects.selected', values)
+})
+watch([() => requestIdentity(props.entry), () => props.entry.request.revision], () => {
+  selected.value = ''
+})
+function choose(value: string) {
+  const next = offered.value.findIndex((option) => option.value === value)
+  if (next < 0 || props.disabled || props.busy || props.answers[next]?.blocked) return
+  const later = props.answers.findIndex((answer) => answer.later)
+  selected.value = value
+  if (later >= 0 && props.laterOpen !== (later === next)) emit('answer', later, false)
+}
+function send() {
+  if (
+    !props.disabled &&
+    !props.busy &&
+    choice.value &&
+    !choice.value.blocked &&
+    !choice.value.later
+  ) {
+    emit('answer', index.value, true)
+  }
+}
+</script>
+
+<template>
+  <div class="sequence-decision">
+    <ChoiceSelect
+      :label="t('requests.kinds.choose')"
+      :placeholder="t('requests.kinds.choose')"
+      :model-value="selected"
+      :options="offered"
+      :disabled="disabled || busy"
+      @update:model-value="choose"
+    />
+    <p
+      v-if="blocked"
+      class="sequence-line"
+    >
+      {{ blocked }}
+    </p>
+    <p
+      v-if="choice"
+      class="sequence-line"
+      role="status"
+    >
+      {{ effect }}
+    </p>
+    <VButton
+      v-if="!choice?.later"
+      variant="primary"
+      :disabled="disabled || busy || !choice || !!choice.blocked"
+      @click="send"
+    >
+      {{ t('requests.answer') }}
+    </VButton>
+    <VButton
+      v-if="refreshable"
+      :disabled="busy"
+      @click="emit('refresh')"
+      >{{ t('requests.checkStatus') }}</VButton
+    >
+  </div>
+</template>
+
+<style scoped>
+.sequence-decision {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sequence-line {
+  margin: 0;
+}
+</style>

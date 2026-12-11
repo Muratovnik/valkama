@@ -13,6 +13,13 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 
+from .claude_transcript import (
+    read_transcript_record,
+    subagent_transcript_path,
+    transcript_filename,
+    transcript_identity,
+    transcript_scope,
+)
 from .contract import (
     MAX_SESSION_ID_CHARS,
     CommandRequest,
@@ -118,4 +125,9 @@ __all__ = [
     "argv",
     "capabilities",
     "read_stdout_event",
+    "read_transcript_record",
+    "subagent_transcript_path",
+    "transcript_filename",
+    "transcript_identity",
+    "transcript_scope",
 ]

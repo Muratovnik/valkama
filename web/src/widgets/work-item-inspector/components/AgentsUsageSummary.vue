@@ -27,6 +27,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import McpUsageNote from '@/widgets/work-item-inspector/components/McpUsageNote.vue'
 import UsageAccounts from '@/widgets/work-item-inspector/components/UsageAccounts.vue'
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
 import UsageQuota from '@/widgets/work-item-inspector/components/UsageQuota.vue'
@@ -65,6 +66,10 @@ const usage = computed(() => {
   const answer = read?.usage.value ?? null
   return answer && saysAnything({ ...answer, seconds: answer.agent_seconds }) ? answer : null
 })
+const recorded = computed(() => read?.usage.value)
+const mcpDimension = computed<'work_item' | undefined>(() =>
+  recorded.value?.scope === 'item' ? 'work_item' : undefined,
+)
 const failed = computed(() => Boolean(read?.failed.value))
 /** A goal's rows read their own runs; when those fail, the rows say so and Retry reads both. */
 const runsFailed = computed(() => Boolean(runs?.failed.value))
@@ -316,6 +321,13 @@ const context = computed(() => {
       </p>
     </div>
   </section>
+  <McpUsageNote
+    v-if="recorded?.mcp?.writes"
+    :counts="recorded.mcp"
+    :measured="Boolean(usage)"
+    :dimension="mcpDimension"
+    :value="recorded.work_item_id"
+  />
   <p
     v-if="failed || runsFailed"
     class="work-usage-failed"

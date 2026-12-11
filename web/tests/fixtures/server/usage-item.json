@@ -118,6 +118,18 @@
     ],
     "quality": "observed",
     "estimated_seconds": 0,
+    "mcp": {
+      "pairs": 1,
+      "measured_pairs": 0,
+      "partial_sessions": 0,
+      "writes": 8,
+      "tunnel_writes": 0,
+      "unconfirmed_writes": 7,
+      "sessions": 1,
+      "without_usage": 1,
+      "first_at": "2026-01-02T03:04:05.000Z",
+      "last_at": "2026-01-02T03:04:05.000Z"
+    },
     "accounts": [
       {
         "account": {
@@ -296,6 +308,7 @@
         "estimated_tokens": 400,
         "attribution": "mixed"
       },
+      "provisional": false,
       "classes": [
         {
           "class": "tool",
@@ -431,8 +444,7 @@
           "attribution": "measured",
           "provisional": false
         }
-      ],
-      "provisional": false
+      ]
     }
   }
 }

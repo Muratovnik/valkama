@@ -10,6 +10,12 @@ The exact shapes of every call are in
 [the connection contract](../connection-contract.md). Launching an agent from a
 card is in [Launching agents from a card](launching-agents.md).
 
+In a work view, choose **View → Keyboard shortcuts** or focus a task and
+press **?**. The guide lists the current view's keys and lets you search
+for an action. Arrow keys move focus, and **Enter** opens the focused task.
+In a writable space, **N** on a task opens the create dialog. On the Russian
+keyboard layout the same physical key is **Т**. Text fields keep those keys.
+
 ## Columns, goals and stages
 
 One column per state of the space's workflow. A new space gets one for each of
@@ -61,7 +67,13 @@ What makes a card honest about its own progress:
   moves one by hand, as a registered project and a hash. The card lists them
   as its `commits`, and `GET /api/commit?repository=<id>&hash=<hash>` shows
   one from its project's repository. A commit is not a ref: `refs` refuses
-  the kind `commit`.
+  the kind `commit`. Open an attached commit, choose **Show changes**, then
+  choose a file. The patch compares this commit with its first parent. It
+  excludes uncommitted edits. A root commit compares with an empty tree.
+  Append `&view=changes` to the same URL with the full attached hash to
+  list up to 250 files. Append `&file=<encoded-path>` to read one listed
+  file. Each Git response stops at 192 KiB. The view flags partial results
+  and identifies binary files.
 - **An activity trace.** Creations, moves, claims, takeovers, releases,
   completions and link changes are all recorded with an author. The `events`
   part of `get_work_item` returns the newest of it, up to a thousand events at a
@@ -72,6 +84,18 @@ What makes a card honest about its own progress:
   history, the lease or a section of a long description by name when the work
   needs it, so opening an item with a long discussion does not read the
   discussion ([details](../connection-contract.md#reading-one-work-item)).
+
+After editing the priority or labels in a card, use **Restore previous priority**
+or **Restore previous labels** in the card to undo the last field edit. Someone
+else's intervening change keeps its revision and the card shows the conflict.
+A label change that accepted a task, or whose reversal could accept a task in
+triage, has no restore action. The editor keeps its own text undo.
+
+From a writable board or list, choose **View → Edit selected tasks**. Check
+individual tasks or Shift-click two rows to select a range. Preview the old and
+new values, then apply the label or priority. Each row has its own revision and
+result. If it changed meanwhile, read the current version and decide whether
+to apply that row again. A label that would also accept the task is refused.
 
 ## Several changes in one call
 
@@ -88,6 +112,31 @@ two places — are folded together with `merge_work_items`. The surviving item
 takes their steps, discussion, refs, commits, links and projects, and each merged item
 closes as its duplicate with its own history intact
 ([details](../connection-contract.md#merging-items-that-are-one-change)).
+
+## Opening a turn result
+
+The questions dialog lists unopened turn results below the questions. Open a row's
+session to view the result. The browser and desktop share the receipt for that turn.
+Another session's result stays in place. A later turn from the same session appears
+again. Reading a result leaves the question waiting until someone answers it.
+Only questions contribute to the navigation badge.
+
+## Coordinating edits to a file
+
+Declare the files a task will edit in its description. Give each path relative to
+the root of the registered project it belongs to, one file per line. A new file
+can be declared before it exists.
+
+```valkama-files
+example: src/parser.py
+example: tests/test_parser.py
+```
+
+When an agent claims the task, `planned_files` lists its valid declarations. A
+matching path on another active task with a current holder appears in
+`file_overlaps`, with that task's reference and holder. Coordinate the edits
+with that holder. Both claims stay in place. Editing the declaration changes the
+next claim's answer, and releasing the other task removes its overlap.
 
 ## Claims are leases
 
@@ -130,6 +179,26 @@ the task outcome. Closing a task
 that has no outcome asks a person for one: what was done and what comes next. System
 and execution history have filters, date groups and expandable details. Their
 search covers the records loaded for that task.
+
+## Reading a session
+
+Open the transcript from Work, the Agents section of a card or a session link.
+In a discussion, an agent's name links to the session that wrote that comment,
+question or answer when the local store can prove the author. An answer can
+come from a different session. A person's name and an unverified name stay
+plain text. The session a question is about does not identify its author.
+
+The viewer starts at the recent end of a Claude Code or Codex journal. Load
+earlier entries to go back. Expand a tool entry for more text. A child session
+opens in the same panel, with a way back to the parent. An active session
+receives updates while you read. Opening the transcript never resumes the client
+or runs the commands in it.
+
+Missing files, unverified session identities and files outside the allowed
+roots can make a transcript unavailable. Individual records can be skipped
+or shortened. A transcript can contain credentials, local file names and
+private answers. Review what is on screen before sharing it.
+See [local HTTP security](http-security.md#session-transcripts).
 
 ## Questions and decisions
 
@@ -199,3 +268,79 @@ are in [the connection contract](../connection-contract.md#the-order-of-work).
 
 What an upgrade does to an existing store, and how to go back, is in
 [Upgrading the store and going back](store-upgrades.md).
+
+## Compare and restore a description
+
+Open **Description history** on an editable item. Choose a revision to see
+its text beside the current text. **Save this version as current** makes an
+ordinary edit. Anyone who edits the item in the meantime invalidates the
+preview. Read the card again to compare against their edit.
+
+The store keeps the last 20 different replacements of an item's description.
+It records who replaced the text and when. Earlier text overwritten before
+history was enabled cannot be recovered here. The versions include Markdown
+source only. Restoring text cannot recreate a deleted attachment.
+
+Read `get_work_item` with `parts="description_versions"` to request the history.
+Use the revision returned with it as `expected_revision` on the description
+update. The revision on each older entry identifies the saved text only.
+
+### Reading attached changes
+
+Open a complete text patch to mark it as reviewed. This browser saves the
+card, space and commit identities and a digest for each file. The text and
+paths stay out of that record. A new revision of a file starts unmarked.
+A different attached commit set, incomplete review or stale check can show
+a warning in the review request. The marks do not approve the work. A
+partial listing or binary patch cannot establish complete review.
+
+## Return to a draft in the same tab
+
+When leaving an item with an unfinished description, reply or answer, choose
+**Keep drafts in this tab and leave**. This option is available when every
+unsent field supports it. The tab also tries to save those fields on reload.
+A blocked or full browser store can prevent recovery. Choosing to discard
+the edits clears their recovery copy.
+
+Open the same card in the same space and tab to continue. Compare a saved
+description with the current one before resuming it. A draft reply does not
+carry a request to resolve the thread or notify an agent. Submitting a reply
+clears its draft. A pending answer only reappears on its own question. No
+draft is sent when the card opens. The text stays in browser session storage,
+which can be restored along with a tab by the browser.
+
+В представлении с фильтром «Ждёт разбора» откройте карточку, затем нажмите «Оставить в Triage» (или имя состояния вашего процесса). До подтверждения сервером остаётся открытой текущая карточка. После отметки открывается следующая подходящая, после последней — само представление. Enter нажимает кнопку в фокусе. При отказе причина появится рядом с ней. Отметка общая для пространства, новый комментарий возвращает задачу в очередь разбора.
+
+«Вид → Сортировка → Время в состоянии» ставит в начало открытые задачи, которые дольше других находятся в одном состоянии. На плитке и в карточке этот срок указан отдельно от возраста последней записи о работе: комментария, перехода, решения или другого события истории. Подключение сессии, фоновое чтение и отметка разбора срок не меняют. У открытых целей и этапов, состояние которых рассчитывается по детям, показывается только последняя запись.
+
+Если открыть задачу из списка, стрелки в карточке ведут по исходной выборке. Рядом указана позиция. Карточка, которая перестала подходить по фильтру, выпадает из последовательности. Кнопка «Назад» возвращает к связанной карточке, из которой вы перешли. Закрытие возвращает в список к исходной строке или к соседней, если текущая исчезла. У автора комментария, ответа и вопроса ссылка на сессию доступна, когда Valkama знает её полный идентификатор.
+
+## Review exercise
+
+From the repository root, run `python -m tests.review_demo`. The example uses
+a disposable store, so it can show both sides of a review without contacting
+anyone or changing your board.
+
+1. Read `DEMO-1`. The museum needs a language choice. `DEMO-2` waits for that
+   task. Answering the question and finishing the task are separate steps.
+2. On `DEMO-3`, the agent has claimed the task, checked the sample, recorded a
+   summary and moved it to Review with an explicit question about the date.
+   This is where a person can accept the proof or send it back with a reason.
+3. Compare `DEMO-4`. The owner returned the narrow proof because the last letter
+   was missing. The work is Ready again and the feedback survives the return.
+
+On a real assignment use `claim_work_item` with the task reference, then
+`apply_work_item_changes` to record progress. When the checks pass, give a
+specific `transition.to_check` with the move to Review. The owner decides
+whether the result is ready. The sample references exist only in the exercise.
+
+«Краткое задание» в обзоре карточки собирает номер, ссылку и невыполненные условия в редактируемый текст. Следующий шаг берётся из выбранного отчёта, только если история и время обновления подтверждают его актуальность. Перед копированием можно убрать лишнее. Комментарии и ответы в задание не подставляются, получатель ничего не получает автоматически.
+
+## Reading changes in a space
+
+Open the questions dialog on a local space and select **Changes in this space**.
+The first visit lets you choose the starting point. The next visit shows new
+questions, decisions and attached commits. Select a reference to open its card.
+Only **Mark as read** advances the position. Two events in the same second
+remain distinct. Each browser profile keeps its own position per space and
+filter. Clearing browser storage clears these positions.

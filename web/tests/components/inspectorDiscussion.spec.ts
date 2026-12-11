@@ -15,7 +15,7 @@ import {
   updateWorkItemDescription,
 } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { i18n, messages } from '@/shared/i18n/index.ts'
 
 import {
   deferred,
@@ -38,7 +38,16 @@ vi.mock('@/shared/api/planningApi.ts', async (load) => ({
 }))
 const now = '2026-08-27T18:00:00Z'
 function editingPlugins() {
-  return { plugins: [createI18n({ legacy: false, locale: 'en', messages })] }
+  return {
+    plugins: [
+      createI18n({
+        legacy: false,
+        locale: 'en',
+        messages,
+        datetimeFormats: { en: i18n.global.getDateTimeFormat('en') },
+      }),
+    ],
+  }
 }
 
 describe('task description and discussion', () => {
@@ -69,6 +78,12 @@ describe('task description and discussion', () => {
     expect(wrapper.emitted('refresh')).toHaveLength(1)
     await wrapper.setProps({ item: { ...item, revision: 2, description: 'Remote description' } })
     expect(value(wrapper, 'Description')).toBe('Draft description')
+    expect(wrapper.text()).toContain('Remote description')
+    expect(getButton(wrapper, 'Save description').element.disabled).toBe(true)
+    await wrapper.get('form').trigger('submit')
+    expect(updateWorkItemDescription).toHaveBeenCalledTimes(1)
+    await getButton(wrapper, 'I have compared the current text').trigger('click')
+    expect(getButton(wrapper, 'Save description').element.disabled).toBe(false)
     vi.mocked(updateWorkItemDescription).mockResolvedValueOnce({
       ...item,
       revision: 3,
@@ -248,7 +263,7 @@ describe('task description and discussion', () => {
     expect(wrapper.text()).toContain('<img src=x>')
     expect(wrapper.find('img').exists()).toBe(false)
     vi.mocked(selectWorkItemSummary).mockResolvedValueOnce(item)
-    await wrapper.get('.thread-entry button').trigger('click')
+    await getButton(wrapper, 'Make task outcome').trigger('click')
     await flushPromises()
     expect(selectWorkItemSummary).toHaveBeenCalledWith({
       id: item.work_item_id,
@@ -260,8 +275,10 @@ describe('task description and discussion', () => {
     })
     expect(wrapper.get('.thread-label').text()).toContain('task outcome')
     expect(
-      wrapper.findAll('.thread-entry button').map((button) => button.attributes('aria-label')),
-    ).toEqual(['Reply', 'Resolve'])
+      wrapper
+        .findAll('.thread-entry button')
+        .map((button) => button.attributes('aria-label') ?? button.text()),
+    ).toEqual(['Reply', 'Resolve', 'Notification delivery'])
     const outcome = mount(InspectorSummary, {
       props: {
         item: { ...item, summary_comment_id: 11, summary: { done: '<img src=x>', next: 'Review' } },
@@ -378,8 +395,10 @@ describe('task description and discussion', () => {
     expect(wrapper.text()).toContain('Read me')
     expect(wrapper.text()).toContain('Done')
     expect(wrapper.find('textarea').exists()).toBe(false)
-    // Which threads to read is not an edit: the filter stays, and the only buttons are its own.
-    expect(wrapper.findAll('button:not(.segmented-option)')).toEqual([])
+    // Reading the brief or a delivery receipt remains available on a read-only card.
+    expect(wrapper.findAll('button:not(.segmented-option)').map((button) => button.text())).toEqual(
+      ['Task brief', 'Notification delivery'],
+    )
   })
 
   it('does not clear a new item draft when an earlier item request finishes', async () => {

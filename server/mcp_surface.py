@@ -23,7 +23,7 @@ from .analytics import usage as analytics_usage
 from .analytics import uses as analytics_uses
 from .hooks import pairs as call_pairs
 from .ops import configuration, tray
-from .planning import acknowledgements
+from .planning import acknowledgements, space_reader
 from .planning import api as planning_api
 from .planning import calls as planning_calls
 from .planning import commits as planning_commits
@@ -31,7 +31,7 @@ from .planning import images as planning_images
 from .planning import model as planning_model
 from .planning import tools as planning_tools
 from .platform import tools as platform_tools
-from .store import connect
+from .store import connect, open_read_only
 from .store_identity import metadata as store_metadata
 
 # --- MCP over stdio ---------------------------------------------------------
@@ -79,6 +79,13 @@ _OPS: dict[str, Callable[[sqlite3.Connection, dict], object]] = {
 
 # Planning publishes one vocabulary, and it is the module's own.
 _PLANNING_TOOLS = planning_tools.TOOL_NAMES
+
+# The static module catalogue answers without consulting a store.
+_COUNTED_TUNNEL_READS = frozenset(
+    tool["name"]
+    for tool in (*planning_tools.TOOLS, *analytics_tools.TOOLS)
+    if tool["annotations"].get("readOnlyHint") is True
+)
 
 # Sent whole to every client, and a client keeps what fits: Claude Code 2.1.314
 # cuts server instructions at 4096 characters and adds "… [truncated]", silently
@@ -299,19 +306,17 @@ def _canonical_arguments(name: str, arguments: object) -> dict:
     says = planning_model.retired_field(unknown)
     if says is not None:
         raise planning_api.PlanningHttpError(400, "invalid_request", f"{name}: {says}")
-    if unknown:
-        raise planning_api.PlanningHttpError(
-            400,
-            "invalid_request",
-            f"{name}: {_plural(unknown, 'unknown argument')}; {_expected(name)}",
-        )
     missing = [argument for argument in schema.get("required", []) if argument not in resolved]
-    if missing:
-        raise planning_api.PlanningHttpError(
-            400,
-            "invalid_request",
-            f"{name}: {_plural(missing, 'missing argument')}; {_expected(name)}",
-        )
+    if unknown or missing:
+        problems = []
+        if unknown:
+            problems.append(_plural(unknown, "unknown argument"))
+        if missing:
+            problems.append(_plural(missing, "missing argument"))
+        message = f"{name}: {'; '.join(problems)}; {_expected(name)}"
+        if unknown and missing:
+            message += ". No operation ran."
+        raise planning_api.PlanningHttpError(400, "invalid_request", message)
     return resolved
 
 
@@ -425,6 +430,7 @@ def run_tool_call(
     *,
     meta: object = None,
     client: _Client | None = None,
+    via_tunnel: bool = False,
 ) -> object:
     """One tool call as the stdio loop runs it: answered, committed, then alerted on.
 
@@ -437,7 +443,10 @@ def run_tool_call(
 
     identity, prepared = _prepared(name, arguments, meta, client, _pair(conn, meta))
     try:
-        with planning_calls.bind(identity, name), planning_commits.closes() as closed:
+        with (
+            planning_calls.bind(identity, name, via_tunnel=via_tunnel),
+            planning_commits.closes() as closed,
+        ):
             data = _OPS[name](conn, prepared)
             due = alert_emit.due_after_write(conn)
         # The write has to be committed here. Board operations committed inside
@@ -452,8 +461,14 @@ def run_tool_call(
     planning_images.settle(conn)
     alert_emit.send(due)
     answer = planning_commits.with_unreported(conn, closed, data)
-    if name == "read_context_usage":
-        analytics_uses.count_read("context_mcp")
+    if via_tunnel and name in _COUNTED_TUNNEL_READS:
+        analytics_uses.count_read(
+            "context_mcp" if name == "read_context_usage" else None,
+            tunnel_store=_store_file(conn),
+            serving=conn,
+        )
+    elif name == "read_context_usage":
+        analytics_uses.count_read("context_mcp", serving=conn)
     return answer
 
 
@@ -610,7 +625,19 @@ def _report(line: str) -> None:
     print(f"valkama: {line}", file=sys.stderr)  # noqa: T201
 
 
-def mcp_main() -> None:
+def read_space_main(key: str) -> None:
+    """Do not start housekeeping, the tray, ingestion or normal tool dispatch."""
+
+    conn = open_read_only()
+    try:
+        reader = space_reader.Reader(conn, key)
+        watch = static_assets.SourceWatch(static_assets.SOURCE_ROOT)
+        _mcp_loop(conn, watch, space_reader.catalogue(), reader=reader)
+    finally:
+        conn.close()
+
+
+def mcp_main(*, via_tunnel: bool = False) -> None:
     """Own the stdio session and its database handle."""
     try:
         conn = connect()
@@ -634,7 +661,7 @@ def mcp_main() -> None:
         source_watch = static_assets.SourceWatch(
             static_assets.SOURCE_ROOT, launched_from=launcher.pinned_source_reader()
         )
-        _mcp_loop(conn, source_watch, catalogue())
+        _mcp_loop(conn, source_watch, catalogue(), via_tunnel=via_tunnel)
     finally:
         # The client is gone, so a question it asked a moment ago must not wait
         # out the window, or be the reason this process lingers.
@@ -648,6 +675,9 @@ def _mcp_loop(
     conn: sqlite3.Connection,
     source_watch: static_assets.SourceWatch,
     tools: list[dict],
+    *,
+    reader: space_reader.Reader | None = None,
+    via_tunnel: bool = False,
 ) -> None:
     # The client owns this process's lifetime, so it cannot replace itself when
     # the tree moves. It can refuse to let the drift go unmentioned.
@@ -662,11 +692,12 @@ def _mcp_loop(
     release_version = static_assets.release_version()
     # The tray module holds the mutex handles for as long as this session
     # does; releasing them is what lets the next session own the icon.
-    tray.start()
+    if reader is None:
+        tray.start()
     # Which vocabulary this process speaks, chosen with the catalogue: an
     # agent reading Board instructions while holding Planning tools is how
     # a half-finished rename reaches the client.
-    instructions = PLANNING_INSTRUCTIONS
+    instructions = PLANNING_INSTRUCTIONS if reader is None else space_reader.INSTRUCTIONS
     # bytes, not text: Windows text stdin would decode requests with the locale
     # codepage, silently mojibaking every non-ASCII character into the store.
     # json.loads on bytes detects UTF-8 itself, same as the desktop HTTP path.
@@ -770,13 +801,17 @@ def _mcp_loop(
             )
         elif method == "tools/call":
             try:
-                data = run_tool_call(
-                    conn,
-                    params.get("name", ""),
-                    params.get("arguments") or {},
-                    meta=params.get("_meta"),
-                    client=client,
-                )
+                if reader is not None:
+                    data: object = reader.call(params.get("name"), params.get("arguments"))
+                else:
+                    data = run_tool_call(
+                        conn,
+                        params.get("name", ""),
+                        params.get("arguments") or {},
+                        meta=params.get("_meta"),
+                        client=client,
+                        via_tunnel=via_tunnel,
+                    )
                 result = tool_result(data)
             except (planning_model.PlanningError, planning_api.PlanningHttpError) as error:
                 # A guard refusal, a stale write and a refused argument are

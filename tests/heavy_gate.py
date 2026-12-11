@@ -470,12 +470,7 @@ class Watched(contextlib.AbstractContextManager["Watched"]):
 
             self._gone = _winapi.WaitForSingleObject(self._handle, 0) == _winapi.WAIT_OBJECT_0
         elif sys.platform != "win32":
-            try:
-                os.kill(self.pid, 0)
-            except PermissionError:
-                pass
-            except OSError:
-                self._gone = True
+            self._gone = not processes.posix_running(self.pid)
         return self._gone
 
     def close(self) -> None:

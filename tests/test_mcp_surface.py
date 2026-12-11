@@ -34,6 +34,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from server import housekeeping, mcp_surface, store, store_lock, transcripts
+from server.analytics import uses as analytics_uses
 from server.hooks import entry as hook_entry
 from server.hooks import normalize, spool
 from server.hooks import pairs as call_pairs
@@ -1070,8 +1071,9 @@ class ToolArgumentTests(McpSurfaceTestCase):
 
     def test_an_unknown_argument_is_named_with_what_the_tool_takes(self) -> None:
         self.assertEqual(
-            "delete_work_item: unknown argument 'item'; expected 'id' (required: A work item,"
-            " by its reference (MAIN-142) or its work_item_id)",
+            "delete_work_item: unknown argument 'item'; missing argument 'id';"
+            " expected 'id' (required: A work item, by its reference (MAIN-142) or its"
+            " work_item_id). No operation ran.",
             self.refusal("delete_work_item", item=self.first),
         )
         message = self.refusal(
@@ -1088,6 +1090,14 @@ class ToolArgumentTests(McpSurfaceTestCase):
     def test_a_synonym_does_not_excuse_an_argument_the_tool_does_not_have(self) -> None:
         message = self.refusal("get_work_item", reference=self.first, bogus=1)
         self.assertIn("unknown argument 'bogus'", message)
+
+    def test_all_name_errors_precede_the_write(self) -> None:
+        before = self.call_tool("get_work_item", id=self.first)
+        text = self.refusal("apply_work_item_changes", item=self.first, invalid=True, claim=True)
+        self.assertIn("unknown arguments 'item', 'invalid'", text)
+        self.assertIn("missing argument 'id'", text)
+        self.assertIn("No operation ran.", text)
+        self.assertEqual(before, self.call_tool("get_work_item", id=self.first))
 
     def test_a_tool_without_arguments_says_so(self) -> None:
         self.assertEqual(
@@ -1276,6 +1286,116 @@ class CallIdentityTests(McpSurfaceTestCase):
     def pair_files(self) -> list[str]:
         folder = call_pairs.directory(os.environ["VALKAMA_DB"])
         return sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+
+    def test_tunnel_registration_marks_only_committed_writes_independently_of_identity(
+        self,
+    ) -> None:
+        args = {"space": SPACE_KEY, "title": "Synthetic item"}
+        hints = {"openai/session": "synthetic-conversation", "source": "mcp-tunnel"}
+        hinted = {**hints, "sessionId": self.SESSION, "via_tunnel": True}
+        requests = [
+            ("create_work_item", args, hinted),
+            ("create_work_item", args, hints),
+            ("get_work_item", {"id": self.reference}, hinted),
+            ("search_work_items", {"query": "Who holds", "space": SPACE_KEY}, {}),
+            ("list_platform_modules", {}, hinted),
+            ("get_work_item", {"id": "WIR-99999"}, hinted),
+            ("create_work_item", {"space": SPACE_KEY}, hinted),
+        ]
+        messages = [
+            {
+                "jsonrpc": "2.0",
+                "id": index,
+                "method": "tools/call",
+                "params": {"_meta": {**META, **meta}, "name": name, "arguments": arguments},
+            }
+            for index, (name, arguments, meta) in enumerate(requests, 1)
+        ]
+        wire = b"".join(json.dumps(message).encode("utf-8") + b"\n" for message in messages)
+        for flags, origin in (([], None), (["--via-tunnel"], "mcp-tunnel")):
+            with self.subTest(flags=flags):
+                before = len(self.calls())
+                answer = subprocess.run(
+                    [sys.executable, os.path.join(ROOT, "valkama.py"), "mcp", *flags],
+                    input=wire,
+                    capture_output=True,
+                    check=True,
+                    timeout=30,
+                    env={**os.environ, "VALKAMA_LAUNCHER_DIR": "", "VALKAMA_NO_TRAY": "1"},
+                )
+                replies = [json.loads(line)["result"] for line in answer.stdout.splitlines()]
+                self.assertEqual([False] * 5 + [True, True], [r["isError"] for r in replies])
+                total = self.conn.execute(
+                    "SELECT COALESCE(SUM(count), 0) FROM analytics_tunnel_reads"
+                ).fetchone()[0]
+                self.assertEqual(2 if flags else 0, total)
+                rows = self.calls()[before:]
+                self.assertEqual(
+                    [
+                        (origin, "confirmed", "codex-meta", self.SESSION, "codex"),
+                        (origin, "unconfirmed", "mcp", None, None),
+                    ],
+                    [
+                        (
+                            r["source"],
+                            r["identity_state"],
+                            r["identity_source"],
+                            r["session_id"],
+                            r["client"],
+                        )
+                        for r in rows
+                    ],
+                )
+
+        restricted = subprocess.run(
+            [
+                sys.executable,
+                os.path.join(ROOT, "valkama.py"),
+                "mcp",
+                "--read-space",
+                SPACE_KEY,
+                "--via-tunnel",
+            ],
+            input=json.dumps(messages[2]).encode("utf-8") + b"\n",
+            capture_output=True,
+            check=True,
+            timeout=30,
+            env={**os.environ, "VALKAMA_LAUNCHER_DIR": "", "VALKAMA_NO_TRAY": "1"},
+        )
+        self.assertFalse(json.loads(restricted.stdout)["result"]["isError"])
+        self.assertEqual(
+            2, self.conn.execute("SELECT SUM(count) FROM analytics_tunnel_reads").fetchone()[0]
+        )
+
+    def test_a_busy_counter_keeps_the_successful_read_on_its_serving_store(self) -> None:
+        path = os.environ["VALKAMA_DB"]
+        other_path = os.path.join(self.home.name, "another.sqlite3")
+        other = store.connect(other_path)
+        self.addCleanup(other.close)
+        lock = sqlite3.connect(path)
+        self.addCleanup(lock.close)
+        before = set(os.listdir(self.home.name))
+        with mock.patch.dict(os.environ, {"VALKAMA_DB": other_path}):
+            for busy in (False, True):
+                if busy:
+                    lock.execute("BEGIN IMMEDIATE")
+                card = mcp_surface.run_tool_call(
+                    self.conn, "get_work_item", {"id": self.reference}, via_tunnel=True
+                )
+                assert isinstance(card, dict)
+                self.assertEqual(self.reference, card["reference"])
+        total = "SELECT COALESCE(SUM(count), 0) FROM analytics_tunnel_reads"
+        self.assertEqual(
+            (1, 0), (self.conn.execute(total).fetchone()[0], other.execute(total).fetchone()[0])
+        )
+        self.assertEqual(1, len(set(os.listdir(self.home.name)) - before))
+        self.assertEqual(1, analytics_uses.tunnel_missed(self.conn, 0, 10**9))
+        self.assertEqual(0, analytics_uses.tunnel_missed(other, 0, 10**9))
+        # A failed tool and an ordinary local read under the same lock add no missed read.
+        with self.assertRaises(ValueError):
+            mcp_surface.run_tool_call(self.conn, "missing_tool", {}, via_tunnel=True)
+        mcp_surface.run_tool_call(self.conn, "get_work_item", {"id": self.reference})
+        self.assertEqual(1, analytics_uses.tunnel_missed(self.conn, 0, 10**9))
 
     def test_the_pair_the_hook_left_confirms_the_call_and_names_its_agent(self) -> None:
         self.pre_tool_use(self.TOOL_USE, agent_id="a1b2c3", agent_type="general-purpose")
@@ -2270,7 +2390,7 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
             set(schema["properties"]),
         )
         ticks = object_form(schema["properties"]["checklist_ticks"]["items"])["properties"]
-        self.assertEqual({"item_id", "done", "force"}, set(ticks))
+        self.assertEqual({"item_id", "done", "force", "evidence"}, set(ticks))
         self.assertEqual("boolean", ticks["force"]["type"])
         # A claim that releases or forces, and a question with its own options,
         # still have their own tools; the one-write tools the groups replaced do not.
@@ -3053,6 +3173,14 @@ class CompactWorkItemReadTests(WireCallTestCase):
                         "description": "A work item, by its reference (MAIN-142) or its"
                         " work_item_id.",
                     },
+                    "continuation": {
+                        "type": "boolean",
+                        "description": "Include the latest report, direct blockers, open threads and questions.",
+                    },
+                    "session_check": {
+                        "type": "boolean",
+                        "description": "Proved caller's remaining work here and unattached commits to check.",
+                    },
                     "parts": {
                         "anyOf": [
                             {"type": "string", "enum": list(planning_read_model.PARTS)},
@@ -3147,7 +3275,7 @@ class CompactWorkItemReadTests(WireCallTestCase):
                 {"parts": "history"},
                 "unknown part 'history'; parts are card, comments, events, links, refs,"
                 " commits, questions, mentions, sessions, images, subscribers, claim, sections,"
-                " participants, confirmation",
+                " description_versions, participants, confirmation",
             ),
             (
                 {"parts": ["card"], "thread": root},

@@ -1008,11 +1008,7 @@ def alive(pid: int) -> bool:
             return _winapi.GetExitCodeProcess(handle) == _STILL_ACTIVE
         finally:
             _winapi.CloseHandle(handle)
-    try:
-        os.kill(pid, 0)
-    except OSError:
-        return False
-    return True
+    return processes.posix_running(pid)
 
 
 def _occupied(out: Path) -> str | None:

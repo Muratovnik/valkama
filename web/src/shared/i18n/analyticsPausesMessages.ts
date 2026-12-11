@@ -45,6 +45,9 @@ export const analyticsPausesMessages = {
     roles: { main: 'main session', subagent: 'subagent' },
     auth: { subscription: 'subscription', unknown: 'sign-in not known' },
     noModel: 'model not known',
+    reportSource: 'Local transcripts · read {read}, missing {missing}. Report received {at}',
+    noPrice: 'No price',
+    partialPrice: '{cost} ({priced} of {total} priced)',
     table: '{environment}, by pause',
     heads: {
       pause: 'Pause',
@@ -103,6 +106,10 @@ export const analyticsPausesMessages = {
     roles: { main: 'основная сессия', subagent: 'субагент' },
     auth: { subscription: 'подписка', unknown: 'вход не известен' },
     noModel: 'модель не известна',
+    reportSource:
+      'Локальные журналы · прочитано: {read}, недоступно: {missing}. Отчёт получен {at}',
+    noPrice: 'Нет цены',
+    partialPrice: '{cost} (оценено {priced} из {total})',
     table: '{environment}, по паузам',
     heads: {
       pause: 'Пауза',

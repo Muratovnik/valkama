@@ -1015,6 +1015,35 @@ def session_answer_text(descriptors: list[dict], stored: dict) -> str:
     return ", ".join([*said, f"note: {note}"] if note else said)
 
 
+def split_review_note(note: str) -> tuple[str, int]:
+    """The human's summary and count of fenced line remarks suitable for a notice."""
+    fence = "~~~valkama-review-v1\n"
+    leading, found, block = note.rpartition(fence)
+    if not found or (leading and not leading.endswith("\n\n")):
+        return note, 0
+    # Even a damaged or unsupported batch can contain a private code quotation.
+    summary = leading.rstrip()
+    if not block.endswith("\n~~~"):
+        return summary, 0
+    try:
+        rows = json.loads(block[:-4])
+    except ValueError, RecursionError:
+        return summary, 0
+    coordinates = {"project", "commit", "base", "path", "side", "start", "end", "comment"}
+    if (
+        isinstance(rows, list)
+        and 1 <= len(rows) <= 12
+        and all(isinstance(row, dict) and coordinates <= row.keys() for row in rows)
+    ):
+        return summary, len(rows)
+    return summary, 0
+
+
+def review_summary(note: str) -> str:
+    """The owner's move reason without embedded line remarks."""
+    return split_review_note(note)[0]
+
+
 def answer_text(descriptors: list[dict], stored: dict, *, listed: bool = False) -> str:
     """What came back as one line: each field by its label, then the note on the question.
 
@@ -1034,6 +1063,11 @@ def answer_text(descriptors: list[dict], stored: dict, *, listed: bool = False) 
         *(_row_line(row, labels[row["field"]]) for row in rows),
     ]
     note = parts["note"]
+    if (
+        descriptors == list(REVIEW_FIELDS)
+        and (parts["answers"] or {}).get(REVIEW_ANSWER) == REVIEW_RETURN
+    ):
+        note = review_summary(note or "")
     return "; ".join([*lines, note] if note else lines)
 
 

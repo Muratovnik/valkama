@@ -399,7 +399,9 @@ describe('the ambiguity, said once for its group', () => {
   it("keeps an ambiguous row's exact count in its tooltip and its accessible description", () => {
     const wrapper = mountAgents([claimed('a', 19)])
     const item = wrapper.get('.agent')
-    expect(hintOf(item.get('.agent-name'))).toBe('ambiguous: the coordinator held 19 items')
+    expect(hintOf(item.get('.agent-name .rich-text'))).toBe(
+      'ambiguous: the coordinator held 19 items',
+    )
     expect(item.attributes('aria-description')).toBe('ambiguous: the coordinator held 19 items')
   })
 

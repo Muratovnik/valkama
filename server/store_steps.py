@@ -95,7 +95,6 @@ class Context:
     recovery_point: str = ""
     source_identity: str = ""
     identity_before: str = ""
-    images: str = ""
     reference: Callable[[], contextlib.AbstractContextManager[sqlite3.Connection]] | None = None
     memo: dict[str, Any] = field(default_factory=dict)
 

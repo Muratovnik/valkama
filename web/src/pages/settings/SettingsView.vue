@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InstallationHealth from '@/pages/settings/components/InstallationHealth.vue'
 import SettingsGeneral from '@/pages/settings/components/SettingsGeneral.vue'
 import SettingsParticipation from '@/pages/settings/components/SettingsParticipation.vue'
+import { QUOTA_POLL_FIELD } from '@/pages/settings/utils/doctorField.ts'
 
+import type { DoctorReport } from '@/shared/api/doctorApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { useTabIds } from '@/shared/ui/tabIds.ts'
@@ -18,10 +20,11 @@ const props = defineProps<{
   section: string
   /** The space chosen in the context bar, whose own values Participation shows; null for all. */
   space: PlanningSpaceRef | null
+  query?: string
 }>()
 const emit = defineEmits<{
   locale: [locale: 'en' | 'ru']
-  state: [state: Record<string, string | number | boolean>]
+  state: [state: Record<string, string | number | boolean>, mode?: 'push' | 'replace']
 }>()
 const { t } = useI18n()
 const sectionIds: readonly SettingsSection[] = ['general', 'participation', 'diagnostics']
@@ -40,9 +43,27 @@ const sectionOptions = computed(() =>
  */
 const tabs = useTabIds()
 
+const lastReport = shallowRef<DoctorReport | null>(null)
+let pendingSetting = Promise.resolve()
+const waitForSetting = () => pendingSetting
+const rememberWrite = (write: Promise<void>) => {
+  pendingSetting = write
+}
+let returning = false
+
+function openField() {
+  returning = true
+  emit('state', { section: 'general', query: QUOTA_POLL_FIELD }, 'push')
+}
+function returnToReport() {
+  returning = true
+  emit('state', { section: 'diagnostics' }, 'replace')
+}
 function selectSection(section: SettingsSection) {
+  returning = false
   emit('state', { section })
 }
+const quotaFocused = computed(() => props.query === QUOTA_POLL_FIELD)
 </script>
 
 <template>
@@ -71,13 +92,23 @@ function selectSection(section: SettingsSection) {
       <SettingsGeneral
         v-if="activeSection === 'general'"
         :locale="locale"
+        :quota-focused="quotaFocused"
+        @quota-write="rememberWrite"
+        @diagnostics="returnToReport"
         @locale="(value) => emit('locale', value)"
       />
       <SettingsParticipation
         v-else-if="activeSection === 'participation'"
         :space="space"
       />
-      <InstallationHealth v-else />
+      <InstallationHealth
+        v-else
+        :previous="lastReport"
+        :returning="returning"
+        :before-check="waitForSetting"
+        @checked="(report) => (lastReport = report)"
+        @open-field="openField"
+      />
     </TabPanel>
   </section>
 </template>

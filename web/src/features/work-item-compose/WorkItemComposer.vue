@@ -27,7 +27,7 @@
  * spelled right, and a label typed by hand forked the one the filter menu knew. A new
  * label is still one Enter away.
  */
-import { computed, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import {
@@ -89,6 +89,18 @@ const triaged = ref(false)
 const busy = ref(false)
 const failure = ref<ComposerFailure | null>(null)
 const previewing = ref(false)
+const editor = useTemplateRef<InstanceType<typeof MarkdownEditor>>('editor')
+const canInsertExample = computed(
+  () => description.value === '' && (kind.value === 'bug' || kind.value === 'task'),
+)
+
+async function insertExample() {
+  if (!canInsertExample.value || busy.value) return
+  description.value = t('compose.bugExample')
+  previewing.value = false
+  await nextTick()
+  editor.value?.focusAtTop()
+}
 const suggest = mentionSuggest(() => props.space)
 // The preview's references are text: opening one from this modal dialog put the
 // card it named behind the dialog, where it could be seen and not reached.
@@ -291,6 +303,7 @@ async function submit() {
         </template>
       </div>
       <MarkdownEditor
+        ref="editor"
         v-model="description"
         v-model:preview="previewing"
         :label="t('workItem.description')"
@@ -300,6 +313,16 @@ async function submit() {
         :disabled="busy"
         @submit="submit"
       />
+      <VButton
+        v-if="canInsertExample"
+        class="composer-example"
+        type="button"
+        variant="ghost"
+        size="compact"
+        :disabled="busy"
+        @click="insertExample"
+        >{{ t('compose.insertBugExample') }}</VButton
+      >
       <ToggleSwitch
         v-if="triage"
         v-model="triaged"
@@ -332,6 +355,7 @@ async function submit() {
 }
 
 /* The switch is as wide as its words, under the description it follows. */
+.composer-example,
 .composer-triage {
   justify-self: start;
 }

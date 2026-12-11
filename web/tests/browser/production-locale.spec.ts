@@ -39,8 +39,17 @@ test('Russian production shell localizes Settings without runtime failures', asy
     await expect(page.getByRole('heading', { name: 'Интеграции', exact: true })).toHaveCount(0)
 
     await sections.getByRole('tab', { name: 'Диагностика' }).click()
-    await expect(page.getByRole('heading', { name: 'Диагностика установки' })).toBeVisible()
-    await expect(page.locator('.health-titleline').first()).toContainText('Требует внимания')
+    const diagnostics = page.getByRole('region', { name: 'Диагностика установки', exact: true })
+    await expect(
+      diagnostics.getByRole('heading', {
+        level: 2,
+        name: 'Установка требует вмешательства',
+        exact: true,
+      }),
+    ).toBeVisible()
+    await expect(
+      diagnostics.getByRole('heading', { level: 3, name: 'Требует внимания', exact: true }),
+    ).toBeVisible()
     await expectNoSilentClipping(page, `Russian Settings Diagnostics at ${width}px`)
   }
   expect(failures).toEqual([])

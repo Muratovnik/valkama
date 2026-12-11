@@ -106,6 +106,11 @@ SETTINGS: tuple[dict[str, str], ...] = (
         "environment": "VALKAMA_AUTHOR",
         "description": "the name written into Planning claims and comments when a tool call names none",
     },
+    {
+        "key": "daily_backups",
+        "environment": "VALKAMA_DAILY_BACKUPS",
+        "description": "on lets the main listener verify one daily store and image backup",
+    },
     # Read by the client hook on every tool call, so a person who wants agents
     # left alone has one switch for both the notices and the watcher that wakes.
     {

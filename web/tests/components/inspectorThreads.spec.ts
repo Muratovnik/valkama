@@ -113,14 +113,22 @@ describe('a thread on the card', () => {
 
   it('offers no reply and no mark on a card that cannot be written', () => {
     const wrapper = open(card([root(1, { resolution: MARK }), root(2)]), { writable: false })
-    expect(thread(wrapper, 2).find('button').exists()).toBe(false)
+    expect(
+      thread(wrapper, 2)
+        .findAll('button')
+        .map((button) => button.text()),
+    ).toEqual(['Notification delivery'])
   })
 })
 
 describe('where the card cannot be written on', () => {
-  it('offers nothing on an entry', () => {
+  it('only offers delivery details on the entry and its reply', () => {
     const wrapper = open(card([root(1), reply(2, 1)]), { writable: false })
-    expect(thread(wrapper, 1).findAll('button')).toEqual([])
+    expect(
+      thread(wrapper, 1)
+        .findAll('button')
+        .map((button) => button.text()),
+    ).toEqual(['Notification delivery', 'Notification delivery'])
   })
 })
 

@@ -1,0 +1,106 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import type { PlanningViewMode } from '@/pages/planning/PlanningWorkspace.vue'
+
+import { WORK_COMMANDS } from '@/entities/work-item/utils/workCommands.ts'
+import type { WorkCommandId } from '@/entities/work-item/utils/workCommands.ts'
+
+import DialogFrame from '@/shared/ui/DialogFrame.vue'
+import VTextInput from '@/shared/ui/VTextInput.vue'
+
+const props = defineProps<{ open: boolean; view: PlanningViewMode; writable: boolean }>()
+const emit = defineEmits<{ close: [] }>()
+const { t, locale } = useI18n()
+const query = ref('')
+watch(
+  () => props.open,
+  () => {
+    query.value = ''
+  },
+)
+const order: readonly WorkCommandId[] = [
+  'previous',
+  'next',
+  'horizontal',
+  'page',
+  'first',
+  'last',
+  'open',
+  'create',
+  'find',
+  'help',
+]
+const commands = computed(() =>
+  order.filter(
+    (id) =>
+      (id !== 'create' || props.writable) &&
+      (id !== 'page' || props.view === 'list') &&
+      (id !== 'horizontal' || props.view !== 'list') &&
+      t(WORK_COMMANDS[id].label)
+        .toLocaleLowerCase(locale.value)
+        .includes(query.value.trim().toLocaleLowerCase(locale.value)),
+  ),
+)
+const symbols: Record<string, string> = {
+  ArrowUp: '↑',
+  ArrowDown: '↓',
+  ArrowLeft: '←',
+  ArrowRight: '→',
+}
+function keys(id: WorkCommandId) {
+  return id === 'create' && locale.value === 'ru'
+    ? [WORK_COMMANDS.create.keys[0], 'Т']
+    : WORK_COMMANDS[id].keys.map((key) => symbols[key] ?? key)
+}
+const shortcuts = (id: WorkCommandId) => keys(id).join(' / ')
+</script>
+
+<template>
+  <DialogFrame
+    :open="open"
+    :title="t(WORK_COMMANDS.help.label)"
+    :subtitle="t(`workCommands.scope.${view}`)"
+    :close-label="t('workCommands.close')"
+    @close="emit('close')"
+  >
+    <VTextInput
+      v-model="query"
+      :label="t('workCommands.filter')"
+    />
+    <dl
+      v-if="commands.length"
+      class="key-guide"
+    >
+      <template
+        v-for="id in commands"
+        :key="id"
+      >
+        <dt>{{ t(WORK_COMMANDS[id].label) }}</dt>
+        <dd class="key-guide-keys">{{ shortcuts(id) }}</dd>
+      </template>
+    </dl>
+    <p
+      v-else
+      role="status"
+    >
+      {{ t('workCommands.empty') }}
+    </p>
+  </DialogFrame>
+</template>
+
+<style scoped>
+.key-guide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-3) 0 0;
+  overflow-wrap: anywhere;
+}
+
+.key-guide-keys {
+  margin: 0;
+  text-align: end;
+}
+</style>

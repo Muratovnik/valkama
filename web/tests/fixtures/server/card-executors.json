@@ -146,7 +146,12 @@
             "reply_to_request": null,
             "by_person": false,
             "resolution": null,
-            "mentions": []
+            "mentions": [],
+            "author_session": {
+              "client": "claude",
+              "session_id": "00000000-0000-4000-8000-000000000016",
+              "agent_id": "b5e3d9a2f1c4b308"
+            }
           },
           {
             "id": 9,

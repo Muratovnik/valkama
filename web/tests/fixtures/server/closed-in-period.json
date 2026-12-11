@@ -390,6 +390,10 @@
         "comment_count": 0,
         "queue_order": null,
         "other_space": null,
+        "timing": {
+          "state_since": "2026-01-02T03:04:05Z",
+          "last_activity_at": "2026-01-02T03:04:05Z"
+        },
         "parent": null
       },
       {

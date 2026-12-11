@@ -52,11 +52,20 @@ import { computed, onMounted, onUpdated, ref, useTemplateRef } from 'vue'
 
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 
+import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import SessionStart from '@/shared/ui/SessionStart.vue'
 
-const props = defineProps<{ when: string; after?: string; phrase?: boolean; session?: string }>()
+const props = defineProps<{
+  when: string
+  after?: string
+  authorLabel?: string
+  identity?: TranscriptTarget | null
+  phrase?: boolean
+  session?: string
+}>()
 
 /** The no-break space that holds the session to the name: a space in the template is dropped there. */
+const linked = computed(() => props.authorLabel === undefined)
 const apart = computed(() => (props.session ? '\u{A0}' : ''))
 
 const line = useTemplateRef<HTMLElement>('line')
@@ -128,12 +137,22 @@ useEventListener(
     <span
       class="meta-who"
       :class="{ 'is-unit': session || phrase }"
-      ><slot />{{ apart
-      }}<SessionStart
-        v-if="session"
-        class="meta-session"
-        :session="session"
-    /></span>
+    >
+      <SessionStart
+        v-if="identity && authorLabel"
+        :session="identity.session_id"
+        :identity="identity"
+        :label="authorLabel"
+      />
+      <template v-else
+        ><slot />{{ apart
+        }}<SessionStart
+          v-if="session"
+          class="meta-session"
+          :session="session"
+          :linked="linked"
+      /></template>
+    </span>
     <span class="meta-when">{{ when }}</span>
     <span
       v-if="after"

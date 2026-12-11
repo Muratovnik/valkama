@@ -270,6 +270,11 @@ HTTP_READS: dict[str, list[Args]] = {
         _q(lambda _case: {"project": PROJECT}),
         _none,
     ],
+    "/api/planning/turn-results": [_none, _q(lambda case: _exact(case))],
+    "/api/planning/space-changes": [
+        _q(lambda case: _exact(case)),
+        _q(lambda case: _exact(case, anchored="1", after="0")),
+    ],
     "/api/planning/volumes": [
         _q(lambda _case: {"scope_kind": "global", **VOLUMES_PERIOD}),
         lambda case: _exact_read(case, **VOLUMES_PERIOD),
@@ -304,6 +309,12 @@ HTTP_WRITES: dict[str, list[Args]] = {
             lambda _case: {"space": KEY, "title": "The owner's goal", "kind": "goal"},
             new="not_started",
         ),
+    ],
+    "/api/planning/turn-results/opened": [
+        lambda case: {"event_id": case.turn_end, "session": "result-session"}
+    ],
+    "/api/planning/work-item/reviewed-field": [
+        lambda case: {"id": case.refs["G"], "priority": "high", "expected_revision": case.revision}
     ],
     "/api/planning/work-item/update": [
         _with(_ids(id="G"), title="The goal, renamed"),
@@ -546,6 +557,7 @@ class Surfaces(unittest.TestCase):
     comment: int
     report: int
     revision: int
+    turn_end: int
     data_scope_id: str
     commits: dict[str, str]
 
@@ -633,6 +645,15 @@ class Surfaces(unittest.TestCase):
         for name in ("G", "S", "S2"):
             service.pin_work_item(conn, tree.refs[name], True)
         cls._told(conn, tree.ids)
+        conn.execute("INSERT INTO sessions(id, client) VALUES('result-session', 'codex')")
+        cls.turn_end = int(
+            conn.execute(
+                "INSERT INTO execution_events(event_uid,kind,identity_state,identity_source,session_id)"
+                " VALUES(?, 'turn_end','confirmed','codex-meta','result-session')",
+                (str(uuid.uuid4()),),
+            ).lastrowid
+            or 0
+        )
         # Its name is in no answer: it is the one text an answer cannot hold by chance.
         conn.execute(
             "UPDATE workflow_states SET name = ? WHERE category = ?",

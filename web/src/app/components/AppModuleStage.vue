@@ -91,7 +91,18 @@ const openCardId = computed(
 const cardOver = computed(() => props.route.entity?.kind === 'work-item')
 /** Agent decisions are recorded as events, so a card it opens shows its System events first. */
 const cardOpensOn = computed(() => (props.activeModule === 'decisions' ? 'activity' : null))
-defineExpose({ openCardId, refresh })
+const createPlace = computed(() =>
+  planningSurface.value?.writable
+    ? [scopeSpaceTitle.value, scopeProjectTitle.value].filter(Boolean).join(' · ')
+    : '',
+)
+const openComposer = () => planningSurface.value?.openComposer() ?? false
+const mcpReadable = computed(
+  () =>
+    Boolean(props.context?.primary.data_scope_id) &&
+    (!scopeSpace.value || scopeSpace.value.data_scope_id === props.context?.primary.data_scope_id),
+)
+defineExpose({ createPlace, openCardId, openComposer, refresh })
 </script>
 <template>
   <PlanningModuleSurface
@@ -118,6 +129,7 @@ defineExpose({ openCardId, refresh })
     :label="moduleTitle"
   >
     <AnalyticsView
+      :mcp-readable="mcpReadable"
       :route-state="route.state"
       :space="scopeSpaceKey"
       :project-id="scopeProject"
@@ -163,9 +175,10 @@ defineExpose({ openCardId, refresh })
     <SettingsView
       :locale="locale"
       :section="stateValue('section', 'general')"
+      :query="stateValue('query')"
       :space="scopeSpace"
       @locale="(value) => emit('locale', value)"
-      @state="(state) => emit('state', state)"
+      @state="(state, mode) => emit('state', state, mode)"
     />
   </ModuleFrame>
 

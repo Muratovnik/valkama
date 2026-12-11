@@ -454,6 +454,39 @@ class WhatCountsTests(Harness):
         self.assertIn("title: A better title", event["text"])
         self.assertIn("description: A longer brief", event["text"])
 
+    def test_compensating_field_edits_check_revision_and_preserve_the_lease(self) -> None:
+        self.agent("claim_work_item", id=self.ref)
+        path = "/api/planning/work-item/update"
+        for field, value in (("labels", ["review"]), ("priority", "urgent")):
+            with self.subTest(field=field):
+                before = service.get_work_item(self.conn, self.id)
+                changed = self.person(
+                    path, id=self.id, expected_revision=before["revision"], **{field: value}
+                )
+                restored = self.person(
+                    path,
+                    id=self.id,
+                    expected_revision=changed["revision"],
+                    **{field: before[field]},
+                )
+                self.assertEqual(restored[field], before[field])
+                self.assertEqual(restored["revision"], changed["revision"] + 1)
+                self.assertEqual(restored["claim_ref"], before["claim_ref"])
+        self.assertEqual(
+            [entry["fields"] for entry in self.window() if entry["kind"] == "edited"],
+            [["labels"], ["labels"], ["priority"], ["priority"]],
+        )
+        changed = self.person(
+            path, id=self.id, priority="high", expected_revision=restored["revision"]
+        )
+        self.agent("apply_work_item_changes", id=self.id, update={"priority": "low"})
+        with self.assertRaises(model.RevisionConflictError):
+            self.person(path, id=self.id, priority="medium", expected_revision=changed["revision"])
+        self.conn.rollback()
+        held = service.get_work_item(self.conn, self.id)
+        self.assertEqual(held["priority"], "low")
+        self.assertEqual(held["claim_ref"], before["claim_ref"])
+
     def test_an_edit_that_changes_nothing_says_nothing(self) -> None:
         self.person("/api/planning/work-item/update", id=self.ref, title="Do the work")
         self.assertEqual([], self.window())

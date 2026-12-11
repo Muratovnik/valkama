@@ -63,9 +63,12 @@ import type { SpaceProject } from '@/widgets/work-item-views/utils/boardLanes.ts
 import { drawnColumns, isFolded } from '@/widgets/work-item-views/utils/listColumns.ts'
 import type { SortKey } from '@/widgets/work-item-views/utils/listColumns.ts'
 import { ROW_FACETS } from '@/widgets/work-item-views/utils/listRowWords.ts'
+import { restoreListFocus } from '@/widgets/work-item-views/utils/listVisit.ts'
+import type { ListVisit } from '@/widgets/work-item-views/utils/listVisit.ts'
 import { orderedWork, QUEUE_ORDER } from '@/widgets/work-item-views/utils/workOrder.ts'
 import type { ViewSort } from '@/widgets/work-item-views/utils/workOrder.ts'
 
+import WorkItemTiming from '@/entities/work-item/components/WorkItemTiming.vue'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 import { EMPTY_WORK_FILTER } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter, WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
@@ -156,6 +159,28 @@ const list = useWindowRows<WorkItemBrief>({
   rows: () => rows.value,
   ...tree.window,
 })
+const visitReferences = computed(() => [
+  ...new Set(rows.value.filter((row) => !isGroup(row)).map((row) => row.reference)),
+])
+function captureVisit(reference: string): ListVisit | null {
+  const box = root.value
+  return box
+    ? { reference, references: visitReferences.value, top: box.scrollTop, left: box.scrollLeft }
+    : null
+}
+function restoreVisit(visit: ListVisit) {
+  const box = root.value
+  if (box)
+    void restoreListFocus(
+      box,
+      visit,
+      { visible: visitReferences.value, tree: tree.isTree },
+      (reference) => {
+        const index = rows.value.findIndex((row) => row.reference === reference)
+        if (index >= 0) list.reveal(index)
+      },
+    )
+}
 const entries = computed(() => (measured.value ? list.entries.value : []))
 const { rowCount } = list
 const spend = useListGoalSpend(props, entries, tree)
@@ -198,6 +223,7 @@ function memo(entry: ListEntry<WorkItemBrief>): unknown[] {
     fit.value,
     readWidth.value,
     props.filter,
+    props.sort.key,
     locale.value,
     entry.index,
   ]
@@ -240,6 +266,7 @@ const underTitle = listUnderTitle({
 
 /** A row's words for the list's find, as the template below draws them. */
 const said = listFindWords({ drawsGoal, drawsProject, fit, runs, spend, tree, words })
+defineExpose({ captureVisit, restoreVisit, visitReferences })
 </script>
 
 <template>
@@ -311,6 +338,10 @@ const said = listFindWords({ drawsGoal, drawsProject, fit, runs, spend, tree, wo
                   :parent="underOf(entry.row)"
                 />
                 <component :is="underTitle(entry.row)" />
+                <WorkItemTiming
+                  v-if="entry.row.timing && props.sort.key === 'waiting'"
+                  :timing="entry.row.timing"
+                />
                 <component :is="spendLine(entry.row)" />
               </td>
               <td

@@ -36,14 +36,11 @@ listener answers a notification's one question without loading the server.
 
 ## What it does
 
-- A click opens the item; a click on a notification about a question goes on to that
-  question, with the keyboard on its first field. Several items within a few seconds become
-  one notification,
-  and a click on that one opens the panel «Needs my answer» when any of them is a question.
-- A question already on your screen, in a focused Valkama page, shows nothing. Another
-  screen in the same window does not count as showing it.
-- A newer notification about an item replaces the older one. It is taken away when the
-  item has no open question left or is closed.
+- A question notification opens the item's questions. Each pending question has its own
+  notification, including two questions on the same item. Answering, declining or
+  withdrawing one removes its notification. Each question keeps its own expiry.
+- Other events about several items within a few seconds may share one summary.
+- The focused page reports which questions it shows so their banners can stay quiet.
 - A notification is shown at most once. A process killed before showing one loses it, and
   the question still waits in the panel.
 

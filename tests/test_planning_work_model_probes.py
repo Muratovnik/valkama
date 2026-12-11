@@ -49,13 +49,14 @@ class FreshStoreTests(unittest.TestCase):
         found, unprobed = probes.probes(declared)
         self.assertEqual([], unprobed)
         self.assertEqual(counted, sum(len(clauses) for clauses in declared.values()))
+        # Different tables can enforce the same clause. Require a refusal on each.
         refusing = {
-            each.fresh.removeprefix(probes.CHECK_FAILED)
+            (each.what.partition(" CHECK(")[0], each.fresh.removeprefix(probes.CHECK_FAILED))
             for each in found
             if each.fresh and each.fresh.startswith(probes.CHECK_FAILED)
         }
         self.assertEqual(
-            sorted(clause for clauses in declared.values() for clause in clauses),
+            sorted((table, clause) for table, clauses in declared.items() for clause in clauses),
             sorted(refusing),
         )
 

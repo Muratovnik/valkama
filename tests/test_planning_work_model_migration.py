@@ -88,6 +88,9 @@ STEP_NAMES = [
     "watches",
     "option-results",
     "watch-outcomes",
+    "check-receipts",
+    "description-versions",
+    "mcp-activity",
 ]
 #: Its postconditions in the order it checks them: a second run, then the fault check, last.
 POSTCONDITION_NAMES = [
@@ -493,6 +496,8 @@ def build(path: str, schema: int = 17) -> dict[str, str]:
         schema17.raise_to_18(path)
     folder = planning_images.directory_beside(path)
     os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, planning_images.MARKER), "w", encoding="utf-8") as handle:
+        handle.write(DATA_SCOPE)
     with open(os.path.join(folder, hashlib.sha256(PICTURE).hexdigest()), "wb") as handle:
         handle.write(PICTURE)
     return ids
@@ -783,6 +788,9 @@ class MigratedStoreTests(StoreCase):
         self.assertEqual(os.path.join(self.directory.name, "backups"), os.path.dirname(point))
         digest = hashlib.sha256(PICTURE).hexdigest()
         self.assertTrue(os.path.isfile(os.path.join(store_backups.images_beside(point), digest)))
+        marker = os.path.join(store_backups.images_beside(point), planning_images.MARKER)
+        with open(marker, encoding="utf-8") as handle:
+            self.assertEqual(DATA_SCOPE, handle.read())
         # Restored as the store upgrades guide says: the copy in the store's place opens as
         # the store 2.9 left, which this build refuses until the migration runs again.
         restored = os.path.join(self.directory.name, "restored", "valkama.sqlite3")
@@ -870,8 +878,13 @@ class MigratedStoreTests(StoreCase):
         self.assertEqual(
             (True, {"tables": ["usage_run_call_holds"]}), (holds["needed"], holds["result"])
         )
-        self.assertEqual([(33,)], [tuple(row) for row in self.read("PRAGMA user_version")])
-        tables += ["usage_run_call_holds", "work_item_watches"]
+        self.assertEqual([(34,)], [tuple(row) for row in self.read("PRAGMA user_version")])
+        tables += [
+            "usage_run_call_holds",
+            "work_item_watches",
+            "work_item_check_receipts",
+            "work_item_description_versions",
+        ]
         for table in tables:
             self.assertEqual(
                 [(0,)], [tuple(row) for row in self.read(f"SELECT COUNT(*) FROM {table}")]
@@ -1139,11 +1152,14 @@ class MigratedStoreTests(StoreCase):
                 "fresh-tables": {
                     "added": [
                         "agent_decisions",
+                        "analytics_tunnel_reads",
                         "label_settings",
                         "participation_settings",
                         "pending_actions",
                         "triage_marks",
+                        "work_item_check_receipts",
                         "work_item_deferrals",
+                        "work_item_description_versions",
                         "work_item_waiting_notices",
                         "work_item_watches",
                     ]

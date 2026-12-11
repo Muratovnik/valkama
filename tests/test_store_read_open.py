@@ -101,7 +101,7 @@ class ReadOpenTests(unittest.TestCase):
         self.root.joinpath("valkama.sqlite3").touch()
         patient = store_lock.migration_lock
 
-        def impatient(path: str) -> AbstractContextManager[None]:
+        def impatient(path: str) -> AbstractContextManager[object]:
             return patient(path, timeout=0.05)
 
         with (

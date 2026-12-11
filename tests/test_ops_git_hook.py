@@ -101,6 +101,7 @@ class GitHookCase(unittest.TestCase):
                 "GIT_CONFIG_GLOBAL": str(self.global_file),
                 "GIT_CONFIG_NOSYSTEM": "1",
                 "LOCALAPPDATA": str(self.local),
+                "XDG_BIN_HOME": str(self.launcher_directory),
                 "VALKAMA_DB": str(self.store),
             },
         )
@@ -226,7 +227,10 @@ class InstallTests(GitHookCase):
         if sys.prefix != sys.base_prefix:
             # Python's own answer for the interpreter a virtualenv was made from.
             base = getattr(sys, "_base_executable", sys.executable)
-            self.assertEqual(os.path.normcase(base), os.path.normcase(python))
+            # A POSIX venv's 'python' and the base 'python3.x' can be two
+            # names of one file. The command must still leave the venv.
+            self.assertNotEqual(os.path.normcase(sys.executable), os.path.normcase(python))
+            self.assertEqual(Path(base).resolve(), Path(python).resolve())
         else:
             self.assertEqual(sys.executable, python)
         shim = (self.launcher_directory / launcher.SHIM_NAME).as_posix()
@@ -234,7 +238,7 @@ class InstallTests(GitHookCase):
             with self.subTest(event=event):
                 self.assertTrue(command.startswith(hook.GUARD + "; exec "))
                 self.assertIn(shim, command)
-                self.assertIn(Path(python).as_posix(), command)
+                self.assertIn(Path(python).resolve().as_posix(), command)
                 self.assertTrue(command.endswith(f" -I -S {shim} git-hook run {event}"))
 
 
@@ -735,9 +739,28 @@ class LauncherUninstallTests(GitHookCase):
         cannot be ended, so `stop_listener` answers refused: the command ends in that
         refusal with the hooks, the autostart value and the launcher where they were."""
 
-        directory = self.own_launcher()
-        git_hook.install(str(directory))
-        expected = git_hook.commands(str(directory))
+        # Autostart uses a Windows launcher and its neighbouring windowed
+        # interpreter. The fixture itself lives on the host's file system.
+        directory = self.root / "launcher"
+        interpreter = self.root / "python.exe"
+        interpreter.touch()
+        (self.root / launcher.WINDOWED_PYTHON).touch()
+        launcher.install(
+            directory,
+            python=interpreter,
+            checkout=self.checkout,
+            releases=self.releases,
+            platform_name="nt",
+            effects=NO_PORT,
+        )
+        if os.name != "nt":
+            self.enterContext(mock.patch.object(launcher, "ntpath", os.path))
+        original = launcher.status
+        with mock.patch.object(
+            launcher, "status", side_effect=lambda root: original(root, platform_name="nt")
+        ):
+            git_hook.install(str(directory))
+            expected = git_hook.commands(str(directory))
         assert expected is not None
         run_key = RunKeyDouble()
         store = mock.patch.object(launcher, "AUTOSTART_STORE", run_key)

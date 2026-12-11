@@ -110,11 +110,16 @@ const PAUSES_ASK_AGAIN_MS = 300
 
 const pause = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, ms)
-    signal?.addEventListener('abort', () => {
+    signal?.throwIfAborted()
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', abort)
+      resolve()
+    }, ms)
+    function abort() {
       clearTimeout(timer)
-      reject(signal.reason)
-    })
+      reject(signal?.reason)
+    }
+    signal?.addEventListener('abort', abort, { once: true })
   })
 
 /**
@@ -135,7 +140,9 @@ export async function fetchPauses(
   if (query.project) parameters.set('project', query.project)
   if (query.space) parameters.set('space', query.space)
   for (;;) {
+    signal?.throwIfAborted()
     const { response, payload } = await readJsonResponse(`${path}?${parameters}`, { signal })
+    signal?.throwIfAborted()
     if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`)
     if (response.status !== 202) return validatePausesAnswer(payload)
     const progress = parseContract(readingSchema, payload, 'analytics.pauses', invalid).reading

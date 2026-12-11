@@ -406,7 +406,11 @@ WORKING = {"state": "working"}
 HELD = {"state": "held"}
 WAITING = {"state": "waiting", "long": False, "asks": False}
 WAITING_LONG = {"state": "waiting", "long": True, "asks": False}
-ASKS = {"state": "waiting", "long": False, "asks": True}
+
+
+def ask_state(reason: str, at: str) -> dict:
+    return {"state": "waiting", "long": False, "asks": True, "wait_reason": reason, "asked_at": at}
+
 
 CASES: list[tuple[str, list[str] | None, _Build, dict | None]] = [
     (
@@ -440,12 +444,32 @@ CASES: list[tuple[str, list[str] | None, _Build, dict | None]] = [
         "a claim after a notification with no type",
         None,
         _claimed_then("user-prompt-submit", "notification"),
-        ASKS,
+        ask_state("unknown", second(minutes=10)),
     ),
-    ("a claim after a permission prompt", None, _noticed("permission_prompt"), ASKS),
-    ("a claim after an elicitation", None, _noticed("elicitation_dialog"), ASKS),
-    ("a claim after an elicitation by URL", None, _noticed("elicitation_url_dialog"), ASKS),
-    ("a claim after a paused task's notice", None, _noticed("quota_auto_resume_stale"), ASKS),
+    (
+        "a claim after a permission prompt",
+        None,
+        _noticed("permission_prompt"),
+        ask_state("permission", second(minutes=10)),
+    ),
+    (
+        "a claim after an elicitation",
+        None,
+        _noticed("elicitation_dialog"),
+        ask_state("question", second(minutes=10)),
+    ),
+    (
+        "a claim after an elicitation by URL",
+        None,
+        _noticed("elicitation_url_dialog"),
+        ask_state("question", second(minutes=10)),
+    ),
+    (
+        "a claim after a paused task's notice",
+        None,
+        _noticed("quota_auto_resume_stale"),
+        ask_state("quota", second(minutes=10)),
+    ),
     ("a claim after an idle prompt", None, _noticed("idle_prompt"), WORKING),
     ("a claim after a sign-in", None, _noticed("auth_success"), WORKING),
     ("a claim after a task continued", None, _noticed("quota_auto_resume_fired"), WORKING),
@@ -984,9 +1008,17 @@ class TurnTests(LiveWorkCase):
         self.hook(self.session, "user-prompt-submit", ago(minutes=10))
         self.written(timedelta(minutes=5, seconds=6))
         self.hook(self.session, "notification", ago(minutes=5))
-        self.assertEqual(ASKS, self.state(), "it asks a person, and nothing was written since")
+        self.assertEqual(
+            ask_state("unknown", second(minutes=5)),
+            self.state(),
+            "it asks a person, and nothing was written since",
+        )
         self.written(timedelta(minutes=5))
-        self.assertEqual(ASKS, self.state(), "written in the notice's own second")
+        self.assertEqual(
+            ask_state("unknown", second(minutes=5)),
+            self.state(),
+            "written in the notice's own second",
+        )
         self.written(timedelta(minutes=4))
         self.assertEqual(WORKING, self.state(), "the answer arrived and the turn went on")
 
@@ -999,7 +1031,7 @@ class TurnTests(LiveWorkCase):
     def test_a_notice_with_no_transcript_file_asks_until_the_next_prompt(self) -> None:
         self.hook(self.session, "user-prompt-submit", ago(minutes=10))
         self.hook(self.session, "notification", ago(minutes=5))
-        self.assertEqual(ASKS, self.state())
+        self.assertEqual(ask_state("unknown", second(minutes=5)), self.state())
         self.hook(self.session, "user-prompt-submit", ago(minutes=1))
         self.assertEqual(WORKING, self.state())
 
@@ -1025,7 +1057,7 @@ class TurnTests(LiveWorkCase):
         self.hold_step(reference, asking)
         self.hook(asking, "user-prompt-submit", ago(minutes=10))
         self.hook(asking, "notification", ago(minutes=5))
-        self.assertEqual(ASKS, self.state_of(reference))
+        self.assertEqual(ask_state("unknown", second(minutes=5)), self.state_of(reference))
         self.seen(asking, second(hours=5))
         self.assertEqual(WAITING, self.state_of(reference), "it has asked for too long")
 
@@ -1094,7 +1126,11 @@ class ResumeTests(LiveWorkCase):
 
     def test_a_tool_call_after_a_permission_prompt_runs_the_turn_again(self) -> None:
         self.notice("permission_prompt", ago(minutes=5))
-        self.assertEqual(ASKS, self.state(), "no tool call yet: it waits for the person")
+        self.assertEqual(
+            ask_state("permission", second(minutes=5)),
+            self.state(),
+            "no tool call yet: it waits for the person",
+        )
         self.tool_call()
         self.assertEqual(WORKING, self.state(), "the call ran, so the person answered")
         self.assertEqual(1, self.resumes())
@@ -1110,7 +1146,7 @@ class ResumeTests(LiveWorkCase):
         self.tool_call()
         self.assertEqual(1, self.resumes(), "the second call found nothing waiting")
         self.notice("permission_prompt", ago(seconds=30))
-        self.assertEqual(ASKS, self.state())
+        self.assertEqual(ask_state("permission", second(seconds=30)), self.state())
         self.tool_call()
         self.assertEqual((WORKING, 2), (self.state(), self.resumes()))
 
@@ -1126,12 +1162,19 @@ class ResumeTests(LiveWorkCase):
     def test_a_subagents_tool_call_does_not_answer_its_parents_wait(self) -> None:
         self.notice("permission_prompt", ago(minutes=5))
         self.tool_call(agent="a1")
-        self.assertEqual((ASKS, 0), (self.state(), self.resumes()))
+        self.assertEqual(
+            (ask_state("permission", second(minutes=5)), 0),
+            (self.state(), self.resumes()),
+        )
 
     def test_a_sign_in_between_the_wait_and_the_call_changes_nothing(self) -> None:
         self.notice("permission_prompt", ago(minutes=5))
         self.notice("auth_success", ago(minutes=4))
-        self.assertEqual(ASKS, self.state(), "a sign-in answers no permission")
+        self.assertEqual(
+            ask_state("permission", second(minutes=5)),
+            self.state(),
+            "a sign-in answers no permission",
+        )
         self.tool_call()
         self.assertEqual(WORKING, self.state())
 
@@ -1139,7 +1182,7 @@ class ResumeTests(LiveWorkCase):
         self.notice("permission_prompt", ago(minutes=5))
         self.hook(self.session, "pre-compact", ago(minutes=4))
         self.hook(self.session, "session-start", ago(minutes=4), source="compact")
-        self.assertEqual(ASKS, self.state())
+        self.assertEqual(ask_state("permission", second(minutes=5)), self.state())
         self.tool_call()
         self.assertEqual(WORKING, self.state())
         self.hook(self.session, "pre-compact", ago(seconds=20))
@@ -1168,7 +1211,7 @@ class ResumeTests(LiveWorkCase):
     def test_a_session_end_after_a_wait_does_not_ask(self) -> None:
         self.notice("permission_prompt", ago(minutes=5))
         self.hook(self.session, "session-end", ago(minutes=4))
-        self.assertNotEqual(ASKS, self.state())
+        self.assertIsNone(self.state())
         self.tool_call()
         self.assertEqual(0, self.resumes())
 
@@ -1199,7 +1242,10 @@ class LateEventTests(LiveWorkCase):
             session, "notification", self.at(minutes=10), notification_type="permission_prompt"
         )
         self.hook(session, "user-prompt-submit", self.at(minutes=12), delivery="spooled")
-        self.assertEqual(ASKS, self.state_of(reference))
+        self.assertEqual(
+            ask_state("permission", self.at(minutes=10).replace(".000Z", "Z")),
+            self.state_of(reference),
+        )
 
     def test_a_late_prompt_keeps_the_write_made_after_it_in_its_turn(self) -> None:
         reference, session = self.item(), _session()

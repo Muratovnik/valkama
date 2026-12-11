@@ -2,7 +2,7 @@ import { promptMessageSchema } from '@/shared/api/composedTextModel.ts'
 import { boundedList, boundedText, positiveInt, strictObject, z } from '@/shared/api/contract.ts'
 import { ACTION_OUTCOMES, actionSchema } from '@/shared/api/inputRequestAction.ts'
 import { optionActionSchema, optionResultsSchema } from '@/shared/api/optionActionModel.ts'
-import { WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
+import { deliverySchema, WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
 import { otherSpaceSchema } from '@/shared/api/planningSpaceModel.ts'
 import {
   planningCoverageSchema,
@@ -11,6 +11,7 @@ import {
 } from '@/shared/api/planningTarget.ts'
 import { serverText } from '@/shared/api/planningText.ts'
 import { ISO, UUID } from '@/shared/api/platformApiGuards.ts'
+import { sessionAuthorSchema } from '@/shared/api/sessionAuthorModel.ts'
 
 const FIELD_ID = /^[a-z][a-z0-9_-]{0,63}$/u
 const text = (max: number) => z.string().max(max)
@@ -138,6 +139,7 @@ const carriedOutSchema = z.union([
 ])
 
 const requestSchema = strictObject({
+  delivery: z.array(deliverySchema).optional(),
   request_id: boundedText(UUID, 36),
   work_item_id: boundedText(UUID, 36),
   reference: boundedText(WORK_ITEM_REFERENCE, 20),
@@ -164,6 +166,8 @@ const requestSchema = strictObject({
   history: boundedList(versionSchema, 49),
   status: z.enum(['pending', 'answered', 'declined', 'expired']),
   author: text(200),
+  author_session: sessionAuthorSchema.nullish(),
+  answer_session: sessionAuthorSchema.nullish(),
   answered_by: text(200),
   /**
    * Whether the call that closed this was this interface's own write. It is the server's

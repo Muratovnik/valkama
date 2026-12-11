@@ -24,6 +24,7 @@ import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import RequestFindings from '@/features/input-requests/components/RequestFindings.vue'
+import RequestReviewSources from '@/features/input-requests/components/RequestReviewSources.vue'
 import { useQuestionGoal } from '@/features/input-requests/composables/useQuestionGoal.ts'
 import { useQuestionItem } from '@/features/input-requests/composables/useQuestionItem.ts'
 import { closingRows } from '@/features/input-requests/utils/cancelRows.ts'
@@ -32,7 +33,11 @@ import type { QuestionKind } from '@/features/input-requests/utils/questionRecor
 import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
+import ReviewNoteDrafts from '@/entities/work-item/components/ReviewNoteDrafts.vue'
+import WorkItemChecks from '@/entities/work-item/components/WorkItemChecks.vue'
+
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
+import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { holderName } from '@/shared/lib/actor.ts'
 import RichText from '@/shared/ui/RichText.vue'
 
@@ -43,10 +48,16 @@ const props = withDefaults(
     /** What it offers to tick takes nothing: a write is out, or nothing here can be written. */
     disabled?: boolean
     draft?: RequestDraft
+    partial?: boolean
+    related?: readonly InputRequestEntry[]
   }>(),
-  { disabled: false, draft: () => EMPTY_DRAFT },
+  { disabled: false, draft: () => EMPTY_DRAFT, related: () => [], partial: false },
 )
-const emit = defineEmits<{ 'update:draft': [draft: RequestDraft] }>()
+const emit = defineEmits<{
+  'condition': [id: string]
+  'question': [entry: InputRequestEntry]
+  'update:draft': [draft: RequestDraft]
+}>()
 const { t } = useI18n()
 const uid = useId()
 /** The field a group's findings are ticked in, and what stands ticked at first. */
@@ -61,6 +72,7 @@ const { item, failed } = useQuestionItem(
   () => props.entry,
   () => readsCard.value,
   root,
+  () => props.kind === 'review',
 )
 const goal = useQuestionGoal(
   () => props.entry,
@@ -245,6 +257,24 @@ const parts = computed(() => {
         </template>
       </dl>
     </section>
+    <template v-if="kind === 'review' && item">
+      <RequestReviewSources
+        :item="item"
+        :space="planningSpaceEntity(entry.target.space_ref).resource_id"
+        :related="related"
+        :partial="partial"
+        @condition="emit('condition', $event)"
+        @question="emit('question', $event)"
+      />
+      <WorkItemChecks :item="item" />
+      <ReviewNoteDrafts
+        v-if="entry.target.writable"
+        :entry="entry"
+        :item="item"
+        :note="draft.note"
+        :disabled="disabled"
+      />
+    </template>
   </div>
 </template>
 

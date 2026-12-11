@@ -46,6 +46,7 @@ from pathlib import Path
 from typing import Any
 
 from . import (
+    daily_backups,
     documents,
     launcher,
     launcher_queries,
@@ -155,7 +156,7 @@ def _shown_state(item: dict) -> str:
 
 
 #: The migrations `migrate` names: of a store Valkama 2.9 left, of one Valkama 3.0 left,
-#: and of one Valkama 3.1 left.
+#: and of a Valkama 3.1 or schema-33 preview store.
 MIGRATIONS = ("work-model", "3.1", "3.2")
 
 
@@ -169,7 +170,7 @@ def migrate_main(
     """Run the one named migration and print its report as JSON.
 
     `work-model` carries a store Valkama 2.9 left, `3.1` one Valkama 3.0 left and `3.2`
-    one Valkama 3.1 left. The
+    one Valkama 3.1 or the schema-33 preview left. The
     permission is this command and nothing else: `connect()` refuses either store, and
     no environment value or setting a spawned session could inherit lets it through. A dry run copies the store with `VACUUM INTO` and
     migrates the copy, in `into` when it is named and kept there, or in a directory
@@ -224,7 +225,7 @@ def migrate_main(
     except store.WorkModelPreconditionError as refused:
         _print_report(refused.report)
         raise SystemExit(str(refused)) from refused
-    except (OSError, RuntimeError) as error:
+    except (OSError, RuntimeError, sqlite3.Error) as error:
         raise SystemExit(str(error)) from error
 
 
@@ -286,6 +287,7 @@ def capabilities_main() -> None:
             "setup",
             "doctor",
             "adapter",
+            "backup",
             "export",
             "migrate",
             "scopes",
@@ -366,7 +368,10 @@ def _adapter_command(options) -> None:
         raise SystemExit("refusing to install an adapter that failed its check; --force overrides")
     if installation is None:
         raise SystemExit("nothing to install: the adapter served no usable manifest")
-    path = installed.install(installation["manifest"], installation["transport"])
+    try:
+        path = installed.install(installation["manifest"], installation["transport"])
+    except ValueError as failure:
+        raise SystemExit(f"nothing to install: {failure}") from failure
     print(f"declared at {path}")
 
 
@@ -374,11 +379,7 @@ def _adapter_report(options) -> tuple[dict, dict | None]:
     """One report, and the record it was made from when there is one."""
 
     if options.record:
-        report = adapter_check.check_file(options.record)
-        try:
-            return report, adapter_check.read_record_file(options.record)
-        except Exception:  # noqa: BLE001 — the report already carries the reason
-            return report, None
+        return adapter_check.inspect_file(options.record)
     if options.at:
         transport = {"kind": "http", "base_url": options.at}
         where = options.at
@@ -388,11 +389,7 @@ def _adapter_report(options) -> tuple[dict, dict | None]:
     else:
         transport = {"kind": "cli", "command": list(options.adapter_argv)}
         where = " ".join(options.adapter_argv)
-    report = adapter_check.check_source(transport, where)
-    try:
-        return report, adapter_check.record_from_source(transport)
-    except Exception:  # noqa: BLE001 — the report already carries the reason
-        return report, None
+    return adapter_check.inspect_source(transport, where)
 
 
 def _launcher_parser(commands: argparse._SubParsersAction) -> None:
@@ -967,6 +964,7 @@ _STORE_REFUSALS = (
     store.StoreTooOldError,
     store.WorkModelMigrationRequiredError,
     store.ReleaseMigrationRequiredError,
+    store.Release32MigrationRequiredError,
 )
 
 
@@ -1022,7 +1020,13 @@ def main(argv: list[str] | None = None) -> None:
     launcher_queries.write_utf8()
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command")
-    commands.add_parser("mcp")
+    mcp = commands.add_parser("mcp")
+    mcp.add_argument("--read-space", metavar="KEY")
+    mcp.add_argument(
+        "--via-tunnel",
+        action="store_true",
+        help="label Planning writes and count successful reads by UTC minute (except with --read-space)",
+    )
     serve = commands.add_parser("serve")
     serve.add_argument("--port", type=int, default=8642)
     serve.add_argument(
@@ -1210,6 +1214,10 @@ def main(argv: list[str] | None = None) -> None:
         help="show every setting, the layer it came from, and the value in use",
     )
     config_cmd.add_argument("--json", action="store_true")
+    backup = commands.add_parser("backup", help="show the last verified local recovery point")
+    actions = backup.add_mutually_exclusive_group()
+    actions.add_argument("--now", action="store_true", help="verify a recovery point now")
+    actions.add_argument("--if-due", action="store_true", help="catch up once if a day has passed")
     export_cmd = commands.add_parser(
         "export",
         help="write the planning trail as one file",
@@ -1413,6 +1421,16 @@ def main(argv: list[str] | None = None) -> None:
         runtime_main()
     elif options.command == "projects":
         _projects_main(options)
+    elif options.command == "backup":
+        try:
+            path = db_path()
+            if options.now or options.if_due:
+                report = daily_backups.run(path, force=options.now)
+            else:
+                report = daily_backups.status(path)
+            _print_report({"enabled": daily_backups.enabled(), **report})
+        except (OSError, RuntimeError, sqlite3.Error, ValueError) as error:
+            raise SystemExit(f"backup: {error}") from error
     elif options.command == "export":
         _export_main(options)
     elif options.command == "setup":
@@ -1521,6 +1539,12 @@ def main(argv: list[str] | None = None) -> None:
         _usage_main(parser, options)
     elif options.command == "quota":
         _quota_import_main(options)
+    elif options.command == "mcp" and options.read_space is not None:
+        from .mcp_surface import read_space_main
+
+        read_space_main(options.read_space)
+    elif options.command == "mcp" and options.via_tunnel:
+        mcp_main(via_tunnel=True)
     else:
         mcp_main()
 

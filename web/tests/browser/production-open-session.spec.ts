@@ -54,9 +54,17 @@ test('the keyboard reaches the holder, the steps and the agents, in reading orde
   await tabTo(page, agents.first())
   await page.keyboard.press('Tab')
   await expect(
-    page.locator('.drawer .agents .agent-group-id[data-tooltip-stop][tabindex="0"]'),
+    page
+      .locator('.drawer .agents')
+      .getByRole('button', { name: /Read transcript for/ })
+      .first(),
   ).toBeFocused()
-  await page.keyboard.press('Tab')
+  const id = page
+    .locator('.drawer .agents .agent-group-id[data-tooltip-stop][tabindex="0"]')
+    .first()
+  await tabTo(page, id)
+  await expect(id).toBeFocused()
+  await tabTo(page, agents.nth(1))
   await expect(agents.nth(1)).toBeFocused()
 })
 

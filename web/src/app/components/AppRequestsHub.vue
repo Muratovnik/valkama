@@ -10,6 +10,8 @@ import { useDocumentPane } from '@/widgets/document-viewer/composables/useDocume
 
 import InputRequestsHub from '@/features/input-requests/components/InputRequestsHub.vue'
 import type { PendingCount } from '@/features/input-requests/composables/useInputRequests.ts'
+import SpaceChanges from '@/features/session-open/SpaceChanges.vue'
+import TurnResults from '@/features/session-open/TurnResults.vue'
 
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
@@ -41,6 +43,17 @@ const documentBeside = useDocumentPane('hub', () => t('requests.title'))
     @pane-close="documentBeside.close"
     @pane-fit="documentBeside.stand"
   >
+    <template #results>
+      <SpaceChanges
+        v-if="open && scope?.space"
+        :scope="scope"
+        @open="(route) => emit('open', route)"
+      />
+      <TurnResults
+        v-if="open"
+        :scope="scope ?? null"
+      />
+    </template>
     <template #pane>
       <DocumentViewer
         v-if="documentBeside.view"

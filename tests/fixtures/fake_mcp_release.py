@@ -113,7 +113,10 @@ def busy() -> bool:
 
 
 def serve() -> None:
-    log("start")
+    if CONFIG.get("predates_tunnel") and "--via-tunnel" in sys.argv[1:]:
+        sys.stderr.write("valkama: error: unrecognized arguments: --via-tunnel\n")
+        raise SystemExit(2)
+    log("start", argv=sys.argv[1:])
     if busy():
         # What a release does when another process holds the store's bring-up lock.
         log("busy")

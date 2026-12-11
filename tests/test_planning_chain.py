@@ -526,6 +526,25 @@ class ChainBlockerSourceTests(ChainFixture):
             for edge in self.read(id=self.refs["R"])["edges"]
         }
 
+    def test_chain_keeps_two_independent_blocks_and_all_queue_reasons(self) -> None:
+        for name in ("Z", "Blk"):
+            service.link_work_items(self.conn, self.refs[name], self.refs["D0"], "blocks")
+        result = self.read(id=self.refs["R"], member_reasons="true")
+        task = next(m for m in result["members"] if m["reference"] == self.refs["D0"])
+        expected = service.get_work_item(self.conn, self.refs["D0"])["withheld"]
+        self.assertEqual(expected, task["withheld"])
+        self.assertIn("waits", task["withheld"])
+        self.assertEqual(
+            {self.refs["Z"], self.refs["Blk"]},
+            {
+                edge["reference"]
+                for edge in result["edges"]
+                if edge["to"] == self.ids["D0"]
+                and edge["kind"] == "blocks"
+                and edge["is_terminal"] is False
+            },
+        )
+
     def test_a_member_blocked_from_another_space_names_its_blocker_open_or_finished(self) -> None:
         service.link_work_items(self.conn, self.refs["Z"], self.refs["D0"], "blocks")
         self.assertEqual("OTH-1", self.refs["Z"])

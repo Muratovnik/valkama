@@ -45,6 +45,7 @@ async function bootstrap(): Promise<string> {
   bootstrapInFlight = (async () => {
     const response = await fetch('/api/security/bootstrap', {
       cache: 'no-store',
+      signal: AbortSignal.timeout(15_000),
       headers: { Accept: 'application/json' },
     })
     if (!response.ok) throw new Error(`security bootstrap failed: HTTP ${response.status}`)

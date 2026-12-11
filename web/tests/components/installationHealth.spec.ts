@@ -16,6 +16,7 @@ vi.mock('@/shared/api/doctorApi.ts', async (load) => ({
 
 const report: DoctorReport = {
   checked_at: '2026-08-24T08:30:00Z',
+  facts: [],
   interface_version: 'valkama-doctor',
   levels: [
     {
@@ -38,7 +39,7 @@ const report: DoctorReport = {
     },
   ],
   status: 'ok',
-  summary: { fail: 0, ok: 1, unknown: 0, warn: 0 },
+  summary: { off: 0, fail: 0, ok: 1, unknown: 0, warn: 0 },
 }
 
 function mountHealth(locale = 'en') {
@@ -86,17 +87,17 @@ describe('InstallationHealth resource state', () => {
     expect(wrapper.text()).not.toContain('C:\\private\\failure.log')
   })
   it.each(['en', 'ru'])(
-    'names optional journal warnings and preserves required failure severity in %s',
+    'keeps inactive journal sources outside required failures in %s',
     async (locale) => {
       const data = structuredClone(report)
       data.status = 'fail'
-      data.summary = { fail: 1, ok: 0, unknown: 0, warn: 2 }
+      data.summary = { off: 2, fail: 1, ok: 0, unknown: 0, warn: 0 }
       data.levels[0].status = 'fail'
       data.levels[0].checks = [
         ...['claude-journal-telemetry', 'codex-rollout-telemetry'].map((adapter) => ({
           id: `adapter-${adapter}`,
           title: adapter,
-          status: 'warn' as const,
+          status: 'off' as const,
           detail: `Raw ${adapter} source_not_configured`,
           fix: 'VALKAMA_CODEX_ROLLOUT_ROOT',
           presentation: { code: 'adapter-unconfigured', parameters: { adapter } },
@@ -113,53 +114,50 @@ describe('InstallationHealth resource state', () => {
       vi.mocked(fetchDoctorReport).mockResolvedValueOnce(data)
       const wrapper = mountHealth(locale)
       await flushPromises()
-      const findings = wrapper.findAll('.health-finding')
-      const warnings = findings.slice(1)
-      expect(warnings).toHaveLength(2)
-      expect(warnings[0].get('.health-finding-state').text()).toContain(
+      const findings = wrapper.findAll('.health-attention .health-finding')
+      expect(findings).toHaveLength(1)
+      expect(findings[0].get('.health-finding-state').attributes('data-state')).toBe('unavailable')
+      const optional = wrapper.get('.health-optional')
+      const toggle = optional.get('button')
+      expect(toggle.attributes('aria-expanded')).toBe('false')
+      expect(toggle.text()).toContain(
         locale === 'en' ? 'Claude local journal' : 'Локальный журнал Claude',
       )
-      expect(warnings[1].get('.health-finding-state').text()).toContain(
+      expect(toggle.text()).toContain(
         locale === 'en' ? 'Codex rollout telemetry' : 'Телеметрия Codex rollout',
       )
-      for (const warning of warnings) {
-        expect(warning.get('.health-detail').text()).toContain(
-          locale === 'en' ? 'optional' : 'необязательный',
-        )
-        expect(warning.get('.health-action').text()).toContain(
-          locale === 'en' ? 'only if you want' : 'только если нужны',
-        )
-        expect(warning.get('.health-finding-state').attributes('data-state')).toBe('degraded')
-        expect(warning.get('.health-technical button').attributes('aria-expanded')).toBe('false')
-        expect(warning.get('.health-technical').text()).toContain('VALKAMA_CODEX_ROLLOUT_ROOT')
-        expect(warning.get('.health-finding-state').text()).not.toContain('-telemetry')
-      }
-      expect(findings[0].get('.health-finding-state').attributes('data-state')).toBe('unavailable')
-      expect(findings[0].get('.health-detail').text()).not.toContain(
-        locale === 'en' ? 'optional' : 'необязательный',
-      )
+      expect(optional.text()).not.toContain('VALKAMA_CODEX_ROLLOUT_ROOT')
+      await toggle.trigger('click')
+      const technical = optional.get('.health-technical button')
+      await technical.trigger('click')
+      expect(optional.text()).toContain('VALKAMA_CODEX_ROLLOUT_ROOT')
     },
   )
-  it.each(['en', 'ru'])('names an adapter record the contract refused in %s', async (locale) => {
+  it.each([
+    ['en', 'old-adapter'],
+    ['ru', 'old-adapter'],
+    ['en', 'constructor'],
+    ['ru', '__proto__'],
+  ])('names a refused adapter record in %s called %s', async (locale, adapter) => {
     const data = structuredClone(report)
     data.status = 'warn'
-    data.summary = { fail: 0, ok: 0, unknown: 0, warn: 1 }
+    data.summary = { off: 0, fail: 0, ok: 0, unknown: 0, warn: 1 }
     data.levels[0].status = 'warn'
     data.levels[0].checks = [
       {
-        id: 'adapter-record-old-adapter',
-        title: 'Adapter record old-adapter',
+        id: `adapter-record-${adapter}`,
+        title: `Adapter record ${adapter}`,
         status: 'warn',
-        detail: 'old-adapter.json: unknown field(s): permissions',
+        detail: `${adapter}.json: unknown field(s): permissions`,
         fix: 'valkama adapter install',
-        presentation: { code: 'adapter-record-refused', parameters: { adapter: 'old-adapter' } },
+        presentation: { code: 'adapter-record-refused', parameters: { adapter } },
       },
     ]
     vi.mocked(fetchDoctorReport).mockResolvedValueOnce(data)
     const wrapper = mountHealth(locale)
     await flushPromises()
     const finding = wrapper.get('.health-finding')
-    expect(finding.get('.health-finding-state').text()).toContain('old-adapter')
+    expect(finding.get('.health-finding-state').text()).toContain(adapter)
     expect(finding.get('.health-detail').text()).toContain(
       locale === 'en' ? 'adapter contract' : 'контракту адаптера',
     )
@@ -186,7 +184,7 @@ describe('InstallationHealth resource state', () => {
     async ({ locale, titles, detail, fix }) => {
       const data = structuredClone(report)
       data.status = 'warn'
-      data.summary = { fail: 0, ok: 0, unknown: 0, warn: 2 }
+      data.summary = { off: 0, fail: 0, ok: 0, unknown: 0, warn: 2 }
       data.levels[0] = { id: 'capabilities', status: 'warn', title: 'Capabilities', checks: [] }
       data.levels[0].checks = [
         {
@@ -216,13 +214,174 @@ describe('InstallationHealth resource state', () => {
       const wrapper = mountHealth(locale)
       await flushPromises()
       const findings = wrapper.findAll('.health-finding')
-      expect(findings.map((finding) => finding.get('.health-finding-state').text())).toEqual(titles)
+      expect(findings.map((finding) => finding.get('.health-finding-title').text())).toEqual(titles)
       expect(findings[0].get('.health-detail').text()).toContain(detail)
       expect(findings[1].get('.health-action').text()).toContain(fix)
       expect(wrapper.text()).not.toContain(messages[locale].health.findingFallback.detail)
       expect(wrapper.text()).not.toContain('C:\\private')
     },
   )
+
+  it.each(['ru', 'en'])(
+    'keeps reference facts separate from the health result in %s',
+    async (locale) => {
+      const data = structuredClone(report)
+      data.facts = [
+        {
+          id: 'delivery',
+          title: 'Raw count',
+          detail: 'Raw technical text',
+          presentation: { code: 'hook-delivery', parameters: { count: 17, days: 2 } },
+        },
+      ]
+      vi.mocked(fetchDoctorReport).mockResolvedValueOnce(data)
+      const wrapper = mountHealth(locale)
+      await flushPromises()
+      expect(wrapper.find('.health-attention').exists()).toBe(false)
+      expect(wrapper.get('.health-passed-row').isVisible()).toBe(true)
+      expect(wrapper.get('.health-facts').text()).toContain('17')
+      expect(wrapper.get('.health-facts').find('[data-tone]').exists()).toBe(false)
+      expect(wrapper.get('h2').text()).toBe(messages[locale as 'ru' | 'en'].health.overall.ok)
+    },
+  )
+
+  it.each(['en', 'ru'] as const)(
+    'shows inactive sources under a healthy or a warning verdict in %s',
+    async (locale) => {
+      const data = structuredClone(report)
+      const source = {
+        ...data.levels[0].checks[0],
+        id: 'journal',
+        status: 'off' as const,
+        presentation: {
+          code: 'adapter-unconfigured',
+          parameters: { adapter: 'claude-journal-telemetry' },
+        },
+      }
+      data.levels[0].checks.push(source)
+      data.summary.off = 1
+      data.facts = [
+        {
+          id: 'writes',
+          title: 'Writes',
+          detail: 'Internal',
+          presentation: {
+            code: 'planning-write-identity',
+            parameters: { writes: [], days: 7, unclaimed_pairs: 0 },
+          },
+        },
+      ]
+      vi.mocked(fetchDoctorReport).mockResolvedValueOnce(data)
+      const wrapper = mountHealth(locale)
+      await flushPromises()
+      expect(wrapper.get('.health-result [data-tone]').attributes('data-tone')).toBe('success')
+      expect(wrapper.find('.health-attention').exists()).toBe(false)
+      expect(wrapper.get('.health-optional button').attributes('aria-expanded')).toBe('false')
+      expect(wrapper.get('.health-facts').text()).toContain(
+        locale === 'en' ? 'No writes' : 'записей не было',
+      )
+      const next = structuredClone(data)
+      next.status = 'warn'
+      next.summary.warn = 1
+      const write = { state: 'confirmed', source: 'codex-meta', count: 3 }
+      next.facts[0].presentation.parameters.writes = [write]
+      next.levels[0].status = 'warn'
+      next.levels[0].checks.push({
+        ...source,
+        id: 'skill',
+        status: 'warn',
+        presentation: { code: 'skill-outdated', parameters: { client: 'codex', title: 'Codex' } },
+      })
+      vi.mocked(fetchDoctorReport).mockResolvedValueOnce(next)
+      await wrapper.get('.health-head button').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('.health-result [data-tone]').attributes('data-tone')).toBe('warning')
+      expect(wrapper.findAll('.health-attention .health-finding')).toHaveLength(1)
+      expect(wrapper.get('.health-facts').text()).toContain(
+        locale === 'en'
+          ? 'Confirmed author · Codex metadata · 3'
+          : 'Автор подтверждён · Метаданные Codex · 3',
+      )
+      expect(wrapper.get('.doctor-command code').text()).toBe(
+        'valkama skill install --client codex',
+      )
+      const invalid = structuredClone(next)
+      const skill = invalid.levels[0].checks.find((check) => check.id === 'skill')
+      if (!skill) throw new Error('Missing skill check')
+      skill.presentation.parameters.client = 'claude --extra'
+      vi.mocked(fetchDoctorReport).mockResolvedValueOnce(invalid)
+      await wrapper.get('.health-head button').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('.doctor-command').exists()).toBe(false)
+      expect(wrapper.get('.health-optional button').attributes('aria-expanded')).toBe('false')
+      wrapper.unmount()
+    },
+  )
+
+  it('keeps the previous counts and its timestamp while the headline reports a recheck', async () => {
+    vi.mocked(fetchDoctorReport).mockResolvedValueOnce(report)
+    let finish!: (value: DoctorReport) => void
+    vi.mocked(fetchDoctorReport).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    const wrapper = mountHealth('ru')
+    await flushPromises()
+    const previous = wrapper.get('.health-checked').text()
+    await wrapper.get('.health-head button').trigger('click')
+    expect(wrapper.get('h2').text()).toBe(messages.ru.doctorView.refreshing)
+    expect(wrapper.get('.health-checked').text()).toBe(previous)
+    expect(wrapper.get('.health-head button').attributes('disabled')).toBeDefined()
+    expect(wrapper.findAll('.health-passed-row')).toHaveLength(1)
+    finish(report)
+    await flushPromises()
+    expect(wrapper.get('h2').text()).toBe(messages.ru.health.overall.ok)
+    wrapper.unmount()
+  })
+
+  it('copies the local skill repair command only after a click and reports clipboard refusal', async () => {
+    const data = structuredClone(report)
+    data.status = 'warn'
+    data.summary = { off: 0, warn: 1, fail: 0, ok: 0, unknown: 0 }
+    data.levels[0].checks = [
+      {
+        ...data.levels[0].checks[0],
+        status: 'warn',
+        presentation: {
+          code: 'skill-missing',
+          parameters: { client: 'claude', title: 'Claude Code' },
+        },
+      },
+    ]
+    vi.mocked(fetchDoctorReport).mockResolvedValueOnce(data)
+    const writeText = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('permission'))
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const wrapper = mountHealth('en')
+    try {
+      await flushPromises()
+      expect(writeText).not.toHaveBeenCalled()
+      const copy = wrapper.get('.doctor-command button')
+      await copy.trigger('click')
+      await flushPromises()
+      expect(writeText).toHaveBeenLastCalledWith('valkama skill install --client claude')
+      expect(wrapper.get('.doctor-command [role=status]').text()).toBe(
+        messages.en.doctorView.copied,
+      )
+      await copy.trigger('click')
+      await flushPromises()
+      expect(wrapper.get('.doctor-command [role=status]').text()).toBe(
+        messages.en.doctorView.copyFailed,
+      )
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
 
   it('sends the reason a refused report is rejected to the developer console', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})

@@ -124,7 +124,7 @@ const accessibleName = computed(() =>
     stateName(node),
     ...(readinessLabel.value ? [readinessLabel.value] : []),
     ...(holder.value ? [`${ownerLabel.value} ${holderName(holder.value)}`] : []),
-    ...(live ? [liveWord(live)] : []),
+    ...(live ? [liveWord(live, true)] : []),
     ...(root ? [t('graph.rootLabel')] : []),
   ].join(' · '),
 )

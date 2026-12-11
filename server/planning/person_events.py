@@ -182,7 +182,7 @@ WATCH_KINDS: frozenset[str] = frozenset({"watch_fired", "watch_expired"})
 
 #: The call that edits an item's fields, and those fields' columns by the name
 #: `calls.call_id` records. The one place a name read back from a row meets SQL.
-_EDIT_TOOL = "/api/planning/work-item/update"
+_EDIT_TOOLS = ("/api/planning/work-item/update", "/api/planning/work-item/reviewed-field")
 _EDITED_COLUMNS = {
     "title": 0,
     "description": 1,
@@ -271,9 +271,13 @@ def since_last_agent_write(
 
 
 def for_write_answer(entry: dict) -> dict:
-    """Keep the internal history address out of the existing write response."""
+    """Keep internal delivery and rendering fields out of the existing write response."""
 
-    return {name: value for name, value in entry.items() if name != "event_id"}
+    return {
+        name: value
+        for name, value in entry.items()
+        if name not in ("event_id", "line_remark_count")
+    }
 
 
 def since_call(
@@ -293,8 +297,8 @@ def since_call(
         conn.execute(
             "SELECT id, identity_source, tool, reason, received_at FROM execution_events"
             " WHERE id > ? AND work_item_id = ? AND kind = ? AND identity_source = ?"
-            " AND tool = ? AND reason <> '' ORDER BY id",
-            (after, work_item_id, KIND, BROWSER, _EDIT_TOOL),
+            " AND tool IN (?, ?) AND reason <> '' ORDER BY id",
+            (after, work_item_id, KIND, BROWSER, *_EDIT_TOOLS),
         ).fetchall()
         if with_edits
         else []
@@ -502,7 +506,7 @@ _FEED_LAST_CALL = (
 )
 _FEED_EDITS = (
     "SELECT id, identity_source, tool, reason, received_at, work_item_id FROM execution_events"
-    " WHERE id > ? AND id <= ? AND kind = ? AND identity_source = ? AND tool = ?"
+    " WHERE id > ? AND id <= ? AND kind = ? AND identity_source = ? AND tool IN (?, ?)"
     " AND reason <> '' AND work_item_id IS NOT NULL ORDER BY id"
 )
 #: The tools a person's write comes through, the `LIKE` of `_PERSON_EVENTS` as prefixes.
@@ -546,7 +550,7 @@ def tree_since(
     comments = conn.execute(_FEED_COMMENTS, (ASKS_FOR, after[1], most)).fetchall()
     last = conn.execute(_FEED_LAST_CALL, (after[2], most)).fetchone()[0]
     edits = (
-        conn.execute(_FEED_EDITS, (after[2], last, KIND, BROWSER, _EDIT_TOOL)).fetchall()
+        conn.execute(_FEED_EDITS, (after[2], last, KIND, BROWSER, *_EDIT_TOOLS)).fetchall()
         if last
         else []
     )
@@ -911,7 +915,7 @@ def _boundary_and_edits(
     ).fetchall():
         source = str(row[1])
         if source == BROWSER:
-            if row[2] == _EDIT_TOOL and row[3]:
+            if row[2] in _EDIT_TOOLS and row[3]:
                 edits.append(row)
         elif source not in (VALKAMA, LAUNCH):
             boundary = int(row[0])
@@ -1058,15 +1062,16 @@ def _request_entry(
     """
 
     row = conn.execute(
-        "SELECT prompt, fields_json, answers_json, comment_id, addressee FROM work_item_requests"
+        "SELECT prompt, fields_json, answers_json, comment_id, addressee, purpose FROM work_item_requests"
         " WHERE request_id = ?",
         (request_id,),
     ).fetchone()
     if row is None:
         return _entry(kind, at, request_id=request_id, text="")
-    entry = _entry(
-        kind, at, request_id=request_id, text=_question_text(conn, action, request_id, row)
-    )
+    text, note_count = _question_detail(conn, action, request_id, row)
+    entry = _entry(kind, at, request_id=request_id, text=text)
+    if note_count:
+        entry["line_remark_count"] = note_count
     if row[4] is not None:
         entry["addressee"] = str(row[4])
         fields = _json(str(row[1])) if action == "request_created" else None
@@ -1083,31 +1088,42 @@ def _request_entry(
     return entry
 
 
-def _question_text(conn: sqlite3.Connection, action: str, request_id: str, row: tuple) -> str:
+def _question_detail(
+    conn: sqlite3.Connection, action: str, request_id: str, row: tuple
+) -> tuple[str, int]:
     """What came back when a person answered, and otherwise what was asked.
 
     An answer reads as it stands now, as an edit does: a change says what differs
     between the current answer and the version it replaced, row by row, whichever
     change of a window it is. Two whole answers of a review do not fit in one event.
     The answer of a session asked reads by field and option ids instead.
-    `row` is the request's prompt, fields, answers, comment and addressee.
+    `row` is the request's prompt, fields, answers, comment, addressee and workflow purpose.
     """
 
     if action not in ("request_answered", "request_changed"):
-        return str(row[0])
+        return str(row[0]), 0
     fields = _json(str(row[1]))
     stored = _json(str(row[2]))
     if not isinstance(fields, list) or not isinstance(stored, dict):
-        return ""
+        return "", 0
     from . import request_model
 
     if action == "request_answered" and row[4] is not None:
         # Only the session that asked hears this answer, and it reads it by its own ids.
-        return request_model.session_answer_text(fields, stored)
+        return request_model.session_answer_text(fields, stored), 0
+    note_count = 0
+    if (
+        row[5] == "review"
+        and stored.get(request_model.REVIEW_ANSWER) == request_model.REVIEW_RETURN
+    ):
+        note = stored.get(request_model.NOTE_KEY)
+        if isinstance(note, str):
+            # The renderer may quote the summary. Raw anchors remain solely in the review reply.
+            stored[request_model.NOTE_KEY], note_count = request_model.split_review_note(note)
     listed = row[3] is not None
     answer = request_model.answer_text(fields, stored, listed=listed)
     if action == "request_answered":
-        return answer
+        return answer, note_count
     replaced = conn.execute(
         "SELECT answers_json FROM work_item_request_answers WHERE request_id = ?"
         " ORDER BY version DESC LIMIT 1",
@@ -1115,8 +1131,8 @@ def _question_text(conn: sqlite3.Connection, action: str, request_id: str, row: 
     ).fetchone()
     was = _json(str(replaced[0])) if replaced is not None else None
     if not isinstance(was, dict):
-        return answer
-    return request_model.change_text(fields, was, stored, limit=MAX_TEXT, listed=listed)
+        return answer, note_count
+    return request_model.change_text(fields, was, stored, limit=MAX_TEXT, listed=listed), 0
 
 
 def _cut(text: str, limit: int) -> str:

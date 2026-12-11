@@ -35,10 +35,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib import error, request
 
-from .. import launcher, runner, static_assets, store, transcripts
+from .. import launcher, runner, static_assets, store, store_backups, store_lock, transcripts
 from ..alerts import readiness as alert_readiness
 from ..executions import drivers as execution_drivers
-from ..hooks import commit_records, ingest, pairs, spool
+from ..hooks import commit_records, ingest, input_diagnostics, pairs, spool
 from ..memory import service as memory_service
 from ..planning import calls as planning_calls
 from ..planning import commits as planning_commits
@@ -46,6 +46,7 @@ from ..platform import installed
 from ..projects import project_registry, scopes
 from ..quota import poll as quota_poll
 from ..quota import settings as quota_settings
+from ..store_identity import metadata as store_metadata
 from ..telemetry import journal as telemetry_journal
 from ..telemetry import usage_reread, usage_store
 from ..telemetry.projections import JOURNAL_ADAPTERS
@@ -53,13 +54,44 @@ from . import configuration, desktop_app, git_hook, skills, toast
 
 #: What a check can conclude. `warn` is a real answer, not a soft failure: a
 #: store with no recent snapshot works perfectly until the day it matters.
-STATUSES = ("ok", "warn", "fail", "unknown")
+#: `off` is an optional thing nobody set up -- a journal reader, a client that is
+#: not installed, the login listener. Nothing is broken and nothing was checked
+#: that could pass, so it is neither a warning nor a pass, and no verdict counts
+#: it: an installation that uses what it set up is green.
+STATUSES = ("ok", "off", "warn", "fail", "unknown")
 
 #: How long the runtime probe waits. A listener that cannot answer in this is
 #: not one an operator is about to use.
 PROBE_TIMEOUT = 0.5
 #: How long a listener holding the port on demand gets to become the server.
 ON_DEMAND_LOAD_TIMEOUT = 15.0
+
+
+def _bounded(value: str, limit: int) -> str:
+    # The browser counts UTF-16 code units. A non-BMP character takes two of them.
+    if len(value) <= limit // 2:
+        return value
+    encoded = value.encode("utf-16-le", errors="replace")
+    if len(encoded) <= 2 * limit:
+        return value
+    return encoded[: 2 * (limit - 1)].decode("utf-16-le", errors="ignore") + "…"
+
+
+def _presentation(code: str, parameters: Mapping[str, object] | None) -> dict:
+    """Bound variable-length readings to the browser's scalar and flat-record contract."""
+
+    def scalar(value: object) -> object:
+        return _bounded(value, 2048) if isinstance(value, str) else value
+
+    result: dict[str, object] = {}
+    for key, value in (parameters or {}).items():
+        if isinstance(value, list):
+            result[key] = [
+                {name: scalar(field) for name, field in row.items()} for row in value[:32]
+            ]
+        else:
+            result[key] = scalar(value)
+    return {"code": code, "parameters": result}
 
 
 def _check(
@@ -76,17 +108,36 @@ def _check(
         raise ValueError(f"unknown doctor status {status!r}")
     return {
         "id": identifier,
-        "title": title,
+        "title": _bounded(title, 160),
         "status": status,
-        "detail": detail,
-        "fix": fix,
+        "detail": _bounded(detail, 4096),
+        "fix": _bounded(fix, 4096),
         # The CLI keeps the complete English diagnosis above. The browser owns
         # localization and progressive disclosure, so it receives a stable
         # semantic code plus bounded facts rather than parsing those sentences.
-        "presentation": {
-            "code": presentation_code,
-            "parameters": dict(parameters or {}),
-        },
+        "presentation": _presentation(presentation_code, parameters),
+    }
+
+
+def _fact(
+    identifier: str,
+    title: str,
+    detail: str,
+    *,
+    presentation_code: str,
+    parameters: Mapping[str, object] | None = None,
+) -> dict:
+    """A number the report carries that no status judges.
+
+    Shaped like a check without `status` and `fix`, so the CLI prints it from the
+    same English fields and the browser translates it by the same code.
+    """
+
+    return {
+        "id": identifier,
+        "title": _bounded(title, 160),
+        "detail": _bounded(detail, 4096),
+        "presentation": _presentation(presentation_code, parameters),
     }
 
 
@@ -126,6 +177,8 @@ def diagnose(*, port: int = 8642, probe: bool = True) -> dict:
         "adapters": _guarded("adapters", "Adapters", _adapter_checks),
         "projects": _guarded("projects", "Projects", _project_checks),
     }
+    if probe:
+        _attempts_from_listener(groups, port)
     # A group nobody's level names would simply not appear, and a diagnostic
     # that quietly stops asking a question reads exactly like one that asked it
     # and got a pass. So the two lists have to agree, and disagreeing is an
@@ -151,6 +204,10 @@ def diagnose(*, port: int = 8642, probe: bool = True) -> dict:
             status: sum(1 for item in every if item["status"] == status) for status in STATUSES
         },
         "status": worst_of(every),
+        # Counters rather than checks: what the hooks delivered and who wrote to
+        # Planning. They have no status and are in no level, so they never add to
+        # what passed and never stand in for a question nobody asked.
+        "facts": _facts(),
     }
 
 
@@ -158,13 +215,17 @@ def worst_of(checks: list[dict]) -> str:
     """One word for a set of checks, chosen by its worst member.
 
     Nine greens and one failure is a failure, not ninety percent. An empty set
-    is `unknown` rather than `ok`: nothing was asked, so nothing passed.
+    is `unknown` rather than `ok`: nothing was asked, so nothing passed. What is
+    not set up is left out, and a set of nothing else is `off` itself.
     """
 
     if not checks:
         return "unknown"
+    asked = [check for check in checks if check["status"] != "off"]
+    if not asked:
+        return "off"
     for status in ("fail", "warn", "unknown"):
-        if any(check["status"] == status for check in checks):
+        if any(check["status"] == status for check in asked):
             return status
     return "ok"
 
@@ -176,6 +237,10 @@ def _guarded(identifier: str, title: str, run: Callable[[], list[dict]]) -> list
     broken, so a group that raises has to become a finding rather than a
     traceback. The exception text is the detail: it is the most specific thing
     anyone has about a failure nothing anticipated.
+
+    `unknown` rather than `fail`: what failed is the check, and the installation
+    it covers may be fine. The group goes to the browser by its id, which the
+    page names in the reader's language; the title is for the terminal.
     """
 
     try:
@@ -187,12 +252,12 @@ def _guarded(identifier: str, title: str, run: Callable[[], list[dict]]) -> list
             _check(
                 identifier,
                 title,
-                "fail",
+                "unknown",
                 f"this check could not run: {type(error).__name__}: {error}",
                 "Fix what the message names, or report it: a check that cannot"
                 " run leaves everything it covers unknown.",
                 presentation_code="check-failed",
-                parameters={"group": title},
+                parameters={"group": identifier},
             )
         ]
 
@@ -281,6 +346,31 @@ def _store_checks() -> list[dict]:
     try:
         with store.read_only(path) as conn:
             stored = int(conn.execute("PRAGMA user_version").fetchone()[0])
+            label = _migration_label(conn) if stored <= store.STORE_SCHEMA_VERSION else None
+    except store.StoreTooOldError as failure:
+        if failure.stored in store.DEVELOPMENT_SCHEMAS:
+            return [
+                _check(
+                    "store-schema",
+                    "Store schema",
+                    "fail",
+                    f"this build cannot migrate development schema {stored}",
+                    "Keep the original and its images. Open a separate copy with the build that created it.",
+                    presentation_code="store-schema-development",
+                    parameters={"stored": stored},
+                )
+            ]
+        return [
+            _check(
+                "store-schema",
+                "Store schema",
+                "fail",
+                f"schema {stored} lacks the starting point for migration",
+                "Keep the original and open a separate copy with Valkama 2.9 first.",
+                presentation_code="store-schema-legacy",
+                parameters={"stored": stored},
+            )
+        ]
     except sqlite3.Error as failure:
         return [
             _check(
@@ -294,6 +384,20 @@ def _store_checks() -> list[dict]:
             )
         ]
 
+    if label is not None:
+        command = f"valkama migrate {_MIGRATIONS[label]}"
+        return [
+            _check(
+                "store-schema",
+                "Store schema",
+                "warn",
+                f"schema {stored} requires migration before this build can open it",
+                f"Stop all sessions and run `{command}`.",
+                presentation_code="store-schema-migration",
+                parameters={"stored": stored, "command": command},
+            ),
+            _backup_check(path),
+        ]
     checks = []
     if stored > store.STORE_SCHEMA_VERSION:
         checks.append(
@@ -414,21 +518,8 @@ def _spool_checks(path: str) -> list[dict]:
 def _execution_event_checks(path: str) -> list[dict]:
     """What the execution tree says about delivery and identity, read without writing."""
 
-    since = f"-{EVENT_WINDOW_DAYS} days"
     try:
         with store.read_only(path) as conn:
-            spooled = conn.execute(
-                "SELECT COUNT(*) FROM execution_events WHERE delivery = 'spooled'"
-                " AND received_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)",
-                (since,),
-            ).fetchone()[0]
-            identities = conn.execute(
-                "SELECT identity_state, identity_source, COUNT(*) FROM execution_events"
-                " WHERE kind = 'planning_write'"
-                " AND received_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)"
-                " GROUP BY identity_state, identity_source ORDER BY 1, 2",
-                (since,),
-            ).fetchall()
             latest = conn.execute(
                 "SELECT client, MAX(COALESCE(occurred_at, received_at)) FROM execution_events"
                 " WHERE identity_source = ? GROUP BY client ORDER BY client",
@@ -457,18 +548,35 @@ def _execution_event_checks(path: str) -> list[dict]:
                 presentation_code="execution-events-unreadable",
             )
         ]
-    window = f"in the last {EVENT_WINDOW_DAYS} days"
-    checks = [
-        _check(
-            "hook-delivery",
-            "Spooled hook events",
-            "ok",
-            f"{spooled} hook event(s) {window} reached the store through the spool",
-            presentation_code="hook-delivery",
-            parameters={"count": int(spooled), "days": EVENT_WINDOW_DAYS},
-        ),
-        _write_identity_check(path, identities, fallbacks),
-    ]
+    checks = [_write_identity_check(fallbacks)] if fallbacks else []
+    observed_clients = {row[0] for row in latest}
+    for client in ("claude", "codex"):
+        evidence = input_diagnostics.recent(path, client, EVENT_WINDOW_DAYS)
+        if evidence is not None:
+            event, reason, at = evidence
+            checks.append(
+                _check(
+                    f"hook-input-{client}",
+                    f"{client} rejected hook input",
+                    "warn",
+                    f"{client} rejected {event} at {at}: {reason}. No session was inferred.",
+                    "Compare the handler and the event shape in docs/hook-contract.md.",
+                    presentation_code=f"hook-input-{reason}",
+                    parameters={"client": client, "event": event, "at": at},
+                )
+            )
+        if client not in observed_clients:
+            checks.append(
+                _check(
+                    f"hook-unobserved-{client}",
+                    f"{client} hook signals",
+                    "unknown",
+                    "No accepted lifecycle event from this client is recorded.",
+                    "Check hook registration and permissions in the client. A quiet store cannot establish whether work is running.",
+                    presentation_code="hook-input-unobserved",
+                    parameters={"client": client},
+                )
+            )
     if latest:
         last = ", ".join(f"{client} {at}" for client, at in latest)
         checks.append(
@@ -478,7 +586,16 @@ def _execution_event_checks(path: str) -> list[dict]:
                 "ok",
                 f"last hook event per client: {last}",
                 presentation_code="hook-last-event",
-                parameters={"clients": last},
+                parameters={
+                    "clients": [
+                        {
+                            "client": client,
+                            "title": skills.CLIENT_TITLES.get(client, client),
+                            "at": at,
+                        }
+                        for client, at in latest
+                    ]
+                },
             )
         )
     else:
@@ -486,7 +603,7 @@ def _execution_event_checks(path: str) -> list[dict]:
             _check(
                 "hook-last-event",
                 "Last hook event",
-                "warn",
+                "unknown",
                 "no client hook has written an event into this store",
                 "Register the client hooks that run `valkama hook`; until then sessions are"
                 " seen only through tool calls and launches.",
@@ -496,57 +613,108 @@ def _execution_event_checks(path: str) -> list[dict]:
     return checks
 
 
-def _write_identity_check(path: str, identities: list[tuple], fallbacks: list[tuple]) -> dict:
-    """How the Planning writes found their session, and whether recent ones did not.
+def _write_identity_check(fallbacks: list[tuple]) -> dict:
+    """A recent agent write with no confirmed session needs attention even when counters are facts."""
 
-    Every write call records the way its session was determined
-    (`identity_source`). Neither `_meta` key a client sends is documented, so a
-    client that stops sending one shows up here first, as agent writes of the
-    last `RECENT_FALLBACK_HOURS` that found no confirmed session. The call pairs
-    the Claude Code hook left and no call took say the same about the calls that
-    write nothing: the hook ran, and the call arrived without the key.
-    """
-
-    window = f"in the last {EVENT_WINDOW_DAYS} days"
-    writes = ", ".join(f"{state}/{source} {count}" for state, source, count in identities)
     recent = ", ".join(f"{source} {count}" for source, count, _ in fallbacks)
-    newest = max((at for _, _, at in fallbacks), default="")
-    left = pairs.summary(path, now=datetime.now(UTC).timestamp())
-    detail = (
-        f"Planning writes {window} by identity and source: {writes}"
-        if writes
-        else f"no Planning write recorded its identity {window}"
-    )
-    if recent:
-        detail += (
-            f"; in the last {RECENT_FALLBACK_HOURS} hours agent writes found no confirmed"
-            f" session: {recent}, the newest at {newest}"
-        )
-    if left["unclaimed"]:
-        detail += (
-            f"; {left['unclaimed']} call pair(s) the Claude Code hook left in"
-            f" {pairs.directory(path)} were taken by no call, the newest"
-            f" {left['newest_age_seconds']} s old"
-        )
+    newest = max(at for _, _, at in fallbacks)
     fix = " ".join(
         _FALLBACK_FIXES.get(source, f"{source}: the call proved no session.")
         for source, _, _ in fallbacks
     )
     return _check(
-        "planning-write-identity",
-        "Planning write identity",
-        "warn" if recent else "ok",
-        detail,
+        "planning-write-identity-fallback",
+        "Unconfirmed Planning writes",
+        "warn",
+        f"In the last {RECENT_FALLBACK_HOURS} hours agent writes found no confirmed"
+        f" session: {recent}, the newest at {newest}",
         fix,
-        presentation_code="planning-write-identity",
+        presentation_code="planning-write-identity-fallback",
         parameters={
-            "writes": writes,
-            "days": EVENT_WINDOW_DAYS,
-            "recent_fallbacks": recent,
-            "newest_fallback": newest,
-            "unclaimed_pairs": left["unclaimed"],
+            "count": sum(count for _, count, _ in fallbacks),
+            "hours": RECENT_FALLBACK_HOURS,
+            "at": newest,
         },
     )
+
+
+def _facts() -> list[dict]:
+    """The report's counters, or none when there is no store to count in.
+
+    A store that is missing or cannot be read is already a finding of the store
+    checks, so its absence here is said once, there.
+    """
+
+    # The same rule `_guarded` keeps for a check: a counter that raises -- even
+    # resolving the store's path, from a configuration file that does not parse --
+    # must not take the whole report with it. Nothing reads a fact to decide anything.
+    try:
+        path = store.db_path()
+        return _event_facts(path) if os.path.exists(path) else []
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _event_facts(path: str) -> list[dict]:
+    """What the hooks delivered through the spool and who wrote to Planning, lately."""
+
+    since = f"-{EVENT_WINDOW_DAYS} days"
+    try:
+        with store.read_only(path) as conn:
+            spooled = conn.execute(
+                "SELECT COUNT(*) FROM execution_events WHERE delivery = 'spooled'"
+                " AND received_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)",
+                (since,),
+            ).fetchone()[0]
+            identities = conn.execute(
+                "SELECT identity_state, identity_source, COUNT(*) FROM execution_events"
+                " WHERE kind = 'planning_write'"
+                " AND received_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)"
+                " GROUP BY identity_state, identity_source ORDER BY 1, 2",
+                (since,),
+            ).fetchall()
+    except sqlite3.Error:
+        return []
+    window = f"in the last {EVENT_WINDOW_DAYS} days"
+    writes = ", ".join(f"{state}/{source} {count}" for state, source, count in identities)
+    left = pairs.summary(path, now=datetime.now(UTC).timestamp())
+    identity_detail = (
+        f"Planning writes {window} by identity and source: {writes}"
+        if writes
+        else f"no Planning write recorded its identity {window}"
+    )
+    if left["unclaimed"]:
+        identity_detail += (
+            f"; {left['unclaimed']} call pair(s) the Claude Code hook left in"
+            f" {pairs.directory(path)} were taken by no call, the newest"
+            f" {left['newest_age_seconds']} s old"
+        )
+    return [
+        _fact(
+            "hook-delivery",
+            "Spooled hook events",
+            f"{spooled} hook event(s) {window} reached the store through the spool",
+            presentation_code="hook-delivery",
+            parameters={"count": int(spooled), "days": EVENT_WINDOW_DAYS},
+        ),
+        _fact(
+            "planning-write-identity",
+            "Planning write identity",
+            identity_detail,
+            presentation_code="planning-write-identity",
+            # Each pair as data, as `hook-last-event` sends its clients: the
+            # states are `planning.calls.STATES` and the sources its `SOURCES`,
+            # which the page puts in words. At most one row per state and source.
+            parameters={
+                "writes": [
+                    {"state": str(state), "source": str(source), "count": int(count)}
+                    for state, source, count in identities
+                ],
+                "days": EVENT_WINDOW_DAYS,
+                "unclaimed_pairs": left["unclaimed"],
+            },
+        ),
+    ]
 
 
 #: How old the oldest owed copy may be before the archive check warns. A copy
@@ -771,7 +939,7 @@ def _usage_organization_check(path: str) -> dict:
     )
 
 
-#: How many client versions the context check names in its line; its parameters hold all.
+#: How many client versions the context check names in its line; its parameters carry up to 32.
 _CONTEXT_VERSIONS_SHOWN = 6
 
 
@@ -792,7 +960,7 @@ def _usage_context_check(path: str) -> dict:
         with store.read_only(path) as conn:
             uneven = conn.execute(usage_store.PARTS_UNEVEN, {"since": since}).fetchall()
             (missing,) = conn.execute(usage_store.PARTS_MISSING, {"since": since}).fetchone()
-            found = conn.execute(usage_store.UNATTRIBUTED_BY_CLIENT, {"since": since}).fetchall()
+            found = conn.execute(usage_store.UNATTRIBUTED_BY_CLIENT, {"since": since}).fetchmany(32)
     except sqlite3.Error as failure:
         return _check(
             "usage-context",
@@ -894,29 +1062,140 @@ def _usage_reading_check(path: str) -> dict:
     )
 
 
-def _backup_check(path: str) -> dict:
-    backups = os.path.join(os.path.dirname(path), "backups")
+def _snapshot_header(entry: os.DirEntry[str]) -> bool:
+    """Check a snapshot's SQLite header and page extent without reading its contents."""
+
+    with open(entry.path, "rb") as handle:
+        header = handle.read(100)
+        size = os.fstat(handle.fileno()).st_size
+    if len(header) != 100 or not header.startswith(b"SQLite format 3\x00"):
+        return False
+    page = int.from_bytes(header[16:18], "big")
+    if page == 1:
+        page = 65536
+    return 512 <= page <= 65536 and page & (page - 1) == 0 and size >= page and size % page == 0
+
+
+_MIGRATIONS = {
+    store.WORK_MODEL_LABEL: "work-model",
+    store.RELEASE_3_1_LABEL: "3.1",
+    store.RELEASE_3_2_LABEL: "3.2",
+}
+
+
+def _migration_label(conn: sqlite3.Connection) -> str | None:
+    """Use the migration gate itself, including the checks for ambiguous generations."""
+
     try:
-        copies = [name for name in os.listdir(backups) if name.endswith(".sqlite3")]
-    except OSError:
-        copies = []
-    if not copies:
+        store.refuse_another_generation(conn)
+    except store.WorkModelMigrationRequiredError:
+        return store.WORK_MODEL_LABEL
+    except store.ReleaseMigrationRequiredError:
+        return store.RELEASE_3_1_LABEL
+    except store.Release32MigrationRequiredError:
+        return store.RELEASE_3_2_LABEL
+    return None
+
+
+def _verify_migration_copy(path: str, label: str, owner: tuple[str, str]) -> None:
+    with store.read_only(path, immutable=True) as conn:
+        if store_backups.owner_identity(conn) != owner or _migration_label(conn) != label:
+            raise RuntimeError("snapshot does not match the store or migration")
+        store_backups.integrity_check(conn, source="snapshot")
+        if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            raise RuntimeError("snapshot has invalid foreign keys")
+        conn.execute("SELECT work_item_id, title FROM work_items LIMIT 0")
+    store_backups.verify_pictures(path)
+
+
+def _backup_check(path: str) -> dict:
+    location = store.backup_location(path)
+    prefix = f"{location.prefix}-"
+    try:
+        with store.read_only(path) as conn:
+            owner = store_backups.owner_identity(conn)
+            version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+    except sqlite3.Error, ValueError:
+        owner = None
+    try:
+        try:
+            entries = os.scandir(location.directory)
+        except FileNotFoundError:
+            entries = None
+        copies = 0
+        refused = False
+        if entries is not None:
+            with entries:
+                for entry in entries:
+                    if not (entry.name.startswith(prefix) and entry.name.endswith(".sqlite3")):
+                        continue
+                    if not entry.is_file(follow_symlinks=False) or not _snapshot_header(entry):
+                        refused = True
+                        continue
+                    label = store_backups.snapshot_label(entry.name, location.prefix)
+                    if label is None or label not in _MIGRATIONS:
+                        continue
+                    if owner is None:
+                        refused = True
+                        continue
+                    try:
+                        _verify_migration_copy(entry.path, label, owner)
+                    except OSError, RuntimeError, ValueError, sqlite3.Error:
+                        refused = True
+                    else:
+                        copies += 1
+    except OSError as failure:
+        return _check(
+            "store-backups",
+            "Recovery point",
+            "unknown",
+            f"the migration snapshots cannot be listed: {failure}",
+            "Check that the backups directory is accessible.",
+            presentation_code="backups-unreadable",
+        )
+    if copies:
+        return _check(
+            "store-backups",
+            "Recovery point",
+            "ok",
+            f"{copies} snapshot(s) in {location.directory}",
+            presentation_code="backups-available",
+            parameters={"count": copies, "path": location.directory},
+        )
+    if refused:
+        return _check(
+            "store-backups",
+            "Recovery point",
+            "unknown",
+            "no candidate passed the store, schema, integrity and image checks",
+            "Check the files and their ownership against an independent backup.",
+            presentation_code="backups-unreadable",
+        )
+    history = store_lock.migration_history(path, owner[1], version) if owner else "unknown"
+    if history == "migrated":
         return _check(
             "store-backups",
             "Recovery point",
             "warn",
-            "no snapshot exists beside the store",
-            "A snapshot is taken before any migration; run one, or copy the store with"
-            " `VACUUM INTO` before the next schema change.",
+            "the migration backup directory has no recovery point",
+            "Locate the earlier migration snapshot or restore it from an independent backup.",
             presentation_code="backups-missing",
+        )
+    if history != "fresh":
+        return _check(
+            "store-backups",
+            "Recovery point",
+            "unknown",
+            "no migration snapshot found; this store's earlier schema is unknown",
+            "Check the store's migration records or independent backups.",
+            presentation_code="backups-history-unknown",
         )
     return _check(
         "store-backups",
         "Recovery point",
         "ok",
-        f"{len(copies)} snapshot(s) in {backups}",
-        presentation_code="backups-available",
-        parameters={"count": len(copies), "path": backups},
+        "none yet: the first schema migration automatically takes a snapshot",
+        presentation_code="backups-none-yet",
     )
 
 
@@ -924,7 +1203,7 @@ def _open_execution_check() -> dict:
     """Attempts a previous process left running, which nothing can now reap."""
 
     try:
-        conn = store.connect()
+        conn = store.open_read_only()
     except Exception as failure:  # noqa: BLE001 -- the store check above names the cause
         return _check(
             "executions-open",
@@ -934,9 +1213,14 @@ def _open_execution_check() -> dict:
             "Fix the store check above first.",
             presentation_code="attempts-store-unavailable",
         )
+    # The server closes what a previous process left open only when it starts, so
+    # an attempt this process is running has no end either. The runner is what
+    # holds those; everything else open has no process left to end it.
     try:
-        rows = conn.execute("SELECT COUNT(*) FROM executions WHERE ended_at IS NULL").fetchone()
-        open_count = int(rows[0]) if rows else 0
+        held = {str(entry["execution_id"]) for entry in runner.RUNNER.running()}
+        scope = store_metadata.read_store_metadata(conn)["data_scope_id"]
+        rows = conn.execute("SELECT execution_id FROM executions WHERE ended_at IS NULL").fetchall()
+        open_count = sum(1 for row in rows if str(row[0]) not in held)
     except sqlite3.Error as failure:
         return _check(
             "executions-open",
@@ -948,6 +1232,10 @@ def _open_execution_check() -> dict:
         )
     finally:
         conn.close()
+    return _open_attempts(scope, open_count)
+
+
+def _open_attempts(scope: str, open_count: int) -> dict:
     if not open_count:
         return _check(
             "executions-open",
@@ -955,6 +1243,7 @@ def _open_execution_check() -> dict:
             "ok",
             "no attempt is left open",
             presentation_code="attempts-clear",
+            parameters={"scope": scope},
         )
     return _check(
         "executions-open",
@@ -963,7 +1252,7 @@ def _open_execution_check() -> dict:
         f"{open_count} attempt(s) have no end, and a launch cannot outlive its process",
         "Start the server once: it closes attempts it can no longer poll, stop or reap.",
         presentation_code="attempts-open",
-        parameters={"count": open_count},
+        parameters={"count": open_count, "scope": scope},
     )
 
 
@@ -1370,7 +1659,7 @@ def _skill_checks() -> list[dict]:
             _check(
                 "skill",
                 "Valkama skill",
-                "ok",
+                "off",
                 "neither Claude Code nor Codex is set up for this user, so no skill is needed",
                 presentation_code="skill-no-client",
             )
@@ -1449,7 +1738,7 @@ def _alerts_check() -> list[dict]:
             _check(
                 "alerts",
                 title,
-                "ok",
+                "off",
                 f"off: {toast.SWITCH} is set",
                 presentation_code="alerts-switched-off",
                 parameters={"switch": toast.SWITCH},
@@ -1462,7 +1751,7 @@ def _alerts_check() -> list[dict]:
                 _check(
                     "alerts",
                     title,
-                    "ok",
+                    "off",
                     "off: they need the desktop app, which is not installed",
                     presentation_code="alerts-no-desktop",
                 )
@@ -1593,7 +1882,7 @@ def _autostart_check() -> list[dict]:
             _check(
                 "autostart",
                 "Listener at login",
-                "ok",
+                "off",
                 "off: a work item link opens only while a server is running",
                 presentation_code="autostart-off",
             )
@@ -1618,7 +1907,9 @@ def _autostart_check() -> list[dict]:
             "Run `valkama launcher autostart enable` to replace it"
             if state == "stale"
             else "It is not this launcher's: `valkama launcher autostart enable --force` replaces it.",
-            presentation_code=f"autostart-{state}",
+            # Spelled out rather than built from `state`, so every code this
+            # file can emit is a literal its message test can read.
+            presentation_code="autostart-stale" if state == "stale" else "autostart-foreign",
         )
     ]
 
@@ -1637,6 +1928,91 @@ def _holds_port_on_demand(port: int) -> bool:
     except launcher.LauncherError:
         return False
     return reading["state"] == "managed" and bool(reading.get("on_demand"))
+
+
+def _read_listener_report(port: int, timeout: float) -> object:
+    # Connect directly to the listener: a redirect or proxy cannot answer for
+    # the process running this store's attempts.
+    from http import client as http_client
+
+    conn = http_client.HTTPConnection("127.0.0.1", int(port), timeout=timeout)
+    try:
+        conn.request("GET", "/api/doctor")
+        reply = conn.getresponse()
+        if reply.status != 200:
+            raise ValueError(f"doctor returned HTTP {reply.status}")
+        limit = 1024 * 1024
+        data = reply.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError("doctor report exceeded the read limit")
+        return json.loads(data)
+    except http_client.HTTPException as failure:
+        raise OSError("the listener did not return a complete report") from failure
+    finally:
+        conn.close()
+
+
+def _attempts_from_listener(groups: dict[str, list[dict]], port: int) -> None:
+    """Take the open-attempts answer from the listener when it is this build.
+
+    The listener is the only process that runs attempts, and only its runner knows
+    which of the rows with no end are live. Asked from a terminal, whose runner is
+    empty, the same check counted every attempt the listener was running as left
+    open, and the terminal disagreed with the page. So when the probe found a
+    listener serving this checkout, its own answer replaces this process's.
+
+    A current listener must also report this store's immutable scope. If it cannot
+    identify the running attempts, the terminal leaves their state unknown. With no
+    current listener it keeps the local reading.
+    """
+
+    if not any(check["presentation"]["code"] == "listener-current" for check in groups["runtime"]):
+        return
+    local = next((row for row in groups["store"] if row["id"] == "executions-open"), None)
+    if local is None or local["presentation"]["code"] != "attempts-open":
+        return
+    offline = (error.URLError, TimeoutError, OSError, ValueError)
+    try:
+        served = _read_listener_report(port, ON_DEMAND_LOAD_TIMEOUT)
+    except offline:
+        served = None
+    levels = served.get("levels") if isinstance(served, dict) else None
+    theirs = [
+        check
+        for level in (levels if isinstance(levels, list) else [])
+        if isinstance(level, dict) and isinstance(level.get("checks"), list)
+        for check in level["checks"]
+        if isinstance(check, dict) and check.get("id") == "executions-open"
+    ]
+    # The build identity belongs to the checkout; another profile can serve that
+    # same build. Its execution count cannot answer for this store.
+    remote = theirs[0].get("presentation") if len(theirs) == 1 else None
+    data = remote.get("parameters") if isinstance(remote, dict) else None
+    answer = None
+    if (
+        isinstance(remote, dict)
+        and isinstance(data, dict)
+        and data.get("scope") == local["presentation"]["parameters"]["scope"]
+    ):
+        if theirs[0].get("status") == "ok" and remote.get("code") == "attempts-clear":
+            answer = _open_attempts(data["scope"], 0)
+        elif (
+            theirs[0].get("status") == "warn"
+            and remote.get("code") == "attempts-open"
+            and type(data.get("count")) is int
+            and data["count"] > 0
+        ):
+            answer = _open_attempts(data["scope"], data["count"])
+    if answer is None:
+        answer = _check(
+            "executions-open",
+            "Open attempts",
+            "unknown",
+            "the listener did not confirm which open attempts belong to this store",
+            "Read the diagnosis served by the listener for this store.",
+            presentation_code="attempts-unreadable",
+        )
+    groups["store"] = [answer if row is local else row for row in groups["store"]]
 
 
 def _listener_check(port: int, identity: Mapping[str, object]) -> dict:
@@ -1814,6 +2190,7 @@ def _quota_poll_checks() -> list[dict]:
 def _driver_checks() -> list[dict]:
     checks = []
     for capability in execution_drivers.all_capabilities():
+        title = skills.CLIENT_TITLES.get(capability.client, capability.client)
         try:
             binary = runner.client_binary(capability.client)
             checks.append(
@@ -1823,7 +2200,7 @@ def _driver_checks() -> list[dict]:
                     "ok",
                     f"found at {binary}",
                     presentation_code="driver-available",
-                    parameters={"client": capability.client, "path": binary},
+                    parameters={"client": capability.client, "title": title, "path": binary},
                 )
             )
         except Exception as failure:  # noqa: BLE001 -- the runner names its own refusal
@@ -1831,7 +2208,9 @@ def _driver_checks() -> list[dict]:
                 _check(
                     f"driver-{capability.client}",
                     f"{capability.client} driver",
-                    "warn",
+                    # Launching from a card is optional and off by default, so a
+                    # client this machine does not have is not set up, not broken.
+                    "off",
                     str(failure),
                     f"Install {capability.client}, or set"
                     f" VALKAMA_{capability.client.upper()}_BIN to its absolute path."
@@ -1839,6 +2218,7 @@ def _driver_checks() -> list[dict]:
                     presentation_code="driver-missing",
                     parameters={
                         "client": capability.client,
+                        "title": title,
                         "variable": f"VALKAMA_{capability.client.upper()}_BIN",
                     },
                 )
@@ -1878,8 +2258,13 @@ def _adapter_check(adapter_id: str, state: str, diagnostics: dict | None) -> dic
     id; an installed adapter by the id its manifest declares.
     """
 
-    status = {"ready": "ok", "degraded": "warn", "unavailable": "warn"}.get(state, "unknown")
     code = str((diagnostics or {}).get("code", ""))
+    # A reader nobody pointed anywhere is opt-in by design, not a broken source.
+    status = (
+        "off"
+        if state == "unavailable" and code == "source_not_configured"
+        else {"ready": "ok", "degraded": "warn", "unavailable": "warn"}.get(state, "unknown")
+    )
     presentation_code = (
         "adapter-ready"
         if status == "ok"
@@ -1902,20 +2287,12 @@ def _unavailable(code: str, message: str) -> tuple[str, dict]:
     return "unavailable", {"code": code, "message": message}
 
 
-def _execution_health(client: str) -> tuple[str, dict | None]:
-    try:
-        runner.client_binary(client)
-    except OSError, runner.LaunchError:
-        return _unavailable("provider_unavailable", "The configured local provider is unavailable")
-    return "ready", None
-
-
 def _journal_health(roots: list[str]) -> tuple[str, dict | None]:
+    if not roots:
+        return _unavailable("source_not_configured", "No local telemetry source is configured")
     try:
-        if not roots or not any(Path(root).exists() for root in roots[:32]):
-            return _unavailable(
-                "source_not_configured", "No configured local telemetry source was found"
-            )
+        if not any(Path(root).exists() for root in roots[:32]):
+            return _unavailable("provider_unavailable", "The configured journal is unavailable")
     except OSError:
         return _unavailable("provider_unavailable", "The configured local provider is unavailable")
     return "ready", None
@@ -1925,22 +2302,22 @@ def _adapter_checks() -> list[dict]:
     """Each local source Valkama reads, then each adapter an owner installed.
 
     Built from the sources themselves rather than from a registry of them: the
-    execution clients, the two journal readers, Git, and the declarations under
-    the installed-adapters directory. A declaration whose destination the
-    policy refuses builds no provider and is not listed, as before; a record
-    the contract refuses is listed as a warning of its own.
+    two journal readers, Git, and the declarations under the installed-adapters
+    directory. A declaration whose destination the policy refuses builds no
+    provider and is not listed, as before; a record the contract refuses is
+    listed as a warning of its own.
+
+    The execution clients are not here. Whether one can be launched is a question
+    about its binary, which the drivers' level already asks, and asking it twice
+    made one missing client two findings in two levels.
     """
 
-    checks = [
-        _adapter_check(capability.adapter_lineage_id, *_execution_health(capability.client))
-        for capability in execution_drivers.all_capabilities()
-    ]
     journal = telemetry_journal.LocalJournalUsageProvider()
     roots = {"claude": journal.claude_roots, "codex": journal.codex_roots}
-    checks.extend(
+    checks = [
         _adapter_check(adapter_id, *_journal_health(roots[client]))
         for client, adapter_id in JOURNAL_ADAPTERS.items()
-    )
+    ]
     checks.append(
         _adapter_check(
             "git-artifacts",
@@ -2050,6 +2427,10 @@ def _project_checks() -> list[dict]:
             },
         )
     ]
+    # With no project to look at, "every root exists" would be a pass for a
+    # question nobody could ask. The registry line above says why there is none.
+    if not projects:
+        return checks
 
     missing = [
         str(project["project_id"])
@@ -2075,7 +2456,8 @@ def _project_checks() -> list[dict]:
             parameters={"projects": ", ".join(missing)},
         )
     )
-    checks.append(_planning_store_check(projects))
+    if any(project.get("planning_binding") for project in projects):
+        checks.append(_planning_store_check(projects))
 
     without_knowledge = [
         str(project["project_id"])
@@ -2095,7 +2477,9 @@ def _project_checks() -> list[dict]:
         else _check(
             "knowledge-roots",
             "Knowledge roots",
-            "warn",
+            # A project may keep its knowledge elsewhere; Memory search just has
+            # nothing to read for it.
+            "off",
             f"no {memory_service.DEFAULT_KNOWLEDGE_DIRECTORY}/ in {', '.join(without_knowledge)}",
             "Memory search answers nothing for these projects. Create the folder, or accept"
             " that this project keeps its knowledge elsewhere.",
@@ -2110,16 +2494,29 @@ def _project_checks() -> list[dict]:
 
 
 def render(report: dict) -> str:
-    """The report as a person reads it: by level, worst first inside each."""
+    """The report as a person reads it: by level, worst first inside each.
+
+    What is not set up is one line at the end of its level, with no fix: it asks
+    nothing of the reader, and `--json` keeps each one whole. The facts follow
+    the levels, since they answer no question a level asks.
+    """
 
     order = {"fail": 0, "warn": 1, "unknown": 2, "ok": 3}
     lines = [f"valkama doctor: {report['status']}"]
     for level in report.get("levels", []):
         lines.append(f"  {level['title']} [{level['status']}]")
-        for check in sorted(level["checks"], key=lambda item: order[item["status"]]):
+        asked = [check for check in level["checks"] if check["status"] != "off"]
+        for check in sorted(asked, key=lambda item: order[item["status"]]):
             lines.append(f"    [{check['status']:<7}] {check['title']}: {check['detail']}")
             if check["fix"] and check["status"] != "ok":
                 lines.append(f"              fix: {check['fix']}")
+        off = [check["title"] for check in level["checks"] if check["status"] == "off"]
+        if off:
+            lines.append(f"    not set up: {'; '.join(off)}")
+    facts = report.get("facts", [])
+    if facts:
+        lines.append("  Facts")
+        lines.extend(f"    {fact['title']}: {fact['detail']}" for fact in facts)
     return "\n".join(lines)
 
 

@@ -15,6 +15,7 @@ from unittest import mock
 
 from server import documents, processes
 from server.documents import DocumentRefused, Located, Root
+from tests.document_fixtures import document_drive
 from tests.registry_fixtures import project_entry, registry_bytes
 from tests.test_document_path_samples import load_rows
 
@@ -52,6 +53,7 @@ class LocateHarness(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory(dir=scratch_root)
         self.addCleanup(scratch.cleanup)
         self.scratch = Path(os.path.realpath(scratch.name))
+        self.enterContext(document_drive(self.scratch))
         self.workspace = self.scratch / "workspace"
         self.one = self.workspace / "services" / "one"
         self.two = self.workspace / "services" / "two"
@@ -196,7 +198,8 @@ class BoundaryTests(LocateHarness):
 
     def test_another_drive_is_outside_and_raises_nothing(self) -> None:
         drive = os.path.splitdrive(str(self.workspace))[0]
-        self.assertTrue(drive, "these tests run on a drive")
+        if os.name == "nt":
+            self.assertTrue(drive)
         foreign = "Z:" if drive.upper() != "Z:" else "Y:"
         self.assertEqual("outside_root", self.refused(f"{foreign}/x.md"))
 
@@ -402,14 +405,19 @@ class AnswerTests(LocateHarness):
 
     def test_both_separators_give_one_answer(self) -> None:
         target = self.workspace / "docs" / "plan.md"
-        backward = str(target)
+        backward = str(target).replace("/", "\\")
         self.assertIn("\\", backward, "the case needs a native spelling to mean anything")
         self.assertEqual(self.found(backward), self.found(target.as_posix()))
 
     def test_case_does_not_move_a_path_out_of_its_root(self) -> None:
-        self.assertEqual(
-            "docs/plan.md", self.found(str(self.workspace).upper() + "/docs/plan.md").relative
-        )
+        if os.name != "nt":
+            sibling = self.scratch / self.workspace.name.upper() / "docs" / "plan.md"
+            write(sibling)
+            self.assertEqual("outside_root", self.refused(str(sibling)))
+        else:
+            self.assertEqual(
+                "docs/plan.md", self.found(str(self.workspace).upper() + "/docs/plan.md").relative
+            )
 
     def test_the_project_is_the_deepest_root_holding_the_path(self) -> None:
         found = self.found(str(self.one / "src" / "only-one.ts"))
@@ -422,7 +430,10 @@ class AnswerTests(LocateHarness):
     def test_the_home_folder_opens_only_inside_a_root(self) -> None:
         for home, expected in ((self.workspace, "file"), (self.outside, "outside_root")):
             write(home / ".config" / "a.md")
-            variables = {"USERPROFILE": str(home), "HOME": str(home)}
+            variables = {
+                "USERPROFILE": str(home),
+                "HOME": ("T:" if os.name != "nt" else "") + str(home),
+            }
             with self.subTest(home=home.name), mock.patch.dict(os.environ, variables):
                 answer = self.locate("~/.config/a.md")
                 self.assertEqual(expected, getattr(answer, "kind", getattr(answer, "code", "")))

@@ -22,7 +22,7 @@ An item takes its state from the sessions behind it:
 | at work, and a live subagent of it with no write and no step was given this item's number first in its packet | `working` |
 | at work, and a live subagent of it with no other sign is under a session holding this item and no other | `working` |
 | at work, and none of those | `held` |
-| otherwise: the turn ended, it waits for a person, or it was opened with no prompt | `waiting`, `long` once `last_seen` is older than `WAITING_LONG`, `asks` while a notice stands in its open turn |
+| otherwise: the turn ended, it waits for a person, or it was opened with no prompt | `waiting`, `long` once `last_seen` is older than `WAITING_LONG`, `asks` while a notice stands in its open turn, with its reason and time |
 
 A session is at work when a turn of its own runs or it has a live subagent.
 
@@ -83,7 +83,7 @@ items the caller passes are mapped, whatever else a session wrote to.
 An item takes the strongest state of its sessions and attempts, `working` before
 `held` before `waiting` before a long `waiting` before `quiet`, a session that asks
 before one of the same wait that does not, and an item with none stands in no map. A quiet item says when its latest session last gave a sign of
-life. The others carry no time on purpose: `last_seen` moves with every event, and
+life. An asking item gives the fixed time of its notice. The others carry no time on purpose: `last_seen` moves with every event, and
 a time in the map would make every event a new frame of the stream rather than
 every change of state. `long` is no time: it turns once, when the session has been
 silent for `WAITING_LONG`.
@@ -171,6 +171,12 @@ _STRENGTH = {WORKING: 0.0, HELD: 1.0, WAITING: 2.0, QUIET: 3.0}
 #: What a turn of a session's own is doing, when it is open and neither over nor silent.
 _RUNS = "runs"
 _ASKS = "asks"
+_WAIT_REASONS = {
+    "permission_prompt": "permission",
+    "elicitation_dialog": "question",
+    "elicitation_url_dialog": "question",
+    "quota_auto_resume_stale": "quota",
+}
 
 _SECOND = 19
 _STAMP = "%Y-%m-%dT%H:%M:%SZ"
@@ -259,11 +265,11 @@ _LIFECYCLE = (
     " COALESCE(t.occurred_at, t.received_at) AS turn_at,"
     " (SELECT COALESCE(s.occurred_at, s.received_at) FROM execution_events s"
     "  WHERE s.id = l.last_start) AS started, l.last_prompt IS NOT NULL AS prompted,"
-    " NULL AS written, '' AS agent_id, 0 AS happened"
+    " NULL AS written, '' AS agent_id, 0 AS happened, a.reason AS notice_type"
     " FROM last l LEFT JOIN execution_events a ON a.id = l.last_event"
     " LEFT JOIN execution_events t ON t.id = l.turn_event"
     " UNION ALL"
-    " SELECT l.session_id, NULL, NULL, NULL, NULL, NULL, 0, e.work_item_id, '', e.id"
+    " SELECT l.session_id, NULL, NULL, NULL, NULL, NULL, 0, e.work_item_id, '', e.id, NULL"
     " FROM last l CROSS JOIN execution_events e"
     " ON e.session_id = l.session_id AND l.last_prompt IS NOT NULL"
     f" AND {turns.happened_after('l.session_id', 'l.last_prompt')}"
@@ -272,7 +278,7 @@ _LIFECYCLE = (
     " UNION ALL"
     " SELECT l.session_id, NULL, NULL, NULL, NULL, NULL, 0, e.work_item_id, e.agent_id,"
     " CASE WHEN e.kind = 'subagent_start'"
-    f" THEN {turns.placed('e.session_id', 'e.id')} ELSE e.id END"
+    f" THEN {turns.placed('e.session_id', 'e.id')} ELSE e.id END, NULL"
     " FROM last l CROSS JOIN execution_events e ON e.session_id = l.session_id"
     f" AND {turns.happened_after('l.session_id', 'l.last_start')}"
     " WHERE COALESCE(e.agent_id, '') != '' AND (e.kind = 'subagent_start'"
@@ -322,6 +328,7 @@ class _Lifecycle:
 
     #: Its last own event, a notice included, and when, to the second.
     last_kind: str = ""
+    notice_type: str = ""
     last_at: str = ""
     #: The last of its own events that open or end a turn, and when.
     turn_kind: str = ""
@@ -384,6 +391,7 @@ class SessionWork:
     items: frozenset[str]
     #: How many live subagents it has.
     subagents: int
+    wait_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -470,6 +478,7 @@ def _lifecycle(conn: sqlite3.Connection, awake: list[str]) -> dict[str, _Lifecyc
             read.wrote_last = str(item)
         else:
             read.last_kind = str(row["last_kind"] or "")
+            read.notice_type = str(row["notice_type"] or "")
             read.last_at = str(row["last_at"] or "")[:_SECOND]
             read.turn_kind = str(row["turn_kind"] or "")
             read.turn_at = str(row["turn_at"] or "")[:_SECOND]
@@ -601,7 +610,11 @@ def _states(
         if turn == _RUNS or running:
             live[session] = {"state": WORKING}
         elif turn == _ASKS:
-            live[session]["asks"] = True
+            live[session].update(
+                asks=True,
+                wait_reason=_WAIT_REASONS.get(read.notice_type, "unknown"),
+                asked_at=seen_on[session].since,
+            )
     return live, seen_on
 
 
@@ -819,6 +832,7 @@ def placed(
             prompted=seen.prompted,
             items=frozenset(work),
             subagents=len(seen.agents),
+            wait_reason=state.get("wait_reason"),
         )
     return Placement(
         live,

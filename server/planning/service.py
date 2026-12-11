@@ -501,6 +501,7 @@ def search_work_items(
     exact: bool = False,
     open_items: bool | None = None,
     similar: bool = False,
+    finder: bool = False,
 ) -> list[dict]:
     """Items whose text, labels, source, projects, summary, comments or questions carry the query.
 
@@ -543,6 +544,7 @@ def search_work_items(
         similar=similar,
         limit=limit,
         offset=offset,
+        finder=finder,
     )
     return present(rows)
 
@@ -569,6 +571,7 @@ def _search_rows(
     limit: int,
     offset: int,
     among: list[str] | None = None,
+    finder: bool = False,
 ) -> _Found:
     """The rows of one query of `search_work_items`, read as that search reads it, and
     how a list shows them; `among`, when given, keeps only the items it names by id.
@@ -604,6 +607,8 @@ def _search_rows(
             among=among,
         )
         if rows is not None:
+            if finder:
+                return rows, lambda shown: _presented(conn, shown, finder=(text, found))
             return rows, lambda shown: _presented(
                 conn, shown, lambda row: words.hits(conn, row, found)
             )
@@ -616,6 +621,7 @@ def _search_rows(
         label=label,
         closed=closed,
         among=among,
+        finder=finder,
     )
 
 
@@ -623,6 +629,8 @@ def _presented(
     conn: sqlite3.Connection,
     rows: Sequence[sqlite3.Row],
     why: Callable[[sqlite3.Row], dict[str, object]] | None = None,
+    *,
+    finder: tuple[str, list[str]] | None = None,
 ) -> list[dict]:
     """The items a search found as a list shows them, each with what `why` says of it,
     such as the lines that hold the words (`words.hits`)."""
@@ -631,15 +639,17 @@ def _presented(
     projects = item_projects.of_items(conn, rows)
     settings = participation.load(conn)
     stack = read_model.triage_stacks(conn, rows)
-    return [
-        {
-            **read_model.present(
-                conn, row, tree=tree, projects=projects, settings=settings, stack=stack
-            ),
-            **(why(row) if why is not None else {}),
-        }
-        for row in rows
-    ]
+    items = []
+    for row in rows:
+        item = read_model.present(
+            conn, row, tree=tree, projects=projects, settings=settings, stack=stack
+        )
+        if finder is not None:
+            item.update(words.finder_detail(conn, row, item, *finder))
+        elif why is not None:
+            item.update(why(row))
+        items.append(item)
+    return items
 
 
 def _phrase_rows(
@@ -652,6 +662,7 @@ def _phrase_rows(
     label: str | None,
     closed: bool | None,
     among: list[str] | None,
+    finder: bool = False,
 ) -> _Found:
     """The search before the word index: the whole query as one substring."""
 
@@ -716,6 +727,10 @@ def _phrase_rows(
             item = read_model.present(
                 conn, row, tree=tree, projects=projects, settings=settings, stack=stack
             )
+            if finder:
+                item.update(words.finder_detail(conn, row, item, text, None))
+                found.append(item)
+                continue
             comment_hit = row["comment_hit"] or decisions.get(str(row["work_item_id"]))
             if comment_hit:
                 item["comment_hit"] = words.excerpt(comment_hit, words.stems(text))
@@ -1659,6 +1674,10 @@ def update_work_item(
                 conn, identity, kept_from, author, moved_from=row
             ).answer()
         return answer
+    if "description" in edited.split(","):
+        from . import description_versions
+
+        description_versions.remember(conn, row, model.actor(author))
     _write(conn, row, updates, parameters)
     if reprojected and changes is not None:
         item_projects.replace(conn, identity, changes)
@@ -4853,7 +4872,7 @@ def set_checklist(
     existing = model.checklist(row["checklist"])
     items, clarifying = _clarifying(items)
     items = _whole_ids(items, existing, conn, row)
-    sent_steps = model.checklist(items)
+    sent_steps = model.checklist(items, submitted=True)
     # The steps as sent, beside the steps as read; anything but a list (a stored
     # checklist's JSON text) carries nothing new.
     sent = items if isinstance(items, list) else [None] * len(sent_steps)
@@ -5002,7 +5021,7 @@ def add_checklist_steps(
             raise model.PlanningError(
                 f"items[{index}] takes text and done; a step of the item is changed by checklist"
             )
-    added = model.checklist(items)
+    added = model.checklist(items, submitted=True)
     texts = [str(step["text"]) for step in existing]
     for step in added:
         if str(step["text"]) in texts:
@@ -5397,10 +5416,13 @@ def tick_checklist_item(
     item_id: str,
     *,
     done: bool = True,
+    evidence: object = None,
     author: str | None = None,
     force: bool = False,
     expected_revision: int | None = None,
 ) -> dict:
+    from . import check_receipts
+
     row = _row_for_write(conn, reference, expected_revision)
     steps = model.checklist(row["checklist"])
     step = _step(steps, item_id, conn, row)
@@ -5410,6 +5432,12 @@ def tick_checklist_item(
         raise model.PlanningError(
             f"that step is claimed by {step['claimed_by']}; pass force to complete it anyway"
         )
+    if evidence is not None:
+        if not done:
+            raise model.PlanningError("evidence is only recorded when completing a condition")
+        step["proof"] = check_receipts.binding(conn, str(row["work_item_id"]), step, evidence)
+    elif not done:
+        step.pop("proof", None)
     step["done"] = bool(done)
     step["done_by"] = label if done else ""
     step["claimed_by"] = "" if done else step["claimed_by"]

@@ -29,7 +29,7 @@ CARD = frozenset(
         "started_at", "waits_for", "cancelled_blockers", "deferred", "returned", "watches", "workable",
         "withheld", "projects", "claim_ref", "claim_state",
         "last_claim_ref", "closed_at", "lapsed_claim", "url", "parent", "description",
-        "checklist", "summary",
+        "checklist", "summary", "verification",
     }
 )  # fmt: skip
 #: Fields the queue, the lease and the projects add to the record, which the card copies.
@@ -192,7 +192,13 @@ class DefaultReadTests(FullItemCase):
     def test_the_table_of_contents_counts_each_part_as_its_read_does(self) -> None:
         contents = self.read()["parts"]
         # A task has no participants, and no wait for confirmation.
-        named = set(read_model.PARTS) - {"card", "sections", "participants", "confirmation"}
+        named = set(read_model.PARTS) - {
+            "card",
+            "sections",
+            "description_versions",
+            "participants",
+            "confirmation",
+        }
         self.assertEqual(named, set(contents), "this item has something in each part")
         for name in read_model.PARTS[1:]:
             with self.subTest(part=name):
@@ -267,6 +273,7 @@ class PartTests(FullItemCase):
             "mentions": {"mentions_total"},
             # The description's sections, which no field of the full record holds.
             "sections": set(),
+            "description_versions": set(),
         }
         for name in read_model.PARTS[1:]:
             with self.subTest(part=name):
@@ -552,10 +559,17 @@ class SizeTests(unittest.TestCase):
         # The confirmation part is not the card's own: it stands only on a goal or stage
         # awaiting confirmation, which no lease holds, and fits the margin of the rule.
         confirmation = {"confirmation": counts.pop("confirmation")}
-        contents = read_model.table_of_contents(counts)
+        # Only twenty replaced texts can be kept. Bound that optional entry on
+        # its own, preserving the original limits for every existing part.
+        counts["description_versions"] = {"count": 20}
+        alongside = read_model.table_of_contents(counts)
         self.assertEqual(
-            [name for name in read_model.PARTS[1:] if name != "confirmation"], list(contents)
+            [name for name in read_model.PARTS[1:] if name != "confirmation"], list(alongside)
         )
+        contents = {
+            name: value for name, value in alongside.items() if name != "description_versions"
+        }
+        self.assertLessEqual(len(compact(alongside)) - len(compact(contents)), 36)
         # The twelve parts the card's table first had: 482.
         twelve = {name: value for name, value in contents.items() if name != "commits"}
         self.assertLessEqual(len(compact(twelve)), 490)

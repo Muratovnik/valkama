@@ -17,6 +17,7 @@ import { fetchSessionContext } from '@/shared/api/api.ts'
 import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import type { ModuleRegistration } from '@/shared/api/platformModuleContract.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
+import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import type { ResolvedRef } from '@/shared/types/reference.ts'
 
 interface SessionOpeningInputs {
@@ -33,9 +34,22 @@ export function useSessionOpening(inputs: SessionOpeningInputs) {
   const { contextReady, moduleRegistrations, modulesSettled, pendingSession, writeRoute } = inputs
   const sessionContext = ref<ResolvedRef | null>(null)
 
-  async function openSession(sessionId: string, navigate = false) {
+  const sessionActor = ref<TranscriptTarget | null>(null)
+  let serial = 0
+  async function openSession(
+    sessionId: string,
+    navigate = false,
+    actor: TranscriptTarget | null = null,
+  ) {
+    const request = ++serial
     try {
       const context = await fetchSessionContext(sessionId)
+      if (request !== serial) return
+      if (actor && (context.session !== actor.session_id || !context.resolved)) {
+        inputs.refused()
+        return
+      }
+      sessionActor.value = actor
       if (navigate && context.resolved && context.work_item && context.space_root?.resource_ref) {
         const next = resolveSessionWorkItemRoute(
           context.space_root.resource_ref,
@@ -62,5 +76,5 @@ export function useSessionOpening(inputs: SessionOpeningInputs) {
     void openSession(id, true)
   })
 
-  return { openSession, sessionContext }
+  return { openSession, sessionContext, sessionActor }
 }

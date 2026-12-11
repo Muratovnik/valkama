@@ -104,6 +104,7 @@ describe('the rail of sections', () => {
       'Context composition',
       'Timeline',
       'Waits',
+      'MCP activity',
       'Account',
       'Organization',
       'Project',
@@ -124,6 +125,7 @@ describe('the rail of sections', () => {
       'context_composition',
       'timeline',
       'waits',
+      'mcp_activity',
       ...USAGE_DIMENSIONS,
     ])
     // The plain address is the overview, where the page opens.
@@ -145,6 +147,7 @@ describe('the rail of sections', () => {
       'context_composition',
       'timeline',
       'waits',
+      'mcp_activity',
       ...USAGE_DIMENSIONS.filter((dimension) => dimension !== 'project'),
     ])
   })

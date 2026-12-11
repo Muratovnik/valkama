@@ -564,6 +564,45 @@ def stop_process_tree(process: Any, *, wait_timeout: float = 2.0) -> bool:
     return False
 
 
+def posix_running(pid: int) -> bool:
+    """Whether this process may still run, without collecting a child's exit status.
+
+    Signal zero still succeeds for an exited child until its parent waits. A Linux
+    pid descriptor becomes readable on exit, including for a child of another process.
+    On older kernels keep an inaccessible process alive for the purposes of a wait.
+    """
+
+    if sys.platform == "linux" and hasattr(os, "pidfd_open"):
+        try:
+            fd = os.pidfd_open(pid)
+        except ProcessLookupError:
+            return False
+        except OSError:
+            pass
+        else:
+            try:
+                import select
+
+                poller = select.poll()
+                poller.register(fd, select.POLLIN)
+                return not poller.poll(0)
+            finally:
+                os.close(fd)
+    if sys.platform == "linux":
+        # An older kernel or sandbox may deny pidfd_open. The command name
+        # in /proc can itself contain spaces and closing parentheses.
+        with contextlib.suppress(OSError), open(f"/proc/{pid}/stat", "rb") as stat:
+            if stat.read().rpartition(b") ")[2].startswith(b"Z "):
+                return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    return True
+
+
 def _group_ended(group: int, seconds: float) -> bool:
     """Whether POSIX process group `group` has no member left within `seconds`."""
 
@@ -585,6 +624,7 @@ def _group_ended(group: int, seconds: float) -> bool:
 __all__ = [
     "TextResult",
     "contained",
+    "posix_running",
     "process_table",
     "run_text",
     "start_detached",

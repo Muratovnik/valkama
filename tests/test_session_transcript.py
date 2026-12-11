@@ -1,0 +1,644 @@
+"""Local UI transcript reads. Only temporary journals written by these tests are used."""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import unittest
+from email.message import Message
+from pathlib import Path
+from unittest import mock
+from urllib.parse import urlencode
+
+from server import http_security, http_surface, session_transcript, sessions, store
+from server.transcript_window import MAX_ANCESTORS, WINDOW
+
+SID = "765f4445-3eee-4733-8d57-e43724050ba3"
+OTHER = "aa3cec2d-13cf-44b2-bd4c-519688445718"
+
+
+def message(text: str, *, session: str = SID, role: str = "user") -> dict:
+    return {
+        "sessionId": session,
+        "type": role,
+        "message": {"role": role, "content": text},
+        "timestamp": "2026-11-01T10:22:51Z",
+    }
+
+
+def encoded(*rows: dict) -> bytes:
+    return b"".join((json.dumps(row, ensure_ascii=False) + "\n").encode() for row in rows)
+
+
+class TranscriptTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.root = self.home / "projects"
+        self.root.mkdir()
+        self.path = self.root / (SID + ".jsonl")
+        self.path.write_bytes(encoded(message("Здравствуйте")))
+        self.enterContext(mock.patch.dict(os.environ, {"VALKAMA_DB": str(self.home / "ui.db")}))
+        self.enterContext(
+            mock.patch.object(
+                session_transcript.transcript_roots, "read_roots", return_value=(str(self.root),)
+            )
+        )
+        self.conn = store.connect()
+        self.addCleanup(self.conn.close)
+        self.add(SID, "claude", self.path)
+
+    def add(self, session: str, client: str, path: Path) -> None:
+        sessions.touch(
+            self.conn, session, client=client, at="2026-11-01T10:10:10Z", transcript_path=str(path)
+        )
+        self.conn.commit()
+
+    def read(self, **query: str) -> dict:
+        args = {"session_id": SID, **query}
+        status, result = session_transcript.read(self.conn, {k: [v] for k, v in args.items()})
+        self.assertEqual(200, status)
+        return result
+
+    def request(self, *, origin: str = "same-origin", **query: str) -> tuple[int, dict, dict]:
+        handler = object.__new__(http_surface.Handler)
+        handler.server = object.__new__(http_surface.PlatformHTTPServer)
+        handler.server.security_context = http_security.SecurityContext(
+            "127.0.0.1:8642", frozenset({"http://127.0.0.1:8642"}), "token", "test"
+        )
+        handler.path = "/api/session-transcript?" + urlencode({"session_id": SID, **query})
+        handler.headers = Message()
+        handler.headers["Host"] = "127.0.0.1:8642"
+        handler.headers["Sec-Fetch-Site"] = origin
+        with mock.patch.object(handler, "_send") as send:
+            handler.do_GET()
+        send.assert_called_once()
+        status, body, _type = send.call_args.args
+        return status, json.loads(body), send.call_args.kwargs["headers"]
+
+    def test_fetch_is_origin_bound_read_only_and_never_accepts_a_path_or_prefix(self) -> None:
+        before = self.conn.total_changes
+        with mock.patch.object(http_surface.Handler, "_open_store", side_effect=AssertionError):
+            self.assertEqual(403, self.request(origin="cross-site")[0])
+        status, page, headers = self.request()
+        self.assertEqual(200, status)
+        self.assertEqual("no-store", headers["Cache-Control"])
+        self.assertEqual("same-origin", headers["Cross-Origin-Resource-Policy"])
+        self.assertEqual("Здравствуйте", page["entries"][0]["text"])
+        self.assertNotIn(str(self.home), json.dumps(page))
+        self.assertEqual(before, self.conn.total_changes)
+        self.assertEqual(400, self.request(path=str(self.path))[0])
+        self.assertEqual(400, self.request(session_id="../elsewhere")[0])
+        self.assertEqual(400, self.request(agent_id="..")[0])
+        self.assertEqual(400, self.request(before="a", after="b")[0])
+        self.assertEqual("unavailable", self.read(session_id=SID[:8])["state"])
+        self.assertEqual("unavailable", self.read(client="codex")["state"])
+        with self.assertRaises(session_transcript.InvalidQueryError):
+            session_transcript.read(self.conn, {"session_id": [SID, OTHER]})
+
+    def test_tool_output_is_fetched_separately_for_the_exact_session_and_line(self) -> None:
+        def result(value: str) -> bytes:
+            item = message("")
+            item["message"]["content"] = [
+                {"type": "tool_result", "tool_use_id": "t", "content": value},
+            ]
+            return encoded(item)
+
+        self.path.write_bytes(result("private output"))
+        page = self.read()
+        self.assertNotIn("private output", json.dumps(page))
+        token = page["entries"][0]["detail_token"]
+        self.assertEqual("private output", self.request(detail=token)[1]["text"])
+        self.assertEqual(404, self.request(detail=token + "a")[0])
+        self.assertEqual(404, self.request(detail=page["after"])[0])
+        path = self.root / (OTHER + ".jsonl")
+        path.write_bytes(encoded(message("elsewhere", session=OTHER)))
+        self.add(OTHER, "claude", path)
+        self.assertEqual(404, self.request(session_id=OTHER, detail=token)[0])
+        self.assertEqual("reset", self.read(session_id=OTHER, after=page["after"])["state"])
+        self.path.write_bytes(result("another output"))
+        self.assertEqual(404, self.request(detail=token)[0])
+        self.path.unlink()
+        self.assertEqual("unavailable", self.read()["state"])
+
+    def test_parallel_calls_match_only_their_own_results_across_page_boundaries(self) -> None:
+        def record(role: str, parts: list[dict]) -> dict:
+            row = message("", role=role)
+            row["message"]["content"] = parts
+            return row
+
+        ids = ["private-first", "private-second"]
+        self.path.write_bytes(
+            encoded(
+                record(
+                    "assistant",
+                    [
+                        {"type": "tool_use", "name": "Read", "id": ids[0]},
+                        {"type": "tool_use", "name": "Search", "id": ids[1]},
+                    ],
+                ),
+                *(message(str(i)) for i in range(30)),
+                record(
+                    "user",
+                    [
+                        {"type": "tool_result", "tool_use_id": ids[1], "is_error": True},
+                        {"type": "tool_result", "tool_use_id": ids[0], "is_error": False},
+                        {"type": "tool_result", "content": "no pair"},
+                    ],
+                ),
+            )
+        )
+        last = self.read()
+        first = self.read(before=last["before"])
+        read, search = first["entries"][:2]
+        failure, success, orphan = last["entries"][-3:]
+        self.assertEqual(("Read", "Search"), (read["name"], search["name"]))
+        self.assertEqual(("error", "ok"), (failure["status"], success["status"]))
+        self.assertNotEqual(read["pair_id"], search["pair_id"])
+        self.assertEqual(search["pair_id"], failure["pair_id"])
+        self.assertEqual(read["pair_id"], success["pair_id"])
+        self.assertNotIn("pair_id", orphan)
+        self.assertNotIn("private-", json.dumps([first, last]))
+
+    def test_large_codex_header_is_verified_without_revealing_instructions_or_call_ids(
+        self,
+    ) -> None:
+        path = self.root / f"rollout-2026-11-01T10-10-10-{OTHER}.jsonl"
+        self.add(OTHER, "codex", path)
+
+        def journal(thread: str) -> bytes:
+            return encoded(
+                {"type": "session_meta", "payload": {"id": thread, "instructions": "x" * 660000}},
+                {
+                    "type": "response_item",
+                    "payload": {"type": "function_call", "name": "read", "call_id": "private-1"},
+                },
+                {
+                    "type": "response_item",
+                    "payload": {"type": "custom_tool_call", "name": "exec", "call_id": "private-2"},
+                },
+                {
+                    "type": "response_item",
+                    "payload": {"type": "custom_tool_call_output", "call_id": "private-2"},
+                },
+                {
+                    "type": "response_item",
+                    "payload": {"type": "function_call_output", "call_id": "private-1"},
+                },
+            )
+
+        path.write_bytes(journal(OTHER))
+        page = self.read(session_id=OTHER)
+        self.assertEqual("ready", page["state"])
+        read, run, ran, got = page["entries"]
+        self.assertEqual(read["pair_id"], got["pair_id"])
+        self.assertEqual(run["pair_id"], ran["pair_id"])
+        self.assertNotEqual(read["pair_id"], run["pair_id"])
+        self.assertNotIn("private-", json.dumps(page))
+        self.assertNotIn("x" * 16, json.dumps(page))
+        path.write_bytes(journal(SID) + journal(OTHER))
+        self.assertEqual("unavailable", self.read(session_id=OTHER)["state"])
+
+    def test_source_identity_and_file_boundary_are_checked_again(self) -> None:
+        self.path.write_bytes(encoded(message("not ours", session=OTHER)))
+        self.assertEqual("unavailable", self.read()["state"])
+        outer = self.home / self.path.name
+        outer.write_bytes(encoded(message("not in the allowed root")))
+        self.conn.execute("UPDATE sessions SET transcript_path=?", (str(outer),))
+        self.assertEqual("unavailable", self.read()["state"])
+        self.conn.execute("UPDATE sessions SET transcript_path=?", (str(self.path),))
+        self.path.unlink()
+        try:
+            self.path.symlink_to(outer)
+        except OSError:
+            self.skipTest("creating a symlink requires permission on this system")
+        self.assertEqual("unavailable", self.read()["state"])
+
+    def test_invalid_routes_and_oversize_tokens_never_open_a_source(self) -> None:
+        queries = [
+            {"client": "not a client"},
+            {"via": OTHER},
+            {"agent_id": "worker", "via": "x" * (MAX_ANCESTORS * 129 + 1)},
+            {"before": "x" * 257},
+            {"detail": "x" * 257},
+        ]
+        with mock.patch("server.session_transcript.open", side_effect=AssertionError):
+            for query in queries:
+                with self.subTest(fields=query.keys()):
+                    code, body, headers = self.request(**query)
+                    self.assertEqual(400, code)
+                    self.assertEqual({"error": {"code": "invalid_transcript_query"}}, body)
+                    self.assertEqual("no-store", headers["Cache-Control"])
+
+    def test_access_denied_is_indistinguishable_from_an_unknown_session(self) -> None:
+        row = message("")
+        row["message"]["content"] = [
+            {"type": "tool_result", "tool_use_id": "t", "content": "sensitive detail"}
+        ]
+        self.path.write_bytes(encoded(row))
+        token = self.read()["entries"][0]["detail_token"]
+        self.assertEqual("sensitive detail", self.request(detail=token)[1]["text"])
+        unknown = self.request(session_id=OTHER)
+        self.assertEqual(200, unknown[0])
+        self.assertEqual("unavailable", unknown[1]["state"])
+        self.assertEqual([], unknown[1]["entries"])
+        with mock.patch(
+            "server.session_transcript.open", side_effect=PermissionError(str(self.path))
+        ):
+            self.assertEqual(unknown, self.request())
+            status, body, headers = self.request(detail=token)
+        self.assertEqual(404, status)
+        self.assertEqual({"error": {"code": "unavailable"}}, body)
+        self.assertEqual("no-store", headers["Cache-Control"])
+
+    def test_unsafe_recorded_paths_never_reach_the_filesystem(self) -> None:
+        for raw in (
+            self.path.name,
+            str(self.root / "sub" / ".." / self.path.name),
+            str(self.path) + "\0.jsonl",
+        ):
+            with self.subTest(path=raw):
+                self.conn.execute("UPDATE sessions SET transcript_path=?", (raw,))
+                with mock.patch("server.session_transcript.open", side_effect=AssertionError):
+                    self.assertEqual("unavailable", self.read()["state"])
+
+    def test_network_and_stream_paths_are_refused_before_resolving(self) -> None:
+        with (
+            mock.patch.object(session_transcript.transcript_roots, "read_roots", return_value=()),
+            mock.patch.object(session_transcript, "os", wraps=os) as platform,
+        ):
+            platform.name = "nt"
+            platform.path.realpath.side_effect = AssertionError
+            for raw in (
+                "//files.invalid/share/" + self.path.name,
+                str(self.root / "private:stream" / self.path.name),
+            ):
+                with self.subTest(path=raw):
+                    self.conn.execute("UPDATE sessions SET transcript_path=?", (raw,))
+                    self.assertEqual("unavailable", self.read()["state"])
+
+    def test_alias_to_another_journal_inside_the_same_root_is_refused(self) -> None:
+        other = self.root / "alias" / self.path.name
+        other.parent.mkdir()
+        self.path.rename(other)
+        try:
+            self.path.symlink_to(other)
+        except OSError:
+            self.skipTest("creating a symlink requires permission on this system")
+        self.assertEqual("unavailable", self.read()["state"])
+
+    def test_hard_link_does_not_grant_access_to_a_journal(self) -> None:
+        try:
+            (self.home / "alias").hardlink_to(self.path)
+        except OSError:
+            self.skipTest("hard links are unavailable on this filesystem")
+        self.assertEqual("unavailable", self.read()["state"])
+
+    def test_another_file_opened_after_stat_is_rejected_before_parsing(self) -> None:
+        replacement = self.root / "replacement.jsonl"
+        replacement.write_bytes(encoded(message("different source with a matching header")))
+        with (
+            replacement.open("rb") as opened,
+            mock.patch("server.session_transcript.open", return_value=opened),
+        ):
+            self.assertEqual("unavailable", self.read()["state"])
+
+    def test_damaged_prefix_needs_a_verified_record_not_an_embedded_suffix(self) -> None:
+        self.path.write_bytes(b"{\xff\n" + encoded(message("verified")))
+        self.assertEqual(["verified"], [row["text"] for row in self.read()["entries"]])
+        damaged = b"x" * WINDOW + encoded(message("not a complete row"))
+        self.path.write_bytes(damaged)
+        self.assertEqual("unavailable", self.read()["state"])
+        self.path.write_bytes(damaged + encoded(message("recovered")))
+        self.assertEqual(["recovered"], [row["text"] for row in self.read()["entries"]])
+
+    def test_unknown_client_and_inconsistent_subagent_rows_fail_closed(self) -> None:
+        self.conn.execute("UPDATE sessions SET client='unregistered'")
+        self.assertEqual("unavailable", self.read()["state"])
+        self.conn.execute("UPDATE sessions SET client='claude'")
+        child = sessions.subagent_session_id(SID, "worker")
+        path = self.root / SID / "subagents" / "agent-worker.jsonl"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(encoded({**message("nested"), "agentId": "worker", "isSidechain": True}))
+        self.add(child, "claude", path)
+        for parent, agent, client in [
+            (OTHER, "worker", "claude"),
+            (SID, "other", "claude"),
+            (SID, "worker", "codex"),
+        ]:
+            with self.subTest(parent=parent, agent=agent, client=client):
+                self.conn.execute(
+                    "UPDATE sessions SET parent_session_id=?, agent_id=?, client=? WHERE id=?",
+                    (parent, agent, client, child),
+                )
+                self.assertEqual("unavailable", self.read(agent_id="worker")["state"])
+        self.conn.execute("UPDATE sessions SET client='claude' WHERE id=?", (child,))
+        self.assertEqual("nested", self.read(agent_id="worker")["entries"][0]["text"])
+
+    def test_subagent_never_falls_back_to_its_parent(self) -> None:
+        self.assertEqual("unavailable", self.read(agent_id="worker")["state"])
+        path = self.root / SID / "subagents" / "agent-worker.jsonl"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(encoded({**message("nested"), "agentId": "worker", "isSidechain": True}))
+        self.assertEqual("nested", self.read(agent_id="worker")["entries"][0]["text"])
+        path.write_bytes(encoded({**message("wrong"), "agentId": "different"}))
+        self.assertEqual("unavailable", self.read(agent_id="worker")["state"])
+
+    def test_pages_follow_appends_once_and_reject_an_in_place_rewrite(self) -> None:
+        self.path.write_bytes(encoded(*(message(str(i)) for i in range(92))))
+        page = self.read()
+        first = page
+        lines: list[dict] = []
+        for _ in range(5):
+            lines = page["entries"] + lines
+            if not page["before"]:
+                break
+            page = self.read(before=page["before"])
+        self.assertFalse(page["before"])
+        self.assertEqual(list(range(92)), [int(row["text"]) for row in lines])
+        self.assertEqual(len(lines), len({row["id"] for row in lines}))
+        tail = encoded(message("последняя"))
+        with self.path.open("ab") as out:
+            out.write(tail[:-3])
+        self.assertFalse(self.read(after=first["after"])["entries"])
+        with self.path.open("ab") as out:
+            out.write(tail[-3:])
+        later = self.read(after=first["after"])
+        self.assertEqual(["последняя"], [item["text"] for item in later["entries"]])
+        self.assertFalse(self.read(after=later["after"])["entries"])
+        self.path.write_bytes(encoded(message("rotated")))
+        self.assertEqual("reset", self.read(after=later["after"])["state"])
+
+    def test_invalid_and_overlong_lines_keep_earlier_records_reachable(self) -> None:
+        self.path.write_bytes(
+            encoded(message("first"))
+            + b"x" * (WINDOW * 2 + 97)
+            + b"\n"
+            + b"{\xff\n"
+            + encoded(message("last"))
+        )
+        page = self.read()
+        seen: list[str] = []
+        for _ in range(6):
+            seen = [row["text"] for row in page["entries"]] + seen
+            if not page["before"]:
+                break
+            previous = page["before"]
+            page = self.read(before=previous)
+            self.assertNotEqual(previous, page["before"])
+        self.assertEqual(["first", "last"], seen)
+
+    def test_initial_http_page_does_not_scan_a_large_journal(self) -> None:
+        with self.path.open("ab") as out:
+            out.seek(0, 2)
+            out.truncate(112 * 1024 * 1024)
+        with self.path.open("ab") as out:
+            out.write(b"\n" + encoded(*(message(str(i)) for i in range(40))))
+        opened = self.path.open("rb")
+        with opened, mock.patch("server.session_transcript.open") as opener:
+            traced = mock.MagicMock(wraps=opened)
+            opener.return_value.__enter__.return_value = traced
+            page = self.request()[1]
+        self.assertEqual(30, len(page["entries"]))
+        self.assertEqual("39", page["entries"][-1]["text"])
+        self.assertIsNotNone(page["before"])
+        sizes = [c.args[0] for c in traced.read.call_args_list]
+        self.assertTrue(all(n >= 0 for n in sizes))
+        self.assertLessEqual(sum(sizes), WINDOW + 1024)
+        self.assertLessEqual(len(traced.readline.call_args_list), 64)
+        self.assertLessEqual(len(json.dumps(page).encode()), 128 * 1024)
+
+    def test_claude_fork_shows_only_its_own_records_after_a_long_inherited_prefix(self) -> None:
+        foreign = encoded(message("foreign", session=OTHER))
+        self.path.write_bytes(foreign * 5400 + encoded(message("ours")))
+        page = self.read()
+        self.assertEqual(["ours"], [item["text"] for item in page["entries"]])
+        for _ in range(10):
+            if not page["before"]:
+                break
+            page = self.read(before=page["before"])
+            self.assertEqual([], page["entries"])
+        self.assertIsNone(page["before"])
+        with self.path.open("ab") as out:
+            out.write(foreign + encoded(message("also ours")))
+        latest = self.read()
+        self.assertEqual(["ours", "also ours"], [item["text"] for item in latest["entries"]])
+
+    def test_codex_fork_keeps_only_messages_explicitly_owned_by_this_thread(self) -> None:
+        path = self.root / f"rollout-2026-11-01T10-10-10-{OTHER}.jsonl"
+        self.add(OTHER, "codex", path)
+
+        def marked(thread: str, item: dict) -> dict:
+            return {
+                "type": "event_msg",
+                "payload": {
+                    "type": "item_completed",
+                    "thread_id": thread,
+                    "item": item,
+                },
+            }
+
+        reply = {"type": "AgentMessage", "content": [{"type": "Text", "text": "our reply"}]}
+        path.write_bytes(
+            encoded(
+                {"type": "session_meta", "payload": {"id": OTHER, "forked_from_id": SID}},
+                {"type": "session_meta", "payload": {"id": SID}},
+                {"type": "event_msg", "payload": {"type": "user_message", "message": "copied"}},
+                {
+                    "type": "response_item",
+                    "payload": {"type": "function_call_output", "output": "foreign output"},
+                },
+                marked(
+                    SID, {"type": "AgentMessage", "content": [{"type": "Text", "text": "foreign"}]}
+                ),
+                marked(OTHER, reply),
+                marked(
+                    OTHER,
+                    {
+                        "type": "CommandExecution",
+                        "command": ["whoami"],
+                        "aggregated_output": "mine",
+                        "exit_code": 0,
+                    },
+                ),
+            )
+        )
+        page = self.read(session_id=OTHER)
+        self.assertEqual(["assistant", "tool", "result"], [e["kind"] for e in page["entries"]])
+        self.assertEqual("our reply", page["entries"][0]["text"])
+        detail = self.request(session_id=OTHER, detail=page["entries"][-1]["detail_token"])
+        self.assertEqual("mine", detail[1]["text"])
+        path.write_bytes(
+            encoded(
+                {"type": "session_meta", "payload": {"id": SID}},
+                {"type": "session_meta", "payload": {"id": OTHER}},
+                marked(OTHER, reply),
+            )
+        )
+        self.assertEqual("unavailable", self.read(session_id=OTHER)["state"])
+
+    def test_codex_grandchild_reopens_only_through_its_verified_parent_chain(self) -> None:
+        middle = "00000000-0000-4000-8000-000000000022"
+        leaf = "00000000-0000-4000-8000-000000000033"
+
+        def path(thread: str) -> Path:
+            return self.root / f"rollout-2026-11-01T10-10-10-{thread}.jsonl"
+
+        def header(thread: str, parent: str | None) -> dict:
+            return {"type": "session_meta", "payload": {"id": thread, "parent_thread_id": parent}}
+
+        def spawned(thread: str, kid: str) -> dict:
+            return {
+                "type": "event_msg",
+                "payload": {
+                    "type": "collab_agent_spawn_end",
+                    "sender_thread_id": thread,
+                    "new_thread_id": kid,
+                },
+            }
+
+        self.add(OTHER, "codex", path(OTHER))
+        path(OTHER).write_bytes(encoded(header(OTHER, None), spawned(OTHER, middle)))
+        path(middle).write_bytes(encoded(header(middle, OTHER), spawned(middle, leaf)))
+        path(leaf).write_bytes(
+            encoded(
+                header(leaf, middle),
+                {"type": "event_msg", "payload": {"type": "user_message", "message": "deep"}},
+            )
+        )
+        self.assertEqual("unavailable", self.read(session_id=OTHER, agent_id=SID)["state"])
+        top = self.read(session_id=OTHER)["entries"][0]["child"]
+        self.assertNotIn("via", top)
+        deep = self.read(**top)["entries"][0]["child"]
+        self.assertEqual(
+            {"client": "codex", "session_id": middle, "agent_id": leaf, "via": OTHER}, deep
+        )
+        self.assertEqual("deep", self.read(**deep)["entries"][0]["text"])
+        self.assertEqual("unavailable", self.read(session_id=OTHER, agent_id=leaf)["state"])
+        self.assertEqual(400, self.request(session_id=middle, agent_id=leaf, via=middle)[0])
+        self.assertEqual(
+            400, self.request(session_id=middle, agent_id=leaf, via="../outside-session")[0]
+        )
+        path(middle).write_bytes(encoded(header(middle, SID), spawned(middle, leaf)))
+        self.assertEqual("unavailable", self.read(**deep)["state"])
+
+    def test_paginated_child_uses_inclusive_native_ordinal_and_revalidates_its_details(
+        self,
+    ) -> None:
+        child = "00000000-0000-4000-8000-000000000022"
+
+        def path(thread: str) -> Path:
+            return self.root / f"rollout-2026-11-01T10-10-10-{thread}.jsonl"
+
+        parent_meta = {"type": "session_meta", "payload": {"id": OTHER}}
+        child_meta: dict = {
+            "type": "session_meta",
+            "ordinal": 0,
+            "payload": {
+                "id": child,
+                "parent_thread_id": OTHER,
+                "history_mode": "paginated",
+                "subagent_history_start_ordinal": 7,
+            },
+        }
+
+        def output(stamp: object, text: str, **fields: str) -> dict:
+            return {
+                "type": "response_item",
+                "ordinal": stamp,
+                "payload": {
+                    "type": "function_call_output",
+                    "output": text,
+                    **fields,
+                },
+            }
+
+        self.add(OTHER, "codex", path(OTHER))
+        path(OTHER).write_bytes(encoded(parent_meta))
+        prefix = output(6, "inherited")
+        own = output(7, "boundary")
+        path(child).write_bytes(
+            encoded(
+                child_meta,
+                prefix,
+                own,
+                output(8, "wrong", thread_id=SID),
+                output(True, "bool"),
+                output("9", "untyped"),
+            )
+        )
+        page = self.read(session_id=OTHER, agent_id=child)
+        self.assertEqual("verified_thread_only", page["visibility"])
+        self.assertEqual(["result"], [e["kind"] for e in page["entries"]])
+        token = page["entries"][0]["detail_token"]
+        self.assertEqual(
+            "boundary", self.request(session_id=OTHER, agent_id=child, detail=token)[1]["text"]
+        )
+        child_meta["payload"]["history_mode"] = "legacy"
+        path(child).write_bytes(encoded(child_meta, prefix, own))
+        restricted = self.read(session_id=OTHER, agent_id=child)
+        self.assertEqual([], restricted["entries"])
+        self.assertEqual("verified_thread_only", restricted["visibility"])
+        self.assertEqual(404, self.request(session_id=OTHER, agent_id=child, detail=token)[0])
+
+    def test_large_valid_patch_is_opt_in_clipped_and_an_oversized_one_cannot_hide_its_neighbours(
+        self,
+    ) -> None:
+        def patch_row(text: str) -> dict:
+            return {
+                "type": "response_item",
+                "payload": {"type": "custom_tool_call", "name": "apply_patch", "input": text},
+            }
+
+        def prompt(text: str) -> dict:
+            return {"type": "event_msg", "payload": {"type": "user_message", "message": text}}
+
+        path = self.root / f"rollout-2026-11-01T10-10-10-{OTHER}.jsonl"
+        self.add(OTHER, "codex", path)
+        path.write_bytes(
+            encoded({"type": "session_meta", "payload": {"id": OTHER}}, prompt("start"))
+        )
+        start = self.read(session_id=OTHER)
+        self.assertNotIn("visibility", start)
+        small = patch_row("private diff " * 12000)
+        with path.open("ab") as out:
+            out.write(
+                encoded(small)
+                + encoded(patch_row("private oversized diff " * 60000))
+                + encoded(prompt("end"))[:-1]
+            )
+        new = self.read(session_id=OTHER, after=start["after"])
+        commands = new["entries"].copy()
+        skipped = new["skipped"]
+        for _ in range(5):
+            next_page = self.read(session_id=OTHER, after=new["after"])
+            commands.extend(next_page["entries"])
+            skipped += next_page["skipped"]
+            if new["after"] == next_page["after"]:
+                break
+            new = next_page
+        self.assertEqual(["tool"], [e["kind"] for e in commands])
+        self.assertGreaterEqual(skipped, 1)
+        self.assertNotIn("private", json.dumps(commands))
+        detail = self.request(session_id=OTHER, detail=commands[0]["detail_token"])[1]
+        self.assertTrue(detail["truncated"])
+        self.assertLessEqual(len(detail["text"].encode()), 120 * 1024)
+        self.assertTrue(detail["text"].startswith("private diff "))
+        with path.open("ab") as out:
+            out.write(b"\n")
+        last = self.read(session_id=OTHER, after=new["after"])
+        self.assertEqual(["end"], [row["text"] for row in last["entries"]])
+
+    def test_codex_never_returns_system_instructions_or_raw_payloads(self) -> None:
+        file = self.root / f"rollout-2026-11-01T10-10-10-{OTHER}.jsonl"
+        self.add(OTHER, "codex", file)
+        file.write_bytes(
+            encoded(
+                {"type": "session_meta", "payload": {"id": OTHER, "instructions": "private"}},
+                {"type": "response_item", "payload": {"type": "reasoning", "summary": "private"}},
+                {"type": "event_msg", "payload": {"type": "user_message", "message": "visible"}},
+            )
+        )
+        page = self.read(client="codex", session_id=OTHER)
+        self.assertEqual(["visible"], [item["text"] for item in page["entries"]])
+        self.assertNotIn("private", json.dumps(page))

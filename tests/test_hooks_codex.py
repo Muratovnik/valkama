@@ -173,12 +173,12 @@ class CodexHarness(Harness):
     def places(self) -> dict[str, bytes]:
         """Every file of the hook's places, by name."""
 
-        state = os.path.join(os.path.dirname(self.path), marks.STATE_DIRECTORY)
-        found = {}
-        for name in sorted(os.listdir(state)) if os.path.isdir(state) else ():
-            with open(os.path.join(state, name), "rb") as file:
-                found[name] = file.read()
-        return found
+        state = Path(self.path).parent / marks.STATE_DIRECTORY
+        return {
+            path.relative_to(state).as_posix(): path.read_bytes()
+            for path in sorted(state.rglob("*"))
+            if path.is_file()
+        }
 
     def shown(self, whose: str, ref: str) -> str:
         return f"Valkama told the agent what {whose} on {ref} «{self.title_of(ref)}»"
@@ -831,6 +831,10 @@ class IdleWakeTests(CodexHarness):
         assert original is not None
         self.assertEqual(original.result, "timeout")
         self.assertFalse(original.received_turn)
+        [comment] = service.get_work_item(self.conn, self.t5)["comments"]
+        self.assertEqual(
+            [(r["state"], r["session"]) for r in comment["delivery"]], [("queue_uncertain", X)]
+        )
         self.wake_hook("session-end")
         self.assertEqual(codex_wake._receipt(receipt), original)
 
@@ -844,11 +848,34 @@ class IdleWakeTests(CodexHarness):
         observed = codex_wake._receipt(receipt)
         assert observed is not None
         self.assertEqual(observed.received_turn, X1)
+        [comment] = service.get_work_item(self.conn, self.t5)["comments"]
+        self.assertEqual(
+            [(r["state"], r["session"]) for r in comment["delivery"]], [("hook_output", X)]
+        )
         self.assertEqual(observed.result, "timeout")
         self.assertEqual(observed.message, original.message)
         self.assertEqual(
             self.wake_hook("user-prompt-submit", prompt=original.message, turn_id=NEXT_TURN), b""
         )
+
+    def test_an_active_watcher_stops_if_the_store_changes_to_a_different_schema_31(self) -> None:
+        arguments = self.arm()
+
+        def replace_shape(_delay: float) -> None:
+            self.conn.execute(
+                "ALTER TABLE work_item_description_versions RENAME TO old_development_table"
+            )
+            self.conn.commit()
+
+        with (
+            mock.patch.object(codex_wake.time, "sleep", side_effect=replace_shape) as slept,
+            mock.patch.object(notify, "collect", return_value=[]) as collect,
+            mock.patch.object(codex_wake, "_queue") as queue,
+        ):
+            self.run_watcher(arguments)
+        slept.assert_called_once()
+        collect.assert_called_once()
+        queue.assert_not_called()
 
     def test_idle_watcher_catches_up_after_a_read_connection_failure(self) -> None:
         arguments = self.arm()

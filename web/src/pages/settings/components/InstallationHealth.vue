@@ -10,21 +10,28 @@
  * attention and the passed checks are each an `h3` under it, and a passed level an `h4` under the
  * passed checks. A rank says nesting only: each heading's size is its `rank`'s, as before.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import DoctorCommand from '@/pages/settings/components/DoctorCommand.vue'
+import DoctorTechnical from '@/pages/settings/components/DoctorTechnical.vue'
+import { hasDoctorField } from '@/pages/settings/utils/doctorField.ts'
+import { findingParameters, formatMoment } from '@/pages/settings/utils/doctorParameters.ts'
 
 import { fetchDoctorReport } from '@/shared/api/doctorApi.ts'
 import type {
   DoctorCheck,
+  DoctorFact,
   DoctorLevel,
   DoctorReport,
   DoctorStatus,
 } from '@/shared/api/doctorApi.ts'
 import { uiDegraded, uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
+import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import CountBadge from '@/shared/ui/CountBadge.vue'
-import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
+import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
@@ -33,17 +40,28 @@ import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
+const props = defineProps<{
+  previous?: DoctorReport | null
+  returning?: boolean
+  beforeCheck?: () => Promise<void>
+}>()
+const emit = defineEmits<{ 'checked': [report: DoctorReport]; 'open-field': [] }>()
 const { locale, t, te } = useI18n()
-const report = ref<DoctorReport | null>(null)
+const report = ref<DoctorReport | null>(props.previous ?? null)
+let present = true
+onBeforeUnmount(() => {
+  present = false
+})
 const loading = ref(false)
 const failed = ref(false)
+const cold = useLoadingPresence(() => !report.value && !failed.value)
 /** Check again waits disabled as the report is read, and takes focus back once it is. */
 const root = ref<HTMLElement | null>(null)
 useFocusThroughWait(
   () => root.value,
   () => loading.value,
 )
-const ORDER: Record<DoctorStatus, number> = { fail: 0, warn: 1, unknown: 2, ok: 3 }
+const ORDER: Record<DoctorStatus, number> = { fail: 0, warn: 1, unknown: 2, off: 3, ok: 4 }
 const PANEL_PAYLOAD = true as const
 
 const levels = computed<readonly DoctorLevel[]>(() =>
@@ -52,23 +70,18 @@ const levels = computed<readonly DoctorLevel[]>(() =>
     checks: [...level.checks].sort((left, right) => ORDER[left.status] - ORDER[right.status]),
   })),
 )
-const attentionLevels = computed(() =>
-  levels.value
-    .map((level) => ({
-      ...level,
-      checks: level.checks.filter((check) => check.status !== 'ok'),
-    }))
-    .filter((level) => level.checks.length),
+const findings = computed(() =>
+  levels.value.flatMap((level) => level.checks.map((check) => ({ level, check }))),
 )
+const attention = computed(() =>
+  findings.value.filter(({ check }) => ['fail', 'unknown', 'warn'].includes(check.status)),
+)
+const optional = computed(() => findings.value.filter(({ check }) => check.status === 'off'))
 const passedLevels = computed(() =>
   levels.value
     .map((level) => ({ ...level, checks: level.checks.filter((check) => check.status === 'ok') }))
     .filter((level) => level.checks.length),
 )
-const problems = computed(() =>
-  attentionLevels.value.reduce((total, level) => total + level.checks.length, 0),
-)
-const passed = computed(() => report.value?.summary.ok ?? 0)
 const recheckLabel = computed(() => (loading.value ? t('health.checking') : t('health.recheck')))
 const resourceState = computed<PlatformUiState<true>>(() => {
   if (!report.value) return failed.value ? uiError('health.loadFailed') : uiLoading()
@@ -79,23 +92,17 @@ const resourceState = computed<PlatformUiState<true>>(() => {
   if (failed.value) return uiDegraded(PANEL_PAYLOAD, observedAt, 'health.refreshFailed')
   return loading.value ? uiDegraded(PANEL_PAYLOAD, observedAt) : uiReady(PANEL_PAYLOAD)
 })
-const checkedAt = computed(() => {
-  if (!report.value) return ''
-  const parsed = new Date(report.value.checked_at)
-  return Number.isNaN(parsed.valueOf())
-    ? report.value.checked_at
-    : new Intl.DateTimeFormat(locale.value, {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      }).format(parsed)
-})
+const checkedAt = computed(() =>
+  report.value ? formatMoment(report.value.checked_at, locale.value) : '',
+)
 
 function tone(status: DoctorStatus): string {
   return {
     fail: 'unavailable',
     warn: 'degraded',
     ok: 'ready',
-    unknown: 'not-observed',
+    unknown: 'degraded',
+    off: 'not-observed',
   }[status]
 }
 
@@ -104,21 +111,14 @@ function levelLabel(level: DoctorLevel): string {
   return te(key) ? t(key) : level.title
 }
 
-function finding(check: DoctorCheck, part: 'title' | 'detail' | 'fix'): string {
-  const key = `health.finding.${check.presentation.code}.${part}`
-  const parameters = { ...check.presentation.parameters }
-  const adapterLabels: Record<string, string> = {
-    'claude-code-execution': 'claudeCode',
-    'codex-execution': 'codex',
-    'claude-journal-telemetry': 'claudeJournal',
-    'codex-rollout-telemetry': 'codexRollout',
-    'git-artifacts': 'git',
+function finding(check: DoctorCheck | DoctorFact, part: 'title' | 'detail' | 'fix'): string {
+  if (check.presentation.code === 'planning-write-identity' && part === 'detail') {
+    const { writes, days } = check.presentation.parameters
+    if (Array.isArray(writes) && writes.length === 0) return t('doctorView.noWrites', { days })
   }
-  const adapter = String(parameters.adapter ?? '')
-  const label = adapterLabels[adapter]
-  if (label) parameters.adapter = t(`platform.integrations.${label}`)
-  if (te(key)) return t(key, parameters)
-  if (part === 'fix' && check.status === 'ok') return ''
+  const key = `health.finding.${check.presentation.code}.${part}`
+  if (te(key)) return t(key, findingParameters(check, { locale: locale.value, t, te }))
+  if (part === 'fix' && (!('fix' in check) || !check.fix)) return ''
   return t(`health.findingFallback.${part}`)
 }
 
@@ -127,7 +127,13 @@ async function load() {
   loading.value = true
   failed.value = false
   try {
-    report.value = await fetchDoctorReport()
+    await props.beforeCheck?.()
+    if (!present) return
+    const accepted = await fetchDoctorReport()
+    if (present) {
+      report.value = accepted
+      emit('checked', accepted)
+    }
   } catch (error) {
     console.error(error)
     failed.value = true
@@ -136,7 +142,26 @@ async function load() {
   }
 }
 
-onMounted(load)
+onMounted(async () => {
+  const priorFocus = document.activeElement
+  await load()
+  await nextTick()
+  if (!props.returning || !present) return
+  if (document.activeElement !== document.body && document.activeElement !== priorFocus) return
+  const field = root.value?.querySelector<HTMLButtonElement>('.doctor-open-field')
+  placeFocus(field ?? root.value?.querySelector<HTMLButtonElement>('.health-head button'))
+})
+const busyMark = computed(() => loading.value || undefined)
+const checkingLabel = computed(() => (cold.shown.value ? t('doctorView.checking') : ''))
+const healthLabel = computed(() => {
+  if (loading.value) return t('doctorView.refreshing')
+  return report.value ? t(`health.overall.${report.value.status}`) : ''
+})
+const checkLabel = (check: DoctorCheck) =>
+  check.status === 'unknown' ? t('doctorView.unknown') : t(`health.overall.${check.status}`)
+const optionalNames = computed(() =>
+  optional.value.map(({ check }) => finding(check, 'title')).join(' · '),
+)
 </script>
 
 <template>
@@ -144,182 +169,233 @@ onMounted(load)
     ref="root"
     class="installation-health"
     :aria-label="t('health.heading')"
+    :aria-busy="busyMark"
   >
-    <header class="health-head">
-      <div class="health-head-copy">
-        <SectionHeading as="h2">{{ t('health.heading') }}</SectionHeading>
-      </div>
+    <header
+      v-if="cold.held.value"
+      class="health-head"
+    >
+      <SectionHeading as="h2"
+        ><span role="status">{{ checkingLabel }}</span></SectionHeading
+      >
       <VButton
-        v-tooltip.name="recheckLabel"
+        v-if="cold.shown.value"
         variant="ghost"
         :aria-label="recheckLabel"
-        :disabled="loading"
+        disabled
         icon
-        @click="load"
-      >
-        <VIcon name="refresh" />
-      </VButton>
+        ><VIcon name="refresh"
+      /></VButton>
     </header>
-
+    <header
+      v-else-if="report"
+      class="health-head health-summary"
+    >
+      <div class="health-head-copy">
+        <div class="health-result">
+          <SemanticState
+            dimension="integration-health"
+            variant="dot"
+            label=""
+            aria-hidden="true"
+            :state="tone(report.status)"
+          />
+          <SectionHeading as="h2">{{ healthLabel }}</SectionHeading>
+        </div>
+        <div class="health-summary-counts">
+          <span class="health-countline"
+            >{{ t('settings.diagnostics.needsAttention') }}
+            <CountBadge
+              placement="inline"
+              :value="attention.length"
+          /></span>
+          <span class="health-countline"
+            >{{ t('settings.diagnostics.passed') }}
+            <CountBadge
+              placement="inline"
+              :value="report.summary.ok"
+          /></span>
+          <span
+            v-if="optional.length"
+            class="health-countline"
+            >{{ t('doctorView.off') }}
+            <CountBadge
+              placement="inline"
+              :value="optional.length"
+          /></span>
+        </div>
+      </div>
+      <div class="health-refresh">
+        <span class="health-checked">{{ t('health.lastChecked', { at: checkedAt }) }}</span>
+        <VButton
+          v-tooltip.name="recheckLabel"
+          variant="ghost"
+          :aria-label="recheckLabel"
+          :disabled="loading"
+          icon
+          @click="load"
+          ><VIcon name="refresh"
+        /></VButton>
+      </div>
+    </header>
     <PlatformStatePanel
+      v-if="!cold.held.value && (report || failed)"
       :state="resourceState"
       @retry="load"
     >
       <template #default>
-        <section class="health-summary">
-          <span class="health-summary-lead">
-            <SemanticState
-              dimension="integration-health"
-              :state="tone(report?.status ?? 'unknown')"
-              :label="t(`health.overall.${report?.status ?? 'unknown'}`)"
-            />
-            <span class="health-summary-counts">
-              <span class="health-countline">
-                <span>{{ t('settings.diagnostics.needsAttention') }}</span>
-                <CountBadge
-                  placement="inline"
-                  :value="problems"
-                />
-              </span>
-              <span class="health-countline">
-                <span>{{ t('settings.diagnostics.passed') }}</span>
-                <CountBadge
-                  placement="inline"
-                  :value="passed"
-                />
-              </span>
-            </span>
-          </span>
-          <p class="health-checked">{{ t('health.lastChecked', { at: checkedAt }) }}</p>
-        </section>
-
-        <section class="health-attention">
-          <header class="health-section-head">
-            <span class="health-titleline">
-              <SectionHeading
-                as="h3"
-                rank="group"
-                >{{ t('health.attention') }}</SectionHeading
-              >
-              <CountBadge
-                placement="inline"
-                :value="problems"
-              />
-            </span>
-          </header>
-          <div
-            v-if="attentionLevels.length"
-            class="health-levels"
+        <section
+          v-if="attention.length"
+          class="health-attention"
+        >
+          <SectionHeading
+            as="h3"
+            rank="group"
+            >{{ t('health.attention') }}</SectionHeading
           >
-            <section
-              v-for="level in attentionLevels"
-              :key="level.id"
-              class="health-level"
+          <ul class="health-list">
+            <li
+              v-for="{ check, level } in attention"
+              :key="check.id"
+              class="health-finding"
+              :data-check="check.id"
             >
-              <header class="health-level-head">
-                <span class="health-titleline">
+              <div class="health-finding-head">
+                <div
+                  class="health-finding-state"
+                  :data-state="tone(check.status)"
+                >
                   <SemanticState
-                    class="health-level-state"
                     dimension="integration-health"
-                    :state="tone(level.status)"
-                    :label="levelLabel(level)"
+                    variant="dot"
+                    :state="tone(check.status)"
+                    :label="checkLabel(check)"
                   />
-                  <CountBadge
-                    placement="inline"
-                    :value="level.checks.length"
-                  />
-                </span>
-              </header>
+                  <strong class="health-finding-title">{{ finding(check, 'title') }}</strong>
+                </div>
+                <span class="health-group">{{ levelLabel(level) }}</span>
+              </div>
+              <p
+                v-if="check.status === 'unknown'"
+                class="health-detail"
+              >
+                {{ t('doctorView.unknown') }}
+              </p>
+              <p class="health-detail">{{ finding(check, 'detail') }}</p>
+              <div
+                v-if="finding(check, 'fix')"
+                class="health-action"
+              >
+                <span>{{ finding(check, 'fix') }}</span>
+                <VButton
+                  v-if="hasDoctorField(check.presentation.code)"
+                  class="doctor-open-field"
+                  size="compact"
+                  @click="emit('open-field')"
+                  >{{ t('settings.diagnostics.openQuota') }}</VButton
+                >
+              </div>
+              <DoctorCommand :check="check" />
+              <DoctorTechnical :check="check" />
+            </li>
+          </ul>
+        </section>
+        <VDisclosure
+          v-if="optional.length"
+          class="health-optional"
+          heading="h3"
+        >
+          <template #summary>
+            <span>{{ t('doctorView.off') }}</span>
+            <span class="health-optional-names">{{ optionalNames }}</span>
+          </template>
+          <ul class="health-list">
+            <li
+              v-for="{ check } in optional"
+              :key="check.id"
+              class="health-finding"
+              :data-check="check.id"
+            >
+              <strong class="health-finding-title">{{ finding(check, 'title') }}</strong>
+              <p class="health-detail">{{ finding(check, 'detail') }}</p>
+              <p
+                v-if="finding(check, 'fix')"
+                class="health-detail"
+              >
+                {{ finding(check, 'fix') }}
+              </p>
+              <VButton
+                v-if="hasDoctorField(check.presentation.code)"
+                class="doctor-open-field"
+                size="compact"
+                @click="emit('open-field')"
+                >{{ t('settings.diagnostics.openQuota') }}</VButton
+              >
+              <DoctorTechnical :check="check" />
+            </li>
+          </ul>
+        </VDisclosure>
+        <section
+          v-if="passedLevels.length"
+          class="health-passed"
+        >
+          <SectionHeading
+            as="h3"
+            rank="group"
+            >{{ t('settings.diagnostics.passed') }}</SectionHeading
+          >
+          <div class="health-passed-grid">
+            <section
+              v-for="level in passedLevels"
+              :key="level.id"
+              class="health-passed-level"
+            >
+              <h4 class="health-passed-title">{{ levelLabel(level) }}</h4>
               <ul class="health-list">
                 <li
                   v-for="check in level.checks"
                   :key="check.id"
-                  class="health-finding"
+                  class="health-passed-row"
                 >
                   <SemanticState
-                    class="health-finding-state"
                     dimension="integration-health"
-                    :state="tone(check.status)"
-                    :label="finding(check, 'title')"
+                    state="ready"
+                    variant="dot"
+                    :label="t('settings.diagnostics.passed')"
                   />
-                  <p class="health-detail">{{ finding(check, 'detail') }}</p>
-                  <div
-                    v-if="finding(check, 'fix')"
-                    class="health-action"
+                  <span
+                    >{{ finding(check, 'title')
+                    }}<template v-if="check.presentation.code === 'hook-last-event'">
+                      · {{ finding(check, 'detail') }}</template
+                    ></span
                   >
-                    <strong class="health-action-label">{{ t('health.action') }}</strong>
-                    <span>{{ finding(check, 'fix') }}</span>
-                  </div>
-                  <VDisclosure class="health-technical">
-                    <template #summary>{{ t('health.technical') }}</template>
-                    <dl class="health-technical-list">
-                      <div class="health-technical-row">
-                        <dt class="health-technical-term">{{ t('health.technicalCode') }}</dt>
-                        <dd class="health-technical-value">{{ check.presentation.code }}</dd>
-                      </div>
-                      <div class="health-technical-row">
-                        <dt class="health-technical-term">{{ t('health.technicalDetail') }}</dt>
-                        <dd class="health-technical-value">{{ check.detail }}</dd>
-                      </div>
-                      <div
-                        v-if="check.fix"
-                        class="health-technical-row"
-                      >
-                        <dt class="health-technical-term">{{ t('health.technicalFix') }}</dt>
-                        <dd class="health-technical-value">{{ check.fix }}</dd>
-                      </div>
-                    </dl>
-                  </VDisclosure>
                 </li>
               </ul>
             </section>
           </div>
-          <DataEmptyState
-            v-else
-            class="health-clear"
-            :title="t('health.allGood')"
-            :description="t('health.allGoodDetail')"
-            compact
-          />
         </section>
-
-        <VDisclosure
-          v-if="passedLevels.length"
-          class="health-passed"
-          heading="h3"
+        <section
+          v-if="report?.facts.length"
+          class="health-facts"
         >
-          <template #summary>
-            <span>{{ t('settings.diagnostics.passed') }}</span>
-            <CountBadge
-              placement="inline"
-              :value="passed"
-            />
-          </template>
-          <section
-            v-for="level in passedLevels"
-            :key="level.id"
-            class="health-passed-level"
+          <SectionHeading
+            as="h3"
+            rank="group"
+            >{{ t('doctorView.facts') }}</SectionHeading
           >
-            <h4 class="health-passed-title">{{ levelLabel(level) }}</h4>
-            <ul class="health-passed-list">
-              <li
-                v-for="check in level.checks"
-                :key="check.id"
-                class="health-passed-row"
-              >
-                <SemanticState
-                  dimension="integration-health"
-                  state="ready"
-                  :label="finding(check, 'title')"
-                />
-                <span class="health-passed-detail">{{ finding(check, 'detail') }}</span>
-              </li>
-            </ul>
-          </section>
-        </VDisclosure>
+          <dl class="health-facts-list">
+            <div
+              v-for="fact in report.facts"
+              :key="fact.id"
+              class="health-fact"
+            >
+              <dt>{{ finding(fact, 'title') }}</dt>
+              <dd class="health-detail">{{ finding(fact, 'detail') }}</dd>
+            </div>
+          </dl>
+        </section>
       </template>
     </PlatformStatePanel>
   </section>
 </template>
-
 <style scoped src="./installation-health.css"></style>

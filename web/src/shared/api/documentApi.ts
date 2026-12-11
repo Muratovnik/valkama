@@ -177,8 +177,9 @@ export function validateRefusal(value: unknown): RefusalBody {
 export async function resolveDocuments(
   base: DocumentBase,
   paths: readonly string[],
+  signal?: AbortSignal,
 ): Promise<ResolvedPath[]> {
-  const answer = validateResolved(await read(resolveAddress(base, paths)))
+  const answer = validateResolved(await read(resolveAddress(base, paths), signal))
   const asked = new Set(paths)
   const said = new Set(answer.paths.map((entry) => entry.path))
   if (said.size !== asked.size || [...asked].some((path) => !said.has(path)))
@@ -201,9 +202,15 @@ export async function searchSpaceDocuments(
 }
 
 /** One Markdown file's words, as `resolve` named it. */
-export async function readDocument(project: string, path: string): Promise<ProjectDocument> {
+export async function readDocument(
+  project: string,
+  path: string,
+  signal?: AbortSignal,
+): Promise<ProjectDocument> {
   const parameters = new URLSearchParams({ project, path })
-  const document = validateDocument(await read(`/api/documents/read?${parameters.toString()}`))
+  const document = validateDocument(
+    await read(`/api/documents/read?${parameters.toString()}`, signal),
+  )
   if (document.project !== project || document.path !== path)
     invalid('documents.read', 'does not answer the document asked')
   return document

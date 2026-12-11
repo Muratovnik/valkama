@@ -10,15 +10,17 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import CommitChanges from '@/widgets/work-item-inspector/components/CommitChanges.vue'
 import { commitName } from '@/widgets/work-item-inspector/utils/commitWords.ts'
 import type { AttachedCommit } from '@/widgets/work-item-inspector/utils/commitWords.ts'
 
 import { fetchCommit } from '@/shared/api/api.ts'
+import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { ResolvedRef } from '@/shared/types/reference.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 
-const props = defineProps<{ commit: AttachedCommit }>()
+const props = defineProps<{ commit: AttachedCommit; item?: WorkItem; space?: string }>()
 const emit = defineEmits<{ close: [] }>()
 const { t, d } = useI18n()
 
@@ -31,6 +33,7 @@ watch(
   (_key, _previous, onCleanup) => {
     resolved.value = null
     failed.value = false
+    loading.value = false
     const { repository, hash } = props.commit
     if (!repository) return
     let current = true
@@ -105,6 +108,14 @@ const finding = computed(() => {
         v-if="resolved?.resolved && !waitHeld"
         class="peek-detail"
         >{{ resolved.detail }}</pre>
+      <CommitChanges
+        v-if="resolved?.resolved && !waitHeld && commit.repository && item"
+        :key="`${item.work_item_id}:${commit.repository}:${commit.hash}`"
+        :repository="commit.repository"
+        :space="space"
+        :hash="commit.hash"
+        :item="item"
+      />
       <!-- Stands empty from the start of the lookup, so its word is announced when shown. -->
       <p
         v-if="finding || waitHeld"

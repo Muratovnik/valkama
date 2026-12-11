@@ -61,6 +61,8 @@ from ..hooks import place as places
 from . import model
 
 KIND = "planning_write"
+#: The stdio registration that carried the call. Independent of a session's identity.
+TUNNEL_SOURCE = "mcp-tunnel"
 
 CONFIRMED = "confirmed"
 UNCONFIRMED = "unconfirmed"
@@ -142,6 +144,7 @@ class Identity:
 class _Call:
     identity: Identity
     tool: str
+    via_tunnel: bool = False
     #: Found again by this on every write rather than cached as a row id: a
     #: savepoint rolled back mid-call can take the row with it.
     event_uid: str = field(default_factory=lambda: str(uuid.uuid4()))
@@ -312,10 +315,10 @@ def launch(session_id: str, client: str, *, own_session: bool) -> Identity:
 
 
 @contextlib.contextmanager
-def bind(identity: Identity, tool: str) -> Iterator[None]:
+def bind(identity: Identity, tool: str, *, via_tunnel: bool = False) -> Iterator[None]:
     """Make every Planning write inside this block part of one call."""
 
-    token = _CURRENT.set(_Call(identity, tool))
+    token = _CURRENT.set(_Call(identity, tool, via_tunnel))
     try:
         yield
     finally:
@@ -543,8 +546,8 @@ def call_id(
     identity = call.identity
     inserted = conn.execute(
         "INSERT INTO execution_events(event_uid,kind,identity_state,identity_source,client,"
-        "client_version,tool,session_id,agent_id,agent_type,tool_use_id,work_item_id,reason)"
-        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "client_version,tool,session_id,agent_id,agent_type,tool_use_id,work_item_id,reason,source)"
+        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             call.event_uid,
             KIND,
@@ -559,6 +562,7 @@ def call_id(
             identity.tool_use_id,
             work_item_id,
             edited,
+            TUNNEL_SOURCE if call.via_tunnel else None,
         ),
     )
     _heartbeat(conn, identity)

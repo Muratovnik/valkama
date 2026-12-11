@@ -69,6 +69,15 @@ const plain = (text: string) => text.replaceAll('\u{A0}', ' ')
 const said = (locale: 'en' | 'ru', window: QuotaShareWindow) =>
   plain(wordsIn(locale).forecast(window, TODAY))
 
+describe('a window without a forecast', () => {
+  it('distinguishes a missing reset from too little history', () => {
+    const dated = { ...week(5, HOUR, 10, 20), forecast: null }
+    expect(said('en', dated)).toBe('Too few readings for a forecast')
+    expect(said('en', { ...dated, resets_at: null })).toContain('reset time')
+    expect(said('ru', { ...dated, resets_at: null })).toContain('времени сброса')
+  })
+})
+
 describe('a week’s forecast that reaches 100 %', () => {
   it('says the window runs out before the reset, and about when at the slower pace', () => {
     // 80 % now, 180 % by a reset ten hours on: the slower pace adds 10 % an hour, so 100 % at 12:00,

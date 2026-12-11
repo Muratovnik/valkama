@@ -93,6 +93,20 @@ class PlanningInteractionsMigrationTests(unittest.TestCase):
     def snapshots(self) -> list[Path]:
         return list((Path(self.path).parent / "backups").glob("*-preinteractions-*.sqlite3"))
 
+    def test_a_read_cannot_run_the_interactions_upgrade(self) -> None:
+        with self.assertRaisesRegex(sqlite3.OperationalError, "different declaration"):
+            store.open_read_only().close()
+        self.assertEqual([], self.snapshots())
+
+    def test_a_damaged_modern_store_does_not_get_empty_questions(self) -> None:
+        self.conn.execute("ALTER TABLE work_item_comments ADD COLUMN reply_to INTEGER")
+        self.conn.commit()
+        before = store_backups.logical_identity(self.conn)
+        with self.assertRaisesRegex(sqlite3.OperationalError, "different declaration"):
+            store.connect().close()
+        self.assertEqual(before, store_backups.logical_identity(self.conn))
+        self.assertEqual([], self.snapshots())
+
     def test_current_schema_upgrade_snapshots_before_mutation_and_preserves_history(self) -> None:
         self.conn.close()
         self.conn = store.connect()

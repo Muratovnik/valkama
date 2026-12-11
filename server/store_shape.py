@@ -1,0 +1,96 @@
+"""A branch discriminator shared by full connections and the light hook path."""
+
+from __future__ import annotations
+
+# The hooks must check the store generation without importing the full service.
+# tests/test_hooks_statusline.py pins this against store.STORE_SCHEMA_VERSION.
+SCHEMA_VERSION = 34
+
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    import sqlite3
+
+
+def matches(conn: sqlite3.Connection, *, before_interactions: bool = False) -> bool:
+    return problem(conn, before_interactions=before_interactions) is None
+
+
+def problem(conn: sqlite3.Connection, *, before_interactions: bool = False) -> str | None:
+    """Describe a declaration the current build cannot safely use or complete."""
+
+    import _sqlite3
+
+    tables = {
+        row[0]
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN"
+            " ('work_items', 'analytics_tunnel_reads', 'work_item_check_receipts', 'work_item_description_versions',"
+            " 'work_item_watches', 'work_item_requests', 'work_item_request_answers',"
+            " 'work_item_images')"
+        )
+    }
+    if not tables:
+        # Bootstrapping an empty file is distinct from adopting a populated
+        # database that happens to use the same SQLite user_version.
+        if conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None:
+            return None
+        return "missing planning tables"
+    if "work_item_images" not in tables:
+        return "missing work_item_images"
+    if before_interactions and "work_item_requests" not in tables:
+        # Only the snapshot-backed startup path can recreate this historical layout.
+        # Dropping a modern requests table alone is corruption, never that layout.
+        if len(tables) != 6 or not _before_interactions(conn):
+            return "missing work_item_requests"
+    elif "work_item_request_answers" not in tables:
+        return "missing work_item_request_answers"
+    elif len(tables) != 8:
+        return "missing planning tables"
+    try:
+        # A SELECT succeeds even if the minute upsert would have no conflict target.
+        columns = list(conn.execute("PRAGMA table_info(analytics_tunnel_reads)"))
+        if [(row[1], row[2], row[3], row[5]) for row in columns] != [
+            ("minute", "INTEGER", 1, 1),
+            ("count", "INTEGER", 1, 0),
+        ]:
+            return "incompatible analytics_tunnel_reads"
+        conn.execute("SELECT outcome_key, outcome_values FROM work_item_watches LIMIT 0")
+        if "work_item_requests" in tables:
+            conn.execute("SELECT option_results FROM work_item_requests LIMIT 0")
+        conn.execute(
+            "SELECT work_item_id, revision, fingerprint, conditions"
+            " FROM work_item_check_receipts LIMIT 0"
+        )
+        conn.execute(
+            "SELECT work_item_id, revision, description, replaced_by, replaced_at"
+            " FROM work_item_description_versions LIMIT 0"
+        )
+    except _sqlite3.OperationalError as error:
+        if "no such column" in str(error).lower():
+            return "missing planning columns"
+        raise
+    return None
+
+
+def _before_interactions(conn: sqlite3.Connection) -> bool:
+    if conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='work_item_request_answers'"
+    ).fetchone():
+        return False
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(work_item_comments)")}
+    if not {"id", "work_item_id", "author", "body", "created_at"} <= columns:
+        return False
+    if columns.intersection(
+        {
+            "reply_to",
+            "reply_to_request",
+            "checklist_item_id",
+            "checklist_item_text",
+            "resolved_call_id",
+        }
+    ):
+        return False
+    event = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='work_item_events'"
+    ).fetchone()
+    return bool(event and "request_created" not in event[0] and "summarized" in event[0])

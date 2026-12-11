@@ -608,6 +608,20 @@ class ChainTests(StoreCase):
         if sys.platform == "win32":
             self.assertFalse(wait_gone(grandchild), "the previous command's own child was stopped")
 
+    def test_a_timeout_closes_both_ends_owned_by_the_status_line(self) -> None:
+        with (
+            subprocess.Popen(
+                [sys.executable, "-c", "import time; time.sleep(120)"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+            ) as child,
+            mock.patch.object(statusline, "PREVIOUS_SECONDS", 0.1),
+        ):
+            self.assertEqual(b"", statusline._finish(child, b"reading"))
+            assert child.stdin is not None and child.stdout is not None
+            self.assertTrue(child.stdout.closed)
+            self.assertTrue(child.stdin.closed)
+
     def test_a_previous_command_that_cannot_start_leaves_the_reading_and_a_blank_line(
         self,
     ) -> None:
@@ -696,9 +710,13 @@ class ShellTests(unittest.TestCase):
             git_root = os.path.join(directory, "Git")
             os.makedirs(os.path.join(git_root, "cmd"))
             os.makedirs(os.path.join(git_root, "bin"))
-            for name in ("cmd/git.exe", "cmd/git", "bin/bash.exe"):
+            for name in ("cmd/git.exe", "bin/bash.exe"):
                 with open(os.path.join(git_root, name), "wb"):
                     pass
+            if os.name == "posix":
+                # shutil.which uses the host's executable rules even when testing the
+                # Windows layout. A real program is discoverable through a noexec tempdir.
+                os.symlink(sys.executable, os.path.join(git_root, "cmd", "git"))
             beside_git = {"PATH": os.path.join(git_root, "cmd"), "PATHEXT": ".EXE"}
             [shell, flag, command] = statusline.shell_argv(
                 "x", platform="win32", parent=None, environ=beside_git

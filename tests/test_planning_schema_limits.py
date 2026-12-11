@@ -287,6 +287,9 @@ class SchemaLimitTests(unittest.TestCase):
             ("delete_work_item", "id"): plain(lambda v: {"id": v}),
             ("get_work_item_request", "id"): plain(lambda v: {"id": v}),
             ("list_work_item_requests", "space"): plain(lambda v: {"space": v}),
+            ("list_work_item_requests", "decision"): plain(
+                lambda v: {"space": "LIM", "decision": v}
+            ),
             ("list_work_item_requests", "id"): plain(lambda v: {"id": v}),
             ("answer_work_item_request", "id"): plain(
                 lambda v: {"id": v, "answers": {"path": "keep"}, "expected_revision": revision}

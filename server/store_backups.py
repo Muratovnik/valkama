@@ -6,7 +6,7 @@ So this module owns three things that only make sense together: making one clean
 copy, checking that the copy is intact, and hashing what a database logically
 holds so a copy can be compared against its source.
 
-The identity is a hash of `iterdump()` rather than of the file, because two
+The identity covers `user_version`, schema declarations and the typed rows. Two
 SQLite files holding the same rows differ byte for byte -- page layout, free
 lists and a VACUUM all move bytes without changing a single value. What the
 caller needs to know is whether the copy holds this store, and that is a
@@ -17,12 +17,9 @@ default and the product's file prefix belong to the module that owns the store,
 and a second answer to "where is the store" here is exactly the failure the one
 configuration resolution exists to end.
 
-The pictures pasted into items are files beside the store rather than rows in it,
-so a copy of the database alone would come back with every picture missing. A
-snapshot therefore takes the pictures' directory along, as a directory named like
-the snapshot with `.images` for `.sqlite3`. Each file there is named by the
-SHA-256 of its bytes, which is what makes a copy checkable without knowing which
-rows hold it: a file is intact when its bytes hash to its name.
+A snapshot's sibling `.images` directory holds only its referenced images.
+A second database beside the same store can see the same source directory,
+so the ownership marker, the rows and each file's SHA-256 must agree.
 """
 
 from __future__ import annotations
@@ -33,8 +30,10 @@ import re
 import shutil
 import sqlite3
 import time
+import uuid
 from collections.abc import Callable, Collection, Iterator
 from hashlib import sha256
+from pathlib import Path
 from typing import NamedTuple
 
 from .sqlite_uri import file_uri
@@ -69,57 +68,105 @@ def images_beside(snapshot_path: str) -> str:
     return stem + IMAGES_SUFFIX
 
 
-def _pictures(directory: str) -> list[str]:
-    """The picture files in a directory, by name; none when it does not exist."""
+def picture_names(conn: sqlite3.Connection) -> set[str]:
+    """Only rows in the captured database authorize copying an image."""
 
+    if (
+        conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'work_item_images'"
+        ).fetchone()
+        is None
+    ):
+        # Image references arrived in schema 14. A missing table in any later
+        # store would turn all its images into apparent orphans on restore.
+        if conn.execute("PRAGMA user_version").fetchone()[0] >= 14:
+            raise RuntimeError("the store is missing its image table")
+        return set()
+    names = {row[0] for row in conn.execute("SELECT DISTINCT sha256 FROM work_item_images")}
+    if any(not isinstance(name, str) or not _PICTURE.fullmatch(name) for name in names):
+        raise RuntimeError("invalid image digest in the store")
+    return names
+
+
+def _regular(path: Path) -> bool:
+    return path.is_file(follow_symlinks=False)
+
+
+def _check_owner(conn: sqlite3.Connection, folder: Path) -> None:
     try:
-        names = os.listdir(directory)
-    except FileNotFoundError:
+        scope = store_metadata.read_store_metadata(conn)["data_scope_id"]
+    except ValueError as error:
+        raise RuntimeError("image owner is unknown") from error
+    marker = folder / MARKER
+    if not folder.is_dir(follow_symlinks=False) or folder.is_junction() or not _regular(marker):
+        raise RuntimeError("image directory has no valid owner marker")
+    with marker.open("rb") as handle:
+        owner = handle.read(200)
+    if owner.strip() != scope.encode() or len(owner) == 200:
+        raise RuntimeError("image directory belongs to another owner")
+
+
+def source_pictures(conn: sqlite3.Connection, directory: str) -> set[str]:
+    names = picture_names(conn)
+    if names:
+        if not directory:
+            raise RuntimeError("no image directory for this store")
+        _check_owner(conn, Path(directory))
+    return names
+
+
+def copy_pictures(source: str, destination: str, *, names: Collection[str]) -> list[str]:
+    """Copy into the caller's new directory. Report missing files to the dry run."""
+
+    if not names:
         return []
-    return sorted(name for name in names if _PICTURE.fullmatch(name))
-
-
-def copy_pictures(
-    source: str, destination: str, *, names: Collection[str] | None = None
-) -> list[str]:
-    """Every picture in `source` into `destination`, with the file naming their store.
-
-    Given `names`, only the pictures it names, and those of them `source` does not
-    hold are returned rather than raised.
-    """
-
-    pictures = _pictures(source) if names is None else sorted(names)
-    if not pictures:
-        return []
-    os.makedirs(destination, exist_ok=True)
     absent = []
-    for name in pictures:
+    for name in sorted(names):
+        path = Path(source) / name
         try:
-            shutil.copyfile(os.path.join(source, name), os.path.join(destination, name))
+            if not _regular(path):
+                absent.append(name)
+                continue
+            shutil.copyfile(path, Path(destination) / name)
         except FileNotFoundError:
-            if names is None:
-                raise
             absent.append(name)
-    if os.path.isfile(os.path.join(source, MARKER)):
-        shutil.copyfile(os.path.join(source, MARKER), os.path.join(destination, MARKER))
+    shutil.copyfile(Path(source) / MARKER, Path(destination) / MARKER)
     return absent
 
 
-def verify_pictures(snapshot_path: str, source: str) -> None:
-    """Refuse a snapshot whose pictures are not all there, each holding what its name says.
+def check_picture_links(conn: sqlite3.Connection, directory: str) -> set[str]:
+    """Check the complete recovery directory without hashing the images for status."""
 
-    Every picture in `source` must have its copy, because the rows the snapshot
-    holds name them; a copy whose bytes do not hash to its name is no copy.
-    """
-
-    copies = images_beside(snapshot_path)
-    held = set(_pictures(copies))
-    missing = [name for name in _pictures(source) if name not in held]
+    names = source_pictures(conn, directory)
+    folder = Path(directory)
+    if not names and not os.path.lexists(folder):
+        return set()
+    missing = sum(not _regular(folder / name) for name in names)
     if missing:
-        raise RuntimeError(f"snapshot lacks {len(missing)} picture(s) of the source store")
-    for name in held:
+        raise RuntimeError(f"snapshot lacks {missing} picture(s) referenced by an image row")
+    if not names or set(os.listdir(folder)) != names | {MARKER}:
+        raise RuntimeError("unexpected files in the snapshot image directory")
+    return names
+
+
+def _required_pictures(conn: sqlite3.Connection, directory: str) -> set[str]:
+    names = source_pictures(conn, directory)
+    if any(not _regular(Path(directory) / name) for name in names):
+        raise RuntimeError("an image referenced by a work item is missing")
+    return names
+
+
+def verify_pictures(snapshot_path: str) -> None:
+    """Verify a recovery point on its own, even after its source store has changed."""
+
+    directory = images_beside(snapshot_path)
+    with contextlib.closing(
+        sqlite3.connect(file_uri(snapshot_path, "ro", immutable=True), uri=True)
+    ) as conn:
+        names = check_picture_links(conn, directory)
+    for name in names:
         digest = sha256()
-        with open(os.path.join(copies, name), "rb") as handle:
+        with open(os.path.join(directory, name), "rb") as handle:
             for chunk in iter(lambda: handle.read(1 << 20), b""):
                 digest.update(chunk)
         if digest.hexdigest() != name:
@@ -162,13 +209,17 @@ def snapshot(conn: sqlite3.Connection, backups: BackupLocation, label: str) -> s
     """
 
     with _writes_held(conn, backups):
-        return _snapshot(conn, backups, label)
+        names = _required_pictures(conn, backups.images)
+        destination = _snapshot(conn, backups, label, names)
+        _rotate(conn, backups, label, destination)
+        return destination
 
 
-def _snapshot(conn: sqlite3.Connection, backups: BackupLocation, label: str) -> str:
+def _snapshot(
+    conn: sqlite3.Connection, backups: BackupLocation, label: str, names: set[str]
+) -> str:
     """`snapshot`, for a caller that already holds the other writers off."""
     import datetime
-    import uuid
 
     os.makedirs(backups.directory, exist_ok=True)
     stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -177,54 +228,88 @@ def _snapshot(conn: sqlite3.Connection, backups: BackupLocation, label: str) -> 
         backups.directory, f"{backups.prefix}-{label}-{stamp}-{unique}.sqlite3"
     )
     conn.execute("VACUUM INTO ?", (destination,))
-    # After the rows, and with no write since them: a picture is on disk before the
-    # row that names it commits, so every picture the copied rows name is there.
-    if backups.images:
-        copy_pictures(backups.images, images_beside(destination))
-        verify_pictures(destination, backups.images)
-    # Retention keeps the last 5 of THIS label, ordered by mtime. All three
-    # properties are load-bearing, and a second label broke each of them:
-    #
-    # By mtime, because sorting names was chronological only while every file
-    # shared one label. "premerge" sorts before "preupgrade", so a fresh merge
-    # snapshot fell inside the deleted prefix and the merge committed with no
-    # backup at all.
-    #
-    # Per label, because one shared quota let ordinary merge activity evict the
-    # pre-schema-surgery snapshot this function exists to make. Six merges used
-    # to be enough to delete the only "preupgrade" copy.
-    #
-    # Matching the generated shape AND this label, because anything else in this
-    # directory is somebody else's artifact: a hand-made backup, or a WAL or SHM
-    # sidecar. The narrow claim is the true one; a hand-made file that imitates
-    # this exact shape under this exact label is still collectable.
-    # Built from the caller's prefix rather than spelled out: the previous
-    # rename left this pattern reading `platform-` while the files it had just
-    # renamed were something else, so retention quietly stopped seeing half of
-    # them.
-    generated = re.compile(
-        rf"^{re.escape(backups.prefix)}-(?P<label>.+)-\d{{8}}T\d{{6}}Z-[0-9a-f]{{6}}\.sqlite3$"
-    )
-    peers = []
-    for name in os.listdir(backups.directory):
-        match = generated.match(name)
-        if match and match.group("label") == label:
-            peers.append(os.path.join(backups.directory, name))
-    for stale in sorted(peers, key=os.path.getmtime)[:-5]:
-        if stale != destination:
-            os.remove(stale)
-            shutil.rmtree(images_beside(stale), ignore_errors=True)
+    try:
+        if names:
+            os.mkdir(images_beside(destination))
+        if copy_pictures(backups.images, images_beside(destination), names=names):
+            raise RuntimeError("an image disappeared while copying the store")
+        verify_pictures(destination)
+    except BaseException:
+        set_aside(destination)
+        raise
     return destination
 
 
-def reusable_snapshot(backups: BackupLocation, label: str) -> str | None:
-    """Return this label's newest existing snapshot, or None to make a fresh one."""
+def snapshot_label(name: str, prefix: str) -> str | None:
+    """Recognize generated files only, excluding sidecars and quarantined copies."""
 
-    import glob
+    match = re.fullmatch(rf"{re.escape(prefix)}-(.+)-\d{{8}}T\d{{6}}Z-[0-9a-f]{{6}}\.sqlite3", name)
+    return match[1] if match else None
 
-    pattern = os.path.join(backups.directory, f"{backups.prefix}-{label}-*.sqlite3")
-    existing = sorted(glob.glob(pattern), key=os.path.getmtime)
-    return existing[-1] if existing else None
+
+def standalone(path: Path) -> bool:
+    """Only a self-contained copy can be restored or rotated.
+
+    A tool may be editing a former backup. Never rely on its journal or
+    rename or remove its main file while a journal is beside it.
+    """
+
+    return _regular(path) and not any(
+        os.path.lexists(str(path) + suffix) for suffix in ("-wal", "-journal")
+    )
+
+
+def _candidates(backups: BackupLocation, label: str) -> list[str]:
+    try:
+        names = os.listdir(backups.directory)
+    except FileNotFoundError:
+        return []
+    paths = [
+        os.path.join(backups.directory, name)
+        for name in names
+        if snapshot_label(name, backups.prefix) == label
+        and standalone(Path(backups.directory, name))
+    ]
+    return sorted(paths, key=os.path.getmtime, reverse=True)
+
+
+def owner_identity(conn: sqlite3.Connection) -> tuple[str, str]:
+    """The immutable owner and scope shared by a store and all its generations."""
+
+    metadata = store_metadata.read_store_metadata(conn)
+    return metadata["owner_id"], metadata["data_scope_id"]
+
+
+def _rotate(
+    conn: sqlite3.Connection, backups: BackupLocation, label: str, destination: str
+) -> None:
+    """Keep the just-verified copy and the four newest earlier copies of this store."""
+
+    try:
+        owner = owner_identity(conn)
+    except ValueError:
+        # Without metadata a snapshot cannot be attributed to a specific store.
+        return
+    kept = 1
+    for path in _candidates(backups, label):
+        if path == destination:
+            continue
+        try:
+            with contextlib.closing(
+                sqlite3.connect(file_uri(path, "ro", immutable=True), uri=True)
+            ) as other:
+                if owner_identity(other) != owner:
+                    continue
+                # The companion directory may since have been replaced or
+                # mixed with personal files. Never recursively remove either.
+                check_picture_links(other, images_beside(path))
+        except OSError, RuntimeError, sqlite3.Error, ValueError:
+            continue
+        if kept < 5:
+            kept += 1
+        else:
+            os.remove(path)
+            shutil.rmtree(images_beside(path), ignore_errors=True)
 
 
 def integrity_check(conn: sqlite3.Connection, *, source: str) -> None:
@@ -237,29 +322,37 @@ def logical_identity(conn: sqlite3.Connection) -> str:
     """Hash the complete logical store, independent of SQLite page layout."""
 
     digest = sha256()
-    # VACUUM can move triggers after indexes without changing either. iterdump
-    # orders these by sqlite_master insertion order, which is not store data.
-    schema_tail = []
-    for line in conn.iterdump():
-        if line in {"BEGIN TRANSACTION;", "COMMIT;"}:
-            continue
-        if line.startswith(
-            ("CREATE INDEX ", "CREATE UNIQUE INDEX ", "CREATE TRIGGER ", "CREATE VIEW ")
-        ):
-            schema_tail.append(line)
-            continue
-        digest.update(line.encode("utf-8"))
+    cursor = conn.cursor()
+    cursor.row_factory = None
+    version = cursor.execute("PRAGMA user_version").fetchone()[0]
+    digest.update(f"schema {version}\n".encode())
+    # VACUUM can reorder declarations. Compare the DDL, not the creation order
+    # or page numbers. The digest is local to one verification, never persisted.
+    schema = cursor.execute(
+        "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type, name"
+    ).fetchall()
+    for definition in schema:
+        digest.update(repr(definition).encode())
         digest.update(b"\n")
-    for line in sorted(schema_tail):
-        digest.update(line.encode("utf-8"))
-        digest.update(b"\n")
+    for kind, name, _sql in schema:
+        if kind != "table":
+            continue
+        digest.update(f"table {name!r}\n".encode())
+        identifier = name.replace('"', '""')
+        # iterdump uses SQLite quote(), which drops everything after a NUL
+        # in TEXT. Tuple repr preserves the types, escapes and full contents
+        # of SQLite values. Avoid a covering index changing the scan order.
+        query = f'SELECT * FROM main."{identifier}" NOT INDEXED'  # noqa: S608 - quoted catalog name
+        for row in cursor.execute(query):
+            digest.update(repr(row).encode())
+            digest.update(b"\n")
     return digest.hexdigest()
 
 
 def snapshot_identity(path: str) -> str:
     """Integrity-check one snapshot file and hash what it logically holds."""
 
-    snapshot = sqlite3.connect(file_uri(path, "ro"), uri=True)
+    snapshot = sqlite3.connect(file_uri(path, "ro", immutable=True), uri=True)
     try:
         integrity_check(snapshot, source="snapshot")
         return logical_identity(snapshot)
@@ -275,16 +368,21 @@ UNVERIFIED_SUFFIX = ".unverified"
 def set_aside(path: str) -> None:
     """Rename one snapshot out of reuse and retention, keeping every byte."""
 
+    pictures = images_beside(path)
+    suffix = UNVERIFIED_SUFFIX
+    # POSIX rename replaces a file at the destination. A retry can have the
+    # same name as an earlier failed repair. Keep its database and images paired.
+    if os.path.lexists(path + suffix) or os.path.lexists(pictures + suffix):
+        suffix = f".{uuid.uuid4().hex}{UNVERIFIED_SUFFIX}"
     try:
-        os.rename(path, path + UNVERIFIED_SUFFIX)
+        os.rename(path, path + suffix)
     except OSError:
         # Left in place it is still older than the fresh copy taken next, so
         # the next open reuses that one instead.
         return
-    pictures = images_beside(path)
     if os.path.isdir(pictures):
         try:
-            os.rename(pictures, pictures + UNVERIFIED_SUFFIX)
+            os.rename(pictures, pictures + suffix)
         except OSError:
             pass
 
@@ -295,6 +393,7 @@ def verified_snapshot(
     *,
     locate: Callable[[], BackupLocation],
     timings: dict[str, float] | None = None,
+    check_foreign_keys: bool = False,
 ) -> tuple[str, str]:
     """Name one recovery point that holds exactly this logical source.
 
@@ -304,10 +403,6 @@ def verified_snapshot(
     a store that no longer exists: restoring it would undo everything done since.
     So a snapshot is reused only while it still matches, the older copy stays on
     disk under this label's retention, and this attempt takes its own.
-
-    `locate` is called rather than passed as a value, so each of the two paths
-    below resolves the backup location for itself -- the same two resolutions
-    this made when it read the store's path directly.
 
     A reusable snapshot that cannot be read at all -- half a file from a
     process killed during `VACUUM INTO` -- is set aside under `*.unverified`
@@ -321,25 +416,36 @@ def verified_snapshot(
     """
 
     clock = _Clock(timings)
-    with _writes_held(conn, locate()):
+    backups = locate()
+    with _writes_held(conn, backups):
+        names = _required_pictures(conn, backups.images)
         with clock("source_identity"):
             integrity_check(conn, source="source store")
+            # A daily restore needs a usable store on its own. A pre-migration
+            # copy must preserve the earlier generation exactly, before repair.
+            if check_foreign_keys and conn.execute("PRAGMA foreign_key_check").fetchone():
+                raise RuntimeError("source store failed the foreign key check")
             source_identity = logical_identity(conn)
-        reusable = reusable_snapshot(locate(), label)
-        if reusable is not None:
+        candidates = _candidates(backups, label)
+        if candidates:
+            reusable = candidates[0]
             try:
                 with clock("snapshot_identity"):
                     if snapshot_identity(reusable) == source_identity:
-                        verify_pictures(reusable, locate().images)
+                        verify_pictures(reusable)
                         return reusable, source_identity
             except OSError, sqlite3.Error, RuntimeError:
                 set_aside(reusable)
-        backups = locate()
         with clock("vacuum_into"):
-            destination = _snapshot(conn, backups, label)
-        with clock("snapshot_identity"):
-            if snapshot_identity(destination) != source_identity:
-                raise RuntimeError("snapshot does not match the exact logical source store")
+            destination = _snapshot(conn, backups, label, names)
+        try:
+            with clock("snapshot_identity"):
+                if snapshot_identity(destination) != source_identity:
+                    raise RuntimeError("snapshot does not match the exact logical source store")
+        except BaseException:
+            set_aside(destination)
+            raise
+        _rotate(conn, backups, label, destination)
         return destination, source_identity
 
 

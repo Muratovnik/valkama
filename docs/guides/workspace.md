@@ -17,7 +17,11 @@ worked is in [Kanban planning](planning.md).
 ## Task finder
 
 Ctrl/Cmd+K finds a task across mapped projects. Results retain their exact store
-and space; unavailable sources and truncated results stay visible.
+and space; unavailable sources and truncated results stay visible. Choose **Actions**
+or type `>` to open a matching section, open a task or copy its link. The task
+commands use the highlighted result, or the open card if the search is blank.
+**New work item** opens the current writable board's form and names its destination
+before you choose it. Switching back to **Tasks** restores the search.
 
 ## Colours for task types
 
@@ -27,6 +31,13 @@ word only: state colours stay as they are. Change them under Settings → Genera
 Task type colors, where goals and stages are the one row "Goal and stage"; a
 change applies at once. The choice is kept in `localStorage`, on the device, so a
 browser and the desktop app each remember their own.
+
+## Checking a quota polling warning
+
+When Diagnostics reports that the quota poll has no login or repeatedly fails,
+open the poll setting from that finding. The switch shows its saved value. After
+changing it, return to Diagnostics to run the check again. While the check is
+running, or if it fails to load, the last accepted report stays visible.
 
 ## Names for accounts
 

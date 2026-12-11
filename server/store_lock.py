@@ -19,10 +19,11 @@ on the other platform, so each is imported at the point it is used.
 from __future__ import annotations
 
 import os
+import stat
 import sys
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from typing import BinaryIO
 
 
@@ -86,18 +87,124 @@ class LockTimeoutError(RuntimeError):
     """Another process held the lock for longer than this one would wait."""
 
 
+def _regular_lock(info: os.stat_result) -> bool:
+    return (
+        stat.S_ISREG(info.st_mode)
+        and info.st_nlink == 1
+        and not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
+def _migration_file(path: str, *, writable: bool) -> BinaryIO:
+    """Open one ordinary lock file, never create through a link or follow a reparse point."""
+
+    name = path + ".migration.lock"
+    flags = (os.O_RDWR if writable else os.O_RDONLY) | getattr(os, "O_BINARY", 0)
+    flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        # Exclusive creation also refuses a dangling link without creating its target.
+        fd = os.open(name, flags | os.O_CREAT | os.O_EXCL, 0o666) if writable else None
+    except FileExistsError:
+        fd = None
+    if fd is None:
+        if not _regular_lock(os.lstat(name)):
+            raise OSError("the migration lock must be a regular file with one link")
+        fd = os.open(name, flags)
+    try:
+        held = os.fstat(fd)
+        named = os.lstat(name)
+        if not (_regular_lock(held) and _regular_lock(named) and os.path.samestat(held, named)):
+            raise OSError("the migration lock changed or is linked")
+        return os.fdopen(fd, "r+b" if writable else "rb", buffering=0)
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _origin(handle: BinaryIO, scope: str) -> tuple[str, int] | None:
+    """The observation for this store, if the lock file holds a complete record."""
+
+    if not 2 <= os.fstat(handle.fileno()).st_size <= 129:
+        return None
+    handle.seek(0)
+    if handle.read(1) != b"0":
+        return None
+    raw = handle.read(128)
+    if not raw.endswith(b"\n"):
+        return None
+    parts = raw.split()
+    if (
+        len(parts) != 4
+        or parts[:2] != [b"origin-v1", scope.encode("ascii")]
+        or parts[2] not in (b"created", b"observed")
+        or not parts[3].isdigit()
+        or len(parts[3]) > 9
+    ):
+        return None
+    return parts[2].decode("ascii"), int(parts[3])
+
+
+def remember_origin(handle: BinaryIO, scope: str, version: int, *, created: bool) -> None:
+    """Remember the original schema under the migration lock, keeping its first byte for locking.
+
+    The store's own immutable scope binds the observation to one database. Failure to
+    record this optional diagnostic leaves the migration and its verified backup usable.
+    """
+
+    try:
+        info = os.fstat(handle.fileno())
+        if not _regular_lock(info) or info.st_size > 1:
+            return
+        handle.seek(0)
+        existing = handle.read(2)
+        if existing not in (b"", b"0"):
+            return
+        # Both legitimate older lock formats are empty beyond byte zero. A
+        # nonempty record, including one for another store, is immutable.
+        kind = "created" if created else "observed"
+        prefix = b"" if existing else b"0"
+        handle.seek(0, os.SEEK_END)
+        handle.write(prefix + f"origin-v1 {scope} {kind} {version}\n".encode("ascii"))
+        handle.flush()
+        os.fsync(handle.fileno())
+    except OSError:
+        return
+
+
+def migration_history(path: str, scope: str, version: int) -> str:
+    """Compare the committed schema with the observation; a copied or lost lock proves nothing."""
+
+    try:
+        with _migration_file(path, writable=False) as handle:
+            observed = _origin(handle, scope)
+    except OSError:
+        return "unknown"
+    if observed is not None:
+        kind, first = observed
+        if version > first:
+            return "migrated"
+        if version == first and kind == "created":
+            return "fresh"
+    return "unknown"
+
+
 @contextmanager
-def migration_lock(path: str, *, timeout: float = BRING_UP_WAIT_SECONDS) -> Iterator[None]:
+def migration_lock(path: str, *, timeout: float = BRING_UP_WAIT_SECONDS) -> Iterator[BinaryIO]:
     """Serialize store open/migration writers without touching SQLite first."""
 
-    lock_path = path + ".migration.lock"
     deadline = time.monotonic() + timeout
-    with open(lock_path, "a+b") as handle:
+    handle = _migration_file(path, writable=True)
+    try:
         while not try_lock(handle):
             if time.monotonic() >= deadline:
                 raise LockTimeoutError("timed out waiting for the store migration lock")
             time.sleep(0.05)
         try:
-            yield
+            yield handle
         finally:
             unlock(handle)
+    finally:
+        # Only the optional observation writes through this handle. A delayed
+        # storage error on close must not turn a committed SQLite migration into a failure.
+        with suppress(OSError):
+            handle.close()

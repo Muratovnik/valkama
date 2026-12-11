@@ -1,0 +1,195 @@
+/** The result list records an opening of a specific turn. The session button's actual
+ * outcomes, including a refused launch and a multi-step plan, are in openActionPress.spec.
+ */
+import { flushPromises, mount } from '@vue/test-utils'
+import { beforeEach, expect, it, vi } from 'vitest'
+
+import TurnResults from '@/features/session-open/TurnResults.vue'
+
+import { fetchTurnResults, recordOpenedResult } from '@/shared/api/turnResultApi.ts'
+import type { TurnResult } from '@/shared/api/turnResultApi.ts'
+import { i18n } from '@/shared/i18n/index.ts'
+
+import { deferred } from '../fixtures/workItem.ts'
+
+vi.mock('@/shared/api/turnResultApi.ts', () => ({
+  fetchTurnResults: vi.fn(),
+  recordOpenedResult: vi.fn(),
+}))
+
+const row = (event: number, session: string): TurnResult => ({
+  event_id: event,
+  session,
+  client: 'codex',
+  at: '2024-01-05T18:00:00Z',
+  reference: null,
+  title: null,
+})
+const first = row(10, 'first-session')
+const second = row(11, 'second-session')
+const newer = row(12, first.session)
+
+function view() {
+  return mount(TurnResults, {
+    attachTo: document.body,
+    props: { scope: null },
+    global: {
+      plugins: [i18n],
+      stubs: {
+        OpenAction: {
+          props: ['name', 'session'],
+          emits: ['opened'],
+          template:
+            '<button :data-session="session" @click="$emit(\'opened\')">{{ name }}</button>',
+        },
+      },
+    },
+  })
+}
+
+beforeEach(() => vi.resetAllMocks())
+
+it('only records an opened turn and lets the next turn of that session reappear', async () => {
+  vi.mocked(fetchTurnResults)
+    .mockResolvedValueOnce({ items: [first, second], has_more: false })
+    .mockResolvedValueOnce({ items: [newer, second], has_more: false })
+  vi.mocked(recordOpenedResult).mockResolvedValue(undefined)
+  const wrapper = view()
+  await flushPromises()
+  expect(wrapper.findAll('li')).toHaveLength(2)
+  expect(recordOpenedResult).not.toHaveBeenCalled()
+  await wrapper.get('li button').trigger('click')
+  await flushPromises()
+  expect(recordOpenedResult).toHaveBeenCalledExactlyOnceWith(first)
+  expect(wrapper.findAll('li')).toHaveLength(2)
+  expect(wrapper.findAll('li button').map((button) => button.attributes('data-session'))).toEqual([
+    first.session,
+    second.session,
+  ])
+  expect(wrapper.get('li:last-child button').text()).toBe(`codex · ${second.session.slice(0, 13)}`)
+  vi.mocked(fetchTurnResults).mockResolvedValueOnce({ items: [second], has_more: false })
+  await wrapper.get('li button').trigger('click')
+  await flushPromises()
+  expect(vi.mocked(recordOpenedResult).mock.calls).toEqual([[first], [newer]])
+  expect(wrapper.get('li button').attributes('data-session')).toBe(second.session)
+  wrapper.unmount()
+})
+
+it('keeps a failed receipt available to retry without reopening the session', async () => {
+  vi.mocked(fetchTurnResults)
+    .mockResolvedValueOnce({ items: [first], has_more: false })
+    .mockResolvedValueOnce({ items: [], has_more: false })
+  vi.mocked(recordOpenedResult)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(undefined)
+  const wrapper = view()
+  await flushPromises()
+  await wrapper.get('li button').trigger('click')
+  await flushPromises()
+  const retry = wrapper.get('[role="status"] button')
+  expect(wrapper.get('li').text()).toContain(first.session)
+  await retry.trigger('click')
+  await flushPromises()
+  expect(vi.mocked(recordOpenedResult).mock.calls).toEqual([[first], [first]])
+  expect(wrapper.find('li').exists()).toBe(false)
+  wrapper.unmount()
+})
+
+it('keeps independent retries when more than one opening failed to save', async () => {
+  vi.mocked(fetchTurnResults)
+    .mockResolvedValueOnce({ items: [first, second], has_more: false })
+    .mockResolvedValueOnce({ items: [second], has_more: false })
+  vi.mocked(recordOpenedResult)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(undefined)
+  const wrapper = view()
+  try {
+    await flushPromises()
+    await wrapper.get('li:first-child button').trigger('click')
+    await flushPromises()
+    await wrapper.get('li:last-child button').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('[role="status"] button')).toHaveLength(2)
+    await wrapper.get('li:first-child [role="status"] button').trigger('click')
+    await flushPromises()
+    expect(vi.mocked(recordOpenedResult).mock.calls).toEqual([[first], [second], [first]])
+    expect(wrapper.findAll('[role="status"] button')).toHaveLength(1)
+    expect(wrapper.get('li button').attributes('data-session')).toBe(second.session)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('leaves an action in place when keyboard focus moved to it during a refresh', async () => {
+  const later = deferred<Awaited<ReturnType<typeof fetchTurnResults>>>()
+  const api = vi
+    .mocked(fetchTurnResults)
+    .mockResolvedValueOnce({ items: [first], has_more: false })
+    .mockReturnValueOnce(later.promise)
+    .mockResolvedValueOnce({ items: [second], has_more: false })
+  const wrapper = view()
+  try {
+    await flushPromises()
+    window.dispatchEvent(new Event('focus'))
+    expect(api).toHaveBeenCalledTimes(2)
+    const button = wrapper.get<HTMLButtonElement>('li button').element
+    button.focus()
+    expect(document.activeElement).toBe(button)
+    later.resolve({ items: [second], has_more: false })
+    await flushPromises()
+    expect(wrapper.get('li button').attributes('data-session')).toBe(first.session)
+    expect(document.activeElement).toBe(button)
+    button.blur()
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(wrapper.get('li button').attributes('data-session')).toBe(second.session)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('never offers a failed receipt for a different session after a restore reused an event id', async () => {
+  const replacement = row(first.event_id, second.session)
+  vi.mocked(fetchTurnResults)
+    .mockResolvedValueOnce({ items: [first], has_more: false })
+    .mockResolvedValueOnce({ items: [replacement], has_more: false })
+  vi.mocked(recordOpenedResult).mockRejectedValueOnce(new Error('offline'))
+  const wrapper = view()
+  try {
+    await flushPromises()
+    await wrapper.get('li button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="status"] button').exists()).toBe(true)
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(wrapper.get('li button').attributes('data-session')).toBe(second.session)
+    expect(wrapper.find('[role="status"] button').exists()).toBe(false)
+    expect(recordOpenedResult).toHaveBeenCalledExactlyOnceWith(first)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('rejects oversized result pages and retries without marking any turn', async () => {
+  const actual = await vi.importActual<typeof import('@/shared/api/turnResultApi.ts')>(
+    '@/shared/api/turnResultApi.ts',
+  )
+  vi.mocked(fetchTurnResults).mockImplementation(actual.fetchTurnResults)
+  const items = Array.from({ length: 26 }, (_, index) => row(index + 1, `session-${index}`))
+  const transport = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(Response.json({ items, has_more: false }))
+    .mockResolvedValueOnce(Response.json({ items: items.slice(0, 25), has_more: true }))
+  const wrapper = view()
+  try {
+    await flushPromises()
+    await wrapper.get('[role="status"] button').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('li')).toHaveLength(25)
+    expect(recordOpenedResult).not.toHaveBeenCalled()
+  } finally {
+    wrapper.unmount()
+    transport.mockRestore()
+  }
+})

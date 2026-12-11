@@ -56,11 +56,8 @@ const read = (dimension: UsageDimension) =>
   }).usage.rows
 
 /** Every dimension read as the fixture reads it: a list of values for each. */
-const allRead = (): Record<UsageDimension, FilterValues> =>
-  Object.fromEntries(DIMENSIONS.map((dimension) => [dimension, read(dimension)])) as Record<
-    UsageDimension,
-    FilterValues
-  >
+const allRead = (): Partial<Record<UsageDimension, FilterValues>> =>
+  Object.fromEntries(DIMENSIONS.map((dimension) => [dimension, read(dimension)]))
 
 function mountChips(
   values: Partial<Record<UsageDimension, FilterValues>> = allRead(),

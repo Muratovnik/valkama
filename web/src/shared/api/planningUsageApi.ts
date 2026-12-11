@@ -9,6 +9,7 @@
  */
 
 import { boundedText, parseContract, positiveInt, strictObject, z } from '@/shared/api/contract.ts'
+import { mcpCountsSchema } from '@/shared/api/mcpActivityModel.ts'
 import { TITLE, WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
 import { enumField, invalid, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
@@ -181,6 +182,7 @@ const contextSchema = strictObject({
 })
 
 const itemUsageSchema = strictObject({
+  mcp: mcpCountsSchema.optional(),
   work_item_id: boundedText(UUID, 36),
   reference: boundedText(WORK_ITEM_REFERENCE, 20),
   title: boundedText(TITLE, 200),
@@ -217,6 +219,7 @@ const itemUsageSchema = strictObject({
 })
 
 const sessionUsageSchema = strictObject({
+  mcp: mcpCountsSchema.optional(),
   session_id: runText(),
   first_at: moment(),
   last_at: moment(),

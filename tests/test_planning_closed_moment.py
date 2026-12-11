@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import unittest
 
-from server.planning import chain, service, standing
+from server.planning import chain, service, standing, views
 from tests.test_planning_volumes import VolumesCase
 
 #: Where each task's history stands, the period being 2026-11-10 to 2026-11-16 at UTC+3.
@@ -88,6 +88,41 @@ class ClosedMomentTests(VolumesCase):
             (entered[self.filed], entered[self.reclosed]),
             (reads["filed"]["record"], reads["reclosed"]["record"]),
         )
+
+    def test_space_waiting_clocks_follow_state_and_recorded_work_independently(self) -> None:
+        def visible():
+            return {
+                item["work_item_id"]: item.get("timing")
+                for item in views.planning_payload(self.conn, space="MAIN")["work_items"]
+            }
+
+        self.conn.execute(
+            "UPDATE work_items SET created_at=? WHERE work_item_id=?", (FIRST_CLOSE, self.open)
+        )
+        self.assertEqual(OPENED, visible()[self.open]["state_since"])
+        self.conn.execute(
+            "INSERT INTO work_item_comments(work_item_id, body, created_at) VALUES(?, 'Owner reply', ?)",
+            (self.open, SECOND_CLOSE),
+        )
+        self.conn.execute(
+            "INSERT INTO work_item_events(work_item_id, action, created_at)"
+            " VALUES(?, 'execution_attached', ?)",
+            (self.open, LATER),
+        )
+        self.conn.execute(
+            "UPDATE work_items SET updated_at=? WHERE work_item_id=?", (LATER, self.open)
+        )
+        self.conn.commit()
+        self.assertEqual(
+            {"state_since": OPENED, "last_activity_at": SECOND_CLOSE}, visible()[self.open]
+        )
+        before = self.conn.total_changes
+        again = visible()
+        self.assertEqual(before, self.conn.total_changes)
+        self.assertEqual(SECOND_CLOSE, again[self.open]["last_activity_at"])
+        self.assertIsNone(again[self.reclosed])
+        goal = service.get_work_item(self.conn, self.trees["MAIN"].refs["goal"])
+        self.assertIsNone(again[goal["work_item_id"]]["state_since"])
 
     def test_the_volumes_read_counts_each_on_the_day_its_closed_at_falls_on(self) -> None:
         volumes = self.volumes("MAIN")

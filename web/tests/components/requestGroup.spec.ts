@@ -220,7 +220,7 @@ describe('a group of findings', () => {
     const entry = group()
     expect(entry.request.action?.cancel_list?.list_token).toBe(ASKED_TOKEN)
     vi.mocked(answerInputRequest)
-      .mockRejectedValueOnce(new InputRequestError('cancel_list', 409, '', REFUSED))
+      .mockRejectedValueOnce(new InputRequestError('cancel_list', 409, { cancelList: REFUSED }))
       .mockResolvedValueOnce(answered(entry, { answer: 'drop' }))
     const wrapper = list(entry)
     await press(wrapper, 'Don’t do')

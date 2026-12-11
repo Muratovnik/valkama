@@ -960,6 +960,19 @@ class ContextCompositionCheckTests(RereadCase):
                 total += read + sent + five + hour
         return total
 
+    def test_client_versions_fit_one_presentation_list_without_dropping_the_check(self) -> None:
+        for index in range(37):
+            run = self.session(f"bounded-{index}")
+            run.prompt(0)
+            run.reply(10, version=f"1.0.{index}")
+            run.end_turn(20)
+        self.read()
+        check = self.check()
+        clients = check["presentation"]["parameters"]["clients"]
+        self.assertEqual("ok", check["status"])
+        self.assertEqual(32, len(clients))
+        self.assertEqual(32, len({row["version"] for row in clients}))
+
     def test_the_doctor_says_the_unattributed_share_by_client_version(self) -> None:
         run = self.session("versioned")
         run.prompt(0)

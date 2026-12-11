@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import http.client
 import json
 import sqlite3
 import threading
 from urllib.parse import urlencode
 
-from server import http_surface, store, store_lock
+from server import http_surface, mcp_surface, store, store_lock
 from server.analytics import api
 from tests.analytics_fixtures import HOUR, UsageStore, day
 
@@ -76,6 +77,36 @@ class AnalyticsHttpTests(UsageStore):
             {self.reference, None},
             {row["group"]["work_item"]["reference"] for row in usage["rows"]},
         )
+
+    def test_a_real_mcp_edit_is_visible_to_the_browser_before_any_journal_arrives(self) -> None:
+        before = dt.datetime.now(dt.UTC).replace(second=0, microsecond=0)
+        mcp_surface.run_tool_call(
+            self.conn,
+            "apply_work_item_changes",
+            {"id": self.reference, "comment": {"body": "private fixture text"}},
+            meta={"sessionId": "browser-fixture-session", "callId": "one-call"},
+            via_tunnel=True,
+        )
+        mcp_surface.run_tool_call(
+            self.conn,
+            "get_work_item",
+            {"id": self.reference},
+            meta={"sessionId": "browser-fixture-session", "callId": "read-call"},
+            via_tunnel=True,
+        )
+        after = dt.datetime.now(dt.UTC).replace(second=0, microsecond=0) + dt.timedelta(minutes=1)
+        period = urlencode({"from": before.isoformat(), "to": after.isoformat()})
+        status, _, body = self.get(f"{api.MCP_ACTIVITY_PATH}?{period}", self.browser())
+        self.assertEqual(200, status)
+        self.assertEqual(1, body["activity"]["total"]["writes"])
+        self.assertEqual(1, body["activity"]["total"]["without_usage"])
+        self.assertEqual(1, body["activity"]["total"]["tunnel_writes"])
+        self.assertEqual(1, body["activity"]["tunnel_reads"])
+        (row,) = body["activity"]["rows"]
+        self.assertEqual(
+            ("browser-fixture-session", self.reference), (row["session_id"], row["reference"])
+        )
+        self.assertNotIn("private fixture text", json.dumps(body))
 
     def test_its_headers_and_its_security_are_the_per_item_reads(self) -> None:
         ours = self.usage_path(**{"from": day(0), "to": day(1)})

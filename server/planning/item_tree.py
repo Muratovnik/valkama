@@ -61,6 +61,13 @@ _BELOW = (
     + _FACTS
     + " JOIN below b ON b.id = i.work_item_id"
 )
+#: The read-only space must constrain both the seed and each descendant.
+_BELOW_IN_SPACE = (
+    "WITH RECURSIVE below(id) AS (SELECT work_item_id FROM work_items"
+    " WHERE planning_space_id = ? AND work_item_id IN (SELECT value FROM json_each(?))"
+    " UNION SELECT w.work_item_id FROM below b JOIN work_items w ON w.parent_id = b.id"
+    " WHERE w.planning_space_id = ?)"
+)
 #: Every item over the one named, at any height. `UNION` keeps each once, so a cycle
 #: in a damaged store ends instead of looping.
 _OVER = (
@@ -315,6 +322,20 @@ def of_spaces(conn: sqlite3.Connection, space_ids: Iterable[str]) -> Tree:
         asked=questions.asked(conn, spaces=named),
         waiting_cancel=cancelling(conn, spaces=named),
     )
+
+
+def container_states_in_space(
+    conn: sqlite3.Connection, space_id: str, identities: Iterable[str]
+) -> dict[str, str | None]:
+    """Derive public states from these subtrees without following links or leaving the space."""
+
+    roots = list(identities)
+    if not roots:
+        return {}
+    query = _BELOW_IN_SPACE + _FACTS + " JOIN below b ON b.id = i.work_item_id"
+    rows = conn.execute(_facts(conn, query), (space_id, json.dumps(roots), space_id))
+    tree = Tree(nodes={str(row[0]): _node(row) for row in rows}, waits={})
+    return {root: tree.container_state(root) for root in roots}
 
 
 def below(conn: sqlite3.Connection, identities: Iterable[str]) -> Tree:

@@ -6,29 +6,29 @@
 export const doctorProjectMessages = {
   en: {
     'registry-available': {
-      title: 'Project registry',
+      title: 'Project registry — Readable',
       detail: '{count} projects are registered.',
     },
     'registry-unavailable': {
-      title: 'Project registry is unavailable',
+      title: 'Project registry — Unavailable',
       detail: 'Valkama cannot read the project list.',
       fix: 'Check that the registry file exists and contains valid JSON.',
     },
     'project-roots-available': {
-      title: 'Project folders',
+      title: 'Project folders — In place',
       detail: 'Every mapped project folder exists.',
     },
     'project-roots-missing': {
-      title: 'Project folders are missing',
+      title: 'Project folders — Missing',
       detail: 'Folders are missing for: {projects}.',
       fix: 'The project was moved or removed. Update canonical_root in the registry.',
     },
     'knowledge-roots-available': {
-      title: 'Knowledge folders',
+      title: 'Knowledge folders — In place',
       detail: 'A {directory} folder is available for every project.',
     },
     'knowledge-roots-missing': {
-      title: 'Knowledge folders are missing',
+      title: 'Knowledge folders — Missing in some projects',
       detail: 'No {directory} folder was found in: {projects}.',
       fix: 'Create the folder for knowledge search, or leave it absent if the project keeps knowledge elsewhere.',
     },
@@ -51,29 +51,29 @@ export const doctorProjectMessages = {
   },
   ru: {
     'registry-available': {
-      title: 'Реестр проектов',
+      title: 'Реестр проектов — Читается',
       detail: 'Зарегистрировано проектов: {count}.',
     },
     'registry-unavailable': {
-      title: 'Реестр проектов недоступен',
+      title: 'Реестр проектов — Недоступен',
       detail: 'Valkama не может прочитать список проектов.',
       fix: 'Проверьте, что файл реестра существует и содержит корректный JSON.',
     },
     'project-roots-available': {
-      title: 'Каталоги проектов',
+      title: 'Каталоги проектов — На месте',
       detail: 'Все привязанные каталоги существуют.',
     },
     'project-roots-missing': {
-      title: 'Не найдены каталоги проектов',
+      title: 'Каталоги проектов — Не найдены',
       detail: 'Отсутствуют каталоги: {projects}.',
       fix: 'Проект был перемещён или удалён. Обновите canonical_root в реестре.',
     },
     'knowledge-roots-available': {
-      title: 'Каталоги знаний',
+      title: 'Каталоги знаний — На месте',
       detail: 'Для каждого проекта доступен каталог {directory}.',
     },
     'knowledge-roots-missing': {
-      title: 'Нет каталогов знаний',
+      title: 'Каталоги знаний — Нет в части проектов',
       detail: 'Каталог {directory} не найден в: {projects}.',
       fix: 'Создайте каталог для поиска по знаниям или оставьте его отсутствующим, если проект хранит знания в другом месте.',
     },

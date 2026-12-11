@@ -9,7 +9,7 @@ let readers = 0
 let timer: ReturnType<typeof setInterval> | undefined
 
 /**
- * The time the side panel's rows count how long from: one clock for every row of every list
+ * The time rows in the interface count how long from: one clock for every row of every list
  * on the page, which moves once a minute while any row reads it and stops with the last. A
  * row only says how long in whole minutes or hours, so a tick changes words and nothing else:
  * the list is ordered by the frame's times, never by this one.

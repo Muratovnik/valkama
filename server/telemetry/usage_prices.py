@@ -24,8 +24,10 @@ and the model pages under https://developers.openai.com/api/docs/models:
 
 - A prompt over 272,000 input tokens pays the long prices for the full request. They
   are 2x input and cache and 1.5x output, listed here as the page lists them.
-- Fast mode, formerly priority processing, is 2x the applicable rates. No rollout seen
-  names any other tier, so another one has no price here.
+- Fast mode, formerly priority processing, is 2x the applicable rates.
+- GPT-6.2 Astra and Sol, checked 2026-12-10 on their model pages, have a 3x
+  Ultrafast promotion until March 1, 2027 at midnight Pacific time (08:00 UTC),
+  then 6x. A missing timestamp uses the listed non-promotional rate.
 - GPT-5.6 Sol's model page was checked again on 2026-12-09. Its promotional
   rates are kept for requests from 2026-08-21 through 2026-11-30 by UTC date.
 - A cache write is priced for the 30-minute retention the page shows first.
@@ -40,7 +42,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from datetime import UTC, datetime
 
-PRICE_BOOK = "2026-12-09"
+PRICE_BOOK = "2026-12-10"
 
 #: Tokens per unit a price is stated in.
 _MILLION = 1_000_000
@@ -124,6 +126,8 @@ _ANTHROPIC_FAST = frozenset(
 
 #: `(short, long)` by model; a model the long table has no prices for has only one.
 _OPENAI: dict[str, tuple[Rates, Rates | None]] = {
+    "gpt-6.2-astra": (Rates(8, 0.40, 10, 20, 40), Rates(16, 0.80, 20, 40, 60)),
+    "gpt-6.2-sol": (Rates(2, 0.10, 2.5, 5, 10), Rates(4, 0.20, 5, 10, 15)),
     "gpt-6-astra": (Rates(10, 1, 12.5, 25, 50), Rates(20, 2, 25, 50, 75)),
     "gpt-6.1-sol": (Rates(2, 0.10, 2.5, 5, 10), Rates(4, 0.20, 5, 10, 15)),
     "gpt-6.1-terra": (Rates(1, 0.05, 1.25, 2.5, 5), Rates(2, 0.10, 2.5, 5, 7.5)),
@@ -137,6 +141,7 @@ _OPENAI: dict[str, tuple[Rates, Rates | None]] = {
     "gpt-5.3-codex": (Rates(1.75, 0.175, None, None, 14), None),
 }
 
+_ULTRAFAST_CUTOVER = datetime(2027, 3, 1, 8, tzinfo=UTC).timestamp()
 _SOL_PROMOTION_START = datetime(2026, 8, 21, tzinfo=UTC).timestamp()
 _SOL_PROMOTION_END = datetime(2026, 12, 1, tzinfo=UTC).timestamp()
 _SOL_PROMOTION_RATES = (Rates(4, 0.40, 5, 10, 20), Rates(8, 0.80, 10, 20, 30))
@@ -207,7 +212,7 @@ def _rates(model: str, prompt: int, at: float | None = None) -> tuple[Rates, boo
     ), False
 
 
-def _speed_factor(model: str, anthropic: bool, speed: str | None) -> float | None:
+def _speed_factor(model: str, anthropic: bool, speed: str | None, at: float | None) -> float | None:
     """What a request's speed does to its price, or None when no page says."""
 
     if anthropic:
@@ -216,10 +221,17 @@ def _speed_factor(model: str, anthropic: bool, speed: str | None) -> float | Non
         return _FAST if speed == "fast" and _anthropic_name(model) in _ANTHROPIC_FAST else None
     if speed in (None, "default", "auto", "standard"):
         return 1.0
+    if model in ("gpt-6.2-astra", "gpt-6.2-sol"):
+        if speed == "ultrafast":
+            return 3.0 if at is not None and at < _ULTRAFAST_CUTOVER else 6.0
+        if speed == "batch":
+            return 0.5
     return _FAST if speed in ("priority", "fast") else None
 
 
-def kind_prices(model: str, tokens: Mapping[str, int]) -> dict[str, float] | None:
+def kind_prices(
+    model: str, tokens: Mapping[str, int], *, at: float | None = None
+) -> dict[str, float] | None:
     """What a token of each kind costs in a request of `tokens`, in USD per million.
 
     The prices of the tier the request's prompt length selects, before what its speed,
@@ -229,7 +241,7 @@ def kind_prices(model: str, tokens: Mapping[str, int]) -> dict[str, float] | Non
     by every request of the same prices: read it, never change it.
     """
 
-    found = _rates(model, prompt_tokens(tokens))
+    found = _rates(model, prompt_tokens(tokens), at)
     if found is None:
         return None
     rates = found[0]
@@ -265,7 +277,7 @@ def request_cost(
     if found is None:
         return None
     rates, anthropic = found
-    factor = _speed_factor(model, anthropic, speed)
+    factor = _speed_factor(model, anthropic, speed, at)
     if factor is None:
         return None
     if anthropic and geo == "us":

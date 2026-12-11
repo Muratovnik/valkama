@@ -53,6 +53,8 @@ def show_commit(repository: str, hash_text: str) -> dict:
                 root,
                 "show",
                 "--stat",
+                "--no-ext-diff",
+                "--no-textconv",
                 "--no-color",
                 "--format=%h %an %ad%n%s",
                 "--end-of-options",

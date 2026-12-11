@@ -129,6 +129,22 @@ its default project before the others, then every other project, each part by
 `project_id`; with an unread registry all come by `project_id`. The claim does not
 check them. `claim_ready_work_item` carries it beside the `work_item` it took.
 
+A description can declare the files its task plans to edit in a closed,
+unindented `valkama-files` fenced block. Each line is a registered project id,
+a colon and one path relative to that repository, for example
+`example: src/parser.py`. The project must appear among the task's registered
+roots. Slash and backslash separate components. Repeated separators and `.`
+components collapse. Git path case is preserved. Absolute paths, parent
+components, directories ending in a slash, wildcards `*` and `?`, and Git
+metadata are ignored. Matching uses the path's spelling without reading the file.
+
+The four MCP answers that name `project_roots` also name `planned_files` when
+the held task declares any valid files, each `{project_id, path}`. When another
+active task with a current lease declares the same file in that project,
+`file_overlaps` names its `reference`, `holder`, `project_id` and `path`.
+At most 30 overlaps appear, with `file_overlaps_omitted` counting the rest.
+The warning leaves both claims in place. A release carries neither field.
+
 A comment the batch wrote is named in `applied` by its `comment_id`, and the
 `reply_to` and `reply_to_request` of the root a reply landed under; a resolved
 mark by its `comment_id` and `resolution`. Both are described in
@@ -1054,6 +1070,14 @@ change of the set it replaces have no order that is the one the caller meant;
 so is a label named in both. `applied.update` names the fields sent, and the
 call row's `reason` names `labels` only when the set changed.
 
+A board or list preview submits one row at a time to
+`POST /api/planning/work-item/reviewed-field`. Each row names `id`,
+`expected_revision` and exactly one of `priority`, `add_label` and `remove_label`.
+The response is the full work item. A matching value keeps its revision. A stale
+revision returns `409 revision_conflict` even for a value already present. A
+label that would accept a task returns `409 field_changes_state` and rolls back
+that row, including its history. Each successful row is a normal field edit.
+
 A change of the label set is the one edit the history records. Whichever of the
 three fields made it, and through whichever write (the `update` group of
 `apply_work_item_changes`, `POST /api/planning/work-item/update` or `/apply`),
@@ -1944,7 +1968,11 @@ such fields and looks the end up among the items it holds.
 
 The search across spaces, `GET /api/modules/planning/search`, marks each result
 the same way: `item` carries `kind` and `priority`, and `item.state` carries
-`category` and `is_terminal` beside its name.
+`category` and `is_terminal` beside its name. For a verifiable text hit,
+`item.match` supplies its `source` and three plain-text pieces: `before`,
+`hit`, and `after`. Together they form a fragment of at most 120 characters.
+The finder highlights the middle piece in the original spelling. An exact
+number identifies the reference itself. An older response can omit the match.
 
 ### Reading a chain of work
 
@@ -1979,7 +2007,7 @@ answers with `interface_version` and `chain`:
 | `origins` | members grouped by their parent: `parent_reference` and `parent_title` (`null` for members without a parent), `count` and `open`. The root's own children come first, then the larger groups |
 | `series` | one entry per UTC day on which a member was created or closed, oldest first: `day` (`YYYY-MM-DD`), `created`, `closed`, and the running totals `total` and `closed_total` |
 | `recent` | the last 7 UTC days, today included: `days` (7), `created`, `closed`, and `trend`, which is `growing` when more were created than closed, `converging` when fewer, and `steady` otherwise |
-| `members` | every member, in the order of work: `work_item_id`, `reference`, `title`, `kind`, `state` (`key`, `name`, `category`, `is_terminal`, or `null`), `open`, `container_state`, `claim_ref`, `claim_state`, `parent_reference`, `created_at`, `closed_at`, `workable` and `queue_order` |
+| `members` | every member, in the order of work: `work_item_id`, `reference`, `title`, `kind`, `state` (`key`, `name`, `category`, `is_terminal`, or `null`), `open`, `container_state`, `claim_ref`, `claim_state`, `parent_reference`, `created_at`, `closed_at`, `workable` and `queue_order`. With `member_reasons=true`, an open member held back by the queue also has its item record’s `withheld` codes |
 | `edges` | the `discovered-from` links whose two ends are the root or members, and every `blocks` link into the root or a member, wherever its source lives: `from`, `to` (work item ids), `kind`, and the source's `reference`, `state_name`, `state_category`, `is_terminal`, `state_unavailable` and `container_state` |
 
 A member's `closed_at` is when it closed, if its state is terminal: when it last
@@ -2086,6 +2114,7 @@ answers with `interface_version` and `usage`:
 
 | Field | What it holds |
 | --- | --- |
+| `mcp` | [MCP write counts and coverage](#mcp-activity-and-journal-coverage) across the same scope, for all time. Omitted when there are no matching writes. A session read includes only confirmed calls. |
 | `elapsed_seconds` | the union of the rows: two agents working one hour side by side on one item took one hour. Between items an overlap is real parallel work, so items may add up to more than their session or goal |
 | `agent_seconds` | the sum of the rows: those two agents spent two hours. This one always adds up |
 | `tokens` | `input`, `cached_read`, `cache_write_5m`, `cache_write_1h`, `output` and `reasoning`, each `null` when no request reported that kind. `input` excludes the cache at both clients. `reasoning` is the part of `output` spent on reasoning. `cache_write_5m` holds a client's shorter cache retention and `cache_write_1h` its longer |
@@ -2834,6 +2863,79 @@ holding and running time of each group. A group's `median` and `p90` use the
 Both GETs read saved history and return the normal Analytics interface version.
 Times in the reports are in seconds. See [the CLI commands](guides/commands.md#usage-timeline).
 
+### MCP activity and journal coverage
+
+A session can change work over an MCP bridge without leaving a local transcript.
+`GET /api/analytics/mcp-activity?from=2030-03-01&to=2030-03-08` reads the saved
+Planning calls in the service's own store. It accepts the usage read's `from`
+(inclusive), `to` (exclusive), `utc_offset`, `space`, `project`, `work_item`,
+`executor` and `none`. It rejects other dimensions. A filter on a model or account
+would require a measurement that the caller may lack.
+
+The response holds `interface_version` `valkama-analytics-api` and `activity`.
+Its `period` gives `from` and `to` at the requested offset. The same counters
+appear in `total`, in each row and in the item and session usage reads.
+
+| Field | What it counts |
+| --- | --- |
+| `writes` | Successful calls to Planning write tools. A claim on an empty queue counts once. Two committed calls with the same client call ID count twice. |
+| `tunnel_writes` | Of those calls, how many came from a process explicitly registered for the tunnel. |
+| `unconfirmed_writes` | Of those calls, how many cannot be attributed to a confirmed session. They may also be tunnel calls. |
+| `sessions` | Distinct confirmed sessions behind these calls. |
+| `pairs` | Distinct confirmed session and task pairs per client family. A call without a task adds no pair. |
+| `measured_pairs` | Pairs with a usage segment for the same client family, session and task in the period. |
+| `partial_sessions` | Confirmed sessions with a measurement on some but not all of those pairs. |
+| `without_usage` | Confirmed sessions with no usage segment for any of the session and item pairs counted here. In a period the segment must also intersect that period. |
+| `first_at`, `last_at` | UTC receipt times of the earliest and latest calls, both `null` if there were none. |
+
+`tools` lists tool names and write counts (`tool`, `writes`). `rows` groups
+by `session_id` and `work_item_id`, with the current `reference` and the
+`client` when known. An unconfirmed call has no session id in the response.
+A bare `codex` or `claude` name without a version may come from the channel
+default and appears as `null`. A legacy Codex thread counts under its parent
+only when its journal names one parent and the thread has no standalone run.
+At most 100 groups appear, most recent first. `truncated` says whether more
+groups matched. The totals and tool counts cover the full selection. A session
+can occur on several rows. Its task with a journal and its task without one
+have different coverage even though the session counts once in the total.
+
+Use `activity.choices.executors` and `activity.choices.items` (task ID and
+nullable reference) for the MCP filters. These lists include all matching
+values in the period, space and project before applying session and task
+filters or limiting rows. `activity.changed_items` counts distinct primary
+tasks with evidence of a change from a linked event, comment, field edit or
+deletion. A missing history entry can leave an older change uncounted.
+
+`activity.tunnel_reads` is a separate anonymous count of successful read-only
+calls registered by a writable tunnel process. One row holds only a UTC minute
+and a count. No tool name, caller, item, query or response is saved with a read.
+The count is available for the whole store when both time bounds are whole
+minutes. With a filter, a space or a partial minute the field is `null`.
+Zero means no reads were recorded. It cannot establish whether collection was
+enabled. `activity.tunnel_missed` gives a lower bound on the successful reads
+whose counter update failed. It is `null` under the same scope restrictions or
+when the separate counter cannot be read. Neither failure changes a tool reply.
+The read-only space server never records these counts.
+
+For example, three calls on one task by a confirmed session with no matching segment
+give `writes: 3`, `sessions: 1` and `without_usage: 1`. After a matching journal
+is collected, `without_usage` falls to zero and `measured_pairs` rises to one. Coverage says nothing about
+the completeness of a journal. The gap between calls is never used as elapsed
+time. A missing journal supplies no token count or price.
+
+When a dedicated tunnel registration already runs the launcher with `mcp`
+alone, append `--via-tunnel` to identify future calls. Keep ordinary registrations
+and all `--read-space KEY` restrictions intact. The restricted server does not count reads.
+The flag also enables anonymous read counts. It is independent of client identity
+and gives no additional permissions. Historical unmarked calls may have used
+a bridge. Their route cannot be recovered from the reported client name.
+
+The write counts exclude browser actions, internal changes, tool reads,
+failed attempts with no committed event and activity on other MCP servers.
+The daily counter for `read_context_usage` remains in the separate surface
+usage report. No request arguments, comment bodies or transcript paths enter
+the activity response.
+
 ### How often each analytics surface is opened
 
 The Analytics module counts openings of its surfaces and tasks opened from them. It also
@@ -3365,7 +3467,7 @@ transcript or falling silent, and with a session's title. Attached stores are no
       "updated_at": "2026-11-04T10:15:00Z"},
      {"reference": "MAIN-15", "title": "Read the answers back", "kind": "task",
       "parent": "MAIN-4", "state": "waiting", "agents": 0, "long": false, "asks": true,
-      "since": "2026-11-04T10:11:30Z", "quiet_since": null,
+      "wait_reason": "permission", "since": "2026-11-04T10:11:30Z", "quiet_since": null,
       "executor": {"session": "6f1c2a8e-0000-4000-8000-000000000003", "agent": null,
                    "opened_in": "terminal", "opened_host": "", "family": "claude",
                    "state": "live"},
@@ -3409,7 +3511,8 @@ transcript or falling silent, and with a session's title. Attached stores are no
 | `state` | the live state: `working`, `held`, `waiting`, `quiet`, or `null` for a row with no live work |
 | `agents` | the live subagents placed on this item, by the order usage counts by (see [How much work an item took](#how-much-work-an-item-took)), each on one item; a session's own run is not counted, since `state` already says it |
 | `long` | for a `waiting` row, whether its session has been silent for more than 4 hours; `false` for any other row. It turns once and is no time |
-| `asks` | for a `waiting` row, whether its session stopped in the middle of a turn to ask a person, for a permission or an answer, rather than ended its turn; `false` for any other row |
+| `asks` | whether a client notice in an open turn is still waiting for the person |
+| `wait_reason` | only while `asks`: `permission` for a permission prompt, `question` for a client elicitation, `quota` when continuation after a usage limit needs confirmation, or `unknown` when the notice supplied no type. `since` dates that notice. The planning read model carries the same reason in `live_work` and dates it with `asked_at`. |
 | `since` | for a `waiting` or a `working` row a session stands behind, when that session began what it is doing now: its last prompt or notice while its turn is open, or the end of its last turn. Only the session's own lifecycle events move it. `null` for any other row |
 | `quiet_since` | for a `quiet` row, when its session last gave a sign of life; `null` otherwise. It does not move while the row stays quiet |
 | `executor` | the session the row's state comes from, as a holder is read (see [Who holds a claim or a step](#who-holds-a-claim-or-a-step)), so a client can open that session from the row; `null` for a row with no live work and for one only an attempt Valkama runs moves |
@@ -3428,6 +3531,7 @@ A session of `sessions` or `elsewhere`:
 | `state` | `working` while a turn of its own runs or it has a live subagent, else `waiting` |
 | `long` | for a `waiting` session, whether it has been silent for more than 4 hours |
 | `asks` | for a `waiting` session, whether it stopped in the middle of a turn to ask a person |
+| `wait_reason` | only while `asks`, with the same client-reported reason and `since` as an item row |
 | `agents` | how many live subagents it has |
 | `since` | when what it is doing now began: its last prompt or notice while its turn is open, else the end of its last turn. Only the session's own lifecycle events move it |
 | `executor` | where the session is open and whose settings cover it, as a holder has (see [Who holds a claim or a step](#who-holds-a-claim-or-a-step)) |
@@ -4141,6 +4245,38 @@ call names its parent session, and the parent's row is the one that moves. A
 session whose row says `ended` before the call arrived was resumed by its
 client without a new session start, so the call makes it `active` again and its
 claims stay live. A `failed` session stays failed until a session start.
+
+### The owner's unopened turn results
+
+`GET /api/planning/turn-results` lists the last completed top-level turn of each
+local session whose result has yet to be opened. `items` contains at most 25 rows,
+newest first, with `session`, `event_id`, `at`, `client` and nullable task `reference`
+and `title`. `has_more` indicates a further page after these results are opened. The
+optional `data_scope_id` and `space_key` identify a space together. `project_id`,
+repeated `task_kind` and `task_label` narrow the list as they narrow its questions.
+A session without an unambiguous work item appears only in the unfiltered list.
+No transcript or local folder is read or returned by the result endpoints.
+
+After an opening through Valkama, `POST /api/planning/turn-results/opened` takes the
+exact `{session, event_id}` and returns `{event_id}`. Repeating it has no effect on a
+newer result. Opening the list, copying a command or declining a session launch leaves
+the result in the list. Pending questions and review decisions retain their own lifecycle.
+
+### Changes in one planning space
+
+`GET /api/planning/space-changes` requires the primary store's `data_scope_id`
+and `space_key`. Optional `project_id`, `task_kind` and `task_label` narrow the
+feed. It includes changes to requests addressed to the owner and newly attached
+commits. A first request without `after` returns an empty page at the current
+position. Use `after=0` to read from the beginning. Each page contains up to
+25 items in increasing event ID order. While `has_more` is true, fetch the next
+page with the returned `cursor` as `after`.
+
+Use `anchored=1` from the first request and keep the returned `anchor` with
+its cursor. Send both on the next request. If deletion or restoration invalidates
+that position, the response has `reset=true`, an empty list and a zero cursor.
+Restart from zero to avoid skipping events. Older readers using only a numeric
+position cannot detect a reused event ID.
 
 ### Claims are leases
 
@@ -6127,6 +6263,28 @@ process started with.
 
 The release number alone was a literal that had never moved, so two servers from
 different checkouts introduced themselves identically.
+
+### Installation diagnostics
+
+`GET /api/doctor` and `valkama doctor --json` return the `valkama-doctor`
+report. `levels[].checks[]` holds each finding's status, CLI wording and
+`presentation` with its localization code and parameters. `summary` counts
+`ok`, `off`, `warn`, `fail` and `unknown`. An unconfigured optional journal,
+client or knowledge directory is `off`. A configured journal whose directory
+cannot be found warns. Each client binary is checked once under execution
+drivers. `facts[]` is separate from the counts. Each fact carries `id`, `title`,
+`detail` and `presentation`. The terminal prints these after the checks.
+
+A missing migration snapshot gives `backups-none-yet` for a store known to
+be at the schema where it was created. A known migration followed by a missing
+snapshot gives `backups-missing`. The doctor's read compares the database's
+committed SQLite `user_version` and immutable scope ID with the initial
+observation in its existing `.migration.lock`. A restore of an older version
+is judged by its restored version. Old, copied, missing or unreadable lock
+history can leave the result `backups-history-unknown`. Creating a daily
+recovery point does not record a schema migration. Reading this report never
+creates a marker. Failure to record the optional observation leaves the
+migration's verified recovery point and atomic schema transaction in effect.
 
 ## Running one version against another's data
 

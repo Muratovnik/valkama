@@ -21,7 +21,9 @@ import re
 import sqlite3
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 
+from ..hooks import receipts
 from ..projects import project_registry
+from ..store_identity.metadata import database_file
 from . import (
     acknowledgements,
     calls,
@@ -557,16 +559,30 @@ def with_mentions(conn: sqlite3.Connection, records: list[dict]) -> list[dict]:
     if not identities:
         return records
     named: dict[int, list[str]] = {}
-    for row in conn.execute(
-        "SELECT x.detail, s.key, w.number FROM work_item_events x"
+    sent: dict[int, list[dict]] = {}
+    store_path = database_file(conn)
+    mentions = conn.execute(
+        "SELECT x.detail, s.key, w.number, x.id FROM work_item_events x"
         " JOIN work_items w ON w.work_item_id = x.work_item_id"
         " JOIN planning_spaces s ON s.planning_space_id = w.planning_space_id"
         " WHERE x.action = 'mentioned'"
         " AND x.detail IN (SELECT CAST(value AS TEXT) FROM json_each(?)) ORDER BY x.id",
         (json.dumps(identities),),
-    ):
+    ).fetchall()
+    sources = [("comment", identity) for identity in identities]
+    sources.extend(("event", row[3]) for row in mentions)
+    deliveries = receipts.read(conn, store_path, sources)
+    for row in mentions:
         named.setdefault(int(row[0]), []).append(model.human_id(str(row[1]), int(row[2])))
-    return [{**record, "mentions": named.get(int(record["id"]), [])} for record in records]
+        sent.setdefault(int(row[0]), []).extend(deliveries.get(("event", row[3]), []))
+    for record in records:
+        identifier = int(record["id"])
+        record["mentions"] = named.get(identifier, [])
+        delivery = deliveries.get(("comment", identifier), [])
+        delivery.extend(sent.get(identifier, []))
+        if delivery:
+            record["delivery"] = delivery
+    return records
 
 
 def comment(conn: sqlite3.Connection, comment_id: int) -> dict:
@@ -589,7 +605,7 @@ IN_DESCRIPTION = "description:"
 _MENTION_ROWS = (
     "SELECT e.detail, e.created_at, e.author, e.call_id, c.identity_source,"
     " m.body, m.report, s.key, w.number, w.summary_comment_id = m.id,"
-    " d.description, ds.key, d.number"
+    " d.description, ds.key, d.number, e.id"
     " FROM work_item_events e LEFT JOIN execution_events c ON c.id = e.call_id"
     " LEFT JOIN work_item_comments m ON e.detail NOT LIKE 'description:%'"
     " AND m.id = CAST(e.detail AS INTEGER)"
@@ -620,7 +636,15 @@ def mentions_of(
         ).fetchone()[0]
     )
     named = reference(conn, item_by_id(conn, work_item_id)) if rows else ""
-    return [_mention_record(row, named) for row in reversed(rows)], total
+    store_path = database_file(conn) if rows else ""
+    deliveries = receipts.read(conn, store_path, (("event", row[13]) for row in rows))
+    records = []
+    for row in reversed(rows):
+        record = _mention_record(row, named)
+        if delivery := deliveries.get(("event", row[13])):
+            record["delivery"] = delivery
+        records.append(record)
+    return records, total
 
 
 def _mention_record(row: sqlite3.Row, named: str) -> dict:
@@ -913,6 +937,7 @@ def present(
         record["comment_count"] = comment_count(conn, row)
         return record
     record["claim"] = lease.as_dict() if lease is not None else None
+    _put_verification(conn, row, record)
     record["description"] = row["description"]
     record["summary"] = model.summary(row["summary"], required=False)
     record["summary_comment_id"] = row["summary_comment_id"]
@@ -1082,7 +1107,10 @@ def _record(
             else projects.get(str(row["work_item_id"]), [])
         ),
         "source": row["source"],
-        "checklist": model.checklist(row["checklist"]),
+        "checklist": [
+            {key: value for key, value in step.items() if key != "proof"}
+            for step in model.checklist(row["checklist"])
+        ],
         "revision": int(row["revision"]),
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
@@ -1159,6 +1187,7 @@ PARTS = (
     "subscribers",
     "claim",
     "sections",
+    "description_versions",
     "participants",
     "confirmation",
 )
@@ -1198,6 +1227,7 @@ CARD_FIELDS = (
     "checklist",
     "summary",
     "watches",
+    "verification",
 )
 #: What a step carries on the card beyond its id, text and whether it is done, each
 #: only when it is set: who holds it, who ticked it, and that a previous holder did.
@@ -1282,6 +1312,7 @@ def card(
     if waiting:
         found["watches"] = waiting
     shown = {name: found[name] for name in CARD_FIELDS if name in found}
+    _put_verification(conn, row, shown)
     if shown["summary"] is None:
         del shown["summary"]
     awaiting = record["container_state"] == closing_rules.AWAITING
@@ -1289,6 +1320,12 @@ def card(
         {
             **part_counts(conn, str(row["work_item_id"]), lease),
             "sections": {"count": sections.card_count(str(row["description"]))},
+            "description_versions": {
+                "count": conn.execute(
+                    "SELECT COUNT(*) FROM work_item_description_versions WHERE work_item_id = ?",
+                    (row["work_item_id"],),
+                ).fetchone()[0]
+            },
             **(counted or {}),
             **(
                 {
@@ -1303,6 +1340,14 @@ def card(
         standing=("confirmation",) if awaiting else (),
     )
     return shown
+
+
+def _put_verification(conn: sqlite3.Connection, row: sqlite3.Row, target: dict) -> None:
+    from . import check_receipts
+
+    found = check_receipts.review(conn, row, model.checklist(row["checklist"]))
+    if found is not None:
+        target["verification"] = found
 
 
 def card_step(step: Mapping[str, object]) -> dict:

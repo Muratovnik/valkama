@@ -5,6 +5,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installAlerts } from './alertsFixtures.ts'
 import { installBackend } from './backend.ts'
+import { narrowDoctorReport } from './doctorFixtures.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
@@ -153,48 +154,28 @@ test('Settings reads the installation in levels, each problem with its fix', asy
   // The order is causal rather than by severity: a store that cannot be opened
   // makes every capability underneath it unknowable, so a reader working down
   // reaches a cause before its symptoms.
-  const levels = health.locator('.health-level')
-  await expect(levels).toHaveCount(2)
-  const titles = ['Projects', 'Connections']
-  for (const [index, title] of titles.entries()) {
-    const label = levels.nth(index).locator('.health-level-head .state-label')
-    await expect(label).toBeVisible()
-    await expect(label).toHaveText(title)
-  }
-  // The failure remains after the earlier project warning rather than being
-  // hoisted above it by a global severity sort.
-  await expect(levels.nth(0)).toContainText('Project registry is unavailable')
-  await expect(levels.nth(1)).toContainText('A stale server is running')
-
-  // A red dot with nothing beside it sends somebody to read source at the
-  // moment they are least able to, so every problem carries what to do.
-  await expect(levels.nth(1)).toContainText('Stop that process')
-  await expect(levels.nth(0)).toContainText('Check that the registry file exists')
-  const summaryCounts = health.locator('.health-summary-counts .health-countline')
-  await expect(summaryCounts).toHaveCount(2)
-  await expect(summaryCounts.nth(0)).toContainText('Needs attention2')
-  await expect(summaryCounts.nth(1)).toContainText('Passed checks1')
-
-  // Passed checks remain available without competing with work that needs action.
-  const passed = health.locator('.health-passed').getByRole('button', { name: 'Passed checks' })
-  await expect(passed).toContainText('Passed checks1')
-  // Closed, the passed checks stay in the document for the browser's find but show nothing.
-  const store = health.getByText('Store schema')
-  await expect(store).toBeHidden()
-  await expect(health.locator('.health-passed .disclosure-body')).toHaveAttribute(
-    'hidden',
-    'until-found',
-  )
-  await passed.click()
-  await expect(passed).toHaveAttribute('aria-expanded', 'true')
-  await expect(store).toBeVisible()
-  await expect(health.getByText('Schema 5 is supported by this build')).toBeVisible()
+  const findings = health.locator('.health-attention .health-finding')
+  await expect(findings).toHaveCount(2)
+  await expect(findings.locator('.health-group')).toHaveText(['Projects', 'Connections'])
+  await expect(findings.nth(1)).toContainText('Stop that process')
+  await expect(findings.nth(0)).toContainText('Check that the registry file exists')
+  const counts = health.locator('.health-countline')
+  await expect(counts.nth(0)).toHaveText(/Needs attention\s*2/)
+  await expect(counts.nth(1)).toHaveText(/Passed checks\s*1/)
+  await expect(
+    health.locator('.health-passed-row').getByText('Store schema — Supported', { exact: true }),
+  ).toBeVisible()
+  await expect(health.locator('.health-passed button')).toHaveCount(0)
+  await expect(page.locator('.context-controls')).toHaveCount(0)
+  await openSettingsSection(page, 'Participation')
+  await expect(page.locator('[data-scope-choice="space"]')).toBeVisible()
+  await expect(page.locator('[data-scope-choice="project"]')).toHaveCount(0)
 })
 
 test('Settings diagnostic actions stay readable at working widths', async ({ page }) => {
   await installBackend(page)
   await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
-  for (const width of [1440, 900, 390]) {
+  for (const width of [1440, 1280, 816, 390, 360]) {
     await page.setViewportSize({ width, height: 960 })
     await openSettingsSection(page, 'General')
     await expectNoSilentClipping(page, `Readable Settings General at ${width}px`)
@@ -211,6 +192,47 @@ test('Settings diagnostic actions stay readable at working widths', async ({ pag
     expect(spacing.titleGap).toBeGreaterThanOrEqual(10)
     expect(spacing.actionGap).toBeGreaterThanOrEqual(10)
     await expectNoSilentClipping(page, `Readable diagnostics at ${width}px`)
+  }
+})
+
+test('Russian diagnostic findings and expanded details fit within the card', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
+  await installBackend(page)
+  await page.route('**/api/doctor', (route) => route.fulfill({ json: narrowDoctorReport }))
+  await page.goto(
+    serializePlatformRoute({
+      module_id: 'settings',
+      scope: spaceScope,
+      state: { section: 'diagnostics' },
+    }),
+  )
+  const health = page.locator('.installation-health')
+  await expect(
+    health
+      .getByText('Локальный журнал диагностики длительных сессий разработки', { exact: false })
+      .first(),
+  ).toBeVisible()
+  await health.locator('.health-optional button').first().click()
+  await health.locator('[data-check="long-source"] .health-technical button').click()
+  for (const width of [1280, 816, 390, 360]) {
+    await page.setViewportSize({ width, height: 900 })
+    const overflowing = await health.locator('.health-finding').evaluateAll((cards) =>
+      cards.flatMap((card) => {
+        const bound = card.getBoundingClientRect()
+        return [...card.querySelectorAll<HTMLElement>('*')]
+          .filter((child) => {
+            const rect = child.getBoundingClientRect()
+            return rect.width > 1 && rect.height > 1 && rect.right > bound.right + 1
+          })
+          .map((child) => child.className.toString())
+      }),
+    )
+    expect(overflowing, `diagnostic card at ${String(width)}`).toEqual([])
+    await expectNoSilentClipping(
+      page,
+      `Russian diagnostics at ${String(width)}`,
+      ' .installation-health',
+    )
   }
 })
 

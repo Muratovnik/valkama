@@ -30,6 +30,7 @@ import { useSpaceNames } from '@/shared/lib/spaceNames.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import type { OverlayPaneNames, PaneFit } from '@/shared/ui/overlayPanes.ts'
 import ScopeChip from '@/shared/ui/ScopeChip.vue'
+import ToggleChip from '@/shared/ui/ToggleChip.vue'
 
 const props = defineProps<{
   open: boolean
@@ -48,6 +49,7 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n()
 const RequestList = requestListView.component
+const sequence = ref(false)
 const drafts = ref<Record<string, RequestDraft>>({})
 /** The list on show; until its code is resident it holds nothing a reader is in. */
 const list = ref<Partial<InstanceType<typeof RequestList>> | null>(null)
@@ -130,8 +132,16 @@ watch(
       :exit-label="words.exit"
       @exit="emit('all')"
     />
+    <ToggleChip
+      v-if="waiting.size || sequence"
+      class="requests-scope"
+      :pressed="sequence"
+      @toggle="sequence = !sequence"
+      >{{ t('requests.kinds.sequence') }}</ToggleChip
+    >
     <RequestList
       ref="list"
+      :sequence="sequence"
       :entries="inPlace"
       :answered="answered"
       :waiting="waiting"
@@ -148,8 +158,12 @@ watch(
       @select="emit('select', $event)"
       @open="emit('open', $event)"
     />
+    <slot name="results" />
     <template #actions="{ scroller }">
-      <RequestNavigator :scroller="scroller" />
+      <RequestNavigator
+        v-if="!sequence"
+        :scroller="scroller"
+      />
     </template>
     <template #pane>
       <slot name="pane" />

@@ -21,6 +21,19 @@ export const liveWorkMessages = {
       partOf: 'part of {title}',
       agents: '{count} agent | {count} agents',
       doing: { working: 'working', asks: 'asking', waiting: 'waiting', held: 'held' },
+      waitReason: {
+        permission: 'awaiting permission',
+        question: 'awaiting an answer',
+        quota: 'awaiting quota confirmation',
+        unknown: 'needs input · reason unknown',
+      },
+      waitShort: {
+        permission: 'permission',
+        question: 'question',
+        quota: 'quota',
+        unknown: 'needs input',
+      },
+      noticeAt: '{state} · client notification at {time}',
       during: '{state} for {span}',
       means: {
         working: '{state}',
@@ -65,6 +78,19 @@ export const liveWorkMessages = {
       partOf: 'часть «{title}»',
       agents: '{count}\u{A0}агент | {count}\u{A0}агента | {count}\u{A0}агентов',
       doing: { working: 'работает', asks: 'спрашивает', waiting: 'ждёт', held: 'у сессии' },
+      waitReason: {
+        permission: 'ждёт разрешения',
+        question: 'ждёт ответа',
+        quota: 'ждёт продолжения после лимита',
+        unknown: 'ждёт вас · причина неизвестна',
+      },
+      waitShort: {
+        permission: 'разрешение',
+        question: 'вопрос',
+        quota: 'лимит',
+        unknown: 'ждёт вас',
+      },
+      noticeAt: '{state} · сигнал клиента {time}',
       during: '{state} уже {span}',
       means: {
         working: '{state}',

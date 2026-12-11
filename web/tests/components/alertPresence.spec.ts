@@ -3,7 +3,7 @@ import { defineComponent, h, ref } from 'vue'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useAlertPresence } from '@/app/composables/useAlertPresence.ts'
+import { useAlertPresence, visibleQuestionIds } from '@/app/composables/useAlertPresence.ts'
 
 import { reportAlertPresence } from '@/shared/api/alertsApi.ts'
 import type { AlertPresence } from '@/shared/api/alertsApi.ts'
@@ -69,11 +69,36 @@ afterEach(() => {
 })
 
 describe('useAlertPresence', () => {
+  it('reports only a question with a visible point in front', () => {
+    const first = document.createElement('article')
+    const second = document.createElement('article')
+    first.dataset.visibleRequest = 'first'
+    second.dataset.visibleRequest = 'second'
+    document.body.append(first, second)
+    try {
+      for (const card of [first, second])
+        vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(new DOMRect(5, 5, 100, 60))
+      const hitTest = vi.spyOn(document, 'elementFromPoint').mockReturnValue(first)
+      expect(visibleQuestionIds()).toEqual(['first'])
+      hitTest.mockReturnValue(second)
+      expect(visibleQuestionIds()).toEqual(['second'])
+    } finally {
+      first.remove()
+      second.remove()
+    }
+  })
+
   it('reports at once, then every 15 s, under one page id', async () => {
     mountPresence()
     await settle()
     expect(sent()).toEqual([
-      { page_id: expect.any(String), focused: true, work_item_id: null, hub_open: false },
+      {
+        page_id: expect.any(String),
+        focused: true,
+        work_item_id: null,
+        hub_open: false,
+        request_ids: [],
+      },
     ])
 
     await vi.advanceTimersByTimeAsync(HEARTBEAT_MS)

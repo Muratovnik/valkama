@@ -2219,13 +2219,19 @@ by the view because it arranges what is drawn, holds how the view is arranged an
 the views kept. The grouping is a choice in it, offered by view: the board's «No
 grouping», «By goal», «By stage» and «By project»; the list's «No grouping», a flat list
 of the whole scope in one order, «By goal», its tree, and «By project»; the graph has
-none, its frames are its grouping. The order follows as two choices: «Sort» — «Queue
-order», the default and the order the take-next queue gives work in, «Updated»,
-«Created», «Priority» — and «Direction», whose words say what comes first («Newest
-first», «First in the queue first») rather than an arrow's. A list header sorts into the
-same order, and the menu names a column's order a header chose among the four. The
-address keeps the order as `sort` and `desc`, the queue's from the start writing
-neither. «Save view…» keeps the address's state —
+none, its frames are its grouping.
+
+On the board and in the list, «Sort» offers «Queue order», «Time in state», «Updated»,
+«Created» and «Priority». The default follows the take-next queue. «Time in state»
+starts with the longest wait since a task entered its current state. Reversing the
+direction puts the shortest wait first. Tasks with no recorded entry time come last
+in both directions. «Direction» names what comes first for the selected order.
+Sorting the list from a column header also selects that column in the menu. The
+address records the order in `sort` and `desc`, omitting both for the default.
+
+«Keyboard shortcuts» opens the guide for the current view, including the graph.
+Pressing `?` while a task has focus opens the same guide.
+«Save view…» keeps the address's state —
 the view, its grouping, its order and the filter — under a name, per space, in the interface's
 own settings, and a kept view is a choice the menu marks while the address holds it
 exactly; choosing it puts its state back, and the marked one can be deleted. A

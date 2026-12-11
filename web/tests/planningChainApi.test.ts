@@ -23,7 +23,11 @@ describe('the chain read', () => {
     const chain = await fetchWorkItemChain('MAIN-384', 'tree')
     const url = new URL(requestUrl(fetchMock.mock.calls.at(-1)?.[0] ?? ''), 'https://example.test')
     expect(url.pathname).toBe('/api/planning/work-item/chain')
-    expect(Object.fromEntries(url.searchParams)).toEqual({ id: 'MAIN-384', scope: 'tree' })
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      id: 'MAIN-384',
+      scope: 'tree',
+      member_reasons: 'true',
+    })
     expect(chain.total).toBe(616)
     expect(chain.members).toHaveLength(616)
   })

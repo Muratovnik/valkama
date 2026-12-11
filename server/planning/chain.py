@@ -67,7 +67,13 @@ def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def chain(conn: sqlite3.Connection, reference: object, scope: str = "chain") -> dict:
+def chain(
+    conn: sqlite3.Connection,
+    reference: object,
+    scope: str = "chain",
+    *,
+    member_reasons: bool = False,
+) -> dict:
     """The chain rooted at the named item, in the named scope."""
 
     model.refuse_retired("scope", scope)
@@ -127,6 +133,7 @@ def chain(conn: sqlite3.Connection, reference: object, scope: str = "chain") -> 
         row = rows[identity]
         terminal = bool(row["state_terminal"])
         parent = str(row["parent_id"]) if row["parent_id"] is not None else None
+        withheld = queue.withheld(conn, row, tree, settings=settings)
         found.append(
             {
                 "work_item_id": identity,
@@ -150,7 +157,8 @@ def chain(conn: sqlite3.Connection, reference: object, scope: str = "chain") -> 
                 else None,
                 "created_at": row["created_at"],
                 "closed_at": closed_at.get(identity) if terminal else None,
-                "workable": not queue.withheld(conn, row, tree, settings=settings),
+                "workable": not withheld,
+                **({"withheld": withheld} if member_reasons and not terminal and withheld else {}),
                 "queue_order": places.get(identity),
                 "_parent_id": parent,
             }

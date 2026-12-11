@@ -136,7 +136,7 @@ stops every session at its next open of the store, and a store Valkama 2.9 left
 needs `valkama migrate work-model` once, run with every session stopped; it takes
 the verified recovery point `pre3.0` first. A store Valkama 3.0 left needs
 `valkama migrate 3.1` the same way, after the recovery point `pre3.1`, and one Valkama
-3.1 left needs `valkama migrate 3.2`, after `pre3.2`. A raise after 3.1.0 appends its
+3.1 left, or one from the schema-33 preview, needs `valkama migrate 3.2`, after `pre3.2`. A raise after 3.1.0 appends its
 step to `store.LINE_3_2_STEPS`, which `migrate 3.2` and both earlier commands take.
 Treat that install and that command as one migration and give them the same backup
 and rollback. Only the

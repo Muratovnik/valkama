@@ -225,6 +225,7 @@ class Backend:
         self,
         pin: Pin,
         *,
+        via_tunnel: bool = False,
         echo: Callable[[bytes], None] = _echo,
         report: Callable[[str], None] = _report,
     ) -> None:
@@ -233,8 +234,11 @@ class Backend:
         self._report = report
         self._lines: queue.Queue[bytes | None] = queue.Queue()
         self._stderr: collections.deque[str] = collections.deque(maxlen=20)
+        command = [pin.python, pin.script, "mcp"]
+        if via_tunnel:
+            command.append("--via-tunnel")
         self.process = subprocess.Popen(
-            [pin.python, pin.script, "mcp"],
+            command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -409,6 +413,7 @@ class Front:
         out: BinaryIO,
         *,
         read_pin: Callable[[], Pin | None],
+        via_tunnel: bool = False,
         start_timeout: float = START_TIMEOUT,
         stop_timeout: float = STOP_TIMEOUT,
         busy_retry_seconds: float = BUSY_RETRY_SECONDS,
@@ -418,6 +423,7 @@ class Front:
     ) -> None:
         self._out = out
         self._read_pin = read_pin
+        self._via_tunnel = via_tunnel
         self._start_timeout = start_timeout
         self._stop_timeout = stop_timeout
         self._busy_retry_seconds = busy_retry_seconds
@@ -792,11 +798,12 @@ class Front:
         later = f", and tries it again in {self._busy_retry_seconds:g} s" if again else ""
         self._report(f"stayed on {self._label(self._pin)}: {reason}{later}")
 
-    def _launch(self, pin: Pin) -> Backend:
+    def _launch(self, pin: Pin, *, without_tunnel_flag: bool = False) -> Backend:
         """Start a release and bring it to where the client already is."""
 
+        via_tunnel = self._via_tunnel and not without_tunnel_flag
         try:
-            backend = Backend(pin, echo=self._echo, report=self._report)
+            backend = Backend(pin, via_tunnel=via_tunnel, echo=self._echo, report=self._report)
         except OSError as error:
             raise BackendFailedError(f"it could not be run: {error}") from error
         try:
@@ -821,6 +828,16 @@ class Front:
                 raise BackendStuckError(
                     f"release {pin.label} did not answer and did not exit: {reason}"
                 ) from error
+            if (
+                via_tunnel
+                and backend.process.returncode == 2
+                and reason.rstrip().endswith(": --via-tunnel")
+            ):
+                # The older CLI refused its only option before opening the store.
+                self._report(
+                    f"release {pin.label} cannot mark tunnel writes; serving without the label"
+                )
+                return self._launch(pin, without_tunnel_flag=True)
             busy = backend.process.returncode == store_lock.BUSY_EXIT_STATUS
             raise BackendFailedError(reason, busy=busy) from error
         return backend
@@ -873,7 +890,7 @@ class Front:
             self._out.flush()
 
 
-def main() -> int | None:
+def main(*, via_tunnel: bool = False) -> int | None:
     """Be the front for this process's stdio, or say this process is not the one.
 
     None means serve in-process, as `valkama.py mcp` always did: the process was
@@ -888,7 +905,7 @@ def main() -> int | None:
     pin = pins()
     if pin is None:
         return None
-    front = Front(sys.stdout.buffer, read_pin=pins)
+    front = Front(sys.stdout.buffer, read_pin=pins, via_tunnel=via_tunnel)
     try:
         front.start(pin)
     except BackendFailedError as failure:

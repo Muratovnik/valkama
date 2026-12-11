@@ -54,7 +54,7 @@ import type {
   ThreadPlace,
   ThreadRow,
 } from '@/widgets/work-item-inspector/utils/threadRows.ts'
-import { useDraftSource } from '@/widgets/work-item-inspector/utils/useDraftGuard.ts'
+import { useAnswerDrafts } from '@/widgets/work-item-inspector/utils/useAnswerDrafts.ts'
 import {
   anchored,
   entryAnchor,
@@ -65,10 +65,7 @@ import {
 
 import CommentList from '@/features/input-requests/components/CommentList.vue'
 import RequestCard from '@/features/input-requests/components/RequestCard.vue'
-import { holdsDraft } from '@/features/input-requests/utils/answerChange.ts'
-import { isCommentList, requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
-import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
-import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
+import { isCommentList } from '@/features/input-requests/utils/requestIdentity.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
@@ -102,16 +99,10 @@ const { t, d } = useI18n()
 const thread = ref<HTMLElement | null>(null)
 watch(thread, stopStrayPresses, { flush: 'post' })
 
-const drafts = ref<Record<string, RequestDraft>>({})
-const draftFor = (entry: InputRequestEntry) => drafts.value[requestIdentity(entry)] ?? EMPTY_DRAFT
-const keepDraft = (entry: InputRequestEntry | null, draft: RequestDraft) => {
-  if (entry) drafts.value[requestIdentity(entry)] = draft
-}
-// The rule `RequestList` asks by too: a change of the answer counts once it says something new.
-useDraftSource('answer', () =>
-  props.questions.some((entry) => holdsDraft(entry.request, draftFor(entry))),
+const { draftFor, keepDraft } = useAnswerDrafts(
+  () => props.item.work_item_id,
+  () => props.questions,
 )
-
 const forms = useThreadForms(
   () => props.item.work_item_id,
   () => props.reread(),
@@ -232,7 +223,7 @@ defineExpose({ revealQuestion })
           :draft="draftFor(row.entry)"
           :item-closed="!item.open"
           :suggest="suggest"
-          @update:draft="drafts[requestIdentity(row.entry)] = $event"
+          @update:draft="keepDraft(row.entry, $event)"
           @updated="emit('answered', $event)"
         >
           <template

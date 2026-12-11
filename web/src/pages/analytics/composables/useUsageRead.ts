@@ -92,7 +92,7 @@ const refreshing = (payload: Usage): PlatformUiState<Usage> => ({
 })
 
 /** What a filter offers for one dimension: the values that spent anything in the period. */
-export type FilterValues = UsageRow[] | 'loading' | 'failed'
+export type FilterValues = Pick<UsageRow, 'group'>[] | 'loading' | 'failed'
 
 /**
  * The period by account behind the answer on screen, for where the accounts that worked changed:

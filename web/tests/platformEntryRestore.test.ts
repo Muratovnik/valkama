@@ -1,22 +1,36 @@
 import assert from 'node:assert/strict'
 
-import { nextTick, ref } from 'vue'
+import { effectScope, nextTick, ref } from 'vue'
 
-import { test, vi } from 'vitest'
+import { Storage } from 'happy-dom'
+import { afterEach, beforeEach, test, vi } from 'vitest'
 
 import {
   resolvedPreferredRoute,
   usePlatformEntryRestore,
 } from '@/app/composables/usePlatformEntryRestore.ts'
 
+import { rememberWorkFilter, restoreWorkFilter } from '@/entities/work-item/utils/lastWorkFilter.ts'
+
 import { savePlatformUiPrefs } from '@/shared/api/platformApi.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { moduleRegistrations } from './support/moduleRegistrations.ts'
+import { present } from './support/present.ts'
 
 vi.mock('@/shared/api/platformApi.ts', () => ({
   savePlatformUiPrefs: vi.fn(() => Promise.resolve({})),
 }))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.stubGlobal('localStorage', new Storage())
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
 
 type EntryInputs = Parameters<typeof usePlatformEntryRestore>[0]
 type ContextReady = NonNullable<EntryInputs['contextReady']['value']>
@@ -229,4 +243,169 @@ test('entry restore removes an entity the authoritative module cannot consume', 
     ),
     { module_id: 'settings', scope: { kind: 'global' } },
   )
+})
+
+test('ordinary entry restores the last filter of the same view and scope; a reset touches only that slot', () => {
+  const route: PlatformRoute = { module_id: 'planning', scope: { kind: 'space', space_ref: alpha } }
+  const manifest = moduleRegistrations()
+    .map((item) => item.manifest)
+    .find((item) => item.module_id === 'planning')
+  assert.ok(manifest)
+  const other: PlatformRoute = { ...route, scope: { kind: 'space', space_ref: beta } }
+  const project: PlatformRoute = {
+    ...route,
+    scope: { kind: 'space', space_ref: alpha, project_ref: { project_id: 'one' } },
+  }
+  const spaces = [listed(alpha, ['one']), listed(beta, [])]
+  localStorage.clear()
+  rememberWorkFilter({ ...other, state: { held: true } }, manifest)
+  rememberWorkFilter({ ...project, state: { labels: 'ui' } }, manifest)
+  rememberWorkFilter({ ...route, state: { query: 'before', sort: 'priority' } }, manifest)
+  rememberWorkFilter({ ...route, state: { view: 'list', query: 'Валхейм' } }, manifest)
+  assert.deepEqual(restored(route.scope, spaces).state, { view: 'list', query: 'Валхейм' })
+  rememberWorkFilter({ ...route, state: { view: 'list' } }, manifest)
+  assert.deepEqual(restored(route.scope, spaces).state, { view: 'list' })
+  assert.deepEqual(restored(other.scope, spaces).state, { held: true })
+  assert.deepEqual(restored(project.scope, spaces).state, { labels: 'ui' })
+  assert.deepEqual(restored(project.scope, [listed(alpha, [])]).state, undefined)
+  assert.ok(
+    Array.from({ length: localStorage.length }, (_, index) =>
+      localStorage.getItem(present(localStorage.key(index), 'filter key')),
+    ).includes('{"query":"before"}'),
+  )
+  localStorage.clear()
+})
+
+test('an explicit address or Back keeps its own conditions, and corrupt local data can only open the unfiltered board', async () => {
+  const scope: OperatingScope = { kind: 'space', space_ref: alpha }
+  const route = ref<PlatformRoute>({ module_id: 'planning', scope, state: { ready: true } })
+  const manifest = moduleRegistrations()
+    .map((item) => item.manifest)
+    .find((item) => item.module_id === 'planning')
+  assert.ok(manifest)
+  const context = {
+    ...preferred,
+    spaces: [listed(alpha, [])],
+    ui_prefs: { module_id: 'planning', scope },
+  } as ContextReady
+  const settled = ref(false)
+  const writeRoute = vi.fn()
+  rememberWorkFilter({ ...route.value, state: { query: 'old' } }, manifest)
+  const key = Array.from({ length: localStorage.length }, (_, i) =>
+    present(localStorage.key(i), 'filter key'),
+  ).find((key) => key.endsWith(':kanban'))
+  assert.ok(key)
+  localStorage.setItem(key, '{"pri":"unknown"}')
+  assert.deepEqual(restoreWorkFilter({ module_id: 'planning', scope }, manifest), {
+    route: { module_id: 'planning', scope },
+    discarded: true,
+  })
+  usePlatformEntryRestore({
+    route,
+    blocked: ref(false),
+    contextReady: ref(context),
+    contextState: ref({ interface_version: 'valkama-ui-state', status: 'ready', payload: context }),
+    defaultRoute: route.value,
+    entryRestorePending: ref(false),
+    modules: ref([manifest]),
+    modulesSettled: settled,
+    writeRoute,
+  })
+  settled.value = true
+  await nextTick()
+  route.value = { ...route.value, state: { query: 'from history' } }
+  await nextTick()
+  assert.equal(writeRoute.mock.calls.length, 0)
+  assert.deepEqual(route.value.state, { query: 'from history' })
+  localStorage.clear()
+})
+
+function preferenceWrites() {
+  vi.useFakeTimers()
+  const route = ref<PlatformRoute>({ module_id: 'settings', scope: { kind: 'global' } })
+  const blocked = ref(false)
+  const scope = effectScope()
+  scope.run(() =>
+    usePlatformEntryRestore({
+      route,
+      blocked,
+      contextReady: ref(preferred),
+      contextState: ref({
+        interface_version: 'valkama-ui-state',
+        status: 'ready',
+        payload: preferred,
+      }),
+      defaultRoute: route.value,
+      entryRestorePending: ref(false),
+      modules: ref(moduleRegistrations().map((item) => item.manifest)),
+      modulesSettled: ref(true),
+      writeRoute: () => {},
+    }),
+  )
+  const visit = async (module_id: PlatformRoute['module_id'], ms = 500) => {
+    route.value = { module_id, scope: { kind: 'global' } }
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(ms)
+  }
+  return {
+    blocked,
+    visit,
+    stop: () => scope.stop(),
+    written: () => vi.mocked(savePlatformUiPrefs).mock.calls.map(([prefs]) => prefs.module_id),
+  }
+}
+
+test('a brief detour or unavailable destination cancels a pending preference', async () => {
+  const { blocked, visit, written, stop } = preferenceWrites()
+  try {
+    await visit('planning')
+    await visit('analytics', 40)
+    await visit('planning')
+    assert.deepEqual(written(), ['planning'])
+    await visit('settings', 40)
+    await visit('not-a-module')
+    assert.deepEqual(written(), ['planning'])
+    await visit('analytics', 40)
+    blocked.value = true
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(500)
+    assert.deepEqual(written(), ['planning'])
+  } finally {
+    stop()
+  }
+})
+
+test('only the current destination follows a slow preference request', async () => {
+  const { visit, written, stop } = preferenceWrites()
+  let finish!: () => void
+  vi.mocked(savePlatformUiPrefs).mockImplementationOnce(
+    (prefs) =>
+      new Promise((resolve) => {
+        finish = () => resolve({ interface_version: 'valkama-ui-prefs', prefs })
+      }),
+  )
+  try {
+    await visit('planning')
+    await visit('analytics')
+    await visit('settings')
+    assert.deepEqual(written(), ['planning'])
+    finish()
+    await vi.advanceTimersByTimeAsync(1)
+    assert.deepEqual(written(), ['planning', 'settings'])
+  } finally {
+    stop()
+  }
+})
+
+test('a failed preference is retried on a later visit', async () => {
+  const { visit, written, stop } = preferenceWrites()
+  vi.mocked(savePlatformUiPrefs).mockRejectedValueOnce(new Error('connection closed'))
+  try {
+    await visit('planning')
+    await visit('analytics', 40)
+    await visit('planning')
+    assert.deepEqual(written(), ['planning', 'planning'])
+  } finally {
+    stop()
+  }
 })

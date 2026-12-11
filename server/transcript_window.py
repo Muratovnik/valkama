@@ -1,0 +1,303 @@
+"""Read a small window of an append-only transcript, with no transcript cache.
+
+A cursor identifies a boundary in one source. It carries a byte offset and the
+number of preceding blocks inside the boundary line, never message text. Signing
+also covers neighbouring bytes so truncation or replacement invalidates an old
+view. Details bind the exact line, including the part that was not displayed.
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+import os
+import re
+import secrets
+from dataclasses import dataclass
+from typing import BinaryIO
+
+from .executions.drivers.contract import ExecutionDriver
+
+PAGE_BLOCKS = 30
+WINDOW = 512 * 1024
+MAX_LINE = WINDOW // 2
+MAX_ROWS = 1024
+MAX_ANCESTORS = 8
+_DIGEST_KEY = secrets.token_bytes(32)
+_TOKEN = re.compile(r"([0-9]{1,20})\.([0-9]{1,6})\.([0-9]{1,20})\.(-?[0-9]{1,21})\.([0-9a-f]{32})")
+
+
+class StaleError(Exception):
+    """The window no longer belongs to the current source."""
+
+
+@dataclass(frozen=True)
+class Source:
+    session: str
+    agent: str | None
+    path: str
+    driver: ExecutionDriver
+    live: bool
+    ancestors: tuple[str, ...] = ()
+    thread_only: bool = False
+    first_owned_ordinal: int | None = None
+
+
+def record(line: bytes, *, limit: int = MAX_LINE) -> dict | None:
+    """Ignore malformed records without handing their contents to logging."""
+
+    if len(line) > limit:
+        return None
+    try:
+        value = json.loads(line.decode("utf-8"))
+    except ValueError, RecursionError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _short(text: str, limit: int) -> tuple[str, bool]:
+    # A literal JSON control character can take six bytes on the wire.
+    raw = text.encode("utf-8", "replace")
+    clean = raw[:limit].decode("utf-8", "ignore")
+    if len(json.dumps(clean, ensure_ascii=False).encode()) > limit + 2:
+        clean = raw[: limit // 6].decode("utf-8", "ignore")
+    return clean, len(clean.encode()) < len(raw)
+
+
+class Window:
+    """Pinned to one already-open file and its length at the start of this GET."""
+
+    def __init__(self, source: Source, handle: BinaryIO):
+        self.source = source
+        self.handle = handle
+        info = os.fstat(handle.fileno())
+        self.size = info.st_size
+        self.modified = info.st_mtime_ns
+        identity = [
+            source.path,
+            source.session,
+            source.agent,
+            source.ancestors,
+            source.thread_only,
+            source.first_owned_ordinal,
+            info.st_dev,
+            info.st_ino,
+        ]
+        self.key = hmac.digest(_DIGEST_KEY, json.dumps(identity).encode(), "sha256")
+
+    def _read(self, start: int, amount: int) -> bytes:
+        self.handle.seek(start)
+        data = self.handle.read(amount)
+        if len(data) != amount:
+            raise StaleError
+        return data
+
+    def _token(
+        self, kind: str, offset: int, part: int, extra: bytes = b"", *, stamp: str = ""
+    ) -> str:
+        # The signed length and time catch same-size rewrites outside the sampled bytes.
+        if not stamp:
+            stamp = f"{self.size}.{self.modified}"
+        prefix = f"{offset}.{part}.{stamp}."
+        start = max(0, offset - 80)
+        sample = self._read(start, offset - start)
+        header = self._read(0, min(offset, 80))
+        if part and kind == "after":
+            self.handle.seek(offset)
+            extra = self.handle.readline(min(MAX_LINE + 1, self.size - offset))
+        data = (kind + prefix).encode() + header + sample + extra
+        return prefix + hmac.digest(self.key, data, "sha256").hex()[:32]
+
+    def _unpack(self, value: str, kind: str) -> tuple[int, int]:
+        match = _TOKEN.fullmatch(value)
+        if not match:
+            raise StaleError
+        pos, part = int(match[1]), int(match[2])
+        if pos > self.size or part > MAX_LINE:
+            raise StaleError
+        previous_size = int(match[3])
+        if previous_size > self.size or (
+            previous_size == self.size and int(match[4]) != self.modified
+        ):
+            raise StaleError
+        stamp = f"{match[3]}.{match[4]}"
+        if kind != "detail" and not hmac.compare_digest(
+            value, self._token(kind, pos, part, stamp=stamp)
+        ):
+            raise StaleError
+        return pos, part
+
+    def _blocks(self, raw: bytes) -> list[dict] | None:
+        row = record(raw)
+        if row is None:
+            return None
+        try:
+            return self.source.driver.read_transcript_record(
+                row,
+                session_id=self.source.session,
+                agent_id=self.source.agent,
+                thread_only=self.source.thread_only,
+                first_owned_ordinal=self.source.first_owned_ordinal,
+            )
+        except KeyError, ValueError, TypeError, IndexError, RecursionError, OverflowError:
+            return None
+
+    def detail(self, token: str) -> dict:
+        pos, part = self._unpack(token, "detail")
+        self.handle.seek(pos)
+        raw = self.handle.readline(min(MAX_LINE + 1, self.size - pos))
+        stamp = ".".join(token.split(".")[2:4])
+        if not hmac.compare_digest(token, self._token("detail", pos, part, raw, stamp=stamp)):
+            raise StaleError
+        blocks = self._blocks(raw)
+        if not blocks or part >= len(blocks):
+            raise StaleError
+        block = blocks[part]
+        if block["kind"] not in {"tool", "result"}:
+            raise StaleError
+        text, cut = _short(block.get("text") or "", 120 * 1024)
+        return {"text": text, "truncated": cut or bool(block.get("truncated"))}
+
+    def _entry(self, block: dict, pos: int, part: int, raw: bytes) -> dict:
+        kind = block["kind"]
+        item = {"id": f"{pos}.{part}", "kind": kind}
+        for field, limit in (("name", 240), ("at", 64), ("status", 12)):
+            if isinstance(block.get(field), str):
+                item[field] = _short(block[field], limit)[0]
+        child = block.get("child")
+        if isinstance(child, dict) and all(
+            isinstance(child.get(key), str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", child[key])
+            for key in ("client", "session_id", "agent_id")
+        ):
+            parents = self.source.ancestors
+            if child["session_id"] != self.source.session:
+                parents = (*parents, self.source.session)
+            if len(parents) <= MAX_ANCESTORS:
+                item["child"] = {k: child[k] for k in ("client", "session_id", "agent_id")}
+                if parents:
+                    item["child"]["via"] = ",".join(parents)
+        text = block.get("text") or ""
+        if kind in {"tool", "result"}:
+            call = block.get("call_id")
+            if call:
+                item["pair_id"] = hmac.digest(self.key, b"call:" + call.encode(), "sha256").hex()[
+                    :24
+                ]
+            if text:
+                item["detail_token"] = self._token("detail", pos, part, raw)
+        elif text:
+            item["text"], item["truncated"] = _short(text, 3072)
+        if block.get("truncated"):
+            item["truncated"] = True
+        return item
+
+    def page(self, before: str, after: str) -> dict:
+        """A line may contain several messages. Stop even inside that line."""
+
+        if after:
+            return self._newer(*self._unpack(after, "after"))
+        end, part = self._unpack(before, "before") if before else (self.size, 0)
+        return self._older(end, part)
+
+    def _response(
+        self,
+        rows: list[dict],
+        skipped: int,
+        older: tuple[int, int],
+        newer: tuple[int, int],
+        *,
+        has_newer: bool = False,
+    ) -> dict:
+        return {
+            "state": "ready",
+            **({"visibility": "verified_thread_only"} if self.source.thread_only else {}),
+            "entries": rows,
+            "skipped": skipped,
+            "live": self.source.live,
+            "has_newer": has_newer,
+            "before": self._token("before", *older) if older[0] else None,
+            "after": self._token("after", *newer),
+        }
+
+    def _older(self, end: int, part: int) -> dict:
+        start = max(0, end - WINDOW)
+        data = self._read(start, end - start)
+        lower = 0 if start == 0 or self._read(start - 1, 1) == b"\n" else data.find(b"\n") + 1
+        high = len(data)
+        skipped = 0
+        rows: list[dict] = []
+        # A live writer may have flushed half a line. Do not consume it until
+        # the newline arrives. A closed journal can end without a delimiter.
+        if data and not data.endswith(b"\n") and (self.source.live or end < self.size):
+            high = data.rfind(b"\n") + 1
+        newer = (start + high, 0)
+        if high == 0 and start:
+            return self._response([], 1, (start, 0), newer)
+        for _ in range(MAX_ROWS):
+            if high <= lower:
+                break
+            low = data.rfind(b"\n", lower, max(lower, high - 1)) + 1
+            low = max(low, lower)
+            raw = data[low:high]
+            blocks = self._blocks(raw)
+            if blocks is None:
+                skipped += 1
+            elif blocks:
+                upto = part or len(blocks)
+                for index in range(upto - 1, -1, -1):
+                    if index >= len(blocks):
+                        raise StaleError
+                    rows.append(self._entry(blocks[index], start + low, index, raw))
+                    if len(rows) == PAGE_BLOCKS:
+                        older = (start + high, index) if index else (start + low, 0)
+                        return self._response(rows[::-1], skipped, older, newer)
+            high, part = low, 0
+        if start and start + high == end:
+            # A single complete line larger than our whole read window ends
+            # exactly here. Advance past its suffix without parsing it.
+            return self._response(rows[::-1], skipped + 1, (start, 0), newer)
+        return self._response(rows[::-1], skipped, (start + high, 0), newer)
+
+    def _newer(self, start: int, part: int) -> dict:
+        high = min(start + WINDOW, self.size)
+        data = self._read(start, high - start)
+        low = 0
+        skipped = 0
+        rows: list[dict] = []
+        if start and self._read(start - 1, 1) != b"\n":
+            # Continuing beyond an overlong record must never expose a suffix
+            # that happens to look like a separate JSON object.
+            low = data.find(b"\n") + 1 or len(data)
+        for _ in range(MAX_ROWS):
+            if low >= len(data):
+                break
+            end = data.find(b"\n", low) + 1
+            if not end:
+                if len(data) - low > MAX_LINE:
+                    skipped += 1
+                    low = len(data)
+                    break
+                if self.source.live or high < self.size:
+                    break
+                end = len(data)
+            raw = data[low:end]
+            blocks = self._blocks(raw)
+            if blocks is None:
+                skipped += 1
+            elif blocks:
+                for index in range(part, len(blocks)):
+                    rows.append(self._entry(blocks[index], start + low, index, raw))
+                    if len(rows) == PAGE_BLOCKS:
+                        newer = (
+                            (start + low, index + 1)
+                            if index + 1 < len(blocks)
+                            else (start + end, 0)
+                        )
+                        return self._response(
+                            rows, skipped, (start, 0), newer, has_newer=newer[0] < self.size
+                        )
+            low, part = end, 0
+        # A partial live record at EOF must wait for a future poll. Earlier
+        # windows and rows beyond the scan limit can be read immediately.
+        more = high < self.size or b"\n" in data[low:] or (not self.source.live and low < len(data))
+        return self._response(rows, skipped, (start, 0), (start + low, part), has_newer=more)

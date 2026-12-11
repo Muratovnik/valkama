@@ -40,6 +40,32 @@ _ENTERED_OF = (
 )
 
 
+# Entries and comments use the same UTC clock but have independent history ids.
+# A poll, a lease heartbeat, an observed session and the shared triage mark do not
+# describe progress. The two indexed seeks read the latest recorded work and words.
+_WORK_TIMES = (
+    f"SELECT i.work_item_id, {ENTERED_AT}, "  # noqa: S608 - constant state-entry actions
+    "(SELECT stamp FROM (SELECT i.created_at AS stamp UNION ALL"
+    " SELECT (SELECT e.created_at FROM work_item_events e WHERE e.work_item_id=i.work_item_id"
+    " AND e.action NOT IN ('execution_attached','overridden','triage_seen','commit_rewritten')"
+    " ORDER BY e.id DESC LIMIT 1) UNION ALL"
+    " SELECT (SELECT c.created_at FROM work_item_comments c WHERE c.work_item_id=i.work_item_id"
+    " ORDER BY c.id DESC LIMIT 1)) ORDER BY julianday(stamp) DESC LIMIT 1)"
+    " FROM work_items i WHERE i.work_item_id IN (SELECT value FROM json_each(?))"
+)
+
+
+def work_times(conn: sqlite3.Connection, identities: Sequence[str]) -> dict[str, tuple[str, str]]:
+    """One indexed batch for the items in the visible space, independent of their last refresh."""
+
+    return {
+        identity: (entered_at, activity_at)
+        for identity, entered_at, activity_at in conn.execute(
+            _WORK_TIMES, (json.dumps(identities),)
+        )
+    }
+
+
 def entered(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row]) -> dict[str, str]:
     """When each item of `rows` came to stand where it is (`ENTERED_AT`), by item id."""
 

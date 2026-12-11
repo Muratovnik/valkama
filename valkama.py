@@ -54,10 +54,10 @@ if __name__ == "__main__":
     # launcher names, the process becomes the session's stdio front, which runs
     # the server as a child; loading every surface into the front would only
     # make each session slower to open. Otherwise it serves in-process below.
-    if sys.argv[1:] == ["mcp"]:
+    if sys.argv[1:] in (["mcp"], ["mcp", "--via-tunnel"]):
         from server.mcp_front import main as front_main
 
-        status = front_main()
+        status = front_main(via_tunnel="--via-tunnel" in sys.argv[2:])
         if status is not None:
             sys.exit(status)
 

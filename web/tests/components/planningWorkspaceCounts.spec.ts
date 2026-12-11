@@ -23,6 +23,7 @@ import { messages } from '@/shared/i18n/index.ts'
 
 import { boardGoal, boardItem, boardWorkflow } from '../fixtures/board.ts'
 import { emptyChain } from '../fixtures/chain.ts'
+import { present } from '../support/present.ts'
 import { goalRow, serveGoalVolumes, spentOf } from '../support/volumesDouble.ts'
 
 /** The graph as the workspace hands it over: the chain's name and the number on its chip. */
@@ -141,6 +142,27 @@ afterEach(() => {
 })
 
 describe('one population above the stage', () => {
+  it('offers creation in a genuinely empty writable space and only resets a filter hiding real items', async () => {
+    const empty = workspace({ model: { ...model, work_items: [] } })
+    const create = empty
+      .findAll('button')
+      .find((button) => button.text() === messages.en.workItem.create)
+    await present(create, 'create button').trigger('click')
+    expect(empty.emitted('create')).toHaveLength(1)
+    empty.unmount()
+    const hidden = workspace({ routeState: { query: 'nothing matches this title' } })
+    expect(hidden.text()).toContain(
+      messages.en.workBrief.hidden.replace('{count}', String(space.length)),
+    )
+    const reset = hidden
+      .findAll('button')
+      .find((button) => button.text() === messages.en.workItem.filter.resetAll)
+    await present(reset, 'reset button').trigger('click')
+    await nextTick()
+    expect(hidden.getComponent(WorkItemBoard).isVisible()).toBe(true)
+    hidden.unmount()
+  })
+
   it('gives the chain chip the number the counts line says, the board drawing its members', () => {
     const wrapper = workspace({ chain: chain() })
     expect(wrapper.get('.workspace-chip').text()).toBe('Chain MAIN-1 · 3')

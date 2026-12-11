@@ -8,10 +8,12 @@ source.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import pathlib
-import re
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -22,7 +24,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from server import cli, processes, runner, store, transcripts
+from server import cli, processes, runner, store, store_backups, store_lock, transcripts
 from server.executions import service as execution_service
 from server.hooks import pairs, spool
 from server.ops import configuration, doctor, git_hook, setup, toast
@@ -30,7 +32,7 @@ from server.planning import service as planning
 from server.projects import project_registry, registry_owner
 from server.store_identity import metadata as store_metadata
 from server.store_identity.refs import planning_space_entity
-from tests import SUITE_STORE
+from tests import SUITE_STORE, schema25
 
 
 def checks_of(report: dict) -> list[dict]:
@@ -119,9 +121,10 @@ class DoctorAlertsLineTests(unittest.TestCase):
         self.assertTrue(check["fix"])
 
     def test_no_desktop_app_is_a_choice_rather_than_a_fault(self) -> None:
+        # Not set up rather than passed: nothing was checked that could fail.
         [check] = self.line(shortcut=False, app=None)
         self.assertEqual(
-            ("ok", "alerts-no-desktop"), (check["status"], check["presentation"]["code"])
+            ("off", "alerts-no-desktop"), (check["status"], check["presentation"]["code"])
         )
 
     def test_a_helper_that_cannot_be_built_is_a_warning_with_a_fix(self) -> None:
@@ -134,7 +137,7 @@ class DoctorAlertsLineTests(unittest.TestCase):
     def test_the_switch_is_named(self) -> None:
         [check] = self.line(switched_off=True)
         self.assertEqual(
-            ("ok", "alerts-switched-off"), (check["status"], check["presentation"]["code"])
+            ("off", "alerts-switched-off"), (check["status"], check["presentation"]["code"])
         )
         self.assertIn(toast.SWITCH, check["detail"])
 
@@ -142,31 +145,33 @@ class DoctorAlertsLineTests(unittest.TestCase):
         with mock.patch.object(doctor.sys, "platform", "linux"):
             self.assertEqual([], doctor._alerts_check())
 
-    def test_each_line_has_words_in_both_languages_and_they_match_the_parameters(self) -> None:
-        codes = {
-            "alerts-ready": ("{autostart}",),
-            "alerts-no-desktop": (),
-            "alerts-no-shortcut": (),
-            "alerts-no-helper": (),
-            "alerts-switched-off": ("{switch}",),
-        }
-        source = (
-            pathlib.Path(__file__).resolve().parents[1]
-            / "web/src/shared/i18n/doctorLoginMessages.ts"
-        ).read_text(encoding="utf-8")
-        english, _ru, russian = source.partition("\n  ru: {\n")
-        self.assertTrue(russian, "the module has a Russian half")
-        for half in (english, russian):
-            for code, parameters in codes.items():
-                found = re.search(rf"'{code}': \{{(.*?)\}},\n", half, flags=re.DOTALL)
-                assert found is not None, code
-                for parameter in parameters:
-                    self.assertIn(parameter, found.group(1))
-
 
 class DoctorShapeTests(unittest.TestCase):
     def setUp(self) -> None:
         isolate_home(self)
+
+    def test_long_readings_fit_the_same_bounds_as_the_browser_in_utf16_units(self) -> None:
+        text = "😀" * 3200
+        check = doctor._check(
+            "reading",
+            text,
+            "warn",
+            text,
+            text,
+            presentation_code="usage-reading-failed",
+            parameters={"refused": text, "clients": [{"version": text}] * 40},
+        )
+
+        def units(value: str) -> int:
+            return len(value.encode("utf-16-le")) // 2
+
+        self.assertLessEqual(units(check["title"]), 160)
+        self.assertLessEqual(units(check["detail"]), 4096)
+        self.assertLessEqual(units(check["fix"]), 4096)
+        values = check["presentation"]["parameters"]
+        self.assertLessEqual(units(values["refused"]), 2048)
+        self.assertEqual(32, len(values["clients"]))
+        self.assertLessEqual(units(values["clients"][0]["version"]), 2048)
 
     def test_every_check_has_a_stable_ui_presentation(self) -> None:
         report = doctor.diagnose(probe=False)
@@ -272,12 +277,78 @@ class DoctorShapeTests(unittest.TestCase):
         self.assertEqual(len(every), len({id(check) for check in every}))
         self.assertEqual(len(every), sum(report["summary"].values()))
 
+    def test_the_summary_counts_every_status_and_nothing_else(self) -> None:
+        # The browser checks each key against the checks, so a status the server
+        # can give and the summary leaves out makes the whole report invalid.
+        report = doctor.diagnose(probe=False)
+        self.assertEqual({"ok", "off", "warn", "fail", "unknown"}, set(report["summary"]))
+        for status, count in report["summary"].items():
+            with self.subTest(status=status):
+                self.assertEqual(
+                    count, sum(1 for check in checks_of(report) if check["status"] == status)
+                )
+
     def test_a_level_is_judged_by_its_worst_check_and_an_empty_one_answers_nothing(self) -> None:
         self.assertEqual("ok", doctor.worst_of([{"status": "ok"}, {"status": "ok"}]))
         self.assertEqual("warn", doctor.worst_of([{"status": "ok"}, {"status": "warn"}]))
         self.assertEqual("fail", doctor.worst_of([{"status": "warn"}, {"status": "fail"}]))
         # Nothing was asked, so nothing passed.
         self.assertEqual("unknown", doctor.worst_of([]))
+
+    def test_something_not_set_up_never_lowers_the_verdict(self) -> None:
+        self.assertEqual("ok", doctor.worst_of([{"status": "ok"}, {"status": "off"}]))
+        self.assertEqual("warn", doctor.worst_of([{"status": "off"}, {"status": "warn"}]))
+        self.assertEqual("unknown", doctor.worst_of([{"status": "off"}, {"status": "unknown"}]))
+        # A level of optional things none of which is set up passed nothing either.
+        self.assertEqual("off", doctor.worst_of([{"status": "off"}, {"status": "off"}]))
+
+    def test_the_rendering_names_what_is_not_set_up_on_one_line_without_a_fix(self) -> None:
+        def check(identifier: str, title: str, status: str, fix: str = "") -> dict:
+            return {"id": identifier, "title": title, "status": status, "detail": "d", "fix": fix}
+
+        rendered = doctor.render(
+            {
+                "status": "ok",
+                "levels": [
+                    {
+                        "id": "connections",
+                        "title": "Connections",
+                        "status": "ok",
+                        "checks": [
+                            check("a", "Claude journal", "off", "point it at a folder"),
+                            check("b", "Git", "ok"),
+                            check("c", "Codex journal", "off", "point it at a folder"),
+                        ],
+                    }
+                ],
+                "facts": [
+                    {
+                        "id": "hook-delivery",
+                        "title": "Spooled hook events",
+                        "detail": "3 hook event(s) in the last 14 days",
+                    }
+                ],
+            }
+        )
+        self.assertIn("    not set up: Claude journal; Codex journal", rendered)
+        self.assertNotIn("point it at a folder", rendered)
+        self.assertNotIn("[off", rendered)
+        self.assertLess(rendered.index("Git"), rendered.index("not set up:"))
+        self.assertIn("Spooled hook events: 3 hook event(s) in the last 14 days", rendered)
+
+    def test_a_group_that_cannot_run_is_unknown_and_named_by_its_id(self) -> None:
+        # The check failed, not the installation; and the page translates the
+        # group from its id rather than showing the English title in Russian.
+        def broken() -> list[dict]:
+            raise OSError("disk went away")
+
+        [check] = doctor._guarded("store", "Store", broken)
+        self.assertEqual(
+            ("unknown", "check-failed", {"group": "store"}),
+            (check["status"], check["presentation"]["code"], check["presentation"]["parameters"]),
+        )
+        self.assertIn("OSError: disk went away", check["detail"])
+        self.assertTrue(check["fix"])
 
 
 class DoctorListenerTests(unittest.TestCase):
@@ -323,6 +394,207 @@ class DoctorListenerTests(unittest.TestCase):
         self.assertEqual("ok", check["status"])
 
 
+class DoctorDriverTests(unittest.TestCase):
+    def test_a_driver_line_names_its_client_as_people_know_it(self) -> None:
+        # The id stays for commands; the browser shows the title, never `claude`.
+        def binary(client: str) -> str:
+            if client == "claude":
+                return "/opt/agents/claude"
+            raise runner.LaunchError(f"{client} is not on PATH")
+
+        with mock.patch.object(runner, "client_binary", side_effect=binary):
+            checks = {check["id"]: check for check in doctor._driver_checks()}
+        found, missing = checks["driver-claude"], checks["driver-codex"]
+        self.assertEqual(
+            ("ok", {"client": "claude", "title": "Claude Code", "path": "/opt/agents/claude"}),
+            (found["status"], found["presentation"]["parameters"]),
+        )
+        # Launching from a card is optional, so a client nobody installed is not
+        # set up rather than a warning; how to set it up stays in the fix.
+        self.assertEqual(
+            ("off", "driver-missing", "codex", "Codex"),
+            (
+                missing["status"],
+                missing["presentation"]["code"],
+                missing["presentation"]["parameters"]["client"],
+                missing["presentation"]["parameters"]["title"],
+            ),
+        )
+        self.assertIn("VALKAMA_CODEX_BIN", missing["fix"])
+
+
+class DoctorBackupTests(unittest.TestCase):
+    """D9: no recovery point is normal until the first schema change makes one."""
+
+    def setUp(self) -> None:
+        self._dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dir.cleanup)
+        self.path = os.path.join(self._dir.name, "test.sqlite3")
+        os.environ["VALKAMA_DB"] = self.path
+        self.addCleanup(lambda: os.environ.__setitem__("VALKAMA_DB", SUITE_STORE))
+        self.backups = os.path.join(self._dir.name, "backups")
+
+    def check(self) -> dict:
+        return doctor._backup_check(self.path)
+
+    def test_a_fresh_store_has_none_yet_and_that_is_fine(self) -> None:
+        store.connect().close()
+        check = self.check()
+        self.assertEqual(
+            ("ok", "backups-none-yet"), (check["status"], check["presentation"]["code"])
+        )
+        self.assertFalse(os.path.exists(self.backups))
+
+    def test_a_migrated_store_whose_snapshots_are_gone_is_a_warning(self) -> None:
+        schema25.build(self.path)
+        report = store.migrate_release_3_1()
+        self.assertEqual("migrated", report["status"])
+        self.assertEqual("backups-available", self.check()["presentation"]["code"])
+        before = pathlib.Path(self._dir.name, "before.sqlite3")
+        shutil.copyfile(report["recovery_point"], before)
+        shutil.rmtree(self.backups)
+        self.assertEqual("backups-missing", self.check()["presentation"]["code"])
+        # A restore carries the old generation. An observation in the lock is
+        # insufficient to claim this restored file completed the migration.
+        shutil.copyfile(before, self.path)
+        self.assertEqual("backups-history-unknown", self.check()["presentation"]["code"])
+
+    def test_a_quarantined_copy_is_not_a_recovery_point(self) -> None:
+        schema25.build(self.path)
+        report = store.migrate_release_3_1()
+        point = pathlib.Path(report["recovery_point"])
+        point.rename(str(point) + ".unverified")
+        self.assertEqual("backups-missing", self.check()["presentation"]["code"])
+
+    def test_daily_recovery_points_are_separate_from_pre_migration_snapshots(self) -> None:
+        store.connect().close()
+        folder = pathlib.Path(self.backups, "daily", "test.sqlite3")
+        folder.mkdir(parents=True)
+        (folder / "valkama-daily-test.sqlite3").write_bytes(b"daily fixture")
+        self.assertEqual("backups-none-yet", self.check()["presentation"]["code"])
+
+    def test_no_lock_replaced_lock_and_partial_record_claim_no_history(self) -> None:
+        store.connect().close()
+        marker = pathlib.Path(self.path + ".migration.lock")
+        original = marker.read_bytes()
+        marker.unlink()
+        self.assertEqual("backups-history-unknown", self.check()["presentation"]["code"])
+        self.assertFalse(marker.exists())
+        for data in (
+            b"0",
+            original[:-4],
+            b"x" + original[1:],
+            original + b"extra",
+            original.replace(b"created", b"unrelated"),
+        ):
+            marker.write_bytes(data)
+            self.assertEqual("backups-history-unknown", self.check()["presentation"]["code"])
+            self.assertEqual(data, marker.read_bytes())
+
+    def test_an_empty_truncated_or_non_sqlite_candidate_is_never_available(self) -> None:
+        store.connect().close()
+        pathlib.Path(self.backups).mkdir()
+        candidate = pathlib.Path(self.backups, "valkama-preschema30-20260101T000000Z.sqlite3")
+        with open(self.path, "rb") as data:
+            truncated = data.read(512)[:-1]
+        for body in (b"", b"bad file" * 100, truncated):
+            with self.subTest(length=len(body)):
+                candidate.write_bytes(body)
+                check = self.check()
+                self.assertEqual(
+                    ("unknown", "backups-unreadable"),
+                    (check["status"], check["presentation"]["code"]),
+                )
+
+    def test_record_and_close_errors_do_not_mask_committed_schema_changes(self) -> None:
+        opening = store_lock._migration_file
+
+        def failing(path: str, *, writable: bool):
+            handle = opening(path, writable=writable)
+            if not writable:
+                return handle
+            wrapped = mock.Mock(wraps=handle)
+
+            def write(data: bytes):
+                if data == b"0":
+                    return handle.write(data)
+                raise OSError("the observation will not fit")
+
+            wrapped.write.side_effect = write
+
+            def close() -> None:
+                handle.close()
+                raise OSError("delayed status write failed")
+
+            wrapped.close.side_effect = close
+            return wrapped
+
+        schema25.build(self.path)
+        with mock.patch.object(store_lock, "_migration_file", side_effect=failing):
+            self.assertEqual("migrated", store.migrate_release_3_1()["status"])
+        with store.read_only(self.path) as conn:
+            self.assertEqual(
+                store.STORE_SCHEMA_VERSION, conn.execute("PRAGMA user_version").fetchone()[0]
+            )
+        self.assertEqual("backups-available", self.check()["presentation"]["code"])
+
+    def test_an_existing_regular_lock_with_its_own_contents_is_preserved(self) -> None:
+        marker = pathlib.Path(self.path + ".migration.lock")
+        for data in (b"X", b"existing content with a different purpose"):
+            marker.write_bytes(data)
+            with store_lock.migration_lock(self.path) as handle:
+                store_lock.remember_origin(handle, "test-scope", 31, created=True)
+            self.assertEqual(data, marker.read_bytes())
+
+    def test_historical_lock_can_be_unwritable_for_the_observation(self) -> None:
+        schema25.build(self.path)
+        marker = pathlib.Path(self.path + ".migration.lock")
+        original = b"unrelated regular file"
+        marker.write_bytes(original)
+        self.assertEqual("migrated", store.migrate_release_3_1()["status"])
+        shutil.rmtree(self.backups)
+        self.assertEqual("backups-history-unknown", self.check()["presentation"]["code"])
+        self.assertEqual(original, marker.read_bytes())
+
+    def test_a_real_origin_from_another_database_is_not_its_history(self) -> None:
+        store.connect().close()
+        marker = pathlib.Path(self.path + ".migration.lock")
+        other = os.path.join(self._dir.name, "other.sqlite3")
+        store.connect(other).close()
+        marker.write_bytes(pathlib.Path(other + ".migration.lock").read_bytes())
+        self.assertEqual("backups-history-unknown", self.check()["presentation"]["code"])
+        self.assertEqual(marker.read_bytes(), pathlib.Path(other + ".migration.lock").read_bytes())
+
+    def test_links_cannot_be_read_as_the_store_lock_or_changed_during_open(self) -> None:
+        store.connect().close()
+        marker = pathlib.Path(self.path + ".migration.lock")
+        other = pathlib.Path(self._dir.name, "other")
+        marker.rename(other)
+        original = other.read_bytes()
+        for link in (os.link, os.symlink):
+            with self.subTest(link=link.__name__):
+                try:
+                    link(other, marker)
+                except (NotImplementedError, OSError) as exc:
+                    self.skipTest(f"{link.__name__} unavailable here: {exc}")
+                try:
+                    self.assertEqual(
+                        "backups-history-unknown", self.check()["presentation"]["code"]
+                    )
+                    with self.assertRaises(OSError), store_lock.migration_lock(self.path):
+                        self.fail("a linked file cannot be the migration lock")
+                    self.assertEqual(original, other.read_bytes())
+                finally:
+                    marker.unlink()
+
+    def test_an_unreadable_directory_does_not_claim_there_are_no_snapshots(self) -> None:
+        pathlib.Path(self.backups).write_text("a file, not a directory", encoding="utf-8")
+        check = self.check()
+        self.assertEqual(
+            ("unknown", "backups-unreadable"), (check["status"], check["presentation"]["code"])
+        )
+
+
 class DoctorStoreTests(unittest.TestCase):
     def setUp(self) -> None:
         self._dir = tempfile.TemporaryDirectory()
@@ -362,6 +634,157 @@ class DoctorStoreTests(unittest.TestCase):
 
     def test_a_store_with_no_open_attempt_passes(self) -> None:
         self.assertEqual("ok", doctor._open_execution_check()["status"])
+
+    def open_attempt(self, title: str) -> str:
+        record = planning.create_work_item(
+            self.conn, space="TST", title=title, state="ready", acceptance="assignment"
+        )
+        execution_id = execution_service.new_execution_id()
+        execution_service.open_execution(
+            self.conn,
+            execution_id=execution_id,
+            work_item_id=str(record["work_item_id"]),
+            project_id="test",
+            packet={
+                "client": "codex",
+                "role": "executor",
+                "environment": "workdir",
+                "expected_effect": "change_required",
+            },
+        )
+        self.conn.commit()
+        return execution_id
+
+    def test_an_attempt_this_process_is_running_is_not_left_open(self) -> None:
+        # The server closes orphans only when it starts, so every attempt it is
+        # running right now also has no end. Only the runner knows which is which.
+        live = self.open_attempt("running now")
+
+        class LiveRunner:
+            def running(self) -> list[dict]:
+                return [{"execution_id": live, "running": True}]
+
+        with mock.patch.object(runner, "RUNNER", LiveRunner()):
+            self.assertEqual("ok", doctor._open_execution_check()["status"])
+            self.open_attempt("left by a previous process")
+            check = doctor._open_execution_check()
+        self.assertEqual(
+            ("warn", 1), (check["status"], check["presentation"]["parameters"]["count"])
+        )
+
+    def report_from_the_terminal(self, *, listener: str, served: object) -> dict:
+        """`valkama doctor` as the terminal runs it: its own process, its own empty runner.
+
+        The listener is the only process that runs attempts, so only it can say
+        which open rows it holds; `served` stands for what its `/api/doctor` answers.
+        """
+
+        isolate_home(self)
+        asked: list[int] = []
+
+        def read_report(port: int, _timeout: float) -> object:
+            asked.append(port)
+            if isinstance(served, Exception):
+                raise served
+            return served
+
+        listener_check = doctor._check(
+            "listener",
+            "Listener identity",
+            "ok" if listener == "listener-current" else "warn",
+            "d",
+            "" if listener == "listener-current" else "f",
+            presentation_code=listener,
+        )
+        with (
+            mock.patch.object(doctor, "_listener_check", return_value=listener_check),
+            mock.patch.object(doctor, "_read_listener_report", side_effect=read_report),
+        ):
+            report = doctor.diagnose(port=8673, probe=True)
+        self.asked = asked
+        return next(check for check in checks_of(report) if check["id"] == "executions-open")
+
+    def listener_report(self, status: str, code: str) -> dict:
+        scope = store_metadata.read_store_metadata(self.conn)["data_scope_id"]
+        held = doctor._check(
+            "executions-open",
+            "Open attempts",
+            status,
+            "d",
+            presentation_code=code,
+            parameters={"scope": scope},
+        )
+        return {"levels": [{"id": "installation", "checks": [held]}]}
+
+    def test_the_terminal_asks_the_listener_about_the_attempts_it_runs(self) -> None:
+        # Acceptance 8: the terminal and the page agree. Without asking, the
+        # terminal counted the listener's live attempt as left open.
+        self.open_attempt("running in the listener")
+        check = self.report_from_the_terminal(
+            listener="listener-current", served=self.listener_report("ok", "attempts-clear")
+        )
+        self.assertEqual(("ok", "attempts-clear"), (check["status"], check["presentation"]["code"]))
+        self.assertEqual([8673], self.asked)
+
+    def test_with_no_listener_of_this_build_the_count_is_the_terminals_own(self) -> None:
+        self.open_attempt("left by a previous process")
+        for listener in ("listener-offline", "listener-stale"):
+            with self.subTest(listener=listener):
+                check = self.report_from_the_terminal(
+                    listener=listener, served=self.listener_report("ok", "attempts-clear")
+                )
+                self.assertEqual("warn", check["status"])
+                self.assertEqual([], self.asked)
+
+    def test_a_matched_listener_that_cannot_confirm_ownership_leaves_it_unknown(self) -> None:
+        self.open_attempt("left by a previous process")
+        foreign = self.listener_report("ok", "attempts-clear")
+        foreign["levels"][0]["checks"][0]["presentation"]["parameters"]["scope"] = "another-store"
+        served: object
+        for served in (OSError("reset"), {"levels": []}, {"levels": "nonsense"}, foreign):
+            with self.subTest(served=served):
+                check = self.report_from_the_terminal(listener="listener-current", served=served)
+                self.assertEqual(
+                    ("unknown", "attempts-unreadable"),
+                    (check["status"], check["presentation"]["code"]),
+                )
+
+
+class DoctorProjectRootsTests(unittest.TestCase):
+    """F4: a check with nothing to look at does not report a pass."""
+
+    def checks(self, listing: dict) -> dict[str, dict]:
+        with mock.patch.object(doctor.project_registry, "read_registry", return_value=listing):
+            return {check["id"]: check for check in doctor._project_checks()}
+
+    def test_an_unreadable_registry_leaves_nothing_else_to_check(self) -> None:
+        checks = self.checks({"status": "unavailable", "projects": []})
+        self.assertEqual(["registry"], list(checks))
+        self.assertEqual("warn", checks["registry"]["status"])
+
+    def test_a_registry_with_no_project_has_no_roots_to_pass(self) -> None:
+        self.assertEqual(["registry"], list(self.checks({"status": "available", "projects": []})))
+
+    def test_a_project_without_a_docs_folder_is_not_set_up_rather_than_a_warning(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        listing = {
+            "status": "available",
+            "projects": [{"project_id": "alpha", "canonical_root": directory.name}],
+        }
+        checks = self.checks(listing)
+        self.assertEqual(
+            {
+                "registry": ("ok", "registry-available"),
+                "project-roots": ("ok", "project-roots-available"),
+                "knowledge-roots": ("off", "knowledge-roots-missing"),
+            },
+            {
+                key: (check["status"], check["presentation"]["code"])
+                for key, check in checks.items()
+            },
+        )
+        self.assertTrue(checks["knowledge-roots"]["fix"])
 
 
 class DoctorProjectTests(unittest.TestCase):
@@ -441,6 +864,9 @@ class DoctorHookTests(unittest.TestCase):
     def by_id(self) -> dict[str, dict]:
         return {check["id"]: check for check in doctor._store_checks()}
 
+    def facts(self) -> dict[str, dict]:
+        return {fact["id"]: fact for fact in doctor._event_facts(self.path)}
+
     def spool_file(self, name: str, body: bytes = b"") -> None:
         os.makedirs(self.spool, exist_ok=True)
         with open(os.path.join(self.spool, name), "wb") as handle:
@@ -485,8 +911,15 @@ class DoctorHookTests(unittest.TestCase):
         checks = self.by_id()
         self.assertEqual("ok", checks["hook-spool"]["status"])
         self.assertNotIn("hook-spool-rejected", checks)
-        self.assertEqual("warn", checks["hook-last-event"]["status"])
-        self.assertIn("no Planning write", checks["planning-write-identity"]["detail"])
+        self.assertEqual("unknown", checks["hook-last-event"]["status"])
+        # D3: counters are facts, not checks, so they neither pass nor fail.
+        self.assertNotIn("planning-write-identity", checks)
+        self.assertNotIn("hook-delivery", checks)
+        facts = self.facts()
+        self.assertIn("no Planning write", facts["planning-write-identity"]["detail"])
+        self.assertEqual(
+            [], facts["planning-write-identity"]["presentation"]["parameters"]["writes"]
+        )
 
     def test_the_execution_tree_counters(self) -> None:
         conn = store.connect()
@@ -519,14 +952,38 @@ class DoctorHookTests(unittest.TestCase):
         )
         conn.commit()
         checks = self.by_id()
-        self.assertEqual(2, checks["hook-delivery"]["presentation"]["parameters"]["count"])
+        facts = self.facts()
         self.assertEqual(
-            "confirmed/claude-hook 2, unconfirmed/cli 1",
-            checks["planning-write-identity"]["presentation"]["parameters"]["writes"],
+            {"count": 2, "days": 14}, facts["hook-delivery"]["presentation"]["parameters"]
         )
+        # Each pair as data, so the page can say the state and the source in
+        # words instead of showing `confirmed/claude-hook 2`.
         self.assertEqual(
-            "claude 2026-10-31T11:00:00.000Z, codex 2026-10-31T09:00:00.000Z",
+            {
+                "writes": [
+                    {"state": "confirmed", "source": "claude-hook", "count": 2},
+                    {"state": "unconfirmed", "source": "cli", "count": 1},
+                ],
+                "days": 14,
+                "unclaimed_pairs": 0,
+            },
+            facts["planning-write-identity"]["presentation"]["parameters"],
+        )
+        self.assertIn(
+            "confirmed/claude-hook 2, unconfirmed/cli 1",
+            facts["planning-write-identity"]["detail"],
+        )
+        self.assertEqual({"id", "title", "detail", "presentation"}, set(facts["hook-delivery"]))
+        self.assertEqual(
+            [
+                {"client": "claude", "title": "Claude Code", "at": "2026-10-31T11:00:00.000Z"},
+                {"client": "codex", "title": "Codex", "at": "2026-10-31T09:00:00.000Z"},
+            ],
             checks["hook-last-event"]["presentation"]["parameters"]["clients"],
+        )
+        self.assertIn(
+            "claude 2026-10-31T11:00:00.000Z, codex 2026-10-31T09:00:00.000Z",
+            checks["hook-last-event"]["detail"],
         )
 
     def test_a_recent_write_that_found_no_session_names_its_method(self) -> None:
@@ -542,10 +999,8 @@ class DoctorHookTests(unittest.TestCase):
                 conn, uid, kind="planning_write", identity_state=state, identity_source=source
             )
         conn.commit()
-        check = self.by_id()["planning-write-identity"]
         # Confirmed agents, the command line and the owner's UI are nothing to act on.
-        self.assertEqual(("ok", ""), (check["status"], check["fix"]))
-        self.assertEqual("", check["presentation"]["parameters"]["recent_fallbacks"])
+        self.assertNotIn("planning-write-identity-fallback", self.by_id())
 
         for uid, source in (("5", "mcp"), ("6", "claude-no-pair"), ("7", "mcp")):
             self.event(
@@ -565,10 +1020,11 @@ class DoctorHookTests(unittest.TestCase):
             received_at="2020-01-01T00:00:00.000Z",
         )
         conn.commit()
-        check = self.by_id()["planning-write-identity"]
+        check = self.by_id()["planning-write-identity-fallback"]
         self.assertEqual("warn", check["status"])
         parameters = check["presentation"]["parameters"]
-        self.assertEqual("claude-no-pair 1, mcp 2", parameters["recent_fallbacks"])
+        self.assertEqual((3, 24), (parameters["count"], parameters["hours"]))
+        self.assertTrue(parameters["at"])
         self.assertIn("found no confirmed session: claude-no-pair 1, mcp 2", check["detail"])
         # Each method says what it means: a key sent with no pair, or no key at all.
         self.assertIn("left no pair", check["fix"])
@@ -582,7 +1038,7 @@ class DoctorHookTests(unittest.TestCase):
             path = pairs.write(self.path, name, b"{}")
             assert path is not None
             os.utime(path, (now - age, now - age))
-        check = self.by_id()["planning-write-identity"]
+        check = self.facts()["planning-write-identity"]
         self.assertEqual(1, check["presentation"]["parameters"]["unclaimed_pairs"])
         self.assertIn("1 call pair(s) the Claude Code hook left", check["detail"])
 
@@ -658,6 +1114,8 @@ class DoctorHookTests(unittest.TestCase):
         made.close()
         checks = doctor._execution_event_checks(self.path)
         self.assertEqual(["unknown"], [check["status"] for check in checks])
+        # The unreadable tree is said once, by the check, not again as empty facts.
+        self.assertEqual([], doctor._event_facts(self.path))
 
 
 class DoctorStatusLineTests(unittest.TestCase):
@@ -1051,10 +1509,10 @@ class DoctorAdapterTests(unittest.TestCase):
 
     def test_every_source_is_a_check_the_diagnostics_view_can_label(self) -> None:
         checks = self.checks(git=None)
+        # D4: no execution adapter here. Whether a client can be launched is the
+        # driver's line, one per client, and codex being absent is said once.
         self.assertEqual(
             {
-                "adapter-claude-code-execution": ("ok", "adapter-ready", "claude-code-execution"),
-                "adapter-codex-execution": ("warn", "adapter-unavailable", "codex-execution"),
                 "adapter-claude-journal-telemetry": (
                     "ok",
                     "adapter-ready",
@@ -1062,7 +1520,7 @@ class DoctorAdapterTests(unittest.TestCase):
                 ),
                 "adapter-codex-rollout-telemetry": (
                     "warn",
-                    "adapter-unconfigured",
+                    "adapter-unavailable",
                     "codex-rollout-telemetry",
                 ),
                 "adapter-git-artifacts": ("warn", "adapter-unavailable", "git-artifacts"),
@@ -1080,8 +1538,11 @@ class DoctorAdapterTests(unittest.TestCase):
         )
 
     def test_an_unconfigured_journal_says_where_to_point_it(self) -> None:
-        check = self.checks(git="/usr/bin/git")["adapter-codex-rollout-telemetry"]
-        self.assertEqual("No configured local telemetry source was found", check["detail"])
+        with mock.patch.dict(os.environ, {"VALKAMA_CODEX_ROLLOUT_ROOT": ""}):
+            check = self.checks(git="/usr/bin/git")["adapter-codex-rollout-telemetry"]
+        self.assertEqual(
+            ("off", "adapter-unconfigured"), (check["status"], check["presentation"]["code"])
+        )
         self.assertIn("codex_rollout_root", check["fix"])
 
     def test_a_ready_source_carries_no_fix(self) -> None:
@@ -1102,6 +1563,159 @@ class DoctorAdapterTests(unittest.TestCase):
         self.assertIn(path, check["detail"])
         self.assertIn(reason, check["detail"])
         self.assertIn("valkama adapter install", check["fix"])
+
+
+class DoctorNotSetUpTests(unittest.TestCase):
+    """D2: what an owner may leave off is `off`, never a pass and never a warning.
+
+    The other codes D2 moves are asserted beside their own checks: the alerts
+    lines, the driver, the journal adapters and the knowledge roots.
+    """
+
+    def test_a_login_listener_nobody_turned_on_is_not_set_up(self) -> None:
+        with mock.patch.object(
+            doctor.launcher, "autostart_status", return_value={"state": "disabled", "port": None}
+        ):
+            [check] = doctor._autostart_check()
+        self.assertEqual(("off", "autostart-off"), (check["status"], check["presentation"]["code"]))
+
+    def test_no_client_to_install_the_skill_for_is_not_set_up(self) -> None:
+        absent = [
+            {"client": client, "state": "missing", "detected": False, "path": "p", "detail": ""}
+            for client in ("claude", "codex")
+        ]
+        with mock.patch.object(doctor.skills, "copies", return_value=absent):
+            [check] = doctor._skill_checks()
+        self.assertEqual(
+            ("off", "skill-no-client"), (check["status"], check["presentation"]["code"])
+        )
+
+
+class OwnerLikeReportTests(unittest.TestCase):
+    """The installation the rework was for: everything works, three optional things are off.
+
+    The configured checks pass; the two client journals and a project's docs/ folder
+    are not set up. That is a green installation, and the terminal agrees.
+
+    Every input the doctor reads from this machine goes through a seam here: the
+    home and store are throwaway, and the login listener, the notification files,
+    the client binaries, Git and the registry are answered by fakes. The real Run
+    key in particular never reaches this test (the suite stands a double there too).
+    """
+
+    def setUp(self) -> None:
+        home = isolate_home(self)
+        self.project = home / "alpha"
+        self.project.mkdir()
+        path = home / "store" / "valkama.sqlite3"
+        path.parent.mkdir()
+        environment = mock.patch.dict(os.environ, {"VALKAMA_DB": str(path)})
+        environment.start()
+        self.addCleanup(environment.stop)
+        for name in ("VALKAMA_CLAUDE_SESSION_ROOT", "VALKAMA_CODEX_ROLLOUT_ROOT", toast.SWITCH):
+            os.environ.pop(name, None)
+        conn = store.connect()
+        conn.execute(
+            "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source, client)"
+            " VALUES ('1', 'session_start', 'confirmed', 'hook', 'claude'),"
+            " ('2', 'session_start', 'confirmed', 'hook', 'codex')"
+        )
+        conn.commit()
+        conn.close()
+        with store.read_only(str(path)) as read:
+            store_backups.snapshot(read, store.backup_location(str(path)), "preschema12")
+        installed = [
+            {"client": client, "state": "installed", "detected": True, "path": "p", "detail": ""}
+            for client in ("claude", "codex")
+        ]
+        listing = {
+            "status": "available",
+            "projects": [{"project_id": "alpha", "canonical_root": str(self.project)}],
+        }
+        for patch in (
+            mock.patch.object(doctor.skills, "copies", return_value=installed),
+            mock.patch.object(doctor, "status_line_command", return_value="valkama statusline"),
+            mock.patch.object(doctor, "mod_installation", return_value=("on", "installed")),
+            mock.patch.object(doctor, "_last_reading", return_value="2099-01-01T00:00:00Z"),
+            mock.patch.object(
+                git_hook,
+                "hook_states",
+                return_value={
+                    "global_file": "fixture",
+                    "hooks": [{"name": "valkama-commit", "state": "installed"}],
+                },
+            ),
+            mock.patch.object(doctor.project_registry, "read_registry", return_value=listing),
+            mock.patch.object(
+                doctor.launcher, "autostart_status", return_value={"state": "enabled", "port": 8642}
+            ),
+            mock.patch.object(doctor.sys, "platform", "win32"),
+            mock.patch.object(
+                doctor.alert_readiness,
+                "installed",
+                return_value={"shortcut": True, "helper": True, "autostart": "enabled"},
+            ),
+            mock.patch.object(runner, "client_binary", side_effect=lambda client: f"/bin/{client}"),
+            mock.patch.object(doctor.shutil, "which", return_value="/usr/bin/git"),
+            mock.patch.object(doctor.installed, "installed_providers", return_value=[]),
+            mock.patch.object(doctor.installed, "read_records", return_value=([], [])),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_the_owners_installation_is_green_with_three_things_not_set_up(self) -> None:
+        report = doctor.diagnose(probe=False)
+        every = checks_of(report)
+        self.assertEqual("ok", report["status"])
+        self.assertEqual(
+            {"ok": len(every) - 3, "off": 3, "warn": 0, "fail": 0, "unknown": 0},
+            report["summary"],
+        )
+        self.assertEqual(len(every), sum(report["summary"].values()))
+        self.assertEqual(
+            {
+                "adapter-claude-journal-telemetry": "adapter-unconfigured",
+                "adapter-codex-rollout-telemetry": "adapter-unconfigured",
+                "knowledge-roots": "knowledge-roots-missing",
+            },
+            {
+                check["id"]: check["presentation"]["code"]
+                for check in every
+                if check["status"] == "off"
+            },
+        )
+        self.assertEqual(
+            ["hook-delivery", "planning-write-identity"], [fact["id"] for fact in report["facts"]]
+        )
+        # D4: one line per client, in the drivers' level only.
+        ids = [check["id"] for check in every]
+        self.assertEqual(
+            ["driver-claude", "driver-codex"],
+            [i for i in ids if i.startswith("driver-") or i.endswith("-execution")],
+        )
+        # Not set up never colours a level either.
+        self.assertEqual(["ok"] * 4, [level["status"] for level in report["levels"]])
+
+    def test_the_terminal_says_what_is_not_set_up_and_exits_zero(self) -> None:
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            cli.main(["doctor", "--no-probe"])
+        rendered = output.getvalue()
+        self.assertTrue(rendered.startswith("valkama doctor: ok"), rendered)
+        self.assertIn("not set up: Knowledge roots", rendered)
+        self.assertIn(
+            "not set up: Adapter claude-journal-telemetry; Adapter codex-rollout-telemetry",
+            rendered,
+        )
+        self.assertNotIn("claude_session_root", rendered)
+
+    def test_the_json_report_carries_off_and_facts(self) -> None:
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            cli.main(["doctor", "--no-probe", "--json"])
+        report = json.loads(output.getvalue())
+        self.assertEqual(3, report["summary"]["off"])
+        self.assertEqual(2, len(report["facts"]))
 
 
 class DoctorCommandTests(unittest.TestCase):

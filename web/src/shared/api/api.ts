@@ -33,6 +33,43 @@ export function fetchCommit(repository: string, hash: string): Promise<ResolvedR
   return json<ResolvedRef>(`/api/commit?${query.toString()}`)
 }
 
+/** An exact attachment compared with its first parent, or the empty tree at the root. */
+export interface CommitFiles {
+  base: string
+  files: string[]
+  truncated: boolean
+  file_ids?: string[]
+}
+
+export interface CommitPatch {
+  binary: boolean
+  patch: string
+  truncated: boolean
+}
+
+export function fetchCommitFiles(
+  repository: string,
+  hash: string,
+  signal: AbortSignal,
+  item: string,
+) {
+  const query = new URLSearchParams({ repository, hash, item, view: 'changes' })
+  return json<CommitFiles>(`/api/commit?${query.toString()}`, { signal })
+}
+
+export function fetchCommitPatch(
+  {
+    repository,
+    hash,
+    file,
+    item,
+  }: { file: string; hash: string; item: string; repository: string },
+  signal: AbortSignal,
+) {
+  const query = new URLSearchParams({ repository, hash, file, item, view: 'changes' })
+  return json<CommitPatch>(`/api/commit?${query.toString()}`, { signal })
+}
+
 export function fetchSessionContext(id: string): Promise<ResolvedRef> {
   return json<ResolvedRef>(`/api/session?id=${encodeURIComponent(id)}`)
 }

@@ -34,6 +34,7 @@ import {
   openView,
   openWords,
 } from '@/features/session-open/openView.ts'
+import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 
 import type { Executor } from '@/shared/api/executorModel.ts'
 import type { OpenPlan } from '@/shared/api/openPlanModel.ts'
@@ -60,9 +61,11 @@ const props = withDefaults(
     /** The holder it opens, as the surface prints holders. */
     name?: string
     size?: 'compact' | 'default' | 'inline'
+    transcript?: boolean
     variant?: 'ghost' | 'primary' | 'text'
   }>(),
   {
+    transcript: true,
     action: undefined,
     detail: '',
     executor: null,
@@ -73,6 +76,7 @@ const props = withDefaults(
   },
 )
 
+const emit = defineEmits<{ opened: [] }>()
 const { t } = useI18n()
 
 const family = computed<SessionFamily | undefined>(
@@ -155,6 +159,7 @@ const liveTone = semanticStatePresentation({ dimension: 'session', state: 'activ
 const { busy, finished, panel, press } = useOpenPress(
   () => target.value,
   () => props.name ?? sessionName(family.value ?? plan.value?.client ?? '', props.session),
+  () => emit('opened'),
 )
 /** Absent rather than false, because `aria-busy="false"` is a claim and not a default. */
 const busyMark = computed(() => busy.value || undefined)
@@ -273,6 +278,14 @@ watch(
         ></span>
       </span>
     </span>
+    <TranscriptAction
+      v-if="transcript"
+      :session="session"
+      :client="family"
+      :agent="executor?.agent"
+      :label="name"
+      compact
+    />
     <OpenPanel
       v-if="panel"
       :actions="panel.actions"

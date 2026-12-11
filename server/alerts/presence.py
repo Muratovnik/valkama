@@ -38,6 +38,7 @@ class _Page:
     focused: bool
     work_item_id: str | None
     hub_open: bool
+    request_ids: frozenset[str]
     until: float
 
 
@@ -63,14 +64,18 @@ class Presence:
     def report(self, payload: Mapping[str, object]) -> None:
         """Take one page's report: `{page_id, focused, work_item_id or null, hub_open}`."""
 
-        if set(payload) != _KEYS:
-            raise PresenceError(f"a presence report has exactly: {', '.join(sorted(_KEYS))}")
+        if set(payload) not in (_KEYS, _KEYS | {"request_ids"}):
+            raise PresenceError("unexpected presence report fields")
+        ids = payload.get("request_ids", [])
+        if not isinstance(ids, list) or len(ids) > 64:
+            raise PresenceError("request_ids must be an array of at most 64 identifiers")
         page_id = _identifier(payload["page_id"], "page_id")
         shown = payload["work_item_id"]
         page = _Page(
             focused=_flag(payload, "focused"),
             work_item_id=None if shown is None else _identifier(shown, "work_item_id"),
             hub_open=_flag(payload, "hub_open"),
+            request_ids=frozenset(_identifier(value, "request_id") for value in ids),
             until=self._clock() + TTL,
         )
         with self._lock:
@@ -78,7 +83,9 @@ class Presence:
             self._pages[page_id] = page
             self._forget()
 
-    def visible(self, work_item_id: str, *, hub: bool = False) -> bool:
+    def visible(
+        self, work_item_id: str, *, hub: bool = False, request_id: str | None = None
+    ) -> bool:
         """Whether a page in focus shows this card, or with `hub` the panel of questions."""
 
         now = self._clock()
@@ -87,7 +94,11 @@ class Presence:
         return any(
             page.focused
             and now < page.until
-            and (page.work_item_id == work_item_id or (hub and page.hub_open))
+            and (
+                request_id in page.request_ids
+                if request_id is not None
+                else page.work_item_id == work_item_id or (hub and page.hub_open)
+            )
             for page in pages
         )
 

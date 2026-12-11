@@ -514,6 +514,43 @@ class FindingTests(Harness):
             )
         ]
 
+    def test_reviewed_fields_keep_partial_success_and_roll_back_implicit_acceptance(self) -> None:
+        first, stale, ruled = self.file(), self.file(), self.file()
+        self.person(space=None, label="auto", ready=True, description=None)
+        self.edit(stale["reference"], AGENT, priority="urgent")
+        path = "/api/planning/work-item/reviewed-field"
+
+        def apply(card: dict, **fields: object) -> dict:
+            with calls.bind(calls.browser(), path):
+                answer = api.handle_post(
+                    self.conn,
+                    path,
+                    {"id": card["work_item_id"], "expected_revision": card["revision"], **fields},
+                )
+            self.conn.commit()
+            assert answer is not None
+            return answer[1]
+
+        saved = apply(first, add_label="reviewed")
+        self.assertEqual(["reviewed"], saved["labels"])
+        with self.assertRaises(model.RevisionConflictError):
+            apply(stale, priority=stale["priority"])
+        with self.assertRaises(api.PlanningHttpError) as caught:
+            apply(ruled, add_label="auto")
+        self.assertEqual("field_changes_state", caught.exception.code)
+        self.conn.commit()
+        kept = service.get_work_item(self.conn, first["reference"])
+        self.assertEqual(["reviewed"], kept["labels"])
+        latest = service.get_work_item(self.conn, stale["reference"])
+        self.assertEqual("urgent", latest["priority"])
+        self.assertEqual("low", apply(latest, priority="low")["priority"])
+        self.assertEqual(saved["revision"], apply(saved, add_label="reviewed")["revision"])
+        self.assertEqual([], self.accepted(ruled["reference"]))
+        preserved = service.get_work_item(self.conn, ruled["reference"])
+        self.assertEqual((ruled["revision"], []), (preserved["revision"], preserved["labels"]))
+        with self.assertRaises(api.PlanningHttpError):
+            apply(saved, state="done")
+
     def test_a_finding_lands_in_triage_at_any_setting(self) -> None:
         for mode in ("agent", "human"):
             with self.subTest(finding=mode):

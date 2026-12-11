@@ -31,6 +31,7 @@ from . import (
     http_security,
     runner,
     session_open,
+    session_transcript,
     static_assets,
     ui_state,
     watchers,
@@ -41,6 +42,7 @@ from .alerts import readiness as alert_readiness
 from .alerts import settings as alert_settings
 from .analytics import api as analytics_api
 from .analytics import work_context
+from .commit_diff import read_changes
 from .executions import api as execution_api
 from .executions import lifecycle as execution_lifecycle
 from .executions import service as execution_service
@@ -50,8 +52,8 @@ from .memory import api as memory_api
 from .ops import configuration, desktop_app, doctor
 from .planning import agents as planning_agents
 from .planning import api as planning_api
+from .planning import author_sessions, display_links, live_frame
 from .planning import calls as planning_calls
-from .planning import display_links, live_frame
 from .planning import exact_api as planning_exact_api
 from .planning import images as planning_images
 from .planning import interactions as planning_interactions
@@ -515,6 +517,12 @@ def _planning_read(call: _Call) -> _Answer | None:
     )
     if answer is not None and call.path == "/api/planning":
         return _read_model_answer(answer[1])
+    if answer is not None and call.path in {
+        "/api/planning/work-item",
+        "/api/planning/request",
+        "/api/planning/requests",
+    }:
+        author_sessions.enrich(call.store(), answer[1])
     return answer
 
 
@@ -557,12 +565,20 @@ def _card_record(conn: sqlite3.Connection, reference: str) -> dict:
 
 
 def _planning_exact_read(call: _Call) -> _Answer | None:
+    primary = call.store()
+
+    def load_card(conn: sqlite3.Connection, reference: str) -> dict:
+        card = _card_record(conn, reference)
+        if conn is primary:
+            author_sessions.enrich(conn, {"work_item": card})
+        return card
+
     return planning_exact_api.handle_get(
-        call.store(),
+        primary,
         db_path(),
         call.path,
         call.parameters,
-        item_loader=_card_record,
+        item_loader=load_card,
     )
 
 
@@ -620,7 +636,10 @@ def _alert_presence_read(call: _Call) -> _Answer | None:
     if not work_item:
         raise alert_presence.PresenceError("work_item is required")
     hub = _first_value(call.parameters, "hub") == "1"
-    return 200, {"visible": alert_presence.PRESENCE.visible(work_item, hub=hub)}
+    request_id = _first_value(call.parameters, "request_id")
+    return 200, {
+        "visible": alert_presence.PRESENCE.visible(work_item, hub=hub, request_id=request_id)
+    }
 
 
 def _alert_presence_write(call: _Call) -> _Answer | None:
@@ -1175,6 +1194,11 @@ class Handler(BaseHTTPRequestHandler):
             with open(target, "rb") as file:
                 body = file.read()
             file_stat = os.stat(target)
+        if normalized_relative == "index.html" and snapshot is not None:
+            # The document names the same capture that supplied its scripts and styles.
+            # A later request for /api/runtime may already reach a different process.
+            digest = snapshot.identity["static"]["sha256"]
+            body = body.replace(b"__VALKAMA_STATIC_SHA256__", digest.encode("ascii"), 1)
         policy = None
         if normalized_relative.startswith("assets/"):
             policy = static_assets.hashed_asset_policy(
@@ -1323,6 +1347,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send_image(url.path.removeprefix(planning_images.PATH_PREFIX))
             return
         parameters = parse_qs(url.query, keep_blank_values=True)
+        if url.path == "/api/session-transcript":
+            self._send_transcript(parameters)
+            return
         if url.path in (_DOCUMENT_RESOLVE, _DOCUMENT_READ, _DOCUMENT_SEARCH):
             self._answer_document(url.path, parameters)
             return
@@ -1410,10 +1437,24 @@ class Handler(BaseHTTPRequestHandler):
             # project's root is the only repository asked.
             parameters = parse_qs(url.query)
             try:
-                answer = show_commit(
-                    _first_value(parameters, "repository") or "",
-                    _first_value(parameters, "hash") or "",
-                )
+                repository = _first_value(parameters, "repository") or ""
+                revision = _first_value(parameters, "hash") or ""
+                if _first_value(parameters, "view") == "changes":
+                    commit_store = self._open_store(read=True)
+                    if commit_store is None:
+                        return
+                    try:
+                        answer = read_changes(
+                            commit_store,
+                            repository,
+                            revision,
+                            _first_value(parameters, "file"),
+                            _first_value(parameters, "item") or "",
+                        )
+                    finally:
+                        commit_store.close()
+                else:
+                    answer = show_commit(repository, revision)
                 body = json.dumps(answer, ensure_ascii=False)
                 self._send(200, body.encode("utf-8"), "application/json")
             except ValueError as error:
@@ -1458,6 +1499,31 @@ class Handler(BaseHTTPRequestHandler):
             )
         else:
             self._send(404, b"not found", "text/plain")
+
+    def _send_transcript(self, parameters: Mapping[str, list[str]]) -> None:
+        """No message, file name or tool result is a shared or cacheable resource."""
+
+        headers = {
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Cross-Origin-Resource-Policy": "same-origin",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+        }
+        try:
+            http_security.require_same_origin_fetch(self.headers, self.server.security_context)
+        except http_security.RequestRefusedError as error:
+            self._send_json(error.status, {"error": {"code": error.code}}, headers=headers)
+            return
+        conn = self._open_store(read=True)
+        if conn is None:
+            return
+        try:
+            status, result = session_transcript.read(conn, parameters)
+        except session_transcript.InvalidQueryError:
+            status, result = 400, {"error": {"code": "invalid_transcript_query"}}
+        finally:
+            conn.close()
+        self._send_json(status, result, headers=headers)
 
     def _answer_document(self, path: str, parameters: Mapping[str, list[str]]) -> None:
         """Not a table row: a row sees neither the request's headers nor sets its own.
@@ -1856,6 +1922,9 @@ def serve_main(
     planning_sweep = housekeeping.start_planning_sweep(
         lambda line: print(line, file=sys.stderr)  # noqa: T201
     )
+    backups = None
+    if server.server_port == configuration.listener_port():
+        backups = housekeeping.start_backups(lambda line: print(line, file=sys.stderr))  # noqa: T201
     usage = housekeeping.start_usage(
         lambda line: print(line, file=sys.stderr),  # noqa: T201
         alerts=server.server_port == configuration.listener_port(),
@@ -1884,6 +1953,8 @@ def serve_main(
     finally:
         pulse.stop()
         planning_sweep.stop()
+        if backups is not None:
+            backups.stop()
         usage.set()
         quota_poll.SUPERVISOR = None
         poll.stop()

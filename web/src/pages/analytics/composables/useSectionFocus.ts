@@ -15,7 +15,7 @@
 import { nextTick, watch } from 'vue'
 import type { Ref } from 'vue'
 
-import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
+import type { AnalyticsSection } from '@/shared/api/analyticsAddress.ts'
 import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
@@ -26,7 +26,7 @@ export function useSectionFocus(options: {
   /** The way back to the list, where a section stands in its place. */
   back: () => HTMLElement | undefined
   /** Chooses a section, as the rail does. */
-  choose: (dimension: UsageDimension) => void
+  choose: (dimension: AnalyticsSection) => void
   /** What the panel shows, which a card's heading is drawn with. */
   drawn: () => unknown
   /** Gives the focus to the section on show in the list. */
@@ -38,9 +38,9 @@ export function useSectionFocus(options: {
   overview: () => boolean
 }) {
   /** The overview card whose heading opened the section on show, given focus back on return. */
-  let openedFrom: UsageDimension | null = null
+  let openedFrom: AnalyticsSection | null = null
 
-  function openFromCard(dimension: UsageDimension) {
+  function openFromCard(dimension: AnalyticsSection) {
     openedFrom = dimension
     options.choose(dimension)
     if (!options.narrow()) moveFocus(options.panel.value)
@@ -52,7 +52,9 @@ export function useSectionFocus(options: {
       const card = openedFrom
       if (!options.overview() || !card) return
       const panel = options.panel.value
-      const heading = panel?.querySelector<HTMLElement>(`[data-card="${card}"] .overview-top-open`)
+      const heading = panel?.querySelector<HTMLElement>(
+        `[data-open-section="${card}"], [data-card="${card}"] .overview-top-open`,
+      )
       if (!heading) return
       openedFrom = null
       if (focusOnNothing() || panel?.contains(document.activeElement)) placeFocus(heading)

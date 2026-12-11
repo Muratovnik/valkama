@@ -54,6 +54,7 @@ from server.projects import project_registry
 from server.quota import samples
 from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
+from tests.open_plan_fixtures import temporary_drive
 from tests.registry_fixtures import project_entry, registry_bytes
 from tests.test_planning_questions import BOOLEAN, CHOICE, MULTI, TEXT
 from tests.web_fixture_closed import closed_in_period
@@ -108,6 +109,7 @@ class _Normalizer:
         if _DAY.match(value):
             return _INSTANT[:10]
         # As a path and as a link encodes it; the plan names both.
+        value = value.replace("://file/" + _uri_path(self.root), "://file//workspace")
         for spelling in (str(self.root), self.root.as_posix(), _uri_path(self.root)):
             value = value.replace(spelling, "/workspace")
         if value.startswith("/workspace"):
@@ -1600,6 +1602,7 @@ def generate() -> dict[str, str]:
             mock.patch.dict(os.environ, environment),
             mock.patch.object(project_registry, "_read_registry_bytes", registry.read_bytes),
             mock.patch.object(url_schemes, "detect", _everything_but_cursor),
+            temporary_drive(root),
         ):
             scenario = _Scenario(root)
             try:

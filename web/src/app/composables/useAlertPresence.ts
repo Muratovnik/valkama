@@ -1,8 +1,28 @@
 import { onMounted, watch } from 'vue'
 
-import { useEventListener, useIntervalFn } from '@vueuse/core'
+import { useEventListener, useIntervalFn, useMutationObserver, useThrottleFn } from '@vueuse/core'
 
 import { reportAlertPresence } from '@/shared/api/alertsApi.ts'
+
+const REQUEST = '[data-visible-request]'
+
+/** A point inside the visible part avoids counting cards behind a dialog or a scroll clip. */
+export function visibleQuestionIds(): string[] {
+  const found = new Set<string>()
+  for (const card of document.querySelectorAll<HTMLElement>(REQUEST)) {
+    const box = card.getBoundingClientRect()
+    const left = Math.max(0, box.left)
+    const right = Math.min(window.innerWidth, box.right)
+    const top = Math.max(0, box.top)
+    const bottom = Math.min(window.innerHeight, box.bottom)
+    if (left >= right || top >= bottom) continue
+    const front = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
+    if (front && card.contains(front) && card.dataset.visibleRequest)
+      found.add(card.dataset.visibleRequest)
+    if (found.size === 64) break
+  }
+  return [...found]
+}
 
 /** The listener forgets a page after 30 s, so two reports can go missing before it does. */
 const HEARTBEAT_MS = 15_000
@@ -32,6 +52,7 @@ export function useAlertPresence(workItemId: () => string | null, hubOpen: () =>
       focused,
       work_item_id: workItemId(),
       hub_open: hubOpen(),
+      request_ids: focused ? visibleQuestionIds() : [],
     }).catch(() => {})
   }
 
@@ -68,6 +89,26 @@ export function useAlertPresence(workItemId: () => string | null, hubOpen: () =>
   useIntervalFn(() => {
     if (visible()) report()
   }, HEARTBEAT_MS)
+  const refreshQuestions = useThrottleFn(onChange, 200, true)
+  useEventListener(document, 'scroll', refreshQuestions, { capture: true, passive: true })
+  useEventListener(window, 'resize', refreshQuestions)
+  useMutationObserver(
+    () => document.body,
+    (records) => {
+      if (
+        records.some(
+          (record) =>
+            record.type === 'attributes' ||
+            [...record.addedNodes, ...record.removedNodes].some(
+              (node) =>
+                node instanceof Element && (node.matches(REQUEST) || node.querySelector(REQUEST)),
+            ),
+        )
+      )
+        void refreshQuestions()
+    },
+    { childList: true, subtree: true, attributes: true, attributeFilter: ['data-visible-request'] },
+  )
   useEventListener(window, 'focus', onChange)
   useEventListener(window, 'blur', onChange)
   useEventListener(document, 'visibilitychange', onChange)

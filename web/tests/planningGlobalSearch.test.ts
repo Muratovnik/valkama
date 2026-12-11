@@ -31,6 +31,20 @@ describe('global Planning search contract', () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/modules/planning/search?q=a+%26+b&limit=50')
   })
 
+  it('counts an excerpt in the same Unicode characters as the search', async () => {
+    const payload = finderResponse()
+    const item = present(payload.items[0], 'search item').item
+    item.match = { source: 'comment', before: '🌲'.repeat(65), hit: 'needle', after: '' }
+    serve(payload)
+    const result = await searchGlobalPlanningWorkItems('needle', new AbortController().signal)
+    expect(result.items[0]?.item.match).toEqual(item.match)
+    item.match.after = '.'.repeat(50)
+    serve(payload)
+    await expect(
+      searchGlobalPlanningWorkItems('needle', new AbortController().signal),
+    ).rejects.toThrow()
+  })
+
   it('rejects target references belonging to another space and unknown fields', () => {
     expect(
       planningTargetSchema.safeParse({ ...finderTarget(), reference: 'OTHER-7' }).success,

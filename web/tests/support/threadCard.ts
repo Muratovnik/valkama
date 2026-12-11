@@ -11,7 +11,7 @@ import { vi } from 'vitest'
 import InspectorDiscussion from '@/widgets/work-item-inspector/components/InspectorDiscussion.vue'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { i18n, messages } from '@/shared/i18n/index.ts'
 
 import { deferred, workItemFixture as record } from '../fixtures/workItem.ts'
 import { asRoot } from './threads.ts'
@@ -53,7 +53,14 @@ export const written = (id: number, parent: number) => ({
   reply_to_request: null,
 })
 
-export const plugins = [createI18n({ legacy: false, locale: 'en', messages })]
+export const plugins = [
+  createI18n({
+    legacy: false,
+    locale: 'en',
+    messages,
+    datetimeFormats: { en: i18n.global.getDateTimeFormat('en') },
+  }),
+]
 const mounted: VueWrapper[] = []
 
 export function open(

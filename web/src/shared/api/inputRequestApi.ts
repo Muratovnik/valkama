@@ -18,6 +18,7 @@ import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
 import { WEB_AUTHOR } from '@/shared/api/webAuthor.ts'
 
 export class InputRequestError extends Error {
+  readonly detail: string
   readonly code: string
   /** The server's bracketed word on why, such as `item_closed`; empty when it gave none. */
   readonly reason: string
@@ -25,9 +26,18 @@ export class InputRequestError extends Error {
   /** What an answer that cancels work would close, handed back to be confirmed by its token. */
   readonly cancelList: CancelList | null
 
-  constructor(code: string, status: number, reason = '', cancelList: CancelList | null = null) {
+  constructor(
+    code: string,
+    status: number,
+    {
+      reason = '',
+      cancelList = null,
+      detail = '',
+    }: { cancelList?: CancelList | null; detail?: string; reason?: string } = {},
+  ) {
     super(code)
     this.name = 'InputRequestError'
+    this.detail = detail
     this.code = code
     this.reason = reason
     this.status = status
@@ -43,8 +53,11 @@ async function request(url: string, init?: RequestInit): Promise<unknown> {
     throw new InputRequestError(
       refusal?.error.code ?? (listed ? 'cancel_list' : 'request_failed'),
       response.status,
-      /^\[([a-z_]+)\]/u.exec(refusal?.error.message ?? '')?.[1],
-      listed,
+      {
+        reason: /^\[([a-z_]+)\]/u.exec(refusal?.error.message ?? '')?.[1],
+        cancelList: listed,
+        detail: refusal?.error.message,
+      },
     )
   }
   return payload

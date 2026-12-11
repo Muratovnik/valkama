@@ -22,6 +22,12 @@ export const workItemFacetMessages = {
       heldWorking: 'Held by {holder} — working on it',
       heldElsewhere: 'Held by {holder} — working on other items',
       heldAsking: 'Held by {holder} — asking a person for a permission or an answer',
+      waitReason: {
+        permission: 'Held by {holder} · permission requested',
+        question: 'Held by {holder} · answer requested',
+        quota: 'Held by {holder} · waiting to continue after a quota limit',
+        unknown: 'Held by {holder} · input needed, reason unknown',
+      },
       heldWaiting: 'Held by {holder} — waiting for a person',
       waiting: 'Waiting on {reference}',
       // An executor's sign, named by its client wherever it stands: a tile, a card's holder.
@@ -81,6 +87,12 @@ export const workItemFacetMessages = {
       heldWorking: 'Держит {holder} — работает над ней',
       heldElsewhere: 'Держит {holder} — работает над другими задачами',
       heldAsking: 'Держит {holder} — спрашивает человека: ждёт разрешения или ответа',
+      waitReason: {
+        permission: 'Держит {holder} · требуется разрешение',
+        question: 'Держит {holder} · нужен ответ',
+        quota: 'Держит {holder} · требуется продолжить после лимита',
+        unknown: 'Держит {holder} · нужен человек, причина неизвестна',
+      },
       heldWaiting: 'Держит {holder} — ждёт человека',
       waiting: 'Ждёт {reference}',
       client: {

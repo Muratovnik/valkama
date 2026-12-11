@@ -106,7 +106,7 @@ export const LINE_BUDGET = new Map([
   ['pages/settings/components/SettingsGeneral.vue', 1],
   ['pages/settings/components/SettingsSheet.vue', 1],
   ['pages/settings/components/SettingsRow.vue', 1],
-  ['pages/settings/components/installation-health.css', 5],
+  ['pages/settings/components/installation-health.css', 1],
   // The status edge of the note that the period before could not be read, as the degraded banner's.
   ['pages/analytics/components/SpendingUnread.vue', 1],
   // The divider between two quota windows of one account side by side: air alone left the moments

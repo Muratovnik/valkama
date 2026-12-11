@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import inspect
 import os
 import tempfile
 import unittest
@@ -10,7 +9,10 @@ from server import http_surface, store
 from server.planning import api as planning_api
 from server.planning import exact_api as planning_exact_api
 from server.planning import model, service
+from server.projects import project_registry
+from server.store_identity.metadata import read_store_metadata
 from tests.planning_fixtures import standing_in
+from tests.registry_fixtures import registry_bytes
 
 
 class PlanningApiTests(unittest.TestCase):
@@ -57,9 +59,11 @@ class PlanningApiTests(unittest.TestCase):
                 "/api/planning/requests",
                 "/api/planning/search",
                 "/api/planning/session/usage",
+                "/api/planning/space-changes",
                 "/api/planning/space/form",
                 "/api/planning/space/key",
                 "/api/planning/spaces",
+                "/api/planning/turn-results",
                 "/api/planning/volumes",
                 "/api/planning/work-item",
                 "/api/planning/work-item/chain",
@@ -606,20 +610,43 @@ class PlanningRouteDispatchTests(unittest.TestCase):
         self.assertIsNotNone(boundary)
         assert boundary is not None
         self.assertIs(http_surface._planning_exact_read, boundary.handler)
-        self.assertIn(
-            "item_loader=_card_record",
-            inspect.getsource(http_surface._planning_exact_read),
-        )
-        self.assertIn(
-            "planning_service.get_work_item(",
-            inspect.getsource(http_surface._card_record),
-        )
-        # And the handler really does demand one, which is what makes passing it
-        # the fix rather than a decoration.
-        self.assertIn(
-            "the work item endpoint requires Planning's own loader",
-            inspect.getsource(planning_exact_api.handle_get),
-        )
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, "board.sqlite3")
+            with (
+                mock.patch.dict(os.environ, {"VALKAMA_DB": path}),
+                mock.patch.object(
+                    project_registry, "_read_registry_bytes", return_value=registry_bytes([])
+                ),
+            ):
+                conn = store.connect()
+                try:
+                    service.create_planning_space(conn, name="Routes", key="RT")
+                    item = service.create_work_item(
+                        conn, space="RT", title="Bound to the requested store"
+                    )
+                    conn.commit()
+                    params = {
+                        "scope_kind": ["space"],
+                        "space_key": ["RT"],
+                        "data_scope_id": [read_store_metadata(conn)["data_scope_id"]],
+                        "reference": [item["reference"]],
+                    }
+                    call = http_surface._Call(
+                        conn, planning_exact_api.WORK_ITEM_PATH, "", params, {}
+                    )
+                    with mock.patch.object(
+                        service, "get_work_item", wraps=service.get_work_item
+                    ) as get:
+                        result = boundary.handler(call)
+                        get.assert_called_once_with(
+                            conn, item["reference"], agents=True, participants=True
+                        )
+                    assert result is not None and not isinstance(result, http_surface._Raw)
+                    self.assertEqual(200, result[0])
+                    with self.assertRaisesRegex(TypeError, "requires Planning's own loader"):
+                        planning_exact_api.handle_get(conn, path, call.path, params)
+                finally:
+                    conn.close()
 
 
 if __name__ == "__main__":  # pragma: no cover - unittest discovery owns this

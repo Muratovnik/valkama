@@ -172,7 +172,7 @@ describe('the view menu and a saved view this build does not read', () => {
 })
 
 /** The menu of a board offering every grouping, in the order given. */
-function ordered(sort: { descending: boolean; key: 'created' | 'queue' | 'title' }) {
+function ordered(sort: { descending: boolean; key: 'created' | 'queue' | 'title' | 'waiting' }) {
   setActivePinia(createPinia())
   return mount(PlanningViewMenu, {
     props: {
@@ -210,10 +210,11 @@ describe('the view menu’s grouping and order', () => {
     expect(wrapper.emitted('group')).toEqual([['project']])
   })
 
-  it('offers the four orders and a direction that says what comes first', () => {
+  it('offers the five orders and a direction that says what comes first', () => {
     const wrapper = ordered({ key: 'created', descending: true })
     expect(choice(wrapper, 'sort').options.map((option) => option.value)).toEqual([
       'queue',
+      'waiting',
       'updated',
       'created',
       'priority',
@@ -237,7 +238,21 @@ describe('the view menu’s grouping and order', () => {
     ])
   })
 
-  it('names a list column’s order a header chose among the four', () => {
+  it('starts with the longest wait and offers the shortest first on reversal', () => {
+    const wrapper = ordered({ key: 'queue', descending: false })
+    const sorting = choice(wrapper, 'sort')
+    expect(sorting.options.find((option) => option.value === 'waiting')?.label).toBe(
+      'Time in state',
+    )
+    sorting.select('waiting')
+    expect(wrapper.emitted('sort')).toEqual([[{ key: 'waiting', descending: false }]])
+    const waiting = ordered({ key: 'waiting', descending: false })
+    expect(labels(waiting, 'direction')).toEqual(['Longest first', 'Shortest first'])
+    choice(waiting, 'direction').select('true')
+    expect(waiting.emitted('sort')).toEqual([[{ key: 'waiting', descending: true }]])
+  })
+
+  it('names a list column’s order a header chose alongside the five', () => {
     const wrapper = ordered({ key: 'title', descending: false })
     expect(choice(wrapper, 'sort').options.map((option) => option.value)).toContain('title')
     expect(choice(wrapper, 'sort').value).toBe('title')

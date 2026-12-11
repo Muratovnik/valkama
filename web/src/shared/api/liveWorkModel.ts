@@ -4,7 +4,7 @@
  * turn is running but on its other items (`held`), the session waits for a
  * person, or it has been silent for over a day. A waiting one says whether it is
  * `long`, silent for over four hours, and whether it `asks` a person in the
- * middle of a turn; only a silent one says since when. None carries a time that
+ * middle of a turn. An asking one carries the reason and time of its notice. None carries a time that
  * moves, so a frame of the stream changes when a state does and not with every
  * event. The read model carries the map, keyed by item id, with only the items
  * that have live work; the live-work frame (`liveFrameModel.ts`) carries the same
@@ -20,9 +20,18 @@ export const TIMELESS_LIVE_STATES = ['working', 'held', 'waiting'] as const
 /** A live state: what a session is doing on an item, or a session of its own. */
 export type LiveState = (typeof TIMELESS_LIVE_STATES)[number] | 'quiet'
 
+export const waitReasonSchema = enumField(['permission', 'question', 'quota', 'unknown'] as const)
+export type WaitReason = z.infer<typeof waitReasonSchema>
+
 const liveWorkSchema = z.union([
   strictObject({ state: enumField(['working', 'held'] as const) }),
-  strictObject({ state: z.literal('waiting'), long: z.boolean(), asks: z.boolean() }),
+  strictObject({
+    state: z.literal('waiting'),
+    long: z.boolean(),
+    asks: z.boolean(),
+    wait_reason: waitReasonSchema.optional(),
+    asked_at: boundedText(ISO, 96).optional(),
+  }),
   strictObject({ state: z.literal('quiet'), quiet_since: boundedText(ISO, 96) }),
 ])
 

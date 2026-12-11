@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { createReusableTemplate } from '@vueuse/core'
 
 import HistoryFilterBar from '@/widgets/work-item-inspector/components/HistoryFilterBar.vue'
 import { eventWords, stateNamer } from '@/widgets/work-item-inspector/utils/eventWords.ts'
@@ -8,12 +10,17 @@ import {
   groupHistory,
   matchesRecorded,
 } from '@/widgets/work-item-inspector/utils/historyRecords.ts'
-import { buildActivity } from '@/widgets/work-item-inspector/utils/inspectorActivity.ts'
+import {
+  buildActivity,
+  labelEditRuns,
+} from '@/widgets/work-item-inspector/utils/inspectorActivity.ts'
 import type { ActivityEntry } from '@/widgets/work-item-inspector/utils/inspectorActivity.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
+import { fetchHistoryEvent } from '@/shared/api/turnResultApi.ts'
 import { actorName, actorSession } from '@/shared/lib/actor.ts'
+import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { usePutOffDay } from '@/shared/lib/usePutOffDay.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
@@ -21,19 +28,23 @@ import RichText from '@/shared/ui/RichText.vue'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
 import SessionStart from '@/shared/ui/SessionStart.vue'
 import VButton from '@/shared/ui/VButton.vue'
+import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = withDefaults(
   defineProps<{
     item: WorkItem
+    eventId?: number
+    exactReadable?: boolean
     /** The card's questions as its discussion read them, which name a question's events. */
     questions?: readonly InputRequestEntry[]
     /** The card's workflow, whose states name a transition's key; none in a global scope. */
     workflow?: PlanningWorkflow | null
   }>(),
-  { questions: () => [], workflow: null },
+  { questions: () => [], workflow: null, exactReadable: false },
 )
 
+const [DefineRecord, DrawRecord] = createReusableTemplate<{ entry: ActivityEntry }>()
 const { t, te, locale } = useI18n()
 const query = ref('')
 const selected = ref<Record<string, string>>({ category: '', author: '' })
@@ -108,8 +119,46 @@ const groups = computed(() => {
         matchesRecorded([entry, title(entry), detail(entry), decisionMark(entry)], query.value),
     ),
     (entry) => entry.at,
-  )
+  ).map((group) => ({
+    ...group,
+    runs: labelEditRuns(group.records, Boolean(query.value.trim() || category || author)),
+  }))
 })
+const source = ref<ActivityEntry | null>(null)
+const sourceStatus = ref<'loading' | 'ready' | 'unavailable'>('loading')
+const sourceHead = ref<HTMLElement | null>(null)
+watch(
+  [() => props.eventId, () => props.item.work_item_id, () => props.exactReadable],
+  async ([id, item, readable], _, onCleanup) => {
+    const controller = new AbortController()
+    onCleanup(() => controller.abort())
+    source.value = null
+    sourceStatus.value = 'loading'
+    if (!id) return
+    if (!readable) {
+      sourceStatus.value = 'unavailable'
+      return
+    }
+    // Focus once at entry. A slow read never takes it back from someone already typing.
+    void nextTick(() => {
+      if (!controller.signal.aborted && sourceHead.value) placeFocus(sourceHead.value)
+    })
+    try {
+      const row = await fetchHistoryEvent(item, props.item.reference, id, controller.signal)
+      if (controller.signal.aborted) return
+      source.value = {
+        ...row,
+        key: `source-${id}`,
+        kind: 'event',
+        titleKey: `activity.${row.action}`,
+      }
+      sourceStatus.value = 'ready'
+    } catch {
+      if (!controller.signal.aborted) sourceStatus.value = 'unavailable'
+    }
+  },
+  { immediate: true },
+)
 function groupLabel(date: Date | null) {
   return date
     ? new Intl.DateTimeFormat(locale.value, { dateStyle: 'long' }).format(date)
@@ -127,13 +176,85 @@ function referenceValue(entry: ActivityEntry) {
   const value = entry.reference?.value ?? ''
   return value && value !== entry.detail ? value : ''
 }
+const eventStatus = computed(() =>
+  t(sourceStatus.value === 'loading' ? 'requests.hub.changesLoading' : 'requests.hub.originGone'),
+)
 </script>
 
 <template>
+  <DefineRecord v-slot="{ entry }">
+    <li
+      class="entry"
+      :data-kind="entry.kind"
+    >
+      <div class="entry-line">
+        <span class="entry-title">{{ title(entry) }}</span>
+        <span class="entry-at">{{ when(entry.at) }}</span>
+      </div>
+      <p
+        v-if="entry.point"
+        class="entry-point"
+      >
+        <VIcon
+          name="agent"
+          :size="14"
+        />
+        {{ decisionMark(entry) }}
+      </p>
+      <RichText
+        v-if="detail(entry)"
+        class="entry-detail"
+        :source="detail(entry)"
+      />
+      <p
+        v-if="referenceValue(entry)"
+        class="entry-reference"
+      >
+        <RichText
+          :source="referenceValue(entry)"
+          inline
+        />
+      </p>
+      <p
+        v-if="entry.author"
+        class="entry-author"
+      >
+        {{ actorName(entry.author) }}
+        <SessionStart
+          v-if="actorSession(entry.author)"
+          :session="actorSession(entry.author)"
+        />
+      </p>
+    </li>
+  </DefineRecord>
   <div
     class="activity"
     data-hint-walk
   >
+    <section
+      v-if="eventId"
+      class="history-group"
+    >
+      <h3
+        ref="sourceHead"
+        tabindex="-1"
+        class="entry-title"
+      >
+        {{ t('requests.hub.origin', { id: eventId }) }}
+      </h3>
+      <ol
+        v-if="source"
+        class="feed"
+      >
+        <DrawRecord :entry="source" />
+      </ol>
+      <p
+        v-else
+        role="status"
+      >
+        {{ eventStatus }}
+      </p>
+    </section>
     <HistoryFilterBar
       v-model:query="query"
       v-model:selected="selected"
@@ -154,51 +275,29 @@ function referenceValue(entry: ActivityEntry) {
         <!-- What happened, then what it was about, then who: the recorded
              substance is the row's second line, where it used to hide inside a
              "Recorded details" disclosure on every single row. -->
-        <li
-          v-for="entry in group.records"
-          :key="entry.key"
-          class="entry"
-          :data-kind="entry.kind"
+        <template
+          v-for="run in group.runs"
+          :key="run[0]!.key"
         >
-          <div class="entry-line">
-            <span class="entry-title">{{ title(entry) }}</span>
-            <span class="entry-at">{{ when(entry.at) }}</span>
-          </div>
-          <p
-            v-if="entry.point"
-            class="entry-point"
-          >
-            <VIcon
-              name="agent"
-              :size="14"
-            />
-            {{ decisionMark(entry) }}
-          </p>
-          <RichText
-            v-if="detail(entry)"
-            class="entry-detail"
-            :source="detail(entry)"
+          <DrawRecord
+            v-if="run.length === 1"
+            :entry="run[0]!"
           />
-          <p
-            v-if="referenceValue(entry)"
-            class="entry-reference"
-          >
-            <RichText
-              :source="referenceValue(entry)"
-              inline
-            />
-          </p>
-          <p
-            v-if="entry.author"
-            class="entry-author"
-          >
-            {{ actorName(entry.author) }}
-            <SessionStart
-              v-if="actorSession(entry.author)"
-              :session="actorSession(entry.author)"
-            />
-          </p>
-        </li>
+          <li v-else>
+            <VDisclosure>
+              <template #summary>{{
+                t('history.labelRun', { count: run.length, author: actorName(run[0]!.author) })
+              }}</template>
+              <ol class="feed">
+                <DrawRecord
+                  v-for="entry in run"
+                  :key="entry.key"
+                  :entry="entry"
+                />
+              </ol>
+            </VDisclosure>
+          </li>
+        </template>
       </ol>
     </section>
     <DataEmptyState

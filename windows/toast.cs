@@ -23,14 +23,15 @@
 // `check` prints {"setting": n}, `ToastNotifier.Setting` as a number: 0 is
 // Enabled, 1 DisabledForApplication, 2 DisabledForUser, 3 DisabledByGroupPolicy,
 // 4 DisabledByManifest. A refusal prints {"error": "..."} and exits 2 for input
-// this program does not accept, 3 for a failure in Windows. `show` and `remove`
-// run detached with nobody reading their output, so they also append one line
-// to %TEMP%\valkama-alerts.log, shared with the server's own lines.
+// this program does not accept, 3 for a failure in Windows. The emitter thread
+// reads a question's show acknowledgement. Other shows and removals are detached.
+// All of them append one line to %TEMP%\valkama-alerts.log.
 
 using System;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Threading;
 using Windows.Data.Json;
 using Windows.Data.Xml.Dom;
 using Windows.UI.Notifications;
@@ -184,8 +185,14 @@ static class ValkamaToast
             ? JsonValue.CreateStringValue(carried.Value.UtcDateTime.ToString(ExpiryFormat, CultureInfo.InvariantCulture))
             : JsonValue.CreateNullValue();
         answer["expired"] = JsonValue.CreateBooleanValue(expired);
+        bool watch = payload.GetNamedBoolean("watch_question", false);
         if (plan)
         {
+            if (watch)
+            {
+                // Inspect the same cancellation handle without showing or changing anything.
+                answer["delivery_open"] = JsonValue.CreateBooleanValue(QuestionOpen(toast.Tag));
+            }
             XmlElement root = document.DocumentElement;
             answer["launch"] = JsonValue.CreateStringValue(root.GetAttribute("launch"));
             answer["activation"] = JsonValue.CreateStringValue(root.GetAttribute("activationType"));
@@ -208,13 +215,60 @@ static class ValkamaToast
             answer["shown"] = JsonValue.CreateBooleanValue(false);
             return answer;
         }
+        bool shown = false;
         if (!expired)
         {
-            ToastNotificationManager.CreateToastNotifier(aumid).Show(toast);
+            if (toast.Tag.StartsWith("owner:", StringComparison.Ordinal))
+            {
+                WithQuestionGate(toast.Tag, delegate {
+                    if ((watch && !QuestionOpen(toast.Tag)) ||
+                        (expiry.HasValue && expiry.Value <= DateTimeOffset.UtcNow)) return;
+                    foreach (ToastNotification item in ToastNotificationManager.History.GetHistory(aumid))
+                    {
+                        if (item.Tag == toast.Tag && item.Group == toast.Group)
+                        {
+                            toast.SuppressPopup = true;
+                            break;
+                        }
+                    }
+                    ToastNotificationManager.CreateToastNotifier(aumid).Show(toast);
+                    shown = true;
+                });
+            }
+            else
+            {
+                ToastNotificationManager.CreateToastNotifier(aumid).Show(toast);
+                shown = true;
+            }
         }
-        answer["shown"] = JsonValue.CreateBooleanValue(!expired);
-        Log(expired ? "show skipped, expired: " + toast.Tag : "shown: " + toast.Tag);
+        answer["shown"] = JsonValue.CreateBooleanValue(shown);
+        Log((shown ? "shown: " : "show skipped: ") + toast.Tag);
         return answer;
+    }
+
+    static string CancelName(string tag)
+    {
+        return @"Local\Valkama.Question.Cancel." + tag.Substring(6);
+    }
+
+    static bool QuestionOpen(string tag)
+    {
+        EventWaitHandle cancelled;
+        if (!EventWaitHandle.TryOpenExisting(CancelName(tag), out cancelled)) return false;
+        using (cancelled) { return !cancelled.WaitOne(0); }
+    }
+
+    static void WithQuestionGate(string tag, Action action, int waitMs = 2000)
+    {
+        using (var gate = new Mutex(false, @"Local\Valkama.Question." + tag.Substring(6)))
+        {
+            bool entered;
+            try { entered = gate.WaitOne(waitMs); }
+            catch (System.Threading.AbandonedMutexException) { entered = true; }
+            if (!entered) throw new TimeoutException("Timed out waiting for the question notification.");
+            try { action(); }
+            finally { gate.ReleaseMutex(); }
+        }
     }
 
     static JsonObject Remove(JsonObject payload, bool plan)
@@ -223,9 +277,24 @@ static class ValkamaToast
             "remove", Text(payload, "aumid"), Text(payload, "tag"), Text(payload, "group"));
         if (!plan)
         {
-            ToastNotificationManager.History.Remove(
-                answer.GetNamedString("tag"), answer.GetNamedString("group"), answer.GetNamedString("aumid"));
-            Log("removed: " + answer.GetNamedString("tag"));
+            string tag = answer.GetNamedString("tag");
+            Action remove = delegate {
+                ToastNotificationManager.History.Remove(
+                    tag, answer.GetNamedString("group"), answer.GetNamedString("aumid"));
+            };
+            if (tag.StartsWith("owner:", StringComparison.Ordinal))
+            {
+                WithQuestionGate(tag, delegate {
+                    EventWaitHandle cancelled;
+                    if (EventWaitHandle.TryOpenExisting(CancelName(tag), out cancelled))
+                    {
+                        using (cancelled) { cancelled.Set(); }
+                    }
+                    remove();
+                }, 8000); // Longer than the sender's five-second acknowledgement timeout.
+            }
+            else { remove(); }
+            Log("removed: " + tag);
         }
         return answer;
     }

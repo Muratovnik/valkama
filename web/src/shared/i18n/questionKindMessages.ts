@@ -8,6 +8,48 @@
 export const questionKindMessages = {
   en: {
     kinds: {
+      sequence: 'One question at a time',
+      choose: 'Choose an answer',
+      effects: {
+        record: 'Sending records the chosen fields and comments for the requester.',
+        selected: 'Send “{answer}” for {reference}.',
+        review: {
+          accept: 'Complete {reference} if the review still applies.',
+          return: 'Return {reference} to work with your comments.',
+        },
+        condition: {
+          allow: 'Apply the proposed changes to the conditions on {reference}.',
+          keep: 'Keep the existing conditions on {reference}.',
+        },
+        confirm: {
+          confirm: 'Close {reference} and confirm its remaining conditions.',
+          leave: 'Leave {reference} open for the next session.',
+        },
+        return: {
+          do: 'Move {reference} to the ready queue.',
+          later: 'Defer {reference} until the selected date or item closes.',
+          drop: 'Cancel {reference} and record the reason.',
+        },
+        cancel: {
+          cancel: 'Cancel the work listed for {reference}.',
+          keep: 'Keep {reference} open.',
+        },
+        goal: {
+          do: 'Accept {reference} with its proposed work.',
+          later: 'Defer {reference} until the chosen condition.',
+          drop: 'Cancel {reference} and its listed work.',
+        },
+        task: {
+          do: 'Accept the proposed change to the task in its goal.',
+          later: 'Defer this task under its goal until the chosen condition.',
+          drop: 'Cancel the proposed task.',
+        },
+        triage: {
+          do: 'Take on the selected findings and take the unchecked ones out of this group.',
+          later: 'Defer the selected findings and take the unchecked ones out of this group.',
+          drop: 'Cancel this group and its selected findings. Unchecked findings move out of the group.',
+        },
+      },
       label: 'Kinds of question',
       tab: '{kind} {n}',
       all: 'All',
@@ -84,6 +126,48 @@ export const questionKindMessages = {
   },
   ru: {
     kinds: {
+      sequence: 'По одному вопросу',
+      choose: 'Выбрать ответ',
+      effects: {
+        record: 'После отправки автор вопроса получит выбранные ответы и комментарии.',
+        selected: 'Отправить ответ «{answer}» по задаче {reference}.',
+        review: {
+          accept: 'Завершить {reference}, если вопрос приёмки ещё применим.',
+          return: 'Вернуть {reference} в работу с вашими замечаниями.',
+        },
+        condition: {
+          allow: 'Применить предложенные изменения условий в {reference}.',
+          keep: 'Сохранить текущие условия в {reference}.',
+        },
+        confirm: {
+          confirm: 'Завершить {reference} и подтвердить оставшиеся условия.',
+          leave: 'Оставить {reference} открытой для следующей сессии.',
+        },
+        return: {
+          do: 'Перевести {reference} в очередь готовых задач.',
+          later: 'Отложить {reference} до выбранной даты или закрытия указанной карточки.',
+          drop: 'Отменить {reference} и сохранить основание.',
+        },
+        cancel: {
+          cancel: 'Отменить работу, перечисленную для {reference}.',
+          keep: 'Оставить {reference} открытой.',
+        },
+        goal: {
+          do: 'Принять {reference} с предложенной работой по цели.',
+          later: 'Отложить {reference} до выбранного условия.',
+          drop: 'Отменить {reference} и перечисленную работу внутри цели.',
+        },
+        task: {
+          do: 'Принять предложенное изменение задачи в цели.',
+          later: 'Отложить задачу внутри цели до выбранного условия.',
+          drop: 'Отменить предложенную задачу.',
+        },
+        triage: {
+          do: 'Принять отмеченные находки и вывести остальные из этой группы.',
+          later: 'Отложить отмеченные находки и вывести остальные из этой группы.',
+          drop: 'Отменить группу и отмеченные находки. Неотмеченные находки выйдут из группы.',
+        },
+      },
       label: 'Виды вопросов',
       tab: '{kind} {n}',
       all: 'Все',

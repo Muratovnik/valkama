@@ -93,6 +93,8 @@ export const inputRequestMessages = {
       youAnswered: 'You answered',
       answerMovedNothing:
         'This question no longer applies to {reference}: your answer is recorded and changed nothing.',
+      reviewEnded: 'The task is no longer in review.',
+      reviewSuperseded: 'A newer review question was asked for this task.',
       youDeclined: 'You declined',
       optionActions: {
         label: 'What choosing it does',
@@ -207,6 +209,8 @@ export const inputRequestMessages = {
       youAnswered: 'Вы ответили',
       answerMovedNothing:
         'Этот вопрос больше не относится к {reference}: ответ записан, но ничего не изменил.',
+      reviewEnded: 'Задача больше не на проверке.',
+      reviewSuperseded: 'У задачи есть более новый вопрос о проверке.',
       youDeclined: 'Вы отклонили',
       optionActions: {
         label: 'Что сделает этот выбор',

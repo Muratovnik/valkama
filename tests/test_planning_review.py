@@ -14,6 +14,7 @@ refusal's code is what an agent reads.
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import unittest
@@ -252,6 +253,44 @@ class TheOwnersAnswerTests(ReviewHarness):
         self.assertIsNotNone(started)
         self.assertEqual(started, self.started_at(), "it stays started")
         self.assertEqual(("ready: The third case fails", "user"), self.last_move())
+
+    def test_line_remarks_share_one_answer_without_mentions_or_code_in_the_alert(self) -> None:
+        from server.planning import person_events
+
+        asked = self.to_review()
+        anchor = {
+            "project": "demo",
+            "commit": "a" * 40,
+            "base": "b" * 40,
+            "path": "@owner.py",
+            "side": "new",
+            "start": 2,
+            "end": 2,
+        }
+        notes = [
+            {**anchor, "comment": "Review @person"},
+            {**anchor, "comment": "Check the guard", "quote": "sensitive_value = 7"},
+        ]
+        note = "Please correct both lines\n\n~~~valkama-review-v1\n" + json.dumps(notes) + "\n~~~"
+        body = self.answer(asked, answers={"answer": "return"}, note=note)
+        self.write(PERSON, ANSWER, body)
+        self.refused(PERSON, ANSWER, body)
+        self.assertEqual(self.request(asked)["note"], note)
+        self.assertEqual(self.last_move(), ("ready: Please correct both lines", "user"))
+        events = dict(
+            self.conn.execute(
+                "SELECT action,count(*) FROM work_item_events WHERE work_item_id=? GROUP BY action",
+                (self.item()["work_item_id"],),
+            )
+        )
+        self.assertEqual(events["request_answered"], 1)
+        self.assertNotIn("mentioned", events)
+        text = person_events._request_entry(
+            self.conn, "question_answered", "", "request_answered", asked
+        )
+        self.assertIn("Please correct both lines", text["text"])
+        self.assertNotIn("sensitive_value", text["text"])
+        self.assertNotIn("@person", text["text"])
 
     def test_a_guard_the_accepting_move_meets_refuses_the_answer(self) -> None:
         asked = self.to_review()

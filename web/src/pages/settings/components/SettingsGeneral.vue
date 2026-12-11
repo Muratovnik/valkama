@@ -19,8 +19,12 @@ import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import SelectionControl from '@/shared/ui/SelectionControl.vue'
 import ToggleSwitch from '@/shared/ui/ToggleSwitch.vue'
 
-defineProps<{ locale: string }>()
-const emit = defineEmits<{ locale: [locale: 'en' | 'ru'] }>()
+defineProps<{ locale: string; quotaFocused?: boolean }>()
+const emit = defineEmits<{
+  'diagnostics': []
+  'locale': [locale: 'en' | 'ru']
+  'quota-write': [write: Promise<void>]
+}>()
 const { t } = useI18n()
 const { settings } = storeToRefs(useSettingsStore())
 
@@ -103,7 +107,12 @@ function emitLocale(value: string) {
       <SettingsOpening class="settings-general-group" />
 
       <SettingsAccounts class="settings-general-group" />
-      <SettingsQuota class="settings-general-group" />
+      <SettingsQuota
+        class="settings-general-group"
+        :focused="quotaFocused"
+        @writing="(write) => emit('quota-write', write)"
+        @diagnostics="emit('diagnostics')"
+      />
     </SettingsSheet>
   </section>
 </template>

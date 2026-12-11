@@ -15,8 +15,8 @@
  */
 import type { ItemEntry, LiveEntry, SessionEntry } from '@/widgets/app-nav/utils/liveList.ts'
 
-import type { LiveState } from '@/shared/api/liveWorkModel.ts'
-import { liveSign } from '@/shared/lib/liveSign.ts'
+import type { LiveState, WaitReason } from '@/shared/api/liveWorkModel.ts'
+import { liveSign, noticeTimeFormat } from '@/shared/lib/liveSign.ts'
 
 const MINUTE = 60_000
 
@@ -44,6 +44,7 @@ interface Live {
   asks: boolean
   since: string | null
   state: LiveState | null
+  wait_reason?: WaitReason
 }
 
 const liveOf = (entry: LiveEntry): Live => (entry.kind === 'item' ? entry.row : entry.session)
@@ -51,6 +52,7 @@ const liveOf = (entry: LiveEntry): Live => (entry.kind === 'item' ? entry.row : 
 /** What a session on view is doing, in one word: working, asking or waiting. */
 function doing(t: Words['t'], live: Live): string {
   const sign = liveSign(live.state, live.asks)
+  if (sign === 'asks' && live.wait_reason) return t(`liveWork.waitReason.${live.wait_reason}`)
   return sign === null ? '' : t(`liveWork.doing.${sign}`)
 }
 
@@ -123,8 +125,13 @@ function stateSentence(words: Words, entry: LiveEntry, now: number): string {
   const live = liveOf(entry)
   const sign = liveSign(live.state, live.asks)
   const span = spanSince(t, live.since, now)
-  const state = span ? t('liveWork.during', { state: t(`liveWork.doing.${sign}`), span }) : ''
-  return t(`liveWork.means.${sign}`, { state: state || t(`liveWork.doing.${sign}`) })
+  const label = doing(t, live)
+  const state = span ? t('liveWork.during', { state: label, span }) : label
+  if (sign === 'asks' && live.wait_reason && live.since) {
+    const time = words.d(new Date(live.since), noticeTimeFormat)
+    return t('liveWork.noticeAt', { state, time })
+  }
+  return t(`liveWork.means.${sign}`, { state })
 }
 
 /**

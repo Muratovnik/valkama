@@ -25,6 +25,8 @@ import {
 import ReplyComposer from '@/features/discussion-thread/components/ReplyComposer.vue'
 import type { ThreadParent } from '@/features/discussion-thread/composables/useThreadWrites.ts'
 
+import NoticeDelivery from '@/entities/work-item/components/NoticeDelivery.vue'
+
 import { actorName, actorSession } from '@/shared/lib/actor.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
@@ -66,6 +68,7 @@ const {
   reachedAgain,
   replies: drafts,
   sendReply,
+  setReply,
   show,
   unmarked,
 } = injectThreadForms()
@@ -92,7 +95,7 @@ watch(reachedAgain, () => composer.value?.takeFocus())
 const replyError = computed(() => errorAt(props.threadKey, 'reply'))
 const text = computed({
   get: () => drafts.value[props.threadKey] ?? '',
-  set: (value) => (drafts.value[props.threadKey] = value),
+  set: (value) => setReply(props.threadKey, value),
 })
 const mark = computed({
   get: () => marks.value[props.threadKey] ?? false,
@@ -122,6 +125,7 @@ function send() {
 function retryMark() {
   if (props.root !== null) markAgain(props.threadKey, props.root)
 }
+const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.author_session)
 </script>
 
 <template>
@@ -158,6 +162,8 @@ function retryMark() {
             class="reply-meta"
             :when="when(reply.at)"
             :session="sessionOf(reply)"
+            :identity="replyIdentity(reply)"
+            :author-label="authorOf(reply)"
             :after="waitingOf(reply)"
             >{{ authorOf(reply) }}</MetaLine
           >
@@ -183,6 +189,7 @@ function retryMark() {
           :text="reply.body"
           :lines="6"
         />
+        <NoticeDelivery :receipts="reply.delivery" />
         <InspectorEntrySteps
           :busy="busy"
           :entry="reply"

@@ -9,6 +9,7 @@
 
 import { validateCommentResolved, validateCommentWritten } from '@/shared/api/commentWriteModel.ts'
 import type { CommentResolved, CommentWritten } from '@/shared/api/commentWriteModel.ts'
+import { z } from '@/shared/api/contract.ts'
 import { readCancelList } from '@/shared/api/inputRequestAction.ts'
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
 import { validateLiveFrame } from '@/shared/api/liveFrameModel.ts'
@@ -301,6 +302,23 @@ export async function fetchWorkItem(reference: string, space: PlanningSpaceRef):
 
 // -- writes ------------------------------------------------------------------
 
+const markReceipt = z.object({
+  work_item_id: z.string(),
+  applied: z.object({ triage_seen: z.object({ seen_at: z.iso.datetime({ offset: true }) }) }),
+})
+
+/** A revision-bound review of one card. Advance only after the store confirms its mark. */
+export async function markTriageReviewed(id: string, revision: number): Promise<void> {
+  const answer = await write('/api/planning/work-item/apply', {
+    id,
+    expected_revision: revision,
+    triage_seen: true,
+  })
+  const receipt = markReceipt.safeParse(answer)
+  if (!receipt.success || receipt.data.work_item_id !== id)
+    throw Object.assign(new Error('Invalid triage receipt'), { code: 'contract_invalid' })
+}
+
 export type CreateWorkItem = {
   space: string
   title: string
@@ -453,6 +471,24 @@ export async function updateWorkItemFacts(input: {
   priority?: string
 }): Promise<WorkItem> {
   return validateWorkItemRecord(await write('/api/planning/work-item/update', { ...input }))
+}
+
+/** A previewed field edit must not cause a workflow transition when a label rule fires. */
+export async function updateReviewedField(
+  id: string,
+  revision: number,
+  field: 'priority' | 'add_label' | 'remove_label',
+  value: string,
+): Promise<WorkItem> {
+  const item = validateWorkItemRecord(
+    await write('/api/planning/work-item/reviewed-field', {
+      id,
+      expected_revision: revision,
+      [field]: value,
+    }),
+  )
+  if (item.work_item_id !== id) throw new Error('Unexpected edited work item')
+  return item
 }
 
 export async function publishWorkItemReport(input: {

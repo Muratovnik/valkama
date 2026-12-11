@@ -7,7 +7,7 @@ import { createI18n } from 'vue-i18n'
 import { describe, expect, it } from 'vitest'
 
 import type { ItemEntry, LiveEntry } from '@/widgets/app-nav/utils/liveList.ts'
-import { rowHidden, rowSentence } from '@/widgets/app-nav/utils/liveWords.ts'
+import { rowHidden, rowSentence, secondLine } from '@/widgets/app-nav/utils/liveWords.ts'
 import type { Words } from '@/widgets/app-nav/utils/liveWords.ts'
 
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
@@ -66,6 +66,33 @@ describe('the hint a row adds to what it draws', () => {
     const entry = item('MAIN-2', null, { state: 'waiting', asks: true, since: ago(30_000) })
     expect(rowHidden(words, entry, NOW, 1)).toBe('asking')
   })
+
+  it.each([
+    ['permission', 'awaiting permission'],
+    ['question', 'awaiting an answer'],
+    ['quota', 'awaiting quota confirmation'],
+    ['unknown', 'needs input · reason unknown'],
+  ] as const)(
+    'shows the reported %s wait on an item and on an unattached session',
+    (reason, label) => {
+      const waiting = {
+        state: 'waiting' as const,
+        asks: true,
+        wait_reason: reason,
+        since: ago(5 * MINUTE),
+      }
+      const entries: LiveEntry[] = [
+        item('MAIN-2', null, waiting),
+        { kind: 'session', session: liveSession('0102', waiting) },
+      ]
+      for (const entry of entries) {
+        expect(secondLine(words.t, entry, NOW)).toContain(label)
+        expect(rowSentence(words, entry, NOW)).toContain('client notification at')
+      }
+      const resumed = item('MAIN-2', null, { state: 'working', since: ago(MINUTE) })
+      expect(secondLine(words.t, resumed, NOW)).toBe('working 1\u{A0}min')
+    },
+  )
 
   it('says that a row the frame dropped ended its work, since its row draws no state', () => {
     const entry: ItemEntry = {

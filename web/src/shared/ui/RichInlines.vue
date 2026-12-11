@@ -135,6 +135,7 @@ function releaseKey(event: KeyboardEvent, reference: TextReference) {
   event.preventDefault()
   resolve(reference)?.open()
 }
+const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.value : undefined)
 </script>
 
 <template>
@@ -178,6 +179,7 @@ function releaseKey(event: KeyboardEvent, reference: TextReference) {
         class="rich-reference"
         :class="{ identifier: isId(node), copies: linkFor(node.reference)?.copies }"
         :href="hrefOf(node.reference)"
+        :data-open-reference="itemReference(node.reference)"
         :role="roleOf(node.reference)"
         :tabindex="tabStopOf(node.reference)"
         :aria-description="describedAs(node.reference)"

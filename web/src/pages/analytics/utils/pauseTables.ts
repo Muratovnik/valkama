@@ -13,9 +13,10 @@ export interface PauseFigures {
   backgroundCold: number | null
   backgroundRequests: number | null
   cold: number
-  cost: number
+  cost: number | null
   readShare: number | null
   requests: number
+  unpricedRequests: number
   writeShare: number | null
 }
 
@@ -47,7 +48,8 @@ function figuresOf(rows: readonly PauseRow[], backgroundKnown: boolean): PauseFi
   const figures: PauseFigures = {
     requests: 0,
     cold: 0,
-    cost: 0,
+    cost: null,
+    unpricedRequests: 0,
     readShare: null,
     writeShare: null,
     backgroundRequests: backgroundKnown ? 0 : null,
@@ -59,7 +61,10 @@ function figuresOf(rows: readonly PauseRow[], backgroundKnown: boolean): PauseFi
     written += row.cache_write_5m_tokens + row.cache_write_1h_tokens
     figures.requests += row.requests
     figures.cold += row.cold_requests
-    figures.cost += row.estimated_api_cost_usd
+    figures.unpricedRequests += row.unpriced_requests
+    if (row.requests > row.unpriced_requests) {
+      figures.cost = (figures.cost ?? 0) + row.estimated_api_cost_usd
+    }
     if (backgroundKnown) {
       figures.backgroundRequests =
         (figures.backgroundRequests ?? 0) + (row.background_requests ?? 0)

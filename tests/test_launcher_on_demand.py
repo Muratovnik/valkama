@@ -5,6 +5,8 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import ntpath
+import os
 import subprocess
 import tempfile
 import types
@@ -25,6 +27,23 @@ class OnDemandCase(unittest.TestCase):
         directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name).resolve()
+        if os.name != "nt":
+            # Only the disposable interpreters live on the host filesystem.
+            # Keep Windows comparisons and parsing for process inventory.
+            paths = mock.Mock(wraps=ntpath)
+
+            def temporary(path: str) -> bool:
+                return path.startswith(str(self.root) + os.sep)
+
+            def absolute(path: str) -> bool:
+                return ntpath.isabs("T:" + path if temporary(path) else path)
+
+            def join(folder: str, name: str) -> str:
+                return (os.path if temporary(folder) else ntpath).join(folder, name)
+
+            paths.isabs.side_effect = absolute
+            paths.join.side_effect = join
+            self.enterContext(mock.patch.object(launcher, "ntpath", paths))
         self.checkout = make_checkout(self.root / "checkout")
         self.directory = self.root / "bin"
         self.releases = self.root / "releases"

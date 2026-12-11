@@ -13,10 +13,13 @@ import { useWorkItemPreviewWords } from '@/entities/work-item/composables/useWor
 import type { WorkItemPreviewSubject } from '@/entities/work-item/composables/useWorkItemPreviewWords.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
+import { planningWorkItemRef } from '@/shared/api/platformPlanningRefs.ts'
+import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { i18n as appI18n, messages, pluralRules } from '@/shared/i18n/index.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 
 import { boardItem } from '../fixtures/board.ts'
+import { present } from '../support/present.ts'
 
 afterEach(() => {
   document.body.innerHTML = ''
@@ -210,6 +213,22 @@ describe('WorkItemPreview', () => {
       'BUTTON',
       'BUTTON',
     ])
+  })
+
+  it('copies the exact attached preview rather than another card of the same number', async () => {
+    const space_ref = { data_scope_id: '66666666-6666-4666-8666-666666666666', space_key: 'MAIN' }
+    const target = { reference: 'MAIN-1394', space_ref, writable: false }
+    const wrapper = card({ item: CLAIMED, target })
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+    try {
+      await wrapper.get('button.identity-link').trigger('click')
+      expect(write).toHaveBeenCalledTimes(1)
+      const route = parsePlatformRoute(present(write.mock.calls[0]?.[0], 'copied link'))
+      expect(planningWorkItemRef(route.entity)).toEqual({ space_ref, reference: 'MAIN-1394' })
+    } finally {
+      write.mockRestore()
+      wrapper.unmount()
+    }
   })
 
   it('speaks in Russian with the same words as the board', () => {

@@ -72,3 +72,35 @@ by the Python standard library. This boundary protects the loopback web surface
 from hostile sites and DNS rebinding; it does not isolate malicious native code
 already running as the same OS user, which can read the same user-owned runtime
 files and process memory.
+
+## Session transcripts
+
+`GET /api/session-transcript` accepts a local session identity and an optional
+child identity. It requires the listener's own host and a same-origin browser
+fetch. The server resolves the file and checks its identity on each read.
+A page cursor or detail token does not grant access to a different session.
+The endpoint accepts no file path. Responses are marked `no-store`.
+
+The viewer reads bounded windows of the original JSONL file. It does not
+import the journal into the planning store or log message bodies. The
+existing transcript archive and its retention policy are separate. Visible
+messages and tool output are private, untrusted text and can still include
+secrets. Same-origin checks do not protect against another process running
+as the same operating system user.
+
+## Sharing a reproduction
+
+Use the [review exercise](planning.md#review-exercise) to reproduce a problem
+without sharing live planning data. Exports omit connection settings and archived
+transcripts, but task titles, comments and answers are still private text.
+Backups are recovery files, unsuitable for attaching to an issue.
+
+The commit viewer reads an explicitly attached revision from a registered
+repository. It requests a single listed file at a time. Binary patches return
+no text. Some common credential files and credential patterns are withheld.
+This cannot recognize arbitrary confidential data. Review a selected quotation
+before submitting it as feedback.
+
+For a security issue use the private advisory route in
+[Contributing](../../CONTRIBUTING.md#reporting-a-bug). Keep credentials and
+private repository content out of the report.

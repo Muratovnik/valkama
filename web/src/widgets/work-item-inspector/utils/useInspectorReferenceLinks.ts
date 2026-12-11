@@ -10,6 +10,7 @@ import { useDocumentLinks } from '@/entities/project-document/documentLinks.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { provideReferenceLinks, referenceSpaceKey } from '@/shared/lib/referenceLinks.ts'
 import type { ReferenceLink } from '@/shared/lib/referenceLinks.ts'
+import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 
 type Ref = WorkItem['refs'][number]
 
@@ -79,7 +80,9 @@ export function useInspectorReferenceLinks(options: {
     }
   }
 
+  const { local } = useTranscriptOpening()
   provideReferenceLinks((reference, parent) => {
+    if (reference.kind === 'session' && !local()) return null
     if (reference.kind === 'document') return documents(reference)
     if (reference.kind === 'work-item') return workItem(reference.value, parent(reference))
     if (reference.kind === 'commit') return written(reference.value)

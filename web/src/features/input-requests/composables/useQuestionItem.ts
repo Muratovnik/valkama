@@ -3,6 +3,8 @@ import type { Ref } from 'vue'
 
 import { useElementVisibility } from '@vueuse/core'
 
+import { targetIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
+
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
@@ -11,7 +13,8 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
  * The card a question is about, for a kind whose content is the card itself: a review's outcome,
  * a goal's description and conditions, a task's description. The question carries none of them.
  *
- * It is read once, when the question first comes into view, so a list of a hundred questions
+ * It is read when the question first comes into view. A visible review also reads again with a
+ * refreshed queue entry, since other edits can invalidate its runs. A list of a hundred questions
  * reads the cards of those the person reaches and not every one at its opening. A read that fails
  * says so in the content; the question can still be answered from its own words.
  */
@@ -19,22 +22,33 @@ export function useQuestionItem(
   entry: () => InputRequestEntry,
   wanted: () => boolean,
   element: Readonly<Ref<HTMLElement | null>>,
+  liveReview: () => boolean = () => false,
 ) {
   const item = shallowRef<WorkItem | null>(null)
   const failed = shallowRef(false)
   const seen = useElementVisibility(element)
   let read = ''
+  let generation = 0
   watch(
-    [seen, () => entry().request.reference, wanted],
-    async ([visible, reference, want]) => {
-      if (!visible || !want || read === reference) return
-      read = reference
+    [seen, entry, wanted],
+    async ([visible, current, want]) => {
+      const key = targetIdentity(current.target)
+      if (key !== read) {
+        generation += 1
+        item.value = null
+      }
+      if (!visible || !want || (key === read && !liveReview())) return
+      read = key
+      const token = ++generation
       failed.value = false
       try {
-        const found = await fetchWorkItem(reference, entry().target.space_ref)
-        if (read === reference) item.value = found
+        const found = await fetchWorkItem(current.request.reference, current.target.space_ref)
+        if (token === generation) item.value = found
       } catch {
-        if (read === reference) failed.value = true
+        if (token === generation) {
+          failed.value = true
+          item.value = null
+        }
       }
     },
     { immediate: true },

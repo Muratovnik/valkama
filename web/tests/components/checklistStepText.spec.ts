@@ -92,6 +92,16 @@ describe('a checklist step’s text', () => {
     wrapper.unmount()
   })
 
+  it('lands on the condition requested from review without ticking it', async () => {
+    const wrapper = overview(true)
+    const inspector = wrapper.getComponent(InspectorOverview)
+    await inspector.vm.revealStep(STEP)
+    expect(document.activeElement).toBe(wrapper.get('label.step-text').element)
+    expect(wrapper.get('[role="checkbox"]').attributes('aria-checked')).toBe('false')
+    expect(inspector.emitted('tick')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('names the discuss button by the step’s words, not its markdown', () => {
     const wrapper = overview(true)
     expect(wrapper.get('.step-discuss').attributes('aria-label')).toBe(

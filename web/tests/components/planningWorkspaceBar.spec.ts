@@ -103,7 +103,7 @@ describe('the work bar', () => {
     expect(wrapper.find('[aria-label="Work queue"]').exists()).toBe(false)
   })
 
-  it('offers the grouping in the view’s menu only while the board is on the stage', async () => {
+  it('offers the groupings of the current view and keeps keyboard help on the graph', async () => {
     const wrapper = bar({ grouping: 'goal' })
     const { grouping } = viewMenu(wrapper)
     expect(grouping).toMatchObject({ label: 'Grouping', value: 'goal' })
@@ -114,10 +114,21 @@ describe('the work bar', () => {
     expect(viewMenu(wrapper).grouping?.value).toBe('none')
     viewMenu(wrapper).grouping?.select('goal')
     expect(wrapper.emitted('group')).toEqual([['none'], ['goal']])
-    // The list and the graph are not grouped: the menu says nothing of it there.
-    await wrapper.setProps({ grouping: null })
-    expect(viewMenu(wrapper).grouping).toBeUndefined()
-    expect(viewMenu(wrapper).entries.map((entry) => entry.key)).toEqual(['save'])
+    await wrapper.setProps({ view: 'list', groupings: ['none', 'goal', 'project'] })
+    expect(viewMenu(wrapper).grouping?.options.map((option) => option.label)).toEqual([
+      'No grouping',
+      'By goal',
+      'By project',
+    ])
+    await wrapper.setProps({ view: 'graph', grouping: null, groupings: [] })
+    const graph = viewMenu(wrapper)
+    expect(graph.grouping).toBeUndefined()
+    expect(graph.entries.map((entry) => entry.key)).toEqual(['help', 'save'])
+    const help = graph.entries[0]
+    if (help?.kind !== 'action') throw new Error('No shortcut guide')
+    expect(help).toMatchObject({ label: 'Keyboard shortcuts · ?', opens: true })
+    help.select()
+    expect(wrapper.emitted('help')).toEqual([[]])
   })
 
   it.each([

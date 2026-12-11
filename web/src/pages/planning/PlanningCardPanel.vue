@@ -31,6 +31,7 @@ type InspectorProps = InstanceType<typeof WorkItemInspector>['$props']
 export type PlanningCardProps = Pick<
   InspectorProps,
   | 'agentsToken'
+  | 'historyEvent'
   | 'kind'
   | 'onChain'
   | 'onChanged'
@@ -43,12 +44,17 @@ export type PlanningCardProps = Pick<
   | 'reference'
   | 'refreshToken'
   | 'resourceRef'
+  | 'neighbours'
+  | 'timing'
+  | 'triageQueue'
+  | 'triageFocus'
   | 'spaceReading'
   | 'workflow'
   | 'writable'
 > & {
   /** The card's `question-taken`, by a name a host's object can write without quotes. */
   onQuestionTaken?: InspectorProps['onQuestion-taken']
+  onTriageNext?: InspectorProps['onTriage-next']
 }
 
 const props = defineProps<{
@@ -115,7 +121,13 @@ defineExpose({ close, openFrom })
       :own-chain="card.ownChain"
       :opens-on="card.opensOn"
       :kind="card.kind"
+      :history-event="card.historyEvent"
+      :timing="card.timing"
+      :neighbours="card.neighbours"
       :question-asked="card.questionAsked"
+      :triage-queue="card.triageQueue"
+      :triage-focus="card.triageFocus"
+      @triage-next="card.onTriageNext"
       @back="trail.goBack"
       @changed="card.onChanged"
       @chain="card.onChain"

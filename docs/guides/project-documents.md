@@ -5,6 +5,12 @@ when it lies inside a registered project; registering one is described under
 [Project registry](configuration.md#project-registry). This guide says what
 opens and where, then gives the routes the page uses for it.
 
+A work item's Relations section offers **Check plan section** for a Markdown
+source with a heading fragment or a `#kb:…` anchor. The check reads the current
+file using the same project boundary as the viewer. It reports whether the
+anchor occurs once, is missing or is repeated. A file or project that could
+not be read has its own status. Run the check again after a plan changes.
+
 ## Opening a path from a work item
 
 A path to a project's file or folder in a work item's text, or a Markdown link to

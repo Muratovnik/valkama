@@ -24,6 +24,7 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{
   item: WorkItem
   writable: boolean
+  space?: string
   /** Reads the card again after a change, done once what it shows is the change. */
   reread: () => Promise<unknown>
 }>()
@@ -199,6 +200,7 @@ async function remove(link: Link) {
               <button
                 class="link-open"
                 type="button"
+                :data-open-reference="link.reference"
                 @click="emit('open', link.reference)"
               >
                 <span class="link-reference">{{ link.reference }}</span>
@@ -259,7 +261,10 @@ async function remove(link: Link) {
       @open="(reference) => emit('open', reference)"
     />
 
-    <InspectorEvidence :item="item" />
+    <InspectorEvidence
+      :item="item"
+      :space="space"
+    />
   </div>
 </template>
 <style scoped>

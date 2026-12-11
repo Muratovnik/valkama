@@ -8,7 +8,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { basename, extname, join, relative } from 'node:path'
+import { extname, join, relative, win32 } from 'node:path'
 
 import type { Locator, Page, TestInfo } from '@playwright/test'
 import { test } from '@playwright/test'
@@ -47,7 +47,7 @@ export function staleRuns(names: readonly string[], keep: number): string[] {
 
 /** The spec a file is: `tests/browser/production-list.spec.ts` is `production-list`. */
 function specName(file: string): string {
-  return basename(file).replace(/\.spec\.[cm]?[jt]s$/u, '')
+  return win32.basename(file).replace(/\.spec\.[cm]?[jt]s$/u, '')
 }
 
 /**

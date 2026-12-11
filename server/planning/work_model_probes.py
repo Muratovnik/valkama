@@ -62,6 +62,7 @@ _ROWS: dict[str, dict[str, object]] = {
     # The event it marks is the new rowid each probe takes.
     "agent_decisions": {"point": "decision", "what": "probe"},
     "analytics_surface_uses": {"day": "0001-01-01", "kind": "page_open", "count": 1},
+    "analytics_tunnel_reads": {"minute": 1, "count": 1},
     "commits": {"project_id": _NEW, "hash": "0" * 40, "reported_at": "probe"},
     "execution_sessions": {"execution_id": _NEW, "session_id": _NEW, "relation": "launched"},
     "executions": {
@@ -163,6 +164,23 @@ _ROWS: dict[str, dict[str, object]] = {
         "basis": "accepted",
         "taken_at": "probe",
     },
+    "work_item_check_receipts": {
+        "work_item_id": _NEW,
+        "client": "codex",
+        "session_id": _NEW,
+        "agent_id": "",
+        "tool_use_id": _NEW,
+        "project_id": "project",
+        "worktree": "root",
+        "command": "pytest",
+        "exit_code": 0,
+        "failed": 0,
+        "revision": 0,
+        "head": "",
+        "fingerprint": "",
+        "dirty_paths": "[]",
+        "conditions": "{}",
+    },
     "work_item_comments": {"work_item_id": _NEW, "body": "probe"},
     "work_item_commits": {"work_item_id": _NEW, "commit_id": 0, "attached_by": "server"},
     "work_item_deferrals": {
@@ -254,6 +272,10 @@ _WRITTEN: dict[tuple[str, str], tuple[_Values, _Values]] = {
         "analytics_surface_uses",
         "day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'",
     ): (({"day": "1-01-01"},), ()),
+    ("analytics_tunnel_reads", "typeof(count) = 'integer' AND count > 0"): (
+        ({"count": 0}, {"count": 1.5}),
+        ({"count": 1},),
+    ),
     ("analytics_surface_uses", "typeof(count) = 'integer' AND count > 0"): (
         ({"count": 0}, {"count": 1.5}),
         (),

@@ -38,6 +38,7 @@ import WorkItemCopyButtons from '@/entities/work-item/components/WorkItemCopyBut
 import { useWorkItemCopy } from '@/entities/work-item/composables/useWorkItemCopy.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { sourceDocument } from '@/shared/lib/textReferences.ts'
 import type { PlanningSpaceEntityRef } from '@/shared/types/reference.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -48,6 +49,7 @@ const props = defineProps<{
   item: WorkItem | null
   reference: string
   resourceRef: PlanningSpaceEntityRef
+  target?: PlanningTarget
 }>()
 
 const { t, d } = useI18n()
@@ -69,7 +71,10 @@ const {
   copyReference,
   failed: copyFailed,
   note: copyNote,
-} = useWorkItemCopy(() => props.reference)
+} = useWorkItemCopy(
+  () => props.reference,
+  () => props.target,
+)
 
 function pressSource() {
   copyNote.value = ''

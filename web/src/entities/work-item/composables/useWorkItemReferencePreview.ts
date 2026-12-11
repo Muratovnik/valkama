@@ -38,22 +38,37 @@ export function useWorkItemReferencePreview() {
  */
 export function useReadWorkItemPreview(
   spaceTitle: (space: PreviewCandidate['space_ref']) => string | null,
+  primaryScope: () => string | undefined,
 ) {
   const previewOf = useWorkItemReferencePreview()
   const reads = useWorkItemPreviewReads()
-  const last = shallowRef<{ read: PreviewRead; reference: string } | null>(null)
+  const last = shallowRef<{
+    candidates: readonly PreviewCandidate[]
+    read: PreviewRead
+    reference: string
+  } | null>(null)
 
   return (reference: string, candidates: readonly PreviewCandidate[]): ReferencePreview => {
     /** When the latest read for this reference began, so the card's wait counts from it. */
     let since: number | null = null
     const subject = (): WorkItemPreviewSubject => {
-      const answered = last.value?.reference === reference ? last.value.read : null
+      const answered =
+        last.value?.reference === reference && last.value.candidates === candidates
+          ? last.value.read
+          : null
       if (answered && answered.status !== 'ready')
         return { reference, item: null, failure: answered.status }
       const record = answered ?? reads.cached(reference, candidates)
       return {
         reference,
         item: record?.item ?? null,
+        target: record
+          ? {
+              reference,
+              space_ref: record.candidate.space_ref,
+              writable: record.candidate.space_ref.data_scope_id === primaryScope(),
+            }
+          : undefined,
         space: record ? spaceTitle(record.candidate.space_ref) : null,
         since,
       }
@@ -64,7 +79,7 @@ export function useReadWorkItemPreview(
       const held = reads.cached(reference, candidates)
       const answer = reads.read(reference, candidates, signal).then(
         (read) => {
-          last.value = { reference, read }
+          last.value = { reference, read, candidates }
         },
         // Aborted: the card closed, and nobody is waiting for this any more.
         () => {},

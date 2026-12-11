@@ -50,7 +50,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import BinaryIO
 
-from .. import transcripts
+from .. import sessions, transcripts
 from ..hooks.turns import ASKS
 from ..planning import agents, calls, ladder
 from . import liveness, rollouts, usage_claims, usage_timeline
@@ -817,15 +817,13 @@ class Collector:
     ) -> list[tuple[float, int, str, str | None, str | None]]:
         """What the store knows of this run since last time: writes and notices.
 
-        A Codex child thread reports under its own id as its session, since no hook names
-        it as a subagent.
+        Codex can report either the parent/thread pair or the child as a standalone
+        session. The latter is an alias only if this is its sole Codex parent and
+        there is no run of its own. MCP proves the client by channel, not by the
+        name in its handshake. A launch knows the client it started.
         """
 
-        session, agent = (
-            (target.agent, "")
-            if target.client == CODEX and target.agent
-            else (target.session, target.agent)
-        )
+        standalone = target.agent if target.client == CODEX and target.agent else None
         return [
             (
                 moment(str(row["at"])),
@@ -835,13 +833,41 @@ class Collector:
                 row["reason"],
             )
             for row in self.conn.execute(
-                "SELECT id, kind, work_item_id, reason, COALESCE(occurred_at, received_at) AS at"
-                " FROM execution_events WHERE session_id = ? AND id > ?"
-                " AND COALESCE(agent_id, '') = ? AND ((kind = ? AND identity_state = ?"
-                " AND work_item_id IS NOT NULL) OR kind = 'attention') ORDER BY id",
-                (session, after, agent, calls.KIND, calls.CONFIRMED),
+                "SELECT id, kind, work_item_id, reason, identity_source, client,"
+                " COALESCE(occurred_at, received_at) AS at"
+                " FROM execution_events WHERE id > :after AND ("
+                " (session_id = :session AND COALESCE(agent_id, '') = :agent)"
+                " OR (session_id = :alias AND COALESCE(agent_id, '') = ''"
+                " AND NOT EXISTS (SELECT 1 FROM usage_runs WHERE session_id = :alias AND agent_id = '')"
+                " AND :session = (SELECT min(session_id) FROM usage_runs"
+                " WHERE client = :client AND agent_id = :alias HAVING count(*) = 1)))"
+                " AND ((kind = :write AND identity_state = :confirmed AND work_item_id IS NOT NULL)"
+                " OR kind = 'attention') ORDER BY id",
+                {
+                    "after": after,
+                    "session": target.session,
+                    "agent": target.agent,
+                    "alias": standalone,
+                    "client": target.client,
+                    "write": calls.KIND,
+                    "confirmed": calls.CONFIRMED,
+                },
             )
+            if self._from_client(row, target.client)
         ]
+
+    @staticmethod
+    def _from_client(event: sqlite3.Row, client: str) -> bool:
+        """Hook notices may lack the client on older rows. Keep those waits."""
+
+        if event["kind"] == "attention":
+            return not event["client"] or sessions.client_family(event["client"]) == client
+        source = event["identity_source"]
+        if source == calls.LAUNCH:
+            return sessions.client_family(event["client"]) == client
+        if source == calls.CODEX_META:
+            return client == CODEX
+        return client == CLAUDE and source in (calls.CLAUDE_HOOK, calls.CLAUDE_PAIR)
 
     @staticmethod
     def _mark_event(

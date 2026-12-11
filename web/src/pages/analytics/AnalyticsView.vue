@@ -57,6 +57,7 @@ import AnalyticsRail from '@/pages/analytics/components/AnalyticsRail.vue'
 import ContextPanel from '@/pages/analytics/components/ContextPanel.vue'
 import DetailPanel from '@/pages/analytics/components/DetailPanel.vue'
 import DimensionPanel from '@/pages/analytics/components/DimensionPanel.vue'
+import McpActivityPanel from '@/pages/analytics/components/McpActivityPanel.vue'
 import OverviewPanel from '@/pages/analytics/components/OverviewPanel.vue'
 import PausesPanel from '@/pages/analytics/components/PausesPanel.vue'
 import QuotaPanel from '@/pages/analytics/components/QuotaPanel.vue'
@@ -88,6 +89,7 @@ import {
   CONTEXT_SECTION,
   isQuotaSection,
   localDay,
+  MCP_ACTIVITY_SECTION,
   OVERVIEW,
   PAUSES_SECTION,
   readAddress,
@@ -99,6 +101,7 @@ import {
 import type { AnalyticsSection, AnalyticsView } from '@/shared/api/analyticsAddress.ts'
 import { USAGE_DIMENSIONS } from '@/shared/api/analyticsApi.ts'
 import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
+import { unsupportedMcpFilters } from '@/shared/api/analyticsMcpApi.ts'
 import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
@@ -110,6 +113,7 @@ const props = withDefaults(
   defineProps<{
     /** Whether a card stands over the page, which the side panel waits under, closed. */
     covered?: boolean
+    mcpReadable?: boolean
     /** The project the page is scoped to; every figure is that project's. */
     projectId?: string | null
     /** That project's name, as the shell names it; its id where it has none. */
@@ -121,7 +125,7 @@ const props = withDefaults(
     /** That space's name, as the app names it; its key where it has none. */
     spaceTitle?: string | null
   }>(),
-  { routeState: undefined, projectId: null, space: null, covered: false },
+  { routeState: undefined, projectId: null, space: null, covered: false, mcpReadable: true },
 )
 /** The view's new address: a change in place, or a new place in the history (`push`). */
 const emit = defineEmits<{
@@ -174,6 +178,23 @@ const places = provideColourPlaces({ shared, view: () => view.value, scope })
 /** The page's one status region for its read waits: it says the word while any of them shows. */
 const { shown: readWaitShown } = provideReadWaits()
 const read = useUsageRead({ places, shared, view: () => view.value, scope })
+
+const mcp = ref<InstanceType<typeof McpActivityPanel> | null>(null)
+// The MCP journal can name sessions without any local spending rows.
+const filterValues = computed(() => {
+  const choices = mcp.value?.choices
+  const values = read.filterValues.value
+  if (!choices || view.value.by !== MCP_ACTIVITY_SECTION || !props.mcpReadable) return values
+  return {
+    ...values,
+    executor: choices.executors.map((id) => ({
+      group: { executor: { id, title: id, unknown: false } },
+    })),
+    work_item: choices.items.map(({ id, reference }) => ({
+      group: { work_item: { id, reference, unknown: false } },
+    })),
+  }
+})
 
 const today = computed(() => localDay(read.askedAt.value))
 
@@ -232,6 +253,14 @@ function chooseSection(by: AnalyticsSection) {
 }
 
 /** The panel that shows the section on show, and the way back to the list on a narrow page. */
+function clearMcpFilters() {
+  const remove = new Set(unsupportedMcpFilters(view.value.filters))
+  const filters = Object.fromEntries(
+    Object.entries(view.value.filters).filter(([dimension]) => !remove.has(dimension)),
+  )
+  change({ filters }, 'replace')
+}
+
 const panelBox = ref<HTMLElement | null>(null)
 const back = ref<InstanceType<typeof VButton> | null>(null)
 const { openFromCard } = useSectionFocus({
@@ -357,7 +386,7 @@ const emptyDescription = computed(() => {
       :live="live"
       :read-failed="readFailed"
       :today="today"
-      :values="read.filterValues.value"
+      :values="filterValues"
       :view="view"
       @amend="(next) => change(next, 'replace')"
       @filter="pageFilter.set"
@@ -402,8 +431,30 @@ const emptyDescription = computed(() => {
             {{ t('analytics.frame.back') }}
           </VButton>
         </div>
+        <div
+          v-if="overview && mcpReadable"
+          class="analytics-mcp-link"
+        >
+          <VButton
+            variant="text"
+            size="compact"
+            :data-open-section="MCP_ACTIVITY_SECTION"
+            @click="openFromCard(MCP_ACTIVITY_SECTION)"
+            >{{ t('mcpActivity.heading') }}</VButton
+          >
+        </div>
+        <McpActivityPanel
+          v-if="view.by === MCP_ACTIVITY_SECTION"
+          ref="mcp"
+          :view="view"
+          :space="space"
+          :project-id="projectId"
+          :refreshes="refreshes"
+          :readable="mcpReadable"
+          @clear-unsupported="clearMcpFilters"
+        />
         <QuotaPanel
-          v-if="quotaSection"
+          v-else-if="quotaSection"
           :read="quota.read.value"
           :section="quotaSection"
           :now="quota.now.value"

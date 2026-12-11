@@ -1,0 +1,101 @@
+"""Bounded text projected from a single client transcript record."""
+
+from __future__ import annotations
+
+import re
+import shlex
+from collections.abc import Iterable
+from datetime import datetime
+from typing import TypeGuard
+from uuid import UUID
+
+from .contract import MAX_SESSION_ID_CHARS
+
+TEXT_LIMIT = 120 * 1024
+_TOKEN = re.compile(r"[A-Za-z0-9_-]+")
+_NAME = re.compile(r"[\w.:-]{1,128}", re.ASCII)
+_INLINE_MEDIA = re.compile(r"data:[^,\s]{0,150};base64,[A-Za-z0-9+/=_-]*", re.I)
+
+
+def file_token(value: object) -> TypeGuard[str]:
+    return (
+        isinstance(value, str)
+        and 0 < len(value) <= MAX_SESSION_ID_CHARS
+        and bool(_TOKEN.fullmatch(value))
+    )
+
+
+def thread_uuid(value: object) -> UUID | None:
+    if not isinstance(value, str) or len(value) != 36:
+        return None
+    try:
+        ident = UUID(value)
+    except ValueError:
+        return None
+    return ident if str(ident) == value else None
+
+
+def text_parts(content: object, accepted: tuple[str, ...]) -> Iterable[str]:
+    """Accept only native text leaves. Media and unknown nested objects stay opaque."""
+    if isinstance(content, str):
+        yield content
+    elif isinstance(content, list):
+        for part in content:
+            if isinstance(part, dict) and part.get("type") in accepted:
+                value = part.get("text")
+                if isinstance(value, str):
+                    yield value
+
+
+def block(
+    kind: str, row: dict, parts: Iterable[str] = (), *, name: object = None, call_id: object = None
+) -> dict:
+    item: dict[str, str | bool] = {"kind": kind}
+    when = row.get("timestamp")
+    if isinstance(when, str) and 0 < len(when) <= 48:
+        try:
+            datetime.fromisoformat(when)
+        except ValueError:
+            pass
+        else:
+            item["at"] = when
+    if isinstance(name, str) and _NAME.fullmatch(name):
+        item["name"] = name
+    if (
+        isinstance(call_id, str)
+        and 0 < len(call_id) <= 256
+        and call_id.isprintable()
+        and not call_id.isspace()
+    ):
+        item["call_id"] = call_id
+    # Bound combined text, including separators, before joining or redacting it.
+    kept: list[str] = []
+    remaining = TEXT_LIMIT
+    for part in parts:
+        if not part:
+            continue
+        if kept:
+            if remaining == 0:
+                item["truncated"] = True
+                break
+            kept.append("\n")
+            remaining -= 1
+        kept.append(part[:remaining])
+        if len(part) > remaining:
+            item["truncated"] = True
+            break
+        remaining -= len(part)
+    if kept:
+        item["text"] = _INLINE_MEDIA.sub("[media]", "".join(kept))
+    return item
+
+
+def command_text(arguments: object) -> Iterable[str]:
+    """The command itself, without its environment, tool credentials or other input."""
+    if not isinstance(arguments, dict):
+        return
+    command = arguments.get("cmd", arguments.get("command"))
+    if isinstance(command, str):
+        yield command
+    elif isinstance(command, list) and all(isinstance(part, str) for part in command):
+        yield shlex.join(command)

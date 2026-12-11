@@ -47,6 +47,7 @@ import type { Ref } from 'vue'
 import { useEventListener } from '@vueuse/core'
 
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
+import { NAVIGATION_KEYS } from '@/shared/lib/navigationKeys.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 
 /** The list's rows by place, drawn or not. */
@@ -160,14 +161,14 @@ export function useListKeys(
   /** Where a key moves focus from a place; null where it has nowhere to go. */
   function step(key: string, from: number): number | null | undefined {
     const last = list().count() - 1
-    if (key === 'PageDown' || key === 'PageUp') {
-      return paged(list(), from, key === 'PageDown', screen())
+    if (key === NAVIGATION_KEYS.pageDown || key === NAVIGATION_KEYS.pageUp) {
+      return paged(list(), from, key === NAVIGATION_KEYS.pageDown, screen())
     }
     return {
-      ArrowDown: from < last ? from + 1 : null,
-      ArrowUp: from > 0 ? from - 1 : null,
-      End: last,
-      Home: 0,
+      [NAVIGATION_KEYS.next]: from < last ? from + 1 : null,
+      [NAVIGATION_KEYS.previous]: from > 0 ? from - 1 : null,
+      [NAVIGATION_KEYS.last]: last,
+      [NAVIGATION_KEYS.first]: 0,
     }[key]
   }
 
@@ -244,7 +245,14 @@ export function useListKeys(
   }
 
   useEventListener(root, 'keydown', (event: KeyboardEvent) => {
-    if (within(event, 'a[href]')) return
+    if (
+      event.isComposing ||
+      within(
+        event,
+        'input, textarea, select, [role=textbox], [contenteditable]:not([contenteditable=false]), a[href]',
+      )
+    )
+      return
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     // A choice in the head opens its list on ↓ and says so by taking the key.
     if (!event.defaultPrevented && headKey(event)) {
@@ -259,7 +267,7 @@ export function useListKeys(
       event.preventDefault()
       return
     }
-    if (tree && event.key === 'Enter') {
+    if (tree && event.key === NAVIGATION_KEYS.open) {
       event.preventDefault()
       const reference = holder.dataset.reference
       if (reference !== undefined) open(reference)

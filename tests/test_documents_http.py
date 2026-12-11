@@ -18,6 +18,7 @@ from urllib.parse import urlencode
 from server import documents, http_surface, processes
 from server.projects import project_registry
 from server.store_identity.refs import planning_space_entity
+from tests.document_fixtures import document_drive
 from tests.registry_fixtures import project_entry, registry_bytes
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,6 +50,7 @@ class DocumentRoutesHarness(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory(dir=scratch_root)
         self.addCleanup(scratch.cleanup)
         self.scratch = Path(os.path.realpath(scratch.name))
+        self.enterContext(document_drive(self.scratch))
         self.workspace = self.scratch / "workspace"
         self.one = self.workspace / "services" / "one"
         self.other = self.scratch / "other"

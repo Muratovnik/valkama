@@ -61,3 +61,29 @@ export function checklistProgress(item: WorkItem): { done: number; total: number
     total: item.checklist.length,
   }
 }
+
+/** Only repeated label changes are minor edits with an explicit audit record. */
+export function labelEditRuns(
+  entries: readonly ActivityEntry[],
+  filtered: boolean,
+): ActivityEntry[][] {
+  const runs: ActivityEntry[][] = []
+  for (const entry of entries) {
+    const run = runs.at(-1)
+    const previous = run?.at(-1)
+    if (
+      run &&
+      !filtered &&
+      entry.action === 'labels_changed' &&
+      !entry.point &&
+      entry.author &&
+      previous?.action === entry.action &&
+      !previous.point &&
+      previous.author === entry.author &&
+      Date.parse(previous.at) - Date.parse(entry.at) <= 10 * 60_000
+    )
+      run.push(entry)
+    else runs.push([entry])
+  }
+  return runs
+}

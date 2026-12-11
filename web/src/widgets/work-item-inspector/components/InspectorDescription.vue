@@ -7,6 +7,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import DescriptionVersions from '@/widgets/work-item-inspector/components/DescriptionVersions.vue'
+import { useTabDraft } from '@/widgets/work-item-inspector/utils/tabDraft.ts'
 import { useDraftSource } from '@/widgets/work-item-inspector/utils/useDraftGuard.ts'
 import { useInspectorMutation } from '@/widgets/work-item-inspector/utils/useInspectorMutation.ts'
 
@@ -30,15 +32,28 @@ const props = defineProps<{
 const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
 const editing = ref(false)
+const compared = ref(props.item.revision)
+const newer = computed(() => editing.value && compared.value !== props.item.revision)
 const previewing = ref(false)
 const editor = ref<InstanceType<typeof MarkdownEditor> | null>(null)
 const opener = ref<InstanceType<typeof VButton> | null>(null)
 const draft = ref('')
 const mentions = useCommentMentions(props, draft)
+const saved = useTabDraft(() => props.item.work_item_id, 'description')
+const recovered = ref(saved.read())
+function forget() {
+  recovered.value = {}
+  saved.forget()
+}
+function resume() {
+  draft.value = recovered.value.text ?? props.item.description
+  void edit()
+}
 let seeded = ''
 watch(
-  () => props.item.work_item_id,
+  () => JSON.stringify([props.item.work_item_id, saved.key()]),
   () => {
+    recovered.value = saved.read()
     draft.value = props.item.description
     seeded = props.item.description
     editing.value = false
@@ -59,7 +74,10 @@ const { pending, error, submit } = useInspectorMutation(
   () => props.reread(),
 )
 // An open editor whose text differs from what is saved is work a close would lose.
-useDraftSource('description', () => editing.value && draft.value !== props.item.description)
+useDraftSource('description', () => editing.value && draft.value !== props.item.description, {
+  save: () => saved.write({ text: draft.value, revision: String(compared.value) }),
+  forget,
+})
 const editLabel = computed(() =>
   t(props.item.description ? 'workItem.editDescription' : 'workItem.addDescription'),
 )
@@ -67,6 +85,7 @@ const editLabel = computed(() =>
 const editGlyph = computed(() => (props.item.description ? 'edit' : 'plus'))
 /** The button that opened the editor is gone with it, so focus goes where the writing is. */
 async function edit() {
+  compared.value = props.item.revision
   editing.value = true
   await nextTick()
   editor.value?.focusAtTop()
@@ -81,16 +100,17 @@ function closeEditor() {
   })
 }
 function save() {
-  if (!props.writable) return
+  if (!props.writable || newer.value) return
   void submit(
     () =>
       updateWorkItemDescription({
         id: props.item.work_item_id,
         description: draft.value,
-        expected_revision: props.item.revision,
+        expected_revision: compared.value,
         ...mentions.told(),
       }),
     () => {
+      forget()
       seeded = draft.value
       mentions.forget()
       closeEditor()
@@ -98,11 +118,19 @@ function save() {
   )
 }
 function cancel() {
+  forget()
   draft.value = props.item.description
   seeded = props.item.description
   mentions.forget()
   closeEditor()
 }
+const draftTitle = computed(() =>
+  t(
+    recovered.value.revision === String(props.item.revision)
+      ? 'workItem.versions.draft'
+      : 'workItem.versions.newer',
+  ),
+)
 </script>
 
 <template>
@@ -133,6 +161,20 @@ function cancel() {
       class="description-form"
       @submit.prevent="save"
     >
+      <template v-if="newer">
+        <p class="description-copy">{{ t('workItem.versions.newer') }}</p>
+        <CollapsibleText
+          v-if="item.description"
+          :text="item.description"
+          :lines="6"
+        />
+        <p v-else>{{ t('workItem.noDescription') }}</p>
+        <VButton
+          size="compact"
+          @click="compared = item.revision"
+          >{{ t('workItem.versions.compared') }}</VButton
+        >
+      </template>
       <MarkdownEditor
         ref="editor"
         v-model="draft"
@@ -162,7 +204,7 @@ function cancel() {
           <VButton
             type="submit"
             variant="primary"
-            :disabled="pending"
+            :disabled="pending || newer"
             >{{ t('workItem.saveDescription') }}</VButton
           >
         </template>
@@ -178,6 +220,44 @@ function cancel() {
       v-else
       :title="t('workItem.noDescription')"
       inline
+    />
+    <div
+      v-if="
+        writable && !editing && recovered.text !== undefined && recovered.text !== item.description
+      "
+      class="description-form"
+    >
+      <p class="description-copy">
+        {{ draftTitle }}
+      </p>
+      <CollapsibleText
+        v-if="recovered.text"
+        :text="recovered.text"
+        :lines="5"
+      />
+      <p
+        v-else
+        class="description-copy"
+      >
+        {{ t('workItem.noDescription') }}
+      </p>
+      <VButton
+        size="compact"
+        @click="resume"
+        >{{ t('workItem.versions.resume') }}</VButton
+      >
+      <VButton
+        size="compact"
+        variant="text"
+        @click="forget"
+        >{{ t('workItem.versions.forget') }}</VButton
+      >
+    </div>
+    <DescriptionVersions
+      v-if="writable && !editing"
+      :key="`${item.work_item_id}:${item.revision}`"
+      :item="item"
+      :reread="reread"
     />
   </section>
 </template>

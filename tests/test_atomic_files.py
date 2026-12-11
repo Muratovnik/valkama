@@ -13,7 +13,10 @@ from server import atomic_files
 def _windows_error(error: OSError, winerror: int) -> OSError:
     """What a rename raises on Windows, on any platform these tests run on."""
 
-    error.winerror = winerror  # type: ignore[attr-defined]
+    if os.name == "nt":
+        error.winerror = winerror
+    else:
+        vars(error)["winerror"] = winerror
     return error
 
 

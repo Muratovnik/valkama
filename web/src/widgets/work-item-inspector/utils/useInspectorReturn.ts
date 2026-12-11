@@ -11,6 +11,7 @@ import type {
 import type { ChainScope } from '@/shared/api/planningChainApi.ts'
 
 interface Scroller {
+  $el?: Element
   position(): InspectorReturn['scroll']
   restore(at: InspectorReturn['scroll']): void
 }
@@ -126,7 +127,11 @@ export function useInspectorReturn(options: ReturnOptions) {
       await nextTick()
       const chain = options.chain.value
       if (at.chain && chain) await chain.restore(at.chain)
-      const row = chain ? await chain.reveal(at.opened) : null
+      const row =
+        (chain ? await chain.reveal(at.opened) : null) ??
+        options.frame.value?.$el?.querySelector<HTMLElement>(
+          `[data-open-reference="${CSS.escape(at.opened)}"]`,
+        )
       options.frame.value?.restore(at.scroll)
       if (!row) return
       row.focus({ preventScroll: true })

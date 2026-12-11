@@ -234,7 +234,29 @@ def get(conn: sqlite3.Connection, identity: object, *, replies: bool = False) ->
 def _complete(conn: sqlite3.Connection, records: list[dict]) -> list[dict]:
     """Requests with who closed each one and the answers each current one replaced."""
 
-    return _with_history(conn, questions.with_by_person(conn, records))
+    completed = _with_history(conn, questions.with_by_person(conn, records))
+    by_id = {
+        record["request_id"]: record
+        for record in completed
+        if record["status"] in {"answered", "declined"}
+    }
+    if by_id:
+        from ..hooks import receipts
+        from ..store_identity.metadata import database_file
+
+        store_path = database_file(conn)
+        # Only the newest response belongs to the answer this read displays.
+        answers = conn.execute(
+            "SELECT detail, MAX(id) FROM work_item_events"
+            " WHERE action IN ('request_answered','request_changed','request_declined')"
+            " AND detail IN (SELECT value FROM json_each(?)) GROUP BY detail",
+            (json.dumps(list(by_id)),),
+        ).fetchall()
+        deliveries = receipts.read(conn, store_path, (("event", event) for _, event in answers))
+        for identity, event in answers:
+            if delivery := deliveries.get(("event", event)):
+                by_id[identity]["delivery"] = delivery
+    return completed
 
 
 def _with_history(conn: sqlite3.Connection, records: list[dict]) -> list[dict]:
@@ -306,6 +328,23 @@ def of_item(conn: sqlite3.Connection, work_item_id: str) -> list[dict]:
             ).fetchall()
         ],
     )
+
+
+def open_owner_prompts(conn: sqlite3.Connection, identity: str, limit: int) -> list[sqlite3.Row]:
+    """Only pending owner questions, following the same lapse rules as the card."""
+
+    at = request_model.now()
+    found: list[sqlite3.Row] = []
+    for row in conn.execute(
+        "SELECT r.* FROM work_item_requests r WHERE r.work_item_id = ? AND "  # noqa: S608 - fixed owner predicate
+        f"{questions.OWNER_QUESTION} ORDER BY r.created_at DESC, r.request_id",
+        (identity,),
+    ):
+        if not _expired(conn, row, at):
+            found.append(row)
+            if len(found) >= limit:
+                break
+    return found
 
 
 def item_questions(conn: sqlite3.Connection, work_item_id: str) -> dict:
@@ -384,6 +423,25 @@ def list_requests(
     )["requests"]
 
 
+def _matches_decision(record: dict, term: str) -> bool:
+    """Find an owner's words, including an earlier answer, without reviving it."""
+
+    for entry in (record, *record["history"]):
+        if entry["by_person"] is not True:
+            continue
+        texts = [
+            record["prompt"],
+            entry.get("note"),
+            *entry["answers"].values(),
+            *request_model.chosen_labels(record["fields"], entry["answers"]),
+            *entry.get("own", {}).values(),
+            *entry.get("field_notes", {}).values(),
+        ]
+        if any(term in str(text).casefold() for text in texts if text is not None):
+            return True
+    return False
+
+
 def list_page(
     conn: sqlite3.Connection,
     *,
@@ -393,6 +451,7 @@ def list_page(
     offset: int = 0,
     reference: str | None = None,
     answered_after: object = None,
+    decision: str | None = None,
     lists: bool = True,
     addressed: bool = False,
     session: str | None = None,
@@ -416,6 +475,14 @@ def list_page(
     with their parameters, such as the items a read of a space holds as its board does.
     """
 
+    term = None
+    if decision is not None:
+        if not space and not reference:
+            raise model.PlanningError("decision needs an exact space or item")
+        if addressed or status not in (None, "answered"):
+            raise model.PlanningError("decision searches answered owner questions only")
+        term = model.text_field(decision, "decision", limit=160).casefold()
+        status = "answered"
     if status is not None:
         model.enum_field(status, request_model.STATUSES, "status")
     clauses: list[str] = []
@@ -438,6 +505,8 @@ def list_page(
     if within is not None:
         clauses.extend(within[0])
         parameters.extend(within[1])
+    if term:
+        clauses.append("r.status='answered'")
     after = request_model.timestamp(answered_after, "answered_after")
     if after is not None:
         # `resolved_at` of an answered row is when its current answer was given,
@@ -468,8 +537,12 @@ def list_page(
     more = False
     while not more:
         rows = conn.execute(query, (*parameters, 200, fetched)).fetchall()
-        for row in rows:
-            presented = _present(conn, row, at)
+        records = (_present(conn, row, at) for row in rows)
+        if term:
+            # Resolve call identity and prior answers in batches, before paging.
+            batch = _with_history(conn, questions.with_by_person(conn, list(records)))
+            records = (entry for entry in batch if _matches_decision(entry, term))
+        for presented in records:
             if status is not None and presented["status"] != status:
                 continue
             seen += 1
@@ -1059,6 +1132,8 @@ def resolve(
     record = get(conn, identity)
     if isinstance(carried, Inapplicable):
         record["warnings"] = [carried.warning]
+        if carried.outcome is not None:
+            record["carried_out"] = carried.outcome
     elif carried is not None:
         record["carried_out"] = carried
     return record
@@ -1170,6 +1245,8 @@ def carry_out(
         return Inapplicable(gone)
     category = "completed" if given == request_model.REVIEW_ACCEPT else "ready"
     key = _first_state(conn, item, category)
+    if given == request_model.REVIEW_RETURN:
+        note = request_model.review_summary(note)
     reason = _said(note if answers is not None else "review withdrawn", key)
     service.transition_work_item(
         conn, read_model.reference(conn, item), key, reason=reason, author=author
@@ -1183,6 +1260,7 @@ class Inapplicable:
     it moved nothing, and `warning` says why, in the answer's `warnings`."""
 
     warning: str
+    outcome: str | None = None
 
 
 def _review_gone(conn: sqlite3.Connection, row: sqlite3.Row, item: sqlite3.Row) -> str | None:
@@ -1239,7 +1317,7 @@ def _carry_action(
     answers: dict | None,
     note: str,
     author: str | None,
-) -> str | dict | None:
+) -> str | dict | Inapplicable | None:
     """The answer to a question about a write that waits for the owner, or its withdrawal.
 
     A withdrawal withdraws the action, and every other question and request of it
@@ -1281,7 +1359,7 @@ def _carry_action(
         why = None
     if why is not None:
         pending.end(conn, action, pending.DROPPED, author=author, why=why)
-        return pending.DROPPED
+        return Inapplicable(why, pending.DROPPED)
     if carrier is None:
         raise model.PlanningError(
             f"[purpose] this build carries out no answer on {action.point}; withdraw the question"

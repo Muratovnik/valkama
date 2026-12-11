@@ -35,12 +35,12 @@ import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any
 
-from . import store_adoption, store_backups, store_lock, store_rename, store_steps
+from . import store_adoption, store_backups, store_lock, store_rename, store_shape, store_steps
 from .analytics import store as analytics_store
 from .executions import store as execution_store
 from .ops import configuration
+from .planning import check_receipts, description_versions, item_projects_map, work_model_migration
 from .planning import images as planning_images
-from .planning import item_projects_map, work_model_migration
 from .planning import store as planning_store
 from .planning import words as planning_words
 from .platform import core as platform_core
@@ -50,8 +50,17 @@ from .sqlite_uri import file_uri
 from .store_identity import metadata as store_metadata
 from .telemetry import liveness, usage_store
 
+MCP_WRITE_INDEXES = """
+CREATE INDEX IF NOT EXISTS execution_events_write_time
+    ON execution_events(received_at, id) WHERE kind = 'planning_write';
+CREATE INDEX IF NOT EXISTS execution_events_write_item
+    ON execution_events(work_item_id, session_id) WHERE kind = 'planning_write';
+"""
+
 SCHEMA = (
     planning_store.SCHEMA
+    + check_receipts.SCHEMA
+    + description_versions.SCHEMA
     + """
 CREATE TABLE IF NOT EXISTS sessions(
     id TEXT PRIMARY KEY,
@@ -139,6 +148,7 @@ END;
 """
     # After both of the tables it points at: an execution names a work item and
     # the sessions that carried it, and a foreign key wants its target to exist.
+    + MCP_WRITE_INDEXES
     + execution_store.SCHEMA
     + platform_core.SCHEMA
     # The owner's Windows alert settings, added with schema 10: one row, and no
@@ -364,7 +374,9 @@ CREATE TABLE IF NOT EXISTS owner_alert_settings(
 # made before 3.1.0 took 30 numbered these at 30 to 32, so 31 and 32 name no released
 # declaration and a store at either is refused. The work-model migration carries a store at
 # 18 straight to 33, `migrate 3.1` one at 25, and `migrate 3.2` one 3.1.0 left at 30.
-STORE_SCHEMA_VERSION = 33
+# 34 adds check receipts, description history and anonymous tunnel read counts.
+# Stores from the schema-33 preview keep their watches, outcomes and option results on the same explicit 3.2 route.
+STORE_SCHEMA_VERSION = 34
 
 
 class StoreTooNewError(RuntimeError):
@@ -391,8 +403,11 @@ EARLIER_2_9_SCHEMA_VERSION = 17
 SCHEMAS_2_9 = (EARLIER_2_9_SCHEMA_VERSION, RELEASE_2_9_SCHEMA_VERSION)
 
 
+DEVELOPMENT_SCHEMAS = (*range(19, 25), *range(26, 30), 31, 32)
+
+
 class StoreTooOldError(RuntimeError):
-    """The store predates Valkama 2.9, so this build leaves it untouched.
+    """No migration starts at this schema, so this build leaves the store untouched.
 
     The steps that carried a store from an earlier generation are Valkama 2.9's, and
     that release keeps them: opened there first, the store reaches the shape the
@@ -400,6 +415,14 @@ class StoreTooOldError(RuntimeError):
     """
 
     def __init__(self, stored: int) -> None:
+        if stored in DEVELOPMENT_SCHEMAS:
+            self.stored = stored
+            super().__init__(
+                f"schema {stored} is an unsupported development schema. Keep the original"
+                " store and its images together. Open a separate copy with the build that"
+                " created it or restore a pre-upgrade snapshot. Do not edit user_version."
+            )
+            return
         super().__init__(
             f"this store is at schema {stored} and only a store that Valkama 2.9 left,"
             f" at schema {EARLIER_2_9_SCHEMA_VERSION} or {RELEASE_2_9_SCHEMA_VERSION}"
@@ -428,6 +451,7 @@ class WorkModelMigrationRequiredError(RuntimeError):
 RELEASE_3_0_SCHEMA_VERSION = 25
 #: The schema Valkama 3.1 leaves a store at, which `migrate 3.2` carries to this build.
 RELEASE_3_1_SCHEMA_VERSION = 30
+PREVIEW_3_2_SCHEMA_VERSION = 33
 
 
 class ReleaseMigrationRequiredError(RuntimeError):
@@ -446,11 +470,7 @@ class ReleaseMigrationRequiredError(RuntimeError):
 
 
 class Release32MigrationRequiredError(RuntimeError):
-    """A store Valkama 3.1 left, which this build opens only after `migrate 3.2`.
-
-    It has no table of watches and its events refuse theirs, so nothing of this build reads
-    or writes it until the one explicit command has carried it forward.
-    """
+    """A 3.1 or schema-33 preview store awaiting the explicit 3.2 migration."""
 
     def __init__(self, stored: int) -> None:
         super().__init__(
@@ -624,6 +644,8 @@ def _execute_script(conn: sqlite3.Connection, script: str) -> None:
 
 SCHEMA_TABLES = (
     *planning_store.SCHEMA_TABLES,
+    check_receipts.TABLE,
+    description_versions.TABLE,
     "sessions",
     "session_events",
     "execution_events",
@@ -730,7 +752,20 @@ def _read_stored_version_without_write(path: str) -> int:
         return int(probe.execute("PRAGMA user_version").fetchone()[0])
 
 
-def refuse_another_generation(conn: sqlite3.Connection, *, first_store: bool = False) -> None:
+def _require_review_schema(conn: sqlite3.Connection, *, before_interactions: bool = False) -> None:
+    """Reject an incompatible declaration before a full or lightweight connection can use it."""
+
+    issue = store_shape.problem(conn, before_interactions=before_interactions)
+    if issue:
+        raise sqlite3.OperationalError(
+            f"this store has a different declaration at the same schema number ({issue})."
+            " Use the build that created it. No migration between development branches exists."
+        )
+
+
+def refuse_another_generation(
+    conn: sqlite3.Connection, *, first_store: bool = False, before_interactions: bool = False
+) -> None:
     """Refuse a store of any schema but this build's, naming what brings it here.
 
     Newer is `StoreTooNewError`. A store Valkama 3.0 left (`RELEASE_3_0_SCHEMA_VERSION`)
@@ -745,13 +780,22 @@ def refuse_another_generation(conn: sqlite3.Connection, *, first_store: bool = F
     stored_version = int(conn.execute("PRAGMA user_version").fetchone()[0])
     if stored_version > STORE_SCHEMA_VERSION:
         raise StoreTooNewError(stored_version, STORE_SCHEMA_VERSION)
-    if first_store or stored_version == STORE_SCHEMA_VERSION:
+    if first_store:
+        return
+    if stored_version == STORE_SCHEMA_VERSION:
+        _require_review_schema(conn, before_interactions=before_interactions)
         return
     if conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None:
         return
     if stored_version == RELEASE_3_0_SCHEMA_VERSION:
         raise ReleaseMigrationRequiredError(stored_version)
-    if stored_version == RELEASE_3_1_SCHEMA_VERSION:
+    if stored_version == PREVIEW_3_2_SCHEMA_VERSION and (
+        planning_store.watches_missing(conn)
+        or planning_store.watch_outcomes_missing(conn)
+        or planning_store.option_results_missing(conn)
+    ):
+        raise sqlite3.OperationalError("this store does not have the schema-33 preview declaration")
+    if stored_version in (RELEASE_3_1_SCHEMA_VERSION, PREVIEW_3_2_SCHEMA_VERSION):
         raise Release32MigrationRequiredError(stored_version)
     indexed = (
         conn.execute(
@@ -765,11 +809,11 @@ def refuse_another_generation(conn: sqlite3.Connection, *, first_store: bool = F
     raise StoreTooOldError(stored_version)
 
 
-def _probe_generation(path: str) -> None:
+def _probe_generation(path: str, *, before_interactions: bool = False) -> None:
     """`refuse_another_generation` on an existing file, through a read-only connection."""
 
     with read_only(path) as probe:
-        refuse_another_generation(probe)
+        refuse_another_generation(probe, before_interactions=before_interactions)
 
 
 def open_read_only() -> sqlite3.Connection:
@@ -785,6 +829,7 @@ def open_read_only() -> sqlite3.Connection:
         stored_version = int(conn.execute("PRAGMA user_version").fetchone()[0])
         if stored_version != STORE_SCHEMA_VERSION:
             raise sqlite3.OperationalError("the store is not at this build's schema")
+        _require_review_schema(conn)
     except BaseException:
         conn.close()
         raise
@@ -835,6 +880,7 @@ def connect_for_read() -> sqlite3.Connection:
     try:
         current = int(conn.execute("PRAGMA user_version").fetchone()[0]) == STORE_SCHEMA_VERSION
         if current:
+            _require_review_schema(conn)
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA foreign_keys=ON")
             return conn
@@ -864,20 +910,20 @@ def connect(path: str | None = None) -> sqlite3.Connection:
     # migration lock/directory can be created. The in-lock probes below repeat
     # this check against a concurrent replacement of the file.
     if os.path.exists(path):
-        _probe_generation(path)
+        _probe_generation(path, before_interactions=True)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with store_lock.migration_lock(path):
+    with store_lock.migration_lock(path) as migration_handle:
         first_store = not os.path.exists(path)
         if not first_store:
             # A read-only probe is deliberately first. A stale binary therefore
             # refuses without creating or changing the database file. Beside a
             # store in WAL mode SQLite may still leave empty `-wal` and `-shm`
             # files, which hold nothing and are rebuilt on the next open.
-            _probe_generation(path)
+            _probe_generation(path, before_interactions=True)
         conn = sqlite3.connect(path, timeout=5)
         conn.row_factory = sqlite3.Row
         try:
-            refuse_another_generation(conn, first_store=first_store)
+            refuse_another_generation(conn, first_store=first_store, before_interactions=True)
             stored_version = int(conn.execute("PRAGMA user_version").fetchone()[0])
 
             # Classify and snapshot before the first persistent pragma or schema
@@ -992,6 +1038,7 @@ def connect(path: str | None = None) -> sqlite3.Connection:
                 # Schema 10: columns cannot come from the script, which leaves an
                 # existing table alone, so they are appended here.
                 planning_store.migrate_threads(conn)
+                _require_review_schema(conn)
                 # A mirror written between the read above and this transaction would be
                 # deleted with no recovery point holding it: refused, the next open takes one.
                 if (
@@ -1071,6 +1118,14 @@ def connect(path: str | None = None) -> sqlite3.Connection:
                 # Under this open's write lock, so no upload stands between its file and
                 # its row: a picture file no row names is nobody's and goes.
                 planning_images.sweep(conn)
+                if first_store or upgrade:
+                    scope = store_metadata.read_store_metadata(conn)["data_scope_id"]
+                    store_lock.remember_origin(
+                        migration_handle,
+                        scope,
+                        STORE_SCHEMA_VERSION if first_store else stored_version,
+                        created=first_store,
+                    )
                 # The schema ratchet is the final statement in the same transaction.
                 if stored_version != STORE_SCHEMA_VERSION:
                     conn.execute(f"PRAGMA user_version={STORE_SCHEMA_VERSION}")
@@ -1089,7 +1144,7 @@ WORK_MODEL_LABEL = "pre3.0"
 
 def store_generation(path: str) -> str:
     """`current` for a store of this build, `2.9` for one Valkama 2.9 left, `3.0` for one
-    Valkama 3.0 left and `3.1` for one Valkama 3.1 left.
+    Valkama 3.0 left, `3.1` for one Valkama 3.1 left and `3.2 preview` for schema 33.
 
     Any other store is refused as `refuse_another_generation` refuses it, and a file
     that holds no table as a store older than 2.9 would be: none of them is one a
@@ -1106,8 +1161,8 @@ def store_generation(path: str) -> str:
             return "2.9"
         except ReleaseMigrationRequiredError:
             return "3.0"
-        except Release32MigrationRequiredError:
-            return "3.1"
+        except Release32MigrationRequiredError as error:
+            return "3.2 preview" if error.stored == PREVIEW_3_2_SCHEMA_VERSION else "3.1"
         stored = int(probe.execute("PRAGMA user_version").fetchone()[0])
         if stored != STORE_SCHEMA_VERSION:
             raise StoreTooOldError(stored)
@@ -1149,8 +1204,11 @@ def copy_store(source: str, directory: str) -> str:
 
     os.makedirs(directory, exist_ok=True)
     destination = os.path.join(directory, f"{DATA_PREFIX}.sqlite3")
-    if os.path.exists(destination):
-        raise FileExistsError(f"{destination} already exists")
+    # A journal left behind without the database may still hold its last
+    # commits. SQLite must not open or replace it while creating a trial copy.
+    for suffix in ("", "-wal", "-shm", "-journal"):
+        if os.path.lexists(destination + suffix):
+            raise FileExistsError(f"{destination}{suffix} already exists")
     copies = planning_images.directory_beside(destination)
     # A refused copy removes the pictures' directory it made, so it must make it:
     # one already there, the source's own among them when `directory` holds the
@@ -1163,11 +1221,19 @@ def copy_store(source: str, directory: str) -> str:
         raise FileExistsError(f"{directory} holds the store it would copy")
     unopened = not os.path.lexists(f"{source}-wal")
     before = _stamp(source) if unopened else None
-    with read_only(source, immutable=unopened) as conn:
-        conn.execute("VACUUM INTO ?", (destination,))
+    # Reserve an empty file exclusively before SQLite opens it by name.
+    # VACUUM INTO accepts an empty file, including one created here.
+    with open(destination, "xb"):
+        pass
+    owns_pictures = False
     try:
+        with read_only(source, immutable=unopened) as conn:
+            conn.execute("VACUUM INTO ?", (destination,))
         with read_only(destination, immutable=True) as copied:
-            named = _pictures_named(copied)
+            named = store_backups.source_pictures(copied, planning_images.directory_beside(source))
+        if named:
+            os.mkdir(copies)
+            owns_pictures = True
         missing = set(
             store_backups.copy_pictures(
                 planning_images.directory_beside(source), copies, names=named
@@ -1175,7 +1241,7 @@ def copy_store(source: str, directory: str) -> str:
         )
         if missing:
             with read_only(source, immutable=unopened) as conn:
-                taken_back = missing - _pictures_named(conn)
+                taken_back = missing - store_backups.picture_names(conn)
             if taken_back:
                 raise RuntimeError(
                     f"{source} took back {len(taken_back)} picture(s) while it was copied;"
@@ -1185,22 +1251,10 @@ def copy_store(source: str, directory: str) -> str:
             raise RuntimeError(f"{source} was opened while it was copied; copy it again")
     except BaseException:
         os.remove(destination)
-        shutil.rmtree(copies, ignore_errors=True)
+        if owns_pictures:
+            shutil.rmtree(copies, ignore_errors=True)
         raise
     return destination
-
-
-def _pictures_named(conn: sqlite3.Connection) -> set[str]:
-    """The pictures the rows of a store name; none for a store without their table."""
-
-    if (
-        conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'work_item_images'"
-        ).fetchone()
-        is None
-    ):
-        return set()
-    return {str(row[0]) for row in conn.execute("SELECT DISTINCT sha256 FROM work_item_images")}
 
 
 #: The oldest SQLite the work-model migration runs on. On SQLite 3.45.1 the process
@@ -1312,7 +1366,7 @@ def _recovery_point_holds(
             "the store changed between its recovery point and the migration"
         )
     try:
-        store_backups.verify_pictures(context.recovery_point, context.images)
+        store_backups.verify_pictures(context.recovery_point)
     except RuntimeError as error:
         raise store_steps.UnmetError(str(error)) from error
     return {"recovery_point": context.recovery_point, "identity": held}
@@ -1548,9 +1602,33 @@ WATCH_OUTCOMES = store_steps.Step(
     _watch_outcomes_present,
 )
 
-#: Every explicit migration applies the steps of the 3.2 line after the 3.1 line's, in this
-#: order: a raise after 3.1.0 appends its step here, and all three take it.
-LINE_3_2_STEPS: tuple[store_steps.Step, ...] = (WATCHES, OPTION_RESULTS, WATCH_OUTCOMES)
+MCP_ACTIVITY = _usage_tables(
+    "mcp-activity",
+    "anonymous tunnel reads by minute and indexes for Planning calls",
+    analytics_store.TUNNEL_READS_SCHEMA + MCP_WRITE_INDEXES,
+    ("analytics_tunnel_reads",),
+)
+CHECK_RECEIPTS = _usage_tables(
+    "check-receipts",
+    "observed results of working-tree checks",
+    check_receipts.SCHEMA,
+    (check_receipts.TABLE,),
+)
+DESCRIPTION_VERSIONS = _usage_tables(
+    "description-versions",
+    "previous work-item descriptions",
+    description_versions.SCHEMA,
+    (description_versions.TABLE,),
+)
+#: Each migration applies the 3.2 steps in this order; steps already present verify themselves.
+LINE_3_2_STEPS = (
+    WATCHES,
+    OPTION_RESULTS,
+    WATCH_OUTCOMES,
+    CHECK_RECEIPTS,
+    DESCRIPTION_VERSIONS,
+    MCP_ACTIVITY,
+)
 
 
 def migrate_work_model(
@@ -1596,7 +1674,7 @@ def migrate_work_model(
         path,
         _Migration(
             "work-model",
-            "2.9",
+            ("2.9",),
             WORK_MODEL_LABEL,
             (QUOTA_NAMES, *LINE_3_1_STEPS, *work_model_migration.STEPS, *LINE_3_2_STEPS),
             (*work_model_migration.POSTCONDITIONS, RECOVERY_POINT),
@@ -1666,7 +1744,7 @@ ROWS_KEPT = store_steps.Postcondition(
 def migrate_release_3_1(
     path: str | None = None, *, read_again: Callable[[str], Mapping[str, Any]] | None = None
 ) -> dict[str, Any]:
-    """Carry a store Valkama 3.0 left (`RELEASE_3_0_SCHEMA_VERSION`) to this build, once, and
+    """Carry a store Valkama 3.0 left to this build once, and
     report the run.
 
     The only way such a store reaches this build: `connect()` refuses it with
@@ -1698,7 +1776,7 @@ def migrate_release_3_1(
         path,
         _Migration(
             "3.1",
-            "3.0",
+            ("3.0",),
             RELEASE_3_1_LABEL,
             (ROWS_BEFORE, *LINE_3_1_STEPS, *LINE_3_2_STEPS),
             _RELEASE_POSTCONDITIONS,
@@ -1723,8 +1801,7 @@ RELEASE_3_2_LABEL = "pre3.2"
 
 
 def migrate_release_3_2(path: str | None = None) -> dict[str, Any]:
-    """Carry a store Valkama 3.1 left (`RELEASE_3_1_SCHEMA_VERSION`) to this build,
-    once, and report the run.
+    """Carry a 3.1 store or a schema-33 preview store to this build once and report the run.
 
     The only way such a store reaches this build: `connect()` refuses it with
     `Release32MigrationRequiredError`, which names this. A store of this build is left alone
@@ -1742,9 +1819,9 @@ def migrate_release_3_2(path: str | None = None) -> dict[str, Any]:
         path,
         _Migration(
             "3.2",
-            "3.1",
+            ("3.1", "3.2 preview"),
             RELEASE_3_2_LABEL,
-            (ROWS_BEFORE, *LINE_3_2_STEPS),
+            (ROWS_BEFORE, ANALYTICS_KINDS, *LINE_3_2_STEPS),
             _RELEASE_POSTCONDITIONS,
         ),
     )
@@ -1762,7 +1839,7 @@ class _Migration:
     commit."""
 
     name: str
-    generation: str
+    generations: tuple[str, ...]
     label: str
     steps: tuple[store_steps.Step, ...]
     postconditions: tuple[store_steps.Postcondition, ...]
@@ -1801,7 +1878,7 @@ def _carried(path: str, migration: _Migration, report: dict[str, Any]) -> bool:
     if generation == "current":
         report.update(status="current", message=f"the {migration.name} migration has already run")
         return False
-    if generation != migration.generation:
+    if generation not in migration.generations:
         message = (
             f"this store is one Valkama {generation} left, which `valkama migrate"
             f" {migration.name}` does not carry; nothing was written"
@@ -1862,7 +1939,7 @@ def _run_migration(path: str, report: dict[str, Any], migration: _Migration) -> 
     report["schema"]["from"] = _read_stored_version_without_write(path)
     if migration.sqlite_floor:
         refuse_an_old_sqlite(report)
-    with store_lock.migration_lock(path):
+    with store_lock.migration_lock(path) as migration_handle:
         # Again under the lock: another process may have run it meanwhile.
         if not _carried(path, migration, report):
             return
@@ -1895,7 +1972,6 @@ def _run_migration(path: str, report: dict[str, Any], migration: _Migration) -> 
                     recovery_point=recovery_point,
                     source_identity=source_identity,
                     identity_before=before,
-                    images=backup_location(path).images,
                     reference=_fresh_store,
                     memo=memo,
                 )
@@ -1906,6 +1982,10 @@ def _run_migration(path: str, report: dict[str, Any], migration: _Migration) -> 
                     context=context,
                     report=report,
                     schema=STORE_SCHEMA_VERSION,
+                )
+                scope = store_metadata.read_store_metadata(conn)["data_scope_id"]
+                store_lock.remember_origin(
+                    migration_handle, scope, report["schema"]["from"], created=False
                 )
             if migration.after is not None:
                 with store_steps.phase(report, "bring_current"):

@@ -10,13 +10,17 @@ below as the one this file exists for.
 
 from __future__ import annotations
 
+import contextlib
 import http.server
+import io
 import json
 import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from server import cli
 from server.ops import adapter_check
 from server.platform import external, transports
 
@@ -103,6 +107,73 @@ class ConformanceTests(unittest.TestCase):
 
     def statuses(self, report: dict) -> dict:
         return {item["id"]: item["status"] for item in report["findings"]}
+
+    def command(self, *arguments: str) -> str:
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            cli.main(["adapter", *arguments])
+        return output.getvalue()
+
+    def test_install_uses_only_the_record_that_passed_the_check(self) -> None:
+        base = self.serve(CONFORMING)
+        checked = record_for("example-adapter", base)
+        changed = record_for("different-adapter", base)
+        for reader, flag, source in (
+            ("read_record_file", "--record", "record.json"),
+            ("record_from_source", "--at", base),
+            ("record_from_source", "--command", "example"),
+            ("record_from_source", "--mcp", "example"),
+        ):
+            with (
+                self.subTest(source=flag),
+                mock.patch.object(adapter_check, reader, side_effect=[checked, changed]) as load,
+                mock.patch.object(cli.installed, "install", return_value="path") as install,
+            ):
+                self.assertIn("declared at path", self.command("install", flag, source))
+                install.assert_called_once_with(checked["manifest"], checked["transport"])
+                load.assert_called_once()
+
+    def test_install_and_remove_affect_only_the_temporary_declaration(self) -> None:
+        base = self.serve(CONFORMING)
+        record = self.write(record_for("example-adapter", base))
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(cli.installed, "adapters_path", return_value=folder),
+        ):
+            self.assertIn("no external adapters", self.command("list"))
+            self.assertIn("declared at", self.command("install", "--at", base))
+            self.assertIn(f"example-adapter  1.0.0  {base}", self.command("list"))
+            self.assertEqual(
+                "ok", json.loads(self.command("check", "--record", record, "--json"))["status"]
+            )
+            self.assertIn("removed", self.command("remove", "example-adapter"))
+            self.assertIn("not declared", self.command("remove", "example-adapter"))
+            self.assertEqual([], list(Path(folder).iterdir()))
+
+    def test_failed_sources_cannot_be_saved_by_a_second_read(self) -> None:
+        broken = self.write([])
+        base = self.serve(LAX)
+        with mock.patch.object(cli.installed, "install") as install:
+            with self.assertRaises(SystemExit) as failed:
+                self.command("check", "--record", broken)
+            self.assertEqual(1, failed.exception.code)
+            with self.assertRaisesRegex(SystemExit, "nothing to install"):
+                self.command("install", "--force", "--record", broken)
+            with self.assertRaisesRegex(SystemExit, "nothing to install"):
+                self.command("install", "--force", "--record", self.write({}))
+            with self.assertRaisesRegex(SystemExit, "refusing to install"):
+                self.command("install", "--at", base)
+            install.assert_not_called()
+
+    def test_malformed_transport_is_rejected_before_opening_a_channel(self) -> None:
+        record = record_for("example-adapter", "http://127.0.0.1:1")
+        with mock.patch.object(cli.installed, "channel_for") as channel:
+            for invalid in ({"kind": "http"}, {"kind": "cli", "command": "shell"}, 42):
+                with self.subTest(invalid=invalid):
+                    record["transport"] = invalid
+                    report = adapter_check.check_file(self.write(record))
+                    self.assertEqual("fail", report["status"])
+            channel.assert_not_called()
 
     def test_a_conforming_adapter_passes_every_check(self) -> None:
         base = self.serve(CONFORMING)

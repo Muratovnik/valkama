@@ -1,0 +1,124 @@
+"""Claude Code's local JSONL messages and its per-session subagent files."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from .transcript_text import block, command_text, file_token, text_parts
+
+_REMINDER = re.compile(r"<system-reminder>.*?(?:</system-reminder>|$)", re.DOTALL)
+
+
+def transcript_scope(_row: dict) -> tuple[str, int | None]:
+    """Every message carries its own session and (for children) agent id."""
+    return "record", None
+
+
+def transcript_identity(row: dict) -> tuple[str, str | None] | None:
+    session = row.get("sessionId")
+    agent = row.get("agentId")
+    if not file_token(session) or (agent is not None and not file_token(agent)):
+        return None
+    if row.get("isSidechain") is True and agent is None:
+        return None
+    return session, agent
+
+
+def transcript_filename(path: str, *, session_id: str, agent_id: str | None = None) -> bool:
+    if not file_token(session_id):
+        return False
+    source = Path(path)
+    if agent_id is None:
+        return source.name == f"{session_id}.jsonl"
+    return file_token(agent_id) and source.parts[-3:] == (
+        session_id,
+        "subagents",
+        f"agent-{agent_id}.jsonl",
+    )
+
+
+def subagent_transcript_path(
+    parent_path: str, *, session_id: str, agent_id: str | None = None
+) -> str | None:
+    if not file_token(agent_id) or not transcript_filename(parent_path, session_id=session_id):
+        return None
+    return str(Path(parent_path).with_suffix("") / "subagents" / f"agent-{agent_id}.jsonl")
+
+
+def read_transcript_record(
+    row: dict,
+    *,
+    session_id: str,
+    agent_id: str | None = None,
+    thread_only: bool = False,
+    first_owned_ordinal: int | None = None,
+) -> list[dict]:
+    if (
+        thread_only
+        or first_owned_ordinal is not None
+        or transcript_identity(row) != (session_id, agent_id)
+    ):
+        return []
+    role, message = row.get("type"), row.get("message")
+    if role not in ("user", "assistant") or not isinstance(message, dict):
+        return []
+    if message.get("role", role) != role or row.get("isMeta") or row.get("isCompactSummary"):
+        return []
+    content = message.get("content")
+    origin = row.get("origin")
+    human = not isinstance(origin, dict) or origin.get("kind") == "human"
+    if isinstance(content, str):
+        return _message(role, row, content) if role == "assistant" or human else []
+    if not isinstance(content, list):
+        return []
+    items = []
+    for part in content:
+        if not isinstance(part, dict):
+            continue
+        kind = part.get("type")
+        if kind == "text" and (role == "assistant" or human):
+            items.extend(_message(role, row, part.get("text")))
+        elif role == "assistant" and kind in ("tool_use", "server_tool_use"):
+            items.append(
+                block(
+                    "tool",
+                    row,
+                    command_text(part.get("input")),
+                    name=part.get("name"),
+                    call_id=part.get("id"),
+                )
+            )
+        elif role == "user" and kind == "tool_result":
+            result = block(
+                "result",
+                row,
+                text_parts(part.get("content"), ("text",)),
+                call_id=part.get("tool_use_id"),
+            )
+            if "text" in result:
+                result["text"] = _REMINDER.sub("", result["text"])
+            error = part.get("is_error")
+            if isinstance(error, bool):
+                result["status"] = "error" if error else "ok"
+            items.append(result)
+    detail = row.get("toolUseResult")
+    if isinstance(detail, dict) and any(item["kind"] == "result" for item in items):
+        child = detail.get("agentId")
+        if file_token(child) and child != agent_id:
+            item = block("subagent", row)
+            item["child"] = {"client": "claude", "session_id": session_id, "agent_id": child}
+            items.append(item)
+    return items
+
+
+def _message(role: str, row: dict, text: object) -> list[dict]:
+    if not isinstance(text, str) or not text:
+        return []
+    if role == "user" and text.lstrip().startswith(
+        ("<system-reminder>", "<task-notification>", "<local-command-caveat>")
+    ):
+        return []
+    item = block(role, row, [text])
+    item["text"] = _REMINDER.sub("", item["text"])
+    return [item] if item["text"].strip() else []

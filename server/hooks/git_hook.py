@@ -170,7 +170,7 @@ def run(
     from .. import git_worktrees
 
     found = git_worktrees.git_text(cwd, *_REV_PARSE, timeout=GIT_SECONDS)
-    lines = found.stdout.splitlines()
+    lines = found.stdout.replace("\r\n", "\n").removesuffix("\n").split("\n")
     if found.returncode != 0 or len(lines) != 4:
         return []
     common_dir, top_level, rebase_merge, rebase_apply = lines
@@ -235,12 +235,14 @@ def _logged(cwd: str, revisions: list[str], deadline: float) -> list[dict]:
             "--no-walk",
             _LOG_FORMAT,
             *revisions[start : start + _HASHES_PER_CALL],
+            "--",  # A path can have the name of a revision, including HEAD.
             timeout=_left(deadline),
             errors="replace",
         )
         if logged.returncode != 0:
             return []
-        for line in logged.stdout.splitlines():
+        # Git ends a record with LF. A Unicode line separator belongs to the subject.
+        for line in logged.stdout.replace("\r\n", "\n").split("\n"):
             if not line:
                 continue
             commit = _commit(line)
@@ -274,10 +276,11 @@ def _made_now(cwd: str, started: float, deadline: float) -> list[dict]:
         "--no-walk",
         _MERGE_FORMAT,
         "HEAD",
+        "--",
         timeout=_left(deadline),
         errors="replace",
     )
-    seconds, _, rest = logged.stdout.rstrip("\n").partition("\x00")
+    seconds, _, rest = logged.stdout.rstrip("\r\n").partition("\x00")
     address, _, line = rest.partition("\x00")
     commit = _commit(line)
     if logged.returncode != 0 or commit is None or len(commit["parents"]) < 2:

@@ -8,22 +8,21 @@ export const doctorCommitMessages = {
   en: {
     'commit-hook-installed': {
       title: 'Git commit hook',
-      detail: 'Git runs {names} from {path}.',
+      detail: 'Git runs {names} for commits.',
     },
     'commit-hook-missing': {
       title: 'Git commit hook is missing',
-      detail: 'Git has no {names} in {path}.',
+      detail: 'Git has no hook named {names} for this account.',
       fix: 'Run valkama git-hook install, or valkama setup --apply. Then Valkama attaches each commit an agent session makes to the task the session holds.',
     },
     'commit-hook-stale': {
       title: 'Git commit hook runs another launcher',
-      detail:
-        'The command or event of {names} in {path} is not the one the installed launcher gives.',
+      detail: 'The command or event for {names} differs from the installed launcher settings.',
       fix: 'Run valkama git-hook install; valkama launcher install does the same for every hook that is there.',
     },
     'commit-hook-disabled': {
       title: 'Git commit hook is switched off',
-      detail: 'Git skips {names} in {path}, because its enabled setting is false.',
+      detail: 'Git skips {names} because the hook is disabled.',
       fix: 'Remove the setting with git config --global --unset hook.<name>.enabled to run the hook again.',
     },
     'commit-hook-unsupported': {
@@ -55,22 +54,21 @@ export const doctorCommitMessages = {
   ru: {
     'commit-hook-installed': {
       title: 'Git-хук коммитов',
-      detail: 'Git запускает {names} из {path}.',
+      detail: 'При записи коммита Git запускает {names}.',
     },
     'commit-hook-missing': {
       title: 'Git-хук коммитов не установлен',
-      detail: 'В {path} нет хука {names}.',
+      detail: 'В настройках Git отсутствует хук {names}.',
       fix: 'Выполните valkama git-hook install или valkama setup --apply. После этого Valkama прикрепляет каждый коммит, сделанный в сессии агента, к задаче, которую держит сессия.',
     },
     'commit-hook-stale': {
-      title: 'Git-хук коммитов запускает другой запускатель',
-      detail:
-        'Команда или событие хука {names} в {path} не совпадает с тем, что даёт установленный запускатель.',
+      title: 'Хук коммитов — Настройки устарели',
+      detail: 'Команда или событие хука {names} отличается от настроек программы запуска.',
       fix: 'Выполните valkama git-hook install; valkama launcher install делает то же для каждого стоящего хука.',
     },
     'commit-hook-disabled': {
       title: 'Git-хук коммитов выключен',
-      detail: 'Git пропускает {names} в {path}: его настройка enabled равна false.',
+      detail: 'Хук {names} отключён в настройках Git.',
       fix: 'Снимите настройку командой git config --global --unset hook.<name>.enabled, чтобы хук снова запускался.',
     },
     'commit-hook-unsupported': {

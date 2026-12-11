@@ -9,16 +9,22 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
+import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 
 import { attachSession } from '@/shared/api/executionApi.ts'
 import { WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
+import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import type { ResolvedRef } from '@/shared/types/reference.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
-const props = defineProps<{ context: ResolvedRef }>()
+const props = defineProps<{
+  context: ResolvedRef
+  actor?: TranscriptTarget | null
+  transcriptAllowed?: boolean
+}>()
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const failure = ref('')
@@ -86,10 +92,17 @@ async function attach() {
       </div>
     </div>
     <template #footer>
+      <TranscriptAction
+        v-if="transcriptAllowed && context.resolved && context.session"
+        :session="context.session"
+        :client="actor?.client || context.client_family"
+        :agent="actor?.agent_id"
+      />
       <OpenAction
         v-if="context.resolved"
         size="default"
         variant="primary"
+        :transcript="false"
         :session="context.session ?? context.value"
         :family="context.client_family ?? sessionFamilyOf(context.client ?? '')"
         :action="t('session.open')"

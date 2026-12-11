@@ -15,12 +15,14 @@ import { useItemQuestions } from '@/features/input-requests/composables/useItemQ
 import ExecutorLink from '@/features/session-open/ExecutorLink.vue'
 
 import StepMark from '@/entities/work-item/components/StepMark.vue'
+import WorkBrief from '@/entities/work-item/components/WorkBrief.vue'
+import WorkItemChecks from '@/entities/work-item/components/WorkItemChecks.vue'
 
 import { uploadImage } from '@/shared/api/imageApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
-import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import { moveFocus, walkFocus } from '@/shared/lib/moveFocus.ts'
 import { plainText } from '@/shared/lib/richText.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
@@ -140,7 +142,20 @@ async function revealQuestion() {
   discussion.value?.revealQuestion()
 }
 
-defineExpose({ askOutcome, readQuestions: questions.readNow, revealChecklist, revealQuestion })
+async function revealStep(id: string) {
+  await nextTick()
+  const label = checklistSection.value?.querySelector<HTMLLabelElement>(`[for="${stepBox(id)}"]`)
+  if (label) walkFocus(label)
+  else await revealChecklist()
+}
+
+defineExpose({
+  askOutcome,
+  readQuestions: questions.readNow,
+  revealChecklist,
+  revealQuestion,
+  revealStep,
+})
 </script>
 
 <template>
@@ -191,6 +206,10 @@ defineExpose({ askOutcome, readQuestions: questions.readNow, revealChecklist, re
 
     <!-- Absent while there is no step: no action here adds one, so a heading and a
          sentence saying so held the first screen for nothing. -->
+    <WorkItemChecks
+      v-if="item.verification"
+      :item="item"
+    />
     <section
       v-if="item.checklist.length"
       ref="checklistSection"
@@ -241,6 +260,7 @@ defineExpose({ askOutcome, readQuestions: questions.readNow, revealChecklist, re
           </button>
           <label
             class="step-text"
+            tabindex="-1"
             :class="{ done: step.done, writable }"
             :for="stepBox(step.id)"
             ><RichText
@@ -303,6 +323,23 @@ defineExpose({ askOutcome, readQuestions: questions.readNow, revealChecklist, re
       @cancel="(watchId) => emit('cancel-watch', watchId)"
     />
     <InspectorSummary :item="item" />
+    <WorkBrief
+      :item="item"
+      :target="target"
+    >
+      <template
+        v-if="item.claim?.executor?.session"
+        #destination
+      >
+        <div class="brief-destination">
+          <span>{{ t('workBrief.destination', { session: item.claim.executor.session }) }}</span>
+          <ExecutorLink
+            :holder="item.claim.holder"
+            :executor="item.claim.executor"
+          />
+        </div>
+      </template>
+    </WorkBrief>
     <InspectorDiscussion
       ref="discussion"
       :item="item"

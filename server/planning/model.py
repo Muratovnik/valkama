@@ -780,7 +780,7 @@ def names_exactly(query: str, reference: str) -> bool:
     return number is not None and reference.endswith(f"-{number}")
 
 
-def checklist(value: object) -> list[dict]:
+def checklist(value: object, *, submitted: bool = False) -> list[dict]:
     """The steps of one item, each with the id that lets two agents split it.
 
     `by_previous_holder` says the step's tick was made by a holder whose lease
@@ -809,10 +809,20 @@ def checklist(value: object) -> list[dict]:
             continue
         if not isinstance(raw, dict):
             raise PlanningError(f"{where} must be a string or an object")
-        unknown = set(raw) - {"id", "text", "done", "claimed_by", "done_by", PREVIOUS_HOLDER}
+        unknown = set(raw) - {
+            "id",
+            "text",
+            "done",
+            "claimed_by",
+            "done_by",
+            PREVIOUS_HOLDER,
+            "proof",
+        }
         if unknown:
             raise PlanningError(f"{where} has unknown field(s): {', '.join(sorted(unknown))}")
         item_id = identifier(raw.get("id") or new_id(), f"{where}.id")
+        if submitted and "proof" in raw:
+            raise PlanningError("use checklist_ticks.evidence to attach a check")
         if item_id in seen_ids:
             raise PlanningError(f"{where}.id repeats within one checklist")
         seen_ids.add(item_id)
@@ -834,6 +844,7 @@ def checklist(value: object) -> list[dict]:
                 if raw.get("done_by")
                 else "",
                 PREVIOUS_HOLDER: flagged,
+                **({"proof": raw["proof"]} if "proof" in raw else {}),
             }
         )
     return items

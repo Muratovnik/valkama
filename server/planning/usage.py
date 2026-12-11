@@ -54,11 +54,12 @@ import json
 import math
 import re
 import sqlite3
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from ..projects import project_registry
-from . import chain, model, read_model
+from . import chain, mcp_activity, model, read_model
 
 ITEM_SCOPE = "item"
 COST_BASIS = (
@@ -486,6 +487,20 @@ def _item_line(item: str | None, names: dict[str, dict], rows: Sequence[sqlite3.
     }
 
 
+@contextmanager
+def _read_snapshot(conn: sqlite3.Connection) -> Iterator[None]:
+    """Read usage and its MCP evidence at one revision, including a caller's pending writes."""
+
+    if conn.in_transaction:
+        yield
+        return
+    conn.execute("BEGIN")
+    try:
+        yield
+    finally:
+        conn.rollback()
+
+
 def for_item(
     conn: sqlite3.Connection,
     reference: object,
@@ -497,13 +512,24 @@ def for_item(
     """One item's usage, or with `scope` chain or tree its whole chain's, root first; with
     `quota` and `context`, what each answers for the same rows (see the module)."""
 
+    with _read_snapshot(conn):
+        return _for_item(conn, reference, scope, quota, context)
+
+
+def _for_item(
+    conn: sqlite3.Connection,
+    reference: object,
+    scope: str | None,
+    quota: QuotaReader | None,
+    context: ContextReader | None,
+) -> dict:
     item = read_model.item_row(conn, reference)
     root = str(item["work_item_id"])
     order = [root]
     if scope is not None and scope != ITEM_SCOPE:
         order += [str(m["work_item_id"]) for m in chain.chain(conn, reference, scope)["members"]]
     rows = conn.execute(
-        "SELECT s.*, r.launch_class FROM usage_segments s"
+        "SELECT s.*, r.launch_class, r.client AS run_client FROM usage_segments s"
         " LEFT JOIN usage_runs r ON r.id = s.run_id"
         " WHERE s.work_item_id IN (SELECT value FROM json_each(?))"
         " ORDER BY s.started_at, s.id",
@@ -523,6 +549,7 @@ def for_item(
         "scope": scope or ITEM_SCOPE,
         "sessions": len({session for named in sessions.values() for session in named}),
         **_summary(rows),
+        **mcp_activity.for_items(conn, order, rows),
         **_accounts(rows, whole),
         "roles": _roles(rows, whole),
         "by_item": [_item_line(item, names, by_item[item]) for item in order],
@@ -544,8 +571,15 @@ def for_session(
     """One session's usage with its subagents', by item, with what no item took as a line;
     with `context`, what it answers for the same rows."""
 
+    with _read_snapshot(conn):
+        return _for_session(conn, session_id, context)
+
+
+def _for_session(conn: sqlite3.Connection, session_id: str, context: ContextReader | None) -> dict:
     rows = conn.execute(
-        "SELECT * FROM usage_segments WHERE session_id = ? ORDER BY started_at, id", (session_id,)
+        "SELECT s.*,r.client AS run_client FROM usage_segments s JOIN usage_runs r ON r.id=s.run_id"
+        " WHERE s.session_id = ? ORDER BY s.started_at,s.id",
+        (session_id,),
     ).fetchall()
     runs = conn.execute(
         "SELECT * FROM usage_runs WHERE session_id = ? ORDER BY agent_id", (session_id,)
@@ -566,6 +600,7 @@ def for_session(
         "first_at": min(first) if first else None,
         "last_at": max(last) if last else None,
         **_summary(rows),
+        **mcp_activity.for_session(conn, session_id, rows),
         "excluded": _excluded(runs),
         "by_item": lines,
         "runs": [

@@ -6,6 +6,7 @@
       detail: string
       key: string
       title: string
+      disabled?: boolean
       reference?: string
       runs?: readonly TextRun[]
     }
@@ -51,6 +52,7 @@ const props = withDefaults(
   { highlightFirst: true },
 )
 const emit = defineEmits<{
+  'highlight': [key: string]
   'select': [key: string]
   'submit': []
   'update:query': [value: string]
@@ -91,6 +93,9 @@ function submit(event: KeyboardEvent) {
   event.preventDefault()
   emit('submit')
 }
+const disabledMark = (item: Item) => item.disabled || undefined
+const optionLabel = (item: Item) =>
+  item.disabled === undefined ? undefined : [item.title, item.detail].filter(Boolean).join(' · ')
 </script>
 
 <template>
@@ -98,6 +103,11 @@ function submit(event: KeyboardEvent) {
     ref="root"
     class="command-list"
     :highlight-on-hover="true"
+    @highlight="
+      (row) => {
+        if (typeof row?.value === 'string') emit('highlight', row.value)
+      }
+    "
     @keydown.enter="submit"
   >
     <ListboxFilter
@@ -115,6 +125,7 @@ function submit(event: KeyboardEvent) {
       :maxlength="200"
       @update:model-value="emit('update:query', $event)"
     />
+    <slot name="mode" />
     <slot name="feedback" />
     <ListboxContent
       :id="resultsId"
@@ -127,7 +138,10 @@ function submit(event: KeyboardEvent) {
         :key="item.key"
         class="command-result"
         :value="item.key"
-        @select.prevent="emit('select', item.key)"
+        :disabled="item.disabled"
+        :aria-disabled="disabledMark(item)"
+        :aria-label="optionLabel(item)"
+        @select.prevent="!item.disabled && emit('select', item.key)"
       >
         <span class="command-head">
           <slot
@@ -162,6 +176,10 @@ function submit(event: KeyboardEvent) {
             >{{ item.detail }}</slot
           >
         </span>
+        <slot
+          name="context"
+          :item="item"
+        />
       </ListboxItem>
     </ListboxContent>
   </ListboxRoot>
@@ -218,6 +236,11 @@ function submit(event: KeyboardEvent) {
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-control);
   cursor: pointer;
+
+  &[data-disabled] {
+    color: var(--color-text-muted);
+    cursor: default;
+  }
 
   &[data-highlighted] {
     background: var(--color-surface-hover);

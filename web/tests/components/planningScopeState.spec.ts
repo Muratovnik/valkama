@@ -3,13 +3,14 @@ import { createI18n } from 'vue-i18n'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import PlanningCardPanel from '@/pages/planning/PlanningCardPanel.vue'
 import PlanningModuleSurface from '@/pages/planning/PlanningModuleSurface.vue'
 
 import { fetchPlanning, subscribePlanning, transitionWorkItem } from '@/shared/api/planningApi.ts'
 import { validateReadModel } from '@/shared/api/planningModel.ts'
 import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import { fetchPlatformPlanning } from '@/shared/api/platformPlanningApi.ts'
-import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
+import { planningSpaceRef, planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { messages } from '@/shared/i18n/index.ts'
@@ -91,12 +92,10 @@ function place(space: PlanningSpaceRef, open = false) {
 
 const workspace = {
   props: ['model', 'reading', 'stale', 'writable'],
+  // These cards open from the route, with no visit to a list row.
+  methods: { neighbours: () => null },
   template:
     '<div class="workspace-probe" :data-stale="stale" :data-reading="reading"><span v-for="item in model.work_items" :key="item.reference">{{ item.title }}</span><button v-if="writable" class="write-probe">Write</button></div>',
-}
-const inspector = {
-  props: ['resourceRef'],
-  template: '<div class="inspector-probe">{{ resourceRef.resource_id }}</div>',
 }
 
 function surface(open = false, scope: OperatingScope = spaceScope) {
@@ -112,7 +111,7 @@ function surface(open = false, scope: OperatingScope = spaceScope) {
       plugins: [createI18n({ legacy: false, locale: 'en', messages })],
       stubs: {
         PlanningWorkspace: workspace,
-        WorkItemInspector: inspector,
+        WorkItemInspector: true,
         WorkItemComposer: true,
         PlanningPortfolio: true,
       },
@@ -238,6 +237,10 @@ describe('Planning exact resource lifecycle', () => {
     const wrapper = surface(true)
     await flushPromises()
     expect(wrapper.text()).toContain('Primary item')
+    expect(wrapper.find('.write-probe').exists()).toBe(true)
+    const primary = wrapper.getComponent(PlanningCardPanel).props('card')
+    expect(primary).toMatchObject({ reference: workItemRef.reference, writable: true })
+    expect(planningSpaceRef(primary?.resourceRef)).toEqual(spaceRef)
     const next = deferred<ReturnType<typeof model>>()
     vi.mocked(fetchPlanning).mockReturnValueOnce(next.promise)
     await wrapper.setProps(place(attachedSpaceRef, true))
@@ -245,7 +248,14 @@ describe('Planning exact resource lifecycle', () => {
     // The views stand while the next store is read, and hold nothing of the one they left.
     expect(wrapper.get('.workspace-probe').attributes('data-reading')).toBe('true')
     expect(wrapper.get('.workspace-probe').text()).toBe('')
-    expect(wrapper.find('.inspector-probe').exists()).toBe(false)
+    // The drawer renders outside this wrapper. Check which card it receives.
+    const attached = wrapper.getComponent(PlanningCardPanel).props('card')
+    expect(attached).toMatchObject({
+      reference: workItemRef.reference,
+      spaceReading: true,
+      writable: false,
+    })
+    expect(planningSpaceRef(attached?.resourceRef)).toEqual(attachedSpaceRef)
     expect(wrapper.find('.write-probe').exists()).toBe(false)
     next.reject(new Error('Attached unavailable'))
     await flushPromises()
@@ -286,7 +296,7 @@ describe('Planning exact resource lifecycle', () => {
       old.resolve(model('Late primary'))
       await flushPromises()
       expect(wrapper.find('.workspace-probe').exists()).toBe(false)
-      expect(wrapper.find('.inspector-probe').exists()).toBe(false)
+      expect(wrapper.findComponent(PlanningCardPanel).exists()).toBe(false)
       expect(wrapper.find('work-item-composer-stub').exists()).toBe(false)
       expect(wrapper.text()).not.toContain('Late primary')
       wrapper.unmount()

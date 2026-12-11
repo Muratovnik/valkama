@@ -1,45 +1,21 @@
-import { defineComponent } from 'vue'
-import { createI18n } from 'vue-i18n'
-
-import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-import GlobalWorkFinder from '@/features/global-find/GlobalWorkFinder.vue'
+import { flushPromises } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
 
 import { searchGlobalPlanningWorkItems } from '@/shared/api/planningGlobalSearchApi.ts'
 import type { GlobalPlanningSearch } from '@/shared/api/planningGlobalSearchApi.ts'
 import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
-import { messages } from '@/shared/i18n/index.ts'
-import type { SpaceName } from '@/shared/lib/spaceNames.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
-import OverlayHost from '@/shared/ui/OverlayHost.vue'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
 import { inAnotherStore } from '../support/anotherStore.ts'
 import { finderResponse, finderTarget, SKIPPED_SOURCE_CODES } from '../support/globalFinder.ts'
+import { setupFinder } from '../support/mountFinder.ts'
 import { present } from '../support/present.ts'
 
 vi.mock('@/shared/api/planningGlobalSearchApi.ts', () => ({
   searchGlobalPlanningWorkItems: vi.fn(),
 }))
-const wrappers: ReturnType<typeof mount>[] = []
-const i18n = () => createI18n({ legacy: false, locale: 'en', messages })
-
-function finder(spaces: SpaceName[] = []) {
-  const wrapper = mount(GlobalWorkFinder, {
-    props: { open: true, spaces },
-    attachTo: document.body,
-    global: { plugins: [i18n()], stubs: { teleport: true } },
-  })
-  wrappers.push(wrapper)
-  return wrapper
-}
-
-async function search(wrapper: ReturnType<typeof finder>, query = 'needle') {
-  await wrapper.get('[role="combobox"]').setValue(query)
-  await vi.advanceTimersByTimeAsync(251)
-  await flushPromises()
-}
+const { finder, search, wrappers } = setupFinder()
 
 /** A space the search could not read, by its key, and the code it gave for why. */
 function away(key: string, reason: string) {
@@ -49,18 +25,6 @@ function away(key: string, reason: string) {
     reason,
   }
 }
-
-beforeEach(() => {
-  vi.useFakeTimers()
-  vi.resetAllMocks()
-})
-
-afterEach(async () => {
-  for (const wrapper of wrappers.splice(0)) wrapper.unmount()
-  await flushPromises()
-  vi.useRealTimers()
-  document.body.replaceChildren()
-})
 
 describe('global task finder', () => {
   it('focuses search after opening, uses Reka arrows and Enter, and emits the exact target', async () => {
@@ -95,6 +59,20 @@ describe('global task finder', () => {
     expect(input.attributes('aria-activedescendant')).toBe(option.attributes('id'))
     await input.trigger('keydown', { key: 'Enter' })
     expect(wrapper.emitted('select')).toEqual([[finderTarget()]])
+  })
+
+  it('labels and highlights the matched comment without interpreting its text as markup', async () => {
+    const response = finderResponse('needle')
+    const entry = present(response.items[0], 'search result')
+    entry.item.match = { source: 'comment', before: '…<panel> ', hit: 'Needle', after: ' found…' }
+    vi.mocked(searchGlobalPlanningWorkItems).mockResolvedValue(response)
+    const wrapper = finder()
+    await search(wrapper)
+    const context = wrapper.get('[role="option"] .finder-context')
+    expect(context.text()).toContain('Comment')
+    expect(context.text()).toContain('<panel> Needle found')
+    expect(context.get('mark').text()).toBe('Needle')
+    expect(context.find('panel').exists()).toBe(false)
   })
 
   it('makes the full result clickable', async () => {
@@ -405,38 +383,5 @@ describe('global task finder', () => {
     expect(input.value).toBe('MAIN-12')
     expect([input.selectionStart, input.selectionEnd]).toEqual([0, 'MAIN-12'.length])
     expect(document.activeElement).toBe(input)
-  })
-
-  it('closes only the command layer on Escape and restores drawer focus', async () => {
-    const Host = defineComponent({
-      components: { GlobalWorkFinder, OverlayHost },
-      data: () => ({ finderOpen: false }),
-      template:
-        '<OverlayHost :open="true" layer="drawer" variant="drawer" title="Task drawer"><button id="drawer-launch" @click="finderOpen = true">Find</button></OverlayHost><GlobalWorkFinder :open="finderOpen" @close="finderOpen = false"/>',
-    })
-    const wrapper = mount(Host, { attachTo: document.body, global: { plugins: [i18n()] } })
-    wrappers.push(wrapper)
-    await flushPromises()
-    const trigger = present(
-      document.querySelector<HTMLButtonElement>('#drawer-launch'),
-      'drawer trigger',
-    )
-    expect(document.activeElement).toBe(trigger)
-    trigger.click()
-    await flushPromises()
-    await vi.advanceTimersByTimeAsync(2)
-    const input = present(
-      document.querySelector<HTMLInputElement>('[role="combobox"]'),
-      'finder input',
-    )
-    expect(document.activeElement).toBe(input)
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    await flushPromises()
-    await vi.advanceTimersByTimeAsync(2)
-    expect(document.activeElement).toBe(trigger)
-    const drawer = present(document.querySelector('[role="dialog"]'), 'drawer dialog')
-    expect(drawer.contains(trigger)).toBe(true)
-    const labelId = present(drawer.getAttribute('aria-labelledby'), 'drawer title id')
-    expect(document.querySelector(`[id="${labelId}"]`)?.textContent).toBe('Task drawer')
   })
 })

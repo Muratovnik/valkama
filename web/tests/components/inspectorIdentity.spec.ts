@@ -10,10 +10,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import InspectorIdentity from '@/widgets/work-item-inspector/components/InspectorIdentity.vue'
 
+import { planningWorkItemRef } from '@/shared/api/platformPlanningRefs.ts'
+import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
 import { workItemFixture } from '../fixtures/workItem.ts'
 import { hintOf } from '../support/hint.ts'
+import { present } from '../support/present.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -64,6 +67,34 @@ describe('copying the link to an item', () => {
     expect(writeText).toHaveBeenCalledExactlyOnceWith(`${location.origin}/open/MAIN-12`)
     expect(note(wrapper).text()).toBe('Link copied')
     expect(glyph(wrapper)).toBe('check')
+  })
+
+  it('copies the bound item and ignores a late clipboard reply after the store changes', async () => {
+    let finish!: () => void
+    const write = clipboard(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const wrapper = identity()
+    const space_ref = { data_scope_id: '11111111-1111-4111-8111-111111111111', space_key: 'MAIN' }
+    const target = { space_ref, reference: 'MAIN-12', writable: false }
+    await wrapper.setProps({ target })
+    await linkButton(wrapper).trigger('click')
+    expect(write).toHaveBeenCalledTimes(1)
+    const route = parsePlatformRoute(present(write.mock.calls[0]?.[0], 'copied link'))
+    expect(planningWorkItemRef(route.entity)).toEqual({ space_ref, reference: 'MAIN-12' })
+    await wrapper.setProps({
+      target: {
+        ...target,
+        space_ref: { ...space_ref, data_scope_id: '66666666-6666-4666-8666-666666666666' },
+      },
+    })
+    finish()
+    await flushPromises()
+    expect(note(wrapper).text()).toBe('')
+    wrapper.unmount()
   })
 
   it('says the copy failed when the clipboard refuses, and never that it was copied', async () => {

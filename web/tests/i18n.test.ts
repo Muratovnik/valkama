@@ -18,7 +18,7 @@ const SRC = fileURLToPath(new URL('../src', import.meta.url))
 // ESLint plugin would need an ignore list for exactly the same reason, on top
 // of not reading a TypeScript catalog at all. Checking what can be checked is
 // the whole gain; guessing at the rest would report keys that are in use.
-const LITERAL_KEY = /(?<![\w$])(?:\$t|te|tm|t)\(\s*(['"])([A-Za-z0-9_.]+)\1/g
+const LITERAL_KEY = /(?<![\w$])(?:\$t|te|tm|t)\(\s*(['"])([A-Za-z0-9_.-]+)\1(?=\s*[,)])/g
 
 function catalogKeys(value: unknown, prefix = ''): string[] {
   return !value || typeof value !== 'object' || Array.isArray(value)
@@ -68,6 +68,19 @@ function scanSource(): { missing: string[]; seen: Set<string> } {
   return { missing, seen }
 }
 
+test('the literal scanner catches missing keys and ignores only computed arguments', () => {
+  const calls = [
+    "t('missing-key')",
+    "te('missing.key', locale)",
+    '$t("missing.again")',
+    "t('requests.hub.event.' + action)",
+    "t('priority' in change ? title : label)",
+  ]
+  const seen = calls.flatMap((call) => Array.from(call.matchAll(LITERAL_KEY), (match) => match[2]))
+  assert.deepEqual(seen, ['missing-key', 'missing.key', 'missing.again'])
+  assert.ok(seen.every((key) => !resolves(messages.en, key)))
+})
+
 test('every translation key written out in the source resolves in the catalog', () => {
   assert.deepEqual(SCAN.missing, [])
   // Known retained call sites keep a broken scanner from reporting a clean catalog.
@@ -88,6 +101,30 @@ test('English and Russian catalogs translate checklist actors, activity, source 
   // written-out keys above cannot see them. The words are the owner's to edit: what holds
   // is that each key reads in its own language and keeps the count it is given.
   const keys = [
+    'requests.hub.event.request_created',
+    'requests.hub.event.request_answered',
+    'requests.hub.event.request_changed',
+    'requests.hub.event.request_declined',
+    'requests.hub.event.commit_attached',
+    'workItem.head.undoPriority',
+    'workItem.head.undoLabels',
+    'workItem.refusal.priority',
+    'workItem.refusal.labels',
+    'mcpActivity.session',
+    'mcpActivity.item',
+    'mcpActivity.client',
+    'mcpActivity.writes',
+    'mcpActivity.tunnel',
+    'mcpActivity.coverage',
+    'mcpActivity.last',
+    'mcpActivity.unconfirmed',
+    'mcpActivity.sessions',
+    'mcpActivity.missing',
+    'mcpActivity.partialCount',
+    'mcpActivity.gone',
+    'mcpActivity.noItem',
+    'mcpActivity.usage',
+    'mcpActivity.noUsage',
     'activity.claimed',
     'activity.checklistClaimed',
     'workItem.noClaim',
@@ -203,6 +240,10 @@ test('a point of acceptance is a condition in both languages, never a step of a 
   // session is another thing, and so is an app «out of step» with the server; a placeholder
   // is a name in the code, not a word on the screen.
   const elsewhere = new Set([
+    // Reproduction instructions, report follow-up and blocked tasks describe work, not acceptance.
+    'compose.bugExample',
+    'workBrief.next',
+    'workItem.chain.blockers.first',
     'open.refused.invalid-step',
     'health.finding.desktop-app-differs.title',
   ])

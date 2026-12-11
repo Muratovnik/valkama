@@ -524,7 +524,9 @@ class Ledger:
                 window.cost = (window.cost or 0.0) + cost
         if self.context is not None:
             prior = before[1] if before is not None else None
-            self.context.charge(row.split, row.notes, request, part, tokens, part.cost, prior)
+            self.context.charge(
+                row.split, row.notes, request, part, tokens, part.cost, prior, at=at
+            )
 
     def _row_for(self, part: Part, at: float) -> Row:
         """The row a part's tokens go to: the last one reaching its moment with its model,

@@ -843,6 +843,8 @@ class Context:
         tokens: Mapping[str, int],
         cost: float | None,
         before: float | None,
+        *,
+        at: float | None = None,
     ) -> None:
         """What one record of a request adds to a row, into the row's `split` and `notes`.
 
@@ -850,7 +852,7 @@ class Context:
         `before` what the record before it said.
         """
 
-        prices = (kind_prices(part.model, part.tokens) if cost is not None else None) or {}
+        prices = (kind_prices(part.model, part.tokens, at=at) if cost is not None else None) or {}
         if part.advisor:
             target: PartKey = (ADVISOR, subject(part.model), ADVISOR, None)
             for kind, count in tokens.items():
