@@ -222,8 +222,11 @@ describe('what stands before any press', () => {
         locale,
       )
       await flushPromises()
-      expect(read(reader).name).toBe(title)
-      expect(reader.get('.open-action-name').text()).toBe(title)
+      const actionButton = reader.get('button.open-action')
+      expect(actionButton.attributes('aria-label')).toBe(title)
+      expect(hintOf(actionButton)).toBe(title)
+      expect(actionButton.text()).toBe('')
+      expect(actionButton.find('svg').exists()).toBe(true)
       reader.unmount()
     }
   })
@@ -242,7 +245,8 @@ describe('what stands before any press', () => {
     await flushPromises()
     const button = wrapper.get('button.open-action')
     expect(button.attributes('aria-label')).toBe('Copy the command')
-    expect(button.text()).toBe('Copy the command')
+    expect(button.text()).toBe('')
+    expect(button.find('svg').exists()).toBe(true)
     expect(hintOf(button)).toBe('Copy the command')
     wrapper.unmount()
   })

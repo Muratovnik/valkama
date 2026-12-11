@@ -138,20 +138,25 @@ const figures = computed(() => {
 })
 
 /** Who did the work: the role, then the class its run was launched with, or an adviser's run's. */
-function roleName(line: WhoWorked) {
+function roleName(line: WhoWorked, repeated: boolean) {
+  const name = t(`workItem.usage.role.${line.role}`)
+  if (!repeated && !line.launch_class.unknown && line.launch_class.id === null) return name
   let launch = t('workItem.usage.classNone')
   if (line.launch_class.unknown) launch = t('workItem.usage.classUnknown')
   else if (line.launch_class.id !== null) launch = line.launch_class.id
-  return [t(`workItem.usage.role.${line.role}`), launch].join(' · ')
+  return [name, launch].join(' · ')
 }
 
-const who = computed(() =>
-  whoWorked(usage.value?.roles ?? []).map((line) => ({
+const who = computed(() => {
+  const lines = whoWorked(usage.value?.roles ?? [])
+  const counts = new Map<string, number>()
+  for (const line of lines) counts.set(line.role, (counts.get(line.role) ?? 0) + 1)
+  return lines.map((line) => ({
     key: `${line.role}:${line.launch_class.unknown ? '?' : (line.launch_class.id ?? '')}`,
-    name: roleName(line),
+    name: roleName(line, (counts.get(line.role) ?? 0) > 1),
     facts: rowFigures(line),
-  })),
-)
+  }))
+})
 
 const percent = (whole: number) =>
   new Intl.NumberFormat(locale.value, { style: 'percent', maximumFractionDigits: 0 }).format(
@@ -185,6 +190,8 @@ const context = computed(() => {
       spent = cost(row.cents === 0 && (row.usd ?? 0) > 0 ? row.usd : row.cents / 100)
     return {
       key: row.key,
+      percent: row.percent,
+      under: row.under,
       name: row.provisional ? t('workItem.usage.context.running', { name }) : name,
       facts: [
         {
@@ -317,6 +324,16 @@ const breakdownTitle = computed(() =>
               :facts="row.facts"
               columns
             />
+            <span
+              aria-hidden="true"
+              class="context-track"
+            >
+              <span
+                class="context-share"
+                :class="{ 'context-trace': row.under }"
+                :style="{ inlineSize: `${row.percent}%` }"
+              />
+            </span>
           </li>
         </ul>
         <p
@@ -403,6 +420,14 @@ const breakdownTitle = computed(() =>
   font-variant-numeric: tabular-nums;
 }
 
+/* In the breakdown, keep time beside time, then cost beside tokens. */
+.work-usage-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  row-gap: var(--space-2);
+  justify-items: start;
+}
+
 .work-usage-figure {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -429,7 +454,7 @@ const breakdownTitle = computed(() =>
 .work-usage-part {
   display: grid;
   grid-template-columns: subgrid;
-  row-gap: var(--space-1);
+  row-gap: var(--space-2);
   min-width: 0;
 
   &:not(:first-child) {
@@ -438,7 +463,7 @@ const breakdownTitle = computed(() =>
 }
 
 .work-usage-caption {
-  color: var(--color-text-muted);
+  color: var(--color-text);
   font: var(--font-group-heading);
 }
 
@@ -449,7 +474,7 @@ const breakdownTitle = computed(() =>
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
-  row-gap: var(--space-half);
+  row-gap: var(--space-2);
   padding: 0;
   margin: 0;
   color: var(--color-text);
@@ -474,7 +499,31 @@ const breakdownTitle = computed(() =>
 
 .work-usage-facts {
   grid-column: 1 / -1;
-  color: var(--color-text-muted);
+  color: var(--color-text);
+}
+
+.context-track {
+  grid-column: 1 / -1;
+  height: var(--space-1);
+  margin-block-start: var(--space-1);
+  background: var(--color-surface-muted);
+  overflow: clip;
+  border-radius: var(--radius-status);
+}
+
+.context-share {
+  display: block;
+  height: 100%;
+  background: var(--color-series-1);
+
+  &.context-trace {
+    min-inline-size: var(--space-hair);
+  }
+
+  @media (forced-colors: active) {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
 }
 
 @container drawer (width >= 560px) {

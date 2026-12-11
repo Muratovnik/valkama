@@ -43,6 +43,16 @@ describe('what the context went to', () => {
       ['Other', '30%', '≈\u{A0}$62.57'],
       ['Not attributed', '3%', '≈\u{A0}$7.22'],
     ])
+    const bars = block(wrapper).findAll<HTMLElement>('.context-share')
+    expect(bars.map((bar) => bar.element.style.inlineSize)).toEqual([
+      '31%',
+      '14%',
+      '9%',
+      '7%',
+      '6%',
+      '30%',
+      '3%',
+    ])
     expect(block(wrapper).attributes('aria-label')).toBe('What the context went to')
     expect(wrapper.findAll('[data-source]').map((row) => row.attributes('data-source'))).toEqual([
       'tool/Bash',

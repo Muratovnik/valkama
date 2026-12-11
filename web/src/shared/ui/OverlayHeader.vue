@@ -209,7 +209,8 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
    where the document's own head and text step in too; beside four icons a pane of 480 px
    cut the title to its first two words and the path to its last letters. */
 @container (width <= 560px) {
-  .overlay-header.has-actions {
+  /* A reader with only the open and details icons can keep them beside its title. */
+  .overlay-header.has-actions:not(:has(.overlay-header-actions [data-header-inline])) {
     flex-wrap: wrap;
     row-gap: var(--space-2);
 

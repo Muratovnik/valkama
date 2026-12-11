@@ -396,10 +396,12 @@ it('matches reversed results to calls on an earlier page by identity', async () 
     const rows = wrapper.findAll('li').map((row) => row.text())
     expect(rows).toHaveLength(4)
     expect(rows[2]).toContain(i18n.global.t('transcript.error'))
+    expect(rows[2]).not.toContain('Search')
+    expect(wrapper.findAll('li')[2]?.attributes('aria-description')).toBe('Search')
     for (const [index, name, pair] of [
       [0, 'Read', '#aaaaaaaa'],
       [1, 'Search', '#bbbbbbbb'],
-      [2, 'Search', '#bbbbbbbb'],
+      [2, i18n.global.t('transcript.result'), '#bbbbbbbb'],
       [3, 'Read', '#aaaaaaaa'],
     ] as const) {
       expect(rows[index]).toContain(name)

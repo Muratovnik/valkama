@@ -121,6 +121,49 @@ function expectClose(actual: readonly number[], expected: readonly number[]) {
 describe('the organizations an item ran under', () => {
   afterEach(() => document.body.replaceChildren())
 
+  it('keeps the chronology reachable without listing every change on opening', async () => {
+    const wrapper = mountAccounts(
+      usageOf([
+        stretch(known(ORG_A), '2030-03-04T09:00:00Z', 3600),
+        stretch(known(ORG_B), '2030-03-04T10:00:00Z', 1),
+        stretch(known(ORG_A), '2030-03-04T10:00:01Z', 3599),
+      ]),
+    )
+    expect(wrapper.findAll('.account-share').map((label) => words(label.text()))).toEqual([
+      '> 99.9% of the time',
+      '< 0.1% of the time',
+    ])
+    const history = wrapper.get('button[aria-expanded]')
+    expect(history.text()).toContain('Organization changes')
+    expect(history.text()).toContain('2')
+    expect(history.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.findAll('.account-mark')).toHaveLength(2)
+    await history.trigger('click')
+    expect(history.attributes('aria-expanded')).toBe('true')
+    expect(changes(wrapper)).toHaveLength(3)
+    expect(changes(wrapper)[1]).toContain(ORG_B.slice(0, 8))
+  })
+
+  it('preserves a second of participation even when the server rounded the ratio to zero', () => {
+    const usage = usageOf([
+      stretch(known(ORG_A), '2030-03-04T09:00:00Z', 86_399),
+      stretch(known(ORG_B), '2030-03-05T08:59:59Z', 1),
+      stretch(UNKNOWN, '2030-03-05T09:00:00Z', 0),
+    ])
+    expect(usage.accounts.map((line) => line.share)).toEqual([1, 0, 0])
+    const wrapper = mountAccounts(usage)
+    expect(wrapper.findAll('.account-share').map((label) => words(label.text()))).toEqual([
+      '> 99.9% of the time',
+      '< 0.1% of the time',
+      '0% of the time',
+    ])
+  })
+
+  it('reports a single fractional-second participant as exactly the whole time', () => {
+    const wrapper = mountAccounts(usageOf([stretch(known(ORG_A), '2030-03-04T09:00:00Z', 0.007)]))
+    expect(words(wrapper.get('.account-share').text())).toBe('100% of the time')
+  })
+
   it('with one: a whole strip, its share, and no change to mark', () => {
     const wrapper = mountAccounts(usageOf([stretch(known(ORG_A), '2030-03-04T09:00:00Z', 3600)]))
     const parts = wrapper.findAll('.account-part')

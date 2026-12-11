@@ -5,6 +5,13 @@ import { openCard, openedLinks } from './openSessionPage.ts'
 import { workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
+const toolName = `List files ${'path_'.repeat(36)}`
+const sampleOutput = [
+  '<img src=x onerror=alert(1)>',
+  'x'.repeat(800),
+  ...Array.from({ length: 200 }, (_, index) => `Line ${index}`),
+].join('\n')
+
 async function transcriptFixture(page: Page) {
   const calls: URLSearchParams[] = []
   await page.route('**/api/modules/planning/search?*', (route) =>
@@ -39,7 +46,7 @@ async function transcriptFixture(page: Page) {
     const call = {
       id: 'call',
       kind: 'tool',
-      name: `List files ${'path_'.repeat(26)}`,
+      name: toolName,
       pair_id: 'a'.repeat(24),
     }
     const result = {
@@ -58,7 +65,7 @@ async function transcriptFixture(page: Page) {
     const messages = Array.from({ length: 27 }, (_, index) => ({
       id: `message-${index}`,
       kind: 'user',
-      text: `Fictional message ${index}`,
+      text: index === 0 ? 'Long example. '.repeat(180) : `Fictional message ${index}`,
     }))
     let entries: object[] = [...messages, call, result, child]
     if (params.get('agent_id'))
@@ -79,7 +86,7 @@ async function transcriptFixture(page: Page) {
       ]
     await route.fulfill({
       json: params.has('detail')
-        ? { text: '<img src=x onerror=alert(1)>', truncated: false }
+        ? { text: sampleOutput, truncated: false }
         : {
             state: 'ready',
             entries,
@@ -99,6 +106,7 @@ const conversations = [
     locale: 'en' as const,
     read: /Read transcript for/,
     panel: 'Session transcript',
+    destination: 'Open in VS Code',
     feed: 'Conversation',
     output: 'Tool output',
     child: 'Read subagent transcript',
@@ -109,6 +117,7 @@ const conversations = [
     locale: 'ru' as const,
     read: /Читать переписку ·/,
     panel: 'Переписка сессии',
+    destination: 'Открыть в VS Code',
     feed: 'Разговор',
     output: 'Вывод инструмента',
     child: 'Читать переписку субагента',
@@ -137,15 +146,52 @@ for (const setup of conversations.flatMap((labels) =>
     expect(dialogBox?.width).toBeGreaterThan(Math.min(setup.width * 0.9, 800))
     expect(dialogBox?.height).toBeGreaterThan((viewport?.height ?? 0) * 0.8)
     await expect(panel.getByRole('listitem')).toHaveCount(30)
+    const open = panel.getByRole('button', { name: setup.destination, exact: true })
+    await expect(open).toHaveText('')
+    const heading = panel.getByRole('heading', { name: setup.panel })
+    const centers = await Promise.all(
+      [heading, open].map((part) =>
+        part.evaluate((element) => {
+          const box = element.getBoundingClientRect()
+          return box.top + box.height / 2
+        }),
+      ),
+    )
+    expect(Math.abs(centers[1] - centers[0])).toBeLessThan(2)
+    await open.focus()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Shift+Tab')
+    await expect(open).toBeFocused()
+    await page.clock.fastForward(700)
+    await expect(page.getByRole('tooltip')).toContainText(setup.destination)
+    const longMessage = panel.getByRole('listitem').filter({ hasText: 'Long example.' })
+    await expect(longMessage.getByRole('button')).toHaveAttribute('aria-expanded', 'false')
     const paired = panel.getByRole('listitem').filter({ hasText: 'List files' })
-    await expect(paired).toHaveCount(2)
-    await expect(paired.filter({ hasText: '#aaaaaaaa' })).toHaveCount(2)
+    await expect(paired).toHaveCount(1)
+    await expect(panel.getByRole('listitem').filter({ hasText: '#aaaaaaaa' })).toHaveCount(2)
+    const reveal = paired.getByRole('button')
+    await expect(reveal).toHaveAttribute('aria-expanded', 'false')
+    const closedHeight = await paired.evaluate((item) => item.clientHeight)
+    await reveal.press('Enter')
+    await expect(reveal).toHaveAttribute('aria-expanded', 'true')
+    await expect(paired.getByText(toolName, { exact: true })).toBeVisible()
+    expect(await paired.evaluate((item) => item.clientHeight)).toBeGreaterThan(closedHeight)
+    await reveal.press('Space')
     expect(calls.filter((query) => query.has('detail'))).toHaveLength(0)
     await page.clock.fastForward(3100)
     await expect(panel.getByText('Final fictional message')).toBeVisible()
     await expect(panel.getByRole('listitem')).toHaveCount(32)
     await panel.getByRole('button', { name: setup.output }).click()
-    await expect(panel.getByText('<img src=x onerror=alert(1)>')).toBeVisible()
+    const log = panel.getByRole('region', { name: setup.output, exact: true })
+    await expect(log).toBeVisible()
+    await expect(log).toHaveText(sampleOutput)
+    await expect(log.locator('img')).toHaveCount(0)
+    expect(await log.evaluate((box) => box.clientHeight)).toBeLessThan(450)
+    expect(await log.evaluate((box) => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(1)
+    await page.keyboard.press('Tab')
+    await expect(log).toBeFocused()
+    await page.keyboard.press('End')
+    await expect.poll(() => log.evaluate((box) => box.scrollTop)).toBeGreaterThan(0)
     expect(calls.filter((query) => query.get('detail') === 'sample-output')).toHaveLength(1)
     const feed = panel.getByRole('region', { name: setup.feed, exact: true })
     expect(await feed.evaluate((box) => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(1)

@@ -43,7 +43,7 @@ export const workItemUsageMessages = {
       accountUnknown: 'Unknown organization',
       accountShare: '{share} of the time',
       accountStart: 'From the start',
-      accountChanges: 'Where the organization changed',
+      accountChanges: 'Organization changes',
       inAnalytics: 'Open in Analytics',
       inAnalyticsOwn: 'Open its own work in Analytics',
       roles: 'Who did the work',
@@ -55,14 +55,14 @@ export const workItemUsageMessages = {
         'Every session that spent on the work or wrote to it, each once. Sessions that only spent on it count too, so this can be more than the sessions the card lists.',
       quota: 'Weekly quota',
       quotaWeek: 'week to {date}',
-      quotaPercent: '≈\u{A0}{percent} of the week',
+      quotaPercent: '{percent} of the week',
       quotaShare:
         'Its share of the account’s cost that week, {share}, times the {used} of the week spent.',
       quotaNoReading: 'No reading of this week says how much of it is spent.',
       quotaNoCost: 'The account’s work that week had no cost.',
       quotaNote:
         'Assumes a quota is spent in proportion to the API price, which no published formula confirms. It leans high: the week’s percent holds work no stretch here records.',
-      quotaUnknown: '≈\u{A0}{share} of its cost is on no account that can be shown.',
+      quotaUnknown: '{share} of the cost has no identified account.',
       context: {
         caption: 'What the context went to',
         captionTree: 'What the context went to, with the contents',
@@ -118,7 +118,7 @@ export const workItemUsageMessages = {
       accountUnknown: 'Неизвестная организация',
       accountShare: '{share} времени',
       accountStart: 'С начала',
-      accountChanges: 'Где сменилась организация',
+      accountChanges: 'Смена организаций',
       inAnalytics: 'Открыть в аналитике',
       inAnalyticsOwn: 'Открыть в аналитике свою работу',
       roles: 'Кто работал',
@@ -127,21 +127,20 @@ export const workItemUsageMessages = {
       classUnknown: 'класс запуска неизвестен',
       sessions: 'Сессии',
       sessionsNote:
-        'Каждая сессия, которая тратила на работу или писала в неё, по одному разу. Считаются и сессии, которые только тратили, поэтому число может быть больше списка сессий в карточке.',
+        'Учтены все сессии, в которых были расходы по задаче или записи в ней. Сессии без записей могут отсутствовать в списке.',
       quota: 'Недельная квота',
       quotaWeek: 'неделя до {date}',
-      quotaPercent: '≈\u{A0}{percent} недели',
+      quotaPercent: '{percent} недели',
       quotaShare:
-        'Её доля в цене работы аккаунта за неделю, {share}, умноженная на израсходованные {used} недели.',
-      quotaNoReading: 'Ни одно чтение этой недели не говорит, сколько её израсходовано.',
+        'Доля задачи в расходах аккаунта за неделю — {share}. Всего потрачено {used} недельной квоты.',
+      quotaNoReading: 'Нет данных о расходе квоты за эту неделю.',
       quotaNoCost: 'Работа аккаунта на этой неделе ничего не стоила.',
       quotaNote:
-        'Считается, что квота тратится пропорционально цене по API; опубликованной формулы, которая это подтверждает, нет. Число завышено: процент недели включает работу, которой здесь нет.',
-      quotaUnknown:
-        '≈\u{A0}{share} её цены приходится на работу без аккаунта, который можно показать.',
+        'Расход квоты оценён по стоимости API. Формула расчёта не опубликована. Оценка может быть завышена, если часть работы за неделю не попала в отчёт.',
+      quotaUnknown: '{share} стоимости не удалось связать с аккаунтом.',
       context: {
         caption: 'На что ушёл контекст',
-        captionTree: 'На что ушёл контекст, с содержимым',
+        captionTree: 'Контекст задачи и подзадач',
         under: '<\u{A0}{percent}',
         rest: 'Остальное',
         unattributed: 'Не разнесено',

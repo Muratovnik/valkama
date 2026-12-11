@@ -93,7 +93,7 @@ describe('who did the work', () => {
     )
     expect(rolesOf(wrapper)).toEqual([
       ['Subagent · build', '2\u{A0}h', '1K tokens', '≈\u{A0}$30.00'],
-      ['Main agent · no launch class', '1\u{A0}h', '1K tokens', '≈\u{A0}$12.00'],
+      ['Main agent', '1\u{A0}h', '1K tokens', '≈\u{A0}$12.00'],
       ['Subagent · launch class unknown', '30\u{A0}min', '1K tokens', '≈\u{A0}$6.00'],
       ['Adviser · build', 'on the side', '1K tokens', '≈\u{A0}$3.00'],
       ['Adviser · no launch class', 'on the side', '1K tokens', '≈\u{A0}$2.00'],
@@ -145,7 +145,7 @@ describe('who did the work', () => {
     // row adding no cost. The hour now ranks above the main agent's fifty minutes.
     expect(rolesOf(wrapper)).toEqual([
       ['Subagent · build', '1\u{A0}h', '6K tokens', '≈\u{A0}$12.00'],
-      ['Main agent · no launch class', '50\u{A0}min', '1K tokens', '≈\u{A0}$10.00'],
+      ['Main agent', '50\u{A0}min', '1K tokens', '≈\u{A0}$10.00'],
       ['Subagent · audit', '10\u{A0}min', '1K tokens', '≈\u{A0}$2.00'],
     ])
   })
@@ -184,9 +184,9 @@ describe('who did the work', () => {
       ]),
     )
     expect(rolesOf(wrapper).map((row) => row[0])).toEqual([
-      'Main agent · no launch class',
+      'Main agent',
       'Subagent · build',
-      'Adviser · no launch class',
+      'Adviser',
     ])
     expect(wrapper.text()).not.toContain('launch class unknown')
   })
@@ -223,8 +223,8 @@ describe('who did the work', () => {
     expect(headFigure(wrapper, 'Cost')).toBe('≈\u{A0}$240.67')
     expect(rolesOf(wrapper).map((row) => row[0])).toEqual([
       'Subagent · build',
-      'Main agent · no launch class',
-      'Adviser · no launch class',
+      'Main agent',
+      'Adviser',
     ])
   })
 })

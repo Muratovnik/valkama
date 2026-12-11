@@ -12,8 +12,10 @@
  * change. An organization's id is printed by its start, as an
  * agent's is, and whole in its hint.
  */
-import { computed } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { useElementSize } from '@vueuse/core'
 
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
 import { accountStrip } from '@/widgets/work-item-inspector/utils/accountStrip.ts'
@@ -24,13 +26,14 @@ import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
 import type { PlacedTick } from '@/shared/ui/chartGeometry.ts'
 import ChartTicks from '@/shared/ui/ChartTicks.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
 type Account = ItemUsage['accounts'][number]['account']
 
 const props = defineProps<{ estimated: boolean; usage: ItemUsage }>()
 
-const { t, d, locale } = useI18n()
-const { figures } = useUsageWords()
+const { t, d } = useI18n()
+const { figures, usagePercent } = useUsageWords()
 
 const strip = computed(() =>
   accountStrip(
@@ -48,11 +51,12 @@ const nameOf = (account: Account) =>
 const fullOf = (account: Account) =>
   account.id === null || agentIdStart(account.id) === account.id ? undefined : account.id
 
-function share(value: number) {
-  return new Intl.NumberFormat(locale.value, {
-    style: 'percent',
-    maximumFractionDigits: value > 0 && value < 0.01 ? 1 : 0,
-  }).format(value)
+// The API rounds shares to four decimal places. Seconds still distinguish
+// a brief switch in a long session from no participation at all.
+function timeShare(line: ItemUsage['accounts'][number]) {
+  const total = props.usage.agent_seconds
+  const ratio = total > 0 ? line.seconds / total : line.share
+  return usagePercent(ratio * 100, 'time')
 }
 
 const rows = computed(() =>
@@ -62,7 +66,7 @@ const rows = computed(() =>
     full: fullOf(line.account),
     unknown: line.account.unknown,
     slot: strip.value.slotOf(line.account),
-    share: t('workItem.usage.accountShare', { share: share(line.share) }),
+    share: t('workItem.usage.accountShare', { share: timeShare(line) }),
     facts: figures(line, props.estimated),
   })),
 )
@@ -100,14 +104,24 @@ function edgeOf(offset: number): PlacedTick['edge'] {
 }
 
 /** The changes' numbers over the strip; the first and the last keep inside its edges. */
-const marks = computed<PlacedTick[]>(() =>
-  strip.value.changes.map((change) => ({
-    key: change.number,
-    text: String(change.number),
-    offset: change.start,
-    edge: edgeOf(change.start),
-  })),
-)
+const { width } = useElementSize(useTemplateRef('plot'))
+const marks = computed<PlacedTick[]>(() => {
+  // A brief switch can put successive ticks at the same pixel. Only skip the
+  // overlapping number. The timeline keeps the boundary and the list keeps every event.
+  const visible: PlacedTick[] = []
+  let right = -1
+  for (const change of strip.value.changes) {
+    const text = String(change.number)
+    const edge = edgeOf(change.start)
+    const size = text.length * 10
+    const shift = { start: 0, middle: size / 2, end: size }
+    const left = Math.max(0, Math.min(width.value - size, width.value * change.start - shift[edge]))
+    if (width.value && left < right) continue
+    visible.push({ key: change.number, text, offset: change.start, edge })
+    right = left + size + 6
+  }
+  return visible
+})
 
 const percent = (part: number) => `${part * 100}%`
 </script>
@@ -118,6 +132,7 @@ const percent = (part: number) => `${part * 100}%`
     data-hint-walk
   >
     <div
+      ref="plot"
       class="account-plot"
       aria-hidden="true"
     >
@@ -170,33 +185,37 @@ const percent = (part: number) => `${part * 100}%`
         />
       </li>
     </ul>
-    <ol
-      v-if="notes.length"
-      class="account-changes"
-      :aria-label="t('workItem.usage.accountChanges')"
-    >
-      <li
-        v-for="note in notes"
-        :key="note.key"
-        class="account-change"
+    <VDisclosure v-if="notes.length">
+      <template #summary
+        >{{ t('workItem.usage.accountChanges') }} · {{ strip.changes.length }}</template
       >
-        <span
-          v-if="note.number"
-          class="account-change-number"
-          >{{ note.number }}</span
+      <ol
+        class="account-changes"
+        :aria-label="t('workItem.usage.accountChanges')"
+      >
+        <li
+          v-for="note in notes"
+          :key="note.key"
+          class="account-change"
         >
-        <time
-          v-if="note.at"
-          class="account-change-at"
-          :datetime="note.at"
-          >{{ note.when }}</time><span
-          v-else
-          class="account-change-at"
-          >{{ note.when }}</span
-        >
-        <span :class="{ 'account-id': note.id }">{{ note.name }}</span>
-      </li>
-    </ol>
+          <span
+            v-if="note.number"
+            class="account-change-number"
+            >{{ note.number }}</span
+          >
+          <time
+            v-if="note.at"
+            class="account-change-at"
+            :datetime="note.at"
+            >{{ note.when }}</time><span
+            v-else
+            class="account-change-at"
+            >{{ note.when }}</span
+          >
+          <span :class="{ 'account-id': note.id }">{{ note.name }}</span>
+        </li>
+      </ol>
+    </VDisclosure>
   </div>
 </template>
 
@@ -205,14 +224,14 @@ const percent = (part: number) => `${part * 100}%`
 <style scoped>
 .usage-accounts {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-width: 0;
 }
 
 /* The changes' numbers over the strip, at the share of its length where each happened. */
 .account-plot {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -247,7 +266,7 @@ const percent = (part: number) => `${part * 100}%`
 .account-list {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: var(--space-half) var(--space-2);
+  gap: var(--space-2);
   padding: 0;
   margin: 0;
   color: var(--color-text);

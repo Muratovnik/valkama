@@ -38,6 +38,11 @@ const toolNames = computed(() => {
 function resultTool(entry: TranscriptEntry) {
   return entry.kind === 'result' && entry.pair_id ? toolNames.value.get(entry.pair_id) : undefined
 }
+// Only the call immediately above the result can stand in for its name.
+function followsCall(entry: TranscriptEntry, index: number) {
+  const previous = entries.value[index - 1]
+  return entry.kind === 'result' && previous?.kind === 'tool' && previous.pair_id === entry.pair_id
+}
 </script>
 <template>
   <div class="transcript-conversation">
@@ -72,10 +77,11 @@ function resultTool(entry: TranscriptEntry) {
         class="transcript-list"
       >
         <TranscriptRow
-          v-for="entry in entries"
+          v-for="(entry, index) in entries"
           :key="entry.id"
           :entry="entry"
           :tool-name="resultTool(entry)"
+          :follows-call="followsCall(entry, index)"
           :target="target"
           @child="(target, trigger) => emit('child', target, trigger)"
         />
