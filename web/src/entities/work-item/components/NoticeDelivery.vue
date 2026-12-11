@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import type { NoticeReceipt } from '@/shared/api/planningModel.ts'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
-defineProps<{ receipts?: NoticeReceipt[] }>()
+defineProps<{ receipts?: NoticeReceipt[]; showUnknown?: boolean }>()
 const { t, d } = useI18n()
 function receiptKey(row: NoticeReceipt) {
   return JSON.stringify([row.client, row.session, row.agent, row.reference, row.state, row.at])
@@ -15,11 +15,14 @@ const receivedAt = (at: string) => d(new Date(at), 'activity')
 
 <template>
   <VDisclosure
-    v-if="receipts?.length"
+    v-if="receipts?.length || showUnknown"
     class="notice-delivery"
   >
     <template #summary>{{ t('workItem.noticeDelivery.summary') }}</template>
-    <ul class="notice-delivery-records">
+    <ul
+      v-if="receipts?.length"
+      class="notice-delivery-records"
+    >
       <li
         v-for="receipt in receipts"
         :key="receiptKey(receipt)"
@@ -32,6 +35,7 @@ const receivedAt = (at: string) => d(new Date(at), 'activity')
         · <time :datetime="receipt.at">{{ receivedAt(receipt.at) }}</time>
       </li>
     </ul>
+    <span v-else>{{ t('workItem.noticeDelivery.unknown') }}</span>
   </VDisclosure>
 </template>
 

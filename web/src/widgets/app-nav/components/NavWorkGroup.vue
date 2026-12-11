@@ -90,17 +90,22 @@ if (reading) {
   watch(
     reading,
     (now, before) => {
-      if (now && !before) {
-        const trigger = document.activeElement
-        openedFromList = Boolean(
-          list.value?.contains(trigger) || sheetTree.value?.$el.contains(trigger),
-        )
-      } else if (!now && openedFromList) {
-        openedFromList = false
-        void landFocus()
-      }
+      if (!now || before) return
+      const trigger = document.activeElement
+      openedFromList = Boolean(
+        list.value?.contains(trigger) || sheetTree.value?.$el.contains(trigger),
+      )
     },
     { flush: 'sync' },
+  )
+  watch(
+    reading,
+    (now) => {
+      if (now || !openedFromList) return
+      openedFromList = false
+      void landFocus()
+    },
+    { flush: 'post' },
   )
 }
 

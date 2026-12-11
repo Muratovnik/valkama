@@ -315,7 +315,6 @@ function refresh() {
               @attached="refresh"
               @unread="hearUnread"
             />
-            <VolumesOwnStore v-if="payload.attached_work" />
             <SegmentedControl
               v-model="section"
               class="volumes-sections"
@@ -323,6 +322,7 @@ function refresh() {
               :options="sectionOptions"
               wrap
             />
+            <VolumesOwnStore v-if="payload.attached_work" />
             <VolumesGoals
               v-show="showsSection('goals')"
               :goals="payload.goals"

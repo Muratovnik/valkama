@@ -296,7 +296,13 @@ const STATES: {
     title: 'Could not load this view',
     actions: ['Retry'],
   },
-  { name: 'empty', answer: [], busy: null, title: 'Nothing was spent in this period', actions: [] },
+  {
+    name: 'empty',
+    answer: [],
+    busy: null,
+    title: 'Nothing was spent in this period',
+    actions: ['MCP activity'],
+  },
 ]
 
 for (const width of [1440, 390])

@@ -53,6 +53,7 @@ const systemColour = (page: Page, name: string) =>
  * lifts, its box stays, and the control's paint stays.
  */
 async function lift(page: Page, target: Locator, mark: Locator, control: Locator) {
+  await target.scrollIntoViewIfNeeded()
   await page.mouse.move(0, 0)
   const before = { mark: await paintOf(mark), control: await paintOf(control) }
   await target.hover()

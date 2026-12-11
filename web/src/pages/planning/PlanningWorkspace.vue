@@ -387,6 +387,7 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
   >
     <PlanningWorkspaceBar
       ref="bar"
+      class="workspace-bar"
       :busy="stale"
       :bulk="bulkAvailable"
       :reading="reading"
@@ -538,8 +539,12 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
   gap: var(--space-3);
   min-width: 0;
   min-height: 0;
-  padding: var(--space-4) var(--size-page-gutter) var(--space-5) var(--space-5);
+  padding: var(--space-4) var(--size-page-gutter) var(--space-5);
   background: var(--color-canvas);
+}
+
+.workspace-bar {
+  margin-inline-start: calc(var(--space-5) - var(--size-page-gutter));
 }
 
 .workspace-stage {
@@ -554,9 +559,13 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
   align-items: start;
 }
 
-@container main (width <= 586px) {
+@container workspace (width <= 624px) {
   .workspace {
-    padding-inline-start: var(--space-3);
+    padding-inline: var(--space-3);
+  }
+
+  .workspace-bar {
+    margin-inline-start: 0;
   }
 }
 </style>
