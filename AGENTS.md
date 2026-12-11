@@ -304,7 +304,7 @@ typos
 vulture server tests valkama.py vulture_whitelist.py --min-confidence 60
 mypy
 lint-imports --cache-dir .cache/import-linter
-semgrep scan --config p/python --config p/security-audit --metrics off --error server valkama.py
+semgrep scan --config p/python --config p/security-audit --metrics off --error --strict --timeout 30 server valkama.py
 python tests/parallel.py --coverage
 python -m coverage report
 python windows/release.py coverage-margin
@@ -374,8 +374,11 @@ explicitly authorizes that hook mutation and its rollback:
 - When the work is split across parallel worktrees of this repository, each
   worktree is made with `python tests/worktree.py add`, which links its
   `web` and `desktop` `node_modules` to the main checkout's where the lockfile
-  is the same byte for byte, and removed with `python tests/worktree.py
-  remove`, which takes the links out first and moves the records made at main's
+  is the same byte for byte. It also links each missing Python environment
+  (`.venv`, `.venv-semgrep`) whose requirements file matches byte for byte.
+  Before changing pins, remove only that link and build a private environment.
+  Remove the worktree with `python tests/worktree.py remove`, which takes
+  the links out first and moves the records made at main's
   head into the main checkout's `tmp/records/`. `npm ci` runs only in a package
   with no link: through one it empties the modules of every checkout sharing
   them. The runners refuse a worktree with a copy where a link was due.

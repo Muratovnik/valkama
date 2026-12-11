@@ -77,7 +77,7 @@ jobs:
       - name: Security analysis
         run: |
           $env:PATH = "$PWD/.venv-semgrep/Scripts;$env:PATH"
-          semgrep scan --config p/python --config p/security-audit --metrics off --error server valkama.py
+          semgrep scan --config p/python --config p/security-audit --metrics off --error --strict --timeout 30 server valkama.py
       - name: Memory before the tests
         run: ./.github/memory-readout.ps1 -Title "Memory before the tests"
       - name: Python tests under coverage

@@ -8,6 +8,8 @@ __pycache__/
 .venv-semgrep/
 node_modules
 *.sqlite3.tunnel-misses-*
+/.venv
+/.venv-semgrep
 *.tsbuildinfo
 test-results/
 playwright-report/

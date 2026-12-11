@@ -1,4 +1,4 @@
-"""Make, link and remove a worktree that shares the main checkout's npm modules.
+"""Make, link and remove a worktree that shares npm modules and Python environments.
 
     python tests/worktree.py add [-b BRANCH | --detach] PATH [COMMIT]
     python tests/worktree.py link PATH
@@ -9,20 +9,24 @@ and nothing under `server/` imports this file. Run it from any checkout of the
 repository; the main checkout is the one Git names as the repository's own.
 
 A fresh worktree has no `node_modules` in `web/` or `desktop/`, and `npm ci` in
-each copies tens of thousands of files there. That copy is not needed when the
-worktree's `package-lock.json` is the main checkout's byte for byte: the main
-checkout's modules then hold what it pins, as far as anyone's do. So `add` and `link` give
+each copies tens of thousands of files there. When the lockfiles match byte for
+byte and npm installed what they pin, the worktree can share those files.
+`add` and `link` give
 such a package a link to the main checkout's `node_modules`, a junction on
 Windows, which takes no privilege, and a symbolic link elsewhere. A package with
 another lockfile gets no link, and the tool says that `npm ci` is needed there.
 A `node_modules` already in place, a directory or a link, is left as it is.
-Whether the shared modules still match their lockfile is the gates' question:
-`tests/isolated.py gates` refuses an npm step on modules that differ from it,
-through a link as well.
+Before adding a worktree or linking any package, check the installations to
+be shared with the same comparison as `tests/isolated.py gates`.
 
 `npm ci` empties the `node_modules` it installs into, through a link as well, so
 it runs only in a package that has no link: an install through one strips the
 modules from the main checkout and from every worktree sharing them.
+
+`add` and `link` also share each missing Python environment whose requirements
+match the main checkout's byte for byte. The gates check the installed versions.
+Never install through a link. To change pins, remove just the link and build a
+private environment in the worktree.
 
 `remove` takes the links out, then runs `git worktree remove`. Git removes the
 worktree's registration and files but leaves a junction, and the directory that
@@ -38,7 +42,7 @@ modules where a link was due, and a worker's commit that carries `web/dist`.
 `tests/run_record.py run` and `check` and `tests/isolated.py gates` refuse such a
 worktree before anything runs, naming each defect and its fix.
 
-Nothing here imports the `tests` package: its import moves the environment, and
+Run as a script this imports nothing through `tests`: importing it moves the environment, and
 Git run from this tool must see the caller's.
 """
 
@@ -50,12 +54,19 @@ import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from server import git_worktrees
 from windows import release
+
+if TYPE_CHECKING or __package__:
+    from tests import isolated
+else:
+    # Importing the tests package would move Git to a different home.
+    import isolated
 
 
 class RefusalError(Exception):
@@ -108,10 +119,58 @@ def _registration(main: Path, worktree: Path) -> dict[str, str]:
     return record
 
 
-def link_modules(main: Path, worktree: Path) -> list[str]:
-    """Link each package's missing modules to the main checkout's; one line per package."""
+def _link_environments(main: Path, worktree: Path) -> list[str]:
+    said = []
+    for name, requirements in release.environment_requirements().items():
+        directory, shared = worktree / name, main / name
+        if os.path.lexists(directory):
+            said.append(f"{name}: left as it is")
+        elif not (worktree / requirements).is_file():
+            said.append(f"{name}: no {requirements}, so nothing to link")
+        elif not _same_bytes(worktree / requirements, main / requirements):
+            said.append(f"{name}: {requirements} differs or is missing; build {directory} locally")
+        elif not shared.is_dir():
+            said.append(f"{name}: build {shared} from {requirements} in the main checkout")
+        else:
+            target = shared.resolve()
+            link_directory(directory, target)
+            said.append(f"{name}: linked to {target}")
+    return said
+
+
+def _check_modules(main: Path, worktree: Path, start: str | None = None) -> None:
+    """Refuse a stale install only if we would share it. Before add, read the prospective tree."""
+
+    for name in release.NPM_PACKAGES:
+        package = main / name
+        if not (package / "node_modules").is_dir():
+            continue
+        lock = package / "package-lock.json"
+        if start is None:
+            if os.path.lexists(worktree / name / "node_modules"):
+                continue
+            if not _same_bytes(worktree / name / "package-lock.json", lock):
+                continue
+        if refusal := isolated.modules_refusal(package):
+            if start is not None:
+                # Compare Git object IDs only on a refusal. A different lockfile
+                # calls for a private install, not a repair of the main one.
+                pinned = git_worktrees.git_text(
+                    str(main), "rev-parse", "--verify", f"{start}:{name}/package-lock.json"
+                )
+                local = git_worktrees.git_text(str(main), "hash-object", "--no-filters", str(lock))
+                if pinned.returncode or local.returncode or pinned.stdout != local.stdout:
+                    continue
+            raise RefusalError(
+                f"{refusal}; wait until no tests use these modules before reinstalling"
+            )
+
+
+def link_dependencies(main: Path, worktree: Path) -> list[str]:
+    """Share missing dependencies whose pins match the main checkout's."""
 
     _registration(main, worktree)
+    _check_modules(main, worktree)
     said = []
     for name in release.NPM_PACKAGES:
         package = worktree / name
@@ -133,7 +192,7 @@ def link_modules(main: Path, worktree: Path) -> list[str]:
         else:
             link_directory(modules, shared.resolve())
             said.append(f"{name}: linked to {shared.resolve()}")
-    return said
+    return [*said, *_link_environments(main, worktree)]
 
 
 def _same_bytes(one: Path, other: Path) -> bool:
@@ -213,7 +272,7 @@ def defects(root: Path) -> list[str]:
 def add(
     main: Path, worktree: Path, *, branch: str | None, detach: bool, commit: str | None
 ) -> list[str]:
-    """`git worktree add`, then the links `link_modules` makes."""
+    """`git worktree add`, then the links `link_dependencies` makes."""
 
     # Quiet, because Git writes its checkout progress even to a pipe.
     arguments = ["worktree", "add", "--quiet"]
@@ -227,10 +286,19 @@ def add(
             arguments.append(git_worktrees.safe_ref(commit))
     except git_worktrees.PathSafetyError as error:
         raise RefusalError(str(error)) from error
+    start = commit or "HEAD"
+    if commit is None and branch is None and not detach:
+        # Without -b or a commit Git reuses the branch named by the directory, if any.
+        implicit = f"refs/heads/{worktree.name}"
+        if not git_worktrees.git_text(
+            str(main), "show-ref", "--verify", "--quiet", implicit
+        ).returncode:
+            start = implicit
+    _check_modules(main, worktree, start)
     added = git_worktrees.git_text(str(main), *arguments)
     if added.returncode:
         raise RefusalError(f"git worktree add refused: {added.stderr.strip()}")
-    return [f"added {worktree}", *link_modules(main, worktree)]
+    return [f"added {worktree}", *link_dependencies(main, worktree)]
 
 
 def _through_link(directory: Path, stop: Path) -> bool:
@@ -302,7 +370,7 @@ def keep_records(main: Path, worktree: Path) -> list[str]:
 
 
 def remove(main: Path, worktree: Path) -> list[str]:
-    """Take the module links out of `worktree`, then `git worktree remove` it."""
+    """Take the dependency links out of `worktree`, then `git worktree remove` it."""
 
     record = _registration(main, worktree)
     if "locked" in record:
@@ -318,20 +386,17 @@ def remove(main: Path, worktree: Path) -> list[str]:
             f"{worktree} has changes, so Git would not remove it:\n{status.stdout.rstrip()}"
         )
     said = keep_records(main, worktree)
-    for name in release.NPM_PACKAGES:
-        modules = worktree / name / "node_modules"
-        if git_worktrees.is_reparse_point(str(modules)):
-            unlink_directory(modules)
+    links = {name: worktree / name for name in release.environment_requirements()}
+    links.update({name: worktree / name / "node_modules" for name in release.NPM_PACKAGES})
+    for name, directory in links.items():
+        if git_worktrees.is_reparse_point(str(directory)):
+            unlink_directory(directory)
             said.append(f"{name}: link removed")
     removed = git_worktrees.git_text(str(main), "worktree", "remove", str(worktree))
     if removed.returncode:
         raise RefusalError(
             f"git worktree remove refused: {removed.stderr.strip()}"
-            + (
-                f"; the module links are already out, `link {worktree}` puts them back"
-                if said
-                else ""
-            )
+            + (f"; run `link {worktree}` to restore any shared dependencies" if said else "")
         )
     if os.path.lexists(worktree):
         left = sorted(entry.name for entry in os.scandir(worktree))
@@ -344,7 +409,7 @@ def remove(main: Path, worktree: Path) -> list[str]:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="tests/worktree.py", description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    adding = commands.add_parser("add", help="make a worktree and link its modules")
+    adding = commands.add_parser("add", help="make a worktree and link its dependencies")
     adding.add_argument("path", type=Path)
     starts = adding.add_mutually_exclusive_group()
     starts.add_argument("-b", "--branch", help="the new branch the worktree checks out")
@@ -352,7 +417,7 @@ def _parser() -> argparse.ArgumentParser:
     adding.add_argument(
         "commit", nargs="?", help="what the worktree starts from (Git's default: HEAD)"
     )
-    linking = commands.add_parser("link", help="link the missing modules of an existing worktree")
+    linking = commands.add_parser("link", help="link missing dependencies of an existing worktree")
     linking.add_argument("path", type=Path)
     removing = commands.add_parser("remove", help="take the links out, then remove the worktree")
     removing.add_argument("path", type=Path)
@@ -373,7 +438,7 @@ def main(argv: Sequence[str] | None = None, *, root: Path = ROOT) -> int:
                 commit=options.commit,
             )
         elif options.command == "link":
-            said = link_modules(checkout, worktree)
+            said = link_dependencies(checkout, worktree)
         else:
             said = remove(checkout, worktree)
     except RefusalError as refusal:

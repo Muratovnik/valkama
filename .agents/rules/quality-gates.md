@@ -152,6 +152,13 @@ Measured with semgrep 1.187.0: a `subprocess.call(cmd, shell=True)` probe under
 `server/` was reported while untracked, and one under `server/__pycache__/` was
 not.
 
+`python tests/worktree.py add` and `link` share the main checkout's `.venv` and
+`.venv-semgrep` independently when their respective requirements files match
+byte for byte. They leave existing environments alone. Never install through
+a link. If you change pins in a worktree, remove just the corresponding link
+(`rmdir .venv` in cmd.exe or `unlink .venv` on POSIX for the development
+environment), then build that environment locally.
+
 Run the Python gates from the ignored `.venv`, built on Python 3.15 — the
 interpreter the installed launcher runs, so the suite meets the SQLite the
 service does — from `requirements-dev.txt` (`uv venv .venv --python 3.15`, then
@@ -380,6 +387,13 @@ not start and the run does not pass. Two entries match when `version`, `resolved
 and `integrity` agree; the rest of an entry and the top of the file are npm's
 bookkeeping. The hidden file has no root entry and leaves out optional packages
 this platform skips, so only an entry marked `optional` may be missing from it.
+
+`tests/worktree.py add` checks each main install it would share before Git
+creates a branch or a worktree. `link` checks all proposed links before making
+any. In `web/`, `npm test`, `npm run test:unit` and `npm run test:browser:allowed`
+repeat the comparison before starting their tools. This check uses only Node,
+so it runs even where Python is absent. If a shared install is stale, wait
+until no checkout uses it before running `npm ci` in the main package.
 
 `npm ci` empties the `node_modules` it installs into, through a link as well,
 and then replaces the link with a directory. Worktrees link their modules to the

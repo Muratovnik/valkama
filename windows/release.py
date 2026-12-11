@@ -237,7 +237,7 @@ STAGES = (
         "semgrep",
         "python",
         "semgrep scan --config p/python --config p/security-audit --metrics off --error"
-        " server valkama.py",
+        " --strict --timeout 30 server valkama.py",
     ),
     Stage("unittest", "python", "python tests/parallel.py --coverage", resource=UNITTEST_PARALLEL),
     Stage("coverage", "python", "python -m coverage report"),
@@ -322,6 +322,16 @@ def environment_interpreter(directory: Path) -> Interpreter:
 
 #: What `require_toolchain` reads for an environment of its own: the environment and its pins.
 OwnToolchain = Mapping[OwnEnvironment, tuple[Interpreter, Mapping[str, str]]]
+
+
+def environment_requirements() -> dict[str, str]:
+    """The gate environment directories and their pin files, relative to each checkout."""
+
+    names = {".venv": REQUIREMENTS.name}
+    for tool in TOOLS.values():
+        if tool.environment is not None:
+            names[tool.environment.directory.name] = tool.environment.requirements.name
+    return names
 
 
 def own_environments() -> dict[OwnEnvironment, tuple[Interpreter, dict[str, str]]]:
@@ -1068,8 +1078,10 @@ def coverage_margin(pyproject: Path = PYPROJECT) -> str:
 
 def source_files() -> list[Path]:
     files = []
+    # A local environment or a junction to another checkout's is never source.
+    skip = SKIP_DIRS.union(environment_requirements())
     for parent, directories, names in os.walk(ROOT):
-        directories[:] = sorted(name for name in directories if name not in SKIP_DIRS)
+        directories[:] = sorted(name for name in directories if name not in skip)
         for name in sorted(names):
             path = Path(parent) / name
             if path.is_file() and not path.is_symlink() and not name.endswith((".pyc", ".log")):
