@@ -21,6 +21,7 @@ const draftSpace = () => 'board'
 const reread = vi.fn(() => Promise.resolve())
 const item = { ...record('Task', 2), description: 'Current text' }
 const draftId = () => item.work_item_id
+const renderEditor = () => h(InspectorDescription, { item, writable: true, reread })
 
 function recoverDescription(revision: string) {
   let saved!: ReturnType<typeof useTabDraft>
@@ -28,15 +29,16 @@ function recoverDescription(revision: string) {
     setup() {
       saved = useTabDraft(draftId, 'description')
       saved.write({ text: 'My draft', revision })
-      return () => h(InspectorDescription, { item, writable: true, reread })
+      return renderEditor
     },
   }
+  const renderField = () => h(field)
   const wrapper = mount(
     {
       setup() {
         provideDraftSpace(draftSpace)
         provideDraftGuard()
-        return () => h(field)
+        return renderField
       },
     },
     { global: { plugins: [i18n] } },

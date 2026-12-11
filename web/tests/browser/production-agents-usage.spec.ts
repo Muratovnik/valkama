@@ -36,7 +36,7 @@ test('the tab counts the session’s own run with the agents the record names', 
   await expect(rows.nth(0)).toContainText('Build the export')
   await expect(rows.nth(0)).toContainText('≈\u{A0}8\u{A0}h\u{A0}20\u{A0}min')
   await expect(rows.nth(0)).toContainText('≈\u{A0}$180.00')
-  await expect(rows.nth(1)).toContainText('The session itself')
+  await expect(rows.nth(1)).toContainText('Main agent')
   await expect(rows.nth(1)).toContainText('1.5K\u{A0}tokens')
 })
 
@@ -260,7 +260,7 @@ test('a goal’s tab lists its own agents, and its counter counts only them', as
   await expect(rows).toHaveCount(2)
   await expect(rows.nth(0)).toContainText('Build the export')
   await expect(rows.nth(0)).toContainText('≈\u{A0}8\u{A0}h\u{A0}20\u{A0}min')
-  await expect(rows.nth(1)).toContainText('The session itself')
+  await expect(rows.nth(1)).toContainText('Main agent')
   // The children's runs have no row on the goal, so no short id stands in for them.
   await expect(section).not.toContainText('a3a79fc9')
   await expect(section).not.toContainText('a58241d0')

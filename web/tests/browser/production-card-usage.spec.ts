@@ -12,7 +12,8 @@ import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platfor
 
 import { NO_TOKENS, noUsage, richUsage, usageAnswer, whoUsage } from '../fixtures/usage.ts'
 import { deferred } from '../fixtures/workItem.ts'
-import { expectUsageAlignment, openAgents, serve as serveAgents } from './agentsUsagePage.ts'
+import { expectUsageAlignment } from './agentsUsageAlignment.ts'
+import { openAgents, serve as serveAgents } from './agentsUsagePage.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { largeChainHere, serve, showChain } from './chainFixtures.ts'
