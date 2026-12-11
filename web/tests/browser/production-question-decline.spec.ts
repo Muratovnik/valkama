@@ -40,7 +40,7 @@ const back = (scope: Locator) => scope.getByRole('button', { name: 'Back', exact
 test('a question rising under a pointer at rest takes nothing from the press that follows', async ({
   page,
 }) => {
-  const { at, next, requests, stream, top } = await inCard(page)
+  const { at, next, requests, stream, top } = await inCard(page, 6, 2)
   await page.mouse.move(at.x, at.y)
   requests.settle(UPPER, closedElsewhere)
   await stream.signal('agents')

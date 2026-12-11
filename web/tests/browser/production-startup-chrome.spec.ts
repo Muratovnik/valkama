@@ -111,7 +111,12 @@ const samplesOf = (page: Page) =>
     structuredClone((window as unknown as { __chromeSamples: Sample[] }).__chromeSamples),
   )
 
-async function launch(page: Page, address: string, holds: Holds): Promise<Sample[]> {
+async function launch(
+  page: Page,
+  address: string,
+  holds: Holds,
+  scope: string | null = 'MAIN',
+): Promise<Sample[]> {
   await page.setViewportSize({ width: 1500, height: 950 })
   await installBackend(page)
   const streams = await installLiveStreams(page)
@@ -134,7 +139,9 @@ async function launch(page: Page, address: string, holds: Holds): Promise<Sample
   // shell's own stream can bring that row before the slower read names the module and the
   // scope, and a launch cut off there would hold no title to judge.
   await expect(page.locator('.context-bar .module-title')).toHaveText(/\S/u)
-  await expect(page.locator('.operating-scope [role="combobox"]')).toHaveText(/\S/u)
+  const picker = page.locator('.operating-scope [role="combobox"]')
+  if (scope === null) await expect(picker).toHaveCount(0)
+  else await expect(picker).toContainText(scope)
   await page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   )
@@ -194,7 +201,7 @@ const launches = [
     address: SETTINGS,
     holds: { modules: 500, context: 300, frame: 400 },
     title: 'Settings',
-    scope: 'All spaces',
+    scope: null,
   },
 ] as const
 
@@ -202,7 +209,7 @@ for (const { name, address, holds, title, scope } of launches) {
   test(`${name} shows only final values in its chrome, and moves nothing on the rail`, async ({
     page,
   }) => {
-    const samples = await launch(page, address, holds)
+    const samples = await launch(page, address, holds, scope)
     const record = JSON.stringify(samples)
     // The holds did open the window: the bar stood a while before the module list put its
     // entries on the rail.
@@ -214,13 +221,13 @@ for (const { name, address, holds, title, scope } of launches) {
     // Each is its own finding, so a run reports every one that fails.
     expect.soft(shown(samples, 'title'), 'the title').toEqual([title])
     const scopes = shown(samples, 'scope')
-    expect.soft(scopes.length, 'the scope is named').toBeGreaterThan(0)
+    expect.soft(scopes.length > 0, 'whether the scope is named').toBe(scope !== null)
     expect
       .soft(
-        scopes.filter((value) => !value.startsWith(scope)),
+        scopes.every((value) => value.startsWith(scope ?? '')),
         'the scope',
       )
-      .toEqual([])
+      .toBe(true)
     expect.soft(moved(samples), 'the rail').toEqual({})
     // What waited for the list is drawn once it came.
     expect(Object.keys(samples.at(-1)?.rail ?? {}), record).toContain('nav-item:Analytics')

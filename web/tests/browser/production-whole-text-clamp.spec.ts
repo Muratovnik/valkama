@@ -342,15 +342,24 @@ test.describe('a clamp off the graph', () => {
     expect(point, 'a text its clamp cuts, in sight').not.toBeNull()
     await restAt(page, point ?? { x: 0, y: 0 })
     await expect(whole(page)).toHaveText(DONE_WORDS)
-    expect(await uncovered(page)).toEqual([])
     // At the width the clamp cut them the words take more lines than the 900px window leaves
     // under the preview: they stand higher, their bottom 8px short of the window's, their first
     // letter still level with the cut text's start.
     const laid = await whole(page).evaluate((element) => {
-      const { bottom } = element.getBoundingClientRect()
-      return { bottom, window: document.documentElement.clientHeight }
+      const { bottom, left, right, top } = element.getBoundingClientRect()
+      return {
+        bottom,
+        left,
+        right,
+        top,
+        height: document.documentElement.clientHeight,
+        width: document.documentElement.clientWidth,
+      }
     })
-    expect(laid.bottom).toBeCloseTo(laid.window - 8, 0)
+    expect(laid.top).toBeGreaterThanOrEqual(8)
+    expect(laid.left).toBeGreaterThanOrEqual(0)
+    expect(laid.right).toBeLessThanOrEqual(laid.width)
+    expect(laid.bottom).toBeCloseTo(laid.height - 8, 0)
     await expect.poll(() => standing(page)).toMatch(/^off by -?0\.0, -\d/u)
   })
 

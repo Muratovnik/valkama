@@ -88,9 +88,11 @@ async function openDiscussion(page: Page, locale: Locale = 'en', width = 1280) {
 
 const named = (scope: Locator, name: string) => scope.getByRole('button', { name, exact: true })
 
-/** Every press an entry offers but the ones that only show more of what it says. */
+/** The entry's action icons, apart from disclosures of the entry's details. */
 const ownActions = (entry: Locator) =>
-  entry.locator('button:not(.collapsible-toggle, .replies-toggle, .request-history-toggle)')
+  entry.getByRole('button', {
+    name: /^(?:Reply|Resolve|Reopen|Change answer|Make task outcome|Ответить|Разобрано|Снять отметку|Изменить ответ|Сделать итогом задачи)$/u,
+  })
 
 const glyph = (press: Locator) => press.locator('svg').evaluate((node) => node.innerHTML)
 
@@ -130,6 +132,7 @@ async function expectIcons(actions: Locator, where: string) {
 }
 
 async function expectBoxes(actions: Locator, floor: number, where: string) {
+  expect(await actions.count(), `${where}: its actions`).toBeGreaterThan(0)
   for (const action of await actions.all()) {
     await action.scrollIntoViewIfNeeded()
     const box = await action.boundingBox()

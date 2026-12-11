@@ -36,6 +36,7 @@ const SURFACES = {
   graph: '.graph',
   list: '.work-item-list',
 } as const
+const VIEW_NAMES = { graph: 'Graph', list: 'List', kanban: 'Kanban' } as const
 
 for (const view of ['graph', 'list'] as const) {
   test(`the ${view} stays open from one space to another`, async ({ page }) => {
@@ -44,7 +45,7 @@ for (const view of ['graph', 'list'] as const) {
     await expect(page.locator(SURFACES[view])).toBeVisible()
     await chooseScope(page, SECOND_TITLE)
     await inSecond(page)
-    await expect(page.locator(SURFACES[view])).toBeVisible()
+    await expectEmptyView(page, view)
     expect(addressState(page)).toEqual({ view })
   })
 
@@ -59,7 +60,7 @@ for (const view of ['graph', 'list'] as const) {
     const second = page.locator('.portfolio-space').filter({ hasText: SECOND_TITLE })
     await second.getByRole('button', { name: /Open space/iu }).click()
     await inSecond(page)
-    await expect(page.locator(SURFACES[view])).toBeVisible()
+    await expectEmptyView(page, view)
 
     await chooseScope(page, 'All spaces')
     await expect(page.locator('.portfolio-space')).toHaveCount(2)
@@ -95,6 +96,11 @@ const viewShown = (page: Page) =>
     )
     .filter({ visible: true })
 
+async function expectEmptyView(page: Page, view: keyof typeof VIEW_NAMES) {
+  await expect(page.getByText('No tasks in this space yet.', { exact: true })).toBeVisible()
+  await expect(viewShown(page)).toContainText(VIEW_NAMES[view])
+}
+
 for (const [view, width] of [
   ['kanban', 1280],
   ['list', 1280],
@@ -128,9 +134,7 @@ for (const [view, width] of [
     expect(await bar.boundingBox()).toEqual(before)
     const reading = page.locator('.workspace-stage > .platform-state-panel')
     await expect(reading).toHaveAttribute('aria-busy', 'true')
-    await expect(viewShown(page)).toContainText(
-      { kanban: 'Kanban', list: 'List', graph: 'Graph' }[view],
-    )
+    await expect(viewShown(page)).toContainText(VIEW_NAMES[view])
     await expect(page.getByRole('combobox', { name: 'Filter work' })).toBeVisible()
     await expect(bar.locator('.workspace-action')).toBeVisible()
     // Nothing of the space it left is drawn under it, and no count stands for the next one.
@@ -151,7 +155,7 @@ test('the board stays the board, with nothing in the address', async ({ page }) 
   await expect(page.locator('.work-item-board')).toBeVisible()
   await chooseScope(page, SECOND_TITLE)
   await expect(page).toHaveURL(secondAddress('planning'))
-  await expect(page.locator('.work-item-board')).toBeVisible()
+  await expectEmptyView(page, 'kanban')
 })
 
 test('a filter and a chain stay with their space, and Back finds them there', async ({ page }) => {
@@ -197,7 +201,7 @@ test('another module’s state is its own: a change of scope hands it nothing', 
     serializePlatformRoute({
       module_id: 'settings',
       scope: spaceScope,
-      state: { query: 'theme', view: 'graph' },
+      state: { section: 'participation', query: 'theme', view: 'graph' },
     }),
   )
   await expect(page.locator('.app-shell')).toBeVisible()

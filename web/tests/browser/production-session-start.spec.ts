@@ -24,8 +24,9 @@ type Locale = 'en' | 'ru'
 
 /** A session the server does not know, as an agent writes it. */
 const SESSION = '019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b'
-/** A session the server knows, which a start links to. */
+/** A session supplied by the reply's structured author identity. */
 const KNOWN = launchedSessionId
+const sessionButton = (head: Locator) => head.getByRole('button', { name: KNOWN.slice(0, 13) })
 
 async function setUp(page: Page, locale: Locale, width: number) {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
@@ -41,13 +42,17 @@ async function openTalk(page: Page, locale: Locale, width: number) {
     ...talkedOn().map((row) =>
       row.reply_to === null
         ? row
-        : { ...row, author: row.author.replace(/\(session [^)]+\)/u, `(session ${KNOWN})`) },
+        : {
+            ...row,
+            author: row.author.replace(/\(session [^)]+\)/u, `(session ${KNOWN})`),
+            author_session: { session_id: KNOWN, client: 'claude' },
+          },
     ),
   )
   await page.reload()
   const heads = opened.drawer
     .locator('.reply-meta')
-    .filter({ has: page.locator('.meta-session a') })
+    .filter({ has: sessionButton(page.locator('.meta-who')) })
   await expect(heads.first()).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   await page.mouse.move(0, 0)
@@ -63,12 +68,12 @@ async function openTalk(page: Page, locale: Locale, width: number) {
  * off its box and 3px wide, which kept a ring that crossed the digits from being seen.
  */
 async function ringOverTime(head: Locator) {
-  await head.locator('.meta-session a').focus()
+  const control = sessionButton(head)
+  await control.focus()
   await frames(head)
-  return head.evaluate((root) => {
-    const link = root.querySelector<HTMLElement>('.meta-session a')
-    const time = root.querySelector<HTMLElement>('.meta-when')
-    if (!link || !time?.firstChild) throw new Error('A linked start and a time')
+  return control.evaluate((link) => {
+    const time = link.closest('.reply-meta')?.querySelector<HTMLElement>('.meta-when')
+    if (!time?.firstChild) throw new Error('A linked start and a time')
     const ring = getComputedStyle(link)
     const box = [...link.getClientRects()].at(-1)
     const range = document.createRange()
@@ -154,7 +159,7 @@ for (const width of [390, 1280])
     page,
   }) => {
     const heads = await openTalk(page, 'en', width)
-    const link = heads.last().locator('.meta-session a')
+    const link = sessionButton(heads.last())
     const placed = await ringAtFoot(link, { toFoot: true })
     expect(placed.foot - placed.bottom, `at ${width}: the start on the foot`).toBeCloseTo(1, 0)
     await link.focus()

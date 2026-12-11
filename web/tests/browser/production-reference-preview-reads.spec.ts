@@ -34,13 +34,14 @@ test.beforeEach(async ({ page }) => {
 
 /**
  * Every request to the server from now on, by its path and query. Saving the
- * window's own layout goes on whatever the pointer does, and asks nothing of the item.
+ * window's own layout and reporting presence go on whatever the pointer does.
  */
 function apiRequests(page: Page) {
   const seen: string[] = []
   page.on('request', (request) => {
     const { pathname, search } = new URL(request.url())
-    if (pathname.startsWith('/api/') && pathname !== '/api/platform/ui-prefs')
+    const presence = request.method() === 'POST' && pathname === '/api/alerts/presence'
+    if (pathname.startsWith('/api/') && pathname !== '/api/platform/ui-prefs' && !presence)
       seen.push(`${pathname}${search}`)
   })
   return seen

@@ -31,11 +31,9 @@ const FLOOR = 24
 const SESSION = '019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b'
 /** What every surface prints of a session: its first two groups. */
 const START = '019a2b3c-4d5e'
-/** A session the server knows, which a head links to. */
+/** A known session used in tests of the author control. */
 const KNOWN = launchedSessionId
 const KNOWN_START = '11111111-2222'
-/** A link to the session drawn as the words it acts on, whose tooltip holds the whole id. */
-const LINKED = { role: 'button', title: expect.stringContaining(KNOWN) }
 
 async function setUp(page: Page, locale: Locale, width: number) {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
@@ -47,13 +45,16 @@ async function setUp(page: Page, locale: Locale, width: number) {
  * The card's talk with each agent's session written whole, as an agent sends it: a root's one
  * the server does not know, a reply's one it does.
  */
-function talkedWith() {
+function talkedWith(linkReplies: boolean) {
   return talkedOn().map((row) => ({
     ...row,
     author: row.author.replace(
       /\(session [^)]+\)/u,
       `(session ${row.reply_to === null ? SESSION : KNOWN})`,
     ),
+    ...(linkReplies && row.reply_to !== null
+      ? { author_session: { session_id: KNOWN, client: 'claude' } }
+      : {}),
   }))
 }
 
@@ -168,10 +169,10 @@ for (const locale of ['en', 'ru'] as const)
  * The card's talk, a question over it and the heads to read: a thread's root, its two replies
  * shown and the question, each from an agent, and a person's reply, which names no session.
  */
-async function openHeads(page: Page, locale: Locale, width: number) {
+async function openHeads(page: Page, locale: Locale, width: number, linkReplies = false) {
   await setUp(page, locale, width)
   const opened = await openQuestion(page, [asked({ author: `worker-b (session ${SESSION})` })])
-  opened.backend.item.comments.push(...talkedWith())
+  opened.backend.item.comments.push(...talkedWith(linkReplies))
   await page.reload()
   const { drawer, card } = opened
   const thread = drawer.locator('.thread-entry').filter({ hasText: 'Four replies below' })
@@ -188,7 +189,7 @@ async function openHeads(page: Page, locale: Locale, width: number) {
     thread,
     heads: [
       { head: thread.locator('.thread-meta'), whole: SESSION, start: START, link: null },
-      ...replies.map((head) => ({ head, whole: KNOWN, start: KNOWN_START, link: LINKED })),
+      ...replies.map((head) => ({ head, whole: KNOWN, start: KNOWN_START, link: null })),
       { head: card.locator('.request-meta'), whole: SESSION, start: START, link: null },
     ],
     person: person.locator('.reply-meta'),
@@ -206,7 +207,7 @@ for (const locale of ['en', 'ru'] as const)
     test(`${at}: an entry's head prints the start of its session whole on one line, the whole id behind it`, async ({
       page,
     }) => {
-      const { card, heads, thread } = await openHeads(page, locale, width)
+      const { card, heads } = await openHeads(page, locale, width)
       const mono = await page.evaluate(() => {
         const probe = document.body.appendChild(document.createElement('i'))
         probe.style.fontFamily = 'var(--font-family-mono)'
@@ -225,15 +226,12 @@ for (const locale of ['en', 'ru'] as const)
         expect(drawn.inside, `${label}: inside the head`).toBe(true)
         expect(drawn.font, label).toBe(mono)
         expect(drawn.title, `${label}: the tooltip`).toBe(whole)
-        // A link only to a session the server knows, which says the whole id as well.
+        // An author string alone does not establish a session identity.
         expect(drawn.link, `${label}: the link to the session`).toEqual(link)
       }
       await card.evaluate((node) => node.scrollIntoView({ block: 'start' }))
       await page.mouse.move(0, 0)
       await requestedShot(page, `session-question-${locale}-${width}`)
-      // The start reached by a press opens the session, which says its whole id.
-      await thread.locator('.reply-meta').first().getByRole('button', { name: KNOWN_START }).click()
-      await expect(page.getByRole('dialog').filter({ hasText: KNOWN })).toBeVisible()
     })
 
     // The id is set in the metadata font, whose ascent the browser rounds to 12px at 13px
@@ -252,7 +250,13 @@ for (const locale of ['en', 'ru'] as const)
     })
   }
 
-// A finger's tap, not a mouse's click: a press that answered a mouse alone passed a click.
+test('a click on a reply with structured author identity opens its session', async ({ page }) => {
+  const { thread } = await openHeads(page, 'en', 1280, true)
+  await thread.locator('.reply-meta').first().getByRole('button', { name: KNOWN_START }).click()
+  await expect(page.getByRole('dialog').filter({ hasText: KNOWN })).toBeVisible()
+})
+
+// A touch device exercises the finger's tap.
 test.describe('under a finger', () => {
   test.use({ hasTouch: true })
 
@@ -260,7 +264,7 @@ test.describe('under a finger', () => {
     test(`${locale} at 390: a tap on a known session's start opens it, which says its whole id`, async ({
       page,
     }) => {
-      const { thread } = await openHeads(page, locale, 390)
+      const { thread } = await openHeads(page, locale, 390, true)
       await thread.locator('.reply-meta').first().getByRole('button', { name: KNOWN_START }).tap()
       await expect(page.getByRole('dialog').filter({ hasText: KNOWN })).toBeVisible()
     })

@@ -171,9 +171,11 @@ test('the task finder opens an exact hit on Enter and keeps every state legible'
     expect(retryBox?.width).toBeLessThan(width / 2)
     await expectNoSilentClipping(page, `Finder failure at ${width}px`)
     await shot(`failed-${width}`)
-    // Keyboard only: Tab from the field reaches Retry, and Enter runs it.
+    // Keyboard only: Tab from the field reaches the mode choice and then Retry.
     mode = 'results'
     await search.focus()
+    await page.keyboard.press('Tab')
+    await expect(dialog.getByRole('radio', { name: 'Tasks', exact: true })).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(retry).toBeFocused()
     await page.keyboard.press('Enter')

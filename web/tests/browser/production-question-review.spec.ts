@@ -154,7 +154,7 @@ for (const width of WIDTHS) {
     const panel = await box(scroller)
     const scrollTo = async (share: number) => {
       const scrollTop = await scroller.evaluate((node, part) => {
-        node.scrollTop = node.scrollHeight * part
+        node.scrollTop = (node.scrollHeight - node.clientHeight) * part
         return node.scrollTop
       }, share)
       await expect(head).toBeInViewport()
@@ -167,8 +167,8 @@ for (const width of WIDTHS) {
       await expect(foot.getByRole('button', { name: 'Send', exact: true })).toBeInViewport()
       return { headTop: top.y, scrollTop }
     }
-    const first = await scrollTo(0.3)
-    const second = await scrollTo(0.6)
+    const first = await scrollTo(0.86)
+    const second = await scrollTo(0.96)
     expect(second.scrollTop).toBeGreaterThan(first.scrollTop)
     expect(second.headTop).toBeCloseTo(first.headTop, 0)
   })

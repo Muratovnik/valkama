@@ -68,7 +68,8 @@ test('every icon in the board’s toolbar answers across 44px at 390px', async (
   await serve(page)
   await openBoard(page)
   const icons = await shortReaches(page.locator('.workspace-head'))
-  expect(icons.map(({ name }) => name)).toContain('New work item')
+  await expect(page.getByRole('button', { name: 'New work item', exact: true })).toBeVisible()
+  expect(icons.map(({ name }) => name)).toContain('Create a task · N while a task has focus')
   expect(icons.filter(({ missed }) => missed.length > 0)).toEqual([])
 })
 
@@ -82,7 +83,8 @@ test('with a filter on, every icon of the phone’s bar and its chips answers ac
   // grouping is a choice of the view's menu now, whose button keeps its word.
   await openBoard(page, { labels: 'coordinator' })
   const icons = await shortReaches(page.locator('.workspace-head'))
-  expect(icons.map(({ name }) => name)).toContain('New work item')
+  await expect(page.getByRole('button', { name: 'New work item', exact: true })).toBeVisible()
+  expect(icons.map(({ name }) => name)).toContain('Create a task · N while a task has focus')
   expect(icons.filter(({ missed }) => missed.length > 0)).toEqual([])
 })
 
