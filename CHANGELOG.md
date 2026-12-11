@@ -42,6 +42,8 @@ checkouts are therefore distinguishable even at the same version.
 - **transcripts:** open journals under configured roots on Windows when directory names use mixed case ([6ff8da1](https://github.com/Muratovnik/valkama/commit/6ff8da127ea1b5f9af02fe8629dccda86206cedb))
 - **checks:** reuse verified retries, keep check records and refuse stale shared dependencies before testing ([1ad9594](https://github.com/Muratovnik/valkama/commit/1ad95943e6ca0424ff05b55b29a9b7d564cfea66), [a39abd3](https://github.com/Muratovnik/valkama/commit/a39abd35710645381b5f31a9a7e4b177846391e6))
 
+- **build:** update the Windows packager's process launcher to close command injection in local builds ([4bd4738](https://github.com/Muratovnik/valkama/commit/4bd4738ff92669780556c7eb7610dfc93bfb01c4))
+
 ## [3.1.0](https://github.com/Muratovnik/valkama/compare/v3.0.1...v3.1.0) (2026-12-09)
 
 ### Highlights
