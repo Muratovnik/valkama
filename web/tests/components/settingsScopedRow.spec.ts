@@ -134,6 +134,28 @@ describe('SettingsScopedRow', () => {
 describe('SettingsScopedRow over the stored record', () => {
   type Record = { decides: Decider | null }
 
+  it('ignores a stale read and a stale failure after a more recent answer', async () => {
+    const reads: { reject: (error: Error) => void; resolve: (value: Record) => void }[] = []
+    const stored = useStoredRecord<Record, 'decides'>({
+      read: () => new Promise<Record>((resolve, reject) => reads.push({ resolve, reject })),
+      write: (record) => Promise.resolve(record),
+      failureText: () => 'Not saved',
+    })
+    const slow = stored.load()
+    const recent = stored.load()
+    reads[1].resolve({ decides: 'agent' })
+    await recent
+    reads[0].reject(new Error('stale failure'))
+    await slow
+    expect(stored.loadFailed.value).toBe(false)
+    const refresh = stored.load()
+    stored.put('decides', { decides: 'human' })
+    await flushPromises()
+    reads[2].resolve({ decides: 'agent' })
+    await refresh
+    expect(stored.record.value?.decides).toBe('human')
+  })
+
   /** A host as the page will be: the row over `useStoredRecord`, its write held by the test. */
   function mountStored() {
     const writes: Record[] = []

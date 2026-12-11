@@ -46,6 +46,13 @@ describe('the width of a column', () => {
     expect(columnWidth(1600, 4, 8)).toBeCloseTo((1600 - 3 * 8) / 4)
   })
 
+  it('reserves one reachable strip on narrow workflows without shrinking a full row', () => {
+    expect(columnWidth(314, 8, 8, true)).toBe(266)
+    expect(columnWidth(240, 8, 8, true)).toBe(COLUMN_FLOOR)
+    expect(columnWidth(314, 1, 8, true)).toBe(314)
+    expect(columnWidth(1116, 8, 8, true)).toBe(columnWidth(1116, 8, 8))
+  })
+
   it('never draws a column narrower than the floor, and says nothing when nothing was measured', () => {
     expect(columnWidth(390 - 76, 7, 8)).toBe(314)
     expect(columnWidth(120, 7, 8)).toBe(COLUMN_FLOOR)

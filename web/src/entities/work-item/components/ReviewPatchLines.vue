@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** Select a source coordinate in the immutable patch with the mouse, or arrows and Shift. */
+/**
+ * The immutable patch, with old and new coordinates. In Review, mouse and arrow keys
+ * also select source lines. Each data-change row carries its revision coordinates in data-lines.
+ */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -17,11 +20,19 @@ const props = defineProps<{
   patch: string
   path: string
   project: string
-  space: string
+  space?: string
 }>()
 const { t } = useI18n()
 const pre = ref<HTMLElement | null>(null)
 const rows = computed(() => patchLines(props.patch))
+const lineNumbers = (row: (typeof rows.value)[number]) =>
+  [row.old ?? '', row.new ?? ''].map((value) => String(value).padStart(4)).join(' ')
+function changeKind(row: (typeof rows.value)[number]) {
+  if (row.hunk === undefined) return 'meta'
+  if (row.old === undefined) return 'added'
+  if (row.new === undefined) return 'removed'
+  return 'context'
+}
 const first = ref(-1)
 const last = ref(-1)
 const entered = ref('')
@@ -71,7 +82,7 @@ function key(event: KeyboardEvent) {
 }
 function add() {
   const picked = selection.value
-  if (!picked || !entered.value.trim()) return
+  if (!props.space || !picked || !entered.value.trim()) return
   const ok = addNote(noteKey(props.space, props.itemId), {
     project: props.project,
     commit: props.commit,
@@ -99,25 +110,34 @@ const selectedRow = (at: number) =>
   ) || undefined
 const lineEnd = (at: number) => (at < rows.value.length - 1 ? '\n' : '')
 const longQuote = computed(() => Boolean(selection.value && selection.value.quote.length > 1200))
+const codeRole = computed(() => (props.space ? 'textbox' : 'region'))
+const editableSelection = computed(() => (props.space ? true : undefined))
 const emptyNote = computed(() => !entered.value.trim())
 </script>
 
 <template>
   <div class="review-patch">
-    <p class="message">{{ t('reviewLines.choose') }}</p>
+    <p
+      v-if="space"
+      class="message"
+    >
+      {{ t('reviewLines.choose') }}
+    </p>
+    <!-- The bound role is a readonly textbox while the selection handlers are enabled. -->
+    <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
     <pre
       ref="pre"
       class="code"
       tabindex="0"
-      role="textbox"
-      aria-readonly="true"
-      aria-multiline="true"
+      :role="codeRole"
+      :aria-readonly="editableSelection"
+      :aria-multiline="editableSelection"
       :aria-label="path"
-      @mouseup="point"
-      @keydown="key"
+      @mouseup="space && point($event)"
+      @keydown="space && key($event)"
     ><template
       v-for="(row, at) in rows" :key="at"
-    ><span :data-patch-index="at" :data-picked="selectedRow(at)">{{ row.text }}</span>{{ lineEnd(at) }}</template></pre>
+    ><span class="code-line" :data-change="changeKind(row)" :data-lines="lineNumbers(row)" :data-patch-index="at" :data-picked="selectedRow(at)">{{ row.text }}</span>{{ lineEnd(at) }}</template></pre>
     <template v-if="selection">
       <p class="message">
         {{ t(`reviewLines.${selection.side}`) }} · {{ selection.start }}–{{ selection.end }}
@@ -171,11 +191,40 @@ const emptyNote = computed(() => !entered.value.trim())
   box-sizing: border-box;
   width: 100%;
   max-height: calc(20 * 1lh);
-  padding: var(--space-2);
+  padding: var(--space-2) 0;
   margin: 0;
   font: var(--font-code);
   background: var(--color-surface-recess);
   overflow: auto;
+}
+
+.code-line {
+  display: inline-block;
+  vertical-align: top;
+  box-sizing: border-box;
+  min-width: 100%;
+  padding-inline-end: var(--space-2);
+
+  &::before {
+    content: attr(data-lines) / '';
+    padding-inline: var(--space-2);
+    margin-inline-end: var(--space-3);
+    color: var(--color-text-muted);
+    user-select: none;
+  }
+
+  &[data-change='added'] {
+    font-weight: 600;
+    background: var(--color-surface-active);
+  }
+
+  &[data-change='removed'] {
+    background: var(--color-surface-muted);
+  }
+
+  &[data-change='meta'] {
+    color: var(--color-text-muted);
+  }
 }
 
 [data-picked] {

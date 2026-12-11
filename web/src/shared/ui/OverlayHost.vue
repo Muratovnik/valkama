@@ -62,6 +62,7 @@ const props = withDefaults(
      * a field or a refusal, moves only what stands under it.
      */
     placement?: 'center' | 'start' | 'top'
+    reader?: boolean
     resizable?: boolean
     resizeLabel?: string
     surfaceClass?: string
@@ -99,6 +100,7 @@ const active = computed(() => props.open && props.interactive && ownsOverlay(own
 const pageClip = computed(() => (active.value && props.allowPagePointer ? scrimClip() : undefined))
 const isResizableDrawer = computed(() => props.resizable && props.variant === 'drawer')
 const surfaceState = computed(() => ({
+  'is-reader': props.reader && props.variant === 'dialog',
   'is-resizing': resizing.value || paneResizing.value,
   'has-pane': Boolean(props.pane),
   'is-start': props.variant === 'drawer' && props.edge === 'start',

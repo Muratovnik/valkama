@@ -24,6 +24,7 @@ import { computed } from 'vue'
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 
+import type { IconName } from '@/shared/lib/uiSystem.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
@@ -31,7 +32,7 @@ const props = defineProps<{
   /** The state, how long and where the row belongs; empty on a row of one line. */
   detail: string
   /** A session's row: its glyph stands where an item's number does. */
-  glyph: boolean
+  glyph: IconName | null
   /** The parent's title before the row's own, on a row of one line. */
   goal: string | null
   /** A closed item's state, or how many agents are on the row. */
@@ -60,8 +61,8 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
       <VIcon
         v-if="glyph"
         class="nav-row-glyph"
-        name="terminal"
-        :size="12"
+        :name="glyph"
+        :size="14"
       />
       <span
         v-else

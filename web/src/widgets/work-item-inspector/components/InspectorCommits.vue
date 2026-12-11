@@ -103,10 +103,15 @@ function when(value: string | null): string {
 .commit-name {
   justify-self: start;
   max-width: 100%;
+  margin-inline-start: calc(-1 * var(--space-fill-inset));
 }
 
 .commit-name-words {
+  color: var(--color-accent);
   font-family: var(--font-family-mono);
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
   overflow-wrap: anywhere;
 }
 

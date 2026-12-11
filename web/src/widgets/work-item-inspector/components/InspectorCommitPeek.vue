@@ -2,10 +2,8 @@
 /**
  * An attached commit, opened from «Связи» or from its hash in the card's text (`useCommitPeek`).
  *
- * The record the card holds answers first, without asking anyone: the repository and the hash,
- * the project, the subject, when it was committed and who attached it. Then git is asked
- * (`GET /api/commit`), in that repository's registered root alone, for the files it changed.
- * A commit of no known repository has nowhere to be asked, and the dialog says so.
+ * Full attachment identities open the file browser. A legacy abbreviated hash can only
+ * be looked up through the Git summary; it cannot safely select a patch.
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -24,18 +22,25 @@ const props = defineProps<{ commit: AttachedCommit; item?: WorkItem; space?: str
 const emit = defineEmits<{ close: [] }>()
 const { t, d } = useI18n()
 
+const browsable = computed(() =>
+  Boolean(
+    props.item &&
+    props.commit.repository &&
+    /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(props.commit.hash),
+  ),
+)
 const resolved = ref<ResolvedRef | null>(null)
 const failed = ref(false)
 const loading = ref(false)
 
 watch(
-  () => `${props.commit.repository ?? ''}:${props.commit.hash}`,
+  [() => props.commit.repository, () => props.commit.hash, browsable],
   (_key, _previous, onCleanup) => {
     resolved.value = null
     failed.value = false
     loading.value = false
     const { repository, hash } = props.commit
-    if (!repository) return
+    if (!repository || browsable.value) return
     let current = true
     onCleanup(() => {
       current = false
@@ -76,6 +81,7 @@ const meta = computed(() => {
 
 /** What the lookup found, or why there is nothing more to show. */
 const finding = computed(() => {
+  if (browsable.value) return ''
   if (!props.commit.repository) return t('commits.noRepository')
   if (waitHeld.value) return waitShown.value ? t('platform.states.loading') : ''
   if (failed.value) return t('textLinks.failed')
@@ -86,6 +92,7 @@ const finding = computed(() => {
 <template>
   <DialogFrame
     :open="true"
+    :reader="browsable"
     :title="t('reference.commit')"
     :context="name"
     :close-label="t('drawer.close')"
@@ -109,7 +116,7 @@ const finding = computed(() => {
         class="peek-detail"
         >{{ resolved.detail }}</pre>
       <CommitChanges
-        v-if="resolved?.resolved && !waitHeld && commit.repository && item"
+        v-if="browsable && commit.repository && item"
         :key="`${item.work_item_id}:${commit.repository}:${commit.hash}`"
         :repository="commit.repository"
         :space="space"
@@ -132,7 +139,9 @@ const finding = computed(() => {
 .peek {
   display: grid;
   gap: var(--space-2);
+  align-content: start;
   min-width: 0;
+  overflow: auto;
 }
 
 .peek-subject {

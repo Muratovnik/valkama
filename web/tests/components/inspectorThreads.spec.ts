@@ -117,18 +117,18 @@ describe('a thread on the card', () => {
       thread(wrapper, 2)
         .findAll('button')
         .map((button) => button.text()),
-    ).toEqual(['Notification delivery'])
+    ).toEqual([])
   })
 })
 
 describe('where the card cannot be written on', () => {
-  it('only offers delivery details on the entry and its reply', () => {
+  it('shows no empty actions on a read-only entry or its reply', () => {
     const wrapper = open(card([root(1), reply(2, 1)]), { writable: false })
     expect(
       thread(wrapper, 1)
         .findAll('button')
         .map((button) => button.text()),
-    ).toEqual(['Notification delivery', 'Notification delivery'])
+    ).toEqual([])
   })
 })
 

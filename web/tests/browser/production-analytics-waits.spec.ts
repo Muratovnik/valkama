@@ -20,10 +20,15 @@ async function serveWaits(page: Page) {
     opens.push(body.kind)
     return route.fulfill({ json: {} })
   })
-  await page.route('**/api/analytics/waits?*', (route) => {
+  let release: (() => void) | undefined
+  const regroup = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/api/analytics/waits?*', async (route) => {
     const query = new URL(route.request().url()).searchParams
     requests.push(query)
     const by = query.get('by')
+    if (by === 'tool') await regroup
     return route.fulfill({
       json: {
         ...REPORT,
@@ -107,7 +112,7 @@ async function serveWaits(page: Page) {
       },
     })
   })
-  return { requests, opens }
+  return { requests, opens, release: () => release?.() }
 }
 
 test.use({ timezoneId: 'UTC' })
@@ -116,7 +121,7 @@ for (const width of [1280, 390]) {
   test(`at ${width}px waiting totals and rankings use the scope, and Enter opens the longest example`, async ({
     page,
   }) => {
-    const { requests, opens } = await serveWaits(page)
+    const { requests, opens, release } = await serveWaits(page)
     await page.setViewportSize({ width, height: 900 })
     await openPanel(
       page,
@@ -129,16 +134,34 @@ for (const width of [1280, 390]) {
     )
     await expect(page.getByRole('heading', { name: 'Waits', exact: true })).toBeVisible()
     await expect(page.locator('[data-part="waits-coverage"]')).toHaveText('Measured runs: 1 of 2')
-    await expect(page.locator('[data-state="model"] dd')).toHaveText('4 s')
-    await expect(page.locator('[data-state="tool"] dd')).toHaveText('10 s')
+    const chart = page.getByRole('figure', { name: 'Time by state' })
+    await expect(chart.locator('.ranked-value')).toHaveText(['10 s', '4 s'])
+    const widths = await chart
+      .locator('.ranked-bar')
+      .evaluateAll((bars) => bars.map((bar) => bar.getBoundingClientRect().width))
+    expect(widths[0]).toBeGreaterThan(0)
+    expect(widths[1] / widths[0]).toBeCloseTo(0.4, 2)
 
     await page.getByRole('combobox', { name: 'Scope', exact: true }).click()
     await page.getByRole('option', { name: 'Goal', exact: true }).click()
     await page.getByRole('textbox', { name: 'Card references' }).fill('MAIN-401')
     await page.getByRole('button', { name: 'Show waits' }).click()
-    await page.getByRole('combobox', { name: 'Group by' }).click()
-    await page.getByRole('option', { name: 'Tool', exact: true }).click()
     const table = page.getByRole('table', { name: 'Ranked waits' })
+    await expect(table).toBeVisible()
+    const group = page.getByRole('combobox', { name: 'Group by' })
+    const groupTop = () => group.evaluate((element) => element.getBoundingClientRect().top)
+    await group.scrollIntoViewIfNeeded()
+    const before = await groupTop()
+    await group.click()
+    try {
+      await page.getByRole('option', { name: 'Tool', exact: true }).click()
+      await expect.poll(() => requests.at(-1)?.get('by')).toBe('tool')
+      await expect(chart).toBeVisible()
+      await expect(table).toBeHidden()
+      expect(Math.abs((await groupTop()) - before)).toBeLessThanOrEqual(1)
+    } finally {
+      release()
+    }
     const shell = table.getByRole('row').filter({ hasText: 'shell' })
     await expect(shell.getByRole('cell')).toHaveText(['10 s', '3', '5 s', '7 s', '7 s · 12:30 PM'])
     expect(Object.fromEntries(requests.at(-1) ?? [])).toMatchObject({

@@ -46,6 +46,8 @@ const props = withDefaults(
     pane?: OverlayPaneNames | null
     paneRoom?: number
     placement?: 'center' | 'start' | 'top'
+    /** The conversation or patch owns its scroller inside the taller dialog. */
+    reader?: boolean
     /** What it holds grows as it is read, so the scrollbar's room is kept from the start. */
     steadyScroll?: boolean
     subtitle?: string
@@ -173,6 +175,7 @@ function keepClear() {
     :title="title"
     :aria-label="title"
     :surface-class="surfaceClass"
+    :reader="reader"
     :placement="placement"
     :pane="pane"
     :pane-room="paneRoom"
@@ -183,7 +186,7 @@ function keepClear() {
     <form
       ref="form"
       class="dialog-frame"
-      :class="{ 'is-paired': pane }"
+      :class="{ 'is-paired': pane, 'is-reader': reader }"
       :aria-busy="busyMark"
       @submit.prevent="emit('submit')"
     >
@@ -210,7 +213,7 @@ function keepClear() {
         ref="body"
         class="dialog-frame-body"
         data-part="dialog-body"
-        :class="{ 'is-steady': steadyScroll }"
+        :class="{ 'is-steady': steadyScroll, 'reader-body': reader }"
         :style="bodyRoom"
         @focusin="keepClear"
       >
@@ -272,7 +275,8 @@ function keepClear() {
   border-radius: var(--radius-dialog);
   box-shadow: var(--shadow-overlay);
 
-  &.is-paired {
+  &.is-paired,
+  &.is-reader {
     flex: 1 1 auto;
   }
 }
@@ -302,6 +306,12 @@ function keepClear() {
   padding: var(--space-dialog-inset);
   overflow-y: auto;
   scroll-padding-block: var(--size-ring-room) calc(var(--size-said-room) + var(--size-ring-room));
+
+  &.reader-body {
+    grid-template-rows: minmax(0, 1fr);
+    align-content: stretch;
+    overflow: hidden;
+  }
 }
 
 /* Paid for out of the end inset, so the words end where they would with no scrollbar. One that

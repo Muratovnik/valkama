@@ -2,7 +2,8 @@
 /**
  * How much work stands in each state of a scope, what each goal took and has left, the work
  * outside goals, how work flowed in a period and the done work estimates are judged by: one read
- * of `GET /api/planning/volumes` (`useVolumesRead`), drawn as sections one under another.
+ * of `GET /api/planning/volumes` (`useVolumesRead`), with a local choice of sections. The scope,
+ * coverage warnings and numbers stay visible for every choice.
  *
  * The space and the project are the context bar's, as Agent decisions and Participation take
  * them, so the scope is chosen once. Its own filters are the period — today, this week, the past
@@ -28,7 +29,7 @@
  * its own height, which the goals' table frame is held to (`volumes-panel`), so a bar of two rows
  * on a phone leaves it no less room than it has.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import VolumesCommits from '@/pages/volumes/components/VolumesCommits.vue'
@@ -54,6 +55,7 @@ import { customDays, localDay, periodDays, PERIODS } from '@/shared/lib/periodDa
 import type { Period } from '@/shared/lib/periodDays.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
+import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -77,6 +79,14 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+const sections = ['goals', 'outside', 'flow', 'estimates'] as const
+type Section = (typeof sections)[number]
+const pickedSection = ref<Section | 'all' | null>(null)
+const sectionOptions = computed(() => [
+  { value: 'all' as const, label: t('volumes.sections.all') },
+  ...sections.map((value) => ({ value, label: t(`volumes.${value}.label`) })),
+])
 
 const view = computed(() => readView(props.routeState))
 function change(next: Partial<VolumesView>) {
@@ -143,6 +153,16 @@ const shown = computed<Volumes | null>(() => {
   return state.status === 'ready' || state.status === 'degraded' ? state.payload : null
 })
 
+/** Start with the goals when present. In a space with none, the work outside goals
+ * remains visible alongside the explanation. A reader's choice wins across filters. */
+const section = computed<Section | 'all'>({
+  get: () => pickedSection.value ?? (shown.value?.goals.length ? 'goals' : 'all'),
+  set: (value) => {
+    pickedSection.value = value
+  },
+})
+const showsSection = (value: Section) => section.value === 'all' || section.value === value
+
 /** The labels the read names, and the one chosen, which the read may no longer name. */
 const labels = computed(() => {
   const named = new Set<string>()
@@ -167,12 +187,18 @@ function chooseLabel(value: string) {
 const commitsOpen = ref(false)
 const commitsUnread = ref(false)
 /** The list is read again for another scope. */
-const commitsScope = computed(() => `${space.value?.space_key ?? ''}:${project.value ?? ''}`)
+const commitsScope = computed(() => JSON.stringify([space.value, project.value]))
+watch(commitsScope, () => {
+  commitsOpen.value = false
+  commitsUnread.value = false
+  pickedSection.value = null
+})
 function hearUnread(unread: boolean) {
   commitsUnread.value = unread
 }
 
 function open(target: VolumesTarget) {
+  if (read.pending.value) return
   switch (target.kind) {
     case 'board':
     case 'list': {
@@ -260,6 +286,8 @@ function refresh() {
     </PeriodBar>
     <div
       class="volumes-panel"
+      :inert="read.pending.value"
+      :aria-busy="read.pending.value"
       :class="{ 'volumes-pending': read.pending.value }"
     >
       <PlatformStatePanel
@@ -288,17 +316,32 @@ function refresh() {
               @unread="hearUnread"
             />
             <VolumesOwnStore v-if="payload.attached_work" />
+            <SegmentedControl
+              v-model="section"
+              class="volumes-sections"
+              :label="t('volumes.sections.label')"
+              :options="sectionOptions"
+              wrap
+            />
             <VolumesGoals
+              v-show="showsSection('goals')"
               :goals="payload.goals"
               :measured-from="payload.measured_from"
               :space="space?.space_key ?? ''"
             />
-            <VolumesOutside :outside="payload.outside" />
+            <VolumesOutside
+              v-show="showsSection('outside')"
+              :outside="payload.outside"
+            />
             <VolumesFlow
+              v-show="showsSection('flow')"
               :flow="payload.flow"
               :now="now"
             />
-            <VolumesEstimates :estimates="payload.estimates" />
+            <VolumesEstimates
+              v-show="showsSection('estimates')"
+              :estimates="payload.estimates"
+            />
           </div>
         </template>
       </PlatformStatePanel>
@@ -348,6 +391,11 @@ function refresh() {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
   min-width: 0;
+}
+
+.volumes-sections {
+  justify-self: start;
+  max-width: 100%;
 }
 
 /* The last view while another one's answer is on its way: drawn as it stood, dimmed. */

@@ -231,3 +231,27 @@ for (const [width, height] of [
     await settled(page)
     expect(asked, 'reads asked for the tokens by kind').toHaveLength(before)
   })
+
+test('dragging a rail section preserves the active page and its new place after reload', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await serve(page)
+  await page.goto(pageAt())
+  const rail = page.locator('.analytics-rail')
+  const toggle = rail.getByRole('button', { name: 'Reorder sections' })
+  await toggle.click()
+  const labels = rail.locator('.rail-order-name')
+  const moved = labels.nth(2)
+  const name = (await moved.textContent()) ?? ''
+  expect(name).toMatch(/\S/u)
+  await rail
+    .locator('.rail-order-grip')
+    .nth(2)
+    .dragTo(labels.first(), { targetPosition: { x: 8, y: 3 } })
+  await expect(labels.first()).toHaveText(name)
+  await rail.getByRole('button', { name: 'Done' }).click()
+  await expect(rail.locator('[aria-current="page"]')).toHaveAttribute('data-section', 'overview')
+  await page.reload()
+  await expect(rail.locator('[data-section]').first()).toHaveAccessibleName(name)
+})

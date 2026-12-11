@@ -30,7 +30,9 @@ async function transcriptFixture(page: Page) {
     }))
     let entries: object[] = [...messages, call, result, child]
     if (params.get('agent_id'))
-      entries = [{ id: 'review', kind: 'assistant', text: 'Fictional child response' }]
+      entries = [
+        { id: 'review', kind: 'assistant', text: '**Fictional child response** with `code`.' },
+      ]
     else if (params.has('before'))
       entries = [{ id: 'earlier', kind: 'user', text: 'Fictional earlier page' }]
     else if (params.get('after') === 'following')
@@ -80,11 +82,16 @@ for (const setup of [
 ]) {
   test(`reads a bounded parent and child conversation at ${setup.width}`, async ({ page }) => {
     await openCard(page, setup)
+    await page.setViewportSize({ width: setup.width, height: 900 })
     const calls = await transcriptFixture(page)
     await page.clock.install()
     await page.getByRole('tab', { name: setup.agents }).click()
     await page.locator('.drawer .agents').getByRole('button', { name: setup.read }).first().click()
     const panel = page.getByRole('dialog', { name: setup.panel })
+    const viewport = page.viewportSize()
+    const dialogBox = await panel.boundingBox()
+    expect(dialogBox?.width).toBeGreaterThan(Math.min(setup.width * 0.9, 800))
+    expect(dialogBox?.height).toBeGreaterThan((viewport?.height ?? 0) * 0.8)
     await expect(panel.getByRole('listitem')).toHaveCount(30)
     const paired = panel.getByRole('listitem').filter({ hasText: 'List files' })
     await expect(paired).toHaveCount(2)
@@ -99,7 +106,8 @@ for (const setup of [
     await panel.getByRole('button', { name: setup.earlier }).click()
     await expect(panel.getByText('Fictional earlier page')).toBeVisible()
     await panel.getByRole('button', { name: setup.child }).click()
-    await expect(panel.getByText('Fictional child response')).toBeVisible()
+    await expect(panel.locator('strong', { hasText: 'Fictional child response' })).toBeVisible()
+    await expect(panel.locator('code', { hasText: 'code' })).toBeVisible()
     await panel.getByRole('button', { name: setup.parent }).click()
     await expect(panel.getByRole('button', { name: setup.child })).toBeFocused()
     await expect(panel.getByText('Fictional earlier page')).toBeAttached()

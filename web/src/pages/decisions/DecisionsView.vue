@@ -153,6 +153,8 @@ function refresh() {
     </PeriodBar>
     <div
       class="decisions-panel"
+      :inert="read.pending.value"
+      :aria-busy="read.pending.value"
       :class="{ 'decisions-pending': read.pending.value }"
     >
       <PlatformStatePanel

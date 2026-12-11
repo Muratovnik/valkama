@@ -63,6 +63,8 @@ function serveCommit() {
         const url = new URL(requestUrl(input), 'http://localhost')
         if (url.pathname !== '/api/commit') throw new Error(`unexpected ${url}`)
         asked.push(url.searchParams)
+        if (url.searchParams.get('view') === 'changes')
+          return Response.json({ files: ['src/reader.ts'], base: '', truncated: false })
         return Response.json({
           kind: 'commit',
           value: url.searchParams.get('hash'),
@@ -128,7 +130,8 @@ describe('the commits in «Связи»', () => {
     const dialog = document.body.querySelector('[role="dialog"]')
     expect(dialog?.textContent).toContain('docs: record the decision')
     expect(dialog?.textContent).toContain('attached by hand')
-    expect(dialog?.querySelector('.peek-detail')?.textContent).toContain('web/dist/index.html')
+    expect(asked[0].get('view')).toBe('changes')
+    expect(dialog?.querySelector('li button')?.textContent).toBe('src/reader.ts')
   })
 
   it('opens one from its hash in the card’s text, and leaves a hash it does not carry as text', async () => {

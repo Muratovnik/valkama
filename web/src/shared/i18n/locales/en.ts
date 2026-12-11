@@ -619,7 +619,9 @@ export const en = {
     },
 
     heading: 'Memory',
-    none: 'Nothing has been attached to this item.',
+    none: 'No knowledge references attached.',
+    viewRelations: 'View task links and evidence',
+    attached: 'Attached',
     search: 'Search knowledge',
     searchHint: "the project's own documents",
     searchDefault: "the documents of the space's default project",
@@ -746,7 +748,6 @@ export const en = {
     unknownTime: 'Unknown time',
     noticeDelivery: {
       summary: 'Notification delivery',
-      unknown: 'No confirmed delivery',
       hook_output: 'Included in hook output',
       hook_excerpt: 'Excerpt included in hook output',
       queued: 'Accepted by the Codex queue',

@@ -18,7 +18,6 @@ const {
   before,
   unread,
   skipped,
-  live,
   hasNewer,
   busy,
   failed,
@@ -91,15 +90,7 @@ function resultTool(entry: TranscriptEntry) {
       </ol>
     </div>
     <div
-      v-if="
-        live ||
-        hasNewer ||
-        unread ||
-        skipped ||
-        failed ||
-        state === 'reset' ||
-        state === 'unavailable'
-      "
+      v-if="hasNewer || unread || skipped || failed || state === 'reset' || state === 'unavailable'"
       class="transcript-status"
     >
       <span
@@ -108,7 +99,6 @@ function resultTool(entry: TranscriptEntry) {
         >{{ t('transcript.refreshFailed') }}</span
       >
       <span v-else-if="hasNewer && unread === 0">{{ t('transcript.loading') }}</span>
-      <span v-else-if="live && state === 'ready'">{{ t('transcript.live') }}</span>
       <span v-if="skipped">{{ t('transcript.skipped', { count: skipped }) }}</span>
       <VButton
         v-if="failed"
@@ -156,8 +146,11 @@ function resultTool(entry: TranscriptEntry) {
 }
 
 .transcript-list {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 76ch;
   padding: 0;
-  margin: 0;
+  margin: 0 auto;
   list-style: none;
 }
 

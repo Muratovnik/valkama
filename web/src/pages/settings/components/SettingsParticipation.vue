@@ -108,7 +108,7 @@ const placeOptions = computed(() =>
         :space="space?.space_key ?? null"
       />
       <div
-        v-if="!participation"
+        v-if="!participation || panelState.status === 'error'"
         class="settings-participation-panel"
       >
         <PlatformStatePanel
@@ -117,7 +117,7 @@ const placeOptions = computed(() =>
           @retry="load"
         />
       </div>
-      <template v-else>
+      <template v-if="participation">
         <SettingsScopedRow
           data-participation-row="set"
           scope="global"
@@ -161,6 +161,7 @@ const placeOptions = computed(() =>
           />
         </SettingsGroup>
         <ParticipationLabels
+          :key="scopeKey() ?? ''"
           :rules="participation.labels"
           :scope="scope"
           :known="spacePlace.labels.value"
@@ -188,7 +189,7 @@ const placeOptions = computed(() =>
             @update:model-value="spacePlace.choose"
           />
           <VButton
-            v-else-if="spacePlace.loadFailed.value"
+            v-if="spacePlace.loadFailed.value"
             class="settings-participation-retry"
             variant="secondary"
             size="compact"

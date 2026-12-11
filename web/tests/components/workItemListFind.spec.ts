@@ -290,6 +290,46 @@ describe('a term in a tree', () => {
     return wrapper
   }
 
+  it('marks the current match in a project heading without a card reference', async () => {
+    const projects = [{ project_id: 'quartz', display_name: 'Quartz' }]
+    const scope = [boardItem(2, 'backlog', { projects: [{ ...projects[0], source: 'named' }] })]
+    const wrapper = mount(WorkItemList, {
+      attachTo: document.body,
+      global: { plugins: [i18n()] },
+      props: {
+        items: scope,
+        links: [],
+        tree: { filtered: false, grouping: 'project', projects, scope, space: 'main' },
+      },
+    })
+    await flushPromises()
+    await open(wrapper, 'quartz')
+    expect(count()).toBe('1 of 1')
+    expect(current().map((match) => match.text)).toEqual(['Quartz'])
+    wrapper.unmount()
+  })
+
+  it('returns to the tree’s Tab stop when the original row goes during find', async () => {
+    const wrapper = await tree()
+    const origin = wrapper.get<HTMLElement>('tr[data-reference="MAIN-2"]').element
+    origin.focus()
+    findKeys()
+    await flushPromises()
+    expect(document.activeElement).toBe(field())
+    const remaining = chain.slice(0, 1)
+    await wrapper.setProps({
+      items: remaining,
+      tree: { filtered: false, scope: remaining, space: 'main' },
+    })
+    await flushPromises()
+    expect(origin.isConnected).toBe(false)
+    await press({ key: 'Escape' })
+    expect(document.activeElement).toBe(
+      wrapper.get('tr[data-reference="MAIN-1"][tabindex="0"]').element,
+    )
+    wrapper.unmount()
+  })
+
   it('finds a path row by what matched under it, as the row prints it', async () => {
     const wrapper = await tree()
     await open(wrapper, '1 match')

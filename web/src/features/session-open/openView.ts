@@ -35,7 +35,7 @@ export interface OpenFacts {
   /** What the card's read says; absent where a surface's read names no holder. */
   executor?: Pick<Executor, 'opened_host' | 'opened_in' | 'state'> | null
   /** The session family's settings, once the family is known. */
-  opening?: { always: AlwaysChoice; fallback: OpenPlace } | null
+  opening?: { always: AlwaysChoice; fallback: OpenPlace; command?: string } | null
   /** What the server would do now, once it has answered. */
   plan?: OpenPlan | null
 }
@@ -152,6 +152,8 @@ function fromPlan(t: Translate, plan: OpenPlan, live: boolean): OpenView {
 
 function fromRecord(t: Translate, facts: OpenFacts, live: boolean): OpenView {
   const { executor, opening } = facts
+  if (opening?.always === 'custom' && !opening.command?.trim())
+    return stands(t('open.settings.custom'), t('open.refused.no-command'))
   if (opening?.always)
     return opening.always === 'custom'
       ? {

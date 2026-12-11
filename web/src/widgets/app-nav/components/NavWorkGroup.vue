@@ -32,6 +32,7 @@ import OpenPanel from '@/features/session-open/OpenPanel.vue'
 
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import CountBadge from '@/shared/ui/CountBadge.vue'
 import SidePanel from '@/shared/ui/SidePanel.vue'
@@ -56,6 +57,7 @@ const panelOpen = ref(false)
 const { context: openContext, finished: openFinished, panel: openPanel } = provideRowOpen()
 
 const railButton = useTemplateRef<HTMLElement>('rail-button')
+const list = useTemplateRef<HTMLElement>('list')
 const sheetTree = useTemplateRef<{ $el: HTMLElement }>('sheet-tree')
 
 /**
@@ -82,6 +84,26 @@ watch(openPanel, (now, before) => {
   if (now === null && before !== null) void landFocus()
 })
 
+const { target: reading } = useTranscriptOpening()
+if (reading) {
+  let openedFromList = false
+  watch(
+    reading,
+    (now, before) => {
+      if (now && !before) {
+        const trigger = document.activeElement
+        openedFromList = Boolean(
+          list.value?.contains(trigger) || sheetTree.value?.$el.contains(trigger),
+        )
+      } else if (!now && openedFromList) {
+        openedFromList = false
+        void landFocus()
+      }
+    },
+    { flush: 'sync' },
+  )
+}
+
 function go(route: PlatformRoute) {
   panelOpen.value = false
   emit('go', route)
@@ -107,6 +129,7 @@ const countWords = computed(() => t('liveWork.open', { count: store.count }))
       v-if="store.frame !== null"
       v-show="listShown"
       :id="listId"
+      ref="list"
       class="nav-work-list"
       @keydown.esc="escape"
     >

@@ -53,10 +53,14 @@ function answer(body: unknown) {
   )
 }
 
-function mountDialog(shown: ResolvedRef = context, locale: 'en' | 'ru' = 'en') {
+function mountDialog(
+  shown: ResolvedRef = context,
+  locale: 'en' | 'ru' = 'en',
+  transcriptAllowed = false,
+) {
   const i18n = createI18n({ legacy: false, locale, fallbackLocale: 'en', messages })
   return mount(SessionContext, {
-    props: { context: shown },
+    props: { context: shown, transcriptAllowed },
     attachTo: document.body,
     global: { plugins: [createPinia(), i18n] },
   })
@@ -99,6 +103,41 @@ describe('SessionContext', () => {
     Reflect.deleteProperty(window, 'valkamaDesktop')
     document.body.replaceChildren()
   })
+
+  it.each([true, false])(
+    'opens the conversation directly only in its readable scope: %s',
+    async (allowed) => {
+      const read = vi.fn(async (url: string) => {
+        if (!url.startsWith('/api/session-transcript?')) return Response.json(planned)
+        return Response.json({
+          state: 'ready',
+          entries: [{ id: 'one', kind: 'assistant', text: 'A **checked** result.' }],
+          before: null,
+          after: '',
+          live: false,
+          skipped: 0,
+        })
+      })
+      vi.stubGlobal('fetch', read)
+      const wrapper = mountDialog(context, 'en', allowed)
+      try {
+        await flushPromises()
+        expect(
+          read.mock.calls.filter(([url]) => url.startsWith('/api/session-transcript?')),
+        ).toHaveLength(allowed ? 1 : 0)
+        const names = [...document.querySelectorAll('[role="region"]')].map((node) =>
+          node.getAttribute('aria-label'),
+        )
+        expect(names).toEqual(allowed ? ['Conversation'] : [])
+        expect(document.body.textContent?.includes('A checked result.')).toBe(allowed)
+        expect(document.querySelector('button.open-action')?.getAttribute('aria-label')).toBe(
+          'Open session in VS Code',
+        )
+      } finally {
+        wrapper.unmount()
+      }
+    },
+  )
 
   it('says the session in its own words, never the server’s detail', () => {
     answer(planned)

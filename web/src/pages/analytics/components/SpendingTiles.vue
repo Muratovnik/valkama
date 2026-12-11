@@ -168,18 +168,23 @@ const tileOf = (value: Measure) => byValue.value.get(value)
           >{{ tileOf(option.value)?.change }}</span
         >
         <span
-          v-if="option.value !== 'time'"
-          v-tooltip.detail="tileOf(option.value)?.rate"
-          class="tile-rate one-line"
-          >{{ tileOf(option.value)?.rate?.words }}</span
+          v-if="option.value !== 'time' || tileOf(option.value)?.notes.length"
+          class="tile-details"
         >
-        <span
-          v-for="note in tileOf(option.value)?.notes"
-          :key="note"
-          v-tooltip.clipped="note"
-          class="tile-note one-line"
-          >{{ note }}</span
-        >
+          <span
+            v-if="option.value !== 'time'"
+            v-tooltip.detail="tileOf(option.value)?.rate"
+            class="tile-rate one-line"
+            >{{ tileOf(option.value)?.rate?.words }}</span
+          >
+          <span
+            v-for="note in tileOf(option.value)?.notes"
+            :key="note"
+            v-tooltip.clipped="note"
+            class="tile-note one-line"
+            >{{ note }}</span
+          >
+        </span>
       </span>
     </template>
   </SegmentedControl>
@@ -196,6 +201,14 @@ const tileOf = (value: Measure) => byValue.value.get(value)
   gap: var(--space-1);
   align-content: start;
   min-width: 0;
+}
+
+.tile-details {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  padding-block-start: var(--space-2);
+  margin-block-start: var(--space-1);
 }
 
 .tile-name {

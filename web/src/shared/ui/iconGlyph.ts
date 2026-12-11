@@ -22,6 +22,7 @@ import {
   ArrowRight,
   ArrowUp,
   Asterisk,
+  AtSign,
   Ban,
   BarChart3,
   Bell,
@@ -53,7 +54,6 @@ import {
   Filter,
   Flag,
   Hand,
-  Hash,
   Info,
   Italic,
   Languages,
@@ -269,7 +269,7 @@ const ICONS: Record<string, Component> = {
   'format-italic': Italic,
   'format-link': Link,
   'format-list': List,
-  'mention': Hash,
+  'mention': AtSign,
   // What a person does to an entry of a discussion. The mark's own glyph says the talk
   // stopped and how to start it again, and has no colour of success.
   'reply': Reply,

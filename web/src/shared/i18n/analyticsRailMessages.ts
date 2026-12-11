@@ -7,6 +7,12 @@
  */
 export const analyticsRailMessages = {
   en: {
+    reorder: 'Reorder sections',
+    done: 'Done',
+    instructions: 'Drag the handle or use the arrows.',
+    earlier: 'Move {name} up',
+    later: 'Move {name} down',
+    position: '{name}, position {position} of {total}',
     values: '{count} value | {count} values',
     noData: 'No data',
     failed: 'Could not be loaded',
@@ -17,6 +23,12 @@ export const analyticsRailMessages = {
     rest: 'the rest',
   },
   ru: {
+    reorder: 'Порядок разделов',
+    done: 'Готово',
+    instructions: 'Перетащите раздел за значок слева или используйте стрелки.',
+    earlier: 'Выше: {name}',
+    later: 'Ниже: {name}',
+    position: '{name}, позиция {position} из {total}',
     values: '{count} значение | {count} значения | {count} значений',
     noData: 'Нет данных',
     failed: 'Не удалось загрузить',

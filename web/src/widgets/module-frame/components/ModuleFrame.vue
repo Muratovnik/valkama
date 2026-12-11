@@ -38,8 +38,14 @@ const props = defineProps<{ label: string; module: ModuleFrameModule }>()
   position: relative;
   width: min(var(--size-module-column), 100%);
   min-height: 100%;
-  padding: var(--space-6) var(--size-page-gutter) var(--space-12);
+  padding: var(--space-4) var(--size-page-gutter) var(--space-12) var(--space-5);
   margin: 0 auto;
+}
+
+@container main (width <= 586px) {
+  .module-frame-content {
+    padding-inline-start: var(--space-3);
+  }
 }
 
 @container workspace (width <= 696px) {

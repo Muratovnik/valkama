@@ -14,12 +14,12 @@ const receivedAt = (at: string) => d(new Date(at), 'activity')
 </script>
 
 <template>
-  <VDisclosure class="notice-delivery">
+  <VDisclosure
+    v-if="receipts?.length"
+    class="notice-delivery"
+  >
     <template #summary>{{ t('workItem.noticeDelivery.summary') }}</template>
-    <ul
-      v-if="receipts?.length"
-      class="notice-delivery-records"
-    >
+    <ul class="notice-delivery-records">
       <li
         v-for="receipt in receipts"
         :key="receiptKey(receipt)"
@@ -32,7 +32,6 @@ const receivedAt = (at: string) => d(new Date(at), 'activity')
         · <time :datetime="receipt.at">{{ receivedAt(receipt.at) }}</time>
       </li>
     </ul>
-    <span v-else>{{ t('workItem.noticeDelivery.unknown') }}</span>
   </VDisclosure>
 </template>
 

@@ -30,6 +30,7 @@
  * heading says so (`data-note="failed-again"`). A read of another space, project or period dims
  * the answer on show while it is read, as the other sections dim a new view.
  *
+ * The current display of the whole distribution is data-shown (chart or table).
  * What a reader of the page selects it by: each environment's block is `data-environment`, its key;
  * each line of a table is `data-bucket`, the answer's key of its bucket, and the sum `data-bucket`
  * `total`.
@@ -57,6 +58,7 @@ import { sentences } from '@/shared/lib/sentences.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
+import RankedBars from '@/shared/ui/RankedBars.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { vWholeWords } from '@/shared/ui/wholeWords.ts'
 
@@ -100,6 +102,10 @@ const failedAgain = computed(
   () => pausesRead.value.status === 'ready' && pausesRead.value.failedAgain,
 )
 
+const shown = ref<'chart' | 'table'>('chart')
+const displays = computed(() =>
+  (['chart', 'table'] as const).map((value) => ({ value, label: t(`analytics.shown.${value}`) })),
+)
 const wait = ref<PauseWait>('machine')
 const waits = computed(() =>
   PAUSE_WAITS.map((value) => ({ value, label: t(`analytics.pauses.waits.${value}`) })),
@@ -216,6 +222,12 @@ const tables = (pauses: Pauses) =>
       key: table.key,
       name,
       label: t('analytics.pauses.table', { environment: name }),
+      rows: table.lines.map(({ bucket, figures }) => ({
+        key: bucket,
+        label: bucketName(bucket),
+        value: figures.requests,
+        valueText: count(figures.requests),
+      })),
       lines: table.lines.map((line) => ({
         bucket: line.bucket,
         name: bucketName(line.bucket),
@@ -265,83 +277,111 @@ const tables = (pauses: Pauses) =>
           :title="t(`analytics.pauses.noneFor.${wait}`)"
           compact
         />
-        <PanelLevel
-          v-for="table in tables(payload)"
-          :key="table.key"
-          level="block"
-          :data-environment="table.key"
+        <div
+          v-else
+          :data-shown="shown"
         >
-          <template #heading>
-            <span v-whole-words="table.name" />
-          </template>
-          <ChartTable
-            :label="table.label"
-            :empty="false"
-            :layout="COLUMNS"
-            :words="{ empty: '' }"
+          <div class="pauses-display">
+            <span class="pauses-chart-caption">{{
+              t('analytics.pauses.distributionHeading')
+            }}</span>
+            <SegmentedControl
+              v-model="shown"
+              size="compact"
+              :label="t('analytics.shown.label', { chart: t('analytics.pauses.section') })"
+              :options="displays"
+              wrap
+            />
+          </div>
+          <PanelLevel
+            v-for="table in tables(payload)"
+            :key="table.key"
+            level="block"
+            :data-environment="table.key"
           >
-            <thead>
-              <tr>
-                <th
-                  scope="col"
-                  class="chart-cell chart-heading"
+            <template #heading>
+              <span v-whole-words="table.name" />
+            </template>
+            <RankedBars
+              v-if="shown === 'chart'"
+              :label="t('analytics.pauses.distribution', { environment: table.name })"
+              :rows="table.rows"
+              :words="{
+                category: t('analytics.pauses.heads.pause'),
+                value: t('analytics.pauses.heads.requests'),
+                empty: t('analytics.pauses.none'),
+              }"
+            />
+            <ChartTable
+              v-else
+              :label="table.label"
+              :empty="false"
+              :layout="COLUMNS"
+              :words="{ empty: '' }"
+            >
+              <thead>
+                <tr>
+                  <th
+                    scope="col"
+                    class="chart-cell chart-heading"
+                  >
+                    {{ t('analytics.pauses.heads.pause') }}
+                  </th>
+                  <th
+                    v-for="head in heads"
+                    :key="head"
+                    scope="col"
+                    class="chart-cell chart-heading"
+                    data-numeric="true"
+                  >
+                    {{ head }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="line in table.lines"
+                  :key="line.bucket"
+                  :data-bucket="line.bucket"
                 >
-                  {{ t('analytics.pauses.heads.pause') }}
-                </th>
-                <th
-                  v-for="head in heads"
-                  :key="head"
-                  scope="col"
-                  class="chart-cell chart-heading"
-                  data-numeric="true"
+                  <th
+                    scope="row"
+                    class="chart-cell chart-name"
+                  >
+                    {{ line.name }}
+                  </th>
+                  <td
+                    v-for="(cell, index) in line.cells"
+                    :key="index"
+                    class="chart-cell"
+                    data-numeric="true"
+                  >
+                    {{ cell }}
+                  </td>
+                </tr>
+                <tr
+                  class="pauses-panel-total"
+                  data-bucket="total"
                 >
-                  {{ head }}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="line in table.lines"
-                :key="line.bucket"
-                :data-bucket="line.bucket"
-              >
-                <th
-                  scope="row"
-                  class="chart-cell chart-name"
-                >
-                  {{ line.name }}
-                </th>
-                <td
-                  v-for="(cell, index) in line.cells"
-                  :key="index"
-                  class="chart-cell"
-                  data-numeric="true"
-                >
-                  {{ cell }}
-                </td>
-              </tr>
-              <tr
-                class="pauses-panel-total"
-                data-bucket="total"
-              >
-                <th
-                  scope="row"
-                  class="chart-cell chart-name"
-                >
-                  {{ t('analytics.pauses.total') }}
-                </th>
-                <td
-                  v-for="(cell, index) in table.total"
-                  :key="index"
-                  class="chart-cell"
-                  data-numeric="true"
-                >
-                  {{ cell }}
-                </td>
-              </tr>
-            </tbody>
-          </ChartTable>
-        </PanelLevel>
+                  <th
+                    scope="row"
+                    class="chart-cell chart-name"
+                  >
+                    {{ t('analytics.pauses.total') }}
+                  </th>
+                  <td
+                    v-for="(cell, index) in table.total"
+                    :key="index"
+                    class="chart-cell"
+                    data-numeric="true"
+                  >
+                    {{ cell }}
+                  </td>
+                </tr>
+              </tbody>
+            </ChartTable>
+          </PanelLevel>
+        </div>
       </template>
     </PlatformStatePanel>
   </PanelLevel>
@@ -357,6 +397,21 @@ const tables = (pauses: Pauses) =>
 }
 
 /* What the section says before its tables, in the text's ink: the answer on show is the one before. */
+.pauses-display {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  justify-content: space-between;
+  align-items: center;
+  margin-block-end: var(--space-3);
+}
+
+.pauses-chart-caption {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--font-field-label);
+}
+
 .pauses-panel-note {
   margin: 0;
   color: var(--color-text);

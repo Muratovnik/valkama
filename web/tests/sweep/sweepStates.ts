@@ -84,13 +84,18 @@ export async function openView(page: Page, base: string, view: ViewState) {
 /** The sections the rail offers, each by the `by` the address holds once its entry is pressed. */
 async function railSections(page: Page): Promise<string[]> {
   const sections: string[] = []
-  const entries = page.locator('.analytics-rail button')
+  const entries = page.locator('[data-analytics-rail] button[data-section]')
   const count = await entries.count()
+  if (count === 0) throw new Error('No analytics sections found in the navigation')
   for (let index = 0; index < count; index += 1) {
-    await entries.nth(index).click()
+    const entry = entries.nth(index)
+    const expected = await entry.getAttribute('data-section')
+    await entry.click()
     await settle(page)
     const by = viewNow(page).by ?? 'overview'
-    if (!sections.includes(by)) sections.push(by)
+    if (by !== expected || sections.includes(by))
+      throw new Error(`Expected a new analytics section ${expected}, opened ${by}`)
+    sections.push(by)
   }
   return sections
 }

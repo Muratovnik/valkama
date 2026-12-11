@@ -134,7 +134,10 @@ test('an unlinked exact session is attached by a person naming the item', async 
       entity: { kind: 'session', session_id: id, client_family: 'claude' },
     }),
   )
-  const context = page.getByRole('dialog', { name: 'Session', exact: true })
+  const reader = page.getByRole('dialog', { name: 'Session transcript', exact: true })
+  await expect(reader.getByRole('region', { name: 'Conversation' })).toBeVisible()
+  await reader.getByRole('button', { name: 'Session details' }).click()
+  const context = page.getByRole('dialog', { name: 'Session details', exact: true })
   await expect(context).toBeVisible()
   const field = context.getByRole('textbox', { name: 'Work item', exact: true })
   const confirm = context.getByRole('button', { name: 'Attach', exact: true })

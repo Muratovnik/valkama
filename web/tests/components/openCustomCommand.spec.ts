@@ -3,11 +3,15 @@
  * with the session's folders filled in. `fetch` and the clipboard are stubbed.
  */
 
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { openTarget } from '@/features/session-open/openPlan.ts'
 
+import { messages } from '@/shared/i18n/index.ts'
 import { mergeSettings } from '@/shared/lib/settings.ts'
+
+import { desktop, executor, mountAction } from '../support/openActionHarness.ts'
 
 const SESSION = '6f1c2a8e-0000-4000-8000-000000000001'
 const FOLDER = 'C:\\work\\example-project'
@@ -81,5 +85,53 @@ describe('the owner’s own command in a browser', () => {
     })
     const outcome = await openTarget(claude, { settings })
     expect(outcome).toMatchObject({ status: 'copied', text: `tool ${FOLDER}` })
+  })
+})
+
+function configure(command: string) {
+  const settings = mergeSettings({
+    sessions: { claude: { fallback: 'vscode', always: 'custom', command } },
+  })
+  localStorage.setItem('valkama-settings', JSON.stringify(settings))
+}
+
+describe('custom commands in the conversation header', () => {
+  afterEach(() => {
+    localStorage.removeItem('valkama-settings')
+  })
+
+  it('shows why an empty custom command is unavailable in the reader', async () => {
+    configure('   ')
+    const wrapper = mountAction({
+      executor: executor(desktop),
+      name: undefined,
+      action: 'Open session',
+      destination: true,
+      transcript: false,
+    })
+    await flushPromises()
+    expect(wrapper.find('button.open-action').exists()).toBe(false)
+    expect(wrapper.get('.open-action-still').text()).toContain('Your own command')
+    expect(wrapper.text()).not.toContain('Copy the command')
+    wrapper.unmount()
+  })
+
+  it('labels a browser custom command as a copy action in the reader', async () => {
+    configure('tool {session}')
+    const wrapper = mountAction(
+      {
+        executor: executor(desktop),
+        name: undefined,
+        action: 'Открыть сессию',
+        destination: true,
+        transcript: false,
+      },
+      'ru',
+    )
+    await flushPromises()
+    const button = wrapper.get('button.open-action')
+    expect(button.attributes('aria-label')).toBe('Скопировать команду')
+    expect(button.attributes('aria-description') ?? '').not.toContain(messages.ru.open.hint.command)
+    wrapper.unmount()
   })
 })

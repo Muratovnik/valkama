@@ -253,6 +253,9 @@ for (const locale of ['en', 'ru'] as const)
 test('a click on a reply with structured author identity opens its session', async ({ page }) => {
   const { thread } = await openHeads(page, 'en', 1280, true)
   await thread.locator('.reply-meta').first().getByRole('button', { name: KNOWN_START }).click()
+  const reader = page.getByRole('dialog').last()
+  await expect(reader).toContainText(KNOWN_START)
+  await reader.getByRole('button', { name: 'Session details', exact: true }).click()
   await expect(page.getByRole('dialog').filter({ hasText: KNOWN })).toBeVisible()
 })
 
@@ -266,6 +269,14 @@ test.describe('under a finger', () => {
     }) => {
       const { thread } = await openHeads(page, locale, 390, true)
       await thread.locator('.reply-meta').first().getByRole('button', { name: KNOWN_START }).tap()
+      const reader = page.getByRole('dialog').last()
+      await expect(reader).toContainText(KNOWN_START)
+      await reader
+        .getByRole('button', {
+          name: locale === 'en' ? 'Session details' : 'Сведения о сессии',
+          exact: true,
+        })
+        .tap()
       await expect(page.getByRole('dialog').filter({ hasText: KNOWN })).toBeVisible()
     })
 })

@@ -63,7 +63,7 @@ const when = computed(
   () => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }),
 )
 
-const { sortBy, lines, marks } = useColumnSort({
+const { sort, sortBy, lines, marks } = useColumnSort({
   columns: () => COLUMNS.map((key) => ({ key, ascendingFirst: key !== 'at' })),
   first: () => 'at',
   lines: () => props.items,
@@ -106,6 +106,8 @@ const counts = computed(() => {
 })
 
 /** A plain press opens the card over the page; any other is the browser's. */
+const chronological = computed(() => sort.value.column === 'at')
+
 function follow(row: (typeof rows.value)[number], event: MouseEvent) {
   const link = row.link
   if (!link) return
@@ -141,7 +143,8 @@ function follow(row: (typeof rows.value)[number], event: MouseEvent) {
       <tr
         v-for="row in rows"
         :key="row.decision.event_id"
-        class="row-state"
+        class="row-state tabular cells"
+        :class="{ chronological }"
         :data-event="row.decision.event_id"
       >
         <td class="chart-cell chart-name decisions-at">
@@ -200,6 +203,56 @@ function follow(row: (typeof rows.value)[number], event: MouseEvent) {
   white-space: nowrap;
 }
 
+/* Anchor the guide to the date in columns and to the whole record in a stack.
+   Keep its gutter when sorting by another field, but do not imply a chronology. */
+.decisions-at {
+  padding-inline-start: var(--space-5);
+  font-variant-numeric: tabular-nums;
+
+  .chronological & {
+    --moment: calc(var(--space-2) + 0.5lh);
+
+    &::before,
+    &::after {
+      content: '';
+      position: absolute;
+      inset-inline-start: var(--space-2);
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+
+    &::before {
+      inset-block: 0;
+      width: 2px;
+      background: var(--color-rule-strong);
+    }
+
+    &::after {
+      inset-block-start: calc(var(--moment) - var(--space-1));
+      width: var(--space-2);
+      height: var(--space-2);
+      background: var(--color-accent);
+      border-radius: 50%;
+    }
+
+    @media (forced-colors: active) {
+      &::before,
+      &::after {
+        background: CanvasText;
+        forced-color-adjust: none;
+      }
+    }
+  }
+}
+
+.chronological:first-child .decisions-at::before {
+  inset-block-start: var(--moment);
+}
+
+.chronological:last-child .decisions-at::before {
+  inset-block-end: calc(100% - var(--moment));
+}
+
 .decisions-item {
   min-inline-size: 12rem;
   color: var(--color-text);
@@ -218,6 +271,15 @@ function follow(row: (typeof rows.value)[number], event: MouseEvent) {
    than going to a line of its own, as it did at 390 in Russian; the card and what was decided each
    on a line of their own. */
 .decisions-table[data-fit='stack'] {
+  & .row-state.tabular {
+    padding-inline-start: var(--space-5);
+  }
+
+  & .chart-cell.decisions-at {
+    position: static;
+    padding: 0;
+  }
+
   & .chart-cell.decisions-point {
     flex: 1 1 0;
     min-inline-size: min-content;

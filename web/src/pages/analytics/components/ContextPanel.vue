@@ -448,7 +448,7 @@ const showTable = () => table.value?.reveal()
               <tr
                 v-for="item in rows"
                 :key="item.row.id"
-                class="row-state context-row"
+                class="row-state tabular context-row"
                 v-bind="treeRowAttrs(item.row)"
                 :data-id="item.row.id"
                 :data-role="item.line.role"
@@ -507,7 +507,7 @@ const showTable = () => table.value?.reveal()
               </tr>
               <tr
                 v-if="unattributed"
-                class="row-state context-row context-unattributed"
+                class="row-state tabular context-row context-unattributed"
                 data-role="unattributed"
                 data-klass="unattributed"
               >

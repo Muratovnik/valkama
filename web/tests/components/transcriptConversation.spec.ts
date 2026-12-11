@@ -26,6 +26,62 @@ const page = (entries: object[], before: string | null, after: string, live = tr
 })
 const message = (id: string) => ({ id, kind: 'assistant', text: id })
 
+it('renders conversation Markdown and keeps raw markup inert while following a live session', async () => {
+  const text =
+    '**Decided** to run `test`.\n\n- Review [guide](https://example.org/guide).\n\n<aside>raw words</aside>'
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json(page([{ ...message('one'), text }], null, 'head'))),
+  )
+  const wrapper = mount(TranscriptConversation, {
+    props: { target: identity, active: true },
+    global: { plugins: [i18n] },
+  })
+  try {
+    await flushPromises()
+    expect(wrapper.get('li strong.rich-strong').text()).toBe('Decided')
+    expect(wrapper.get('code').text()).toBe('test')
+    expect(wrapper.get('ul li a').attributes('href')).toBe('https://example.org/guide')
+    expect(wrapper.text()).toContain('raw words')
+    expect(wrapper.find('aside').exists()).toBe(false)
+    expect(wrapper.find('.transcript-status').exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('resumes a retry interrupted by session details and ignores its late answer', async () => {
+  let release = (_answer: Response) => {}
+  const delayed = new Promise<Response>((resolve) => {
+    release = resolve
+  })
+  const get = vi
+    .fn<() => Promise<Response>>()
+    .mockResolvedValueOnce(new Response('{}', { status: 503 }))
+    .mockReturnValueOnce(delayed)
+    .mockResolvedValueOnce(Response.json(page([message('resumed')], null, 'tail', false)))
+  vi.stubGlobal('fetch', get)
+  const wrapper = mount(TranscriptConversation, {
+    props: { target: identity, active: true },
+    global: { plugins: [i18n] },
+  })
+  try {
+    await flushPromises()
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(get).toHaveBeenCalledTimes(2)
+    await wrapper.setProps({ active: false })
+    await wrapper.setProps({ active: true })
+    await flushPromises()
+    expect(wrapper.text()).toContain('resumed')
+    release(Response.json(page([message('obsolete')], null, 'old', false)))
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('obsolete')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 it('preserves the reader position across earlier pages and new entries and clears replaced data', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   let replaced = false

@@ -173,13 +173,12 @@ for (const [size, width] of [
   })
 }
 
-test('held replies follow notification delivery and open on the first', async ({ page }) => {
+test('Resolve leads to more replies when there is no receipt', async ({ page }) => {
   const { drawer } = await openTalkedOn(page)
   const thread = threadOf(drawer, 'Four replies below')
   await thread.getByRole('button', { name: 'Resolve', exact: true }).focus()
   await page.keyboard.press('Tab')
-  await expect(focused(page)).toHaveText('Notification delivery')
-  await page.keyboard.press('Tab')
+  await expect(thread.getByRole('button', { name: 'Notification delivery' })).toHaveCount(0)
   await expect(focused(page)).toHaveText('Show 2 more replies')
   await expect(focused(page)).toHaveAttribute('aria-expanded', 'false')
   await expect(thread.locator('.reply')).toHaveCount(2)

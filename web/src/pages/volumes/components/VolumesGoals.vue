@@ -211,7 +211,7 @@ const { tabStop, toggle } = keys
         <tr
           v-for="line in rows"
           :key="line.row.id"
-          class="row-state volumes-goal-row"
+          class="row-state tabular cells volumes-goal-row"
           v-bind="treeRowAttrs(line.row)"
           :aria-labelledby="line.labelledBy"
           :data-id="line.row.id"
@@ -286,6 +286,13 @@ const { tabStop, toggle } = keys
               >{{ part.text }}</span
             >
             <!-- The space keeps the basis a word of its own in the cell's text. -->
+            <progress
+              v-if="figure.key === 'closed' && line.goal.tasks.total > 0"
+              class="volumes-goal-progress"
+              aria-hidden="true"
+              :max="line.goal.tasks.total"
+              :value="line.goal.tasks.closed"
+            />
             <span
               v-if="figure.basis"
               class="chart-detail volumes-figure-basis"
@@ -321,12 +328,24 @@ const { tabStop, toggle } = keys
 
   & > .chart-cell {
     vertical-align: middle;
+    padding-block: var(--space-3);
   }
 
   &:focus-visible {
     outline: var(--size-focus-ring) solid var(--color-focus-ring);
     outline-offset: -2px;
   }
+}
+
+.volumes-goal-progress {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 5rem;
+  height: var(--space-1);
+  margin-block-start: var(--space-1);
+  margin-inline-start: auto;
+  accent-color: var(--color-accent);
 }
 
 .volumes-goal {
@@ -356,7 +375,9 @@ const { tabStop, toggle } = keys
 }
 
 .volumes-goal-reference {
+  margin-block-end: var(--space-half);
   color: var(--color-text-muted);
+  font: var(--font-detail);
   font-variant-numeric: tabular-nums;
 }
 

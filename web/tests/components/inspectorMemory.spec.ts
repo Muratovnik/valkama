@@ -108,6 +108,42 @@ describe('InspectorMemory source identity', () => {
     expect((wrapper.get('input').element as HTMLInputElement).value).toBe('release decision')
   })
 
+  it('distinguishes an empty knowledge list from task links and acknowledges an attachment', async () => {
+    const wrapper = mountMemory()
+    await flushPromises()
+    expect(wrapper.text()).toContain('No knowledge references attached.')
+    await wrapper.get('.data-empty button').trigger('click')
+    expect(wrapper.emitted('relations')).toHaveLength(1)
+    await wrapper.get('input').setValue('decision')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const result = memorySearch.results[0]
+    const attach = wrapper.get('.memory-result button')
+    expect(attach.text()).toBe('Attach')
+    await attach.trigger('click')
+    expect(wrapper.emitted('attach')).toEqual([
+      [{ value: result.external_id, label: result.label }],
+    ])
+    await wrapper.setProps({
+      item: {
+        ...workItem,
+        refs: [
+          {
+            kind: 'memory',
+            value: result.external_id,
+            label: result.label,
+            at: workItem.updated_at,
+            author: 'writer',
+          },
+        ],
+      },
+    })
+    expect(wrapper.get('.memory-row').text()).toContain(result.label)
+    expect(attach.text()).toBe('Attached')
+    expect(attach.attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
   it('lists an attached memory pointer by label and id without offering to open it', async () => {
     const wrapper = mountMemory({
       ...workItem,

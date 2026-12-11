@@ -139,6 +139,9 @@ export function useTranscriptHistory(
     if (!mounted || !active() || busy.value) return
     clearTimeout(timer)
     failed.value = null
+    // A retry can be interrupted by the details dialog or a hidden tab. Resume
+    // the first page on return, even when the preceding attempt failed.
+    if (direction === 'latest' && state.value !== 'ready') state.value = 'loading'
     const request = new AbortController()
     controller = request
     busy.value = true
@@ -187,7 +190,6 @@ export function useTranscriptHistory(
     before,
     unread,
     skipped,
-    live,
     hasNewer,
     busy,
     failed,

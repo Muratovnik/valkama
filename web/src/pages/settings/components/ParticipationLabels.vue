@@ -42,7 +42,7 @@ const emit = defineEmits<{ edit: [edit: ParticipationEdit] }>()
 const { t } = useI18n()
 
 /** What is typed into a description until it is left, by label. */
-const drafts = ref<Record<string, string>>({})
+const drafts = ref(new Map<string, string>())
 const picked = ref<string[]>([])
 
 const addRow = useTemplateRef<{ $el: HTMLElement }>('addRow')
@@ -62,10 +62,16 @@ watch(
   },
 )
 
-const options = computed(() => {
-  const ruled = new Set(props.rules.map((rule) => rule.label))
-  return props.known.filter((label) => !ruled.has(label)).map((label) => ({ value: label, label }))
-})
+// Already configured labels must participate in matching. Otherwise typing
+// one by hand offers to create it and overwrites its description.
+const ruled = computed(() => new Set(props.rules.map((rule) => rule.label)))
+const options = computed(() =>
+  [...new Set([...props.known, ...ruled.value])].map((label) => ({
+    value: label,
+    label,
+    disabled: ruled.value.has(label),
+  })),
+)
 
 function hintOf(rule: ParticipationLabel): string {
   if (rule.description) return rule.description
@@ -116,12 +122,17 @@ function setOwn(rule: ParticipationLabel, ready: boolean | null) {
   else writeReady(rule, ready)
 }
 
+const labelDescription = (rule: ParticipationLabel) =>
+  drafts.value.get(rule.label) ?? rule.description ?? ''
+
+function draftDescription(label: string, value: string) {
+  drafts.value.set(label, value)
+}
+
 function commitDescription(rule: ParticipationLabel) {
-  const typed = drafts.value[rule.label]
+  const typed = drafts.value.get(rule.label)
   if (typed === undefined) return
-  drafts.value = Object.fromEntries(
-    Object.entries(drafts.value).filter(([label]) => label !== rule.label),
-  )
+  drafts.value.delete(rule.label)
   const said = typed.trim() || null
   if (said !== rule.description) writeDescription(rule, said)
 }
@@ -139,7 +150,7 @@ function remove(rule: ParticipationLabel) {
 function add(values: string[]) {
   const label = values.at(-1)?.trim()
   picked.value = []
-  if (label) write(label, true, null)
+  if (label && !ruled.value.has(label)) write(label, true, null)
 }
 </script>
 
@@ -174,9 +185,9 @@ function add(values: string[]) {
           :label="t('settings.participation.labels.description', { label: rule.label })"
           :placeholder="t('settings.participation.labels.describe')"
           :maxlength="20000"
-          :model-value="drafts[rule.label] ?? rule.description ?? ''"
+          :model-value="labelDescription(rule)"
           hide-label
-          @update:model-value="(typed) => (drafts = { ...drafts, [rule.label]: typed })"
+          @update:model-value="(typed) => draftDescription(rule.label, typed)"
           @focusout="commitDescription(rule)"
           @keydown="press($event, rule)"
         />

@@ -5,11 +5,11 @@
  * button that opens a session everywhere else. Every line is the dictionary's: the
  * server's `detail` is English for its own log, and an error's text is not for the page.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
-import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
+import TranscriptPanel from '@/features/session-open/TranscriptPanel.vue'
 
 import { attachSession } from '@/shared/api/executionApi.ts'
 import { WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
@@ -17,7 +17,9 @@ import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import type { ResolvedRef } from '@/shared/types/reference.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = defineProps<{
@@ -32,6 +34,34 @@ const busy = ref(false)
 const reference = ref('')
 const canonicalReference = computed(() => reference.value.trim().toUpperCase())
 const attachable = computed(() => WORK_ITEM_REFERENCE.test(canonicalReference.value) && !busy.value)
+
+const details = ref(false)
+const target = computed<TranscriptTarget | null>(() => {
+  const { context, actor } = props
+  const client =
+    actor?.client ||
+    context.client_family ||
+    (context.client ? sessionFamilyOf(context.client) : undefined)
+  if (!props.transcriptAllowed || !context.resolved || !context.session || client === 'other')
+    return null
+  return { ...actor, session_id: context.session, ...(client ? { client } : {}) }
+})
+watch(
+  () => props.context,
+  () => {
+    details.value = false
+    reference.value = ''
+    failure.value = ''
+  },
+)
+
+const transcriptKey = computed(() => JSON.stringify(target.value))
+const contextTitle = computed(() => t(target.value ? 'transcript.details' : 'reference.session'))
+
+function closeDetails() {
+  if (target.value) details.value = false
+  else emit('close')
+}
 
 const STATE_WORDS = new Set(['active', 'ended', 'failed'])
 
@@ -63,14 +93,38 @@ async function attach() {
 </script>
 
 <template>
+  <TranscriptPanel
+    v-if="target"
+    :key="transcriptKey"
+    :target="target"
+    :active="!details"
+    @close="emit('close')"
+  >
+    <template #actions>
+      <VButton
+        v-tooltip.name="t('transcript.details')"
+        variant="text"
+        size="compact"
+        :aria-label="t('transcript.details')"
+        icon
+        @click="details = true"
+      >
+        <VIcon
+          name="info"
+          :size="16"
+        />
+      </VButton>
+    </template>
+  </TranscriptPanel>
   <DialogFrame
+    v-if="!target || details"
     :open="true"
-    :title="t('reference.session')"
+    :title="contextTitle"
     :context="context.value"
     :close-label="t('drawer.close')"
     :busy="busy"
     :error="failure"
-    @close="emit('close')"
+    @close="closeDetails"
     @submit="attach"
   >
     <div class="session-context">
@@ -91,17 +145,13 @@ async function attach() {
         >
       </div>
     </div>
-    <template #footer>
-      <TranscriptAction
-        v-if="transcriptAllowed && context.resolved && context.session"
-        :session="context.session"
-        :client="actor?.client || context.client_family"
-        :agent="actor?.agent_id"
-      />
+    <template
+      v-if="!target && context.resolved"
+      #actions
+    >
       <OpenAction
-        v-if="context.resolved"
-        size="default"
-        variant="primary"
+        size="compact"
+        variant="ghost"
         :transcript="false"
         :session="context.session ?? context.value"
         :family="context.client_family ?? sessionFamilyOf(context.client ?? '')"

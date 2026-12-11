@@ -417,6 +417,7 @@ defineExpose({ close, openFrom })
     >
       <WorkItemTiming
         v-if="timing"
+        class="inspector-timing"
         :timing="timing"
       />
       <InspectorTriageDecision
@@ -573,8 +574,10 @@ defineExpose({ close, openFrom })
               v-else-if="section === 'memory'"
               :item="payload"
               :project-id="projectId"
-              :writable="writable && !busy"
+              :writable="writable"
+              :saving="busy"
               @attach="attachMemory"
+              @relations="section = 'relations'"
             />
             <InspectorActivity
               v-else-if="section === 'activity'"

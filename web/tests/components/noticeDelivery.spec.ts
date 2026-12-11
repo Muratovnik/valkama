@@ -17,23 +17,14 @@ const receipt: NoticeReceipt = {
 
 describe('notification delivery on a work item', () => {
   it.each([
-    [
-      'en',
-      'No confirmed delivery',
-      'Accepted by the Codex queue',
-      'Excerpt included in hook output',
-    ],
-    ['ru', 'Подтверждения доставки нет', 'Принято очередью Codex', 'Хук выдал фрагмент записи'],
+    ['en', 'Accepted by the Codex queue', 'Excerpt included in hook output'],
+    ['ru', 'Принято очередью Codex', 'Хук выдал фрагмент записи'],
   ] as const)(
-    'shows the observed stage for each recipient in %s',
-    async (locale, unknown, queued, excerpt) => {
+    'shows technical details only for an observed delivery in %s',
+    async (locale, queued, excerpt) => {
       i18n.global.locale.value = locale
       const card = mount(NoticeDelivery, { global: { plugins: [i18n] } })
-      const toggle = card.get('button[aria-expanded]')
-      expect(toggle.attributes('aria-expanded')).toBe('false')
-      await toggle.trigger('click')
-      expect(toggle.attributes('aria-expanded')).toBe('true')
-      expect(card.text()).toContain(unknown)
+      expect(card.find('button[aria-expanded]').exists()).toBe(false)
       const agent = 'child-of-a-different-session'
       await card.setProps({
         receipts: [
@@ -47,13 +38,20 @@ describe('notification delivery on a work item', () => {
           },
         ],
       })
-      const [wake, output] = card.findAll('li')
+      const toggle = card.get('button[aria-expanded]')
+      expect(toggle.attributes('aria-expanded')).toBe('false')
+      await toggle.trigger('click')
+      expect(toggle.attributes('aria-expanded')).toBe('true')
+      const records = card.findAll('li')
+      expect(records).toHaveLength(2)
+      const [wake, output] = records
       expect(wake?.text()).toContain(queued)
       expect(wake?.text()).toContain(receipt.session)
       expect(output?.text()).toContain(excerpt)
       expect(output?.text()).toContain(agent)
       expect(output?.get('time').attributes('datetime')).toBe(receipt.at)
-      expect(card.text()).not.toContain(unknown)
+      await card.setProps({ receipts: [] })
+      expect(card.find('button[aria-expanded]').exists()).toBe(false)
       card.unmount()
     },
   )
