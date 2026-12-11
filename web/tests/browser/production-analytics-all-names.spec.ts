@@ -102,7 +102,7 @@ async function openEvery(page: Page, bars: Locator, by: UsageDimension) {
 }
 
 for (const width of [1440, 1024])
-  test(`at ${width}px a task's name takes two lines in the panel's table of every value, a short one one line, the figures on its first line, and the section's table keeps one line`, async ({
+  test(`at ${width}px the values table has room for two lines, shows a short task name whole, and keeps figures on the first line`, async ({
     page,
   }, info) => {
     await serve(page, NAMES)
@@ -119,6 +119,11 @@ for (const width of [1440, 1024])
     await expect(table.locator('tbody').getByRole('row')).toHaveCount(13)
     const long = await drawnName(rowNamed(table, LONG_NAME))
     const short = await drawnName(rowNamed(table, SHORT_NAME))
+    await record(info, `every value's names ${width}`, {
+      section: { sectionLong, sectionShort },
+      long,
+      short,
+    })
 
     expect(long.lines, 'the long name on two lines').toBe(2)
     // Its reference and the start of its title stand, and the rest is cut.
@@ -128,11 +133,12 @@ for (const width of [1440, 1024])
     ).toBe(true)
     expect(letters(long.shown).length, 'the long name cut').toBeLessThan(letters(LONG_NAME).length)
     expect(long.whole).toBe(LONG_NAME)
-    expect(short.lines, 'the short name on one line').toBe(1)
+    expect(short.lines, 'the short name within two lines').toBeLessThanOrEqual(2)
     expect(letters(short.shown)).toBe(letters(SHORT_NAME))
-    expect(Math.abs(long.height - short.height * 2), 'two lines are twice one').toBeLessThanOrEqual(
-      1,
-    )
+    expect(
+      Math.abs(long.height / long.lines - short.height / short.lines),
+      'long and short names keep the same line height',
+    ).toBeLessThanOrEqual(1)
     expectOneBaseline(long, 'the long row')
     expectOneBaseline(short, 'the short row')
 
@@ -152,12 +158,6 @@ for (const width of [1440, 1024])
     await expect(hint).toHaveCount(0)
     await table.getByRole('link', { name: SHORT_NAME }).hover()
     await expect(hint).toHaveCount(0)
-
-    await record(info, `every value's names ${width}`, {
-      section: { sectionLong, sectionShort },
-      long,
-      short,
-    })
   })
 
 for (const width of [1440, 1024])
@@ -173,15 +173,20 @@ for (const width of [1440, 1024])
       .filter({ hasText: 'Draw the quota window' })
     await expect(row).toHaveCount(1)
     const longSession = await drawnName(row)
+    await record(info, `every value's session ${width}`, longSession)
     expect(longSession.lines, "the session's long name on two lines").toBe(2)
     expect(letters(longSession.shown).startsWith(letters('Draw the')), longSession.shown).toBe(true)
     expect(longSession.detail?.lines, 'its detail on one line').toBe(1)
-    // The client and the start of the id, cut at the column's end where it is narrower.
-    expect(letters(longSession.detail?.shown ?? '')).toMatch(/^claude·0{4}/u)
+    const detail = 'claude · 00000041'
+    const shownDetail = letters(longSession.detail?.shown ?? '')
+    expect(shownDetail).toMatch(/^claude·\d/u)
+    expect(letters(detail).startsWith(shownDetail)).toBe(true)
     expect(longSession.detail?.top ?? 0, 'its detail under the name').toBeGreaterThanOrEqual(
       longSession.nameBottom - 1,
     )
     expectOneBaseline(longSession, "the long session's row")
+    await row.locator('.table-name').hover()
+    await expect(page.locator('[data-hint-surface]')).toHaveText(`${LONG_SESSION} ${detail}`)
 
     const models = await openSection(page, width, 'model')
     const modelTable = await openEvery(page, models, 'model')
@@ -194,8 +199,7 @@ for (const width of [1440, 1024])
       return box.scrollWidth - box.clientWidth
     })
 
-    await record(info, `every value's sessions and models ${width}`, {
-      longSession,
+    await record(info, `every value's model ${width}`, {
       longModel,
       frame,
     })

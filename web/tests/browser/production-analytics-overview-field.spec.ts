@@ -72,6 +72,13 @@ test('a tall window gives the room under the cards to the plot, and 1440 by 900 
   await record(info, 'usual', usual)
   await page.setViewportSize({ width: 1920, height: 1080 })
   await expect.poll(async () => fieldHeight(page)).toBeGreaterThanOrEqual(280)
+  // The field can grow before the resize observer gives back the short window's end inset.
+  await expect
+    .poll(async () => {
+      const measured = await plotAndRoom(page)
+      return measured.room
+    })
+    .toBeGreaterThanOrEqual(0)
   const tall = await plotAndRoom(page)
   await record(info, 'tall', tall)
   expect(tall.room).toBeGreaterThanOrEqual(0)

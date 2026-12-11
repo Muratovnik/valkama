@@ -104,6 +104,7 @@ const fit = useTableFit(root, [() => tables.value], () => ({
         :empty="!table.rows.length"
         :label="`${t('volumes.outside.label')}: ${table.label}`"
         :words="emptyWords"
+        fit-in-section
       >
         <thead class="volumes-stack-head">
           <tr>

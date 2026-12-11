@@ -36,10 +36,12 @@ export const CHART_TABLE_LEAST_SCROLL = 24
 const GIVE = '--chart-table-give'
 
 /** The property the names' column takes its floor's give from. */
-export const NAMES_GIVE = '--chart-table-names-give'
+const NAMES_GIVE = '--chart-table-names-give'
 
 /** What each side of a cell's inline padding gives after the columns have given their floors. */
 const PADDING_GIVE = '--chart-table-padding-give'
+
+const GIVE_PROPERTIES = [GIVE, NAMES_GIVE, PADDING_GIVE] as const
 
 /** Rounds a give up to a tenth of a pixel, so it never falls short of what it gives. */
 const tenths = (px: number) => Math.ceil(px * 10) / 10
@@ -75,10 +77,8 @@ function giveTarget(frame: HTMLElement, table: HTMLTableElement) {
  * is shared again among the other headings, twice at most. The names' column then gives
  * the rest from its floor, and the cells' padding gives any remaining sliver.
  */
-export function fitChartTableGive(frame: HTMLElement, table: HTMLTableElement) {
-  frame.style.removeProperty(GIVE)
-  frame.style.removeProperty(NAMES_GIVE)
-  frame.style.removeProperty(PADDING_GIVE)
+function fitChartTableGive(frame: HTMLElement, table: HTMLTableElement) {
+  for (const property of GIVE_PROPERTIES) frame.style.removeProperty(property)
   const target = giveTarget(frame, table)
   if (!target) return
   const { headings, pastOf } = target
@@ -96,6 +96,20 @@ export function fitChartTableGive(frame: HTMLElement, table: HTMLTableElement) {
   frame.style.setProperty(NAMES_GIVE, `${tenths(left)}px`)
   const remaining = pastOf()
   if (remaining > 0.5) frame.style.setProperty(PADDING_GIVE, `${tenths(remaining / 2)}px`)
+}
+
+/** Fit stacked tables together, so their cells use the same floors and padding. */
+export function fitChartTables(tables: readonly { frame: HTMLElement; table: HTMLTableElement }[]) {
+  for (const { frame, table } of tables) fitChartTableGive(frame, table)
+  if (tables.length < 2) return
+
+  for (const property of GIVE_PROPERTIES) {
+    const shared = Math.max(
+      ...tables.map(({ frame }) => Number.parseFloat(frame.style.getPropertyValue(property)) || 0),
+    )
+    if (shared === 0) continue
+    for (const { frame } of tables) frame.style.setProperty(property, `${shared}px`)
+  }
 }
 
 export function useChartTableGive(frame: Readonly<Ref<HTMLElement | null>>) {

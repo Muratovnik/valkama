@@ -137,7 +137,7 @@ test('a quota window’s spend is a list by task and opens on its ring by projec
 
 /**
  * Where the ring, its legend, the legend's figures and the rows apart stand: the legend beside
- * the ring or under it, both inside the column; each figure on its name's line and on one line;
+ * the ring or under it, both inside the column; each figure on one line, beside its name if it fits;
  * the end of every figure, the legend's and the rows apart's, and the text of every sector.
  */
 function legendLayout(chart: Locator) {
@@ -151,17 +151,37 @@ function legendLayout(chart: Locator) {
     // The legend's lines are the items of its list, each a name and its figure (`ChartLegend`).
     const list = figure.querySelector('[data-hint-list="legend"]')
     const legend = box(list)
-    const lines = [...(list?.querySelectorAll('li') ?? [])].map((entry) => {
-      const name = box(entry.querySelector('[data-part="name"]'))
-      const value = box(entry.querySelector('[data-part="figure"]'))
-      const lineHeight = Number.parseFloat(
-        getComputedStyle(entry.querySelector('[data-part="figure"]') ?? entry).lineHeight,
-      )
-      return {
-        middleOff: Math.abs(name.top + name.height / 2 - (value.top + value.height / 2)),
-        oneLine: value.height <= lineHeight + 0.5,
-        end: value.right,
-      }
+    const lines = [...(list?.querySelectorAll('li') ?? [])].flatMap((entry) => {
+      const nameText = entry.querySelector('[data-part="name"]')
+      const key = nameText?.closest('[data-series]')
+      const figureText = entry.querySelector('[data-part="figure"]')
+      if (!nameText || !key || !figureText) return []
+      const name = box(nameText)
+      const value = box(figureText)
+      const keyBox = box(key)
+      const entryBox = box(entry)
+      const fullText = document.createRange()
+      fullText.selectNodeContents(nameText)
+      const gap = Number.parseFloat(getComputedStyle(entry).columnGap) || 0
+      const needed =
+        fullText.getBoundingClientRect().width + keyBox.width - name.width + gap + value.width
+      const beside = needed <= entryBox.width + 0.5
+      const middleOff = Math.abs(name.top + name.height / 2 - (value.top + value.height / 2))
+      const lineHeight = Number.parseFloat(getComputedStyle(figureText).lineHeight)
+      return [
+        {
+          label: nameText.textContent,
+          middleOff,
+          oneLine: value.height <= lineHeight + 0.5,
+          end: value.right,
+          needed,
+          available: entryBox.width,
+          beside,
+          fits:
+            value.right <= entryBox.right + 0.5 &&
+            (beside ? middleOff <= 1 : value.top >= keyBox.bottom - 0.5),
+        },
+      ]
     })
     const notes = [...figure.querySelectorAll('.donut-note-value')].map((one) => box(one).right)
     const ends = [...lines.map((line) => line.end), ...notes]
@@ -179,6 +199,7 @@ function legendLayout(chart: Locator) {
       endsSpread: Math.round((Math.max(...ends) - Math.min(...ends)) * 100) / 100,
       worstMiddleOff: Math.round(Math.max(...lines.map((line) => line.middleOff)) * 100) / 100,
       allOneLine: lines.every((line) => line.oneLine),
+      misplaced: lines.filter((line) => !line.fits),
       sectorText: figure.querySelector('.donut-ring')?.textContent ?? '',
       svgText: figure.querySelectorAll('.donut-ring text').length,
     }
@@ -231,7 +252,10 @@ for (const [width, layout] of [
       })
       expect(seen.lines).toBeGreaterThan(1)
       expect(seen.endsSpread, 'the figures end at one edge').toBeLessThanOrEqual(1)
-      expect(seen.worstMiddleOff, 'a figure on its name’s line').toBeLessThanOrEqual(1)
+      expect(
+        seen.misplaced,
+        'each figure beside its name when it fits, otherwise underneath',
+      ).toEqual([])
       await block.screenshot(shot(info, `ring-legend-${by}-${width}.png`))
     }
     // The tokens' rows apart end where the legend's figures do.

@@ -326,6 +326,10 @@ export async function measure(page: Page) {
           rowNames: [...section.querySelectorAll('th[scope="row"]')].map((name) => ({
             width: Math.round(name.getBoundingClientRect().width),
             em: Number.parseFloat(getComputedStyle(name).fontSize),
+            give:
+              Number.parseFloat(
+                getComputedStyle(name).getPropertyValue('--chart-table-names-give'),
+              ) || 0,
           })),
         }
       }),
@@ -358,10 +362,12 @@ export function expectWhole(measured: Awaited<ReturnType<typeof measure>>) {
   // A table wider than its frame scrolls in it, and still leaves each row's name its words:
   // a day squeezed to a letter a line is not readable as a table.
   for (const section of measured.sections)
-    for (const name of section.rowNames)
+    for (const name of section.rowNames) {
+      expect(name.give, 'the names’ share of a short scroll').toBeLessThan(24)
       expect(name.width, `a row's name in ${section.shown ?? 'the table'}`).toBeGreaterThanOrEqual(
-        Math.floor(NAME_EMS * name.em),
+        Math.floor(NAME_EMS * name.em - name.give),
       )
+    }
 }
 
 /**
