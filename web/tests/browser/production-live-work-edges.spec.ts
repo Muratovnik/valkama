@@ -298,7 +298,13 @@ test('the pin under the pointer leaves the title’s ellipsis and the count in s
   // The long titles are cut, so the ellipsis was asked of more than one row.
   const over = await page
     .locator(`${RAIL} .nav-row-title`)
-    .evaluateAll((nodes) => nodes.filter((node) => node.scrollWidth > node.clientWidth).length)
+    .evaluateAll(
+      (nodes) =>
+        nodes.filter(
+          (node) =>
+            node.scrollWidth > node.clientWidth || node.scrollHeight > node.clientHeight + 1,
+        ).length,
+    )
   expect(over).toBeGreaterThan(1)
 })
 

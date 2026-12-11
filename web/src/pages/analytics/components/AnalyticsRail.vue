@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * The Analytics rail (data-analytics-rail) offers a destination (data-section) for each visible
- * section. The buttons for changing their order never navigate.
+ * section. Its full name (data-rail-name) and the count or quota state beside it (data-rail-count)
+ * may take separate lines in the sidebar or a narrow list. The buttons for changing order never navigate.
  *
  * A section is a place on the page, so the rail is navigation — a landmark of buttons, the one on
  * show marked as the page — rather than a value chosen in a field. Every entry is a box at rest,
@@ -18,7 +19,7 @@
  * name to a reader and the figures its description, so the name stays what a voice command says.
  *
  * On a screen too narrow for the rail beside the panel the rail is the whole screen, a list whose
- * entries each lead on to their section, which their chevron says.
+ * entries each lead on to their section, with a chevron where it fits.
  */
 import { computed, nextTick, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -29,7 +30,7 @@ import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable'
 import RailTile from '@/pages/analytics/components/RailTile.vue'
 import type { RailTileModel } from '@/pages/analytics/composables/useRailTiles.ts'
 
-import { isQuotaSection, OVERVIEW } from '@/shared/api/analyticsAddress.ts'
+import { isQuotaSection, OVERVIEW, PAUSES_SECTION } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsSection } from '@/shared/api/analyticsAddress.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
@@ -64,12 +65,15 @@ function mark(section: AnalyticsSection) {
 const ids = useId()
 
 /**
- * The room each entry keeps for its count of values, a count of three figures in the reader's
- * words, held before the figures come: the rail is as wide as its entries need, so a count that
- * took its room only on arriving would widen the rail and move the panel beside it.
+ * Keep the count's room in the reader's language before the first answer so arriving
+ * figures do not push a count onto a second line. The sidebar reserves five digits for
+ * busy dimensions. The list has room for longer counts beside the title.
  */
 const { t } = useI18n()
-const countRoom = computed(() => t('analytics.rail.values', { count: 999 }, 999))
+const countRoom = computed(() => {
+  const count = props.list ? 999 : 99_999
+  return t('analytics.rail.values', { count }, count)
+})
 
 /** The chart a section's tile draws: the overview's days, a window of the quota, or shares. */
 function chartOf(section: AnalyticsSection) {
@@ -174,12 +178,15 @@ const entries = computed(() =>
     const section = sectionById.value.get(value)
     if (!section) return []
     const tile = props.tiles[section.value]
+    const forecast = isQuotaSection(section.value)
     return {
       ...section,
       tile,
       nameId: `${ids}-${section.value}-name`,
       tileId: tile ? `${ids}-${section.value}-tile` : undefined,
       chart: chartOf(section.value),
+      forecast,
+      accountLine: forecast || section.value === 'seat',
     }
   }),
 )
@@ -234,15 +241,19 @@ defineExpose({ focusSelected })
             >
               <span
                 :id="section.nameId"
-                class="analytics-rail-name one-line"
+                class="analytics-rail-name"
+                data-rail-name
                 >{{ section.label }}</span
               >
             </span>
             <span
+              v-if="section.tile && section.value !== OVERVIEW && section.value !== PAUSES_SECTION"
               class="analytics-rail-count"
+              :class="{ 'analytics-rail-forecast': section.forecast }"
               :data-room="countRoom"
+              data-rail-count
               ><span
-                v-if="section.tile?.count"
+                v-if="section.tile.count"
                 class="analytics-rail-count-words"
                 >{{ section.tile.count }}</span
               ></span
@@ -258,6 +269,7 @@ defineExpose({ focusSelected })
             v-if="section.tile"
             :id="section.tileId"
             class="analytics-rail-tile"
+            :account-line="section.accountLine"
             :chart="section.chart"
             :tile="section.tile"
           />
@@ -296,16 +308,16 @@ defineExpose({ focusSelected })
 /* A ground on the module's panel, which is what parts the rail from the panel and the bar, and a
    column that scrolls on its own and holds what it scrolls, a copy for a reader placed out of
    sight among it too. It keeps its scrollbar's room whether it scrolls or not, so a window too
-   low for its sections narrows no entry. Beside the panel it is as wide as its entries need,
-   within a range: at a constant 15rem an entry's words had 182px, and «Способ запуска» lost its
-   last letters beside its count. Its entries' edge stands on the page's left line, the module
+   low for its sections narrows no entry. Beside the panel its width leaves room for the
+   panel's charts. Long entries use a second line for the count instead of shrinking the name.
+   Its entries' edge stands on the page's left line, the module
    name's inset in `AppContextBar.vue` (`AnalyticsView`). */
 .analytics-rail {
   position: relative;
   min-height: 0;
   min-inline-size: 15rem;
-  max-inline-size: 22rem;
-  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+  max-inline-size: 16rem;
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-5);
   background: var(--color-surface);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -347,7 +359,7 @@ defineExpose({ focusSelected })
 
 .analytics-rail-list {
   display: grid;
-  gap: var(--space-half);
+  gap: var(--space-1);
   padding: 0;
   margin: 0;
   list-style: none;
@@ -376,9 +388,8 @@ defineExpose({ focusSelected })
   contain: inline-size;
 }
 
-/* The name, the count of values at the far end, and on a list the chevron after it. What stands
-   between the name and the count is air, which gives way before either: down to the least gap,
-   and only then, in a rail held to the most of its range, is the name cut, never the count. */
+/* Leave the end of the heading to the handle even while it is hidden. The rest of the tile
+   can still use the full width for its figures and chart. */
 .analytics-rail-head {
   display: flex;
   gap: var(--space-1);
@@ -387,18 +398,18 @@ defineExpose({ focusSelected })
   padding-inline-end: var(--space-8);
 }
 
-/* The name keeps the room of its chosen weight, held by a copy no one sees or reads, so the
-   rail asks the same width whichever entry is chosen and choosing one cuts no name. */
+/* The copy in the chosen weight reserves both width and wrapped lines. A new selection
+   never moves the entries below it, even when the heavier name needs another line. */
 .analytics-rail-name-room {
   display: grid;
   flex: 0 1 auto;
   min-width: 0;
   margin-inline-end: auto;
+  overflow-wrap: anywhere;
 
   &::after {
     content: attr(data-room) / '';
     grid-area: 1 / 1;
-    block-size: 0;
     font-weight: 600;
     visibility: hidden;
   }
@@ -408,8 +419,7 @@ defineExpose({ focusSelected })
   grid-area: 1 / 1;
 }
 
-/* The count keeps the room of three figures (`countRoom`), held by a copy no one sees or reads,
-   and stands at its end. */
+/* The count keeps the room of its placeholder (`countRoom`) and stands at its end. */
 .analytics-rail-count {
   display: grid;
   flex: none;
@@ -435,5 +445,62 @@ defineExpose({ focusSelected })
   flex: none;
   margin-inline-start: var(--space-1);
   color: var(--color-text-muted);
+}
+
+/* Keep the title together and move a count that would crowd it to the next line. The
+   forecast always has its own line, so a change from a short status to a time moves no row. */
+.analytics-rail:not(.analytics-rail-whole) {
+  & .analytics-rail-entry {
+    padding-inline: var(--space-2);
+  }
+
+  & .analytics-rail-head {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  & .analytics-rail-name-room {
+    flex-shrink: 0;
+    max-inline-size: 100%;
+  }
+
+  & .analytics-rail-count {
+    justify-items: start;
+
+    &::before {
+      block-size: auto;
+    }
+  }
+
+  & .analytics-rail-forecast {
+    flex-basis: 100%;
+  }
+}
+
+/* In the compact list the section name takes precedence over the decorative arrow. */
+@container main (width <= 586px) {
+  .analytics-rail-chevron {
+    display: none;
+  }
+}
+
+/* Below the width of a name, quota forecast and handle, keep a second line for the count
+   even before the answer comes. Sections without a count keep their single line. */
+@container main (width <= 19rem) {
+  .analytics-rail-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .analytics-rail-count {
+    justify-items: start;
+    overflow-wrap: anywhere;
+    white-space: normal;
+
+    &::before {
+      block-size: auto;
+    }
+  }
 }
 </style>

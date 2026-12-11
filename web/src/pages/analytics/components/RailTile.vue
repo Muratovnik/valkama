@@ -5,6 +5,8 @@
  * its share — over a small chart, the overview's days (`MiniTrend`), a dimension's first shares
  * (`MiniShareBar`) or that one window with its pace and its forecast (`WindowBar`).
  *
+ * The account and both quota windows show an account name (data-rail-account="true")
+ * with its reset time on a line of its own. Their share stands beside the bar.
  * Every state takes the same box: the line is one line, cut with an ellipsis and whole in its
  * hint, and the chart's place is kept at its height while there is no chart to draw, so a tile
  * never moves its neighbours when its figures arrive, change or say they could not be read.
@@ -27,6 +29,8 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import WindowBar from '@/shared/ui/WindowBar.vue'
 
 const props = defineProps<{
+  /** Keep the whole line for an account and its reset time. */
+  accountLine: boolean
   /** The chart the tile draws, which sets the height kept for it in every state. */
   chart: 'shares' | 'trend' | 'window'
   tile: RailTileModel
@@ -57,7 +61,7 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
 <template>
   <span
     class="rail-tile"
-    :class="{ 'read-pending': pending }"
+    :class="{ 'read-pending': pending, 'rail-tile-account': accountLine }"
     :data-state="tile.state"
     :aria-busy="busy"
   >
@@ -67,12 +71,14 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
         v-text-runs="leadRuns"
         v-tooltip.detail="{ text: leadDetail, words: lead }"
         class="rail-tile-lead one-line"
+        :data-rail-account="accountLine"
         :class="{ quiet: tile.quiet }"
       />
       <span
         v-else
         v-tooltip.detail="{ text: leadDetail, words: lead }"
         class="rail-tile-lead one-line"
+        :data-rail-account="accountLine"
         :class="{ quiet: tile.quiet || shown }"
         >{{ lead }}</span
       >
@@ -163,6 +169,34 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
   /* A thin window and the pace tick that stands over and under it. */
   &[data-chart='window'] {
     block-size: var(--space-3);
+  }
+}
+
+/* Reserve the same two lines and percentage column while loading, on failure and when
+   a reading is absent. The account gets the full width, including the space above the share. */
+.rail-tile-account {
+  grid-template-rows: 1lh 1lh;
+  grid-template-columns: minmax(0, 1fr) minmax(6ch, max-content);
+  gap: var(--space-half) var(--space-2);
+  align-items: center;
+  font: var(--font-detail);
+
+  & .rail-tile-line {
+    display: contents;
+  }
+
+  & .rail-tile-lead {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+
+  & .rail-tile-chart {
+    grid-area: 2 / 1;
+  }
+
+  & .rail-tile-aside {
+    grid-area: 2 / 2;
+    max-inline-size: 100%;
+    text-align: end;
   }
 }
 </style>

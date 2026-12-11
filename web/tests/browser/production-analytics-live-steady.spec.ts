@@ -11,7 +11,7 @@
  * On the overview the cards stand where they stood as well, the card of what changed among them,
  * where the new figures move no entry's words for a side with nothing onto a line of their own or
  * back: a refresh that does is let grow or shrink the row by that line. A refresh that brings the
- * same answer moves nothing, an entry on three lines included.
+ * same answer moves nothing, a five-digit cost included.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -235,17 +235,19 @@ test('a refresh of «Now» moves nothing on the overview and keeps the reader’
   await record(info, 'live-steady-overview', refresh)
 })
 
-test('a refresh of «Now» that brings the same answer moves nothing, an entry on three lines included', async ({
+test('a refresh of «Now» that brings the same answer moves nothing, a five-digit cost included', async ({
   page,
 }, info) => {
-  // By the cost, the new task's rise and «Nothing before» do not fit on one line at 1440.
+  // The wider card keeps the new task's cost and «Nothing before» together at 1440.
   const same = BUSY_HOUR_AND_A_COSTLY_TASK
   const refresh = await refreshOf(page, 'overview', async () => {}, {
     from: same,
     to: same,
     measure: 'cost',
   })
-  expect(refresh.before.lines).toContain(3)
+  // Only MAIN-31 in this hour has a cost. Its change and its note share the second line.
+  await expect(page.locator('.overview-changes [data-way]')).toContainText('MAIN-31')
+  expect(refresh.before.lines).toEqual([2])
   expect(refresh.after.lines).toEqual(refresh.before.lines)
   expect(refresh.after.layout).toEqual(refresh.before.layout)
   expect(refresh.after.place).toEqual(refresh.before.place)

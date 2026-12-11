@@ -5,8 +5,8 @@
  * choice of what the charts below draw: one radio group, each tile a segment, the chosen one
  * pressed, and marked by a check beside its name as well as by its ground. The tokens say what
  * they count — what was processed anew, by kind — and the cache reads they leave apart. The
- * change and each note keep one line, so the three tiles stand one height at every width; a line
- * cut short says itself whole over its own place (`clipped`), as every cut text does. Each tile's
+ * notes, comparison and hourly rates wrap in their tile so their numbers can be read without
+ * hovering. A figure cut short says itself whole over its own place (`clipped`), as every cut text does. Each tile's
  * figure names its measure (`data-measure`), and so tells the tiles apart from any other radio;
  * its change names which way it went (`data-direction`).
  *
@@ -30,7 +30,7 @@
  * the period before's (`perHour`): «$17.9/h, was 8.1». The line's hint says what it is of, the
  * cost's as the estimate it is. A period that worked no time has no such figure, and a period
  * before that was not read or worked none gives no «was»; the line keeps its place either way,
- * so the tile's height is the same whatever the answer.
+ * so the notes below start at the same place.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -162,8 +162,7 @@ const tileOf = (value: Measure) => byValue.value.get(value)
           </span>
         </span>
         <span
-          v-tooltip.clipped="tileOf(option.value)?.change"
-          class="tile-change one-line"
+          class="tile-change"
           :data-direction="tileOf(option.value)?.direction"
           >{{ tileOf(option.value)?.change }}</span
         >
@@ -174,14 +173,13 @@ const tileOf = (value: Measure) => byValue.value.get(value)
           <span
             v-if="option.value !== 'time'"
             v-tooltip.detail="tileOf(option.value)?.rate"
-            class="tile-rate one-line"
+            class="tile-rate"
             >{{ tileOf(option.value)?.rate?.words }}</span
           >
           <span
             v-for="note in tileOf(option.value)?.notes"
             :key="note"
-            v-tooltip.clipped="note"
-            class="tile-note one-line"
+            class="tile-note"
             >{{ note }}</span
           >
         </span>
@@ -195,7 +193,7 @@ const tileOf = (value: Measure) => byValue.value.get(value)
   inline-size: 100%;
 }
 
-/* What a tile says: its name, its figure and trend, its change and its notes, a line each. */
+/* What a tile says: its name, its figure and trend, its change and its notes. */
 .tile-body {
   display: grid;
   gap: var(--space-1);
@@ -256,8 +254,10 @@ const tileOf = (value: Measure) => byValue.value.get(value)
 .tile-change,
 .tile-rate,
 .tile-note {
+  min-inline-size: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
+  overflow-wrap: anywhere;
 }
 
 /* A line per hour keeps its place with nothing to say, so the tile keeps its height. */
@@ -266,9 +266,8 @@ const tileOf = (value: Measure) => byValue.value.get(value)
   font-variant-numeric: tabular-nums;
 }
 
-/* The change and each note keep one line, so the tiles stand one height at every width. */
+/* The breakdown is part of the figure. Keep its smaller numbers as legible as the rate. */
 .tile-note {
-  min-width: 0;
-  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 </style>

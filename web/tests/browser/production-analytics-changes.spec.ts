@@ -157,13 +157,10 @@ async function hourGaps(page: Page, chart: string, from: number) {
   const measured: Record<number, { gap: number; text: string }[]> = {}
   for (let width = from; width <= 1920; width += 32) {
     await page.setViewportSize({ width, height: 900 })
-    // The running hour is always named; its name stands once the axis is measured again.
-    await expect
-      .poll(async () => {
-        const names = await hourNames(page, chart)
-        return names.some((name) => name.text === '15:00')
-      })
-      .toBe(true)
+    // A hidden panel can still contain these labels, all with a box of zero width.
+    await expect(
+      page.locator(`${chart} .period-axis .chart-tick`, { hasText: '15:00' }),
+    ).toBeVisible()
     const names = await hourNames(page, chart)
     measured[width] = names.slice(1).map((name, at) => ({
       text: name.text,

@@ -142,9 +142,7 @@ describe('the tiles', () => {
     )
   })
 
-  // A line the tile cuts says its own words whole over itself, as every cut text does: the month
-  // cut short keeps its own stop, and no hint joins the tile's lines into sentences of its own.
-  it('say each line it may cut whole as that line, the cut month with its own stop', () => {
+  it('keeps the comparison and notes in the tile and hints only the clipped figure', () => {
     const moved = mountTiles(
       NOW,
       { seconds: 3600, tokens: 2_400_000, cost: 12.5, unpriced: 0 },
@@ -154,19 +152,22 @@ describe('the tiles', () => {
     expect(moved.find('.tile-body[data-tooltip]').exists()).toBe(false)
     for (const measure of ['time', 'tokens', 'cost'] as const) {
       const segment = tile(moved, measure).segment
-      // Every line with a hint: the figure, the change and the tokens' two notes, what they
-      // processed anew and the cache reads, say themselves whole, as a cut line does; every token
-      // is priced, so the cost has no note. The trend says what it draws, and the rate of the
-      // tokens and the cost what it is of, in hints of their own (`detail`).
-      const hinted = [...segment.querySelectorAll<HTMLElement>('[data-tooltip-kind]')]
-      const clipped = hinted.filter((line) => line.dataset.tooltipKind === 'clipped')
-      expect(clipped).toHaveLength(measure === 'tokens' ? 4 : 2)
-      expect(hinted.length - clipped.length).toBe(measure === 'time' ? 1 : 2)
-      for (const line of clipped) expect(line.dataset.tooltip).toBe(line.textContent)
-      // And no line but the tile's name stands with no hint at all.
-      let rest = segment.textContent
-      for (const line of hinted) rest = rest.replace(line.textContent, '')
-      expect(rest.trim()).toBe(segment.querySelector('.tile-name')?.textContent.trim())
+      const clipped = segment.querySelectorAll<HTMLElement>('[data-tooltip-kind="clipped"]')
+      expect(clipped).toHaveLength(1)
+      const figure = segment.querySelector('.tile-figure')
+      expect(clipped[0]).toBe(figure)
+      expect(clipped[0].dataset.tooltip).toBe(figure?.textContent)
+      // The trend and the hourly rate keep their own explanations.
+      const details = segment.querySelectorAll(
+        '[data-tooltip-kind]:not([data-tooltip-kind="clipped"])',
+      )
+      expect(details).toHaveLength(measure === 'time' ? 1 : 2)
+      const wrapping = segment.querySelectorAll('.tile-change, .tile-note')
+      expect(wrapping).toHaveLength(measure === 'tokens' ? 3 : 1)
+      for (const text of wrapping) {
+        expect(text.textContent?.trim()).not.toBe('')
+        expect(text.matches('.one-line, [data-tooltip-kind]')).toBe(false)
+      }
       const change = segment.querySelector('.tile-change')?.textContent ?? ''
       expect(change.replaceAll(/\s/gu, ' ')).toContain('2–8 нояб.')
       expect(change).not.toContain('..')

@@ -111,6 +111,8 @@ const nameItLabel = computed(() =>
   t('analytics.quota.actions.nameItLabel', { account: name.value }),
 )
 const windows = computed(() => sectionWindows(props.account, props.section))
+// The credits line spans every track, keeping even unused auto-fit columns open.
+const columns = computed(() => (windows.value.length > 1 ? 'fit' : 'one'))
 /**
  * The windows of money, as the windows of a share say themselves: its name and state on the line
  * and how old its reading is and who read it in its hint, all of it in words in a table.
@@ -177,8 +179,8 @@ const lineOf = (window: QuotaShareWindow) => props.lines?.get(lineKey(props.acco
     class="quota-account"
     level="group"
     as="li"
-    columns="fit"
     column-min="24rem"
+    :columns="columns"
     :data-account="name"
     apart
     surface

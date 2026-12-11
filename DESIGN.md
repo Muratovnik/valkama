@@ -993,10 +993,10 @@ This replaced a tree of parents with their items under them, quiet and pinned it
 by number, which read as a heap, and then a single fold whose one word for held and silent
 work said nothing of what each row was doing.
 
-A row on view has two lines. The first is the sign, the number, the title and the agents'
-count; it is a row of one line whatever follows it, so the sign, the number, the title and
-the controls at its end stand where they stand on a row of one line. The second, smaller and
-muted, starts under the title and says the state in a word, «работает», «спрашивает» or
+An active row allows two lines for the title beside the state icon and task number. The
+status sits below the title. All active rows reserve the same height so that a live update
+or revealing the actions never moves the next link. Session titles break after slashes.
+The smaller status line starts under the title and says the state in a word, «работает», «спрашивает» or
 «ждёт», then how long, «N мин» under an hour and «N ч» from one and nothing under a minute,
 then after « · » the goal's title for an item or the folder for a session that has a title
 of its own. How long counts from the session's `since` and moves on once a minute, from one
@@ -1008,7 +1008,7 @@ ellipsis. The row's accessible name says the whole row in a sentence: what it
 is, its goal or folder, the state with what it means (asking: the session stopped in the
 middle of a turn for a permission or an answer; waiting: its turn is over; held: its session
 is at work on another item; silent: since which day), how long as a sentence says it
-(«ждёт уже 2 ч», "waiting for 2 h", where the second line says «ждёт 2 ч»), and the agents on
+(«ждёт уже 2 ч», "waiting for 2 h", where the status line says «ждёт 2 ч»), and the agents on
 it. The row has no hint of its own: on a one-line row the lead, the mark of its state, stands
 first in the row's link and says what the row does not draw, the state with how long and a
 session's folder, beside the rail under the pointer, and focus on the link shows it under the
@@ -1018,12 +1018,12 @@ lead keeps its column, and the number and the title stand where they stood.
 A session's row is named by its title, else its folder, else «Сессия без названия», and a
 terminal glyph stands in the number's column where an item's number would. Pressing it opens
 the session as a card's session button does; it has no card and no pin, and a session that
-leaves the frame leaves at once, where an item's row stays a while, muted, its second line
+leaves the frame leaves at once, where an item's row stays a while, muted, its status line
 saying «работа закончилась» as its hint does, with no state and no time. An item's row with
 a session behind it ends with «Открыть сессию» beside the pin, the same glyph, out of sight
 until the pointer or the keyboard is on the row, and standing where nothing can hover. The
 rail keeps no column for it: it takes one only while it is up or its press is being carried
-out, and then that row's title and second line shorten for it, while the row's height, the
+out, and then that row's title and status line shorten for it, while the row's height, the
 sign, the number and the pin stay where they are. Its name names the item whose session it
 opens.
 
@@ -3942,6 +3942,17 @@ second beside it; the card's Agents tab names them alike, and a task's side pane
 says the second of all time. Under one name, «Work», a card's 7 h 38 min beside the 11 h 14 min
 Analytics gave the same task read as two answers to one question.
 
+In the Agents tab the breakdown groups roles, organizations, quota and context. A role with
+no launch class needs no qualifier unless several rows share its name. The organization strip
+keeps every boundary. Where two numbers would overlap, the history under the strip still lists
+each change and its time. The quota hint explains the estimate. Any unattributed share stays
+visible. Context bars share one scale, with percentages and costs available as text.
+
+The conversation names a tool once for an adjacent call and result with the same full pair ID.
+A separated result keeps the name. Long tool names and messages can be expanded with the
+keyboard. Each input and result opens separately. Long output scrolls in a focusable area
+limited to 18 lines or 38% of the viewport height, whichever is smaller.
+
 How long a run waited for its own background work after its turn ended is «Background» («Фон»):
 not work, so no figure of work, total or share counts it, and it stands beside work under that
 word wherever a session's work is said whole. A session's row at the head of a card's Agents tab
@@ -3976,7 +3987,8 @@ one tile for each dimension of the read: account, organization, project, task, e
 environment. The handle appears on hover or focus and stays visible on touch devices.
 Drag it to reposition a section, or activate it to move one place up or down
 or restore the default order. The order persists on the device. A section hidden in one scope keeps
-its slot when the reader moves other sections there.
+its slot when the reader moves other sections there. Names may wrap. The heading only keeps
+room for a count on sections that use one. In the narrowest list, the count has a separate line.
 
 «Pauses» starts with request counts by pause length. The table view shows how much of the
 prompt cache a request read after each length of pause. Each client, role, model and sign-in
@@ -4090,11 +4102,12 @@ accounts that mark its changes are read after the chart is drawn, and the legend
 their keys while they are read, so the read that lands moves nothing; one that brings nothing to
 key drops its key, and the chart then stands a legend line higher. When either could not be read
 the chart draws no such mark and the bar says the read failed, so nothing under the chart moves
-and nothing stands empty there. Stacked by task it named a few per cent of the time, the rest «Other», and the tasks have their own section; and under the chart one row of cards: the four tasks that grew or fell the most, each its name over its
-change, with «Nothing before» or «Nothing now» for a side that had nothing beside the change or,
-where the words do not fit there, whole on a line of their own under it, so that card, and the row
-with it, may stand a line taller, a line the chart's room gives up as it gives up any growth of the
-row; then the first five tasks, models and projects, each card opening its section. The
+and nothing stands empty there. The cards below the plot use one, two or four columns as space permits.
+The first shows the tasks with the largest changes. When the cards wrap into pairs or stack,
+a task name can use a second line. Longer titles are available on hover or keyboard focus.
+Each change includes the amount and, when
+one period has no work, «Nothing before» or «Nothing now». The other cards rank tasks, models and
+projects. Their headings open the corresponding sections. The
 roles have no card: there are two, and their rail tile says both. A cell not chosen takes the
 hovered ground under the pointer, and nothing moves. The overview may scroll: the chart's
 drawing field, where its columns stand without the scale and the steps' names, is never lower

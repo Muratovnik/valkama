@@ -317,7 +317,7 @@ for (const width of [1440, 1024]) {
       })
     })
 
-    test('the rail, the overview’s changes and its card of tasks draw code as code on one line', async ({
+    test('the rail keeps one line and both task cards wrap code above their figures', async ({
       page,
     }, info) => {
       await serve(page, WORLD)
@@ -338,23 +338,44 @@ for (const width of [1440, 1024]) {
       const card = analytics.locator('.overview-top[data-card="work_item"]')
       await expectCodeDrawn(card, 'the card of tasks')
       const changed = await changes.locator('[data-text-runs]').all()
-      const ranked = await card.locator('[data-kind] [data-text-runs]').all()
+      const ranked = card.locator('[data-kind] [data-text-runs]')
       const lines = []
-      for (const [name, within] of [
-        ...changed.map((one) => [one, 'li'] as const),
-        ...ranked.map((one) => [one, '[data-kind]'] as const),
-      ]) {
-        const line = await oneLine(name, within)
-        lines.push(line)
-        expect(line.ellipsis, 'a name ends in an ellipsis').toBe(true)
-        expect(line.past, 'a name past its line, in px').toBeLessThanOrEqual(0.5)
+      for (const name of changed) {
+        const height = await linesOf(name)
+        const past = await overflowOf(name)
+        lines.push({ height, past })
+        expect(height).toBeGreaterThanOrEqual(0.95)
+        expect(height).toBeLessThanOrEqual(2.05)
+        expect(past, 'code stays inside the change').toBeLessThanOrEqual(0.5)
       }
-      expect(lines.length).toBeGreaterThanOrEqual(2 + TASKS.length - 1)
-      // A long title cut short with code in it still ends in an ellipsis.
-      expect(lines.some((line) => line.cut)).toBe(true)
+      expect(lines.length).toBeGreaterThanOrEqual(2)
+      await expect(ranked).toHaveCount(TASKS.length)
+      const links = card.getByRole('link')
+      await expect(links).toHaveCount(TASKS.length)
+      const titles = []
+      const names = await ranked.all()
+      for (const [index, name] of names.entries()) {
+        const height = await linesOf(name)
+        const past = await overflowOf(name)
+        const label = await links.nth(index).getAttribute('aria-label')
+        expect(label?.replaceAll('`', '')).toContain(named(index).replaceAll('`', ''))
+        expect(height, 'a visible title').toBeGreaterThanOrEqual(0.95)
+        expect(height, 'at most two lines above the amount').toBeLessThanOrEqual(2.05)
+        expect(past, 'code stays inside the title').toBeLessThanOrEqual(0.5)
+        titles.push({ height, past })
+      }
+      expect(titles[WIDE]?.height, 'long code uses the second line').toBeGreaterThan(1.5)
+      expect(
+        lines.some((line) => line.height > 1.5),
+        'changes use the second line',
+      ).toBe(true)
       expect(await shownText(changes)).not.toContain('`')
       expect(await shownText(card)).not.toContain('`')
-      await record(info, `analytics overview with code at ${width}`, { rail: railLine, lines })
+      await record(info, `analytics overview with code at ${width}`, {
+        rail: railLine,
+        lines,
+        titles,
+      })
     })
   })
 }

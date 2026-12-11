@@ -14,7 +14,7 @@ import { useI18n } from 'vue-i18n'
  *   named a few per cent of the time, the rest «Other» and «No task»; the tasks have their own
  *   section. At a project's scope there is the one project, so it is one plain series with no
  *   legend. It is the period read by project (`useTopValues`), drawn once that read is in hand.
- * - Under it one row of cards: what changed most from the period before, task by task, then the
+ * - Under it a grid of cards: what changed most from the period before, task by task, then the
  *   first five values of each dimension a person asks about most — tasks, models and projects;
  *   no project at a project's scope, where every figure is that project's — each asked of the
  *   same read (`useTopValues`). A card's heading opens its section and a row opens its value's
@@ -245,7 +245,8 @@ useResizeObserver(() => (panel.value ? scroller(panel.value) : null), giveUpAir)
         level="group"
         as="div"
         columns="fit"
-        column-min="10rem"
+        column-min="var(--overview-card-min)"
+        :class="{ 'overview-four': !projectScoped }"
       >
         <OverviewChanges
           :measure="measure"
@@ -269,8 +270,7 @@ useResizeObserver(() => (panel.value ? scroller(panel.value) : null), giveUpAir)
 
 <style scoped>
 /* A section of the panel (`PanelLevel`): the figures across it, the chart across it under them,
-   and the cards — what changed first — in one row under the chart while they fit, as many to a
-   line as fit otherwise, and one to a line on a phone, a block's air apart. The section takes the
+   and the cards — what changed first — under the chart, a block's air apart. The section takes the
    panel's height and the chart, drawn, the rest of it (`fill`). */
 .overview-panel {
   /* The chart's drawing field at its floor, which it grows from into the room (`fill`). */
@@ -284,6 +284,27 @@ useResizeObserver(() => (panel.value ? scroller(panel.value) : null), giveUpAir)
   min-width: 0;
   margin-block-end: calc(-1 * var(--overview-air));
   container-type: inline-size;
+}
+
+/* Reserve enough room for a model name beside its share. Four columns need four such widths
+   and three gaps. Below that, keep changes beside tasks and models beside projects rather than
+   leaving projects alone on a third column's wrap. A single project's three cards fit normally. */
+.overview-cards {
+  --overview-card-min: 17rem;
+}
+
+@container (width < 71rem) {
+  .overview-four {
+    --overview-card-min: max(17rem, 34%);
+  }
+}
+
+/* Once all four fit with room to spare, give the task titles that spare width. Four equal
+   columns made each title take an extra line even on a full desktop, costing the chart 68px. */
+@container (width >= 78rem) {
+  .overview-four {
+    --level-fit-columns: minmax(0, 1fr) minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* The chart and the words of its failed read stand as parts of the section itself, so the chart
