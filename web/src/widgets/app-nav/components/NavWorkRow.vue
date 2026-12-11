@@ -332,6 +332,12 @@ function press(event: MouseEvent) {
   align-self: start;
 }
 
+/* The inline button releases its minimum width with the rail's reveal track. */
+.nav-row.reveal-row > .nav-transcript-action.reveal-room {
+  inline-size: var(--nav-row-line);
+  min-inline-size: 0;
+}
+
 /* What the rail keeps where a row has no pin: its column, empty. */
 .nav-row-end {
   inline-size: var(--size-control-inline);
