@@ -63,9 +63,9 @@ const SURFACES = { kanban: '.work-item-board', list: '.work-item-list', graph: '
  * Two spaces, the first with two projects. The first space read whole holds both of its
  * items; narrowed to the second project it holds only the blocking one.
  */
-async function serveScopes(page: Page) {
+async function serveScopes(page: Page, lang = 'ru') {
   const served = await installBackend(page, { contextSpaces: SPACES })
-  await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
+  await page.addInitScript((value) => localStorage.setItem('valkama-locale', value), lang)
   /** The project each read of a space narrowed to, or null for the whole space. */
   const reads: (string | null)[] = []
   await page.route('**/api/planning?*', async (route) => {
@@ -74,6 +74,15 @@ async function serveScopes(page: Page) {
     const answer = (body: unknown, status = 200) =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
     if (query.get('space_key') === SIDE.space_key) return answer(emptySide())
+    // This space links to an external project. Like the second local project
+    // below, it must be served by this two-space fixture, not the single-project one.
+    if (
+      query.get('project') === 'side-project' &&
+      query.get('space_key') === spaceRef.space_key &&
+      query.get('data_scope_id') === dataScopeId
+    ) {
+      return answer({ ...planningReadModel, work_items: [], links: [], stale_claims: [] })
+    }
     if (query.get('project') !== SECOND_PROJECT) {
       const response = planningReadFor(query)
       return answer(response.body, response.status)
@@ -111,6 +120,54 @@ async function choose(trigger: ReturnType<typeof spaceChoice>, page: Page, name:
   await trigger.click()
   await page.getByRole('option', { name }).click()
   await expect(page.getByRole('listbox')).toHaveCount(0)
+}
+
+for (const lang of ['en', 'ru']) {
+  const all = lang === 'ru' ? 'В MAIN' : 'In MAIN'
+  const from = lang === 'ru' ? 'Из SIDE' : 'From SIDE'
+  const create = lang === 'ru' ? 'Новая работа' : 'New work item'
+
+  for (const width of [1440, 1024, 390]) {
+    test(`project origin and creation payload, ${lang} at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await serveScopes(page, lang)
+      const sent: Record<string, unknown>[] = []
+      await page.route('**/api/planning/work-items', (route) => {
+        sent.push(route.request().postDataJSON() as Record<string, unknown>)
+        return route.fulfill({ json: workItem })
+      })
+      await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
+      await expect(projectChoice(page)).toContainText(all)
+      await projectChoice(page).click()
+      const side = page.getByRole('option', { name: /Side project/u })
+      await expect(side).toContainText(from)
+      await requestedShot(page, `project-origin-${lang}-${width}`)
+      await side.click()
+      await expect(projectChoice(page)).toContainText(from)
+      const reset = page.getByRole('button', {
+        name: lang === 'ru' ? 'Все проекты' : 'All projects',
+        exact: true,
+      })
+      await expect(reset).toBeVisible()
+      await reset.click()
+      await expect(projectChoice(page)).toContainText(all)
+      await choose(projectChoice(page), page, /Side project/u)
+      await expect(reset).toBeVisible()
+      await page.getByRole('button', { name: create, exact: true }).click()
+      const dialog = page.getByRole('dialog')
+      const project = dialog.getByRole('combobox', {
+        name: lang === 'ru' ? 'Проект' : 'Project',
+        exact: true,
+      })
+      await expect(project).toContainText(`Side project · ${from}`)
+      await dialog
+        .getByRole('textbox', { name: lang === 'ru' ? 'Название' : 'Title', exact: true })
+        .fill('External work')
+      await dialog.getByRole('button', { name: create, exact: true }).click()
+      await expect.poll(() => sent.length).toBe(1)
+      expect(sent[0]).toMatchObject({ title: 'External work', projects: ['side-project'] })
+    })
+  }
 }
 
 for (const width of [1280, 760, 390]) {

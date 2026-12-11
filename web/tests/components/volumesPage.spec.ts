@@ -188,7 +188,7 @@ describe('the Volumes page’s states', () => {
   it('says there is no work in a scope with none', async () => {
     const page = mountPage(volumesDouble(() => volumesAnswer()))
     await flushPromises()
-    expect(page.text()).toContain('There is no work in this scope')
+    expect(page.text()).toContain('No work matches these filters')
     expect(page.find('[data-number]').exists()).toBe(false)
   })
 

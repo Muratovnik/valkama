@@ -171,6 +171,37 @@
         background: var(--color-canvas);
         border-top-left-radius: 12px;
       }
+      .sk-status {
+        display: grid;
+        gap: 8px;
+        justify-items: center;
+        max-width: 440px;
+        padding: 24px;
+        text-align: center;
+        animation: appear 160ms ease-out 1000ms both;
+      }
+      @keyframes appear {
+        from {
+          opacity: 0;
+        }
+      }
+      .sk-loading-mark {
+        fill: currentColor;
+        animation: pulse 1.6s ease-in-out infinite;
+      }
+      @keyframes pulse {
+        50% {
+          opacity: 0.4;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .sk-status {
+          animation-duration: 1ms;
+        }
+        .sk-loading-mark {
+          animation: none;
+        }
+      }
       @media (width <= 760px) {
         :root {
           --sk-rail: 64px;
@@ -229,10 +260,12 @@
               height="30"
               viewBox="0 0 96 96"
             >
-              <path d="M48 94L59 72L24 2H2L48 94Z" />
-              <path
-                d="M62.91 64.17L73 44H52.83L62.91 64.17ZM75 0L79.65 13.35L90.5 18L79.65 22.65L75 36L70.35 22.65L59.5 18L70.35 13.35L75 0Z"
-              />
+              <g id="startup-symbol">
+                <path d="M48 94L59 72L24 2H2L48 94Z" />
+                <path
+                  d="M62.91 64.17L73 44H52.83L62.91 64.17ZM75 0L79.65 13.35L90.5 18L79.65 22.65L75 36L70.35 22.65L59.5 18L70.35 13.35L75 0Z"
+                />
+              </g>
             </svg>
           </div>
           <div class="sk-list">
@@ -245,7 +278,18 @@
             <div class="sk-title-row"><i class="sk-title"></i></div>
             <span class="sk-scope"><i class="sk-choice"></i><i class="sk-menu"></i></span>
           </div>
-          <div class="sk-panel"></div>
+          <div class="sk-panel">
+            <div class="sk-status">
+              <svg
+                class="sk-loading-mark"
+                width="56"
+                height="56"
+                viewBox="0 0 96 96"
+              >
+                <use href="#startup-symbol"></use>
+              </svg>
+            </div>
+          </div>
         </div>
       </div>
     </div>

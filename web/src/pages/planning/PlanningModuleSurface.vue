@@ -127,6 +127,12 @@ const {
   context: () => props.context,
 })
 provideDefaultProject(() => projectId.value === undefined)
+const externalProject = computed(
+  () =>
+    listedSpace.value?.other_space_projects.find(
+      (one) => one.project_id === workspaceProject.value,
+    ) ?? null,
+)
 
 const view = computed<PlanningViewMode>(() => viewOf(props.route.state))
 const grouping = computed(() => groupingOf(props.route.state))
@@ -538,6 +544,7 @@ defineExpose({ openComposer, refresh, selectedId, writable })
       @find="(text) => emit('find', text)"
       @group="(next) => emit('state', withGrouping(route.state, next))"
       @open="(reference) => openItem(reference)"
+      @open-space="(space) => emit('open-space', space)"
       @place="placeItem"
       @show-chain="(reference) => narrow({ reference, scope: 'chain' })"
       @state="(state) => emit('state', state)"
@@ -575,6 +582,7 @@ defineExpose({ openComposer, refresh, selectedId, writable })
     :space="model.planning_space.planning_space_id"
     :items="model.work_items"
     :projects="model.planning_space.projects"
+    :external-project="externalProject"
     :project="workspaceProject"
     :triage="triageState(model.workflow?.states ?? [])"
     @close="composerOpen = false"

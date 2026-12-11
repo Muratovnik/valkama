@@ -22,11 +22,14 @@ import { useI18n } from 'vue-i18n'
 
 import type { ModuleId } from '@/shared/api/platformModuleContract.ts'
 import type { PlatformRouteUnavailable } from '@/shared/api/platformRoute.ts'
-import { uiEmpty, uiLoading, uiUnavailable } from '@/shared/api/platformUiState.ts'
+import { uiEmpty, uiUnavailable } from '@/shared/api/platformUiState.ts'
 import { failureMessage } from '@/shared/api/typedFailure.ts'
 import type { TypedFailure } from '@/shared/api/typedFailure.ts'
+import BrandMark from '@/shared/ui/BrandMark.vue'
+import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import VButton from '@/shared/ui/VButton.vue'
+import WaitStatus from '@/shared/ui/WaitStatus.vue'
 
 const props = defineProps<{
   failure: string | TypedFailure | null
@@ -36,6 +39,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ 'choose': [moduleId: ModuleId]; 'choose-space': []; 'home': [] }>()
 const { t } = useI18n()
+const { shown } = useLoadingPresence(() => props.pending)
 const failureReason = computed(() => {
   if (typeof props.failure === 'string') return props.failure
   if (props.failure === null) return ''
@@ -85,10 +89,19 @@ const unavailableState = computed(() =>
     class="route-recovery"
     tabindex="-1"
   >
-    <PlatformStatePanel
+    <WaitStatus :shown="pending && shown" />
+    <div
       v-if="pending"
-      :state="uiLoading()"
-    />
+      class="route-start"
+      aria-busy="true"
+    >
+      <BrandMark
+        v-if="shown"
+        class="route-mark"
+        tone="chrome"
+        :size="56"
+      />
+    </div>
     <PlatformStatePanel
       v-else-if="failureReason"
       :state="failureState"
@@ -142,6 +155,26 @@ const unavailableState = computed(() =>
   padding: var(--space-6) var(--size-page-gutter) var(--space-12);
   margin: 0 auto;
   outline: none;
+
+  &:has(.route-start) {
+    place-content: center;
+    block-size: 100%;
+    padding-block: 0;
+  }
+}
+
+.route-mark {
+  color: var(--color-text);
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: startup-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes startup-pulse {
+  50% {
+    opacity: 0.4;
+  }
 }
 
 .route-choices {

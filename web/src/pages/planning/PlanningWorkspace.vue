@@ -98,6 +98,7 @@ const emit = defineEmits<{
   'find': [text: string]
   'group': [grouping: ViewGrouping]
   'open': [reference: string]
+  'open-space': [space: PlanningSpaceRef]
   'place': [move: BoardMove]
   'retry-chain': []
   'show-chain': [reference: string]
@@ -365,6 +366,7 @@ watch([() => props.viewPlace, () => props.project, () => props.view], () => {
 const bulkAvailable = computed(
   () => canBulk.value && matchedItems.value.some((item) => !item.other_space),
 )
+const emptyProject = computed(() => (props.project ? props.spaceRef : undefined))
 const emptyTitle = computed(() =>
   t(props.project || props.chain ? 'workBrief.emptyScope' : 'workBrief.emptySpace'),
 )
@@ -455,10 +457,24 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
           :title="emptyTitle"
         >
           <template
-            v-if="writable"
+            v-if="emptyProject || writable || chain"
             #action
           >
-            <VButton @click="emit('create')">{{ t('workItem.create') }}</VButton>
+            <VButton
+              v-if="chain"
+              @click="emit('exit-chain')"
+              >{{ t('graph.chainExit', { reference: chain.root.reference }) }}</VButton
+            >
+            <VButton
+              v-else-if="emptyProject"
+              @click="emit('open-space', emptyProject)"
+              >{{ t('platform.scope.allProjects') }}</VButton
+            >
+            <VButton
+              v-else
+              @click="emit('create')"
+              >{{ t('workItem.create') }}</VButton
+            >
           </template>
         </DataEmptyState>
         <WorkItemBoard

@@ -89,7 +89,11 @@ export function useSpaceWindowForm(
       registryKnown.value = known
       registered.value = known ? projects.projects : []
       workflow.value = form.workflow
-      if (next.kind === 'edit' && form.space !== null) {
+      if (next.kind === 'edit') {
+        if (form.space === null) {
+          phase.value = 'failed'
+          return
+        }
         const start = draftOf(next.space, form.space, registered.value)
         origin.value = start.origin
         draft.value = start.draft
@@ -113,31 +117,33 @@ export function useSpaceWindowForm(
   )
 
   // The server's key for a new space's name, while the reader has not typed one.
-  let keyTimer: ReturnType<typeof setTimeout> | undefined
-  let keyRead: AbortController | null = null
-  watch([() => draft.value.name, () => draft.value.keyTyped, origin], ([name, typed, edited]) => {
-    clearTimeout(keyTimer)
-    keyRead?.abort()
-    if (edited !== null || typed || phase.value !== 'ready') return
-    if (!name.trim()) {
-      draft.value.key = ''
-      keyRefusal.value = null
-      return
-    }
-    keyTimer = setTimeout(() => {
+  watch(
+    [() => draft.value.name, () => draft.value.keyTyped, origin, phase, target],
+    ([name, typed, edited, state, open], _previous, onCleanup) => {
+      if (!open || edited !== null || typed || state !== 'ready') return
+      if (!name.trim()) {
+        draft.value.key = ''
+        keyRefusal.value = null
+        return
+      }
       const controller = new AbortController()
-      keyRead = controller
-      fetchDerivedKey(name.trim(), controller.signal)
-        .then((answer) => {
-          if (controller.signal.aborted || draft.value.keyTyped) return
-          draft.value.key = answer.key ?? ''
-          keyRefusal.value = answer.refusal?.code ?? null
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) keyRefusal.value = null
-        })
-    }, KEY_PAUSE_MS)
-  })
+      const keyTimer = setTimeout(() => {
+        fetchDerivedKey(name.trim(), controller.signal)
+          .then((answer) => {
+            if (controller.signal.aborted || draft.value.keyTyped) return
+            draft.value.key = answer.key ?? ''
+            keyRefusal.value = answer.refusal?.code ?? null
+          })
+          .catch(() => {
+            if (!controller.signal.aborted) keyRefusal.value = null
+          })
+      }, KEY_PAUSE_MS)
+      onCleanup(() => {
+        clearTimeout(keyTimer)
+        controller.abort()
+      })
+    },
+  )
 
   /** The reader typed the key: it is theirs from now on, unless they clear it. */
   function typeKey(value: string) {

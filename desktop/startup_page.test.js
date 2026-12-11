@@ -140,6 +140,9 @@ test('while it waits the page draws the shell at the rail width the reader last 
 test('a start says what it waits for only once the wait is long enough to read; a restart at once', () => {
   const starting = renderStartupPage({ phase: 'starting', locale: 'ru' })
   assert.match(starting, /\.sk-status \{[^}]*animation: appear 160ms ease-out 1000ms both;/)
+  assert.doesNotMatch(starting, />Запускаем Valkama…</)
+  assert.match(starting, /<svg class="sk-loading-mark" aria-hidden="true"/)
+  assert.match(starting, /aria-label="Запускаем Valkama…"/)
   const restarting = renderStartupPage({ phase: 'restarting', locale: 'ru' })
   assert.match(restarting, /\.sk-status \{[^}]*animation: appear 160ms ease-out 0ms both;/)
   assert.match(restarting, /Перезапускаем сервер…/)

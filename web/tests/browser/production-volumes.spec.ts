@@ -26,7 +26,7 @@ import { test } from './test.ts'
 const WORDS = {
   en: {
     noGoals: 'There are no goals in this scope',
-    empty: 'There is no work in this scope',
+    empty: 'No work matches these filters',
     refreshFailed: 'Could not refresh.',
     closed: '3 of 6',
     left: '≈\u{A0}5\u{A0}h · 40K',
@@ -39,7 +39,7 @@ const WORDS = {
   },
   ru: {
     noGoals: 'В этом охвате нет целей',
-    empty: 'В этом охвате нет работы',
+    empty: 'По этим условиям задач нет',
     refreshFailed: 'Не удалось обновить.',
     closed: '3 из 6',
     left: '≈\u{A0}5\u{A0}ч · 40\u{A0}тыс.',

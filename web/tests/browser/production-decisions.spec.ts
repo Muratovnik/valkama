@@ -29,7 +29,7 @@ const WORDS = {
   en: {
     count: (count: number) => `${count} decisions`,
     mark: 'Agent’s own decision · Goal closed',
-    empty: 'The agents decided nothing on their own in this period',
+    empty: 'No decisions match these filters',
     events: 'System events',
     open: `Open ${workItemRef.reference} on its System events`,
     point: 'Participation point',
@@ -40,7 +40,7 @@ const WORDS = {
   ru: {
     count: (count: number) => `${count} решений`,
     mark: 'Решение агента · Закрытие цели',
-    empty: 'За период агенты ничего не решали сами',
+    empty: 'По этим условиям решений нет',
     events: 'Системные события',
     open: `Открыть ${workItemRef.reference} на «Системных событиях»`,
     point: 'Точка участия',

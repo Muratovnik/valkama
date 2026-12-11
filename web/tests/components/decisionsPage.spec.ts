@@ -212,13 +212,13 @@ describe('the Agent decisions page', () => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const english = mountPage(decisionsDouble([]))
     await flushPromises()
-    expect(english.text()).toContain('The agents decided nothing on their own in this period')
+    expect(english.text()).toContain('No decisions match these filters')
     expect(english.find('table').exists()).toBe(false)
     english.unmount()
 
     const russian = mountPage(decisionsDouble([]), undefined, { locale: 'ru' })
     await flushPromises()
-    expect(russian.text()).toContain('За период агенты ничего не решали сами')
+    expect(russian.text()).toContain('По этим условиям решений нет')
   })
 
   it('stops reporting a read in progress after page two fails and keeps the first page', async () => {

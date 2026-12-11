@@ -10,6 +10,7 @@ export type ControlIconName =
   | 'codex'
   | 'claude'
   | 'client'
+  | 'filters'
   | 'last-place'
   | 'off'
   | 'memory'

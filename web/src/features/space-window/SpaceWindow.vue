@@ -66,19 +66,27 @@ const {
   if (closes) close()
 })
 
+const focusAdd = computed(() => target.value?.kind === 'edit' && target.value.focus === 'projects')
+const folderOpen = ref(false)
 const asking = ref(false)
 watch(target, () => {
   asking.value = false
+  folderOpen.value = false
 })
 
-const title = computed(() =>
-  origin.value === null
-    ? t('spaceWindow.create')
-    : t('spaceWindow.editTitle', { key: origin.value.key }),
-)
 const ready = computed(() => phase.value === 'ready')
+// The draft is not authoritative until this opening's read has finished.
+const editingKey = computed(() => {
+  if (ready.value) return origin.value?.key ?? null
+  return target.value?.kind === 'edit' ? target.value.space.space_key : null
+})
+const title = computed(() =>
+  editingKey.value === null
+    ? t('spaceWindow.create')
+    : t('spaceWindow.editTitle', { key: editingKey.value }),
+)
 const renamed = computed(
-  () => origin.value !== null && draft.value.name.trim() !== origin.value.name,
+  () => ready.value && origin.value !== null && draft.value.name.trim() !== origin.value.name,
 )
 const keyLocked = computed(() => origin.value?.keyLocked === true)
 /** A typed key other than the space's: an emptied one is no key for the projects to move to. */
@@ -127,6 +135,9 @@ const unchanged = computed(
 const sendable = computed(
   () =>
     ready.value &&
+    !folderOpen.value &&
+    !asking.value &&
+    !saving.value &&
     gap.value === null &&
     !keyError.value &&
     !unchanged.value &&
@@ -161,7 +172,7 @@ watch(
 )
 const submitLabel = computed(() => {
   if (notice.value) return t('spaceWindow.retryBinding')
-  return origin.value === null ? t('spaceWindow.createButton') : t('spaceWindow.save')
+  return editingKey.value === null ? t('spaceWindow.createButton') : t('spaceWindow.save')
 })
 </script>
 
@@ -175,8 +186,8 @@ const submitLabel = computed(() => {
     :note="renameNote"
     :note-id="renameHintId"
     steady-scroll
-    @close="close"
-    @submit="save"
+    @close="!saving && close()"
+    @submit="sendable && save()"
   >
     <p
       v-if="notice"
@@ -205,6 +216,7 @@ const submitLabel = computed(() => {
         ref="nameField"
         v-model="draft.name"
         autocomplete="off"
+        :disabled="saving"
         :label="t('spaceWindow.name')"
         :maxlength="200"
         :describedby="nameDescribedBy"
@@ -224,6 +236,7 @@ const submitLabel = computed(() => {
         v-else
         autocomplete="off"
         :model-value="draft.key"
+        :disabled="saving"
         :label="t('spaceWindow.key')"
         :maxlength="8"
         :spellcheck="false"
@@ -235,8 +248,10 @@ const submitLabel = computed(() => {
       <SpaceProjects
         v-if="registryKnown"
         v-model="draft"
+        v-model:folder-open="folderOpen"
+        :focus-add="focusAdd"
         :choices="choices"
-        :disabled="saving"
+        :disabled="saving || asking"
         :taken-ids="takenIds"
       />
       <p
@@ -269,7 +284,7 @@ const submitLabel = computed(() => {
     </template>
     <template #footer>
       <VButton
-        v-if="ready && removable && !asking"
+        v-if="ready && removable && !asking && !folderOpen"
         class="space-remove"
         variant="danger"
         data-part="remove"
@@ -278,11 +293,15 @@ const submitLabel = computed(() => {
         >{{ t('spaceWindow.remove') }}</VButton
       >
       <span class="space-foot-pair">
-        <VButton @click="close">{{ closeLabel }}</VButton>
+        <VButton
+          :disabled="saving"
+          @click="close"
+          >{{ closeLabel }}</VButton
+        >
         <VButton
           variant="primary"
           type="submit"
-          :disabled="!sendable || saving"
+          :disabled="!sendable"
           >{{ submitLabel }}</VButton
         >
       </span>

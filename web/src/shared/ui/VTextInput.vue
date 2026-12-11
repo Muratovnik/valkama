@@ -89,7 +89,7 @@ const props = withDefaults(
     /** `compact` rides a toolbar of compact controls, as `SegmentedControl` does. */
     size?: 'default' | 'compact'
     spellcheck?: boolean
-    type?: 'text' | 'number' | 'date' | 'datetime-local'
+    type?: 'text' | 'search' | 'number' | 'date' | 'datetime-local'
   }>(),
   {
     hint: '',

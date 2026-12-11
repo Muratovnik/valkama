@@ -32,7 +32,7 @@
  * `root` (what comes before its last folder `root-head`, its last folder `root-tail`), `fresh`,
  * `remove`.
  */
-import { computed, nextTick, ref, shallowRef, useId, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useResizeObserver } from '@vueuse/core'
@@ -62,6 +62,7 @@ const props = defineProps<{
   disabled: boolean
   /** The ids every registered project has, which a folder's new project cannot take. */
   takenIds: readonly string[]
+  focusAdd?: boolean
 }>()
 const draft = defineModel<SpaceDraft>({ required: true })
 const { locale, t } = useI18n()
@@ -133,7 +134,17 @@ async function remove(id: string) {
   moveFocus(near ?? addBox.value?.querySelector<HTMLElement>('input'))
 }
 
-const folderOpen = ref(false)
+const folderOpen = defineModel<boolean>('folderOpen', { default: false })
+
+onMounted(() => {
+  if (props.focusAdd) moveFocus(addBox.value?.querySelector<HTMLElement>('input'))
+})
+
+async function closeFolder() {
+  folderOpen.value = false
+  await nextTick()
+  moveFocus(addBox.value?.querySelector<HTMLElement>('[data-part="from-folder"]'))
+}
 
 /**
  * How wide each cut folder's start stands, by its project: what it shows of itself and its «…»
@@ -181,6 +192,37 @@ const headLeast = (project: string) => {
     :aria-label="t('spaceWindow.projects')"
   >
     <h3 class="projects-head">{{ t('spaceWindow.projects') }}</h3>
+    <div
+      ref="addBox"
+      class="projects-add"
+    >
+      <SearchCombobox
+        class="projects-search"
+        :model-value="picked"
+        :options="options"
+        :label="t('spaceWindow.add')"
+        :placeholder="t('spaceWindow.addPlaceholder')"
+        :empty-label="t('spaceWindow.addEmpty')"
+        :disabled="disabled || folderOpen"
+        hide-label
+        @update:model-value="add"
+        @search="query = $event"
+      />
+      <VButton
+        v-if="!folderOpen"
+        variant="ghost"
+        data-part="from-folder"
+        :disabled="disabled"
+        @click="folderOpen = true"
+        >{{ t('spaceWindow.fromFolder') }}</VButton
+      >
+    </div>
+    <SpaceFolderProject
+      v-if="folderOpen"
+      v-model="draft"
+      :taken-ids="takenIds"
+      @close="closeFolder"
+    />
     <span
       ref="dots"
       class="root-dots"
@@ -282,37 +324,6 @@ const headLeast = (project: string) => {
         />
       </div>
     </div>
-    <div
-      ref="addBox"
-      class="projects-add"
-    >
-      <SearchCombobox
-        class="projects-search"
-        :model-value="picked"
-        :options="options"
-        :label="t('spaceWindow.add')"
-        :placeholder="t('spaceWindow.addPlaceholder')"
-        :empty-label="t('spaceWindow.addEmpty')"
-        :disabled="disabled"
-        hide-label
-        @update:model-value="add"
-        @search="query = $event"
-      />
-      <VButton
-        v-if="!folderOpen"
-        variant="ghost"
-        data-part="from-folder"
-        :disabled="disabled"
-        @click="folderOpen = true"
-        >{{ t('spaceWindow.fromFolder') }}</VButton
-      >
-    </div>
-    <SpaceFolderProject
-      v-if="folderOpen"
-      v-model="draft"
-      :taken-ids="takenIds"
-      @close="folderOpen = false"
-    />
   </section>
 </template>
 

@@ -62,6 +62,7 @@ const props = withDefaults(
   defineProps<{
     open: boolean
     space: string
+    externalProject?: { display_name: string; project_id: string; space_key: string | null } | null
     /** The space's work, whose goals and labels the dialog offers. */
     items?: readonly WorkItemBrief[]
     /** The project the field starts on: the one the workspace is narrowed to, else the default. */
@@ -71,7 +72,7 @@ const props = withDefaults(
     /** The workflow's one triage state, or null where it has none to offer. */
     triage?: WorkflowState | null
   }>(),
-  { items: () => [], projects: null, project: '', triage: null },
+  { items: () => [], projects: null, externalProject: null, project: '', triage: null },
 )
 
 const emit = defineEmits<{ close: []; created: [reference: string] }>()
@@ -143,11 +144,24 @@ const holdsTitles = (row: readonly ComposerField[]) =>
 
 /** A goal or stage names no project: it holds the work of any. */
 const container = computed(() => kind.value === 'goal')
-const projectOptions = computed(() =>
-  container.value
-    ? [{ value: '', label: t('compose.anyProject') }]
-    : (props.projects ?? []).map((one) => ({ value: one.project_id, label: one.display_name })),
-)
+// Cross-space filters can name a project outside the local list. Keep it visible and
+// selectable even after switching to a local project and back.
+const projectOptions = computed(() => {
+  if (container.value) return [{ value: '', label: t('compose.anyProject') }]
+  const options = (props.projects ?? []).map((one) => ({
+    value: one.project_id,
+    label: one.display_name,
+  }))
+  if (props.project && !options.some((one) => one.value === props.project)) {
+    const external = props.externalProject
+    const name = external?.project_id === props.project ? external.display_name : props.project
+    const source = external?.space_key
+      ? t('platform.scope.fromSpace', { key: external.space_key })
+      : t('platform.scope.otherSpace')
+    options.push({ value: props.project, label: external ? `${name} · ${source}` : name })
+  }
+  return options
+})
 /** Why the field takes no choice for a goal or stage, as its accessible description. */
 const anyProjectId = useId()
 const projectHint = computed(() => (container.value ? anyProjectId : undefined))
@@ -274,7 +288,7 @@ async function submit() {
           />
           <!-- Named above, as the labels beside it are, so the two inputs stand level. -->
           <VField
-            v-else-if="facet === 'project' && projects?.length"
+            v-else-if="facet === 'project' && (projects?.length || props.project)"
             as="div"
             :label="t('compose.project')"
           >
