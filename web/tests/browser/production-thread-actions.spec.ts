@@ -91,7 +91,7 @@ const named = (scope: Locator, name: string) => scope.getByRole('button', { name
 /** The entry's action icons, apart from disclosures of the entry's details. */
 const ownActions = (entry: Locator) =>
   entry.getByRole('button', {
-    name: /^(?:Reply|Resolve|Reopen|Change answer|Make task outcome|Ответить|Разобрано|Снять отметку|Изменить ответ|Сделать итогом задачи)$/u,
+    name: /^(?:Reply|Resolve|Reopen|Change answer|Make task outcome|Expand|Ответить|Разобрано|Снять отметку|Изменить ответ|Сделать итогом задачи|Развернуть)$/u,
   })
 
 const glyph = (press: Locator) => press.locator('svg').evaluate((node) => node.innerHTML)

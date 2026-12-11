@@ -177,14 +177,19 @@ for (const { locale, name } of [
       await expect(row.locator('.nav-row-pin')).toBeFocused()
       expect(await rowLayout(row)).toEqual(hovered)
 
-      // While its press is carried out it keeps its column, with the pointer gone.
+      // Only the busy action keeps its column when the pointer leaves.
       await page.route('**/api/open-plan?*', () => null)
       const control = row.getByRole('button', { name, exact: true })
       await row.locator('.nav-row-title').hover()
       await control.click()
       await page.mouse.move(1, 1)
       await expect(control).toHaveAttribute('aria-busy', 'true')
-      expect(await rowLayout(row)).toEqual(hovered)
+      expect(await rowLayout(row)).toEqual({
+        ...rest,
+        link: rest.link - column - rest.gap,
+        open: column,
+        words: rest.words - column - rest.gap,
+      })
     })
 
     test('a session’s own row opens the session and has neither pin nor «Open session»', async ({

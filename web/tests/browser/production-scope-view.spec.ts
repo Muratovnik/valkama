@@ -201,10 +201,10 @@ test('another module’s state is its own: a change of scope hands it nothing', 
     serializePlatformRoute({
       module_id: 'settings',
       scope: spaceScope,
-      state: { section: 'participation', query: 'theme', view: 'graph' },
     }),
   )
-  await expect(page.locator('.app-shell')).toBeVisible()
+  await page.getByRole('tab', { name: 'Participation', exact: true }).click()
+  expect(addressState(page)).toEqual({ section: 'participation' })
   await chooseScope(page, SECOND_TITLE)
   await expect(page).toHaveURL(secondAddress('settings'))
 })
