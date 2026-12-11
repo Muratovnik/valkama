@@ -287,6 +287,12 @@ test reads is not a document, and its change runs `handoff` as code does:
 `python tests/affected.py BASE..HEAD --list --why` names; `DESIGN.md` is read
 in `web/` too).
 
+Before the first recorded integration step, the integrator prepares the web
+bundle on the integrated head. If a build input changed, follow the preparation
+and clean-tree checks in `.agents/rules/quality-gates.md` first. Start the
+record on the resulting commit, including any `build(web)` commit. The build
+in the list below verifies that the committed bundle is reproducible.
+
 - The `integration` list. For Valkama changes run:
 
 ```powershell
@@ -362,7 +368,8 @@ explicitly authorizes that hook mutation and its rollback:
   The runner, `npm test` and the whole `unittest` suite go through the
   machine's heavy-process gate, with the kinds `.heavy-gate.toml` declares: in
   an agent's session a run that finds no room exits 75, and
-  `HEAVY_GATE_WAIT=1` makes it wait.
+  `HEAVY_GATE_WAIT=1` makes it wait. Both `tests/isolated.py gates` and
+  `windows/release.py check` wait by default unless you set `HEAVY_GATE_WAIT=0`.
   A defect that depends on a neighbouring worktree shows up only at this run.
 - When the work is split across parallel worktrees of this repository, each
   worktree is made with `python tests/worktree.py add`, which links its

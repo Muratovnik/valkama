@@ -709,7 +709,9 @@ def check(
         _run_stages(_stages(interpreter, tools, copy), base)
 
 
-def gate_wait(base: Mapping[str, str]) -> tuple[dict[str, str], str]:
+def gate_wait(
+    base: Mapping[str, str], *, runner: str = "release check"
+) -> tuple[dict[str, str], str]:
     """`base` for every stage, deciding whether one waits at the heavy-process gate; what to say.
 
     The gate does not wait in an agent's session unless told to, so a stage that
@@ -723,13 +725,13 @@ def gate_wait(base: Mapping[str, str]) -> tuple[dict[str, str], str]:
     chosen = environment.get(WAIT_VARIABLE)
     if chosen == "0":
         return environment, (
-            f"release check: {WAIT_VARIABLE}=0, so a stage that finds no room at the"
+            f"{runner}: {WAIT_VARIABLE}=0, so a stage that finds no room at the"
             " heavy-process gate fails the check"
         )
     environment[WAIT_VARIABLE] = "1"
     because = "as its caller set" if chosen == "1" else "as a long run does"
     return environment, (
-        "release check: a stage that finds no room at the heavy-process gate waits for it"
+        f"{runner}: a stage that finds no room at the heavy-process gate waits for it"
         f" ({WAIT_VARIABLE}=1, {because})"
     )
 

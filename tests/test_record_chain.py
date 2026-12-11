@@ -571,7 +571,7 @@ class SpecTests(SuiteCase):
                 full = self.record(f"full-{run}", [TYPOS, SUBJECTS, WHOLE])
                 made_at = self.change(path)
 
-                code, said = self.judged(self.targeted(f"all-{run}", [ONE, TWO, THREE]), full)
+                code, said = self.judged(self.targeted(f"partial-{run}", [ONE, THREE]), full)
 
                 self.assertEqual(run_record.REFUSED, code, said)
                 self.assertIn(
@@ -580,6 +580,73 @@ class SpecTests(SuiteCase):
                 # The control: the whole suite again is what the chain needs.
                 again = self.record(f"again-{run}", [TYPOS, SUBJECTS, WHOLE])
                 self.assertEqual(run_record.PASSED, self.judged(again, full)[0])
+
+    def test_complete_batches_of_the_current_suite_carry_a_globally_touched_run(self) -> None:
+        old = self.record("old", [TYPOS, SUBJECTS, WHOLE])
+        self.change("web/src/App.vue")
+        first = self.targeted("first", [ONE, THREE])
+        last = self.targeted("last", [TWO])
+        out = self.repo / "tmp" / "remaining.txt"
+        code, said = self.judged(first, last, old, specs_out=out)
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertEqual("# none\n", out.read_text(encoding="utf-8"))
+        self.assertEqual(run_record.REFUSED, self.judged(first, old)[0])
+        self.change("web/tests/browser/frames.ts")
+        current = self.record("current", [TYPOS, SUBJECTS])
+        self.assertEqual(run_record.REFUSED, self.judged(current, first, last, old)[0])
+        fresh = self.targeted("fresh", [TWO])
+        self.assertEqual(run_record.PASSED, self.judged(fresh, first, last, old)[0])
+        self.write("web/tests/browser/added.spec.ts", "test('added')\n")
+        self.commit("test(web): add a new spec to the suite")
+        head = self.record("head", [TYPOS, SUBJECTS])
+        self.assertEqual(run_record.REFUSED, self.judged(head, fresh, first, old)[0])
+
+    def test_batches_use_their_own_clipboard_exclusions_in_both_directions(self) -> None:
+        def logged(step: Step, left: str) -> Step:
+            return (
+                step[0],
+                step[1],
+                step[2],
+                0,
+                f"2 spec files; clipboard specs left out: {left}\n",
+            )
+
+        ordinary = self.record("ordinary", [WHOLE])
+        restricted = self.record("limited", [logged(WHOLE, THREE)])
+        self.change("web/src/App.vue")
+        self.specs([ONE, TWO])
+        now = self.record("now", [logged(BROWSER, "none")])
+        self.assertEqual(run_record.REFUSED, self.judged(now, restricted)[0])
+        omitted = self.record("omitted", [logged(BROWSER, THREE)])
+        code, said = self.judged(omitted, ordinary)
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertEqual(run_record.REFUSED, self.judged(now, omitted, restricted)[0])
+
+    def test_batches_do_not_hide_a_failed_step_or_a_different_run_mode(self) -> None:
+        old = self.record("old", [TYPOS, SUBJECTS, WHOLE])
+        self.change("web/src/App.vue")
+        first = self.targeted("first", [ONE, THREE])
+        failed = self.targeted("failed", [TWO], code=1)
+        self.assertNotEqual(run_record.PASSED, self.judged(first, failed, old)[0])
+        self.specs([TWO])
+        for flag in ("--project=production", "--workers=4", "--grep=narrow", "--list"):
+            with self.subTest(flag=flag):
+                step: Step = ("filtered", [*BROWSER[1], flag], "web", 0, "")
+                other = self.record("other", [TYPOS, SUBJECTS, step])
+                code, said = self.judged(first, other, old)
+                self.assertEqual(run_record.REFUSED, code, said)
+                self.assertIn("different arguments", said)
+                self.assertIn(flag, said)
+
+    def test_a_whole_run_cannot_be_carried_by_filtered_or_incomplete_batches(self) -> None:
+        whole: Step = ("limited", [*WHOLE[1], "--", "--list"], "web", 0, "")
+        old = self.record("old", [TYPOS, SUBJECTS, whole])
+        self.change("web/src/App.vue")
+        self.specs([ONE, TWO, THREE])
+        listed: Step = ("list", [*BROWSER[1], "--list"], "web", 0, "")
+        self.assertEqual(
+            run_record.REFUSED, self.judged(self.record("new", [listed, TYPOS, SUBJECTS]), old)[0]
+        )
 
     def test_a_failed_suite_counts_once_each_spec_that_did_not_pass_changed_and_passed_since(
         self,
@@ -622,6 +689,183 @@ class SpecTests(SuiteCase):
                 # The control: the whole suite again replaces the failed run.
                 again = self.record(f"again-{case}", [TYPOS, SUBJECTS, WHOLE])
                 self.assertEqual(run_record.PASSED, self.judged(again, full)[0])
+
+    def test_a_single_worker_repeat_counts_on_the_same_record_and_keeps_the_failure_visible(
+        self,
+    ) -> None:
+        self.specs([THREE])
+        failed = failed_suite(f"Specs not passed (1): {THREE}\n")
+        retry: Step = (
+            "retry",
+            [*BROWSER[1], "--workers=1"],
+            "web",
+            0,
+            "Total: 1 test in 1 file\nSpecs not passed (0): none\n",
+        )
+        record = self.record("same", [TYPOS, SUBJECTS, failed, retry])
+        code, said = self.judged(record, required=["browser-suite", "typos"])
+
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertIn("browser-suite exit=1 (unstable: single-worker repeat retry passed)", said)
+        self.assertIn("retry exit=0", said)
+        raw = json.loads(record.read_text(encoding="utf-8"))
+        self.assertEqual(1, raw["result"])
+        self.assertEqual([1, 0], [step["exit"] for step in raw["steps"][-2:]])
+
+    def test_verified_browser_and_unittest_retries_are_judged_independently(self) -> None:
+        python = [sys.executable, "-m", "unittest"]
+        failure = "FAIL: example (tests.test_app.Case.example)\nRan 2 tests in 0.01s\n\nFAILED (failures=1)\n"
+        old = self.record("old", [("unittest", python, "", 1, failure)])
+        self.write("tests/test_app.py", "pass\n")
+        self.commit("test: repair the sample")
+        self.specs([THREE])
+        failed = failed_suite(f"Specs not passed (1): {THREE}\n")
+        retry: Step = (
+            "browser-retry",
+            [*BROWSER[1], "--workers=1"],
+            "web",
+            0,
+            "Total: 1 test in 1 file\nSpecs not passed (0): none\n",
+        )
+        repair: Step = ("python-retry", [*python, "tests.test_app"], "", 0, "")
+        current = self.record("current", [repair, failed, retry])
+        code, said = self.judged(current, old, required=["unittest", "browser-suite"])
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertIn("failed modules and affected tests passed since", said)
+        self.assertIn("unstable: single-worker repeat", said)
+        for index, missing in enumerate(([repair, failed], [failed, retry])):
+            incomplete = self.record(f"partial-{index}", missing)
+            self.assertNotEqual(run_record.PASSED, self.judged(incomplete, old)[0])
+
+    def test_a_repeat_cannot_hide_a_different_selection_or_a_second_failure(self) -> None:
+        self.specs([THREE])
+        failed = failed_suite(f"Specs not passed (1): {THREE}\n")
+        retry: Step = (
+            "retry",
+            [*BROWSER[1], "--workers=1"],
+            "web",
+            0,
+            "Total: 1 test in 1 file\nSpecs not passed (0): none\n",
+        )
+        broken: Step = ("broken", retry[1], "web", 1, f"Specs not passed (1): {THREE}\n")
+        grep: Step = ("grep", [*retry[1], "--grep=another test"], "web", 0, "")
+        cases = {
+            "still-red": [failed, broken, retry],
+            "different-grep": [failed, grep],
+            "pass-before-failure": [retry, failed],
+            "unnamed-failure": [failed_suite("one error outside any test\n"), retry],
+            "partial-repeat": [failed_suite(f"Specs not passed (2): {ONE}, {THREE}\n"), retry],
+            "nothing-ran": [failed, (*retry[:4], "Total: 0 tests in 0 files\n")],
+            "still-flaky": [
+                failed,
+                (*retry[:4], f"Total: 1 test in 1 file\nSpecs not passed (1): {THREE}\n"),
+            ],
+        }
+        for case, steps in cases.items():
+            with self.subTest(case=case):
+                record = self.record(case, [TYPOS, SUBJECTS, *steps])
+                code, said = self.judged(record)
+                self.assertEqual(run_record.FAILED, code, said)
+                self.assertIn("failed: browser-suite", said)
+
+        overlapping = self.record("same-overlap", [TYPOS, SUBJECTS, failed, retry])
+        data = json.loads(overlapping.read_text(encoding="utf-8"))
+        data["steps"][-2]["finished"] = "2026-12-10T12:00:05.001000+03:00"
+        data["steps"][-1]["started"] = "2026-12-10T12:00:05.000000+03:00"
+        overlapping.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(run_record.FAILED, self.judged(overlapping)[0])
+
+    def test_a_separate_repeat_must_start_later_on_the_same_recorded_tree(self) -> None:
+        self.specs([THREE])
+        failed = failed_suite(f"Specs not passed (1): {THREE}\n")
+        retry: Step = (
+            "retry",
+            [*BROWSER[1], "--workers=1"],
+            "web",
+            0,
+            "Total: 1 test in 1 file\nSpecs not passed (0): none\n",
+        )
+        first = self.record("first", [TYPOS, SUBJECTS, failed])
+        second = self.record("second", [TYPOS, SUBJECTS, retry])
+        for path, start, finish in ((first, 0, 5), (second, 6, 8)):
+            record = json.loads(path.read_text(encoding="utf-8"))
+            record["started"] = f"2026-12-10T12:00:{start:02d}+03:00"
+            record["finished"] = f"2026-12-10T12:00:{finish:02d}+03:00"
+            path.write_text(json.dumps(record), encoding="utf-8")
+
+        code, said = self.judged(first, second, required=["browser-suite"])
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertIn("single-worker repeat retry passed", said)
+
+        record = json.loads(second.read_text(encoding="utf-8"))
+        record["started"] = "2026-12-10T12:00:04+03:00"
+        second.write_text(json.dumps(record), encoding="utf-8")
+        code, said = self.judged(first, second)
+        self.assertEqual(run_record.FAILED, code, said)
+
+    def test_an_earlier_failed_repeat_cannot_be_hidden_by_record_completion_order(self) -> None:
+        self.specs([THREE])
+        failed = failed_suite(f"Specs not passed (1): {THREE}\n")
+        repeat = [*BROWSER[1], "--workers=1"]
+        bad: Step = ("first-repeat", repeat, "web", 1, failed[4])
+        good: Step = (
+            "later-repeat",
+            repeat,
+            "web",
+            0,
+            "Total: 1 test in 1 file\nSpecs not passed (0): none\n",
+        )
+        original = self.record("original-with-long-tail", [TYPOS, SUBJECTS, failed])
+        first_repeat = self.record("first-repeat", [TYPOS, SUBJECTS, bad])
+        later_repeat = self.record("later-repeat", [TYPOS, SUBJECTS, good])
+        for path, start, end, recorded_end in (
+            (original, 0, 5, 30),
+            (first_repeat, 10, 15, 20),
+            (later_repeat, 35, 40, 45),
+        ):
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["steps"][-1].update(
+                started=f"2026-12-10T12:00:{start:02d}+03:00",
+                finished=f"2026-12-10T12:00:{end:02d}+03:00",
+            )
+            data["finished"] = f"2026-12-10T12:00:{recorded_end:02d}+03:00"
+            path.write_text(json.dumps(data), encoding="utf-8")
+
+        code, said = self.judged(later_repeat, original, first_repeat)
+        self.assertEqual(run_record.FAILED, code, said)
+        self.assertIn("failed: browser-suite", said)
+
+    def test_a_repeat_does_not_count_with_known_browser_overlap(self) -> None:
+        self.specs([THREE])
+        failed = failed_suite(f"Specs not passed (1): {THREE}\n")
+        successful = "Total: 1 test in 1 file\nSpecs not passed (0): none\n"
+        another: Step = ("another", [*BROWSER[1], "--grep=another test"], "web", 0, successful)
+
+        def timestamp(record: Path, *windows: tuple[int, int]) -> None:
+            data = json.loads(record.read_text(encoding="utf-8"))
+            for entry, (start, end) in zip(data["steps"][-len(windows) :], windows, strict=True):
+                entry.update(
+                    started=f"2026-12-10T12:00:{start:02d}+03:00",
+                    finished=f"2026-12-10T12:00:{end:02d}+03:00",
+                )
+            record.write_text(json.dumps(data), encoding="utf-8")
+
+        default: Step = ("retry", BROWSER[1], "web", 0, successful)
+        same = self.record("same-overlap", [TYPOS, SUBJECTS, failed, default, another])
+        timestamp(same, (0, 5), (10, 20), (15, 25))
+        code, said = self.judged(same)
+        self.assertEqual(run_record.FAILED, code, said)
+        self.assertIn("failed: browser-suite", said)
+
+        single: Step = ("retry", [*BROWSER[1], "--workers=1"], "web", 0, successful)
+        retry = self.record("original-and-repeat", [TYPOS, SUBJECTS, failed, single])
+        timestamp(retry, (0, 5), (10, 20))
+        self.change("docs/rules.md")
+        concurrent = self.record("other-revision", [TYPOS, SUBJECTS, another])
+        timestamp(concurrent, (15, 25))
+        code, said = self.judged(concurrent, retry)
+        self.assertEqual(run_record.FAILED, code, said)
+        self.assertIn("failed: browser-suite", said)
 
     def test_a_spec_back_at_the_text_it_failed_on_is_not_carried_by_a_pass_of_another_text(
         self,
@@ -889,6 +1133,70 @@ class ServerSpecTests(ChainCase):
         # The control: both runs again complete the chain.
         again = self.record("again", [TYPOS, SUBJECTS, SUITE, STORE])
         self.assertEqual(run_record.PASSED, self.judged(again, both)[0])
+
+
+class VitestFileTests(ChainCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.first = "tests/first.test.ts"
+        self.second = "tests/components/more.spec.ts"
+        self.third = "tests/third.test.mts"
+        for name in (self.first, self.second, self.third):
+            self.write("web/" + name, "test('one')\n")
+        self.commit("test(web): add unit files")
+
+    def files(self, name: str, *paths: str, code: int = 0) -> Step:
+        return (name, ["npm", "run", "test:unit:files", "--", *paths], "web", code, "")
+
+    def test_one_passed_superset_replaces_a_stale_unit_file_selection(self) -> None:
+        old = self.record("old", [self.files("narrow", self.first, self.second)])
+        self.change("web/src/App.vue")
+        wide = self.files("wide", self.third, f"./{self.second}\r\n{self.first}")
+        fresh = self.record("wide", [wide])
+        code, said = self.judged(fresh, old)
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertIn("wide exit=0", said)
+        self.assertNotIn("narrow exit=", said)
+        self.change("web/" + self.first)
+        now = self.record("now", [TYPOS])
+        self.assertEqual(run_record.REFUSED, self.judged(now, fresh, old)[0])
+
+    def test_prefix_resolves_to_web_only_from_the_repository_root(self) -> None:
+        base = ["npm", "--prefix", "web", "run", "test:unit:files", "--", self.first]
+        old = self.record("old", [("narrow", base, "", 0, "")])
+        self.change("web/src/App.vue")
+        wide = [*base, self.second]
+        for where in ("web", "desktop"):
+            other = self.record(where, [("wide", wide, where, 0, "")])
+            self.assertEqual(run_record.REFUSED, self.judged(other, old)[0])
+        fresh = self.record("fresh", [("wide", wide, "", 0, "")])
+        code, said = self.judged(fresh, old)
+        self.assertEqual(run_record.PASSED, code, said)
+
+    def test_only_a_matching_unfiltered_file_run_replaces_the_selection(self) -> None:
+        old = self.record("old", [self.files("narrow", self.first, self.second)])
+        self.change("web/src/App.vue")
+        both = (self.first, self.second)
+        cases = [
+            [self.files("missing", self.first)],
+            [self.files("one", self.first), self.files("two", self.second)],
+            [self.files("glob", *both, "tests/*")],
+            [self.files("filter", *both, "--testNamePattern=only")],
+            [self.files("other-root", *both, "../outside.test.ts")],
+            [self.files("failed", *both, self.third, code=1)],
+            [("related", ["npx", "vitest", "related", *both], "web", 0, "")],
+            [("desktop", self.files("other", *both, self.third)[1], "desktop", 0, "")],
+        ]
+        for steps in cases:
+            with self.subTest(steps=steps):
+                code, said = self.judged(self.record(steps[0][0], steps), old)
+                self.assertEqual(run_record.REFUSED, code, said)
+                self.assertIn("step narrow", said)
+
+    def test_a_wider_run_does_not_hide_a_failure_with_unchanged_inputs(self) -> None:
+        failed = self.record("failed", [self.files("narrow", self.first, code=1)])
+        wide = self.record("wide", [self.files("wide", self.first, self.second)])
+        self.assertEqual(run_record.FAILED, self.judged(wide, failed)[0])
 
 
 class NpmTestTests(ChainCase):
@@ -1295,6 +1603,166 @@ class PlacementTests(ChainCase):
         self.assertIn("no step that counts in the chain is named desktop-test", said)
 
 
+class FailedModuleTests(ChainCase):
+    error = "ERROR: test_two (tests.test_docs.Case.test_two)\n"
+    failure = "FAIL: test_one (tests.test_app.Case.test_one)\n"
+    summary = "Ran 12 tests in 0.1s\n\nFAILED (failures=1, errors=1)\n"
+
+    def earlier(self, log: str, *options: str) -> Path:
+        args = [sys.executable, "-m", "unittest", *options]
+        return self.record("prior", [("suite", args, "", 1, log)])
+
+    def retry(self, *modules: str, program: str = sys.executable, code: int = 0) -> Path:
+        args = [program, "-m", "unittest", *modules]
+        return self.record(
+            f"retry-{len(list(self.repo.glob('tmp/retry-*')))}", [("rerun", args, "", code, "")]
+        )
+
+    def test_a_complete_account_of_failures_allows_a_module_rerun_after_a_test_fix(self) -> None:
+        original = self.earlier(self.failure + self.error + self.summary)
+        self.write("tests/test_app.py", "pass\n")
+        self.commit("test: correct a fixture")
+        both = ["tests.test_app", "tests.test_docs"]
+        for run in (
+            self.retry(*both[:1]),
+            self.retry(both[0], both[1] + ".Case.test_two"),
+            self.retry(*both, program="/other/python"),
+            self.retry(*both, code=1),
+            self.retry("--catch", *both),
+        ):
+            self.assertNotEqual(run_record.PASSED, self.judged(run, original)[0])
+        code, said = self.judged(self.retry(*both), original, required=["suite"])
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertIn("failed modules", said)
+        self.change("server/app.py")
+        self.assertNotEqual(run_record.PASSED, self.judged(self.retry(*both), original)[0])
+
+    def test_parallel_errors_need_importers_of_changed_test_helpers_too(self) -> None:
+        prior = self.record(
+            "parallel",
+            [
+                (
+                    "parallel",
+                    [sys.executable, "tests/parallel.py"],
+                    "",
+                    1,
+                    "ERROR: setUpClass  [tests.test_docs]\nRan 4 tests in 1.234s (2 modules, 2 at a time)\n\nFAILED (errors=1, skipped=1)\n",
+                )
+            ],
+        )
+        self.write("tests/helper.py", "x = 1\n")
+        self.commit("test: repair the helper")
+        with mock.patch.dict(
+            REACHES, {"tests/helper.py": {"tests.test_app": "imports tests.helper"}}
+        ):
+            self.assertNotEqual(
+                run_record.PASSED, self.judged(self.retry("tests.test_docs"), prior)[0]
+            )
+            code, said = self.judged(self.retry("tests.test_docs", "tests.test_app"), prior)
+            self.assertEqual(run_record.PASSED, code, said)
+
+    def test_affected_uses_parallel_summary_and_rejects_process_errors(self) -> None:
+        args = [sys.executable, "tests/affected.py", "HEAD~1..HEAD"]
+        report = (
+            "tests.test_app\ntests.test_docs\ntests.test_extra\n3 test modules for 1 changed files\n"
+            "--- tests.test_docs: its output ---\n"
+            + self.error
+            + "Ran 1 test in 0.003s\n\nFAILED (errors=1)\n"
+            "ERROR: test_two (tests.test_docs.Case.test_two)  [tests.test_docs]\n"
+            "Ran 6 tests in 1.007s (3 modules, 2 at a time)\n\nFAILED (errors=1)\n"
+        )
+        lost = report.replace(
+            "test_two (tests.test_docs.Case.test_two)", "tests.test_docs (its process)"
+        )
+        old = self.record("old", [("affected", args, "", 1, report)])
+        broken = self.record("broken", [("affected", args, "", 1, lost)])
+        self.write("tests/test_app.py", "pass\n")
+        self.commit("test: repair the fixture")
+        newer = self.retry("tests.test_app", "tests.test_docs")
+        code, said = self.judged(newer, old, required=["affected"])
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertNotEqual(run_record.PASSED, self.judged(newer, broken)[0])
+        self.change("server/app.py")
+        self.assertNotEqual(
+            run_record.PASSED, self.judged(self.retry("tests.test_app", "tests.test_docs"), old)[0]
+        )
+
+    def test_a_worker_summary_is_not_the_result_of_the_parallel_run(self) -> None:
+        selection = "tests.test_app\ntests.test_docs\n2 test modules for 1 changed files\n"
+        worker = (
+            "--- tests.test_app: its output ---\n"
+            + self.failure
+            + "Ran 2 tests in 0.1s\n\nFAILED (failures=1)\n"
+        )
+        partial = (
+            worker
+            + "FAIL: test_one  [tests.test_app]\nRan 2 tests in 0.1s (1 modules, 1 at a time)\n\nFAILED (failures=1)\n"
+        )
+        for i, (runner, report) in enumerate(
+            (
+                ("parallel.py", worker),
+                ("affected.py", selection + worker),
+                ("affected.py", selection + partial),
+            )
+        ):
+            old = self.record(
+                f"incomplete-{i}", [("failed", [sys.executable, "tests/" + runner], "", 1, report)]
+            )
+            self.write("tests/test_app.py", f"value={i}\n")
+            self.commit("test: update data")
+            result = self.judged(self.retry("tests.test_app"), old)
+            self.assertNotEqual(run_record.PASSED, result[0], result[1])
+
+    def test_a_list_only_run_cannot_pass_for_a_retry(self) -> None:
+        old = self.earlier(self.failure + "Ran 2 tests in 0.1s\n\nFAILED (failures=1)\n")
+        self.write("tests/test_app.py", "value=1\n")
+        self.commit("test: adjust the fixture")
+        for flag in ("--list", "--lis", "--li", "--l"):
+            with self.subTest(flag=flag):
+                argv = [sys.executable, "tests/affected.py", flag]
+                listing = self.record(
+                    "listed",
+                    [
+                        (
+                            "listed",
+                            argv,
+                            "",
+                            0,
+                            "tests.test_app\n1 test modules for 1 changed files\n",
+                        )
+                    ],
+                )
+                result = self.judged(listing, old)
+                self.assertNotEqual(run_record.PASSED, result[0], result[1])
+
+    def test_a_subtest_counts_for_its_module(self) -> None:
+        old = self.earlier(
+            self.failure.rstrip() + " (index=1)\nRan 2 tests in 0.1s\n\nFAILED (failures=1)\n"
+        )
+        self.write("tests/test_app.py", "value=2\n")
+        self.commit("test: adjust the sample")
+        code, said = self.judged(self.retry("tests.test_app"), old)
+        self.assertEqual(run_record.PASSED, code, said)
+
+    def test_no_early_exit_truncated_log_or_unrelated_change_excuses_a_failure(self) -> None:
+        report = self.failure + self.error + self.summary
+        cases = [
+            (self.failure + self.summary, ()),
+            (report + "worker lost\n", ()),
+            (report, ("--failfast",)),
+            (report, ("-f",)),
+            (report.replace("errors=1", "errors=2"), ()),
+            (report.replace("errors=1", "errors=1, unexpected successes=1"), ()),
+        ]
+        for index, (log, options) in enumerate(cases):
+            with self.subTest(index=index):
+                prior = self.earlier(log, *options)
+                self.write("tests/test_app.py", f"value = {index}\n")
+                self.commit("test: change only tests")
+                result = self.judged(self.retry("tests.test_app", "tests.test_docs"), prior)
+                self.assertNotEqual(run_record.PASSED, result[0], result[1])
+
+
 class UnitTests(ChainCase):
     def test_a_test_module_a_change_reaches_counts_again_only_from_a_newer_run_of_it(
         self,
@@ -1414,20 +1882,25 @@ class UnitTests(ChainCase):
     def test_a_touched_module_counts_again_only_from_a_run_of_it_on_the_same_python(
         self,
     ) -> None:
-        new, old = "C:/Python315/python.exe", "C:/Python311/python.exe"
-        full = self.record(
-            "full", [TYPOS, SUBJECTS, ("unittest", [new, "tests/parallel.py"], "", 0, "")]
-        )
-        self.write("server/app.py", "print('two')\n")
-        self.commit("fix: say two")
-
         def app(python: str) -> Step:
             return ("app", [python, "-m", "unittest", "tests.test_app"], "", 0, "")
 
-        code, said = self.judged(self.record("on-old", [TYPOS, SUBJECTS, app(old)]), full)
-        self.assertEqual(run_record.REFUSED, code, said)
-        self.assertIn("step unittest ran tests.test_app, which imports server.app since", said)
-        code, said = self.judged(self.record("on-new", [TYPOS, SUBJECTS, app(new)]), full)
+        relative = "./env/python"
+        full = self.record("full", [TYPOS, SUBJECTS, app(relative)], tree=self.other)
+        self.write("server/app.py", "print('two')\n")
+        self.commit("fix: say two")
+
+        for python in (relative, str(self.repo / "env" / "python"), "python"):
+            with self.subTest(python=python):
+                rerun = self.record("other-python", [TYPOS, SUBJECTS, app(python)])
+                code, said = self.judged(rerun, full)
+                self.assertEqual(run_record.REFUSED, code, said)
+                self.assertIn("step app ran tests.test_app, which imports server.app since", said)
+
+        same = self.record(
+            "same-python", [TYPOS, SUBJECTS, app(str(self.other / "env" / "python"))]
+        )
+        code, said = self.judged(same, full)
         self.assertEqual(run_record.PASSED, code, said)
 
     def test_an_affected_run_under_interpreter_options_names_the_modules_it_selected(self) -> None:
@@ -1816,6 +2289,16 @@ class PlaceTests(unittest.TestCase):
             identity([*run, "--specs=a.txt", "--specs=b.txt"], both),
             identity([*run, "--specs=b.txt", "--specs=a.txt"], both),
         )
+
+    def test_only_a_recorded_directory_places_a_relative_python(self) -> None:
+        words = ["-m", "unittest", "tests.test_x"]
+        explicit = self.placed([str(Path.cwd() / "python"), *words]).program
+        searched = self.placed(["python", *words]).program
+        for cwd in ("", "subdir"):
+            with self.subTest(cwd=cwd):
+                unknown = self.placed(["./python", *words], cwd).program
+                self.assertNotEqual(explicit, unknown)
+                self.assertNotEqual(searched, unknown)
 
     def test_a_unittest_run_is_placed_with_the_tests_it_ran(self) -> None:
         python = "C:/Python315/python.exe"

@@ -46,10 +46,11 @@ Each rule here is a way a hand-written wrapper went wrong:
   runner inside, which would take that lease itself, finds it held and runs the
   share K the gate gave. The whole suite beside another checkout's heavy runs
   failed timing budgets that hold alone, so the step goes in when it fits, and
-  what the gate said opens the step's log. In an agent's session a step that
-  finds no room fails at once with exit code 75, as the gate's commands do;
-  `HEAVY_GATE_WAIT=1` makes it wait. No other step is held here; the Vitest run
-  of `npm test` goes through the gate on its own and says so in its log.
+  what the gate said opens the step's log. Before the first step, gates
+  sets every stage to wait for room unless the caller set HEAVY_GATE_WAIT=0
+  for immediate refusal. A busy step then exits 75 and gates returns 1.
+  Only unittest takes a lease here.
+  The Vitest run of `npm test` goes through the gate on its own and says so in its log.
 - A run is cited, not retold: reports that retyped results got them wrong, so
   each `gates` run leaves the record `tests/run_record.py` describes and checks.
 - A tree with uncommitted changes, untracked files among them, is refused before
@@ -515,6 +516,8 @@ def run_gates(
             summary.write(f"{line}\n")
             summary.flush()
 
+        environment, decision = release.gate_wait(environment, runner="gates")
+        report(decision)
         for run in runs:
             log = logs / f"{run.name}.log"
             refusal = _refusal(run)

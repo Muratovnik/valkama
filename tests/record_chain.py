@@ -23,7 +23,10 @@ otherwise, naming the step and the path. What a step reads, conservatively:
 - a unittest run (`-m unittest`, `tests/parallel.py`, `tests/affected.py`,
   `coverage run`) reads, test module by test module, what `tests/affected.py`
   reaches; a module a change reaches counts again from a run of it that the
-  change does not reach, so a whole suite is carried by targeted reruns. A test
+  change does not reach, so a whole suite is carried by targeted reruns. After
+  changes confined to test Python files, a complete failure report can be
+  cleared by newer passes of every failed module and every module reached by
+  the changes, including importers of a test helper. A test
   may read a file of `desktop/`, `windows/` or `.github/`, or `pyproject.toml`,
   by its path in a way `tests/affected.py` does not read as naming it, so a
   change of one reaches every test module (`EVERY_TEST`);
@@ -39,7 +42,8 @@ otherwise, naming the step and the path. What a step reads, conservatively:
   `web/dist`, and every file a source there names. An untouched, passed `npm test`
   in `web/` covers the `npm run NAME` steps its `test` script runs, expanded
   through the scripts those run, so a touched one of them needs no record of its
-  own;
+  own. A newer passed `test:unit:files` step can carry a touched selection when
+  it names every one of those literal test files and has no filtering options;
 - the browser suite (`test:browser`, `playwright`) reads, spec by spec, the spec
   and the modules of `web/tests` it reaches by name (`SpecReach`), and for every
   spec the rest of `web/` but `web/dist` and the modules `BROWSER_ROOTS` do not
@@ -51,7 +55,8 @@ otherwise, naming the step and the path. What a step reads, conservatively:
   it, nor does that run stand for another's run of it. A run of the same words
   over the specs a change reaches carries the suite; a failed run counts once
   each spec its log says did not pass is one a change reached and a newer run
-  passed;
+  passed. After a shared input changes, successful batches of the same browser
+  command may carry the whole run if every current spec is covered;
 - the pin and wrappers of Release Kit in `.github/` are read by the release audit
   alone, and a test module that names it is reached as any module naming a file
   is, so an update of it needs again the audit, those modules and `coverage
@@ -97,6 +102,7 @@ import tomllib
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 from server import git_worktrees, processes
@@ -202,6 +208,7 @@ _HOLE = re.compile(r"\$\{[^}]*\}")
 _LEFT_OUT = re.compile(r"^\d+ spec files; clipboard specs left out: (.*)$", re.MULTILINE)
 _SUMMARY = "Specs not passed"
 _NOT_PASSED = re.compile(_SUMMARY + r" \((\d+)\): (.*)")
+_BROWSER_TOTAL = re.compile(r"^Total: [1-9]\d* tests? in ([1-9]\d*) files?$", re.MULTILINE)
 #: What a Python tool reads besides Python: its configuration, by file name.
 PYTHON_SOURCES = (".py", ".pyi")
 PYTHON_CONFIGURATION = frozenset(
@@ -227,9 +234,7 @@ _SCOPE_FLAGS = {
 _SCOPE_VALUED = {"ruff": frozenset(), "vulture": frozenset({"--min-confidence"})}
 
 #: unittest's own flags that change what it prints, not which tests run.
-_QUIET_FLAGS = frozenset(
-    {"-v", "-q", "-f", "-b", "-c", "--verbose", "--quiet", "--failfast", "--catch", "--buffer"}
-)
+_QUIET_FLAGS = frozenset({"-v", "-q", "-f", "-b", "--verbose", "--quiet", "--failfast", "--buffer"})
 _MODULE_LINE = re.compile(r"^(tests(?:\.\w+)+)(?:\s+#.*)?$")
 _SELECTED = re.compile(r"^(\d+) test modules for \d+ changed files$", re.MULTILINE)
 
@@ -262,7 +267,7 @@ class Placement:
     kind: str
     units: frozenset[str] | None = None
     scope: tuple[str, ...] | None = None
-    program: str = ""
+    program: str | None = None
 
 
 def module_of(unit: str) -> str | None:
@@ -370,6 +375,24 @@ def _after_interpreter_options(arguments: Sequence[str]) -> list[str]:
     return words
 
 
+def _unit_program(program: str, cwd: object, worktree: str) -> str | None:
+    """The recorded interpreter path, without consulting the checking process's cwd or PATH."""
+
+    if os.path.dirname(program) and not os.path.isabs(program):
+        if not isinstance(cwd, str) or not os.path.isabs(cwd):
+            return None
+        # Windows resolves the executable from the launcher. Its cwd is absent from
+        # the record; only the usual launch from the worktree root can be placed here.
+        if os.name == "nt" and os.path.normcase(os.path.normpath(cwd)) != os.path.normcase(
+            os.path.normpath(worktree)
+        ):
+            return None
+        program = os.path.join(cwd, program)
+        if not os.path.isabs(program):
+            return None
+    return os.path.normcase(os.path.normpath(program))
+
+
 def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
     """What a recorded step reads, from its command, where it ran, and for some its log."""
 
@@ -397,8 +420,10 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
         # A heavy-gate run reads what the command after its `--` reads, from the same directory.
         wrapped = {**entry, "argv": arguments[arguments.index("--") + 1 :]}
         return place(wrapped, worktree, logs)
-    elif tool == "affected.py" and "--list" not in arguments:
-        units = _selected(logs / str(entry.get("log", "")))
+    elif tool == "affected.py":
+        # argparse accepts unambiguous prefixes. Listing modules runs no tests.
+        if not {"--l", "--li", "--lis", "--list"}.intersection(arguments):
+            units = _selected(logs / str(entry.get("log", "")))
     elif (tool, *arguments[:1]) in (("coverage", "report"), ("release.py", "coverage-margin")):
         return Placement(COVERAGE)
     elif tool == "coverage" and arguments[:1] == ["run"] and "-m" in arguments:
@@ -412,6 +437,10 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
         return Placement(PYTHON)
     elif tool == "semgrep":
         return Placement(SEMGREP)
+    elif tool == "npm" and arguments[:2] == ["--prefix", "web"]:
+        if _directory(entry) == git_worktrees.canonical(worktree) and _vitest_files(entry):
+            return Placement(WEB)
+        return Placement(NEWEST)
     elif tool in ("npm", "npx", "node") and _directory(entry) == _package(worktree, "web"):
         browser = any("test:browser" in word or "playwright" in word for word in arguments)
         return Placement(BROWSER if browser else WEB)
@@ -419,7 +448,7 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
         return Placement(DESKTOP)
     if isinstance(units, bool):
         return Placement(NEWEST)
-    return Placement(UNITS, units, program=os.path.normcase(os.path.normpath(argv[0])))
+    return Placement(UNITS, units, program=_unit_program(argv[0], entry.get("cwd"), worktree))
 
 
 def _named_paths(tool: str, arguments: Sequence[str]) -> list[str]:
@@ -494,6 +523,30 @@ def _npm_script(entry: Mapping[str, object]) -> str | None:
     if arguments[0] == "run" and len(arguments) > 1:
         return arguments[1]
     return None
+
+
+def _vitest_files(entry: Mapping[str, object]) -> frozenset[str]:
+    """A literal selection from web/ only. Keep flags, globs and ambiguous paths exact."""
+
+    argv = _argv(entry)
+    if argv[1:3] == ["--prefix", "web"]:
+        argv = [argv[0], *argv[3:]]
+    if _npm_script({**entry, "argv": argv}) != "test:unit:files" or argv[3:4] != ["--"]:
+        return frozenset()
+    paths = set()
+    for word in argv[4:]:
+        for line in word.split("\n"):
+            name = line.strip().removeprefix("./")
+            if not name:
+                continue
+            if not re.fullmatch(
+                r"tests/(?:[\w.-]+\.(?:test|spec)\.(?:ts|mts|mjs)"
+                r"|components/(?:[\w.-]+/)*[\w.-]+\.(?:test|spec)\.ts)",
+                name,
+            ) or ".." in name.split("/"):
+                return frozenset()
+            paths.add(name)
+    return frozenset(paths)
 
 
 def _npm_runs(script: str) -> list[str]:
@@ -808,7 +861,10 @@ class _Ran:
 
     units: frozenset[str] | None
     excluded: frozenset[str]
-    program: str = ""
+    program: str | None = None
+
+    def same_program(self, other: _Ran) -> bool:
+        return self.program is not None and self.program == other.program
 
     def covers(self, unit: str) -> bool:
         module = module_of(unit)
@@ -1029,7 +1085,7 @@ def _judge(
     for rank, link in enumerate(links):
         worktree = str(link.tree.get("worktree", ""))
         unplaced = next((path for path in link.changed if not placed(path)), link.unknown_inputs)
-        for entry in link.record["steps"]:
+        for position, entry in enumerate(link.record["steps"]):
             placement = place(entry, worktree, link.logs())
             unknown = unplaced
             if unknown is None and _step_gate_changed(placement.kind, entry, link.gate_kinds):
@@ -1038,7 +1094,7 @@ def _judge(
                 runs.append((link, entry, *_touched_units(link, placement, unknown, reached)))
                 continue
             if placement.kind == BROWSER and (
-                run := _browsed(link, entry, rank, unknown, web_names, spec_reach)
+                run := _browsed(link, entry, rank, position, unknown, web_names, spec_reach)
             ):
                 browsed.append(run)
                 continue
@@ -1052,7 +1108,13 @@ def _judge(
     # The whole suite again when no record has a browser run, or when a touched one is weighed
     # whole, its list unread, so that no spec of it is known to be untouched.
     browser_whole = not browsed and not any(key[0] == BROWSER for _, _, key, _ in plain)
+    passed_selections: list[tuple[Link, frozenset[str]]] = []
     for link, entry, key, touched in plain:
+        if key[0] == WEB and entry["exit"] == 0 and (files := _vitest_files(entry)):
+            if touched is None:
+                passed_selections.append((link, files))
+            elif any(owner is not link and files <= ran for owner, ran in passed_selections):
+                continue
         by_npm_test = key[0] == WEB and _npm_script(entry) in tested
         if touched is not None and key not in valid and not by_npm_test:
             problems.append(
@@ -1069,7 +1131,7 @@ def _judge(
 
     valid_runs = [ran for _, _, ran, _ in runs if ran.units is None or ran.units]
     for link, entry, this, touched_units in runs:
-        same = [ran for ran in valid_runs if ran.program == this.program]
+        same = [ran for ran in valid_runs if this.same_program(ran)]
         for unit, why in touched_units.items():
             if not any(ran.covers(unit) for ran in same):
                 problems.append(
@@ -1077,12 +1139,22 @@ def _judge(
                     " and no record ran it untouched"
                 )
     covered: list[_Ran] = []
+    repaired: set[int] = set()
     for link in links:
         mine = [(entry, ran) for owner, entry, ran, _ in runs if owner is link]
         for entry, ran in mine:
-            if not _superseded(ran, [other for other in covered if other.program == ran.program]):
-                counting.append((link, entry))
-        covered += [ran for _, ran in mine]
+            same = [other for other in covered if ran.same_program(other)]
+            if entry["exit"] == 0:
+                if _superseded(ran, same):
+                    continue
+            elif ran.units != frozenset() and _superseded(_Ran(ran.units, frozenset()), same):
+                # A failure needs a newer pass even for modules the changes touched.
+                continue
+            elif _repaired(link, entry, ran, same):
+                repaired.add(id(entry))
+            counting.append((link, entry))
+        covered += [ran for entry, ran in mine if entry["exit"] == 0]
+    repeats = _browser_repeats(browsed)
     browser_problems, browser_counting, excused, rerun = _judge_browser(browsed, top)
     problems += browser_problems
     counting += browser_counting
@@ -1091,7 +1163,7 @@ def _judge(
 
     if problems:
         return run_record.REFUSED, "refused: " + "; ".join(problems), rerun
-    return (*_verdict(links, counting, required, excused), rerun)
+    return (*_verdict(links, counting, required, excused, repaired, repeats), rerun)
 
 
 def _touched(
@@ -1171,11 +1243,13 @@ class _Browsed:
     link: Link
     entry: Mapping[str, object]
     rank: int
+    position: int
     key: tuple[object, ...]
     specs: frozenset[str] | None
     whole: str | None = None
     touched: dict[str, str] = field(default_factory=dict)
     failed: frozenset[str] | None = frozenset()
+    verified_specs: int = 0
     left_out: frozenset[str] = frozenset()
     served: bool = False
 
@@ -1258,40 +1332,30 @@ def _left_out(text: str) -> set[str]:
     return _names(found[1]) if found else set()
 
 
-def _not_passed(text: str) -> frozenset[str] | None:
-    """The specs a failed run's log says did not pass, by the last line that starts as the
-    summary does (`web/tests/browser/runSummary.ts`); None when that line names none, not as
-    many as it counts, or not in the summary's form."""
+def _reported_failures(text: str) -> frozenset[str] | None:
+    """The reporter's final list of specs that did not pass, when it knows the list."""
 
     said = [line for line in text.splitlines() if line.startswith(_SUMMARY)]
     found = _NOT_PASSED.fullmatch(said[-1]) if said else None
     if found is None:
         return None
     names = _names(found[2])
-    return frozenset(names) if names and int(found[1]) == len(names) else None
+    return frozenset(names) if int(found[1]) == len(names) else None
 
 
 def _browsed(
     link: Link,
     entry: Mapping[str, object],
     rank: int,
+    position: int,
     unplaced: str | None,
     web_names: Names,
     spec_reach: SpecReach,
 ) -> _Browsed | None:
     """A browser run as the chain weighs it, spec by spec; None for one weighed whole."""
 
-    found = _suite_run(entry, str(link.tree.get("worktree", "")))
-    if found is None:
-        return None
-    run = _Browsed(link, entry, rank, *found)
-    text = _log_text(link, entry)
-    if entry.get("exit") != 0:
-        run.failed = _not_passed(text)
-    if run.specs is None:
-        run.left_out = frozenset(_left_out(text))
-    run.served = _SERVER_RAN.search(text) is not None
-    if link.newest:
+    run = _browser_step(link, entry, rank, position)
+    if run is None or link.newest:
         return run
     since = f"since {link.head}"
     if unplaced is not None:
@@ -1314,6 +1378,185 @@ def _browsed(
             if run.ran(spec) and (run.specs is None or spec in run.specs):
                 run.touched.setdefault(spec, f"{why} {since}")
     return run
+
+
+def _batches_cover(run: _Browsed, same: Sequence[_Browsed], top: str) -> bool:
+    """Carry a stale suite only by newer, successful selections with no test filter."""
+
+    if _npm_script(run.entry) != "test:browser:allowed":
+        return False
+    words = run.key[1]
+    if not isinstance(words, tuple) or words[:2] != ("run", "test:browser:allowed"):
+        return False
+    if words[2:] and (
+        words[2:3] != ("--",)
+        or any(not re.fullmatch(r"--workers=[1-9]\d*", flag) for flag in words[3:])
+    ):
+        return False
+    batches = [
+        other
+        for other in same
+        if other.rank < run.rank
+        and other.specs
+        and other.whole is None
+        and other.served == run.served
+        and other.entry.get("exit") == 0
+        and _npm_script(other.entry) == "test:browser:allowed"
+    ]
+    if not batches:
+        return False
+    paths = _git(top, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", SUITE)
+    # The old run's exclusions can have changed. Only omit files that every current
+    # batch reports as excluded. Without a header the batch vouches for no exclusions.
+    excluded = frozenset.intersection(*(batch.left_out for batch in batches))
+    needed = {
+        name.removeprefix(SUITE)
+        for name in paths
+        if is_spec(name)
+        and (Path(top) / name).is_file()
+        and name.removeprefix(SUITE) not in excluded
+        and is_server_spec(name.removeprefix(SUITE)) == run.served
+    }
+    return bool(needed) and all(any(batch.speaks_for(spec) for batch in batches) for spec in needed)
+
+
+def _different_modes(run: _Browsed, runs: Sequence[_Browsed]) -> str:
+    """Show why otherwise suitable selections could not be combined."""
+
+    alternatives = {
+        str(other.key[1])
+        for other in runs
+        if other.key[2] == run.key[2] and other.key[1] != run.key[1]
+    }
+    if not alternatives:
+        return ""
+    return f"; different arguments: expected {run.key[1]}, saw " + ", ".join(
+        sorted(alternatives)[:3]
+    )
+
+
+def _browser_step(
+    link: Link, entry: Mapping[str, object], rank: int, position: int
+) -> _Browsed | None:
+    found = _suite_run(entry, str(link.tree.get("worktree", "")))
+    if found is None:
+        return None
+    run = _Browsed(link, entry, rank, position, *found)
+    text = _log_text(link, entry)
+    reported = _reported_failures(text)
+    if entry.get("exit") != 0:
+        run.failed = reported or None
+    elif reported == frozenset() and (total := _BROWSER_TOTAL.findall(text)):
+        run.verified_specs = int(total[-1])
+    run.left_out = frozenset(_left_out(text))
+    run.served = _SERVER_RAN.search(text) is not None
+    return run
+
+
+def _single_worker_key(run: _Browsed) -> tuple[tuple[object, ...], bool]:
+    """The browser command without its worker count, and whether it explicitly uses one."""
+
+    kind, words, where = run.key
+    assert isinstance(words, tuple)
+    options = iter(words)
+    kept = []
+    counts = []
+    for word in options:
+        flag, equal, value = str(word).partition("=")
+        if flag in ("--workers", "-j"):
+            counts.append(value if equal else next(options, None))
+        else:
+            kept.append(word)
+    if len(counts) > 1:
+        return run.key, False
+    if kept[-1:] == ["--"]:
+        kept.pop()
+    return (kind, tuple(kept), where), counts == ["1"]
+
+
+def _same_browser_snapshot(first: _Browsed, second: _Browsed) -> bool:
+    return first.link.tree == second.link.tree and first.link.record.get(
+        "tools"
+    ) == second.link.record.get("tools")
+
+
+def _after(run: _Browsed, earlier: _Browsed) -> bool:
+    same_record = run.link is earlier.link
+    if same_record and run.position <= earlier.position:
+        return False
+    started = run.entry.get("started")
+    finished = earlier.entry.get("finished")
+    if same_record and (not started or not finished):
+        # Older records kept the completion order but not the time of each step.
+        return True
+    try:
+        return datetime.fromisoformat(
+            str(started or run.link.record.get("started"))
+        ) > datetime.fromisoformat(str(finished or earlier.link.record.get("finished")))
+    except TypeError, ValueError:
+        return False
+
+
+def _known_overlap(first: _Browsed, second: _Browsed) -> bool:
+    # Only a step's own times can establish an overlap. The window of a whole record may
+    # include unrelated checks before or after its browser step.
+    try:
+        left_start, left_end, right_start, right_end = (
+            datetime.fromisoformat(str(run.entry.get(key)))
+            for run in (first, second)
+            for key in ("started", "finished")
+        )
+        return left_start < right_end and right_start < left_end
+    except TypeError, ValueError:
+        return False
+
+
+def _browser_repeats(runs: Sequence[_Browsed]) -> dict[int, str]:
+    """A failure stays visible; its first comparable repeat can cover its named failed specs."""
+
+    keys = [(run, *_single_worker_key(run)) for run in runs]
+    caught: dict[int, str] = {}
+    for failed, failed_key, _ in keys:
+        if not failed.failed or failed.whole is not None:
+            continue
+        if failed.specs is not None and not failed.failed <= failed.specs:
+            continue
+        attempts = [
+            (repeat, single)
+            for repeat, key, single in keys
+            if (repeat.key == failed.key or (single and key == failed_key))
+            and _same_browser_snapshot(failed, repeat)
+            and _after(repeat, failed)
+            and all(failed.ran(spec) and repeat.speaks_for(spec) for spec in failed.failed)
+        ]
+        count = len(failed.failed)
+        unverified = [attempt for attempt, _ in attempts if attempt.verified_specs < count]
+        for repeat, single in attempts:
+            if repeat.verified_specs < count or any(
+                not _after(other, repeat) for other in unverified
+            ):
+                continue
+            if any(other is not repeat and _known_overlap(repeat, other) for other in runs):
+                continue
+            qualifier = "single-worker " if single else ""
+            caught[id(failed.entry)] = f"unstable: {qualifier}repeat {repeat.entry['name']} passed"
+            break
+    return caught
+
+
+def single_record_browser_repeats(path: Path, record: dict) -> dict[int, str]:
+    """The same browser repeat rule when `check` has only one exact record."""
+
+    link = Link(path, record, newest=True)
+    worktree = str(link.tree.get("worktree", ""))
+    return _browser_repeats(
+        [
+            run
+            for position, entry in enumerate(record["steps"])
+            if place(entry, worktree, link.logs()).kind == BROWSER
+            and (run := _browser_step(link, entry, 0, position)) is not None
+        ]
+    )
 
 
 def _judge_browser(
@@ -1342,7 +1585,10 @@ def _judge_browser(
 
     for run in runs:
         same = [other for other in runs if other is not run and other.key == run.key]
-        if any(other.covers(run) for other in same):
+        if any(
+            other.covers(run) and not (run.failed and _same_browser_snapshot(run, other))
+            for other in same
+        ):
             continue
         name = run.entry["name"]
         if run.whole is not None:
@@ -1350,7 +1596,7 @@ def _judge_browser(
                 missing = not any(
                     other.whole is None and other.specs is None and other.ran_all_of(run)
                     for other in same
-                )
+                ) and not _batches_cover(run, same, top)
                 whole = whole or missing
             else:
                 unrun = {
@@ -1363,6 +1609,7 @@ def _judge_browser(
             if missing:
                 problems.append(
                     f"{run.link.path}: step {name} {run.whole}, and no record has it untouched"
+                    f"{_different_modes(run, runs)}"
                 )
             continue
         failed = run.failed
@@ -1380,7 +1627,7 @@ def _judge_browser(
             more = f"; and {len(unspoken) - 5} more" if len(unspoken) > 5 else ""
             problems.append(
                 f"{run.link.path}: step {name} ran specs that no record ran untouched since:"
-                f" {'; '.join(unspoken[:5])}{more}"
+                f" {'; '.join(unspoken[:5])}{more}{_different_modes(run, runs)}"
             )
         if run.specs is not None and run.specs <= run.touched.keys():
             continue
@@ -1389,6 +1636,73 @@ def _judge_browser(
             excused.add(id(run.entry))
     rerun = BrowserRerun(whole=True) if whole else BrowserRerun(specs=frozenset(again))
     return problems, counting, excused, rerun
+
+
+_FAILURE_SUMMARY = re.compile(
+    r"^Ran [1-9]\d* tests? in \d+(?:\.\d+)?s(?: \(([1-9]\d*) modules, \d+ at a time\))?\n\n"
+    r"FAILED \(([^()\n]+)\)\s*\Z",
+    re.MULTILINE,
+)
+
+
+def _failed_modules(log: str, argv: Sequence[str], ran: _Ran) -> set[str]:
+    """Account for every failure and error in the final unittest or parallel summary."""
+
+    summary = _FAILURE_SUMMARY.search(log)
+    if not summary:
+        return set()
+    if summary[1]:
+        if ran.units is not None and summary[1] != str(len(ran.units)):
+            return set()
+    elif any(_word(arg) == "parallel.py" for arg in argv) or re.search(
+        r"^--- .+: its output ---$", log, re.MULTILINE
+    ):
+        # A worker's own final summary can survive a truncated parallel run.
+        return set()
+    counts: dict[str, int] = {}
+    for item in summary[2].split(", "):
+        key, _, value = item.partition("=")
+        if key not in {"failures", "errors", "skipped", "expected failures"} or key in counts:
+            return set()
+        if not re.fullmatch(r"[1-9]\d{0,8}", value):
+            return set()
+        counts[key] = int(value)
+    modules: set[str] = set()
+    for line in log.splitlines():
+        if not line.startswith(("FAIL: ", "ERROR: ")):
+            continue
+        if summary[1]:
+            # parallel.py repeats each worker's output before its own tagged headings.
+            match = re.search(r"  \[(tests(?:\.\w+)+)\]$", line)
+            if not match:
+                continue
+            if "(its process)" in line:
+                return set()
+        else:
+            match = re.search(r"\((tests(?:\.\w+)+)\)(?: \(.*\))?$", line)
+        if not match or not (module := module_of(match[1])):
+            return set()
+        modules.add(module)
+        key = "failures" if line.startswith("FAIL: ") else "errors"
+        counts[key] = counts.get(key, 0) - 1
+    return set() if counts.get("failures") or counts.get("errors") else modules
+
+
+def _repaired(link: Link, entry: Mapping[str, object], ran: _Ran, newer: list[_Ran]) -> bool:
+    """A test-only fix can carry the rest of a completed run on the same interpreter."""
+
+    if (
+        entry["exit"] != 1
+        or not newer
+        or not ran.excluded
+        or not all(path.startswith("tests/") and path.endswith(".py") for path in link.changed)
+        or {"-f", "--failfast", "-c", "--catch"}.intersection(_argv(entry))
+    ):
+        return False
+    failed = _failed_modules(_log_text(link, entry), _argv(entry), ran)
+    if not failed or (ran.units is not None and not failed <= ran.units):
+        return False
+    return all(any(other.covers(module) for other in newer) for module in failed | ran.excluded)
 
 
 def _superseded(ran: _Ran, newer: list[_Ran]) -> bool:
@@ -1408,16 +1722,25 @@ def _verdict(
     counting: list[tuple[Link, Mapping[str, object]]],
     required: Sequence[str],
     excused: Collection[int] = (),
+    repaired: Collection[int] = (),
+    repeats: Mapping[int, str] | None = None,
 ) -> tuple[int, str]:
+    repeated = repeats or {}
+
     def said(entry: Mapping[str, object]) -> str:
+        repeat = repeated.get(id(entry))
         return (
             f"{entry['name']} exit={entry['exit']}"
             + (f" tests={entry['tests']}" if "tests" in entry else "")
-            + (" (each spec that did not pass ran since)" if failed_aside(entry) else "")
+            + (f" ({repeat})" if repeat else "")
+            + (" (each spec that did not pass ran since)" if id(entry) in excused else "")
+            + (" (failed modules and affected tests passed since)" if id(entry) in repaired else "")
         )
 
     def failed_aside(entry: Mapping[str, object]) -> bool:
-        return entry["exit"] != 0 and id(entry) in excused
+        return entry["exit"] != 0 and (
+            id(entry) in excused or id(entry) in repaired or id(entry) in repeated
+        )
 
     lines = []
     for link in links:

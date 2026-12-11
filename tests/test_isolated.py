@@ -912,7 +912,30 @@ class HeavyGateTests(Workspace):
         self.assertEqual(heavy.argv, step["argv"])
         self.assertEqual(f"valkama:{parallel.KIND}", step["admitted"][0]["lease"])
 
-    def test_in_an_agent_session_no_room_fails_the_step_at_once_and_the_suite_never_runs(
+    def test_wait_is_decided_for_the_first_step_and_reaches_the_gate_client(self) -> None:
+        key = heavy_gate.WAIT_VARIABLE
+        first = self.run_python("first", f"import os; print(os.environ.get({key!r}))")
+        for explicit, wanted in ((None, "1"), ("0", "0"), ("1", "1")):
+            with self.subTest(explicit=explicit):
+                env = {name: value for name, value in os.environ.items() if name != key}
+                env["CLAUDECODE"] = "1"
+                if explicit is not None:
+                    env[key] = explicit
+                before = len(heavy_gate_double.calls(self.state))
+                self.assertEqual(0, self.gates([first, self.suite_step()], env))
+                self.assertEqual(explicit, env.get(key))
+                [call] = heavy_gate_double.calls(self.state)[before:]
+                flags = [
+                    word for word in call[: call.index("--")] if word in {"--wait", "--no-wait"}
+                ]
+                self.assertEqual(["--wait" if wanted == "1" else "--no-wait"], flags)
+                log = self.out / isolated.LOGS / "first.log"
+                self.assertEqual(wanted, log.read_text(encoding="utf-8").strip())
+                summary = (self.out / isolated.SUMMARY).read_text(encoding="utf-8").splitlines()
+                self.assertTrue(summary[0].startswith("gates: "), summary)
+                self.assertIn(f"{key}={wanted}", summary[0])
+
+    def test_an_explicit_no_wait_fails_the_step_at_once_and_the_suite_never_runs(
         self,
     ) -> None:
         marker = self.root / "ran"
@@ -923,7 +946,9 @@ class HeavyGateTests(Workspace):
             resource=parallel.KIND,
         )
         (self.state / "refuse").write_text("")
-        self.assertEqual(1, self.gates([heavy], {**os.environ, "CLAUDECODE": "1"}))
+        self.assertEqual(
+            1, self.gates([heavy], {**os.environ, "CLAUDECODE": "1", heavy_gate.WAIT_VARIABLE: "0"})
+        )
 
         self.assertFalse(marker.exists())
         summary = (self.out / isolated.SUMMARY).read_text(encoding="utf-8")
@@ -961,7 +986,10 @@ class HeavyGateTests(Workspace):
                     for name, value in os.environ.items()
                     if name != legacy_lock.HELD_BY_ANCESTOR
                 }
-                code = self.gates([self.suite_step()], {**unmarked, "CLAUDECODE": "1"})
+                code = self.gates(
+                    [self.suite_step()],
+                    {**unmarked, "CLAUDECODE": "1", heavy_gate.WAIT_VARIABLE: "0"},
+                )
         self.assertEqual(0, code)
         self.assertEqual(["run"], [call[0] for call in heavy_gate_double.calls(self.state)])
 
@@ -1776,6 +1804,10 @@ class ThroughTheCommandTests(Workspace):
         served = self.serve("--store-copy", str(self.source_store()))
 
         os.kill(served["supervisor"], signal.SIGTERM)
+        if os.name == "posix":
+            # This test started the supervisor in-process. Reap our child before
+            # asking the OS about its PID: kill(pid, 0) also sees zombies.
+            self.assertTrue(wait_until(lambda: not isolated.alive(served["supervisor"])))
         self.assertTrue(wait_until(lambda: not alive(served["supervisor"])))
         self.assertTrue(alive(served["pid"]), "the supervisor took the server with it")
         self.assertTrue(isolated.store_path(self.home).is_file())

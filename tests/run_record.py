@@ -106,13 +106,73 @@ DEFECT_REFUSAL = "Refused, no test ran:"
 RECORD_VARIABLE = "VALKAMA_RUN_RECORD"
 
 
+# An exit status alone cannot distinguish a cancelled wait from a failed test.
+# The gate writes its progress to stderr and flushes it before sleeping.
+_INTERRUPTED = frozenset({-1, -2, -9, -15, 0xFFFFFFFF, 0xC000013A, -1073741510})
+_WAITING = re.compile(
+    rb"heavy-gate: waiting for room for (valkama:[\w.-]+) "
+    rb"\((?:\d+ min )?\d+ s so far\): .+"
+)
+_BEFORE_WAIT = re.compile(
+    rb"> (?:[\w@./-]+ )?(?:test(?::[\w:-]+)?|node tests/[\w./-]+\.ts)(?: .*)?"
+    rb"|\d+ spec files; clipboard specs left out: .+"
+)
+
+
+def _cancelled_wait(log: bytes) -> str | None:
+    """Match only a runner preamble followed by progress from one uninterrupted wait."""
+
+    waiting = None
+    last = b""
+    for line in log.splitlines():
+        if not line or (waiting is None and _BEFORE_WAIT.fullmatch(line)):
+            continue
+        progress = _WAITING.fullmatch(line)
+        if not progress or (waiting is not None and waiting != progress[1]):
+            return None
+        waiting, last = progress[1], line
+    return last.decode("utf-8", errors="replace") if last else None
+
+
+def _earlier_lock_busy(log: bytes) -> str | None:
+    """The lease came through but the bridge lost the race for the earlier lock."""
+
+    lines = log.splitlines()
+    if len(lines) < 2 or not (lease := ADMISSION.fullmatch(lines[-2])):
+        return None
+    if not lease[1].startswith(b"valkama:") or any(
+        line and not _BEFORE_WAIT.fullmatch(line) for line in lines[:-2]
+    ):
+        return None
+    prefix = b"no room for " + lease[1] + b": the earlier branches' heavy-test lock "
+    suffix = (
+        b"; run it again with --wait or HEAVY_GATE_WAIT=1"
+        b" to wait for room, for example in the background"
+    )
+    if (
+        lines[-1].startswith(prefix)
+        and b": it is held by " in lines[-1]
+        and lines[-1].endswith(suffix)
+    ):
+        return lines[-1].decode("utf-8", errors="replace")
+    return None
+
+
 def refused_before_start(code: int, log: bytes) -> str | None:
     """The line a runner refused a step with before any test started, by its exit code and log.
 
     None for every other step, a run whose tests ran and failed among them.
     """
 
+    if code in _INTERRUPTED:
+        return _cancelled_wait(log)
+    if code == 75 and (busy := _earlier_lock_busy(log)):
+        return busy
     pattern = REFUSED_BEFORE_START.get(code)
+    if pattern is not None and (
+        re.search(rb"^heavy-gate: admitted ", log, re.MULTILINE) or EARLIER_ADMISSION.search(log)
+    ):
+        return None
     found = pattern.search(log) if pattern is not None else None
     return None if found is None else found.group().decode("utf-8", errors="replace")
 
@@ -337,10 +397,10 @@ def begin(
     }
 
 
-def now() -> str:
+def now(timespec: str = "seconds") -> str:
     """The time a record says, local and to the second."""
 
-    return datetime.now().astimezone().isoformat(timespec="seconds")
+    return datetime.now().astimezone().isoformat(timespec=timespec)
 
 
 def tests_run(name: str, log: Path) -> int | None:
@@ -437,6 +497,8 @@ code {DEFECT_EXIT}, each defect named with its fix, --allow-dirty or not.
 A command its runner refused before any test started (the browser runner's
 exit 2, the heavy-process gate's 75 with no room, each with the line it says
 then) is not recorded, so its corrected run joins the record in its place.
+An interrupted wait is also left out only when the log ends with the gate still
+waiting and contains no output besides the runner preamble and that wait.
 
 A report cites DIR/record.json:
 
@@ -552,6 +614,7 @@ def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, 
     it as the record answered Windows' «Permission denied» instead of reading the record there.
     A record with no step of a name in `required` is refused: it attests nothing about that
     check. A step is matched by its exact name, which the first run of a command takes.
+    A browser failure with a confirmed repeat is listed as unstable and keeps its exit code.
     """
 
     if path.is_dir():
@@ -560,9 +623,15 @@ def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, 
     if record is None:
         return REFUSED, f"refused: {why}"
     recorded, steps = record["tree"], record["steps"]
+    repeats: dict[int, str] = {}
+    if record["result"] != 0 and len(steps) > 1:
+        from tests import record_chain
+
+        repeats = record_chain.single_record_browser_repeats(path, record)
     ran = ", ".join(
         f"{entry['name']} exit={entry['exit']}"
         + (f" tests={entry['tests']}" if "tests" in entry else "")
+        + (f" ({repeats[id(entry)]})" if id(entry) in repeats else "")
         for entry in steps
     )
     names = {entry["name"] for entry in steps}
@@ -573,13 +642,14 @@ def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, 
             f" ran: {ran}"
         )
     said = f"accepted: {path} was made in {recorded['worktree']} at {recorded['head']}"
-    if record["result"] == 0:
-        return PASSED, f"{said}; passed: {ran}"
     failed = [
         entry["name"] + (" (required)" if entry["name"] in required else "")
         for entry in steps
-        if entry["exit"] != 0
-    ] or ["no step ran"]
+        if entry["exit"] != 0 and id(entry) not in repeats
+    ]
+    if record["result"] == 0 or (repeats and not failed):
+        return PASSED, f"{said}; passed: {ran}"
+    failed = failed or ["no step ran"]
     return FAILED, f"{said}; failed: {', '.join(failed)}; ran: {ran}"
 
 
@@ -590,7 +660,12 @@ def _resolved(command: Sequence[str]) -> list[str]:
     if program == "python":
         return [sys.executable, *arguments]
     # On Windows `npm` is `npm.cmd`, which a process can start only by its whole name.
-    return [shutil.which(program) or program, *arguments]
+    found = shutil.which(program) or program
+    # Windows resolves a relative executable from the launching process, even
+    # with --cwd. Give the child and its record the same unambiguous path.
+    if os.name == "nt" and os.path.dirname(found) and not os.path.isabs(found):
+        found = os.path.abspath(found)
+    return [found, *arguments]
 
 
 def _step_name(words: str, taken: Collection[str]) -> str:
@@ -664,9 +739,10 @@ def run(
     # A step's name never starts with a dot, so no step's log has this name.
     running = logs / f".{_step_name(words, ())}.{os.getpid()}.log"
     argv = _resolved(command)
-    started = now()
+    started = now("microseconds")
     given = {**environment, RECORD_VARIABLE: str(out)}
     code = isolated._run_step(isolated.Run(words, argv, cwd), running, given)
+    finished = now("microseconds")
     if (refusal := refused_before_start(code, running.read_bytes())) is not None:
         _say(
             f"not recorded: exit={code}, the runner refused before any test ran: {refusal};"
@@ -676,7 +752,7 @@ def run(
     try:
         with _locked(out / LOCK):
             label, written = _add_step(
-                out, root, tree, started, words, argv, cwd, running, code, lists
+                out, root, tree, started, finished, words, argv, cwd, running, code, lists
             )
     except LockTimeoutError as error:
         _say(f"not recorded: {error}; the log is {running}")
@@ -740,6 +816,7 @@ def _add_step(
     root: Path,
     tree: Mapping[str, object],
     started: str,
+    finished: str,
     words: str,
     argv: Sequence[str],
     cwd: Path,
@@ -767,6 +844,7 @@ def _add_step(
     log = running.with_name(f"{label}.log")
     os.replace(running, log)
     entry = step(label, argv, cwd, log, code)
+    entry.update(started=started, finished=finished)
     if "tests" not in entry and (counted := tests_said(log)) is not None:
         entry["tests"] = counted
     if lists:

@@ -29,6 +29,24 @@ ROOT = Path(__file__).resolve().parents[1]
 SPEC = chr(0x2139)
 
 
+class ProgramPathTests(unittest.TestCase):
+    def test_relative_program_uses_the_launchers_directory_only_on_windows(self) -> None:
+        tool = os.path.join("env", "python.exe")
+        command = [tool, "-m", "unittest"]
+        with mock.patch.object(run_record.shutil, "which", return_value=tool):
+            with mock.patch.object(run_record.os, "name", "nt"):
+                self.assertEqual(
+                    run_record._resolved(command), [os.path.abspath(tool), *command[1:]]
+                )
+            with mock.patch.object(run_record.os, "name", "posix"):
+                self.assertEqual(run_record._resolved(command), command)
+
+    def test_a_bare_missing_name_is_not_made_into_a_launcher_path(self) -> None:
+        with mock.patch.object(run_record.shutil, "which", return_value=None):
+            with mock.patch.object(run_record.os, "name", "nt"):
+                self.assertEqual(run_record._resolved(["missing"]), ["missing"])
+
+
 class TreeCase(unittest.TestCase):
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory(prefix="vk-record-", ignore_cleanup_errors=True)
@@ -722,6 +740,42 @@ class RunTests(TreeCase):
         self.assertEqual(["suite"], [entry["name"] for entry in self.recorded()["steps"]])
         self.assertEqual(run_record.PASSED, self.checked(self.out, self.repo, "suite")[0])
 
+    def test_only_an_interruption_still_in_the_queue_leaves_the_record_unchanged(self) -> None:
+        wait = (
+            b"heavy-gate: waiting for room for valkama:browser-suite (2 min 4 s so far): busy\r\n"
+        )
+        header = b"> test:browser:allowed\n> node tests/browser/allowedRun.ts\n\n3 spec files; clipboard specs left out: none\n"
+        self.ran("python", "-c", "pass", name="typos")
+        before = (self.out / run_record.NAME).read_bytes()
+
+        def stop(log: bytes) -> tuple[int, str]:
+            def interrupted(_run, path, _env):
+                path.write_bytes(log)
+                return -1
+
+            with mock.patch("tests.isolated._run_step", side_effect=interrupted):
+                return self.ran("npm", "run", "test:browser:allowed", name="browser")
+
+        code, said = stop(header + wait + wait)
+        self.assertEqual(-1, code)
+        self.assertIn("not recorded", said)
+        self.assertEqual(before, (self.out / run_record.NAME).read_bytes())
+        self.ran("python", "-c", "pass", name="browser")
+        self.assertEqual(run_record.PASSED, self.checked(self.out, self.repo, "browser")[0])
+
+        for log in (
+            wait + b"heavy-gate: admitted valkama:browser-suite after 125 s: profile changed\n",
+            b"Running 12 tests using 4 workers\n" + wait,
+            wait + b"one test started\n",
+            b"heavy-gate: waiting for room for valkama:browser-suite",
+            b"",
+        ):
+            with self.subTest(log=log):
+                _, said = stop(log)
+                self.assertNotIn("not recorded", said)
+                self.assertEqual(-1, self.recorded()["steps"][-1]["exit"])
+        self.assertEqual(run_record.FAILED, self.checked(self.out, self.repo)[0])
+
     def test_a_run_whose_tests_ran_and_failed_is_recorded_and_its_rerun_goes_beside_it(
         self,
     ) -> None:
@@ -911,6 +965,38 @@ class RefusedBeforeStartTests(unittest.TestCase):
         # The gate itself says it after its name, as its `say` writes every line.
         gate = f"heavy-gate: no room for valkama:browser-suite: {lines[0].split(': ', 1)[1]}"
         self.assertEqual(gate, run_record.refused_before_start(code, gate.encode()))
+
+    def test_a_wait_line_is_not_a_queued_cancellation_on_an_ordinary_exit(self) -> None:
+        line = b"heavy-gate: waiting for room for valkama:browser-suite (4 s so far): memory"
+        for code in (0, 1, 2, 75, 127):
+            self.assertIsNone(run_record.refused_before_start(code, line))
+        for code in (-1, -2, -9, -15, 0xFFFFFFFF, 0xC000013A):
+            self.assertEqual(line.decode(), run_record.refused_before_start(code, line))
+        admitted = b"heavy-gate: admitted valkama:browser-suite after 3 s: testing\n"
+        self.assertIsNone(run_record.refused_before_start(-1, admitted + line))
+        self.assertIsNone(
+            run_record.refused_before_start(
+                75, admitted + b"no room for valkama:browser-suite: busy\n"
+            )
+        )
+
+    def test_busy_earlier_lock_after_the_machine_lease_can_still_prevent_a_start(self) -> None:
+        admission = (
+            "heavy-gate: admitted valkama:browser-suite after 0 s: no profile yet,"
+            " machine 1.0 of 8 busy, alone"
+        )
+        lines: list[str] = []
+        reason = "the earlier branches' heavy-test lock C:/T/a.lock: it is held by pid 12"
+        code = heavy_gate._no_room("browser-suite", reason, lines.append)
+        denied = lines[0]
+        report = f"{admission}\r\n{denied}\r\n".encode()
+        self.assertEqual(denied, run_record.refused_before_start(code, report))
+        took = legacy_lock.admission_line(0, 1, Path("C:/T/a.lock"))
+        for before in (took, "running tests", admission):
+            ran = f"{admission}\n{before}\n{denied}\n".encode()
+            self.assertIsNone(run_record.refused_before_start(code, ran))
+        other = report.replace(b"no room for valkama:browser-suite", b"no room for valkama:other")
+        self.assertIsNone(run_record.refused_before_start(code, other))
 
     def test_only_the_runners_codes_are_declared(self) -> None:
         self.assertEqual({2, heavy_gate.EXIT_NO_ROOM}, set(run_record.REFUSED_BEFORE_START))

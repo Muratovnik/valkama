@@ -185,6 +185,21 @@ program first on `PATH` for that step (`release.program_environment`). When
 semgrep installs on the Python of `.venv` again, its pin can move back into
 `requirements-dev.txt` and its declaration go.
 
+Prepare the integrated bundle before recording the history audit, gates or
+browser runs. This step belongs to the integrator after merging the sources.
+
+1. Start on a clean integrated head with matching dependencies. If a web build
+   input changed, run `npm --prefix web run build` outside the verification
+   record. Stop on failure. Inspect `git status --porcelain --untracked-files=all`
+   and the diff. Investigate any change outside `web/dist` before continuing.
+2. If the bundle changed, stage only `web/dist` with `git add -A -- web/dist`
+   and follow the staged audit, inspection and commit procedure in `AGENTS.md`
+   in one step. Use a `build(web)` subject. Skip the commit if nothing changed.
+3. Confirm a clean tree and start a fresh record directory for the resulting
+   head. Run the required checks, including the listed web build. If the build
+   changes the tree again, stop and investigate why it differs. A record that
+   changed its own tree cannot certify it. Keep the original logs.
+
 `python tests/isolated.py gates --out DIR` runs the `AGENTS.md` list from that
 venv in one call: only the child sees the redirected `HOME`, `USERPROFILE`,
 `LOCALAPPDATA`, `APPDATA` and `VALKAMA_DB`, and every step's exit code counts.
@@ -255,6 +270,23 @@ suite the chain needs run again, as `check --help` says; the `server-` specs
 of a list run apart, with `--project=server` and `VALKAMA_BROWSER_STORE`
 naming an empty directory.
 
+After a change, keep the original record and give `check` both records.
+
+- After a change confined to Python files in `tests/`, rerun every failed
+  unittest module and every module the change reaches, including importers of
+  a changed helper. Use the same interpreter. This requires a complete failure
+  summary. Repeat the original run after a product change or an early exit.
+- A wider passing `test:unit:files` selection covers a touched one when it
+  names every earlier file explicitly. Use literal paths without filters.
+- For a shared browser input change, batches of `test:browser:allowed` must
+  pass every current spec for that run, with the same options apart from the
+  list. Keep the default selection and omit filters. A missing spec still
+  requires a rerun.
+
+If interrupted while waiting for the gate, retry in the same directory.
+The recorder leaves out a cancelled wait when the log contains only
+gate progress and an optional runner preamble. Check the record before retrying.
+
 Heavy runs beside one another fail tests that pass alone, so each goes through
 the machine's heavy-process gate, `heavy-gate`, which Host Runtime installs with
 its `heavy-gate.json` in `%USERPROFILE%/.agent-host-runtime/bin`.
@@ -270,12 +302,11 @@ the 8 workers it wants or the count the caller gave; `browser-suite`,
 runs of its kind and size used, beside others while the machine has room.
 In an agent's session a run that finds no room exits 75 at once and says why;
 `HEAVY_GATE_WAIT=1` makes it wait instead, saying why every minute.
-`windows/release.py check` sets that for all its stages before the first one,
-unless its caller set `HEAVY_GATE_WAIT=0`: a refusal after minutes of stages
-throws them all away. Its leases
-are the OS's: they go with a run that dies. `heavy-gate mode serial` lets one
-heavy run in at a time across the machine, and `heavy-gate mode measured` goes
-back. Where no gate is installed, the run goes direct and says so. The gate's
+`windows/release.py check` and `tests/isolated.py gates` set it for all stages
+before the first one unless the caller sets `HEAVY_GATE_WAIT=0`. A late refusal
+would waste the work of earlier stages. The OS releases the lease when a run dies.
+`heavy-gate mode serial` lets one heavy run in at a time across the machine,
+and `heavy-gate mode measured` goes back. Where no gate is installed, the run goes direct and says so. The gate's
 hook refuses a heavy command started outside it, naming the command to run.
 In a subagent's call it also refuses a run of the whole suite, the `integration`
 or `release` level of the "Checks" section in `AGENTS.md`, and names the
@@ -314,7 +345,7 @@ gone, `tests/legacy_lock.py` keeps them and a gated run apart: a run takes its
 lease first and then that lock's byte shared, with an entry in `<lock>.runs/`
 counting the cores of its profile, or the whole machine where the gate counts
 it so, so an earlier run sees it and waits. An earlier run that holds the whole machine keeps
-a gated run out: it refuses with 75 in an agent's session, or waits under its
+a gated run out. The run refuses with 75 in no-wait mode or waits under its
 lease and says so:
 
 ```text
