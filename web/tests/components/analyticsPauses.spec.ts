@@ -207,6 +207,13 @@ describe('the pauses section', () => {
     // Each word of a heading is a box of its own, so a model id goes to the next line whole.
     const words = block(page, 'claude')?.findAll('.level-heading .whole-word') ?? []
     expect(words.map((one) => one.text())).toContain('claude-sonnet-4-5')
+    const chart = block(page, 'claude')?.get('figure')
+    expect(chart?.attributes('aria-label')).toContain('Requests by pause length')
+    expect(chart?.findAll('.ranked-value').map((cell) => cell.text())).toEqual(['10', '4'])
+    expect(
+      chart?.findAll('.ranked-bar').map((bar) => (bar.element as HTMLElement).style.inlineSize),
+    ).toEqual(['100%', '40%'])
+    await chooseWait(page, 'Table')
     const claude = block(page, 'claude')
     expect(claude?.findAll('tbody tr').map((one) => one.attributes('data-bucket'))).toEqual([
       '0-4m',
@@ -236,6 +243,7 @@ describe('the pauses section', () => {
     ])
     stubAnalyticsReads(usage, undefined, () => pausesAnswer(sample))
     const page = await mountAnalytics({ routeState: { by: 'pauses' } })
+    await chooseWait(page, 'Table')
     expect(line(page, 'claude', first.bucket).at(-1)).toMatch(/0/)
     expect(line(page, 'claude', second.bucket).at(-1)).toBe('No price')
     expect(line(page, 'claude', 'total').at(-1)).toContain('10 of 14 priced')
@@ -248,6 +256,7 @@ describe('the pauses section', () => {
     expect(environments(page)).toEqual([
       'Claude Code · main session · claude-sonnet-4-5 · subscription',
     ])
+    await chooseWait(page, 'Table')
     expect(line(page, 'claude', '60-70m').slice(0, 2)).toEqual(['1', '10%'])
     expect(
       block(page, 'claude')

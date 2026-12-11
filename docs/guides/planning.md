@@ -67,9 +67,13 @@ What makes a card honest about its own progress:
   moves one by hand, as a registered project and a hash. The card lists them
   as its `commits`, and `GET /api/commit?repository=<id>&hash=<hash>` shows
   one from its project's repository. A commit is not a ref: `refs` refuses
-  the kind `commit`. Open an attached commit, choose **Show changes**, then
-  choose a file. The patch compares this commit with its first parent. It
-  excludes uncommitted edits. A root commit compares with an empty tree.
+  the kind `commit`. Open an attached commit with a full hash to list its
+  files. Select a file to see the patch against the first parent. The two
+  line numbers refer to the parent and the commit. A root commit compares
+  with an empty tree. A short hash still opens the summary.
+  **Open working copy** opens the file as it exists locally today. It can
+  include later edits. The patch stays tied to the commit. The link appears
+  only when Valkama can resolve the file and open it.
   Append `&view=changes` to the same URL with the full attached hash to
   list up to 250 files. Append `&file=<encoded-path>` to read one listed
   file. Each Git response stops at 192 KiB. The view flags partial results
@@ -188,7 +192,14 @@ question or answer when the local store can prove the author. An answer can
 come from a different session. A person's name and an unverified name stay
 plain text. The session a question is about does not identify its author.
 
-The viewer starts at the recent end of a Claude Code or Codex journal. Load
+When a session has a readable journal, the link opens the conversation
+directly. The header offers the actions available for that session. In a
+browser, **Copy the command** puts the command on the clipboard. You can
+open **Session details** from a session link to check the full identifier
+and return to the same conversation.
+
+The viewer formats Markdown in messages and keeps tool output as text.
+It starts at the recent end of a Claude Code or Codex journal. Load
 earlier entries to go back. Expand a tool entry for more text. A child session
 opens in the same panel, with a way back to the parent. An active session
 receives updates while you read. Opening the transcript never resumes the client

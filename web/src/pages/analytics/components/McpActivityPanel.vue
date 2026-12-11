@@ -106,6 +106,7 @@ const measures = [
   ['without_usage', 'missing'],
   ['partial_sessions', 'partialCount'],
 ] as const
+const isNumeric = (column: string) => column === 'writes' || column === 'tunnel'
 const stamp = (at: string) => d(new Date(at), 'activity')
 type ActivityRow = McpActivity['rows'][number]
 const keyOf = (row: ActivityRow) => JSON.stringify([row.session_id, row.work_item_id])
@@ -130,9 +131,9 @@ defineExpose({ choices: computed(() => data.value?.choices) })
   <PanelLevel
     level="section"
     :title="t('mcpActivity.heading')"
+    :about="[t('mcpActivity.intro'), t('mcpActivity.tunnelNote'), t('mcpActivity.periodNote')]"
   >
     <template #beside><SectionScope /></template>
-    <p class="mcp-explanation">{{ t('mcpActivity.intro') }}</p>
     <p
       v-if="!readable"
       role="status"
@@ -222,9 +223,6 @@ defineExpose({ choices: computed(() => data.value?.choices) })
               })
             }}
           </p>
-          <p class="mcp-explanation">
-            {{ t('mcpActivity.tunnelNote') }} {{ t('mcpActivity.periodNote') }}
-          </p>
           <PanelLevel
             level="group"
             :title="t('mcpActivity.tools')"
@@ -236,8 +234,19 @@ defineExpose({ choices: computed(() => data.value?.choices) })
             >
               <thead>
                 <tr>
-                  <th scope="col">{{ t('mcpActivity.tool') }}</th>
-                  <th scope="col">{{ t('mcpActivity.writes') }}</th>
+                  <th
+                    scope="col"
+                    class="chart-cell chart-heading"
+                  >
+                    {{ t('mcpActivity.tool') }}
+                  </th>
+                  <th
+                    scope="col"
+                    class="chart-cell chart-heading"
+                    data-numeric="true"
+                  >
+                    {{ t('mcpActivity.writes') }}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -247,11 +256,16 @@ defineExpose({ choices: computed(() => data.value?.choices) })
                 >
                   <th
                     scope="row"
-                    class="mcp-tool"
+                    class="chart-cell chart-name mcp-tool"
                   >
                     {{ tool.tool }}
                   </th>
-                  <td>{{ n(tool.writes) }}</td>
+                  <td
+                    class="chart-cell"
+                    data-numeric="true"
+                  >
+                    {{ n(tool.writes) }}
+                  </td>
                 </tr>
               </tbody>
             </ChartTable>
@@ -279,6 +293,8 @@ defineExpose({ choices: computed(() => data.value?.choices) })
                     ]"
                     :key="col"
                     scope="col"
+                    class="chart-cell chart-heading"
+                    :data-numeric="isNumeric(col)"
                   >
                     {{ t(`mcpActivity.${col}`) }}
                   </th>
@@ -289,13 +305,16 @@ defineExpose({ choices: computed(() => data.value?.choices) })
                   v-for="row in data.rows"
                   :key="keyOf(row)"
                 >
-                  <th scope="row">
+                  <th
+                    scope="row"
+                    class="chart-cell chart-name"
+                  >
                     <SessionStart
                       v-if="row.session_id"
                       :session="row.session_id"
                     /><template v-else>{{ t('mcpActivity.noSession') }}</template>
                   </th>
-                  <td>
+                  <td class="chart-cell">
                     <RichInlines
                       v-if="row.work_item_id && row.reference"
                       :nodes="[
@@ -307,13 +326,23 @@ defineExpose({ choices: computed(() => data.value?.choices) })
                       ]"
                     /><template v-else>{{ missingTask(row) }}</template>
                   </td>
-                  <td>{{ row.client || t('mcpActivity.unknown') }}</td>
-                  <td>{{ n(row.writes) }}</td>
-                  <td>{{ n(row.tunnel_writes) }}</td>
-                  <td>
+                  <td class="chart-cell">{{ row.client || t('mcpActivity.unknown') }}</td>
+                  <td
+                    class="chart-cell"
+                    data-numeric="true"
+                  >
+                    {{ n(row.writes) }}
+                  </td>
+                  <td
+                    class="chart-cell"
+                    data-numeric="true"
+                  >
+                    {{ n(row.tunnel_writes) }}
+                  </td>
+                  <td class="chart-cell">
                     {{ measurement(row) }}
                   </td>
-                  <td>
+                  <td class="chart-cell">
                     <time
                       v-if="row.last_at"
                       :datetime="row.last_at"
@@ -336,6 +365,8 @@ defineExpose({ choices: computed(() => data.value?.choices) })
     </PlatformStatePanel>
   </PanelLevel>
 </template>
+<style scoped src="@/shared/ui/chartTable.css"></style>
+
 <style scoped>
 .mcp-read-count,
 .mcp-report,
@@ -359,16 +390,22 @@ defineExpose({ choices: computed(() => data.value?.choices) })
 }
 
 .mcp-measures {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--space-5);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-2);
   margin: 0;
 }
 
 .mcp-measure {
+  display: grid;
+  gap: var(--space-2);
+  align-content: space-between;
   min-width: 0;
+  padding: var(--space-3);
   color: var(--color-text-muted);
   font: var(--font-detail);
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
 }
 
 .mcp-figure {

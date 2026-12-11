@@ -3,6 +3,7 @@
  * sessions the server knows. Each links only once it resolves, and is text
  * otherwise.
  */
+import { ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
@@ -29,6 +30,7 @@ const session = '0f8fad5b-d9cb-469f-a165-70867728950e'
 const target = { space_ref: space, reference: 'MAIN-12', writable: true }
 
 function mountShell(source: string) {
+  const current = ref(0)
   const openTarget = vi.fn()
   const openSession = vi.fn()
   const say = vi.fn()
@@ -38,6 +40,7 @@ function mountShell(source: string) {
       props: { source: { type: String, required: true } },
       setup() {
         useAppReferenceLinks({
+          source: () => current.value,
           primaryScope: () => space.data_scope_id,
           spaces: () => [
             {
@@ -60,7 +63,7 @@ function mountShell(source: string) {
       global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
     },
   )
-  return { wrapper, openTarget, openSession, say }
+  return { wrapper, openTarget, openSession, say, current }
 }
 
 /** A search row for one reference, as the global search answers it. */
@@ -95,6 +98,30 @@ describe('the shell layer of reference links', () => {
   beforeEach(() => {
     vi.mocked(fetchSessionContext).mockReset()
     vi.mocked(searchGlobalPlanningWorkItems).mockReset()
+  })
+
+  it('discards late links after a second press or a change of reader', async () => {
+    const { wrapper, openTarget, say, current } = mountShell('MAIN-12 and MAIN-13')
+    const links = wrapper.findAll('.rich-reference')
+    const deliver: ((value: GlobalPlanningSearch) => void)[] = []
+    vi.mocked(searchGlobalPlanningWorkItems).mockImplementation(
+      () =>
+        new Promise<GlobalPlanningSearch>((resolve) => {
+          deliver.push(resolve)
+        }),
+    )
+    await links[0].trigger('click')
+    await links[1].trigger('click')
+    deliver[1](search([found('MAIN-13')]))
+    deliver[0](search([found('MAIN-12')]))
+    await flushPromises()
+    expect(openTarget).toHaveBeenCalledExactlyOnceWith({ ...target, reference: 'MAIN-13' })
+    await links[0].trigger('click')
+    current.value++
+    deliver[2](search([found('MAIN-12')]))
+    await flushPromises()
+    expect(openTarget).toHaveBeenCalledTimes(1)
+    expect(say).not.toHaveBeenCalled()
   })
 
   it('links an item of a known space and opens what the search finds for it exactly', async () => {

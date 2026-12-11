@@ -214,7 +214,7 @@ const filterDimensions = computed<UsageDimension[]>(() =>
 
 /** The page's sections, the name of the one on show and the rail's tiles (`usePageSections`). */
 const { sections, sectionName, tiles } = usePageSections({
-  dimensions: () => filterDimensions.value,
+  dimensions: () => USAGE_DIMENSIONS,
   shown: () => view.value.by,
   tiles: () => ({
     ...usageTiles.value,
@@ -401,6 +401,7 @@ const emptyDescription = computed(() => {
         class="analytics-page-rail"
         :label="t('analytics.frame.sections')"
         :list="narrowScreen"
+        :project-scoped="Boolean(projectId)"
         :sections="sections"
         :selected="view.by"
         :tiles="tiles"
@@ -430,18 +431,6 @@ const emptyDescription = computed(() => {
             />
             {{ t('analytics.frame.back') }}
           </VButton>
-        </div>
-        <div
-          v-if="overview && mcpReadable"
-          class="analytics-mcp-link"
-        >
-          <VButton
-            variant="text"
-            size="compact"
-            :data-open-section="MCP_ACTIVITY_SECTION"
-            @click="openFromCard(MCP_ACTIVITY_SECTION)"
-            >{{ t('mcpActivity.heading') }}</VButton
-          >
         </div>
         <McpActivityPanel
           v-if="view.by === MCP_ACTIVITY_SECTION"
@@ -494,6 +483,23 @@ const emptyDescription = computed(() => {
           :empty-description="emptyDescription"
           @retry="read.retry"
         >
+          <template
+            v-if="
+              overview &&
+              mcpReadable &&
+              read.state.value.status === 'empty' &&
+              read.state.value.reason === 'analytics.empty.title'
+            "
+            #action
+          >
+            <VButton
+              variant="text"
+              size="compact"
+              :data-open-section="MCP_ACTIVITY_SECTION"
+              @click="openFromCard(MCP_ACTIVITY_SECTION)"
+              >{{ t('mcpActivity.heading') }}</VButton
+            >
+          </template>
           <template #default="{ payload }">
             <OverviewPanel
               v-if="overview"

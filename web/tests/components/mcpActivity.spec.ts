@@ -106,7 +106,15 @@ describe('MCP activity', () => {
         expect(part.text()).toContain(messages[locale].mcpActivity.noSession)
         expect(part.text()).toContain(messages[locale].mcpActivity.noItem)
         expect(part.text()).toContain(messages[locale].mcpActivity.noUsage)
-        expect(part.text()).toContain(messages[locale].mcpActivity.tunnelNote)
+        const help = part.get('button[aria-controls]')
+        const tip = () => document.querySelector('[role="tooltip"]')
+        expect(part.text()).not.toContain(messages[locale].mcpActivity.tunnelNote)
+        expect(tip()).toBeNull()
+        await help.trigger('click')
+        expect(tip()?.textContent).toContain(messages[locale].mcpActivity.tunnelNote)
+        expect(tip()?.textContent).toContain(messages[locale].mcpActivity.periodNote)
+        await help.trigger('click')
+        expect(tip()).toBeNull()
         response = structuredClone(envelope)
         response.activity.total.measured_pairs = 1
         response.activity.rows[0].measured_pairs = 1
@@ -167,7 +175,10 @@ describe('MCP activity', () => {
       await flushPromises()
       expect(fetch).toHaveBeenCalledTimes(1)
       expect(part.find('dl').exists()).toBe(false)
-      await part.get('button').trigger('click')
+      const clear = part
+        .findAll('button')
+        .find((button) => button.text() === messages.en.mcpActivity.clear)
+      await clear?.trigger('click')
       expect(part.emitted('clear-unsupported')).toHaveLength(1)
       await part.setProps({ view: scoped, readable: false })
       await flushPromises()

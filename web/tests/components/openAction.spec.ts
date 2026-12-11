@@ -67,14 +67,14 @@ const stillHints = (wrapper: ReturnType<typeof mountAction>) =>
     .filter((hinted) => hinted.attributes('data-tooltip-kind') !== 'clipped')
     .map((hinted) => hinted.attributes('data-tooltip'))
 
-function always(choice: string) {
+function always(choice: string, command = '') {
   localStorage.setItem(
     'valkama-settings',
     JSON.stringify({
       ...DEFAULT_SETTINGS,
       sessions: {
         ...DEFAULT_SETTINGS.sessions,
-        claude: { ...DEFAULT_SETTINGS.sessions.claude, always: choice },
+        claude: { ...DEFAULT_SETTINGS.sessions.claude, always: choice, command },
       },
     }),
   )
@@ -211,7 +211,40 @@ describe('what stands before any press', () => {
       expect(read(wrapper).name).toBe(name)
       expect(read(wrapper).title).toBe(title)
       wrapper.unmount()
+      const reader = mountAction(
+        {
+          executor: executor(terminal, 'live'),
+          name: undefined,
+          action,
+          destination: true,
+          transcript: false,
+        },
+        locale,
+      )
+      await flushPromises()
+      expect(read(reader).name).toBe(title)
+      expect(reader.get('.open-action-name').text()).toBe(title)
+      reader.unmount()
     }
+  })
+
+  it('names a single browser copy step in the reader', async () => {
+    answerPlans(
+      plan(terminal, { ...terminal, source: 'recorded' }, [{ kind: 'copy', text: 'resume' }]),
+    )
+    const wrapper = mountAction({
+      executor: executor(terminal),
+      name: undefined,
+      action: 'Open session',
+      destination: true,
+      transcript: false,
+    })
+    await flushPromises()
+    const button = wrapper.get('button.open-action')
+    expect(button.attributes('aria-label')).toBe('Copy the command')
+    expect(button.text()).toBe('Copy the command')
+    expect(hintOf(button)).toBe('Copy the command')
+    wrapper.unmount()
   })
 
   it('says running in a terminal before any plan has answered', () => {
@@ -350,7 +383,7 @@ describe('"always open in" is named while it is on', () => {
   })
 
   it('the owner’s own command takes no plan and says it is the setting', async () => {
-    always('custom')
+    always('custom', 'tool {session}')
     const reads = answerPlans({})
     const wrapper = mountAction({ executor: executor(desktop) })
     await flushPromises()

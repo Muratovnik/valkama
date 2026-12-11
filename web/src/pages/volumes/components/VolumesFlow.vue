@@ -2,7 +2,7 @@
 /**
  * How work flowed in the period: how many tasks came in and came to a close, the owner's
  * decisions made in the interface and the commits of a known repository, for the whole period
- * and day by day, oldest first, the days adding up to the period's figures. Over them the pace of
+ * and day by day, newest first, the days adding up to the period's figures. Over them the pace of
  * the scope's tasks in a chain's words (`useChainForecast`): what the last days added and closed,
  * and what closing them all asks a day. The pace's days are the reader's, as the read counts them.
  *
@@ -56,6 +56,21 @@ const days = computed(() =>
     return { ...day, label: dayWords.value.format(new Date(year, month - 1, date)) }
   }),
 )
+/** A shared scale for task counts; decisions and commits have their own units. */
+const peaks = computed(() => {
+  const top = { created: 0, closed: 0, decisions: 0, commits: 0 }
+  for (const day of props.flow.days) {
+    for (const key of MEASURES) top[key] = Math.max(top[key], day[key])
+  }
+  top.created = top.closed = Math.max(top.created, top.closed)
+  return top
+})
+
+function barWidth(day: (typeof days.value)[number], measure: (typeof MEASURES)[number]) {
+  const peak = peaks.value[measure]
+  return peak ? `${(100 * day[measure]) / peak}%` : '0%'
+}
+
 const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
 </script>
 
@@ -127,6 +142,13 @@ const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
             data-numeric="true"
             :data-measure="measure"
           >
+            <span
+              class="volumes-flow-level"
+              aria-hidden="true"
+              :style="{
+                width: barWidth(day, measure),
+              }"
+            />
             {{ day[measure] }}
           </td>
         </tr>
@@ -173,6 +195,19 @@ const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
 .volumes-flow-pace {
   margin: 0;
   color: var(--color-text-muted);
+}
+
+.volumes-flow-days .volumes-figure[data-measure] {
+  position: relative;
+}
+
+.volumes-flow-level {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  height: var(--space-1);
+  background: var(--color-accent);
+  border-radius: var(--radius-control);
 }
 
 /* A long period's days scroll in the table's own frame rather than lengthening the page. */

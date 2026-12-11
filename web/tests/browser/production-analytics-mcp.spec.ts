@@ -3,7 +3,7 @@ import { expect } from '@playwright/test'
 import { mcpActivityMessages } from '@/shared/i18n/mcpActivityMessages.ts'
 
 import { filterParts, openDimension } from './analyticsFilter.ts'
-import { openPanel, pageAt, serve } from './analyticsPage.ts'
+import { openPanel, pageAt, serve, WORLD } from './analyticsPage.ts'
 import { test } from './test.ts'
 
 for (const [locale, width] of [
@@ -130,6 +130,11 @@ for (const [locale, width, dimension, search, filter, id] of [
     await openPanel(page, pageAt())
     await page.locator('[data-open-section="mcp_activity"]').click()
     await expect(page.getByText(mcpActivityMessages[locale].cut)).toBeVisible()
+    const tools = page.getByRole('table', { name: mcpActivityMessages[locale].tools })
+    await expect(tools.getByRole('columnheader').first()).toHaveCSS('text-align', 'start')
+    await expect(tools.getByRole('rowheader').first()).toHaveCSS('text-align', 'start')
+    await expect(tools.getByRole('columnheader').last()).toHaveCSS('text-align', 'end')
+    await expect(tools.getByRole('cell').first()).toHaveCSS('text-align', 'end')
     const menu = await openDimension(page, dimension)
     await filterParts(page).field.fill(search)
     const choice = menu.getByRole('option', { name: new RegExp(search, 'u') })
@@ -144,3 +149,12 @@ for (const [locale, width, dimension, search, filter, id] of [
     ).toBeLessThanOrEqual(1)
   })
 }
+
+test('a populated overview has one MCP destination in the section navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await serve(page, WORLD)
+  await openPanel(page, pageAt())
+  await expect(page.locator('.spending-tiles')).toBeVisible()
+  await expect(page.locator('.analytics-panel [data-open-section="mcp_activity"]')).toHaveCount(0)
+  await expect(page.locator('.analytics-rail [data-section="mcp_activity"]')).toBeVisible()
+})

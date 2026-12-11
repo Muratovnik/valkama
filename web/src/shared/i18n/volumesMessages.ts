@@ -7,6 +7,7 @@
 export const volumesMessages = {
   en: {
     title: 'Volumes',
+    sections: { label: 'Show sections', all: 'All sections' },
     period: {
       label: 'Period',
       today: 'Today',
@@ -146,6 +147,7 @@ export const volumesMessages = {
   },
   ru: {
     title: 'Объёмы',
+    sections: { label: 'Показать разделы', all: 'Все разделы' },
     period: {
       label: 'Период',
       today: 'Сегодня',

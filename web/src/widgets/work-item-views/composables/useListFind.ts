@@ -93,12 +93,17 @@ interface Drawn {
 }
 const NONE_DRAWN: Drawn = { found: null, others: [] }
 
+/** A tree keeps the id on the row, including group headings with no card button. */
+function rowId(row: HTMLElement) {
+  return row.dataset.id ?? row.querySelector<HTMLElement>('.list-open')?.dataset.id
+}
+
 /** The matches the list's drawn rows hold: the current one, and every other. */
 function drawnMatches(element: HTMLElement, term: string, now: ListMatch | null): Drawn {
   const others: Range[] = []
   let found: Range | null = null
-  for (const row of element.querySelectorAll(ROWS)) {
-    const id = row.querySelector<HTMLElement>('.list-open')?.dataset.id
+  for (const row of element.querySelectorAll<HTMLElement>(ROWS)) {
+    const id = rowId(row)
     for (const [nth, range] of rangesIn(row, term).entries()) {
       if (now && id === now.id && nth === now.nth) found = range
       else others.push(range)
@@ -144,9 +149,9 @@ export function useListFind<Row>({ bar, focusBar, key, list, root, rows, words }
     const element = root.value
     if (!element) return 0
     const head = element.querySelector('th.list-head')?.getBoundingClientRect().bottom ?? 0
-    for (const row of element.querySelectorAll(ROWS)) {
+    for (const row of element.querySelectorAll<HTMLElement>(ROWS)) {
       if (row.getBoundingClientRect().bottom <= head) continue
-      const id = row.querySelector<HTMLElement>('.list-open')?.dataset.id
+      const id = rowId(row)
       const place = id === undefined ? -1 : list.placeOf(id)
       if (place >= 0) return place
     }
@@ -299,7 +304,7 @@ export function useListFind<Row>({ bar, focusBar, key, list, root, rows, words }
     const target =
       returnTo?.isConnected === true
         ? returnTo
-        : root.value?.querySelector<HTMLElement>('.list-open[tabindex="0"]')
+        : root.value?.querySelector<HTMLElement>('tbody [data-id][tabindex="0"]')
     returnTo = null
     target?.focus({ preventScroll: true })
   }

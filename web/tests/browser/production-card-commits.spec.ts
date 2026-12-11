@@ -26,7 +26,12 @@ const commit = (repository: string, name: string, hash: string, subject: string)
 })
 
 const COMMITS = [
-  commit('alpha', 'Alpha', 'a3cc0de4f1b2c3d4e5f6', 'build(web): rebuild the bundled UI'),
+  commit(
+    'alpha',
+    'Alpha',
+    'a3cc0de4f1b2c3d4e5f60718293a4b5c6d7e8f90',
+    'build(web): rebuild the bundled UI',
+  ),
   commit(
     'alpha-runtime',
     'Alpha Runtime',
@@ -49,16 +54,10 @@ for (const width of [1280, 390]) {
     await page.route('**/api/commit?*', (route) => {
       const query = new URL(route.request().url()).searchParams
       asked.push(query)
-      return route.fulfill({
-        json: {
-          kind: 'commit',
-          value: query.get('hash'),
-          resolved: true,
-          repository: query.get('repository'),
-          detail:
-            'a3cc0de4 worker-a\nbuild(web): rebuild the bundled UI\n web/dist/index.html | 2 +-',
-        },
-      })
+      const json = query.has('file')
+        ? { patch: '@@ -1 +1 @@\n-old\n+new', binary: false, truncated: false }
+        : { files: ['src/sample.ts'], base: '', truncated: false }
+      return route.fulfill({ json })
     })
     await page.goto(
       serializePlatformRoute({
@@ -95,12 +94,28 @@ for (const width of [1280, 390]) {
     expect(Math.max(...rights)).toBeLessThanOrEqual(edge + 0.5)
 
     // A press opens what git says of it, asked by its repository and its hash.
-    await rows.nth(0).locator('.commit-name').click()
+    const first = rows.nth(0)
+    const wordEdge = await first.getByRole('button').evaluate((button) => {
+      const words = document.createRange()
+      words.selectNodeContents(button)
+      return words.getBoundingClientRect().left
+    })
+    const subjectEdge = await first
+      .getByText('build(web): rebuild the bundled UI')
+      .evaluate((subject) => subject.getBoundingClientRect().left)
+    expect(Math.abs(wordEdge - subjectEdge)).toBeLessThanOrEqual(1)
+    await first.getByRole('button').click()
     const dialog = page.getByRole('dialog', { name: 'Commit' })
-    await expect(dialog).toContainText('web/dist/index.html')
+    const file = dialog.getByRole('button', { name: 'src/sample.ts' })
+    await expect(file).toBeVisible()
     expect(asked.map((query) => [query.get('repository'), query.get('hash')])).toEqual([
-      ['alpha', 'a3cc0de4f1b2c3d4e5f6'],
+      ['alpha', 'a3cc0de4f1b2c3d4e5f60718293a4b5c6d7e8f90'],
     ])
+    await file.click()
+    const patch = dialog.getByRole('region', { name: 'src/sample.ts' })
+    await expect(patch).toContainText('-old')
+    await expect(patch).toContainText('+new')
+    expect(asked.at(-1)?.get('file')).toBe('src/sample.ts')
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
   })

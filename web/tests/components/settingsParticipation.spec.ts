@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import SettingsParticipation from '@/pages/settings/components/SettingsParticipation.vue'
 
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
+import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 
 import readModel from '../fixtures/server/planning-read-model.json'
 import { participationDouble } from '../support/participationDouble.ts'
@@ -263,6 +264,24 @@ describe('the Participation tab', () => {
 
 describe('label rules', () => {
   const FLOW = { labels: { '': { flow: { ready: true, description: 'The main line of work' } } } }
+
+  it('keeps an existing rule when its name is entered again', async () => {
+    const { wrapper, writes } = mountTab(FLOW, null)
+    await flushPromises()
+    const picker = wrapper.getComponent(SearchCombobox)
+    expect(picker.props()).toMatchObject({
+      options: expect.arrayContaining([expect.objectContaining({ value: 'flow', disabled: true })]),
+    })
+    picker.vm.$emit('update:modelValue', [' flow '])
+    await flushPromises()
+    expect(writes).toEqual([])
+    expect(wrapper.get('[data-participation-label="flow"]').text()).toContain(
+      'The main line of work',
+    )
+    picker.vm.$emit('update:modelValue', ['docs'])
+    await flushPromises()
+    expect(writes).toEqual([{ space: null, label: 'docs', ready: true, description: null }])
+  })
 
   it('reads a label’s rule and changes it in the shared scope', async () => {
     const { wrapper, writes } = mountTab(FLOW, null)

@@ -30,7 +30,7 @@ export const transcriptMessages = {
     subagent: 'Subagent',
     ok: 'Succeeded',
     error: 'Failed',
-    live: 'Following updates',
+    details: 'Session details',
   },
   ru: {
     read: 'Читать переписку',
@@ -63,6 +63,6 @@ export const transcriptMessages = {
     subagent: 'Субагент',
     ok: 'Успешно',
     error: 'Ошибка',
-    live: 'Автообновление включено',
+    details: 'Сведения о сессии',
   },
 }

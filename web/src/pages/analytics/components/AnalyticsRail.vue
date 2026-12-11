@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * The sections of the Analytics page, the overview first and then a dimension each: where the
- * reader goes to see one of them in the panel beside the rail.
+ * The Analytics rail (data-analytics-rail) offers a destination (data-section) for each visible
+ * section. The buttons for changing their order never navigate.
  *
  * A section is a place on the page, so the rail is navigation — a landmark of buttons, the one on
  * show marked as the page — rather than a value chosen in a field. Every entry is a box at rest,
@@ -20,8 +20,11 @@
  * On a screen too narrow for the rail beside the panel the rail is the whole screen, a list whose
  * entries each lead on to their section, which their chevron says.
  */
-import { computed, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { useStorage } from '@vueuse/core'
+import { useSortable } from '@vueuse/integrations/useSortable'
 
 import RailTile from '@/pages/analytics/components/RailTile.vue'
 import type { RailTileModel } from '@/pages/analytics/composables/useRailTiles.ts'
@@ -29,6 +32,7 @@ import type { RailTileModel } from '@/pages/analytics/composables/useRailTiles.t
 import { isQuotaSection, OVERVIEW } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsSection } from '@/shared/api/analyticsAddress.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
@@ -41,6 +45,7 @@ const props = defineProps<{
   selected: AnalyticsSection
   /** Each section's figures; a section without them shows its name alone. */
   tiles: Partial<Record<AnalyticsSection, RailTileModel>>
+  projectScoped?: boolean
 }>()
 const emit = defineEmits<{ choose: [section: AnalyticsSection] }>()
 
@@ -69,13 +74,85 @@ function chartOf(section: AnalyticsSection) {
   return isQuotaSection(section) ? ('window' as const) : ('shares' as const)
 }
 
+const editing = ref(false)
+const editLabel = computed(() =>
+  t(editing.value ? 'analytics.rail.done' : 'analytics.rail.reorder'),
+)
+const isFirst = (index: number) => index === 0
+const isLast = (index: number) => index === sectionOrder.value.length - 1
+const stored = useStorage<string[]>('valkama-analytics-section-order', [])
+const sectionById = computed(() => new Map(props.sections.map((entry) => [entry.value, entry])))
+const fullOrder = computed(() => {
+  const sections = [...sectionById.value.keys()]
+  const saved: unknown = stored.value
+  if (!Array.isArray(saved)) return sections
+  const available = new Set(sections)
+  const ordered = saved.filter((value): value is AnalyticsSection => available.delete(value))
+  return [...ordered, ...available]
+})
+const sectionOrder = computed({
+  get() {
+    return props.projectScoped
+      ? fullOrder.value.filter((value) => value !== 'project')
+      : [...fullOrder.value]
+  },
+  set(order: AnalyticsSection[]) {
+    const next = [...order]
+    // A project-scoped page omits the project dimension. Keep its saved place on the global page.
+    const projectAt = fullOrder.value.indexOf('project')
+    if (projectAt >= 0 && !next.includes('project')) next.splice(projectAt, 0, 'project')
+    stored.value = next
+  },
+})
+
+const listElement = ref<HTMLElement | null>(null)
+const announcement = ref('')
+function announce(index: number) {
+  const section = props.sections.find((one) => one.value === sectionOrder.value[index])
+  if (section)
+    announcement.value = t('analytics.rail.position', {
+      name: section.label,
+      position: index + 1,
+      total: sectionOrder.value.length,
+    })
+}
+
+const sortable = useSortable(listElement, sectionOrder, {
+  disabled: true,
+  handle: '.rail-order-grip',
+  onEnd(event) {
+    const index = event.newIndex
+    if (index !== undefined && index !== event.oldIndex) {
+      void nextTick(() => announce(index))
+    }
+  },
+})
+watch(editing, (value) => sortable.option('disabled', !value))
+
+function move(index: number, by: -1 | 1, event: MouseEvent) {
+  const to = index + by
+  if (to < 0 || to >= sectionOrder.value.length) return
+  const ordered = [...sectionOrder.value]
+  const [picked] = ordered.splice(index, 1)
+  ordered.splice(to, 0, picked)
+  sectionOrder.value = ordered
+  const button = event.currentTarget
+  const focused = button instanceof HTMLElement && document.activeElement === button
+  void nextTick(() => {
+    announce(to)
+    if (focused && document.activeElement !== button) placeFocus(button)
+  })
+}
+
 /**
  * The sections with the figures each has, if any, the ids that name an entry by its name and
  * describe it by its figures, and the chart its tile draws: the overview's days, a dimension's
  * shares.
  */
 const entries = computed(() =>
-  props.sections.map((section) => {
+  sectionOrder.value.flatMap((value) => {
+    const section = sectionById.value.get(value)
+    if (!section) return []
     const tile = props.tiles[section.value]
     return {
       ...section,
@@ -102,18 +179,79 @@ defineExpose({ focusSelected })
     class="analytics-rail"
     :class="{ 'analytics-rail-whole': list }"
     :aria-label="label"
+    data-analytics-rail
   >
+    <div class="rail-tools">
+      <VButton
+        class="rail-order-toggle"
+        variant="text"
+        size="compact"
+        @click="editing = !editing"
+      >
+        {{ editLabel }}
+      </VButton>
+    </div>
+    <p
+      v-if="editing"
+      class="rail-order-help"
+    >
+      {{ t('analytics.rail.instructions') }}
+    </p>
+    <span
+      class="visually-hidden"
+      role="status"
+      >{{ announcement }}</span
+    >
     <!-- A list of rows: a tile's hint stands past the rail's edge, level with its entry,
          rather than under its bar and over the entry after it. -->
     <ul
+      ref="listElement"
       class="analytics-rail-list"
       data-hint-list="rows"
     >
       <li
-        v-for="section in entries"
+        v-for="(section, index) in entries"
         :key="section.value"
       >
+        <div
+          v-if="editing"
+          class="rail-order-row"
+        >
+          <span
+            class="rail-order-grip"
+            aria-hidden="true"
+          >
+            <VIcon
+              name="menu"
+              :size="16"
+            />
+          </span>
+          <span class="rail-order-name">{{ section.label }}</span>
+          <VButton
+            variant="ghost"
+            size="compact"
+            :aria-label="t('analytics.rail.earlier', { name: section.label })"
+            :aria-disabled="isFirst(index)"
+            icon
+            @click="move(index, -1, $event)"
+            ><VIcon
+              name="arrow-up"
+              :size="16"
+          /></VButton>
+          <VButton
+            variant="ghost"
+            size="compact"
+            :aria-label="t('analytics.rail.later', { name: section.label })"
+            :aria-disabled="isLast(index)"
+            icon
+            @click="move(index, 1, $event)"
+            ><VIcon
+              name="arrow-down"
+              :size="16"
+          /></VButton>
+        </div>
         <button
+          v-else
           type="button"
           class="analytics-rail-entry row-state boxed"
           :data-section="section.value"
@@ -198,6 +336,47 @@ defineExpose({ focusSelected })
   .analytics-rail-whole {
     padding-inline-start: var(--space-3);
   }
+}
+
+.rail-tools {
+  display: flex;
+  justify-content: flex-start;
+  margin-block-end: var(--space-2);
+}
+
+.rail-order-help {
+  max-inline-size: 24ch;
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+}
+
+.rail-order-row {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-card);
+}
+
+.rail-order-name {
+  flex: 1;
+  min-inline-size: 0;
+  padding-block: var(--space-2);
+  font: var(--font-name);
+  overflow-wrap: anywhere;
+}
+
+.rail-order-grip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--size-control-height);
+  min-block-size: var(--size-control-height);
+  color: var(--color-text-muted);
+  touch-action: none;
+  cursor: grab;
 }
 
 .analytics-rail-list {

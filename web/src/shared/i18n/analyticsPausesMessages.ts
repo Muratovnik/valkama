@@ -48,6 +48,8 @@ export const analyticsPausesMessages = {
     reportSource: 'Local transcripts · read {read}, missing {missing}. Report received {at}',
     noPrice: 'No price',
     partialPrice: '{cost} ({priced} of {total} priced)',
+    distributionHeading: 'Requests by pause length',
+    distribution: 'Requests by pause length · {environment}',
     table: '{environment}, by pause',
     heads: {
       pause: 'Pause',
@@ -110,6 +112,8 @@ export const analyticsPausesMessages = {
       'Локальные журналы · прочитано: {read}, недоступно: {missing}. Отчёт получен {at}',
     noPrice: 'Нет цены',
     partialPrice: '{cost} (оценено {priced} из {total})',
+    distributionHeading: 'Число запросов по длительности паузы',
+    distribution: 'Число запросов по длительности паузы · {environment}',
     table: '{environment}, по паузам',
     heads: {
       pause: 'Пауза',

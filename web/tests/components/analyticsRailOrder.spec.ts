@@ -1,0 +1,65 @@
+/** Moving sections changes only their order, including across scopes and revisits. */
+import { flushPromises } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { serveUsage } from '../fixtures/analytics.ts'
+import { mountAnalytics, stubAnalyticsReads } from '../support/analyticsReads.ts'
+
+const orderKey = 'valkama-analytics-section-order'
+
+beforeEach(() => {
+  localStorage.removeItem(orderKey)
+  stubAnalyticsReads((query) => serveUsage([], query))
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  localStorage.removeItem(orderKey)
+  document.body.replaceChildren()
+})
+
+describe('section order', () => {
+  it('keeps the hidden project dimension in place when first reordering inside a project', async () => {
+    const page = await mountAnalytics()
+    const order = () =>
+      page.findAll('[data-section]').map((entry) => entry.attributes('data-section'))
+    try {
+      const original = order()
+      expect(original).toContain('project')
+      await page.setProps({ projectId: 'rover' })
+      expect(order()).not.toContain('project')
+      await page.get('.rail-order-toggle').trigger('click')
+      await page.get('button[aria-label="Move Overview down"]').trigger('click')
+      await page.get('.rail-order-toggle').trigger('click')
+      await page.setProps({ projectId: null })
+      expect(order()).toEqual(['token_kind', 'overview', ...original.slice(2)])
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('moves a section without navigating and restores the order when reopened', async () => {
+    const page = await mountAnalytics()
+    try {
+      await page.get('.rail-order-toggle').trigger('click')
+      await page.get('button[aria-label="Move Overview down"]').trigger('click')
+      await flushPromises()
+      expect(page.get('.analytics-rail [role="status"]').text()).toMatch(/Overview, position 2 of/u)
+      await page.get('.rail-order-toggle').trigger('click')
+      const first = page.findAll('[data-section]').slice(0, 2)
+      expect(first.map((entry) => entry.attributes('data-section'))).toEqual([
+        'token_kind',
+        'overview',
+      ])
+      expect(first[1].attributes('aria-current')).toBe('page')
+    } finally {
+      page.unmount()
+    }
+    const reopened = await mountAnalytics()
+    try {
+      expect(reopened.findAll('[data-section]')[0].attributes('data-section')).toBe('token_kind')
+    } finally {
+      reopened.unmount()
+    }
+  })
+})

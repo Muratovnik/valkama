@@ -9,8 +9,6 @@ import { fetchPlanning } from '@/shared/api/planningApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { byUse } from '@/shared/lib/byUse.ts'
 
-type PlaceRecord = ReturnType<typeof useStoredRecord<LaunchPlace, 'launch'>>
-
 /**
  * What the participation tab reads from the space itself: where its launches run, and the
  * labels its work carries, which a label's rule is added from.
@@ -22,20 +20,25 @@ type PlaceRecord = ReturnType<typeof useStoredRecord<LaunchPlace, 'launch'>>
  */
 export function useSpacePlace(space: () => PlanningSpaceRef | null) {
   const failureText = useSettingFailureText()
-  const labels = shallowRef<readonly string[]>([])
-  const records = new Map<string, PlaceRecord>()
+  const records = new Map<string, ReturnType<typeof placeRecord>>()
 
-  function placeRecord(ref: PlanningSpaceRef): PlaceRecord {
-    return useStoredRecord<LaunchPlace, 'launch'>({
+  function placeRecord(ref: PlanningSpaceRef) {
+    // A slow answer for another space must never replace the current suggestions.
+    const labels = shallowRef<readonly string[]>([])
+    let latest = 0
+    const record = useStoredRecord<LaunchPlace, 'launch'>({
       read: async () => {
+        const request = ++latest
         const model = await fetchPlanning(ref)
         if (model.planning_space === null) throw new Error('the space is not there')
-        labels.value = byUse(model.work_items.flatMap((item) => item.labels))
+        if (request === latest)
+          labels.value = byUse(model.work_items.flatMap((item) => item.labels))
         return model.planning_space.launch_place
       },
       write: (place) => writeLaunchPlace(ref.space_key, place),
       failureText,
     })
+    return { ...record, labels }
   }
 
   const stored = computed(() => {
@@ -53,7 +56,6 @@ export function useSpacePlace(space: () => PlanningSpaceRef | null) {
   watch(
     () => stored.value,
     (next) => {
-      labels.value = []
       void next?.load()
     },
     { immediate: true },
@@ -63,7 +65,7 @@ export function useSpacePlace(space: () => PlanningSpaceRef | null) {
     /** Null until it has been read, and with no space chosen. */
     place: computed(() => stored.value?.record.value ?? null),
     loadFailed: computed(() => stored.value?.loadFailed.value ?? false),
-    labels: computed(() => labels.value),
+    labels: computed(() => stored.value?.labels.value ?? []),
     load: () => stored.value?.load(),
     choose: (place: LaunchPlace) => stored.value?.put('launch', place),
     failure: computed(() => stored.value?.failureOf('launch') ?? ''),

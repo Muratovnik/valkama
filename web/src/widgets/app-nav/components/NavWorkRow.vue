@@ -8,7 +8,8 @@
  * goal before its title.
  *
  * An item's row is one link to its card and a session's row is one button that opens the
- * session through the list's one opener (`useRowOpen`), whose panel outlives the row: its box
+ * local conversation, with its native opener in the reader; an unsupported client uses the native
+ * opener directly (`useRowOpen`). The link's box
  * is stretched over the whole row, so a press anywhere on it acts, and an item's link is an
  * address, so a press with a modifier opens it elsewhere as any link does. The lead is one width on every row, so the signs stand in one column and
  * the numbers in the next (`NavWorkTree`). On a phone a closed item with no sign has no lead
@@ -47,9 +48,12 @@ import { rowHidden, rowSentence, rowTitle, secondLine } from '@/widgets/app-nav/
 
 import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 
+import { clientGlyph } from '@/entities/work-item/utils/facetExecutor.ts'
+
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { liveSign } from '@/shared/lib/liveSign.ts'
+import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
@@ -132,7 +136,7 @@ const opens = computed(() => {
   return executor?.session && !row.value?.fading ? { ...executor, session: executor.session } : null
 })
 /** The rail keeps the pin's column on every row, filled or not. */
-const pinKept = computed(() => !touch.value && !pinShown.value)
+const pinKept = computed(() => !touch.value && !pinShown.value && !readableSession.value)
 /** A closed item on a phone has no sign, so its lead has nothing to hold: it goes. */
 const leadless = computed(
   () => touch.value && row.value?.is_terminal === true && sign.value === null,
@@ -148,20 +152,27 @@ const rowClass = computed(() => ({
 }))
 
 const opener = useRowOpen()
+const reader = useTranscriptOpening()
+const readableSession = computed(
+  () => session.value && reader.open && reader.local() && session.value.executor.family !== 'other',
+)
 /** A session's row as the list's opener knows it. */
+const linkLabel = computed(() =>
+  readableSession.value ? t('transcript.readFor', { name: sentence.value }) : sentence.value,
+)
 const pressKey = computed(() => `session:${session.value?.session ?? ''}`)
 /** The link's own: an item's address and whether it is on show, a session's glyph and press. */
 const link = computed(() =>
   row.value === null
     ? ({
         'tag': 'button',
-        'glyph': true,
+        'glyph': clientGlyph(session.value?.executor.family || 'other'),
         'type': 'button',
         'aria-busy': opener.busy(pressKey.value) || undefined,
       } as const)
     : ({
         'tag': 'a',
-        'glyph': false,
+        'glyph': null,
         'href': href.value,
         'aria-current': props.current ? 'page' : undefined,
       } as const),
@@ -171,6 +182,10 @@ const link = computed(() =>
 function press(event: MouseEvent) {
   if (session.value !== null) {
     const { executor, session: id } = session.value
+    if (readableSession.value && reader.open) {
+      reader.open({ session_id: id, ...(executor.family ? { client: executor.family } : {}) })
+      return
+    }
     opener.press({
       key: pressKey.value,
       name: title.value,
@@ -200,7 +215,7 @@ function press(event: MouseEvent) {
     <NavWorkLink
       v-bind="link"
       class="nav-row-link"
-      :aria-label="sentence"
+      :aria-label="linkLabel"
       :detail="detail"
       :goal="goal"
       :led="!leadless"
@@ -224,12 +239,12 @@ function press(event: MouseEvent) {
       </span>
     </NavWorkLink>
     <TranscriptAction
-      v-if="session || opens"
+      v-if="opens"
       class="nav-transcript-action"
       :class="{ 'reveal reveal-room': !touch }"
-      :session="session?.session || opens?.session || ''"
-      :client="session?.executor.family || opens?.family"
-      :agent="opens?.agent"
+      :session="opens.session"
+      :client="opens.family"
+      :agent="opens.agent"
       :label="title"
       compact
     />

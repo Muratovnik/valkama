@@ -2,9 +2,9 @@
 
 Valkama's interface is a local web app, served by the listener and shown in a
 browser or in the [desktop app](desktop-and-tray.md). Work brings board, list,
-and graph views over one Planning read model; Analytics is where you read the
-usage and quota of agent work; Settings holds preferences and the installation's
-health checks. Memory and session references stay with the work item they
+and graph views over one Planning read model. Decisions shows choices agents
+made on their own. Volumes tracks work and estimates. Analytics reports usage
+and quota. Settings holds preferences and the installation's health checks. Memory and session references stay with the work item they
 support.
 
 ## The live local UI
@@ -13,6 +13,18 @@ The UI lives at `http://127.0.0.1:8642/`, in English or Russian, updated over
 Server-Sent Events. The question inbox also refreshes every 30 seconds while
 visible and when the window regains focus. What the board shows and how it is
 worked is in [Kanban planning](planning.md).
+
+## Reading reports
+
+- **Decisions** connects events in time order. Sort by another column to
+  compare rows, then sort by date to restore the timeline.
+- **Volumes** starts with goals when the period has any. Select another
+  section to focus on it or show them all to compare. Switching sections
+  keeps the current period and filters.
+- In **Analytics**, open the section order controls. Drag by the handle or
+  use the up and down buttons. Valkama remembers the order on this device.
+  In **Pauses**, compare request counts in the chart and switch to the
+  table for the cache figures.
 
 ## Task finder
 

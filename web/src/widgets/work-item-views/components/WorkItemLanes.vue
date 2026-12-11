@@ -96,8 +96,8 @@ const track = ref<HTMLElement | null>(null)
 const { columnWidth, measured, visibleWidth } = useColumnFit(
   scroller,
   track,
-  () => props.states.length - props.folded.size,
-  () => props.folded.size,
+  () => props.states.length,
+  () => props.foldable.size > 0,
 )
 
 const isFoldedState = (state: WorkflowState) => props.folded.has(state.state_id)

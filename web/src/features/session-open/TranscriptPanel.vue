@@ -2,23 +2,35 @@
 import { computed, nextTick, shallowRef, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import OpenAction from '@/features/session-open/OpenAction.vue'
 import TranscriptConversation from '@/features/session-open/TranscriptConversation.vue'
 
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import { sessionStart } from '@/shared/lib/actor.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import VButton from '@/shared/ui/VButton.vue'
-const props = defineProps<{ target: TranscriptTarget }>()
+const props = withDefaults(defineProps<{ target: TranscriptTarget; active?: boolean }>(), {
+  active: true,
+})
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const trail = shallowRef([props.target])
 const activePage = (index: number) => index === trail.value.length - 1
 const selected = computed(() => trail.value.at(-1) ?? props.target)
 const context = computed(() =>
-  [selected.value.client, selected.value.session_id, selected.value.agent_id]
+  [selected.value.client, sessionStart(selected.value.session_id), selected.value.agent_id]
     .filter(Boolean)
     .join(' · '),
 )
+const actionLabel = computed(() =>
+  t(selected.value.agent_id ? 'open.action.parent' : 'session.open'),
+)
+const family = computed(() => {
+  const { client } = selected.value
+  return client ? sessionFamilyOf(client) : undefined
+})
 const panel = useTemplateRef<HTMLElement>('panel')
 const triggers: (HTMLElement | null)[] = []
 function same(a: TranscriptTarget, b: TranscriptTarget) {
@@ -56,8 +68,24 @@ async function back(index: number) {
     :title="t('transcript.title')"
     :context="context"
     :close-label="t('drawer.close')"
+    reader
     @close="emit('close')"
   >
+    <template #actions>
+      <slot
+        v-if="trail.length === 1"
+        name="actions"
+      />
+      <OpenAction
+        size="compact"
+        variant="ghost"
+        :action="actionLabel"
+        :session="selected.session_id"
+        :family="family"
+        :transcript="false"
+        destination
+      />
+    </template>
     <div
       ref="panel"
       class="transcript-pages"
@@ -68,7 +96,7 @@ async function back(index: number) {
         :key="index"
         :data-transcript-active="activePage(index)"
         :target="at"
-        :active="activePage(index)"
+        :active="active && activePage(index)"
         @child="go"
       />
     </div>
@@ -89,7 +117,6 @@ async function back(index: number) {
 .transcript-pages {
   display: grid;
   min-width: 0;
-  height: min(60dvh, 42rem);
   min-height: 0;
 }
 </style>

@@ -14,6 +14,7 @@
  */
 import { createI18n } from 'vue-i18n'
 
+import { AtSign } from '@lucide/vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -402,7 +403,16 @@ describe('MarkdownEditor', () => {
   it('writes an @ from the button and opens the same list a typed one does', async () => {
     const { wrapper, text, suggest } = mountEditor()
     await type(wrapper, 'See')
-    await tool(wrapper, 'Mention a task or a file').trigger('click')
+    const mention = tool(wrapper, 'Mention a task or a file')
+    const expected = mount(AtSign)
+    expect(mention.get('svg path').attributes('d')).toBe(expected.get('path').attributes('d'))
+    expect(mention.get('svg circle').attributes()).toMatchObject({
+      cx: expected.get('circle').attributes('cx'),
+      cy: expected.get('circle').attributes('cy'),
+      r: expected.get('circle').attributes('r'),
+    })
+    expected.unmount()
+    await mention.trigger('click')
     await flushPromises()
     // After a word it needs a space to start one of its own.
     expect(text.value).toBe('See @')

@@ -221,6 +221,39 @@ describe('the Agent decisions page', () => {
     expect(russian.text()).toContain('За период агенты ничего не решали сами')
   })
 
+  it('stops reporting a read in progress after page two fails and keeps the first page', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    const double = decisionsDouble(decisionsBack(240, NEWEST))
+    const read = double.read
+    double.read = (query) => {
+      if (query.get('offset') === '200') throw new Error('second page unavailable')
+      return read(query)
+    }
+    const page = mountPage(double)
+    await flushPromises()
+    expect(rows(page)).toHaveLength(200)
+    expect(page.get('.decisions-table-count').text()).toContain('The newest 200 of 240 are shown.')
+    expect(page.text()).toContain('Could not refresh.')
+  })
+
+  it('never serves the old decisions under a new point after a failed read', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    const double = decisionsDouble(decisionsBack(30, NEWEST))
+    const page = mountPage(double)
+    await flushPromises()
+    expect(rows(page)).toHaveLength(30)
+    const read = double.read
+    double.read = () => {
+      throw new Error('point unavailable')
+    }
+    await choosePoint(page, 'goal_close')
+    expect(rows(page)).toHaveLength(0)
+    double.read = read
+    await page.get('.platform-state-retry').trigger('click')
+    await flushPromises()
+    expect(rows(page)).toHaveLength(3)
+  })
+
   it('shows a first read that failed in the shared error panel, and the decisions once retried', async () => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const page = mountPage(decisionsDouble(decisionsBack(4, NEWEST)), undefined, { fail: 1 })

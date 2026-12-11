@@ -317,6 +317,7 @@ const transcript = provideTranscriptOpening(
   (actor) => void openSession(actor.session_id, false, actor),
   () => t('textLinks.openSession'),
 )
+const transcriptKey = computed(() => JSON.stringify(transcript.value))
 const sessionTranscriptAllowed = computed(() => {
   const primary = contextReady.value?.primary.data_scope_id
   if (!primary || finderCard.value?.writable === false) return false
@@ -333,9 +334,20 @@ const sessionTranscriptAllowed = computed(() => {
 })
 // References written in free text, anywhere in the shell: see the composable.
 useAppReferenceLinks({
+  source: () => [
+    route.value,
+    sessionContext.value,
+    transcript.value,
+    requestsOpen.value,
+    documentView.place.value,
+  ],
   spaces: () => contextReady.value?.spaces ?? [],
   primaryScope: () => contextReady.value?.primary.data_scope_id,
-  openTarget,
+  openTarget: (target) => {
+    sessionContext.value = null
+    transcript.value = null
+    openTarget(target)
+  },
   openSession: (id) => void openSession(id),
   say,
 })
@@ -449,6 +461,8 @@ usePlatformEntryRestore({
 
       <TranscriptPanel
         v-if="transcript"
+        :key="transcriptKey"
+        :active="!sessionContext"
         :target="transcript"
         @close="transcript = null"
       />

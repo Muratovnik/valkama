@@ -6,7 +6,7 @@
  * it has no column at rest: the row's words have the room the pin's column leaves them, as a
  * row with no session does, and give it up only while the control is up, under the pointer or
  * the keyboard, with nothing else in the row moving. «Read transcript» takes its own
- * column on the same rule. A session's own row is a button that opens the session,
+ * column on the same rule. A local session's own row reads its conversation,
  * with neither a pin nor «Open session». How the controls come up is
  * `production-reveal-actions.spec.ts`.
  */
@@ -43,10 +43,10 @@ async function open(page: Page, width: number) {
   await expect.poll(() => streams.open()).toHaveLength(1)
   await streams.live(frame())
   await page.evaluate(() => document.fonts.ready)
-  if (width > 760) return '.nav-work-list'
+  if (width > 760) return { within: '.nav-work-list', streams }
   await page.locator('.nav-work-rail').click()
   await settled(page.getByRole('dialog', { name: /Work|Работа/u }))
-  return '.side-panel-body'
+  return { within: '.side-panel-body', streams }
 }
 
 const size = (part: Locator) =>
@@ -108,7 +108,7 @@ for (const { locale, name } of [
       test(`is as big a target as the pin and says whose session it opens, at ${width}`, async ({
         page,
       }) => {
-        const within = await open(page, width)
+        const { within } = await open(page, width)
         const row = liveRow(page, 'MAIN-12', within)
         const control = row.getByRole('button', { name, exact: true })
         await expect(control).toHaveCount(1)
@@ -130,7 +130,7 @@ for (const { locale, name } of [
     test('on the rail it takes a column only while it is up, and only its row’s words shorten', async ({
       page,
     }) => {
-      const within = await open(page, 1280)
+      const { within } = await open(page, 1280)
       const row = liveRow(page, 'MAIN-12', within)
       await page.mouse.move(1, 1)
       const rest = await rowLayout(row)
@@ -192,16 +192,24 @@ for (const { locale, name } of [
       })
     })
 
-    test('a session’s own row opens the session and has neither pin nor «Open session»', async ({
+    test('a session’s own row reads its conversation and has neither pin nor a second read button', async ({
       page,
     }) => {
-      const within = await open(page, 1280)
+      const { within, streams } = await open(page, 1280)
       const session = page.locator(`${within} .nav-row`, {
         has: page.locator('.nav-row-title', { hasText: 'Session 0101' }),
       })
       await expect(session.locator('button.nav-row-link')).toHaveCount(1)
       await expect(session.locator('a')).toHaveCount(0)
       await expect(session.locator('.nav-row-pin, .nav-row-open')).toHaveCount(0)
+      await expect(session.getByRole('button')).toHaveCount(1)
+      await session.getByRole('button', { name: /Read transcript|Читать переписку/u }).click()
+      await expect(page.getByRole('region', { name: /Conversation|Разговор/u })).toBeVisible()
+      const listId = await page.locator(within).getAttribute('id')
+      await streams.live({ spaces: [], elsewhere: [] })
+      await expect(session).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await expect(page.locator(`[aria-controls="${listId}"]`)).toBeFocused()
     })
   })
 }

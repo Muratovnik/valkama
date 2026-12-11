@@ -326,6 +326,15 @@ for (const size of FIT_SIZES) {
       expect.soft(measured.cardUnder).toBeGreaterThan(0)
       // A phone's frame has no room for five columns of words.
       expect.soft(size.width >= 600 || measured.fit === 'stack', 'stacked on a phone').toBe(true)
+      const date = rows.first().locator('.decisions-at')
+      const marker = () => date.evaluate((node) => getComputedStyle(node, '::after').content)
+      expect(await marker()).not.toBe('none')
+      await rows.first().locator('.decisions-point').hover()
+      const grounds = await rows
+        .first()
+        .evaluate((row) => [...row.children].map((node) => getComputedStyle(node).backgroundColor))
+      expect(new Set(grounds).size).toBe(1)
+      expect(grounds[0]).not.toBe('rgba(0, 0, 0, 0)')
       // A heading still sorts: the oldest first.
       await page.getByRole('button', { name: words.when }).click()
       await expect(page.locator('.decisions-table thead th').first()).toHaveAttribute(
@@ -333,6 +342,9 @@ for (const size of FIT_SIZES) {
         'ascending',
       )
       await shoot(page, info, `fit-${tag}`)
+      expect(await marker()).not.toBe('none')
+      await page.locator('.decisions-table thead th').nth(1).getByRole('button').click()
+      expect(await marker()).toBe('none')
     })
   })
 }

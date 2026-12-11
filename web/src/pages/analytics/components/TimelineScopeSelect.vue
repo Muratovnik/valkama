@@ -80,6 +80,7 @@ function show() {
     <VTextInput
       v-if="draftScope !== 'all'"
       v-model="draftReferences"
+      class="timeline-references"
       :label="inputLabel"
       :error="inputError"
       @update:model-value="refused = false"
@@ -92,7 +93,17 @@ function show() {
 .timeline-selection {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-3);
   align-items: end;
+  min-width: 0;
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+}
+
+.timeline-references {
+  flex: 1 1 14rem;
+  min-width: 0;
+  max-width: 32rem;
 }
 </style>

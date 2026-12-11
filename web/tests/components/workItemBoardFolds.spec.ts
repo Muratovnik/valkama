@@ -74,7 +74,7 @@ describe('the column of work put off', () => {
     expect(strip(wrapper).get('.fold-count').text()).toBe('2')
     expect(wrapper.find('li[data-reference="MAIN-11"]').exists()).toBe(false)
     expect(wrapper.findAll('.work-item-column')).toHaveLength(4)
-    // The strip's track is its narrow width, the others share what is left.
+    // The strip's track is its narrow width, the others keep their measured width.
     expect(tracks(wrapper).split(' ')).toEqual([
       'var(--column-width)',
       '40px',

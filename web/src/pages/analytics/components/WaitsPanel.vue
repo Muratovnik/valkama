@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
 import SectionScope from '@/pages/analytics/components/SectionScope.vue'
 import TimelineScopeSelect from '@/pages/analytics/components/TimelineScopeSelect.vue'
+import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 import { periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
 import { momentSpan, timelineDays, timelinePageAddress } from '@/shared/api/analyticsAddress.ts'
@@ -15,6 +16,7 @@ import type { WaitExample, WaitGroup, WaitReport } from '@/shared/api/analyticsW
 import ChartTable from '@/shared/ui/ChartTable.vue'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
+import RankedBars from '@/shared/ui/RankedBars.vue'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
@@ -26,6 +28,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ selection: [selection: TimelineSelection | undefined] }>()
 const { d, n, t } = useI18n()
+const words = useSpendingWords()
 reportAnalyticsUse('waits_open')
 const columns = ['name', 'held', 'count', 'median', 'p90', 'longest'] as const
 const grouping = ref<WaitGroup>('state')
@@ -43,7 +46,6 @@ const reload = ref(0)
 const data = shallowRef<WaitReport | null>(null)
 const identity = computed(() =>
   JSON.stringify([
-    grouping.value,
     props.view.timeline,
     props.view.period,
     props.view.from,
@@ -53,7 +55,7 @@ const identity = computed(() =>
   ]),
 )
 watch(
-  [identity, () => props.refreshes, reload],
+  [identity, grouping, () => props.refreshes, reload],
   async ([key], previous, cleanup) => {
     if (key !== previous?.[0]) data.value = null
     failed.value = false
@@ -95,7 +97,15 @@ const seconds = (value: number | null) =>
     ? '—'
     : t('analytics.waits.seconds', { value: n(value, { maximumFractionDigits: 3 }) })
 const stateName = (state: string) => t(`analytics.timeline.states.${state}`)
-const states = computed(() => Object.entries(data.value?.seconds_by_state ?? {}))
+const stateRows = computed(() =>
+  Object.entries(data.value?.seconds_by_state ?? {}).map(([state, elapsed]) => ({
+    key: state,
+    label: stateName(state),
+    value: elapsed,
+    valueText: elapsed >= 60 ? words.duration(elapsed) : seconds(elapsed),
+    detail: seconds(elapsed),
+  })),
+)
 const displaysNumber = (column: (typeof columns)[number]) => column !== 'name'
 const groupName = (key: string) => (data.value?.by === 'state' ? stateName(key) : key)
 const emptyRanking = computed(() => ({ empty: t('analytics.waits.empty') }))
@@ -130,13 +140,6 @@ function exampleHref(example: WaitExample) {
         allow-all
         @selection="(selection) => emit('selection', selection)"
       />
-      <ChoiceSelect
-        class="waits-group"
-        :model-value="grouping"
-        :options="options"
-        :label="t('analytics.waits.group')"
-        @update:model-value="chooseGroup"
-      />
       <DataEmptyState
         v-if="noPeriod"
         :title="t('analytics.timeline.noPeriod')"
@@ -168,21 +171,37 @@ function exampleHref(example: WaitExample) {
         >
           {{ t('analytics.waits.coverage', data.coverage) }}
         </p>
-        <dl
-          v-if="states.length"
-          class="waits-states"
-          :aria-label="t('analytics.waits.states')"
+        <PanelLevel
+          v-if="stateRows.length"
+          level="group"
+          :title="t('analytics.waits.states')"
         >
-          <div
-            v-for="[state, elapsed] in states"
-            :key="state"
-            :data-state="state"
-          >
-            <dt>{{ stateName(state) }}</dt>
-            <dd class="waits-state-value">{{ seconds(elapsed) }}</dd>
-          </div>
-        </dl>
+          <RankedBars
+            :label="t('analytics.waits.states')"
+            :rows="stateRows"
+            :words="{
+              category: t('analytics.waits.groups.state'),
+              value: t('analytics.waits.held'),
+              empty: t('analytics.waits.empty'),
+            }"
+          />
+        </PanelLevel>
+      </template>
+      <PanelLevel
+        level="group"
+        :title="t('analytics.waits.ranking')"
+      >
+        <template #actions>
+          <ChoiceSelect
+            class="waits-group"
+            :model-value="grouping"
+            :options="options"
+            :label="t('analytics.waits.group')"
+            @update:model-value="chooseGroup"
+          />
+        </template>
         <ChartTable
+          v-if="data && data.by === grouping"
           :empty="!data.groups.length"
           :label="t('analytics.waits.ranking')"
           :words="emptyRanking"
@@ -250,7 +269,14 @@ function exampleHref(example: WaitExample) {
             </tr>
           </tbody>
         </ChartTable>
-      </template>
+        <p
+          v-else-if="reading && data"
+          aria-busy="true"
+          class="waits-note"
+        >
+          {{ t('platform.states.loading') }}
+        </p>
+      </PanelLevel>
     </div>
   </PanelLevel>
 </template>
@@ -258,7 +284,7 @@ function exampleHref(example: WaitExample) {
 <style scoped>
 .waits-panel {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-section-part);
   min-inline-size: 0;
 }
 
@@ -266,16 +292,10 @@ function exampleHref(example: WaitExample) {
   justify-self: start;
 }
 
-.waits-note,
-.waits-states,
-.waits-state-value {
+.waits-note {
   margin: 0;
-}
-
-.waits-states {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 </style>
 

@@ -2438,6 +2438,11 @@ when it holds a match, so a search never hides what it found; folded, its count 
 Grouped, the row of state names holds the strip as its chevron and count, the name its hover
 text, and every lane keeps the narrow track empty until it opens. Focus follows the press to
 the control that undoes it.
+
+Folding a column preserves the width of every other open column. Both the board and its
+grouped view size the tracks from the full set of states. On a narrow board a card leaves
+room for a folded strip and the gap beside it.
+
 The Done column, and a lane's Done cell, stand newest closed first, by when the
 item last entered its finished state; nothing there is planned, so the order of work
 the other columns stand in does not apply. No tile is placed by hand in any
@@ -3970,9 +3975,13 @@ sentence longer than 90 characters, and each caveat stands in its section's «�
 The rail holds a tile for the overview, one for the token kinds, two for the subscription
 quota — «Five hours» and «Week» —, an entry for «Pauses», a tile for «Context composition» and
 one tile for each dimension of the read: account, organization, project, task, executor, role, launch class, model, effort and
-environment. «Pauses» shows how much of the prompt cache a model request read after a pause of
-each length, a table per client, role, model and sign-in with a line per bucket of pause its
-requests fell in. The tables are stacked, and every one has the same seven columns at the same
+environment. In edit mode the handle moves a section by drag and the arrow buttons move it
+one place at a time. The order persists on the device. A section hidden in one scope keeps
+its slot when the reader moves other sections there.
+
+«Pauses» starts with request counts by pause length. The table view shows how much of the
+prompt cache a request read after each length of pause. Each client, role, model and sign-in
+has its own table with a row for each bucket its requests fell in. The tables are stacked, and every one has the same seven columns at the same
 widths (`ChartTable`'s `layout`), so a column stands at the same edges down the section and fits
 the panel beside the rail; under that width a table scrolls in its own frame. A column's share is
 what its heading's longest word and its widest figure ask, so no heading runs past its figures;
@@ -4502,6 +4511,10 @@ the point on its first line, the point breaking between its words beside the mom
 under them, then the session and what was decided, with the headings a line of sort buttons over
 the blocks (Rows and tables).
 
+The date belongs to the same hover and focus surface as the rest of the row, including when
+the date stays in view during horizontal scrolling. Dots connect the events in either date
+order. Sorting by any other column hides the line and its dots.
+
 Its states are the shared panel's. The first read waits in it and, failing, is its error with
 «Retry»; a period with no decision says «The agents decided nothing on their own in this
 period» and offers a longer period or another point, the bar above it being how it is left. A
@@ -4608,6 +4621,11 @@ again, so the number drops by the commit. An attach the server refuses keeps the
 line, the server's reason under the field. Past the most one read answers, the list shows the
 newest and says how many there are; a list that could not be read says so with a retry, and the
 number says «—» until it is read.
+
+When the result includes goals, the page opens on them. Otherwise it shows all sections.
+The section selector changes which parts of the current read are visible. It keeps the
+filters, table order and open branches. A progress bar beside each count shows the share
+closed. Daily bars make the relative sizes of the daily totals visible.
 
 The goals are a tree in the section table: each goal, its stages under it to any depth, on the
 tree's rows, folded as every tree folds them. One Tab stop holds the table: ↑ and ↓ move through

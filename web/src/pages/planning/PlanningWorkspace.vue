@@ -265,9 +265,11 @@ const graphEnds = computed(() => {
   return { all, shown: filtered.value ? all.filter((end) => census.matches(end)) : all }
 })
 
-/** The chain the board or the list is narrowed to, for the bar's chip; the graph names its own. */
+/** A visible graph carries its own chain exit. The workspace keeps it when no rows match. */
 const chipReference = computed(() =>
-  props.chain && stageView.value !== 'graph' ? props.chain.root.reference : null,
+  props.chain && (stageView.value !== 'graph' || matchedItems.value.length === 0)
+    ? props.chain.root.reference
+    : null,
 )
 /** The grouping of the view on the stage, and what it offers; the graph has none. */
 const barGrouping = computed<ViewGrouping | null>(() =>
@@ -536,7 +538,7 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
   gap: var(--space-3);
   min-width: 0;
   min-height: 0;
-  padding: var(--space-5) var(--size-page-gutter) var(--space-5);
+  padding: var(--space-4) var(--size-page-gutter) var(--space-5) var(--space-5);
   background: var(--color-canvas);
 }
 
@@ -552,9 +554,9 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
   align-items: start;
 }
 
-@container workspace (width <= 624px) {
+@container main (width <= 586px) {
   .workspace {
-    padding-inline: var(--space-3);
+    padding-inline-start: var(--space-3);
   }
 }
 </style>

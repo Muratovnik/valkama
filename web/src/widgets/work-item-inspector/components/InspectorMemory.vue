@@ -45,9 +45,13 @@ const props = defineProps<{
   /** Empty where no project answers for this item: its space has none. */
   projectId: string
   writable: boolean
+  saving?: boolean
 }>()
 
-const emit = defineEmits<{ attach: [value: { label: string; value: string }] }>()
+const emit = defineEmits<{
+  attach: [value: { label: string; value: string }]
+  relations: []
+}>()
 
 const { t, d } = useI18n()
 
@@ -98,20 +102,28 @@ const diagnostics = computed(() =>
 /** The folder a search reads, once it is known. */
 const sourceRoot = computed(() => (searched.value && source.value) || located.value?.root || '')
 
-watch(
-  () => props.projectId,
-  () => {
-    searched.value = false
-    results.value = []
-    provider.value = ''
-    source.value = ''
-    failure.value = ''
-  },
-)
+let generation = 0
+watch([() => props.projectId, () => props.item.work_item_id], () => {
+  generation++
+  busy.value = false
+  searched.value = false
+  query.value = ''
+  results.value = []
+  provider.value = ''
+  source.value = ''
+  failure.value = ''
+})
 
 /** What is already attached, which is the record rather than the search. */
 const attached = computed(() => props.item.refs.filter((entry) => entry.kind === 'memory'))
 
+const attachedIds = computed(() => new Set(attached.value.map((entry) => entry.value)))
+const alreadyAttached = (entry: MemoryResult) => attachedIds.value.has(entry.external_id)
+const attachLabel = (entry: MemoryResult) =>
+  t(alreadyAttached(entry) ? 'memory.attached' : 'memory.attach')
+const hasRelations = computed(() =>
+  Boolean(props.item.links.length || props.item.commits?.length || props.item.refs.length),
+)
 const searchable = computed(() => Boolean(props.projectId) && query.value.trim().length > 0)
 
 /** What the field says: the folder it searches, once that is known. */
@@ -132,11 +144,11 @@ const canOpen = computed(() => capabilities.value.includes('memory.open'))
 async function search() {
   if (!searchable.value || busy.value) return
   busy.value = true
-  const searchedProject = props.projectId
+  const current = ++generation
   failure.value = ''
   try {
-    const answer = await searchMemory(searchedProject, query.value.trim())
-    if (props.projectId !== searchedProject) return
+    const answer = await searchMemory(props.projectId, query.value.trim())
+    if (current !== generation) return
     results.value = answer.results
     provider.value = answer.provider_id
     source.value = answer.root
@@ -145,11 +157,11 @@ async function search() {
     reason.value = answer.reason
     searched.value = true
   } catch (error) {
-    if (props.projectId !== searchedProject) return
+    if (current !== generation) return
     results.value = []
     failure.value = error instanceof Error ? error.message : String(error)
   } finally {
-    busy.value = false
+    if (current === generation) busy.value = false
   }
 }
 
@@ -186,7 +198,19 @@ function when(value: string): string {
       v-else
       :title="t('memory.none')"
       inline
-    />
+    >
+      <template
+        v-if="hasRelations"
+        #action
+      >
+        <VButton
+          size="inline"
+          variant="text"
+          @click="emit('relations')"
+          >{{ t('memory.viewRelations') }}</VButton
+        >
+      </template>
+    </DataEmptyState>
 
     <DataEmptyState
       v-if="writable && !projectId"
@@ -276,10 +300,10 @@ function when(value: string): string {
             >{{ entry.snippet }}</span
           >
           <VButton
-            :disabled="!canOpen"
+            :disabled="saving || !canOpen || alreadyAttached(entry)"
             @click="emit('attach', { value: entry.external_id, label: entry.label })"
           >
-            {{ t('memory.attach') }}
+            {{ attachLabel(entry) }}
           </VButton>
         </li>
       </ul>

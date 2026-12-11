@@ -130,7 +130,7 @@ const foldable = computed(() => idsWhere(folds.foldable))
 const folded = computed(() => idsWhere(folds.folded))
 const isFolded = (state: WorkflowState) => folded.value.has(state.state_id)
 const canFold = (state: WorkflowState) => foldable.value.has(state.state_id)
-/** The tracks of the columns: a folded one is its strip, the rest share the width left. */
+/** The tracks of the columns: a folded one is its strip, the others keep their width. */
 const tracks = computed(() =>
   states.value
     .map((state) =>
@@ -165,16 +165,13 @@ const flatRoot = computed(() => (grouped.value ? null : root.value))
 const { columnWidth } = useColumnFit(
   flatRoot,
   flatRoot,
-  () => columns.value.length - folded.value.size,
-  () => folded.value.size,
+  () => columns.value.length,
+  () => foldable.value.size > 0,
 )
 
 /**
- * Fold or open a column, bring it in, and give focus to what undoes it. The open columns share
- * the width the strips leave, so a fold or an opening resizes the columns before it and moves
- * it: at a phone's width the column just opened stood wholly past the board's end, and the
- * strip just folded, on a board scrolled to that column, before its start. So its track, open
- * or folded, comes in whole by its nearest edge (`showAcross`) before focus lands in it.
+ * Fold or open a column, bring it in, and give focus to what undoes it. A narrow strip can
+ * open past the viewport edge. Reveal the track before focusing its control.
  */
 function fold(state: WorkflowState) {
   folds.toggle(state)

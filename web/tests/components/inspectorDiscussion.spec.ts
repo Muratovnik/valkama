@@ -278,7 +278,7 @@ describe('task description and discussion', () => {
       wrapper
         .findAll('.thread-entry button')
         .map((button) => button.attributes('aria-label') ?? button.text()),
-    ).toEqual(['Reply', 'Resolve', 'Notification delivery'])
+    ).toEqual(['Reply', 'Resolve'])
     const outcome = mount(InspectorSummary, {
       props: {
         item: { ...item, summary_comment_id: 11, summary: { done: '<img src=x>', next: 'Review' } },
@@ -395,9 +395,9 @@ describe('task description and discussion', () => {
     expect(wrapper.text()).toContain('Read me')
     expect(wrapper.text()).toContain('Done')
     expect(wrapper.find('textarea').exists()).toBe(false)
-    // Reading the brief or a delivery receipt remains available on a read-only card.
+    // The brief stays available, but an absent receipt needs no control.
     expect(wrapper.findAll('button:not(.segmented-option)').map((button) => button.text())).toEqual(
-      ['Task brief', 'Notification delivery'],
+      ['Task brief'],
     )
   })
 

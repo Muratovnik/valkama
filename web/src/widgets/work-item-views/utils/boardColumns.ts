@@ -11,8 +11,8 @@
  * board leave a column cut in half at the right edge, its name and count sliced
  * mid-word, so the board reads as if `Done 948` said `Done 1`. Sized here, the
  * columns that fit fill the visible width exactly, and the next one starts at
- * the edge rather than across it. A folded column is a strip of its own narrow width,
- * which the open ones leave it before they share the rest.
+ * the edge rather than across it. Folding replaces just that track with a narrow strip.
+ * A sliver of the next track can appear, but no other card changes width.
  */
 import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
@@ -66,10 +66,18 @@ export function terminalLast<Column extends { state: Pick<WorkflowState, 'is_ter
  * between them: as many whole columns as fit at the floor share the width, and
  * when every column fits they share all of it. Null when nothing was measured.
  */
-export function columnWidth(available: number, count: number, gap: number): number | null {
+export function columnWidth(
+  available: number,
+  count: number,
+  gap: number,
+  hasFolding = false,
+): number | null {
   if (available <= 0 || count < 1) return null
   const fit = Math.max(1, Math.min(count, Math.floor((available + gap) / (COLUMN_FLOOR + gap))))
-  return Math.max(COLUMN_FLOOR, (available - gap * (fit - 1)) / fit)
+  // On a phone keep a strip within reach beside the first column even before
+  // the first swipe. The reserve belongs to the workflow, so toggling cannot resize a card.
+  const strip = fit === 1 && count > 1 && hasFolding ? FOLDED_COLUMN + gap : 0
+  return Math.max(COLUMN_FLOOR, (available - strip - gap * (fit - 1)) / fit)
 }
 
 /**

@@ -47,6 +47,16 @@ const records = [
     by_person: false,
     author: 'worker-b (session 019a2b3c-4d5e)',
     quote: QUOTE,
+    delivery: [
+      {
+        agent: null,
+        at: '2026-08-13T10:00:01Z',
+        client: 'codex',
+        reference: SOURCE,
+        session: 'delivery-recipient',
+        state: 'queued',
+      },
+    ],
   },
   {
     in: 'report',
@@ -133,11 +143,14 @@ for (const width of [1280, 390] as const)
         new RegExp(`^${words.comment}`, 'u'),
         /The oldest thread\./u,
       ])
-      // Mentions disclose delivery details, and the heading counts only actual threads.
+      // Only a mention with a receipt offers delivery details.
       const lines = drawer.locator('.mention')
       await expect(lines).toHaveCount(3)
-      await expect(lines.getByRole('button')).toHaveCount(3)
-      await expect(lines.getByRole('button', { name: words.delivery, exact: true })).toHaveCount(3)
+      await expect(lines.getByRole('button', { name: words.delivery, exact: true })).toHaveCount(1)
+      await expect(
+        lines.nth(2).getByRole('button', { name: words.delivery, exact: true }),
+      ).toBeVisible()
+      await expect(lines.first().getByRole('button')).toHaveCount(0)
       await expect(lines.first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       await expect(drawer.locator('.discussion .section-header-count')).toHaveText('3')
       await expect(drawer.locator('.discussion')).toContainText(words.older)

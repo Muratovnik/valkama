@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import { transcriptDetail } from '@/shared/api/sessionTranscriptApi.ts'
 import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
@@ -14,6 +15,7 @@ const opened = ref(false)
 const detail = shallowRef<Awaited<ReturnType<typeof transcriptDetail>> | null>(null)
 const failed = ref(false)
 const retry = ref(0)
+const userMessage = computed(() => props.entry.kind === 'user')
 const pair = computed(() => props.entry.pair_id?.slice(0, 8))
 const timestamp = computed(() => {
   const value = new Date(props.entry.at ?? '')
@@ -38,7 +40,10 @@ function openChild(event: MouseEvent) {
 }
 </script>
 <template>
-  <li class="transcript-row">
+  <li
+    class="transcript-row"
+    :class="{ 'user-message': userMessage }"
+  >
     <div class="transcript-byline">
       <strong class="transcript-speaker"
         >{{ entry.name || t(`transcript.${entry.kind}`)
@@ -52,15 +57,14 @@ function openChild(event: MouseEvent) {
         >{{ timestamp }}</time
       >
     </div>
-    <p
+    <RichText
       v-if="
         entry.text &&
         (entry.kind === 'user' || entry.kind === 'assistant' || entry.kind === 'subagent')
       "
       class="transcript-text"
-    >
-      {{ entry.text }}
-    </p>
+      :source="entry.text"
+    />
     <small v-if="entry.truncated">{{ t('transcript.clipped') }}</small>
     <VDisclosure
       v-if="entry.detail_token"
@@ -105,11 +109,16 @@ function openChild(event: MouseEvent) {
 <style scoped>
 .transcript-row {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
-  justify-items: start;
   min-width: 0;
-  padding-block: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   overflow-wrap: anywhere;
+
+  &.user-message {
+    background: var(--color-surface-sheet);
+    border-radius: var(--radius-card);
+  }
 }
 
 .transcript-byline {
@@ -125,15 +134,18 @@ function openChild(event: MouseEvent) {
   }
 }
 
-.transcript-text,
-.transcript-output {
-  max-width: 100%;
-  margin: 0;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+.transcript-text {
+  line-height: var(--line-height-normal);
 }
 
 .transcript-output {
+  max-width: 100%;
+  padding: var(--space-3);
+  margin: 0;
   font-family: var(--font-family-mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background: var(--color-surface-recess);
+  border-radius: var(--radius-control);
 }
 </style>

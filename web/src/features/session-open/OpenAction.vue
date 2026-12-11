@@ -23,7 +23,7 @@ import { useI18n } from 'vue-i18n'
 
 import { reportMissingPlace } from '@/features/session-open/missingPlaces.ts'
 import OpenPanel from '@/features/session-open/OpenPanel.vue'
-import { currentSettings } from '@/features/session-open/openPlan.ts'
+import { appCall, currentSettings } from '@/features/session-open/openPlan.ts'
 import type { OpenTarget } from '@/features/session-open/openPlan.ts'
 import { useOpenPress } from '@/features/session-open/openPress.ts'
 import { previewOpen, sessionNews } from '@/features/session-open/openPreview.ts'
@@ -52,6 +52,8 @@ const props = withDefaults(
     session: string
     /** What the button says of itself where it names no holder: «Открыть сессию». */
     action?: string
+    /** In a reader the button names its destination; the tooltip carries the session metadata. */
+    destination?: boolean
     /** Another line for a screen reader's description: what this holder is to the item. */
     detail?: string
     /** What the card's read says of it; a surface whose read does not waits for the plan. */
@@ -125,9 +127,29 @@ const view = computed(() =>
     plan: plan.value,
   }),
 )
-const spoken = computed(() => openName(t, view.value, { action: props.action, name: props.name }))
+const explains = computed(() => props.destination && view.value.running)
+const copies = computed(
+  () =>
+    props.destination &&
+    !appCall() &&
+    (view.value.place === 'custom' ||
+      (plan.value?.steps.length === 1 && plan.value.steps[0]?.kind === 'copy')),
+)
+const caption = computed(() => {
+  if (copies.value) return t('open.action.copy')
+  if (explains.value) return t('open.tip.running')
+  if (props.destination && view.value.where) return `${props.action} ${view.value.where}`
+  return props.name ?? props.action
+})
+const spoken = computed(() =>
+  explains.value || copies.value
+    ? caption.value
+    : openName(t, view.value, { action: props.action, name: props.name }),
+)
 /** Nothing to press, so nothing to name it by: why, and who it is. */
-const standing = computed(() => [view.value.hint, props.detail].filter(Boolean).join('\n'))
+const standing = computed(() =>
+  [copies.value ? '' : view.value.hint, props.detail].filter(Boolean).join('\n'),
+)
 const description = computed(() => [view.value.state, standing.value].filter(Boolean).join('\n'))
 
 /**
@@ -139,6 +161,10 @@ const marked = computed(() => told && Boolean(view.value.missing))
 /** What a session that opens nothing is called on its row: the holder, or the action it would be. */
 const stillName = computed(() => props.name ?? (marked.value ? props.action : undefined))
 /** An action's words are never cut; a holder's name is, the whole of it in the button's name. */
+const destinationIcon = computed(() => {
+  if (explains.value) return 'info'
+  return copies.value ? 'copy' : 'external-link'
+})
 const nameWhole = computed(() => props.name === undefined)
 /** A bare button stands its words at its fill's inset, which words standing beside it match. */
 const textInset = computed(() => props.variant === 'text')
@@ -148,7 +174,9 @@ const client = computed(() => family.value ?? (plan.value?.client || undefined))
 const marks = computed(() => openMarks(t, view.value, client.value))
 /** What a press does, and under it what the signs beside the name say, for the keyboard too. */
 const tooltip = computed(() =>
-  openTip(t, view.value, { action: props.action, client: client.value }),
+  copies.value
+    ? { text: t('open.action.copy'), note: '' }
+    : openTip(t, view.value, { action: props.action, client: client.value }),
 )
 /** Where it opens or why it does not, as the words a session that cannot be opened says. */
 const markWords = computed(() => openWords(t, view.value))
@@ -198,14 +226,19 @@ watch(
       :aria-busy="busyMark"
       @click="press"
     >
+      <VIcon
+        v-if="destination"
+        :name="destinationIcon"
+        :size="16"
+      />
       <span class="open-action-words">
         <span
           class="open-action-name one-line"
           :class="{ whole: nameWhole }"
-          >{{ name ?? action }}</span
+          >{{ caption }}</span
         >
         <span
-          v-if="marks.length"
+          v-if="marks.length && !destination"
           class="open-action-marks"
         >
           <span

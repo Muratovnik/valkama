@@ -100,6 +100,11 @@
   flex-direction: column;
   width: min(640px, calc(100vw - 2 * var(--space-dialog-gutter)));
   max-height: calc(100dvh - 2 * var(--space-dialog-gutter));
+
+  &.is-reader {
+    width: min(58rem, calc(100vw - 2 * var(--space-dialog-gutter)));
+    height: min(56rem, calc(100dvh - 2 * var(--space-dialog-gutter)));
+  }
 }
 
 /* Two panes side by side, the first at the surface's own width. A dialog and its pane

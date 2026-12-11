@@ -13,7 +13,7 @@
  *
  * Reading stops at `MOST` decisions, the newest, and the table says how many there are in all.
  */
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import { readDecisions } from '@/shared/api/decisionsApi.ts'
 import type { Decision, DecisionsQuery } from '@/shared/api/decisionsApi.ts'
@@ -41,6 +41,7 @@ export function useDecisionsRead(options: {
   const pending = ref(false)
   let controller: AbortController | null = null
   let shownKey: string | null = null
+  onScopeDispose(() => controller?.abort())
 
   const drawn = () => {
     const now = state.value
@@ -80,9 +81,13 @@ export function useDecisionsRead(options: {
     } catch {
       if (asked.signal.aborted) return
       pending.value = false
-      const kept = drawn()
+      const kept = key === shownKey ? drawn() : null
       state.value = kept
-        ? uiDegraded(kept, new Date().toISOString(), 'decisions.refreshFailed')
+        ? uiDegraded(
+            { ...kept, reading: false },
+            new Date().toISOString(),
+            'decisions.refreshFailed',
+          )
         : uiError('decisions.failed')
     }
   }

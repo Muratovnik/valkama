@@ -74,10 +74,8 @@ export function useParticipation(space: () => string | null) {
   const stored = computed<ScopeRecord>(() => recordOf(space()))
   const participation = computed<Participation | null>(() => stored.value.record.value)
   const panelState = computed<PlatformUiState<true>>(() => {
-    if (participation.value !== null) return uiReady(PANEL_PAYLOAD)
-    return stored.value.loadFailed.value
-      ? uiError('settings.participation.loadFailed')
-      : uiLoading()
+    if (stored.value.loadFailed.value) return uiError('settings.participation.loadFailed')
+    return participation.value === null ? uiLoading() : uiReady(PANEL_PAYLOAD)
   })
 
   watch(space, () => void stored.value.load(), { immediate: true })

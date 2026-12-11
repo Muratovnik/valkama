@@ -188,6 +188,26 @@ describe('one population above the stage', () => {
     expect(wrapper.get('.workspace-figures').text()).toBe('3 of 3 open · Reset')
   })
 
+  it('keeps the chain exit above an empty graph without clearing the query', async () => {
+    const wrapper = workspace({ chain: chain(), view: 'graph' })
+    const graph = wrapper.get('.graph-double')
+    expect(graph.isVisible()).toBe(true)
+    expect(wrapper.find('.workspace-chip').exists()).toBe(false)
+    const filter = wrapper.get<HTMLInputElement>('input[role="combobox"]')
+    await filter.setValue('MAIN-12')
+    expect(graph.isVisible()).toBe(false)
+    const exit = wrapper.get('.workspace-chip')
+    expect(exit.isVisible()).toBe(true)
+    expect(exit.text()).toBe('Chain MAIN-1 · 3')
+    await exit.trigger('click')
+    expect(wrapper.emitted('exit-chain')).toHaveLength(1)
+    await wrapper.setProps({ chain: null })
+    expect(filter.element.value).toBe('MAIN-12')
+    expect(graph.isVisible()).toBe(true)
+    expect(countsLine(wrapper)).toBe('1 of 5 open · Reset')
+    wrapper.unmount()
+  })
+
   it('says how many goals the grouped board draws as rows, and counts the rest in its columns', () => {
     const wrapper = workspace({ grouping: 'goal' })
     expect(countsLine(wrapper)).toBe('5 open of 7 · 2 parents as rows')

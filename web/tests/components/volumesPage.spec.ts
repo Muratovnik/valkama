@@ -58,6 +58,28 @@ function goalOfTwoStages() {
 }
 
 describe('the Volumes page’s goals', () => {
+  it('isolates a section without losing the scope, figures or the tree', async () => {
+    const double = volumesDouble(() => volumesAnswer({ goals: [goalOfTwoStages()] }))
+    const page = mountPage(double)
+    await flushPromises()
+    const options = page.get('[aria-label="Show sections"]').findAll('[role="radio"]')
+    const choose = (name: string) => options.find((one) => one.text() === name)?.trigger('click')
+    const goal = page.get('tr[data-reference="MAIN-10"]')
+    expect(goal.get('progress').attributes()).toMatchObject({ max: '6', value: '3' })
+    expect(page.get('.volumes-flow').isVisible()).toBe(false)
+    await choose('Flow')
+    expect(page.get('.volumes-flow').isVisible()).toBe(true)
+    expect(goal.isVisible()).toBe(false)
+    expect(page.get('[data-number="active"]').isVisible()).toBe(true)
+    await choose('Goals')
+    expect(goal.isVisible()).toBe(true)
+    expect(page.get('.volumes-flow').isVisible()).toBe(false)
+    await choose('All sections')
+    expect(page.get('.volumes-flow').isVisible()).toBe(true)
+    expect(goal.isVisible()).toBe(true)
+    expect(double.asked).toHaveLength(1)
+  })
+
   it('says closed N of M, K, both spending figures and the estimate with its basis', async () => {
     const page = mountPage(volumesDouble(() => volumesAnswer({ goals: [goalOfTwoStages()] })))
     await flushPromises()
@@ -168,6 +190,25 @@ describe('the Volumes page’s states', () => {
     await flushPromises()
     expect(page.text()).toContain('There is no work in this scope')
     expect(page.find('[data-number]').exists()).toBe(false)
+  })
+
+  it('drops old figures if a different filter fails, then retries the new filter', async () => {
+    let fail = true
+    const double = volumesDouble((query) => {
+      if (query.has('kind') && fail) throw new Error('filter unavailable')
+      return volumesAnswer({ categories: { active: query.has('kind') ? 2 : 7 } })
+    })
+    const page = mountPage(double)
+    await flushPromises()
+    const active = '[data-number="active"] [data-part="figure"]'
+    expect(page.get(active).text()).toBe('7')
+    page.findAllComponents(ChoiceSelect)[0].vm.$emit('update:modelValue', 'task')
+    await flushPromises()
+    expect(page.find(active).exists()).toBe(false)
+    fail = false
+    await page.get('.platform-state-retry').trigger('click')
+    await flushPromises()
+    expect(page.get(active).text()).toBe('2')
   })
 
   it('shows the shared error panel when the first read fails, and reads again on retry', async () => {

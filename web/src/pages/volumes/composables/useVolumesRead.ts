@@ -12,7 +12,7 @@
  * panel's empty state: «There is no work in this scope», unless a source was not read: then it may
  * hold work the read could not see, and the page draws its zeros under the words that say so.
  */
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import { coverageIncomplete } from '@/shared/api/planningTarget.ts'
 import { uiDegraded, uiEmpty, uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
@@ -43,6 +43,8 @@ export function useVolumesRead(options: {
   /** The last view is drawn, dimmed, while another view's answer is on its way. */
   const pending = ref(false)
   let controller: AbortController | null = null
+  let shownKey: string | null = null
+  onScopeDispose(() => controller?.abort())
 
   const drawn = () => {
     const now = state.value
@@ -56,32 +58,30 @@ export function useVolumesRead(options: {
     const wanted = options.query()
     if (wanted === null) {
       pending.value = false
+      shownKey = null
       state.value = uiEmpty('volumes.incomplete')
       return
     }
+    const key = JSON.stringify(options.view())
+    pending.value = drawn() !== null && key !== shownKey
     if (drawn() === null) state.value = uiLoading()
     try {
       const volumes = await readVolumes(wanted, asked.signal)
       if (asked.signal.aborted) return
       pending.value = false
+      shownKey = key
       state.value = holdsWork(volumes) ? uiReady(volumes) : uiEmpty('volumes.empty')
     } catch {
       if (asked.signal.aborted) return
       pending.value = false
-      const kept = drawn()
+      const kept = key === shownKey ? drawn() : null
       state.value = kept
         ? uiDegraded(kept, new Date().toISOString(), 'volumes.refreshFailed')
         : uiError('volumes.failed')
     }
   }
 
-  /** Another view: the last one stays drawn and dimmed until this one's answer lands. */
-  function readAnother() {
-    pending.value = drawn() !== null
-    void read()
-  }
-
-  watch(() => JSON.stringify(options.view()), readAnother, { immediate: true })
+  watch(() => JSON.stringify(options.view()), read, { immediate: true })
 
   return {
     pending: computed(() => pending.value),

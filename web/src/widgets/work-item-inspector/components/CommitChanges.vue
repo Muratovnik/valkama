@@ -1,24 +1,25 @@
 <script setup lang="ts">
-/**
- * Keep the summary cheap. A reader asks for the file names, then one patch.
- * Changing commits replaces this component together with any outstanding read.
- */
-import { computed, onBeforeUnmount, ref } from 'vue'
+/** Opening the commit reads its files. Only selecting a file reads its immutable patch. */
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useDocumentLinks } from '@/entities/project-document/documentLinks.ts'
 import ReviewPatchLines from '@/entities/work-item/components/ReviewPatchLines.vue'
 import { readFileIds, toggleReadFile } from '@/entities/work-item/utils/fileReview.ts'
 
 import { fetchCommitFiles, fetchCommitPatch } from '@/shared/api/api.ts'
 import type { CommitFiles, CommitPatch } from '@/shared/api/api.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { opensInPlace } from '@/shared/lib/linkPress.ts'
+import { documentParts } from '@/shared/lib/textReferences.ts'
+import type { DocumentReference } from '@/shared/lib/textReferences.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
+import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import ToggleChip from '@/shared/ui/ToggleChip.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ hash: string; item: WorkItem; repository: string; space?: string }>()
 const { t } = useI18n()
-const open = ref(false)
 const listing = ref<CommitFiles>()
 const selected = ref('')
 const change = ref<CommitPatch>()
@@ -55,7 +56,7 @@ async function read(file = '') {
   markFailed.value = false
   selected.value = file
   change.value = undefined
-  if (!open.value || (!file && listing.value)) return
+  if (!file && listing.value) return
   const next = new AbortController()
   current = next
   const { repository, hash } = props
@@ -78,11 +79,39 @@ async function read(file = '') {
   }
 }
 
-function toggle() {
-  open.value = !open.value
-  void read()
+onMounted(() => void read())
+
+const documentLink = useDocumentLinks(() => ({ project: props.repository, exact: true }))
+const workingFile = computed(() => {
+  if (!selected.value || !change.value) return null
+  const reference: DocumentReference = {
+    kind: 'document',
+    strength: 'strong',
+    value: selected.value,
+  }
+  const parts = documentParts(reference)
+  if (parts.paths.length !== 1 || parts.paths[0] !== selected.value || parts.suffix) return null
+  const link = documentLink(reference)
+  return link && !link.busy && !link.copies ? link : null
+})
+const workingFileLabel = computed(
+  () => `${t('commits.openWorkingFile')} · ${workingFile.value?.title ?? ''}`,
+)
+const reviewSpace = computed(() =>
+  props.item.state?.category === 'review' && !change.value?.truncated ? props.space : undefined,
+)
+
+function openWorkingFile() {
+  workingFile.value?.open()
 }
-const actionLabel = computed(() => t(open.value ? 'commits.hideChanges' : 'commits.showChanges'))
+
+function openWorkingDocument(event: MouseEvent) {
+  const file = workingFile.value
+  if (!file?.href || !opensInPlace(event)) return
+  event.preventDefault()
+  file.open()
+}
+
 const progressLabel = computed(() => (shown.value ? t('platform.states.loading') : ''))
 const comparison = computed(() => {
   const revision = props.hash.slice(0, 12)
@@ -104,115 +133,122 @@ const markLabel = (index: number) =>
 
 <template>
   <div class="changes">
-    <VButton
-      size="compact"
-      :aria-expanded="open"
-      @click="toggle"
+    <h3 class="files-heading">{{ t('commits.files') }}</h3>
+    <p
+      role="status"
+      class="hint"
     >
-      {{ actionLabel }}
+      <template v-if="held">{{ progressLabel }}</template>
+      <template v-else-if="failed">{{ t('commits.unavailable') }}</template>
+      <template v-else-if="listing?.truncated">{{ t('commits.limitedFiles') }}</template>
+      <template v-else-if="listing && !listing.files.length">{{ t('commits.empty') }}</template>
+    </p>
+    <VButton
+      v-if="failed && !held"
+      size="compact"
+      @click="read(selected)"
+    >
+      {{ t('commits.retry') }}
     </VButton>
-    <template v-if="open">
-      <p
-        role="status"
-        class="hint"
+    <p
+      v-if="listing && (!held || selected)"
+      class="hint"
+    >
+      {{ repository }} ·
+      {{ comparison }}
+    </p>
+    <ul
+      v-if="listing?.files.length && (!held || selected)"
+      class="files"
+    >
+      <li
+        v-for="(file, index) in listing.files"
+        :key="file"
       >
-        <template v-if="held">{{ progressLabel }}</template>
-        <template v-else-if="failed">{{ t('commits.unavailable') }}</template>
-        <template v-else-if="listing?.truncated">{{ t('commits.limitedFiles') }}</template>
-        <template v-else-if="listing && !listing.files.length">{{ t('commits.empty') }}</template>
-      </p>
-      <VButton
-        v-if="failed && !held"
-        size="compact"
-        @click="read(selected)"
-      >
-        {{ t('commits.retry') }}
-      </VButton>
-      <p
-        v-if="listing && (!held || selected)"
-        class="hint"
-      >
-        {{ repository }} ·
-        {{ comparison }}
-      </p>
-      <ul
-        v-if="listing?.files.length && (!held || selected)"
-        class="files"
-      >
-        <li
-          v-for="(file, index) in listing.files"
-          :key="file"
+        <VButton
+          size="compact"
+          class="file-toggle"
+          variant="text"
+          :aria-expanded="fileSelected(file)"
+          @click="chooseFile(file)"
         >
-          <VButton
-            size="compact"
-            class="file-toggle"
-            variant="text"
-            :aria-expanded="fileSelected(file)"
-            @click="chooseFile(file)"
+          <span
+            class="path"
+            dir="auto"
+            >{{ file }}{{ reviewedSuffix(index) }}</span
           >
-            <span
-              class="path"
-              dir="auto"
-              >{{ file }}{{ reviewedSuffix(index) }}</span
-            >
-          </VButton>
-          <template v-if="selected === file && change && !held">
-            <p
-              v-if="change.binary"
-              class="hint"
-            >
-              {{ t('commits.binary') }}
-            </p>
-            <ReviewPatchLines
-              v-else-if="space && item.state?.category === 'review' && !change.truncated"
-              :key="`${hash}:${file}`"
-              :space="space"
-              :item-id="item.work_item_id"
-              :project="repository"
-              :commit="hash"
-              :base="listing.base"
-              :path="file"
-              :patch="change.patch"
-            />
-            <pre
-              v-else
-              tabindex="0"
-              class="patch"
-              :aria-label="file"
-              >{{ change.patch }}</pre>
-            <p
-              v-if="change.truncated"
-              class="hint"
-            >
-              {{ t('commits.limitedPatch') }}
-            </p>
-            <ToggleChip
-              v-if="space && listing.file_ids?.[index] && !change.truncated && !change.binary"
-              :pressed="fileReviewed(index)"
-              @toggle="mark(index)"
-            >
-              {{ markLabel(index) }}
-            </ToggleChip>
-            <p
-              v-if="markFailed"
-              role="alert"
-              class="hint"
-            >
-              {{ t('commits.markFailed') }}
-            </p>
-          </template>
-        </li>
-      </ul>
-    </template>
+        </VButton>
+        <template v-if="selected === file && change && !held">
+          <ScreenLink
+            v-if="workingFile?.href"
+            :href="workingFile.href"
+            @click="openWorkingDocument"
+            @auxclick="openWorkingDocument"
+          >
+            {{ t('commits.openWorkingFile') }}
+          </ScreenLink>
+          <VButton
+            v-else-if="workingFile"
+            size="inline"
+            variant="text"
+            :aria-label="workingFileLabel"
+            @click="openWorkingFile"
+            >{{ t('commits.openWorkingFile') }}</VButton
+          >
+          <p
+            v-if="change.binary"
+            class="hint"
+          >
+            {{ t('commits.binary') }}
+          </p>
+          <ReviewPatchLines
+            v-else
+            :key="`${hash}:${file}`"
+            :space="reviewSpace"
+            :item-id="item.work_item_id"
+            :project="repository"
+            :commit="hash"
+            :base="listing.base"
+            :path="file"
+            :patch="change.patch"
+          />
+          <p
+            v-if="change.truncated"
+            class="hint"
+          >
+            {{ t('commits.limitedPatch') }}
+          </p>
+          <ToggleChip
+            v-if="space && listing.file_ids?.[index] && !change.truncated && !change.binary"
+            :pressed="fileReviewed(index)"
+            @toggle="mark(index)"
+          >
+            {{ markLabel(index) }}
+          </ToggleChip>
+          <p
+            v-if="markFailed"
+            role="alert"
+            class="hint"
+          >
+            {{ t('commits.markFailed') }}
+          </p>
+        </template>
+      </li>
+    </ul>
   </div>
 </template>
 
 <style scoped>
 .changes {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--space-2);
   justify-items: start;
   min-width: 0;
+}
+
+.files-heading {
+  margin: 0;
+  font: var(--font-control);
 }
 
 .files {
@@ -224,7 +260,16 @@ const markLabel = (index: number) =>
 }
 
 .file-toggle {
+  justify-content: flex-start;
+  width: 100%;
   max-width: 100%;
+  color: var(--color-accent);
+  font-family: var(--font-family-mono);
+
+  &[aria-expanded='true'] {
+    color: var(--color-text);
+    background: var(--color-surface-active);
+  }
 }
 
 .path {
@@ -238,15 +283,5 @@ const markLabel = (index: number) =>
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
-}
-
-.patch {
-  max-height: calc(20 * 1lh);
-  padding: var(--space-2) var(--space-3);
-  margin: 0;
-  font: var(--font-code);
-  background: var(--color-surface-recess);
-  overflow: auto;
-  border-radius: var(--radius-control);
 }
 </style>

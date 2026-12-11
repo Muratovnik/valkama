@@ -132,6 +132,8 @@ const WORDS = {
 /** Moves the server was asked for, as `{reference, state}`. */
 type Move = { reference: string; state: string }
 
+const toggle = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+
 async function serve(page: Page, locale: 'en' | 'ru', width: number): Promise<Move[]> {
   const moves: Move[] = []
   await page.setViewportSize({ width, height: 900 })
@@ -181,7 +183,7 @@ for (const locale of ['en', 'ru'] as const)
       const strip = board(page).locator('.column-fold')
       await expect(strip).toHaveCount(1)
       await expect(board(page).locator('.work-item-column')).toHaveCount(7)
-      const unfold = page.getByRole('button', { name: words.unfold, exact: true })
+      const unfold = toggle(page, words.unfold)
       await expect(unfold).toHaveAttribute('aria-expanded', 'false')
       await expect(strip).toContainText('2')
       // Folded, the strip is narrow, and nothing of what it holds is drawn.
@@ -190,9 +192,13 @@ for (const locale of ['en', 'ru'] as const)
       await expect(tile(page, 'MAIN-611')).toHaveCount(0)
       await page.screenshot(shot(info, `kanban-${width}-deferred-folded-${locale}.png`))
 
+      const neighbour = board(page).locator('.work-item-column[data-state="triage"]')
+      const neighbourWidth = () => neighbour.evaluate((node) => node.getBoundingClientRect().width)
+      const before = await neighbourWidth()
       await unfold.click()
       await expect(board(page).locator('.work-item-column')).toHaveCount(8)
       await expect(board(page).locator('.column-fold')).toHaveCount(0)
+      expect(await neighbourWidth()).toBe(before)
       const column = board(page).locator('.work-item-column[data-state="deferred"]')
       await expect(column.locator('li[data-reference]')).toHaveCount(2)
       await column.scrollIntoViewIfNeeded()
@@ -200,11 +206,12 @@ for (const locale of ['en', 'ru'] as const)
       // The choice outlives a reload, and the same press on the open head folds it again.
       await page.reload()
       await expect(board(page).locator('.work-item-column')).toHaveCount(8)
-      const fold = page.getByRole('button', { name: words.fold, exact: true })
+      const fold = toggle(page, words.fold)
       await expect(fold).toHaveAttribute('aria-expanded', 'true')
       await fold.click()
       await expect(board(page).locator('.column-fold')).toHaveCount(1)
-      await expect(page.getByRole('button', { name: words.unfold, exact: true })).toBeFocused()
+      expect(await neighbourWidth()).toBe(before)
+      await expect(toggle(page, words.unfold)).toBeFocused()
     })
 
     test(`a goal or stage stands as a tile only in Triage and Deferred (${locale}, ${width}px)`, async ({
@@ -212,7 +219,7 @@ for (const locale of ['en', 'ru'] as const)
     }) => {
       await serve(page, locale, width)
       await page.goto(boardRoute())
-      await page.getByRole('button', { name: words.unfold, exact: true }).click()
+      await toggle(page, words.unfold).click()
       await expect(
         cell(board(page), 'triage').locator('li[data-reference="MAIN-601"]'),
       ).toHaveCount(1)
@@ -254,12 +261,7 @@ for (const locale of ['en', 'ru'] as const)
         const boxes = await held.evaluate((node) => {
           const line = node.querySelector('.tile-line')?.getBoundingClientRect()
           const mark = node.querySelector('.tile-exceptions')?.getBoundingClientRect()
-          return {
-            line: line?.right ?? 0,
-            mark: mark?.right ?? 0,
-            top: line?.top,
-            markTop: mark?.top,
-          }
+          return { line: line?.right ?? 0, mark: mark?.right ?? 0 }
         })
         expect(boxes.mark).toBeLessThanOrEqual(boxes.line + 0.5)
         // Muted: the title takes the finished tile's ink, not the full one the given tile has.
@@ -285,6 +287,14 @@ for (const locale of ['en', 'ru'] as const)
       await page.goto(boardRoute({ group: 'stage' }))
       const stageLane = lane(page, `${GOAL} › ${STAGE}`)
       await expect(stageLane).toBeVisible()
+      const firstTrack = board(page).locator('.lanes-head [data-column-track]').first()
+      const widthOfTrack = () => firstTrack.evaluate((node) => node.getBoundingClientRect().width)
+      const foldedWidth = await widthOfTrack()
+      await toggle(page, words.unfold).click()
+      await expect(toggle(page, words.fold)).toBeFocused()
+      expect(await widthOfTrack()).toBe(foldedWidth)
+      await toggle(page, words.fold).click()
+      expect(await widthOfTrack()).toBe(foldedWidth)
       const head = stageLane.locator('.lane-head')
       // The whole path is drawn on the heading's line, not clipped away beside the reference.
       const title = head.locator('.lane-title')
@@ -339,8 +349,8 @@ async function press(page: Page, control: ReturnType<Page['getByRole']>, how: 'p
 
 for (const locale of ['en', 'ru'] as const)
   for (const [width, along] of [
-    // By the nearest edge: a column past the frame's end stops at it; one in sight moves nothing.
-    [390, { end: 0 }],
+    // The narrow board leaves 40 px for the strip plus an 8 px gap.
+    [390, { end: 48 }],
     [1280, { across: 0 }],
   ] as const)
     for (const how of ['pointer', 'key'] as const)
@@ -352,12 +362,8 @@ for (const locale of ['en', 'ru'] as const)
         await expect(board(page).locator('.column-fold')).toHaveCount(1)
         const before = await sight(board(page), 'deferred')
         expect(before).toMatchObject({ across: 0, track: true })
-        await press(
-          page,
-          page.getByRole('button', { name: WORDS[locale].unfold, exact: true }),
-          how,
-        )
-        const fold = page.getByRole('button', { name: WORDS[locale].fold, exact: true })
+        await press(page, toggle(page, WORDS[locale].unfold), how)
+        const fold = toggle(page, WORDS[locale].fold)
         await expect(fold).toBeFocused()
         // In whole; a press draws no ring, a key does, and it is in sight.
         expect(await sight(board(page), 'deferred')).toMatchObject({
@@ -374,8 +380,8 @@ for (const locale of ['en', 'ru'] as const)
   }) => {
     await serve(page, locale, 390)
     await page.goto(boardRoute())
-    await page.getByRole('button', { name: WORDS[locale].unfold, exact: true }).click()
-    const fold = page.getByRole('button', { name: WORDS[locale].fold, exact: true })
+    await toggle(page, WORDS[locale].unfold).click()
+    const fold = toggle(page, WORDS[locale].fold)
     await expect(fold).toBeFocused()
     // The reader stands the board at the open column's start, as a swipe to it leaves it.
     await board(page).evaluate((node) => {
@@ -388,9 +394,7 @@ for (const locale of ['en', 'ru'] as const)
     expect(swiped.track).toBe(true)
     expect(swiped.across).toBeGreaterThan(0)
     await page.keyboard.press('Enter')
-    await expect(
-      page.getByRole('button', { name: WORDS[locale].unfold, exact: true }),
-    ).toBeFocused()
+    await expect(toggle(page, WORDS[locale].unfold)).toBeFocused()
     expect(await sight(board(page), 'deferred')).toMatchObject({
       track: true,
       focus: true,

@@ -1,4 +1,4 @@
-import { computed, reactive } from 'vue'
+import { computed, onScopeDispose, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { PreviewCandidate } from '@/entities/work-item/composables/useWorkItemPreviewReads.ts'
@@ -49,6 +49,8 @@ export function useAppReferenceLinks(options: {
   openTarget: (target: PlanningTarget) => void
   /** The store whose space a press finds first when two stores hold one key. */
   primaryScope: () => string | undefined
+  /** Changing the page or reader ends any outstanding navigation from its text. */
+  source?: () => unknown
   spaces: () => readonly ShellSpace[]
 }) {
   const { t } = useI18n()
@@ -74,14 +76,28 @@ export function useAppReferenceLinks(options: {
     return sessions.get(id) === true
   }
 
+  let resolving: AbortController | null = null
+  function cancelOpening() {
+    resolving?.abort()
+    resolving = null
+  }
+  if (options.source) watch(options.source, cancelOpening, { flush: 'sync' })
+  onScopeDispose(cancelOpening)
+
   async function openReference(reference: string) {
+    cancelOpening()
+    const request = new AbortController()
+    resolving = request
     try {
-      const found = await searchGlobalPlanningWorkItems(reference, new AbortController().signal)
+      const found = await searchGlobalPlanningWorkItems(reference, request.signal)
+      if (request.signal.aborted) return
       const entry = found.items.find((candidate) => candidate.item.reference === reference)
       if (entry) options.openTarget(entry.target)
       else options.say(t('textLinks.notFound', { reference }), 'refused')
     } catch {
-      options.say(t('textLinks.notFound', { reference }), 'refused')
+      if (!request.signal.aborted) options.say(t('textLinks.notFound', { reference }), 'refused')
+    } finally {
+      if (resolving === request) resolving = null
     }
   }
 
@@ -100,7 +116,13 @@ export function useAppReferenceLinks(options: {
     }
     if (kind === 'session')
       return knownSession(value)
-        ? { title: t('textLinks.openSession'), open: () => options.openSession(value) }
+        ? {
+            title: t('textLinks.openSession'),
+            open: () => {
+              cancelOpening()
+              options.openSession(value)
+            },
+          }
         : null
     return null
   })

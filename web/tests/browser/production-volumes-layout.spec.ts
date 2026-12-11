@@ -34,6 +34,7 @@ const WORDS = {
     commits: 'Commits on no card',
     attach: 'Attach to a card',
     period: 'Period',
+    all: 'All sections',
     goals: 'Goals',
     outside: 'Outside goals',
     blocked: 'Blocked',
@@ -42,6 +43,7 @@ const WORDS = {
     commits: 'Коммиты без карточки',
     attach: 'Прикрепить к карточке',
     period: 'Период',
+    all: 'Все разделы',
     goals: 'Цели',
     outside: 'Вне целей',
     blocked: 'Заблокировано',
@@ -329,6 +331,9 @@ for (const lang of ['en', 'ru'] as const)
         // stacked, each figure is drawn beside its category's name, which the column's heading
         // says aloud: scrolling, «Done», «Blocked» and «Cancelled» stood out of sight.
         const outside = page.getByRole('region', { name: words.outside, exact: true })
+        await expect(outside).toBeHidden()
+        await page.getByRole('radio', { name: words.all, exact: true }).click()
+        await expect(outside).toBeVisible()
         const rowsOutside = OUTSIDE.byProject.length + OUTSIDE.byLabel.length
         await expect(outside.locator('tr[data-row]')).toHaveCount(rowsOutside)
         const outsideFit = await framesFit(outside)
