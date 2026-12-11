@@ -364,7 +364,11 @@ test('a chain’s section reaches its list with no chart in the way', async ({ p
   })
   expect(bounds.top).toBeGreaterThanOrEqual(mapEnd)
   expect(bounds.bottom).toBeLessThanOrEqual(firstRow)
-  expect(firstRow - mapEnd - bounds.height).toBeLessThanOrEqual(140)
+  // A third grid item adds one row gap as well as the height of its panel.
+  const gap = await section
+    .locator('.chain-summary')
+    .evaluate((summary) => Number.parseFloat(getComputedStyle(summary).rowGap))
+  expect(firstRow - mapEnd - bounds.height - gap).toBeLessThanOrEqual(140)
   await expect(section.locator('.chain-chart')).toHaveCount(0)
   // The scope and the way to the graph ride one row, the tab's first, above the map.
   const scope = await section.locator('.chain-scope').boundingBox()
