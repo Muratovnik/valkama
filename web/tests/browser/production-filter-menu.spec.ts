@@ -212,7 +212,7 @@ test('the menu’s last row opens the search over every project on the text', as
     'true',
   )
   await page.keyboard.press('Enter')
-  const dialog = page.getByRole('dialog', { name: 'Go to a task', exact: true })
+  const dialog = page.getByRole('dialog', { name: 'Tasks and actions', exact: true })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('combobox')).toHaveValue('MAIN-402')
   // The board's own filter is as it was.

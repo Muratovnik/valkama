@@ -60,7 +60,7 @@ async function closeCard(page: Page) {
 /** The finder's rows for «Work», each as the words it shows. */
 async function finderRows(page: Page) {
   await page.keyboard.press('Control+k')
-  const dialog = page.getByRole('dialog', { name: 'Перейти к задаче', exact: true })
+  const dialog = page.getByRole('dialog', { name: 'Задачи и действия', exact: true })
   await dialog.getByRole('combobox').fill('Work')
   const options = dialog.getByRole('option')
   await expect(options).toHaveCount(2)

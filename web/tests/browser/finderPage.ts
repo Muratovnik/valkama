@@ -1,5 +1,5 @@
 /**
- * The task finder («Go to a task») open over the board, listing one result for each title it is
+ * The task finder («Tasks and actions») open over the board, listing one result for each title it is
  * given, in that order: `MAIN-41`, `MAIN-42` and on, alternately in Dev and in Backlog. A result
  * given with its marks (`FinderResult`) carries them as a server that sends them does: its kind,
  * priority and state with its category, and whether its space can be written.
@@ -55,7 +55,7 @@ export async function openFinder(
   page: Page,
   width: number,
   results: readonly (string | FinderResult)[],
-  { name = 'Go to a task', spaceName }: { name?: string; spaceName?: string } = {},
+  { name = 'Tasks and actions', spaceName }: { name?: string; spaceName?: string } = {},
 ) {
   await page.setViewportSize({ width, height: 900 })
   await installBackend(

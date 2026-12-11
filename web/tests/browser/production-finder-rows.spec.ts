@@ -260,13 +260,13 @@ const LONG_SPACE_START = LONG_SPACE.split(' ')[0]
 const LOCALES = [
   {
     locale: 'en-US',
-    dialogName: 'Go to a task',
+    dialogName: 'Tasks and actions',
     states: ['In development', 'Not triaged', 'Waiting on the owner'] as const,
     longState: 'Waiting on the owner to confirm the estimate',
   },
   {
     locale: 'ru-RU',
-    dialogName: 'Перейти к задаче',
+    dialogName: 'Задачи и действия',
     states: ['Разработка', 'Не разобрано', 'Ждёт владельца'] as const,
     longState: 'Ждёт подтверждения оценки владельцем проекта',
   },

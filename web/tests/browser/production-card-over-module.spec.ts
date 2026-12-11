@@ -244,7 +244,7 @@ test('a task opened from the finder on the Analytics page opens its card over th
   await expect(page.locator('.analytics-panel .overview-panel')).toBeVisible()
 
   await page.keyboard.press('Control+k')
-  const finder = page.getByRole('dialog', { name: 'Go to a task', exact: true })
+  const finder = page.getByRole('dialog', { name: 'Tasks and actions', exact: true })
   await finder.getByRole('combobox').fill(workItemRef.reference)
   await expect(finder.getByRole('option').first()).toContainText(workItem.title)
   await page.keyboard.press('Enter')
