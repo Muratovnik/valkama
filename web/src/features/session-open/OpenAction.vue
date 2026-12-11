@@ -138,11 +138,15 @@ const copies = computed(
 const caption = computed(() => {
   if (copies.value) return t('open.action.copy')
   if (explains.value) return t('open.tip.running')
-  if (props.destination && view.value.where) return `${props.action} ${view.value.where}`
+  if (props.destination && view.value.where)
+    return props.action
+      ? `${props.action} ${view.value.where}`
+      : t('open.tip.at', { where: view.value.where })
+  if (props.destination && !props.action) return t('session.open')
   return props.name ?? props.action
 })
 const spoken = computed(() =>
-  explains.value || copies.value
+  props.destination
     ? caption.value
     : openName(t, view.value, { action: props.action, name: props.name }),
 )
@@ -317,7 +321,6 @@ watch(
       :client="family"
       :agent="executor?.agent"
       :label="name"
-      compact
     />
     <OpenPanel
       v-if="panel"

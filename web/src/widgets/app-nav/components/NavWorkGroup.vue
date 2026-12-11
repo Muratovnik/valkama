@@ -73,7 +73,7 @@ async function landFocus() {
   const focused = document.activeElement
   if (focused !== null && focused !== document.body) return
   const head = panelOpen.value
-    ? sheetTree.value?.$el.querySelector<HTMLElement>('a[href], button')
+    ? sheetTree.value?.$el.querySelector<HTMLElement>('a[href], button, [role="status"]')
     : [document.querySelector<HTMLElement>(`#${CSS.escape(props.foldId)}`), railButton.value].find(
         (control) => control?.checkVisibility(),
       )

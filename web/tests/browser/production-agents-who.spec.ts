@@ -151,6 +151,7 @@ for (const width of [1440, 1024, 390]) {
     await serve(page, usage)
     await page.goto(CARD)
     const section = await openAgents(page)
+    await section.getByRole('button', { name: 'Usage breakdown' }).click()
     const accounts = section.locator('.usage-accounts')
     await expect(accounts.locator('.account-part')).toHaveCount(4)
     // The work ran under `a`, `b`, one nobody recorded, then `a`: the unknown stretch is drawn and
@@ -220,6 +221,7 @@ for (const width of [1440, 1024, 390]) {
     await serve(page, whoUsage())
     await page.goto(CARD)
     const section = await openAgents(page)
+    await section.getByRole('button', { name: 'Usage breakdown' }).click()
     const roles = section.locator('[data-breakdown="roles"]')
     await expect(roles.locator('.work-usage-row')).toHaveCount(3)
     await expect(roles.locator('.work-usage-row').last()).toContainText('Adviser')
@@ -262,6 +264,7 @@ for (const width of [1440, 1024, 390]) {
     await serve(page, sixItems(usage))
     await page.goto(CARD)
     const section = await openAgents(page)
+    await section.getByRole('button', { name: 'Usage breakdown' }).click()
     const link = section.getByRole('link', { name: 'Open its own work in Analytics' })
     await link.scrollIntoViewIfNeeded()
     // The list of who did the work, by its name (`AgentsUsageSummary`).

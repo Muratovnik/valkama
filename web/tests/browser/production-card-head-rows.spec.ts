@@ -16,6 +16,7 @@ import { finishedCard, heldCard, openPlanFor, shortHolderCard } from './openSess
 import { expectNoSilentClipping } from './overflow.ts'
 import { blockedWorkItem, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { asked, installQuestions } from './questionBackend.ts'
+import { heldBy } from './served/cards.ts'
 import { test } from './test.ts'
 
 const CARD = serializePlatformRoute({
@@ -50,6 +51,13 @@ const inGoal = (model: Record<string, unknown>) => ({
       ? { ...item, parent_id: blockedWorkItem.work_item_id }
       : item,
   ),
+})
+
+const ownCard = (read: Record<string, unknown>) => ({
+  ...read,
+  claim_ref: 'user',
+  claim: null,
+  claim_state: 'unconfirmed',
 })
 
 async function openHead(page: Page, opened: Opened = {}) {
@@ -122,7 +130,7 @@ for (const width of [WIDE, PHONE]) {
       width,
     })
     await expect(drawer.locator('.card-question')).toBeVisible()
-    const names = ['Приоритет', 'Состояние', 'Метки', 'Исполняет', 'Родитель']
+    const names = ['Приоритет', 'Состояние', 'Метки', 'Исполнитель', 'Родитель']
     await expect(drawer.locator('.card-row-label')).toHaveText(names)
     await expect(row(drawer, 'Родитель').value).toContainText(blockedWorkItem.reference)
     // The state and the question waiting for its answer share the state's row's line.
@@ -152,20 +160,17 @@ for (const width of [WIDE, PHONE]) {
   })
 }
 
-test('the holder and the action about it stand on one row, the action at its end', async ({
+test('the session link stands on the holder’s row without a takeover beside it', async ({
   page,
 }) => {
   const drawer = await openHead(page, { card: shortHolderCard })
-  const holder = row(drawer, 'Исполняет')
-  const action = drawer.locator('.card-action').getByRole('button')
-  await expect(action).toHaveText('Забрать себе')
+  const holder = row(drawer, 'Исполнитель')
+  await expect(drawer.locator('.card-action .write-actions')).toHaveCount(0)
   const holderBox = await box(holder.value)
-  const actionBox = await box(action)
-  expect(middle(actionBox)).toBeCloseTo(middle(holderBox), 0)
-  expect(actionBox.height).toBe(ROW_HEIGHT)
   expect(holderBox.height).toBe(ROW_HEIGHT)
-  const blockBox = await box(drawer.locator('.card-facts-block'))
-  expect(actionBox.right).toBeCloseTo(blockBox.right, 0)
+  await drawer.getByRole('button', { name: 'Ещё', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: 'Забрать себе' })).toBeVisible()
+  await page.keyboard.press('Escape')
 
   // The name in the quiet ink, the holder's words on its line in the value's.
   await expect(holder.label).toHaveClass(/card-holder-label/u)
@@ -197,7 +202,7 @@ test('with no labels the row holds only the «+», and adds no room under it', a
   await expect(labels.value.locator('.label-chip')).toHaveCount(0)
   await expect(labels.value.getByRole('button', { name: 'Добавить метку' })).toBeVisible()
   // The holder's row follows the labels' in the registry's order, one gap under it.
-  const holder = await box(row(drawer, 'Исполняет').value)
+  const holder = await box(row(drawer, 'Исполнитель').value)
   expect(holder.y - (await bottomOf(labels.value))).toBeCloseTo(ROW_GAP, 0)
 })
 
@@ -234,7 +239,7 @@ test('with nobody on the item the row keeps its label, its word and its action',
   const drawer = await openHead(page, {
     card: (read) => ({ ...read, claim: null, claim_ref: '', claim_state: null, links: [] }),
   })
-  const holder = row(drawer, 'Исполняет')
+  const holder = row(drawer, 'Исполнитель')
   await expect(holder.value).toContainText('Никто не взял')
   const action = drawer
     .locator('.card-action .write-actions')
@@ -242,6 +247,8 @@ test('with nobody on the item the row keeps its label, its word and its action',
   const actionBox = await box(action)
   const holderBox = await box(holder.value)
   expect(middle(actionBox)).toBeCloseTo(middle(holderBox), 0)
+  const blockBox = await box(drawer.locator('.card-facts-block'))
+  expect(actionBox.right).toBeCloseTo(blockBox.right, 0)
 })
 
 for (const locale of ['ru', 'en'] as const) {
@@ -270,7 +277,7 @@ test('a holder nobody can press is the same line, and the stale mark stays besid
       claim: { ...(read.claim as object), state: 'stale' },
     }),
   })
-  const holder = row(drawer, 'Исполняет')
+  const holder = row(drawer, 'Исполнитель')
   await expect(holder.value.locator('.card-holder-name')).toHaveText('codex')
   await expect(holder.value.locator('.card-holder-stale')).toBeVisible()
   // The hint is the claim, never the name the line already shows.
@@ -308,20 +315,20 @@ for (const width of [WIDE, PHONE]) {
     expect(await inkOf(action)).toBe(await tokenInk(page, '--color-text'))
   })
 
-  test(`a takeover is a bare action in the quiet ink, at ${width}px`, async ({ page }) => {
-    const drawer = await openHead(page, { card: shortHolderCard, width })
-    const takeover = drawer
+  test(`a release is a bare action in the quiet ink, at ${width}px`, async ({ page }) => {
+    const drawer = await openHead(page, { card: ownCard, width })
+    const release = drawer
       .locator('.card-action')
-      .getByRole('button', { name: 'Забрать себе', exact: true })
-    await expect(takeover).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-    expect(await inkOf(takeover)).toBe(await tokenInk(page, '--color-text-muted'))
-    const takeoverBox = await box(takeover)
-    expect(takeoverBox.height).toBe(ROW_HEIGHT)
+      .getByRole('button', { name: 'Отпустить', exact: true })
+    await expect(release).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    expect(await inkOf(release)).toBe(await tokenInk(page, '--color-text-muted'))
+    const releaseBox = await box(release)
+    expect(releaseBox.height).toBe(ROW_HEIGHT)
   })
 }
 
 test('on a phone the action stands under the labels at the whole width', async ({ page }) => {
-  const drawer = await openHead(page, { card: shortHolderCard, width: PHONE })
+  const drawer = await openHead(page, { card: ownCard, width: PHONE })
   const action = await box(drawer.locator('.card-action').getByRole('button'))
   const labels = await box(row(drawer, 'Метки').value)
   const block = await box(drawer.locator('.card-facts-block'))
@@ -352,7 +359,7 @@ for (const width of [WIDE, PHONE]) {
   test(`the bar takes the action over only once its row has gone, at ${width}px`, async ({
     page,
   }) => {
-    const drawer = await openHead(page, { card: shortHolderCard, longRead: true, width })
+    const drawer = await openHead(page, { card: ownCard, longRead: true, width })
     const body = drawer.locator('.drawer-frame-body')
     const inBar = drawer.locator('.drawer-frame-bar .drawer-frame-action').getByRole('button')
     await expect(inBar).toBeHidden()
@@ -369,11 +376,20 @@ for (const width of [WIDE, PHONE]) {
     await expect(inBar).toBeHidden()
     await body.evaluate((node, at) => node.scrollTo({ top: at }), Math.ceil(gone) + 2)
     await expect(inBar).toBeVisible()
-    await expect(inBar).toHaveText('Забрать себе')
-    // The bar takes the head's action as it is: the same bare, quiet takeover.
+    await expect(inBar).toHaveText('Отпустить')
+    // The bar takes the head's action as it is: the same bare, quiet release.
     await expect(inBar).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     expect(await inkOf(inBar)).toBe(await tokenInk(page, '--color-text-muted'))
+    const release = page.waitForRequest('**/api/planning/work-item/claim')
+    await page.route('**/api/planning/work-item/claim', (route) =>
+      route.fulfill({ json: heldBy('') }),
+    )
     await inBar.click()
-    await expect(drawer.locator('.drawer-frame-notices .confirm-strip')).toBeVisible()
+    const request = await release
+    expect(request.postDataJSON()).toEqual({
+      author: 'user',
+      id: workItemRef.reference,
+      release: true,
+    })
   })
 }

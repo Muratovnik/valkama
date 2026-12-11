@@ -36,15 +36,15 @@ import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = defineProps<{
+  actionPinned: boolean
   busy: boolean
   item: WorkItem
   writable: boolean
 }>()
 
 const emit = defineEmits<{
-  'claim': []
-  'release': []
-  'take-over': []
+  claim: []
+  release: []
 }>()
 
 const { t, d } = useI18n()
@@ -225,11 +225,11 @@ defineExpose({ actionCell })
       class="card-action"
     >
       <InspectorWriteActions
+        :inactive="actionPinned"
         :item="item"
         :busy="busy"
         @claim="emit('claim')"
         @release="emit('release')"
-        @take-over="emit('take-over')"
       />
     </div>
   </div>

@@ -4,8 +4,10 @@ import { contextSourceMessages } from '@/shared/i18n/contextSourceMessages.ts'
 export const workItemUsageMessages = {
   en: {
     usage: {
-      work: 'Work on the clock',
-      workTree: 'Work with its contents, on the clock',
+      work: 'Time spent',
+      breakdown: 'Usage breakdown',
+      calculation: 'How usage is calculated',
+      workTree: 'Time spent including subtasks',
       allAgents: 'Agent time',
       cost: 'Cost',
       tokensLabel: 'Tokens',
@@ -14,11 +16,11 @@ export const workItemUsageMessages = {
       noPrice: 'no price',
       onTheSide: 'on the side',
       lineMeaning:
-        'Work on the clock is the time that passed: waiting for a script within a turn counts; waiting for background work after a turn, for a person or a computer that was off does not.',
+        'Time spent includes waiting for a script within a turn. It excludes waiting for background work after a turn, for a person or for a computer to come back online.',
       lineChildren: 'With the work of its items.',
       lineDetails: 'Details are on the Agents tab.',
       parallel:
-        'Agents worked in parallel: Work on the clock is the time that passed, Agent time adds up what each of them spent.',
+        'Agents worked in parallel. Time spent counts overlapping work once. Agent time adds up each agent’s time.',
       costNote:
         'The cost is an estimate at API prices and not a bill: a subscription is priced differently.',
       estimated:
@@ -78,8 +80,10 @@ export const workItemUsageMessages = {
   },
   ru: {
     usage: {
-      work: 'Работа по часам',
-      workTree: 'Работа вместе с составом, по часам',
+      work: 'Затраченное время',
+      breakdown: 'Разбивка расходов',
+      calculation: 'Как считали показатели',
+      workTree: 'Затраченное время с подзадачами',
       allAgents: 'Время агентов',
       cost: 'Стоимость',
       tokensLabel: 'Токены',
@@ -88,11 +92,11 @@ export const workItemUsageMessages = {
       noPrice: 'нет цены',
       onTheSide: 'попутно',
       lineMeaning:
-        'Работа по часам — прошедшее время: ожидание скриптов внутри хода входит; ожидание фоновой работы после конца хода, человека и выключенный компьютер не входят.',
+        'В затраченное время входит ожидание скриптов в ходе работы. Паузы до ответа человека, время при выключенном компьютере и ожидание фоновой работы после завершения хода не учитываются.',
       lineChildren: 'Вместе с работой над составом.',
       lineDetails: 'Подробности на вкладке «Агенты».',
       parallel:
-        'Агенты работали параллельно: «Работа по часам» — прошедшее время, «Время агентов» — сумма времени каждого.',
+        'Агенты работали параллельно. В «Затраченном времени» общие минуты учтены один раз. «Время агентов» складывается из времени каждого.',
       costNote: 'Стоимость — оценка по ценам API, а не счёт: подписка оплачивается иначе.',
       estimated:
         'Время — оценка: история восстановлена из транскриптов, живых отметок времени за ней нет.',

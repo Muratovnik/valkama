@@ -11,7 +11,6 @@ const props = defineProps<{
   session: string
   agent?: string | null
   client?: string | null
-  compact?: boolean
   label?: string
 }>()
 const { t } = useI18n()
@@ -36,13 +35,12 @@ function show() {
     variant="ghost"
     size="inline"
     :aria-label="words"
-    :icon="compact"
+    icon
     @click="show"
   >
     <VIcon
-      name="document"
+      name="message-square"
       :size="16"
     />
-    <span v-if="!compact">{{ t('transcript.read') }}</span>
   </VButton>
 </template>

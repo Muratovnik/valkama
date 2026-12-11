@@ -131,7 +131,7 @@ describe('SessionContext', () => {
         expect(names).toEqual(allowed ? ['Conversation'] : [])
         expect(document.body.textContent?.includes('A checked result.')).toBe(allowed)
         expect(document.querySelector('button.open-action')?.getAttribute('aria-label')).toBe(
-          'Open session in VS Code',
+          allowed ? 'Open in VS Code' : 'Open session in VS Code',
         )
       } finally {
         wrapper.unmount()

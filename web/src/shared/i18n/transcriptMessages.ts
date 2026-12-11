@@ -1,10 +1,9 @@
 export const transcriptMessages = {
   en: {
-    read: 'Read transcript',
     readFor: 'Read transcript for {name}',
     title: 'Session transcript',
     history: 'Conversation',
-    earlier: 'Show earlier entries',
+    earlier: 'Loading earlier messages…',
     latest: 'Go to latest',
     new: 'New entries: {count}',
     parent: 'Back to parent conversation',
@@ -33,11 +32,10 @@ export const transcriptMessages = {
     details: 'Session details',
   },
   ru: {
-    read: 'Читать переписку',
     readFor: 'Читать переписку · {name}',
     title: 'Переписка сессии',
     history: 'Разговор',
-    earlier: 'Показать более ранние записи',
+    earlier: 'Загружаем предыдущие сообщения…',
     latest: 'К последней записи',
     new: 'Новых записей: {count}',
     parent: 'К разговору родительской сессии',

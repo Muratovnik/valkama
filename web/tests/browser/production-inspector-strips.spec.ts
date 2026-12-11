@@ -20,8 +20,14 @@ import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
 
 const WORDS = {
-  en: { close: 'Close', done: 'Done', state: 'State', takeOver: 'Take over' },
-  ru: { close: 'Закрыть', done: 'Выполнено', state: 'Состояние', takeOver: 'Забрать себе' },
+  en: { close: 'Close', more: 'More', done: 'Done', state: 'State', takeOver: 'Take over' },
+  ru: {
+    close: 'Закрыть',
+    more: 'Ещё',
+    done: 'Выполнено',
+    state: 'Состояние',
+    takeOver: 'Забрать себе',
+  },
 } as const
 type Locale = keyof typeof WORDS
 
@@ -56,7 +62,8 @@ for (const locale of ['en', 'ru'] as const)
     test(`${at}: taking a claim over asks in a block on the drawer`, async ({ page }) => {
       await inLocale(page, locale, width)
       const { drawer } = await openCard(page)
-      await drawer.getByRole('button', { name: words.takeOver, exact: true }).first().click()
+      await drawer.getByRole('button', { name: words.more, exact: true }).click()
+      await page.getByRole('menuitem', { name: words.takeOver, exact: true }).click()
       const strip = drawer.locator('.drawer-frame-notices .confirm-strip')
       await expectStripOnColumn(strip, strip, `${at} takeover`, true)
       // The way back holds focus, so a reflexive Enter keeps what was there.

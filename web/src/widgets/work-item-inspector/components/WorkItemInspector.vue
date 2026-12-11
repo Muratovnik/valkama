@@ -311,7 +311,7 @@ watch(
   },
   { immediate: true, flush: 'post' },
 )
-const takeover = useTakeoverQuestion(() => item.value?.claim_ref ?? '', takeOver)
+const takeover = useTakeoverQuestion(item, busy, claim, takeOver)
 
 /** The band under the bar holds what has to be answered or read, and only while it does. */
 const notices = computed(() =>
@@ -380,6 +380,7 @@ defineExpose({ close, openFrom })
       <InspectorControls
         :back="canGoBack"
         :menu="writable && !missing && !pending"
+        :takeover="takeover.entry.value"
         :reference="reference"
         @back="void leave(() => emit('back'))"
       />
@@ -399,21 +400,21 @@ defineExpose({ close, openFrom })
 
     <template
       v-if="item && !missing && writable"
-      #action
+      #action="{ pinned }"
     >
       <InspectorWriteActions
         :item="item"
         :busy="busy"
         :reasons="false"
+        :inactive="!pinned"
         @claim="claim"
         @release="release"
-        @take-over="takeover.ask"
       />
     </template>
 
     <template
       v-if="item && !missing"
-      #facts
+      #facts="{ pinned }"
     >
       <WorkItemTiming
         v-if="timing"
@@ -431,6 +432,7 @@ defineExpose({ close, openFrom })
       />
       <InspectorFacts
         ref="facts"
+        :action-pinned="pinned"
         :item="item"
         :workflow="workflow"
         :busy="busy"
@@ -441,7 +443,6 @@ defineExpose({ close, openFrom })
         @question="revealQuestion"
         @claim="claim"
         @release="release"
-        @take-over="takeover.ask"
         @fact="changeFacts"
         @filter="(token) => emit('filter', token)"
         @open="openFrom"

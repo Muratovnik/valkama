@@ -14,13 +14,13 @@
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect } from '@playwright/test'
-import type { Locator, Page } from '@playwright/test'
+import type { Locator } from '@playwright/test'
 
 import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
 
 import { contextUsage, noUsage, richUsage, usageAnswer, whoUsage } from '../fixtures/usage.ts'
 import { deferred } from '../fixtures/workItem.ts'
-import { CARD, serve, serveGoal } from './agentsUsagePage.ts'
+import { CARD, openAgents, serve, serveGoal } from './agentsUsagePage.ts'
 import {
   againstRoles,
   columnsOf,
@@ -96,13 +96,9 @@ const WORDS = {
   },
 } as const
 
-/** The Agents tab, opened by its name in either language. */
-async function openAgents(page: Page) {
-  await page
-    .locator('.drawer .inspector-tabs')
-    .getByRole('tab', { name: /^(?:Agents|Агенты) \d+$/u })
-    .click()
-  return page.locator('.drawer .agents')
+/** A card shows totals and sessions immediately. Detailed figures share a disclosure. */
+async function openBreakdown(section: Locator) {
+  await section.getByRole('button', { name: /^(?:Usage breakdown|Разбивка расходов)$/u }).click()
 }
 
 /** The block's list, by its hook (`AgentsUsageSummary`). */
@@ -154,6 +150,7 @@ for (const language of ['en', 'ru'] as const) {
         await serve(page, whoUsage({ context: contextUsage() }))
         await page.goto(CARD)
         const section = await openAgents(page)
+        await openBreakdown(section)
         await expect(rows(section)).toHaveCount(7)
         await expect(block(section)).toHaveAccessibleName(words.caption)
         expect(await readRows(section)).toEqual(
@@ -227,6 +224,7 @@ for (const language of ['en', 'ru'] as const) {
         )
         await page.goto(CARD)
         const section = await openAgents(page)
+        await openBreakdown(section)
         await expect(rows(section)).toHaveCount(7)
         const long = block(section).locator(`[data-source="tool/${LONG_NAME}"]`)
         const name = long.getByText(LONG_NAME, { exact: true })
@@ -276,6 +274,7 @@ for (const language of ['en', 'ru'] as const) {
       await serve(page, richUsage({ context: contextUsage() }))
       await page.goto(CARD)
       const section = await openAgents(page)
+      await openBreakdown(section)
       await expect(rows(section)).toHaveCount(7)
       // The list the other checks measure against is not drawn for this work.
       await expect(section.locator('[data-breakdown="roles"]')).toHaveCount(0)
@@ -311,6 +310,7 @@ for (const language of ['en', 'ru'] as const) {
       held.resolve()
       // The same locators find the summary and the block once the read answers.
       await expect(section.locator('.work-usage')).toHaveCount(1)
+      await openBreakdown(section)
       await expect(rows(section)).toHaveCount(7)
     })
 
@@ -330,6 +330,7 @@ for (const language of ['en', 'ru'] as const) {
       await serve(page, richUsage({ context: contextUsage({ unread: 0.4 }) }))
       await page.goto(CARD)
       const section = await openAgents(page)
+      await openBreakdown(section)
       await expect(rows(section)).toHaveCount(7)
       const unattributed = rows(section).last()
       await expect(unattributed).toHaveAttribute('data-source', 'unattributed')
@@ -364,6 +365,7 @@ for (const language of ['en', 'ru'] as const) {
         }),
       )
       await failure.getByRole('button', { name: words.retry }).click()
+      await openBreakdown(section)
       await expect(rows(section)).toHaveCount(7)
       await expect(section.getByRole('alert')).toHaveCount(0)
     })
@@ -374,6 +376,7 @@ for (const language of ['en', 'ru'] as const) {
       await page.clock.install()
       await page.goto(CARD)
       const section = await openAgents(page)
+      await openBreakdown(section)
       await expect(rows(section)).toHaveCount(7)
       const before = await readRows(section)
       await page.unroute(ITEM_USAGE)
@@ -391,6 +394,7 @@ for (const language of ['en', 'ru'] as const) {
       await serve(page, richUsage({ context: contextUsage({ running: ['Bash', 'response'] }) }))
       await page.goto(CARD)
       const section = await openAgents(page)
+      await openBreakdown(section)
       await expect(rows(section)).toHaveCount(7)
       const read = await readRows(section)
       expect(read.map(([name]) => name)).toEqual(runningNames(words.names, words.running))
@@ -428,6 +432,7 @@ for (const language of ['en', 'ru'] as const) {
       await serveGoal(page, whole, () => richUsage())
       await page.goto(CARD)
       const section = await openAgents(page)
+      await openBreakdown(section)
       await expect(rows(section)).toHaveCount(7)
       await expect(block(section)).toHaveAccessibleName(words.captionTree)
     })
@@ -439,6 +444,7 @@ test('figures moved out of the list at 390px are counted outside it', async ({ p
   await serve(page, whoUsage({ context: contextUsage() }))
   await page.goto(CARD)
   const section = await openAgents(page)
+  await openBreakdown(section)
   await expect(rows(section)).toHaveCount(7)
   await block(section).scrollIntoViewIfNeeded()
   expect(outside(await block(section).evaluate(measureBlock))).toBe(0)

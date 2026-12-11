@@ -8,7 +8,7 @@ import { installBackend } from './backend.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
-import { READ_DOWN_GOAL } from './served/cards.ts'
+import { heldBy, READ_DOWN_GOAL } from './served/cards.ts'
 import { itemAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
 
@@ -22,10 +22,17 @@ import { test } from './test.ts'
 const REFUSAL =
   '[summary] MAIN-264 has no closing summary; record what was done and what comes next before closing it'
 
+const ownCard = (read: Record<string, unknown>) => ({
+  ...read,
+  claim_ref: 'user',
+  claim: null,
+  claim_state: 'unconfirmed',
+})
+
 async function openCard(page: Page, width: number) {
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
   await page.setViewportSize({ width, height: 900 })
-  await installBackend(page)
+  await installBackend(page, { card: ownCard })
   const moves: unknown[] = []
   await page.route('**/api/planning/work-item/transition', async (route) => {
     moves.push(route.request().postDataJSON())
@@ -87,7 +94,7 @@ for (const width of [1440, 1024, 390]) {
 
     // One action, and where it stands is the drawer's width to decide.
     const actions = lead.locator('.write-actions button')
-    await expect(actions).toHaveText(['Забрать себе'])
+    await expect(actions).toHaveText(['Отпустить'])
     const action = await box(actions)
     const facts = await box(lead.locator('.card-facts-block'))
     const holder = await box(lead.locator('.card-holder-value'))
@@ -250,7 +257,11 @@ for (const width of [1440, 1024, 390]) {
   test(`a card read down keeps its title, its action and one row of sections at ${width}px`, async ({
     page,
   }) => {
-    const drawer = await openLongCard(page, width)
+    const drawer = await openLongCard(page, width, (opened) =>
+      opened.route('**/api/modules/planning/work-item?*', (route) =>
+        route.fulfill({ json: itemAnswer(spaceScope, workItemRef, heldBy('user')) }),
+      ),
+    )
     const bar = drawer.locator('.drawer-frame-bar')
     const pinnedAction = bar.locator('.drawer-frame-action').getByRole('button')
     await expect(pinnedAction).toBeHidden()
@@ -273,7 +284,7 @@ for (const width of [1440, 1024, 390]) {
     expect(titleBox.height).toBeLessThanOrEqual(line + 1)
     // The one action, in reach, and Close beside it.
     await expect(pinnedAction).toBeVisible()
-    await expect(pinnedAction).toHaveText('Забрать себе')
+    await expect(pinnedAction).toHaveText('Отпустить')
     await expect(drawer.locator('.card-facts-block')).not.toBeInViewport()
 
     // The sections keep one row, and each one the arrows reach is brought into view.
@@ -347,7 +358,7 @@ test('a read-down goal has no action in its bar and its reason goes with the fac
 })
 
 /**
- * A takeover is asked once wherever its button was pressed, in the band under the bar
+ * A takeover is asked from the card menu, in the band under the bar
  * that stays in view: the bar has no room for a sentence, and the facts may be out of
  * sight. The question takes the band's width, and what stands around it stays put.
  */
@@ -360,7 +371,9 @@ for (const width of [1440, 390]) {
     await settled(drawer)
     const bar = drawer.locator('.drawer-frame-bar')
     const barBefore = await box(bar)
-    await bar.getByRole('button', { name: 'Забрать себе' }).click()
+    const more = bar.getByRole('button', { name: 'Ещё', exact: true })
+    await more.click()
+    await page.getByRole('menuitem', { name: 'Забрать себе' }).click()
     const notices = drawer.locator('.drawer-frame-notices')
     await expect(notices.getByRole('button', { name: 'Забрать', exact: true })).toBeVisible()
     expect(await box(bar)).toEqual(barBefore)
@@ -380,20 +393,19 @@ for (const width of [1440, 390]) {
     expect(widths.title).toBeGreaterThan(0)
     await notices.getByRole('button', { name: 'Отмена' }).click()
     await expect(notices).toHaveCount(0)
-    await expect(bar.getByRole('button', { name: 'Забрать себе' })).toBeVisible()
+    await expect(more).toBeFocused()
   })
 }
 
-test('a takeover pressed among the facts asks in the same place, and goes through', async ({
-  page,
-}) => {
+test('a takeover chosen from More asks in the same place, and goes through', async ({ page }) => {
   const drawer = await openLongCard(page, 1440)
   const claims: unknown[] = []
   await page.route('**/api/planning/work-item/claim', async (route) => {
     claims.push(route.request().postDataJSON())
     await route.abort()
   })
-  await drawer.locator('.card-action').getByRole('button', { name: 'Забрать себе' }).click()
+  await drawer.getByRole('button', { name: 'Ещё', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Забрать себе' }).click()
   const notices = drawer.locator('.drawer-frame-notices')
   await expect(notices.locator('.confirm-strip')).toBeVisible()
   expect(claims).toHaveLength(0)

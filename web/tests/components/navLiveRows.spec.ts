@@ -378,24 +378,30 @@ describe('the panel a press on a session goes on in', () => {
     expect(document.activeElement).not.toBe(document.body)
   })
 
-  it('gives focus to the phone’s panel of the list once the row it came from has gone', async () => {
-    answerPlans(plan(vscode, { ...vscode, source: 'recorded' }, windowSteps))
-    const { store } = rail(fromSession.frame())
-    document.querySelector<HTMLElement>('.nav-work-rail')?.click()
-    await flushPromises()
-    const pressed = document.querySelector<HTMLElement>('.side-panel-body button.nav-row-link')
-    expect(pressed?.textContent).toContain(NAMED.title)
-    pressed?.focus()
-    pressed?.click()
-    await flushPromises()
-    store.accept(space([]))
-    await flushPromises()
-    buttonNamed('Open the project window in VS Code').click()
-    await flushPromises()
-    buttonNamed('Open the session in VS Code').click()
-    await flushPromises()
-    expect(pressed?.isConnected).toBe(false)
-    const sheet = document.querySelector('.side-panel-body')
-    expect(sheet?.contains(document.activeElement)).toBe(true)
-  })
+  it.each([
+    ['the space remains', space([])],
+    ['no space remains', liveFrame([])],
+  ] as const)(
+    'gives focus to the phone’s panel when a row disappears and %s',
+    async (_case, next) => {
+      answerPlans(plan(vscode, { ...vscode, source: 'recorded' }, windowSteps))
+      const { store } = rail(fromSession.frame())
+      document.querySelector<HTMLElement>('.nav-work-rail')?.click()
+      await flushPromises()
+      const pressed = document.querySelector<HTMLElement>('.side-panel-body button.nav-row-link')
+      expect(pressed?.textContent).toContain(NAMED.title)
+      pressed?.focus()
+      pressed?.click()
+      await flushPromises()
+      store.accept(next)
+      await flushPromises()
+      buttonNamed('Open the project window in VS Code').click()
+      await flushPromises()
+      buttonNamed('Open the session in VS Code').click()
+      await flushPromises()
+      expect(pressed?.isConnected).toBe(false)
+      const sheet = document.querySelector('.side-panel-body')
+      expect(sheet?.contains(document.activeElement)).toBe(true)
+    },
+  )
 })

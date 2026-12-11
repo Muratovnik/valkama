@@ -15,7 +15,7 @@ const {
   entries,
   state,
   verifiedOnly,
-  before,
+  prepending,
   unread,
   skipped,
   hasNewer,
@@ -49,14 +49,6 @@ function resultTool(entry: TranscriptEntry) {
       :aria-label="t('transcript.history')"
       @scroll.passive="scrolled"
     >
-      <VButton
-        v-if="before && state === 'ready'"
-        variant="text"
-        size="compact"
-        :disabled="busy"
-        @click="read('earlier')"
-        >{{ t('transcript.earlier') }}</VButton
-      >
       <p
         v-if="state !== 'ready'"
         role="status"
@@ -89,6 +81,12 @@ function resultTool(entry: TranscriptEntry) {
         />
       </ol>
     </div>
+    <small
+      v-if="prepending"
+      class="transcript-progress"
+      role="status"
+      >{{ t('transcript.earlier') }}</small
+    >
     <div
       v-if="hasNewer || unread || skipped || failed || state === 'reset' || state === 'unavailable'"
       class="transcript-status"
@@ -128,9 +126,10 @@ function resultTool(entry: TranscriptEntry) {
 </template>
 <style scoped>
 .transcript-conversation {
+  position: relative;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
-  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
 }
@@ -138,20 +137,33 @@ function resultTool(entry: TranscriptEntry) {
 .transcript-feed {
   min-width: 0;
   min-height: 0;
-  padding: var(--space-1);
+  padding: var(--space-4) var(--space-dialog-inset);
   overflow: auto;
-  overflow-anchor: none;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+  scroll-padding-block: var(--space-2);
+  overflow-anchor: none;
 }
 
 .transcript-list {
   display: grid;
-  gap: var(--space-2);
-  max-width: 76ch;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
   padding: 0;
-  margin: 0 auto;
+  margin: 0;
   list-style: none;
+}
+
+.transcript-progress {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  justify-self: center;
+  padding: var(--space-1) var(--space-3);
+  color: var(--color-text-muted);
+  font: var(--font-note);
+  background: var(--color-surface-sheet);
+  border-radius: var(--radius-control);
+  pointer-events: none;
 }
 
 .transcript-status {
@@ -159,7 +171,7 @@ function resultTool(entry: TranscriptEntry) {
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
-  padding-inline: var(--space-1);
+  padding: var(--space-2) var(--space-dialog-inset) var(--space-3);
   color: var(--color-text-muted);
   font: var(--font-note);
 }

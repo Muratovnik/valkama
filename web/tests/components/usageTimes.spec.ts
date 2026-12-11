@@ -1,6 +1,6 @@
 /**
  * The two times of an item's work, each by its own name. The oracle is the requirement: the
- * card's line names its first time as the time on the clock, «Work on the clock», and where
+ * card's line names its first time as the time on the clock, «Time spent», and where
  * agents worked side by side, so that the sum of each one's time says another figure, that sum
  * stands beside it as «Agent time», the name Analytics gives the same sum; the Agents tab names
  * them alike. Where the two say one figure, the agents' time is not said again.
@@ -34,7 +34,7 @@ describe('the two times on the card', () => {
     // Two agents side by side: 7 h 38 min passed, and the two spent 11 h 14 min together.
     const line = mountSummary(richUsage({ quality: 'observed' }), { part: InspectorUsageLine })
     const said = facts(line)
-    expect(said.time).toEqual(['Work on the clock', '7 h 38 min'])
+    expect(said.time).toEqual(['Time spent', '7 h 38 min'])
     expect(said.agents).toEqual(['Agent time', '11 h 14 min'])
     expect(Object.keys(said)).toEqual(['time', 'agents', 'cost', 'tokens'])
   })
@@ -45,7 +45,7 @@ describe('the two times on the card', () => {
       locale: 'ru',
     })
     const said = facts(line)
-    expect(said.time).toEqual(['Работа по часам', '7 ч 38 мин'])
+    expect(said.time).toEqual(['Затраченное время', '7 ч 38 мин'])
     expect(said.agents).toEqual(['Время агентов', '11 ч 14 мин'])
   })
 
@@ -55,13 +55,13 @@ describe('the two times on the card', () => {
       { part: InspectorUsageLine },
     )
     expect(Object.keys(facts(line))).toEqual(['time', 'cost', 'tokens'])
-    expect(facts(line).time).toEqual(['Work on the clock', '1 h'])
+    expect(facts(line).time).toEqual(['Time spent', '1 h'])
   })
 
   it('names them alike on the Agents tab', () => {
     const tab = mountSummary(richUsage({ quality: 'observed' }))
     const text = words(tab.text())
-    expect(text).toContain('Work on the clock 7 h 38 min')
+    expect(text).toContain('Time spent 7 h 38 min')
     expect(text).toContain('Agent time 11 h 14 min')
   })
 })

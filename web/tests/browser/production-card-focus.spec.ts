@@ -238,19 +238,21 @@ async function framesOfFocus(page: Page, act: () => Promise<unknown>) {
   return sampler.evaluate((running) => running.stop())
 }
 
-for (const where of ['.card-action', '.drawer-frame-action']) {
+for (const [where, offset, visible, outside] of [
+  ['the head', 0, '.card-action', '.drawer-frame-action'],
+  ['a read-down card', 900, '.drawer-frame-action', '.card-action'],
+] as const) {
   test(`a takeover confirmed from ${where} keeps focus in the card, through the write and after`, async ({
     page,
   }) => {
     const { answer, claims, drawer } = await cardWithHeldClaims(page, 'codex')
     const body = drawer.locator('.drawer-frame-body')
-    await body.evaluate(
-      (node, far) => node.scrollTo({ top: far }),
-      where === '.card-action' ? 0 : 900,
-    )
-    const action = drawer.locator(where).getByRole('button')
-    await expect(action).toBeVisible()
+    await body.evaluate((node, far) => node.scrollTo({ top: far }), offset)
+    const action = drawer.getByRole('button', { name: 'More', exact: true })
+    const entry = page.getByRole('menuitem', { name: 'Take over', exact: true })
+    await expect(drawer.getByRole('button', { name: 'Take over', exact: true })).toHaveCount(0)
     await action.click()
+    await entry.click()
     const strip = drawer.locator('.confirm-strip')
     await expect(strip.locator('.confirm-cancel')).toBeFocused()
 
@@ -258,22 +260,28 @@ for (const where of ['.card-action', '.drawer-frame-action']) {
     await strip.locator('.confirm-cancel').click()
     await expect(action).toBeFocused()
 
-    await action.click()
+    await page.keyboard.press('Enter')
+    await entry.press('Enter')
     const frames = await framesOfFocus(page, async () => {
       await strip.locator('.confirm-go').click()
       await expect(strip).toHaveCount(0)
       await expect(action).toBeFocused()
-      await expect(action).toHaveAttribute('aria-disabled', 'true')
-      // A press during the write is not another write and not another question.
-      await page.keyboard.press('Enter')
-      await expect(strip).toHaveCount(0)
       await answer()
-      await expect(action).toHaveText('Release')
+      // The facts stay mounted below the pinned bar. Only the action at this scroll
+      // position should be available on screen once the write and the fade settle.
+      // Playwright's role selector includes inert elements even though Tab skips them.
+      const release = drawer
+        .getByRole('button', { name: 'Release', exact: true })
+        .and(drawer.locator('button:not([inert])'))
+      await expect(release).toHaveCount(1)
+      await expect(release).toBeInViewport()
+      await expect(drawer.locator(visible).getByRole('button')).toHaveJSProperty('inert', false)
+      await expect(drawer.locator(outside).locator('button')).toHaveJSProperty('inert', true)
     })
     expect(frames.filter((inCard) => !inCard)).toEqual([])
     await expect(action).toBeFocused()
     await expect(action).not.toHaveAttribute('aria-disabled')
-    expect(claims).toHaveLength(1)
+    expect(claims).toEqual([{ author: 'user', id: workItemRef.reference, force: true }])
   })
 }
 

@@ -12,9 +12,38 @@
  *
  * Installed after the backend, whose quiet stream it replaces.
  */
-import type { Page } from '@playwright/test'
+import { expect } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import type { LiveFrame } from '@/shared/api/liveFrameModel.ts'
+
+/**
+ * A space's head stands as tall as a row, and so do its fold and the quiet rows' fold: no
+ * button's own floor.
+ */
+export async function headsHold(page: Page, within: string, rowHeight: number) {
+  const heads = await page
+    .locator(within)
+    .evaluate((root) =>
+      [...root.querySelectorAll('.nav-tree-head, .nav-tree-fold, .nav-fold-toggle')].map(
+        (node) => node.getBoundingClientRect().height,
+      ),
+    )
+  expect(heads.length).toBeGreaterThan(0)
+  for (const height of heads) expect(Math.abs(height - rowHeight)).toBeLessThanOrEqual(0.5)
+}
+
+/** The agent count used to take room from the title, even on a two-line row. */
+export async function titleOwnsTheLine(row: Locator) {
+  const title = await row.locator('.nav-row-title').boundingBox()
+  const count = await row.locator('.nav-row-meta').boundingBox()
+  const detail = await row.locator('.nav-row-detail').boundingBox()
+  if (!title || !count || !detail) throw new Error('an active row needs a title, count and status')
+  expect(count.y).toBeGreaterThan(title.y)
+  expect(title.x + title.width).toBeCloseTo(count.x + count.width, 0)
+  expect(detail.x).toBeCloseTo(title.x, 0)
+  expect(detail.x + detail.width).toBeLessThanOrEqual(count.x)
+}
 
 export interface LiveStreams {
   /** Make this the current frame and deliver it as `event: live` to every open stream. */
@@ -147,7 +176,8 @@ export const liveRow = (page: Page, reference: string, within = '.nav-work-list'
 /**
  * Nothing in the list draws a ring or an edge while the keyboard has not reached it. The
  * reset gives every element a solid border of no width, so an edge is one that is drawn:
- * a style and a width.
+ * a style and a width. The search field has a permanent edge, which becomes its ring
+ * in the focus colour. Check that colour there and keep looking for any other ring.
  */
 export function nothingRinged(page: Page, within: string) {
   return page.locator(within).evaluate((root) => {
@@ -164,7 +194,9 @@ export function nothingRinged(page: Page, within: string) {
         const edge = ['top', 'right', 'bottom', 'left'].some(
           (side) =>
             style.getPropertyValue(`border-${side}-style`) !== 'none' &&
-            Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0,
+            Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0 &&
+            (!node.matches('input[type="search"]') ||
+              style.getPropertyValue(`border-${side}-color`) === focusRing),
         )
         const ring = [style, before].some(
           (of) =>

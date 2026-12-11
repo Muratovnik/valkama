@@ -8,6 +8,9 @@
  * as the text it was.
  */
 import { WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
+import { resolvePlanningRouteSelection } from '@/shared/api/platformPlanningRefs.ts'
+import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
+import { parsePlatformRoute, workItemLinkText } from '@/shared/api/platformRoute.ts'
 
 type IdentifierKind = 'commit' | 'memory' | 'session' | 'work-item'
 
@@ -24,7 +27,9 @@ type IdentifierKind = 'commit' | 'memory' | 'session' | 'work-item'
 type DocumentStrength = 'copy-only' | 'strong' | 'weak'
 
 export type TextReference =
-  | { kind: IdentifierKind; value: string }
+  | { kind: IdentifierKind; value: string; written?: string }
+  /** An address that names its store. Never substitute a board's item of the same number. */
+  | { href: string; kind: 'scoped-item'; space: PlanningSpaceRef; value: string; written: string }
   | {
       kind: 'document'
       strength: DocumentStrength
@@ -351,6 +356,11 @@ function pathsIn(text: string, around: Around): Found[] {
     const at = around.before.length + match.index
     if (inTemplate(line, at, at + match[0].length)) continue
     const { bare } = writtenParts(value)
+    const item = bare.startsWith('/open/') && addressedItem(bare)
+    if (item) {
+      found.push({ start: match.index, end: match.index + bare.length, reference: item })
+      continue
+    }
     const strength = strengthOf(bare, 2)
     if (strength === null || (strength === 'weak' && isAllIdentifiers(bare))) continue
     const start = match.index
@@ -405,6 +415,56 @@ export function splitReferences(text: string, around: Around = NOTHING_AROUND): 
     text,
     [...paths, ...outside].sort((left, right) => left.start - right.start),
   )
+}
+
+/**
+ * Addresses in a session can come from the local planning tools or from this page.
+ * Match the listener, never just the label or the path of a remote URL.
+ */
+export function addressedItem(address: string): TextReference | null {
+  if (!address.includes('/open/') && !address.includes('/modules/planning/')) return null
+  if (address.startsWith('/open/')) return taskAt(address.split(/[?#]/u, 1)[0], address)
+  if (!address.startsWith('/modules/planning/') && !/^https?:\/\//iu.test(address)) return null
+  let url: URL
+  try {
+    url = new URL(address, location.origin)
+  } catch {
+    return null
+  }
+  if (url.username || url.password) return null
+  const loopback =
+    url.protocol === 'http:' &&
+    (url.hostname === '127.0.0.1' || url.hostname === 'localhost') &&
+    (url.port === location.port || url.port === '8642')
+  if (!loopback && url.origin !== location.origin) return null
+  return url.pathname.startsWith('/modules/planning/')
+    ? scopedItem(url, address)
+    : taskAt(url.pathname, address)
+}
+
+/** The canonical address copied by a card of an attached store. */
+function scopedItem(url: URL, written: string): TextReference | null {
+  try {
+    const route = parsePlatformRoute(url)
+    if (route.module_id !== 'planning' || route.scope.kind !== 'space' || route.state) return null
+    const space = route.scope.space_ref
+    const selection = resolvePlanningRouteSelection(route.entity, space)
+    if (selection.status !== 'ready' || !selection.work_item_ref) return null
+    return {
+      kind: 'scoped-item',
+      value: selection.work_item_ref.reference,
+      href: `${url.pathname}${url.search}`,
+      space,
+      written,
+    }
+  } catch {
+    return null
+  }
+}
+
+function taskAt(path: string, written: string): TextReference | null {
+  const value = workItemLinkText(path)?.toUpperCase()
+  return value && WORK_ITEM_REFERENCE.test(value) ? { kind: 'work-item', value, written } : null
 }
 
 /** The one identifier a text is, whole, or null; for a code span holding just an id. */

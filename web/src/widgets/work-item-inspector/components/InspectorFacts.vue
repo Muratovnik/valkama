@@ -67,6 +67,7 @@ const props = withDefaults(
     item: WorkItem
     workflow: PlanningWorkflow | null
     writable: boolean
+    actionPinned?: boolean
     /** Whether a question on it waits for an answer: the facts offer to go and answer it. */
     asking?: boolean
     /** The parent by its reference and its kind; the record carries only its id. */
@@ -74,20 +75,19 @@ const props = withDefaults(
     /** The space is still being read, so the workflow and the parent are still to come. */
     spaceReading?: boolean
   }>(),
-  { asking: false, parent: null, spaceReading: false },
+  { actionPinned: false, asking: false, parent: null, spaceReading: false },
 )
 
 const emit = defineEmits<{
-  'claim': []
+  claim: []
   /** A move to another state, another priority, or the labels it should carry now. */
-  'fact': [change: FactChange]
-  'filter': [token: WorkFilterToken]
+  fact: [change: FactChange]
+  filter: [token: WorkFilterToken]
   /** An item's link in the facts was pressed: the host opens it as any item from the card. */
-  'open': [reference: string]
-  'question': []
-  'release': []
-  'take-over': []
-  'usage': []
+  open: [reference: string]
+  question: []
+  release: []
+  usage: []
 }>()
 
 /**
@@ -260,12 +260,12 @@ defineExpose({ actionCell })
       <InspectorHolderRows
         v-else-if="facet === 'holder'"
         :ref="keepHolderRows"
+        :action-pinned="actionPinned"
         :item="item"
         :busy="busy"
         :writable="writable"
         @claim="emit('claim')"
         @release="emit('release')"
-        @take-over="emit('take-over')"
       />
       <div
         v-else-if="facet === 'parent' && parentRow"

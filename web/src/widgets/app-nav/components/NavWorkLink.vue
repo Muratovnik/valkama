@@ -75,7 +75,10 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
         >{{ widest }}</span
       >
     </span>
-    <span class="nav-row-words">
+    <span
+      class="nav-row-words"
+      :class="{ 'nav-row-pair': detail }"
+    >
       <template v-if="goal">
         <span
           v-work-item-title="goal"
@@ -101,6 +104,14 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
         v-tooltip.clipped="title"
         class="nav-row-title trimmed-word one-line"
       />
+
+      <span
+        v-if="detail"
+        v-tooltip.clipped="detail"
+        class="nav-row-detail one-line"
+        aria-hidden="true"
+        >{{ detail }}</span
+      >
       <span
         v-if="meta"
         class="nav-row-meta"
@@ -117,13 +128,6 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
         >
       </span>
     </span>
-    <span
-      v-if="detail"
-      v-tooltip.clipped="detail"
-      class="nav-row-detail one-line"
-      aria-hidden="true"
-      >{{ detail }}</span
-    >
   </component>
 </template>
 
@@ -204,11 +208,31 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
   visibility: hidden;
 }
 
+/* Give the title the whole first line. The agent count ends the status line so
+   revealing a session's actions does not also squeeze the title against a number. */
+.nav-row-pair {
+  display: grid;
+  grid-template-rows: var(--nav-row-line) auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-row: span 2;
+  row-gap: 0;
+
+  &:has(.nav-row-meta) {
+    grid-template-columns: minmax(0, 1fr) fit-content(50%);
+  }
+
+  .nav-row-title {
+    grid-column: 1 / -1;
+  }
+}
+
 /* The second line: the state, how long and where the row belongs, smaller and muted, under
    the title and starting where it does, tucked up to it (`--nav-row-tuck`). */
-.nav-row-detail {
+.nav-row-detail,
+.nav-row-pair .nav-row-meta {
   position: relative;
-  grid-column: -2;
+  min-width: 0;
+  max-width: 100%;
   padding-block-end: calc(var(--nav-row-tuck));
   margin-block-start: calc(-1 * var(--nav-row-tuck));
   color: var(--nav-row-aside-ink, var(--color-navigation-text-muted));

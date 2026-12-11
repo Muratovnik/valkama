@@ -24,9 +24,7 @@ const context = computed(() =>
     .filter(Boolean)
     .join(' · '),
 )
-const actionLabel = computed(() =>
-  t(selected.value.agent_id ? 'open.action.parent' : 'session.open'),
-)
+const actionLabel = computed(() => (selected.value.agent_id ? t('open.action.parent') : undefined))
 const family = computed(() => {
   const { client } = selected.value
   return client ? sessionFamilyOf(client) : undefined
@@ -116,7 +114,10 @@ async function back(index: number) {
 <style scoped>
 .transcript-pages {
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
+  margin: calc(-1 * var(--space-dialog-inset));
 }
 </style>

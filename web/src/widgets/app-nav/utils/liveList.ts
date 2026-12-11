@@ -123,3 +123,34 @@ export function liveList(
   list.pinned.sort(byNumber)
   return list
 }
+
+/** Filter the ordered snapshot. Derive a task’s parent from the full list even if that
+ * parent does not match. A match on the space itself shows all of its work. */
+export function matchingWork(list: LiveList, query: string, space = ''): LiveList {
+  if (!query || space.toLowerCase().includes(query)) return list
+  const matches = (entry: LiveEntry) => {
+    const words =
+      entry.kind === 'item'
+        ? [
+            entry.row.reference,
+            entry.row.title,
+            entry.goal,
+            entry.row.executor?.family,
+            entry.row.executor?.session,
+          ]
+        : [
+            entry.session.title,
+            entry.session.folder,
+            entry.session.executor.family,
+            entry.session.session,
+          ]
+    return words.some((word) => word?.toLowerCase().includes(query))
+  }
+  return {
+    live: list.live.filter((entry) => matches(entry)),
+    held: list.held.filter((entry) => matches(entry)),
+    long: list.long.filter((entry) => matches(entry)),
+    quiet: list.quiet.filter((entry) => matches(entry)),
+    pinned: list.pinned.filter((entry) => matches(entry)),
+  }
+}

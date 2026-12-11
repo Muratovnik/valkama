@@ -74,7 +74,9 @@ const hoverTitle = (reference: TextReference) =>
 const describedAs = (reference: TextReference) =>
   previewFor(reference) ? titleFor(reference) : undefined
 const isId = ({ caption, code, reference }: ReferenceNode) =>
-  reference.kind === 'document' ? code && !caption : reference.kind !== 'work-item'
+  reference.kind === 'document'
+    ? code && !caption
+    : reference.kind !== 'work-item' && reference.kind !== 'scoped-item'
 const isPath = ({ reference }: ReferenceNode) => reference.kind === 'document'
 /** What a control shows without a caption: the part of the run it covers. */
 const labelOf = (reference: TextReference) => resolve(reference)?.label ?? reference.value

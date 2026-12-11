@@ -186,7 +186,9 @@ search covers the records loaded for that task.
 
 ## Reading a session
 
-Open the transcript from Work, the Agents section of a card or a session link.
+Open the conversation from Work, the Agents tab of a card or a session link.
+Use the search field under Work to find a task or session even in a collapsed
+group. Escape clears the search and restores the previous groups.
 In a discussion, an agent's name links to the session that wrote that comment,
 question or answer when the local store can prove the author. An answer can
 come from a different session. A person's name and an unverified name stay
@@ -199,8 +201,8 @@ open **Session details** from a session link to check the full identifier
 and return to the same conversation.
 
 The viewer formats Markdown in messages and keeps tool output as text.
-It starts at the recent end of a Claude Code or Codex journal. Load
-earlier entries to go back. Expand a tool entry for more text. A child session
+It opens at the latest messages in a Claude Code or Codex journal. Scroll
+up to load earlier entries. Expand a tool entry for more text. A child session
 opens in the same panel, with a way back to the parent. An active session
 receives updates while you read. Opening the transcript never resumes the client
 or runs the commands in it.

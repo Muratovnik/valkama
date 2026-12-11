@@ -658,9 +658,11 @@ and only fades the end of a strip that scrolls on past it.
   the 500 ms delay also covers with room to spare.
 - Before the application mounts, `web/index.html` draws the shell's chrome and nothing
   else: the rail with its mark and the outline of its first entries, the context bar and
-  the empty workspace panel, each where the shell draws it, so the shell takes its place
+  the workspace panel, each where the shell draws it, so the shell takes its place
   without a jump and a slow bundle never leaves the bare ground on screen. The desktop
-  window's starting page draws the same chrome while it finds the server. Neither ever
+  window's starting page draws the same chrome while it finds the server. After one
+  second the mark pulses in the panel. It stays still under reduced motion. A restart
+  names the operation immediately and a failure keeps the recovery actions. Neither page
   draws a row of content, a count or a word of what the workspace will show: loading the
   code is not a read, and the board's own read wait is the rule above, unchanged.
   `web/tests/startupSkeleton.test.ts` holds the two pages to one set of rules, and
@@ -848,16 +850,19 @@ earlier build wrote its store, which is «No data», or its store could not be r
 space» stands at the card's foot: a row of cards is as tall as its tallest, and its ways in
 stand on one line, where after each card's own words one row's stood 78px apart. The
 second stands only in a space with more than one project to choose, and an address that
-narrows to a project keeps it on show: «All projects», the space's own projects, then the
-projects of other spaces that its items name, each with its own space's key beside its
-name. The board, the list and the graph show the work of the scope chosen. Saved views
+narrows to a project keeps it on show: «All projects» names the current space on its second line. Local projects
+come first. Each external project names its source space, for example «From SIDE».
+Choosing it filters the current space. The new work form shows the same project and
+source and submits the selected identifier. The board, the list and the graph show the work of the scope chosen. Saved views
 belong to the space, so narrowing it to a project keeps them. A space or a project the
 address names and this workstation lacks stands in its choice marked as missing, and
 cannot be chosen. An address in the retired form, which named a project alone, opens
 nothing: it says it is unavailable and offers «Choose a space», which opens the first
 choice, and it carries none of its state or open card over. After the choices stands the
-space menu, «⋯» named «Space actions»: «New space…», which waits while the main store cannot
-be written, and «Configure space…» while a space of the main store is chosen. It stands at
+gear menu «Space actions». A writable space of the main store offers «Configure space…»
+and «Add project…». The latter focuses the search above the project list. Inside a
+folder draft, Enter adds the project to the draft. The outer save waits for that draft
+to be added or cancelled. «New space…» requires a writable main store. It stands at
 the bar's end from the first frame, keeping its box until the spaces are read as the space's
 choice does, so no control moves once they are. Where the workspace is 586px wide or
 narrower, the two choices stack at its full width and the menu stays on the space's line,
@@ -955,6 +960,9 @@ streams bring every change as it happens, so a green dot and a refresh nobody ne
 the foot of every page; connecting is the moment a page opens, and showing it would only
 flash. Lost, the foot holds the state, the reason in its hint and the refresh above Settings,
 with a rule over them; connected, it holds Settings alone and draws no rule.
+
+Search under «Work» matches tasks and sessions in the loaded frame, including
+collapsed groups. Clearing it restores the previous expansion state.
 
 The Work list under «Work» is there to follow running work across spaces at a glance: what
 each session is doing now, and which of them waits for a person. Each space shows, first,
@@ -3185,7 +3193,7 @@ stood in the identity line between the link and the date, read as one more fact 
 link to copy stays beside the reference: it is the reference's twin, in the head as on the
 hover card, and what it did is said at the end of that line. The scroller holds the rest and moves it 1:1: the title, the facts, the
 tabs, the content. The facts are rows 4px apart, each led by its name in the quiet ink in
-one column, «Приоритет», «Состояние», «Метки», «Исполняет» or «Ранее отвечал», «Подписаны»
+one column, «Приоритет», «Состояние», «Метки», «Исполнитель» or «Ранее отвечал», «Подписаны»
 and «Родитель», with the value on the name's baseline; a run of chips with no names read as
 one heap of state, priority, holder and tags. The rows stand in the registry's order
 (`FACET_ORDER`), the order the new-task dialog asks in and every surface reads an item's
@@ -3242,9 +3250,9 @@ chip's words off its middle. A read-only item with no labels has no such row. Th
 stay under the title, not above it: the title is what the card is found by, and editing
 controls over it would push it down by however many labels wrap. Every value stands at
 one height, the state chip's, so a wrap adds a row of that height and never a half step.
-One action ends the holder's row on a wide drawer and stands at full width under the
-facts on a narrow one: «Взять», «Отпустить» on this client's claim, «Забрать себе» on
-another's. Where the facts argue against taking it the reason stands there instead —
+«Взять» or «Отпустить» ends the holder's row on a wide drawer and stands at
+full width under the facts on a narrow one. The overflow menu holds «Забрать себе».
+Taking work from an active holder requires confirmation. Where the facts argue against taking it the reason stands there instead —
 «Ждёт MAIN-12», the number a link, while an open blocker remains, «Цель — возьмите задачу из неё» on a
 goal and «Этап — возьмите задачу из него» on a stage.
 Reading down, the tabs stick to the top of the scroller, on one row that scrolls inside
@@ -3781,20 +3789,10 @@ whether it scrolls or not; with the room taken only while it scrolled, a section
 short of the bar.
 
 The bar holds what every part reads by: the period, the filters, how fresh the data is and the
-refresh. Which projects the figures are of stands beside the heading of every section the
-period's figures fill, after its «ⓘ», in the quiet ink: «Overview · project Billing» on a page
-scoped to one, by the name the context bar gives it, or «all projects»; the overview's «ⓘ» says
-the same as a sentence. The words take the room the heading and the section's choice leave on
-the heading's line, never their own width: a long name wraps there and ends its second line in an
-ellipsis, whole in its hint, so the choice and what the section holds stand where a short name
-leaves them. At their own width an 85-character space name took the pauses' choice a line down
-at 1440px, 40px, and at 1024px the words and the choice a line each, the tables 61px. A
-project's week beside the global one, with the project named only in
-the context bar, read as two answers for one week. The quota's sections say none: the quota is
-an account's, of no project, and their «ⓘ» says the chosen project does not change it. The bar
-has no room for those words: beside the period they took its line to two rows beside a span of
-days at 1440px in Russian, cut a span's name at 1200px and moved the refresh when a failure was
-said, and under it they pushed the table of tasks past a 1280×800 window.
+refresh icon. The context bar identifies the space and optional project. Each section
+retains its scope for screen readers. Section help explains provisional figures for
+running sessions. Quotas belong to the account regardless of the project filter.
+
 A period is «Now», «Today», this week, the past four weeks or a span of the reader's
 own: days chosen in the bar, or the moments a frame on a time axis bounds (Charts). «Now» is
 the last hour by the minute and «Today» the day so far by the hour, against the same hours of
@@ -3936,8 +3934,8 @@ used to be as wide as its words, 176px, with the chips beside it on the line in 
 and those without room counted in «Filters: N», whose list held every chip and «Clear filters»:
 the field stood narrow beside an empty line, and a filter set stood behind a press.
 
-An item's work has two times, and each has one name wherever it stands. «Work on the clock»
-(«Работа по часам») is the time that passed while agents worked, which agents working side by
+An item's work has two times, and each has one name wherever it stands. «Time spent»
+(«Затраченное время») is the time that passed while agents worked, which agents working side by
 side share; «Agent time» («Время агентов») adds up each agent's own, the time Analytics counts.
 A card's line says the first and, where agents worked side by side and the two differ, the
 second beside it; the card's Agents tab names them alike, and a task's side panel in Analytics
@@ -3975,8 +3973,9 @@ sentence longer than 90 characters, and each caveat stands in its section's «�
 The rail holds a tile for the overview, one for the token kinds, two for the subscription
 quota — «Five hours» and «Week» —, an entry for «Pauses», a tile for «Context composition» and
 one tile for each dimension of the read: account, organization, project, task, executor, role, launch class, model, effort and
-environment. In edit mode the handle moves a section by drag and the arrow buttons move it
-one place at a time. The order persists on the device. A section hidden in one scope keeps
+environment. The handle appears on hover or focus and stays visible on touch devices.
+Drag it to reposition a section, or activate it to move one place up or down
+or restore the default order. The order persists on the device. A section hidden in one scope keeps
 its slot when the reader moves other sections there.
 
 «Pauses» starts with request counts by pause length. The table view shows how much of the
@@ -4555,7 +4554,7 @@ no such store nothing is said. A store the numbers could not read is said over t
 questions window says one it skipped, from the same list of sources and in the same words:
 «Results are incomplete. Some sources are unavailable.» and, for each space not read, its name
 and why («BETA: Store could not be opened»). A read with no work that left a source out shows its
-zeros under those words rather than «There is no work in this scope». Its own filters are the period — the period strip Analytics
+zeros under those words rather than «No work matches these filters». Its own filters are the period — the period strip Analytics
 stands on, today, this week, the past four weeks or days of the reader's own — and the kind and the label
 of a task, «All kinds» and «All labels» until one is chosen. The label's choice offers the
 labels the page's read itself names, and the one chosen: there is no read of labels of its own,

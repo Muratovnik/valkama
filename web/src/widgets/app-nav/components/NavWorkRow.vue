@@ -246,7 +246,6 @@ function press(event: MouseEvent) {
       :client="opens.family"
       :agent="opens.agent"
       :label="title"
-      compact
     />
     <NavWorkOpen
       v-if="row && opens"

@@ -75,7 +75,10 @@ const PRESSES: Press[] = [
     where: 'a notice',
     scrollTo: 0,
     text: (d) => d.locator('.confirm-message'),
-    bringUp: async (d) => d.locator('.card-action').getByRole('button').click(),
+    bringUp: async (drawer) => {
+      await drawer.getByRole('button', { name: 'More', exact: true }).click()
+      await drawer.page().getByRole('menuitem', { name: 'Take over' }).click()
+    },
   },
   { where: 'the title', scrollTo: 0, text: (d) => d.locator('.drawer-frame-name') },
   { where: 'the facts', scrollTo: 0, text: (d) => d.locator('.card-facts .card-row-label') },

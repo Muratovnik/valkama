@@ -204,7 +204,10 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
         v-if="$slots.action"
         class="drawer-frame-action"
       >
-        <slot name="action" />
+        <slot
+          name="action"
+          :pinned="away.actionAway"
+        />
       </div>
     </header>
     <div
@@ -235,7 +238,10 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
           v-if="$slots.facts"
           class="drawer-frame-facts"
         >
-          <slot name="facts" />
+          <slot
+            name="facts"
+            :pinned="away.actionAway"
+          />
         </div>
       </div>
       <div

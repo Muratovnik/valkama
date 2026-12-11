@@ -152,6 +152,42 @@ function folded(held: number, long: number, quiet: number) {
   return liveFrame([liveSpace('MAIN', rows)])
 }
 
+describe('finding work in the rail', () => {
+  it('searches inside closed groups without overwriting their saved state', async () => {
+    const { wrapper } = rail(folded(1, 1, 1))
+    await wrapper.get('.nav-tree-fold').trigger('click')
+    const query = wrapper.get('input[type="search"]')
+    await query.setValue(' main-21 ')
+    expect(drawn(wrapper)).toEqual(['MAIN-21'])
+    expect(wrapper.get('.nav-tree-fold').attributes('aria-expanded')).toBe('true')
+    expect(wrapper.get('.nav-fold-toggle').attributes('aria-expanded')).toBe('true')
+    await wrapper.get('.nav-fold-toggle').trigger('click')
+    expect(wrapper.get('.nav-fold-toggle').attributes('aria-expanded')).toBe('false')
+    await query.setValue('no such session')
+    expect(wrapper.get('.nav-work-list [role="status"]').text()).toBe('No matches')
+    expect(drawn(wrapper)).toEqual([])
+    await query.trigger('keydown', { key: 'Escape' })
+    expect(wrapper.get('.nav-tree-fold').attributes('aria-expanded')).toBe('false')
+    expect(stored()).toEqual({ 'space:MAIN': false })
+    expect(drawn(wrapper)).toEqual(['MAIN-1', 'MAIN-11', 'MAIN-21'])
+  })
+
+  it('matches a session outside all spaces by title', async () => {
+    const session = liveSession('00000000-0000-4000-8000-000000000001', {
+      title: 'Проверка сборки',
+    })
+    const { wrapper } = rail(
+      liveFrame([liveSpace('MAIN', [liveRow('MAIN-1', { state: 'working' })])], [session]),
+      'ru',
+    )
+    const query = wrapper.get('input[type="search"]')
+    await query.setValue('СБОРКИ')
+    expect(drawn(wrapper)).toEqual(['Проверка сборки'])
+    await query.setValue('')
+    expect(drawn(wrapper)).toEqual(['MAIN-1', 'Проверка сборки'])
+  })
+})
+
 describe('the folds', () => {
   it('names each fold by what it holds, in Russian with each plural form', () => {
     expect(folds(rail(folded(1, 1, 1), 'ru').wrapper)).toEqual([
