@@ -33,7 +33,7 @@ def encoded(*rows: dict) -> bytes:
 
 class TranscriptTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.root = self.home / "projects"
         self.root.mkdir()
         self.path = self.root / (SID + ".jsonl")

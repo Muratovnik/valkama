@@ -500,7 +500,7 @@ def caller(pid: int | None = None) -> int:
     reads = process_reads.Windows()
     image = os.path.normcase(str(reads.process(parent)["executable_path"]))
     own = os.path.normcase(str(reads.process(os.getpid())["executable_path"]))
-    venv = os.path.normcase(os.path.abspath(sys.executable))
+    venv = os.path.normcase(os.path.realpath(sys.executable))
     if image and (image == venv != own or Path(image).name in _LAUNCHERS):
         return reads.parent(parent) or parent
     return parent
