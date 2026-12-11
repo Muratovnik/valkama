@@ -387,7 +387,6 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
   >
     <PlanningWorkspaceBar
       ref="bar"
-      class="workspace-bar"
       :busy="stale"
       :bulk="bulkAvailable"
       :reading="reading"
@@ -533,18 +532,19 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
 /* The stage owns the remaining height and each view scrolls inside it, so the
    header row never leaves and the page itself never scrolls sideways. */
 .workspace {
+  /* Align the leading edge and preserve the view width. */
+  --space-workspace-leading: var(--space-5);
+  --space-workspace-trailing: calc(2 * var(--size-page-gutter) - var(--space-workspace-leading));
+
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
   min-height: 0;
-  padding: var(--space-4) var(--size-page-gutter) var(--space-5);
+  padding: var(--space-4) var(--space-workspace-trailing) var(--space-5)
+    var(--space-workspace-leading);
   background: var(--color-canvas);
-}
-
-.workspace-bar {
-  margin-inline-start: calc(var(--space-5) - var(--size-page-gutter));
 }
 
 .workspace-stage {
@@ -562,10 +562,6 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
 @container workspace (width <= 624px) {
   .workspace {
     padding-inline: var(--space-3);
-  }
-
-  .workspace-bar {
-    margin-inline-start: 0;
   }
 }
 </style>
