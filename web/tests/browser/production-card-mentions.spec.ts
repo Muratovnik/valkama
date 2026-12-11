@@ -74,12 +74,14 @@ const WORDS = {
     report: `Mentioned in a work report on ${SOURCE}`,
     deleted: 'Mentioned in a deleted work item',
     older: '2 older mentions not shown',
+    delivery: 'Notification delivery',
   },
   ru: {
     comment: `Упомянута в комментарии ${SOURCE}`,
     report: `Упомянута в отчёте о работе ${SOURCE}`,
     deleted: 'Упомянута в удалённой задаче',
     older: 'Ещё 2 более ранних упоминания не показаны',
+    delivery: 'Доставка уведомления',
   },
 } as const
 
@@ -131,10 +133,11 @@ for (const width of [1280, 390] as const)
         new RegExp(`^${words.comment}`, 'u'),
         /The oldest thread\./u,
       ])
-      // Not a thread: no sheet, no action, and the heading counts the threads alone.
+      // Mentions disclose delivery details, and the heading counts only actual threads.
       const lines = drawer.locator('.mention')
       await expect(lines).toHaveCount(3)
-      await expect(lines.locator('button')).toHaveCount(0)
+      await expect(lines.getByRole('button')).toHaveCount(3)
+      await expect(lines.getByRole('button', { name: words.delivery, exact: true })).toHaveCount(3)
       await expect(lines.first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       await expect(drawer.locator('.discussion .section-header-count')).toHaveText('3')
       await expect(drawer.locator('.discussion')).toContainText(words.older)

@@ -163,7 +163,7 @@ test('a card over Settings whose space cannot be read says so as the board does,
   await drawer.locator('.card-priority .choice-trigger').click()
   await page.getByRole('option', { name: /^Urgent/u }).click()
   await expect.poll(() => writes.length).toBe(1)
-  expect(writes[0]).toMatchObject({ id: workItemRef.reference, priority: 'urgent' })
+  expect(writes[0]).toMatchObject({ id: workItem.work_item_id, priority: 'urgent' })
   await expect(drawer.locator('.card-priority')).toContainText('Urgent')
 })
 
