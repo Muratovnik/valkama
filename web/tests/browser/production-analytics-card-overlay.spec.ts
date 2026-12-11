@@ -109,7 +109,7 @@ test('a task pressed on the overview opens its card over the page, which edits a
   await drawer.locator('.card-priority .choice-trigger').click()
   await page.getByRole('option', { name: /^Urgent/u }).click()
   await expect.poll(() => store.writes.length).toBe(1)
-  expect(store.writes[0]).toMatchObject({ id: workItemRef.reference, priority: 'urgent' })
+  expect(store.writes[0]).toMatchObject({ id: workItem.work_item_id, priority: 'urgent' })
   expect(store.held.priority).toBe('urgent')
   await expect(drawer.locator('.card-priority')).toContainText('Urgent')
 

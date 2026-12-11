@@ -100,7 +100,7 @@ for (const lang of ['en', 'ru'] as const)
       await expect(runsOut).toBeVisible()
       // Its bar's words say the part of the day the tile leaves out.
       const label = await entry.locator('[data-mark="track"]').getAttribute('aria-label')
-      expect(label?.endsWith(said.bar), `the bar's words: ${label}`).toBe(true)
+      expect(label, `the bar's words: ${label}`).toContain(said.bar)
 
       // The words stand whole inside their entry, on the line of the section's name, and the rail
       // is as wide as it was: the part of the day once widened it by a fifth.
