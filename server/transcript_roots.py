@@ -55,6 +55,9 @@ def readable(path: str, roots: tuple[str, ...] | None = None) -> bool:
     if not path:
         return False
     candidate = os.path.normcase(os.path.abspath(normalize_path(path)))
-    return any(
-        candidate == root or candidate.startswith(root.rstrip(os.sep) + os.sep) for root in bounds
-    )
+    # Resolving a configured directory can restore its on-disk letter case.
+    for bound in bounds:
+        root = os.path.normcase(bound)
+        if candidate == root or candidate.startswith(root.rstrip(os.sep) + os.sep):
+            return True
+    return False
