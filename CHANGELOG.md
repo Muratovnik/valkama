@@ -13,6 +13,35 @@ checkouts are therefore distinguishable even at the same version.
 
 ## [Unreleased]
 
+## [3.2.0](https://github.com/Muratovnik/valkama/compare/v3.1.0...v3.2.0) (2026-12-11)
+
+### Highlights
+
+- Set a watch on a work item and get one notification when its condition is met.
+  A watch can wait for an answer, a state change, a signal or a time.
+- Choosing an answer can apply the writes attached to that option. The item shows
+  what happened, keeps earlier descriptions and can display recorded check results.
+- Analytics shows observable MCP activity even when there is no local transcript.
+  Tool activity and measured usage appear separately.
+
+### Breaking Changes
+
+- Upgrading from 3.1 changes the store from schema 30 to 34.
+  Stop the listener and agent connections, wait three minutes, then run
+  `valkama migrate 3.2` from the 3.2 build. To go back, restore the verified
+  `pre3.2` snapshot and pin the former build. See
+  [the upgrade guide](docs/guides/store-upgrades.md#migrating-a-31-store).
+
+### Features
+
+- **planning:** watch work items, apply writes from answer options and see previous descriptions and check results ([1310961](https://github.com/Muratovnik/valkama/commit/1310961b5646f74bbe50d0fc73ff3f43d4fd4c7c))
+- **analytics:** see MCP activity by task or session without treating missing usage as zero ([b84f88f](https://github.com/Muratovnik/valkama/commit/b84f88fcd4dc0161004309ff84be6e528f3d2659))
+
+### Bug Fixes
+
+- **transcripts:** open journals under configured roots on Windows when directory names use mixed case ([6ff8da1](https://github.com/Muratovnik/valkama/commit/6ff8da127ea1b5f9af02fe8629dccda86206cedb))
+- **checks:** reuse verified retries, keep check records and refuse stale shared dependencies before testing ([1ad9594](https://github.com/Muratovnik/valkama/commit/1ad95943e6ca0424ff05b55b29a9b7d564cfea66), [a39abd3](https://github.com/Muratovnik/valkama/commit/a39abd35710645381b5f31a9a7e4b177846391e6))
+
 ## [3.1.0](https://github.com/Muratovnik/valkama/compare/v3.0.1...v3.1.0) (2026-12-09)
 
 ### Highlights
