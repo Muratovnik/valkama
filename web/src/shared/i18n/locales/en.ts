@@ -748,6 +748,7 @@ export const en = {
     unknownTime: 'Unknown time',
     noticeDelivery: {
       summary: 'Notification delivery',
+      unknown: 'No confirmed delivery',
       hook_output: 'Included in hook output',
       hook_excerpt: 'Excerpt included in hook output',
       queued: 'Accepted by the Codex queue',

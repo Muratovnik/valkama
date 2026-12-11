@@ -748,6 +748,7 @@ export const ru = {
     unknownTime: 'Время неизвестно',
     noticeDelivery: {
       summary: 'Доставка уведомления',
+      unknown: 'Подтверждения доставки нет',
       hook_output: 'Хук выдал уведомление',
       hook_excerpt: 'Хук выдал фрагмент записи',
       queued: 'Принято очередью Codex',
