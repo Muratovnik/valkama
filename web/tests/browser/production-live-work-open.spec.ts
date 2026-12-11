@@ -5,8 +5,9 @@
  * after the item whose session it opens; and on no row with no session behind it. On the rail
  * it has no column at rest: the row's words have the room the pin's column leaves them, as a
  * row with no session does, and give it up only while the control is up, under the pointer or
- * the keyboard, with nothing else in the row moving. A session's own row is a button that
- * opens the session, with neither a pin nor «Open session». How it comes up is
+ * the keyboard, with nothing else in the row moving. «Read transcript» takes its own
+ * column on the same rule. A session's own row is a button that opens the session,
+ * with neither a pin nor «Open session». How the controls come up is
  * `production-reveal-actions.spec.ts`.
  */
 import { expect } from '@playwright/test'
@@ -75,6 +76,7 @@ const rowLayout = (row: Locator) =>
       linkHeight: box('.nav-row-link').height,
       words: box('.nav-row-words').width,
       open: box('.nav-row-open').width,
+      transcript: box('.nav-transcript-action').width,
       still: {
         height: node.getBoundingClientRect().height,
         lead: box('.nav-row-lead').x,
@@ -137,12 +139,13 @@ for (const { locale, name } of [
       // the lead, and the pin's one column, with a gap between them, across the row's inner width.
       expect(rest.link).toBeCloseTo(rest.inner - rest.gap - column, 2)
       expect(rest.open).toBe(0)
+      expect(rest.transcript).toBe(0)
       expect(await size(liveRow(page, 'MAIN-31', within).locator('.nav-row-link'))).toEqual({
         width: rest.link,
         height: rest.linkHeight,
       })
 
-      // Up under the pointer, it takes its column and a gap from the words, nothing else.
+      // Under the pointer both actions take a column and a gap from the words.
       await row.locator('.nav-row-title').hover()
       const hovered = await rowLayout(row)
       test.info().annotations.push({
@@ -150,11 +153,12 @@ for (const { locale, name } of [
         description: JSON.stringify({ rest, hovered }),
       })
       expect(hovered.open).toBe(column)
-      expect(hovered.link).toBeCloseTo(rest.link - column - rest.gap, 2)
-      expect(hovered.words).toBeCloseTo(rest.words - column - rest.gap, 2)
+      expect(hovered.transcript).toBe(column)
+      expect(hovered.link).toBeCloseTo(rest.link - 2 * (column + rest.gap), 2)
+      expect(hovered.words).toBeCloseTo(rest.words - 2 * (column + rest.gap), 2)
       expect(hovered.still).toEqual(rest.still)
 
-      // Reached from the keyboard: the row's link, then «Open session», then the pin.
+      // Reached from the keyboard in order: link, transcript, open, pin.
       await page.mouse.move(1, 1)
       await expect.poll(() => rowLayout(row).then(({ open }) => open)).toBe(0)
       // Into the link from the stop before it, so the keyboard, not a script, holds focus.
@@ -162,6 +166,9 @@ for (const { locale, name } of [
       await page.keyboard.press('Shift+Tab')
       await page.keyboard.press('Tab')
       await expect(row.locator('.nav-row-link')).toBeFocused()
+      expect(await rowLayout(row)).toEqual(hovered)
+      await page.keyboard.press('Tab')
+      await expect(row.locator('.nav-transcript-action')).toBeFocused()
       expect(await rowLayout(row)).toEqual(hovered)
       await page.keyboard.press('Tab')
       await expect(row.getByRole('button', { name, exact: true })).toBeFocused()

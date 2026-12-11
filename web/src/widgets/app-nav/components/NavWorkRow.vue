@@ -348,6 +348,11 @@ function press(event: MouseEvent) {
   .nav-row-link {
     font: var(--font-control);
   }
+
+  .nav-transcript-action {
+    min-inline-size: var(--nav-row-line);
+    min-block-size: var(--nav-row-line);
+  }
 }
 
 /* The open row in the system's own pair. Taking the row out of the forced palette takes
