@@ -95,7 +95,12 @@ for (const width of [900, 390]) {
     await expect(description).toHaveValue(draft)
     await drawer.getByRole('button', { name: 'Refresh task', exact: true }).click()
     await expect(description).toHaveValue(draft)
-    await drawer.getByRole('button', { name: 'Save description', exact: true }).click()
+    const save = drawer.getByRole('button', { name: 'Save description', exact: true })
+    await expect(save).toBeDisabled()
+    await drawer
+      .getByRole('button', { name: 'I have compared the current text', exact: true })
+      .click()
+    await save.click()
     await expect(drawer.locator('.description-copy')).toHaveText(draft, { useInnerText: true })
     expect(backend.writes.at(-1)?.expected_revision).toBe(4)
     const comment = drawer.getByRole('textbox', { name: 'Comment', exact: true })

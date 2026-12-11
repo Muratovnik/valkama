@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import type { Locator, Page } from '@playwright/test'
+import type { Locator, Page, Request } from '@playwright/test'
 
 import { aCardAsking, HUB_TITLE, LINK, linkIn } from './documentBackend.ts'
 import { test } from './test.ts'
@@ -96,8 +96,10 @@ const against = (film: readonly number[], direction: 'down' | 'up') =>
  */
 async function mainScreenHoldsThrough(page: Page, action: () => Promise<unknown>) {
   const reads: string[] = []
-  const heard = (request: { url: () => string }) => {
+  const heard = (request: Request) => {
     const { pathname } = new URL(request.url())
+    // The presence heartbeat records which surface has focus without reloading the screen.
+    if (request.method() === 'POST' && pathname === '/api/alerts/presence') return
     if (pathname.startsWith('/api/') && !pathname.startsWith('/api/documents/'))
       reads.push(pathname)
   }

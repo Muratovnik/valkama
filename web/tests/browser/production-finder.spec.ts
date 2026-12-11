@@ -125,7 +125,9 @@ test('the task finder opens an exact hit on Enter and keeps every state legible'
     const dialog = page.getByRole('dialog', { name: 'Tasks and actions', exact: true })
     const search = dialog.getByRole('combobox')
     const status = dialog.getByRole('status')
-    await expect(status).toContainText('Type a task reference')
+    await expect(status).toHaveText(
+      'Enter a reference or words from the task, discussion or answers.',
+    )
     // The dialog fades in; a text check passes while it is still transparent.
     await page.evaluate(() =>
       Promise.all(document.getAnimations().map((animation) => animation.finished)),
