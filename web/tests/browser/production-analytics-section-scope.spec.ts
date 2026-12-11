@@ -71,6 +71,8 @@ for (const locale of ['en', 'ru'] as const)
     test(`in ${locale} at ${width}px, each spending section retains its scope for a reader and the quota none`, async ({
       page,
     }, info) => {
+      // This one scenario navigates through every section at three different scopes.
+      test.setTimeout(90_000)
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
       await page.setViewportSize({ width, height: 900 })
       await serve(page, WORLD)

@@ -73,7 +73,8 @@
   }
 }
 
-.health-finding-state {
+.health-finding-state,
+.health-result {
   flex-wrap: nowrap;
   gap: var(--space-2);
 }
