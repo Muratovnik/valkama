@@ -1,4 +1,4 @@
-"""Analytics' own table: how often each of its surfaces was opened, counted by day and kind.
+"""Local Analytics counts: surface uses by day and opted-in tunnel reads by UTC minute.
 
 Added with schema 16, and additive: `store.connect()` runs this script against an
 upgraded store exactly as against a fresh one, and an upgraded store holds no count
@@ -16,6 +16,9 @@ Schema 30 adds `timeline_open` and `waits_open` for their sections, `timeline_cl
 and `waits_cli` for successful CLI reads, and `context_cli` and `context_mcp` for
 reads of what the context held. The migration widens the earlier `CHECK` by
 building the table again with every count it held (`widen_kinds`).
+
+`analytics_tunnel_reads` records only the minute and its count across all opted-in
+registrations. Calls from a read-only space never contribute to it.
 """
 
 from __future__ import annotations
@@ -36,7 +39,7 @@ OPEN_KINDS = (
 #: Every kind of use a count may be of, in the order a reader lists them.
 KINDS = (*OPEN_KINDS, "timeline_cli", "waits_cli", "context_cli", "context_mcp")
 
-SCHEMA = f"""
+_SURFACE_USES_SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS analytics_surface_uses(
     day TEXT NOT NULL CHECK(day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
     kind TEXT NOT NULL CHECK(kind IN ({", ".join(f"'{kind}'" for kind in KINDS)})),
@@ -45,14 +48,22 @@ CREATE TABLE IF NOT EXISTS analytics_surface_uses(
 ) WITHOUT ROWID;
 """
 
-SCHEMA_TABLES = ("analytics_surface_uses",)
+TUNNEL_READS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS analytics_tunnel_reads(
+    minute INTEGER PRIMARY KEY,
+    count INTEGER NOT NULL CHECK(typeof(count) = 'integer' AND count > 0)
+) WITHOUT ROWID;
+"""
+
+SCHEMA = _SURFACE_USES_SCHEMA + TUNNEL_READS_SCHEMA
+SCHEMA_TABLES = ("analytics_surface_uses", "analytics_tunnel_reads")
 
 
 def kinds_refused(conn: sqlite3.Connection) -> list[str]:
     """The kinds of `KINDS` the store's table does not name in its declaration."""
 
     found = conn.execute(
-        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", SCHEMA_TABLES
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'analytics_surface_uses'"
     ).fetchone()
     declared = str(found[0]) if found is not None else ""
     return [kind for kind in KINDS if f"'{kind}'" not in declared]
@@ -68,7 +79,7 @@ def widen_kinds(conn: sqlite3.Connection) -> int:
     """
 
     conn.execute("ALTER TABLE analytics_surface_uses RENAME TO analytics_surface_uses_former")
-    conn.execute(SCHEMA)
+    conn.execute(_SURFACE_USES_SCHEMA)
     moved = conn.execute(
         "INSERT INTO analytics_surface_uses(day, kind, count)"
         " SELECT day, kind, count FROM analytics_surface_uses_former"
@@ -77,4 +88,12 @@ def widen_kinds(conn: sqlite3.Connection) -> int:
     return int(moved)
 
 
-__all__ = ["KINDS", "OPEN_KINDS", "SCHEMA", "SCHEMA_TABLES", "kinds_refused", "widen_kinds"]
+__all__ = [
+    "KINDS",
+    "OPEN_KINDS",
+    "SCHEMA",
+    "SCHEMA_TABLES",
+    "TUNNEL_READS_SCHEMA",
+    "kinds_refused",
+    "widen_kinds",
+]

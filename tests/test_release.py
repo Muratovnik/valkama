@@ -1399,6 +1399,9 @@ class ReleaseBuildTests(unittest.TestCase):
         self.assertEqual(expected, npm.found)
 
     def test_the_installer_and_the_checksums_are_published_as_before(self) -> None:
+        for name in (".venv", ".venv-semgrep"):
+            (self.snapshot / name).mkdir()
+            (self.snapshot / name / "pyvenv.cfg").write_bytes(b"local interpreter")
         self.built()
 
         source = "valkama-9.9.9-source.zip"

@@ -30,6 +30,11 @@ from collections.abc import Sequence
 from pathlib import Path
 
 HERE = Path(__file__).resolve()
+if not __package__:
+    sys.path.insert(0, str(HERE.parents[1]))
+
+from server import processes
+
 #: The cores of the profile every lease of the double is admitted by.
 CORES = 5.2
 #: What a refusal says, for a test to find in what the runner said.
@@ -78,11 +83,7 @@ def _wait_for(pid: int) -> None:
             kernel32.WaitForSingleObject(handle, infinite)
             kernel32.CloseHandle(handle)
         return
-    while True:
-        try:
-            os.kill(pid, 0)
-        except OSError:
-            return
+    while processes.posix_running(pid):
         time.sleep(0.05)
 
 

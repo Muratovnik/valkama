@@ -4,7 +4,7 @@ No migration lock, no adoption, no integrity check, and never a new file. A hook
 process does not bring a store up; the next full `store.connect()` does, and until
 then what a hook would have written waits in the spool.
 
-It imports only `os`, `sqlite_uri` (which imports `os` alone) and the C module
+It imports only `os`, `store_shape`, `sqlite_uri` (which imports `os` alone) and the C module
 under `sqlite3`, because the status line command opens the store this way on every
 refresh of the client's status line and the `sqlite3` package, with the
 `urllib.parse` a URI would otherwise be quoted by, costs that command a measurable
@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 
+from .. import store_shape
 from ..sqlite_uri import file_uri
 
 TYPE_CHECKING = False
@@ -61,6 +62,11 @@ def open_light(
         stored = int(conn.execute("PRAGMA user_version").fetchone()[0])
         if stored != schema_version:
             raise UnwritableError("schema", f"store {stored}, hook {schema_version}")
+        issue = store_shape.problem(conn)
+        if issue:
+            raise UnwritableError(
+                "schema", f"different store declaration at the same version ({issue})"
+            )
         conn.execute("PRAGMA foreign_keys=ON")
     except _sqlite3.Error as error:
         conn.close()

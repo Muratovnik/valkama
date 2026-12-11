@@ -104,11 +104,12 @@ for (const colorScheme of ['light', 'dark'] as const)
       await page.goto(pageAt())
       await expect(entry(page, 'quota_week').locator('.rail-tile-lead')).toHaveText(NIGHT_NAME)
 
-      // The quota's tiles follow token kinds. The dedicated sections come before dimensions.
+      // The quota's tiles after the token kinds; then the pauses and the context composition,
+      // before the dimensions (`usePageSections`, DESIGN.md: the rail).
       const sections = await page
         .locator('.analytics-rail-entry')
         .evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.section))
-      expect(sections.slice(0, 9)).toEqual([
+      expect(sections.slice(0, 10)).toEqual([
         'overview',
         'token_kind',
         'quota_five_hour',
@@ -117,6 +118,7 @@ for (const colorScheme of ['light', 'dark'] as const)
         'context_composition',
         'timeline',
         'waits',
+        'mcp_activity',
         'seat',
       ])
       await expect(entry(page, 'quota_five_hour')).toContainText('a1b2c3d4')

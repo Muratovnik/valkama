@@ -1,7 +1,8 @@
 import { promptMessageSchema } from '@/shared/api/composedTextModel.ts'
 import { boundedList, boundedText, positiveInt, strictObject, z } from '@/shared/api/contract.ts'
 import { ACTION_OUTCOMES, actionSchema } from '@/shared/api/inputRequestAction.ts'
-import { WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
+import { optionActionSchema, optionResultsSchema } from '@/shared/api/optionActionModel.ts'
+import { deliverySchema, WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
 import { otherSpaceSchema } from '@/shared/api/planningSpaceModel.ts'
 import {
   planningCoverageSchema,
@@ -10,6 +11,7 @@ import {
 } from '@/shared/api/planningTarget.ts'
 import { serverText } from '@/shared/api/planningText.ts'
 import { ISO, UUID } from '@/shared/api/platformApiGuards.ts'
+import { sessionAuthorSchema } from '@/shared/api/sessionAuthorModel.ts'
 
 const FIELD_ID = /^[a-z][a-z0-9_-]{0,63}$/u
 const text = (max: number) => z.string().max(max)
@@ -24,6 +26,8 @@ const optionSchema = strictObject({
   recommended: z.boolean().optional(),
   /** Only on an option recommended. */
   why,
+  /** The Valkama writes the owner's choice of this option carries out, on a choice field only. */
+  actions: boundedList(optionActionSchema, 20).min(1).optional(),
 }).refine((option) => option.why === undefined || option.recommended === true, 'Invalid why')
 /** The three words a review's line is answered with; the interface names them in the person's language. */
 export const VERDICTS = ['accept', 'later', 'reject'] as const
@@ -52,6 +56,7 @@ const fieldSchema = strictObject({
     (choice ? field.options.length > 0 : field.options.length === 0) &&
     (field.recommended === undefined || field.type === 'verdict') &&
     (field.why === undefined || field.recommended !== undefined) &&
+    (field.type === 'choice' || field.options.every((option) => option.actions === undefined)) &&
     new Set(field.options.map((option) => option.id)).size === field.options.length
   )
 }, 'Invalid field options')
@@ -134,6 +139,7 @@ const carriedOutSchema = z.union([
 ])
 
 const requestSchema = strictObject({
+  delivery: z.array(deliverySchema).optional(),
   request_id: boundedText(UUID, 36),
   work_item_id: boundedText(UUID, 36),
   reference: boundedText(WORK_ITEM_REFERENCE, 20),
@@ -160,6 +166,8 @@ const requestSchema = strictObject({
   history: boundedList(versionSchema, 49),
   status: z.enum(['pending', 'answered', 'declined', 'expired']),
   author: text(200),
+  author_session: sessionAuthorSchema.nullish(),
+  answer_session: sessionAuthorSchema.nullish(),
   answered_by: text(200),
   /**
    * Whether the call that closed this was this interface's own write. It is the server's
@@ -198,6 +206,8 @@ const requestSchema = strictObject({
   carried_out: carriedOutSchema.optional(),
   /** Why an answer carried nothing out, on the answer's own record only: a review question that no longer applies. */
   warnings: z.array(serverText()).optional(),
+  /** What the answer did with the chosen options' actions, by field; only once it did. */
+  option_results: optionResultsSchema.optional(),
 })
   .refine(
     (request) => new Set(request.fields.map((field) => field.id)).size === request.fields.length,

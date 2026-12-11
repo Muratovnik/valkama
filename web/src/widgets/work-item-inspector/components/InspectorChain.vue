@@ -25,6 +25,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import ChainBlockers from '@/widgets/work-item-inspector/components/ChainBlockers.vue'
 import ChainBranchMap from '@/widgets/work-item-inspector/components/ChainBranchMap.vue'
 import ChainContents from '@/widgets/work-item-inspector/components/ChainContents.vue'
 import ChainDetails from '@/widgets/work-item-inspector/components/ChainDetails.vue'
@@ -232,6 +233,9 @@ async function reveal(reference: string) {
 
 const { pace, verdict } = useChainForecast(() => props.chain)
 
+const showBlockers = computed(
+  () => lane.value === null && props.chain && WORK_ITEM_TREE.isContainer(props.chain.root),
+)
 defineExpose({ restore, reveal, view })
 </script>
 
@@ -334,6 +338,11 @@ defineExpose({ restore, reveal, view })
             ></span
           >
         </p>
+        <ChainBlockers
+          v-if="showBlockers"
+          :chain="chain"
+          @open="(reference) => emit('open', reference)"
+        />
         <p
           v-if="verdict"
           class="chain-forecast"

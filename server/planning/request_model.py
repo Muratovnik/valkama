@@ -336,7 +336,14 @@ MINUS = "\u2212"
 #: The longest id of a field or an option.
 MAX_KEY = 64
 _KEY = re.compile(rf"[a-z][a-z0-9_-]{{0,{MAX_KEY - 1}}}\Z")
-_OPTION_KEYS = frozenset({"id", "label", "description", "recommended", "why"})
+_OPTION_KEYS = frozenset({"id", "label", "description", "recommended", "why", "actions"})
+#: Where an option keeps the Valkama writes the owner's choice of it carries out
+#: (`planning.option_actions`), and how many one option carries. Only a `choice` field's
+#: options carry them: its one answer names one option, where a multi_choice would run
+#: the writes of several at once in no order the owner chose, and a boolean or a verdict
+#: has no option to carry them.
+ACTIONS = "actions"
+MAX_OPTION_ACTIONS = 20
 #: One valid field with two options, which a refusal of the fields' shape shows, so a
 #: caller sees the form to send instead of rebuilding it from the rule's words.
 FIELD_EXAMPLE = (
@@ -408,6 +415,11 @@ def fields(value: object) -> list[dict]:
             parsed.append(shaped)
         if kind == "choice" and sum(1 for option in parsed if option.get("recommended")) > 1:
             raise model.PlanningError("a choice field recommends at most one option")
+        if kind != "choice" and any(ACTIONS in option for option in parsed):
+            raise model.PlanningError(
+                f"field {identity}: actions go on the options of a choice field, whose one"
+                " answer names the one option whose actions run"
+            )
         field = {
             "id": identity,
             "label": model.text_field(raw["label"], "field.label", limit=MAX_LABEL),
@@ -537,7 +549,8 @@ def _option(raw: object) -> dict:
 
     if not isinstance(raw, dict) or not {"id", "label"} <= set(raw) or set(raw) - _OPTION_KEYS:
         raise model.PlanningError(
-            "each option requires id and label and may add description, recommended and why"
+            "each option requires id and label and may add description, recommended, why"
+            " and actions"
         )
     option: dict = {
         "id": key(raw["id"]),
@@ -561,6 +574,20 @@ def _option(raw: object) -> dict:
                 " give recommended: true or leave why out"
             )
         option["why"] = _why(raw["why"], "option.why")
+    if ACTIONS in raw:
+        actions = raw[ACTIONS]
+        if (
+            not isinstance(actions, list)
+            or not 1 <= len(actions) <= MAX_OPTION_ACTIONS
+            or not all(isinstance(action, dict) for action in actions)
+        ):
+            raise model.PlanningError(
+                f"option {option['id']}: actions is a list of 1 to {MAX_OPTION_ACTIONS}"
+                ' objects, each naming its write in do, such as {"do": "close", "item":'
+                ' "MAIN-4", "state": "cancelled", "summary": {"done": "...", "next": "..."}}'
+            )
+        # Each is checked against the store, and stored as checked, by `option_actions`.
+        option[ACTIONS] = [dict(action) for action in actions]
     return option
 
 
@@ -988,6 +1015,35 @@ def session_answer_text(descriptors: list[dict], stored: dict) -> str:
     return ", ".join([*said, f"note: {note}"] if note else said)
 
 
+def split_review_note(note: str) -> tuple[str, int]:
+    """The human's summary and count of fenced line remarks suitable for a notice."""
+    fence = "~~~valkama-review-v1\n"
+    leading, found, block = note.rpartition(fence)
+    if not found or (leading and not leading.endswith("\n\n")):
+        return note, 0
+    # Even a damaged or unsupported batch can contain a private code quotation.
+    summary = leading.rstrip()
+    if not block.endswith("\n~~~"):
+        return summary, 0
+    try:
+        rows = json.loads(block[:-4])
+    except ValueError, RecursionError:
+        return summary, 0
+    coordinates = {"project", "commit", "base", "path", "side", "start", "end", "comment"}
+    if (
+        isinstance(rows, list)
+        and 1 <= len(rows) <= 12
+        and all(isinstance(row, dict) and coordinates <= row.keys() for row in rows)
+    ):
+        return summary, len(rows)
+    return summary, 0
+
+
+def review_summary(note: str) -> str:
+    """The owner's move reason without embedded line remarks."""
+    return split_review_note(note)[0]
+
+
 def answer_text(descriptors: list[dict], stored: dict, *, listed: bool = False) -> str:
     """What came back as one line: each field by its label, then the note on the question.
 
@@ -1007,6 +1063,11 @@ def answer_text(descriptors: list[dict], stored: dict, *, listed: bool = False) 
         *(_row_line(row, labels[row["field"]]) for row in rows),
     ]
     note = parts["note"]
+    if (
+        descriptors == list(REVIEW_FIELDS)
+        and (parts["answers"] or {}).get(REVIEW_ANSWER) == REVIEW_RETURN
+    ):
+        note = review_summary(note or "")
     return "; ".join([*lines, note] if note else lines)
 
 

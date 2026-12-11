@@ -208,6 +208,7 @@ def listed(
                     "state": work.state,
                     "long": work.long,
                     "asks": work.asks,
+                    **({"wait_reason": work.wait_reason} if work.asks else {}),
                     "agents": work.subagents,
                     "since": work.since,
                     "executor": executor_of[session],

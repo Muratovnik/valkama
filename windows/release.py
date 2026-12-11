@@ -237,7 +237,7 @@ STAGES = (
         "semgrep",
         "python",
         "semgrep scan --config p/python --config p/security-audit --metrics off --error"
-        " server valkama.py",
+        " --strict --timeout 30 server valkama.py",
     ),
     Stage("unittest", "python", "python tests/parallel.py --coverage", resource=UNITTEST_PARALLEL),
     Stage("coverage", "python", "python -m coverage report"),
@@ -322,6 +322,16 @@ def environment_interpreter(directory: Path) -> Interpreter:
 
 #: What `require_toolchain` reads for an environment of its own: the environment and its pins.
 OwnToolchain = Mapping[OwnEnvironment, tuple[Interpreter, Mapping[str, str]]]
+
+
+def environment_requirements() -> dict[str, str]:
+    """The gate environment directories and their pin files, relative to each checkout."""
+
+    names = {".venv": REQUIREMENTS.name}
+    for tool in TOOLS.values():
+        if tool.environment is not None:
+            names[tool.environment.directory.name] = tool.environment.requirements.name
+    return names
 
 
 def own_environments() -> dict[OwnEnvironment, tuple[Interpreter, dict[str, str]]]:
@@ -709,7 +719,9 @@ def check(
         _run_stages(_stages(interpreter, tools, copy), base)
 
 
-def gate_wait(base: Mapping[str, str]) -> tuple[dict[str, str], str]:
+def gate_wait(
+    base: Mapping[str, str], *, runner: str = "release check"
+) -> tuple[dict[str, str], str]:
     """`base` for every stage, deciding whether one waits at the heavy-process gate; what to say.
 
     The gate does not wait in an agent's session unless told to, so a stage that
@@ -723,13 +735,13 @@ def gate_wait(base: Mapping[str, str]) -> tuple[dict[str, str], str]:
     chosen = environment.get(WAIT_VARIABLE)
     if chosen == "0":
         return environment, (
-            f"release check: {WAIT_VARIABLE}=0, so a stage that finds no room at the"
+            f"{runner}: {WAIT_VARIABLE}=0, so a stage that finds no room at the"
             " heavy-process gate fails the check"
         )
     environment[WAIT_VARIABLE] = "1"
     because = "as its caller set" if chosen == "1" else "as a long run does"
     return environment, (
-        "release check: a stage that finds no room at the heavy-process gate waits for it"
+        f"{runner}: a stage that finds no room at the heavy-process gate waits for it"
         f" ({WAIT_VARIABLE}=1, {because})"
     )
 
@@ -1066,8 +1078,10 @@ def coverage_margin(pyproject: Path = PYPROJECT) -> str:
 
 def source_files() -> list[Path]:
     files = []
+    # A local environment or a junction to another checkout's is never source.
+    skip = SKIP_DIRS.union(environment_requirements())
     for parent, directories, names in os.walk(ROOT):
-        directories[:] = sorted(name for name in directories if name not in SKIP_DIRS)
+        directories[:] = sorted(name for name in directories if name not in skip)
         for name in sorted(names):
             path = Path(parent) / name
             if path.is_file() and not path.is_symlink() and not name.endswith((".pyc", ".log")):

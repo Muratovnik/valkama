@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 /**
  * The card's body, inside the card's own layer of reference links.
  *
@@ -17,6 +19,7 @@ const props = defineProps<{
   item: WorkItem | null
   /** The card's planning space, by its exact identity, for paths. */
   space?: string
+  writable?: boolean
 }>()
 const emit = defineEmits<{ open: [reference: string] }>()
 
@@ -25,6 +28,8 @@ const { commit, peeked } = useInspectorReferenceLinks({
   openFrom: (reference) => emit('open', reference),
   space: () => props.space,
 })
+const writableSpace = computed(() => (props.writable ? props.space : undefined))
+const openItem = computed(() => props.item ?? undefined)
 </script>
 
 <template>
@@ -38,6 +43,8 @@ const { commit, peeked } = useInspectorReferenceLinks({
     <InspectorCommitPeek
       v-if="commit"
       :commit="commit"
+      :space="writableSpace"
+      :item="openItem"
       @close="commit = null"
     />
   </article>

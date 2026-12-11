@@ -4,12 +4,14 @@
  * with the plan anchor it was raised from first, each with who attached it and when, then
  * its commits (`InspectorCommits`). The heading counts both.
  */
-import { computed } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InspectorCommits from '@/widgets/work-item-inspector/components/InspectorCommits.vue'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
+
+import { checkPlanSection, planSection } from '@/entities/project-document/planSection.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { actorName } from '@/shared/lib/actor.ts'
@@ -19,8 +21,9 @@ import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
+import VButton from '@/shared/ui/VButton.vue'
 
-const props = defineProps<{ item: WorkItem }>()
+const props = defineProps<{ item: WorkItem; space?: string }>()
 const { t, d } = useI18n()
 
 const commits = computed(() => props.item.commits ?? [])
@@ -40,10 +43,40 @@ const sourceNodes = computed<RichInline[]>(() => {
     : [{ kind: 'text', text: props.item.source }]
 })
 
+const section = computed(() => planSection(props.item.source))
+const result = ref<Awaited<ReturnType<typeof checkPlanSection>> | 'checking' | null>(null)
+let active: AbortController | null = null
+function resetCheck() {
+  active?.abort()
+  active = null
+  result.value = null
+}
+watch([() => props.space, () => props.item.work_item_id, () => props.item.source], resetCheck)
+onScopeDispose(resetCheck)
+
+async function checkSource() {
+  if (!section.value || active) return
+  const controller = new AbortController()
+  active = controller
+  result.value = 'checking'
+  try {
+    const answer = await checkPlanSection(section.value, props.space, controller.signal)
+    if (!controller.signal.aborted) result.value = answer
+  } catch (error) {
+    if (!controller.signal.aborted) throw error
+  } finally {
+    if (active === controller) active = null
+  }
+}
+
 function when(value: string): string {
   const date = new Date(value)
   return Number.isNaN(date.valueOf()) ? value : d(date, 'activity')
 }
+const checking = computed(() => result.value === 'checking')
+const sectionStatus = computed(() =>
+  result.value ? t(`documentLinks.sectionCheck.${result.value}`) : '',
+)
 </script>
 
 <template>
@@ -62,6 +95,22 @@ function when(value: string): string {
       >
         <span class="ref-kind">{{ t('workItem.source') }}</span>
         <span class="ref-value"><RichInlines :nodes="sourceNodes" /></span>
+        <template v-if="section">
+          <VButton
+            class="source-check"
+            variant="text"
+            size="inline"
+            :aria-disabled="checking"
+            @click="checkSource"
+            >{{ t('documentLinks.sectionCheck.action') }}</VButton
+          >
+          <span
+            class="ref-meta"
+            aria-live="polite"
+          >
+            {{ sectionStatus }}
+          </span>
+        </template>
       </li>
       <li
         v-for="reference in item.refs"
@@ -127,6 +176,7 @@ function when(value: string): string {
   font: var(--font-detail);
 }
 
+.source-check,
 .ref-session {
   justify-self: start;
 }

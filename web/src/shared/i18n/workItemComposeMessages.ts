@@ -10,6 +10,9 @@ export const workItemComposeMessages = {
       labelsEmpty: 'No labels yet: type one',
       addLabel: 'Add “{label}”',
       removeLabel: 'Remove label {label}',
+      insertBugExample: 'Insert bug report outline',
+      bugExample:
+        '## Steps to reproduce\n\n\n## What happened\n\n\n## Expected behavior\n\n\n## Related behavior to preserve\n\n',
       noGoal: 'No goal',
       parentsEmpty: 'No parent matches',
       project: 'Project',
@@ -28,6 +31,9 @@ export const workItemComposeMessages = {
       labelsEmpty: 'Меток пока нет: введите новую',
       addLabel: 'Добавить «{label}»',
       removeLabel: 'Убрать метку {label}',
+      insertBugExample: 'Вставить заготовку для ошибки',
+      bugExample:
+        '## Как воспроизвести\n\n\n## Что произошло\n\n\n## Ожидаемое поведение\n\n\n## Что должно продолжить работать\n\n',
       noGoal: 'Без цели',
       parentsEmpty: 'Такого родителя нет',
       project: 'Проект',

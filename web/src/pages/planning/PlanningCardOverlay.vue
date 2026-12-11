@@ -171,7 +171,7 @@ watch(open, (reference) => {
 const panel = useTemplateRef<InstanceType<typeof PlanningCardPanel>>('panel')
 
 // References to the card's space open in the card, through its departure and onto its trail.
-usePlanningReferenceLinks(space, model, (reference) => {
+usePlanningReferenceLinks(space, model, writable, (reference) => {
   if (!panel.value?.openFrom(reference)) trail.openItem(reference)
 })
 
@@ -203,6 +203,7 @@ const shownCard = computed((): PlanningCardProps | null =>
         writable: writable.value,
         parent: parent.value,
         kind: openRecord.value?.kind,
+        timing: openRecord.value?.timing,
         questionAsked: props.questionAsked,
         opensOn: trail.canGoBack.value ? null : props.opensOn,
         onChanged: readSpace,

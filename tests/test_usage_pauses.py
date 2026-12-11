@@ -361,11 +361,15 @@ class MeasureTests(PausesCase):
         run.end_turn(MINUTE + 2)
         run.prompt(2 * MINUTE)
         run.end_turn(2 * MINUTE + 2, model="made-up-model")
-        rows = {row["model"]: row for row in self.report()["rows"]}
+        report = self.report()
+        rows = {row["model"]: row for row in report["rows"]}
         self.assertEqual(0, rows["claude-opus-5-5"]["unpriced_requests"])
         self.assertGreater(rows["claude-opus-5-5"]["estimated_api_cost_usd"], 0)
         self.assertEqual(1, rows["made-up-model"]["unpriced_requests"])
         self.assertEqual(0, rows["made-up-model"]["estimated_api_cost_usd"])
+        text = pauses.render({**report, "rows": [rows["made-up-model"]]})
+        self.assertIn("- (0/1 priced)", text)
+        self.assertNotIn("0.00", text)
 
 
 class BackgroundTests(PausesCase):

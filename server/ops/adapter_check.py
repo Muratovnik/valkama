@@ -46,14 +46,17 @@ def read_record_file(path: str) -> dict:
 
     if not os.path.isfile(path):
         raise external.ExternalAdapterError("record_missing", f"no file at {path}")
-    if os.path.getsize(path) > MAX_RECORD_BYTES:
-        raise external.ExternalAdapterError(
-            "record_too_large", f"a record over {MAX_RECORD_BYTES} bytes is not one"
-        )
     try:
-        with open(path, encoding="utf-8") as handle:
-            payload = json.load(handle)
-    except (OSError, UnicodeError, json.JSONDecodeError) as failure:
+        with open(path, "rb") as handle:
+            data = handle.read(MAX_RECORD_BYTES + 1)
+        if len(data) > MAX_RECORD_BYTES:
+            raise external.ExternalAdapterError(
+                "record_too_large", f"a record over {MAX_RECORD_BYTES} bytes is not one"
+            )
+        payload = json.loads(data.decode("utf-8"))
+    except external.ExternalAdapterError:
+        raise
+    except (OSError, ValueError, RecursionError) as failure:
         raise external.ExternalAdapterError(
             "record_unreadable", f"{path} is not readable UTF-8 JSON"
         ) from failure
@@ -263,29 +266,41 @@ def check(record: dict, where: str = "") -> dict:
 
 
 def check_file(path: str) -> dict:
+    return inspect_file(path)[0]
+
+
+def inspect_file(path: str) -> tuple[dict, dict | None]:
     """A record on disk, or one finding saying why it is not readable."""
 
     try:
-        record = read_record_file(path)
-    except external.ExternalAdapterError as failure:
-        return _report(
+        record = installed.validate_record(read_record_file(path))
+    except ValueError as failure:
+        detail = (
+            failure.message if isinstance(failure, external.ExternalAdapterError) else str(failure)
+        )
+        report = _report(
             path,
             [
                 _finding(
-                    "manifest", "Manifest", "fail", failure.message, "Point at a readable record."
+                    "manifest", "Manifest", "fail", detail, "Point at a valid installation record."
                 )
             ],
         )
-    return check(record, path)
+        return report, None
+    return check(record, path), record
 
 
 def check_source(transport: dict, where: str) -> dict:
+    return inspect_source(transport, where)[0]
+
+
+def inspect_source(transport: dict, where: str) -> tuple[dict, dict | None]:
     """An adapter asked for its own manifest, then checked against it."""
 
     try:
         record = record_from_source(transport)
     except external.ExternalAdapterError as failure:
-        return _report(
+        report = _report(
             where,
             [
                 _finding(
@@ -298,7 +313,8 @@ def check_source(transport: dict, where: str) -> dict:
                 )
             ],
         )
-    return check(record, where)
+        return report, None
+    return check(record, where), record
 
 
 def _report(source: str, findings: list[dict]) -> dict:
@@ -329,6 +345,8 @@ __all__ = [
     "check",
     "check_file",
     "check_source",
+    "inspect_file",
+    "inspect_source",
     "read_record_file",
     "record_from_source",
     "render",

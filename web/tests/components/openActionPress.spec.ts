@@ -6,6 +6,8 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import OpenAction from '@/features/session-open/OpenAction.vue'
+
 import { deferred } from '../fixtures/workItem.ts'
 import { hintOf } from '../support/hint.ts'
 import {
@@ -64,6 +66,7 @@ describe('a press', () => {
     const second = buttonNamed('Open the session in VS Code')
     expect(document.activeElement).toBe(first)
     expect(second.disabled).toBe(true)
+    expect(wrapper.getComponent(OpenAction).emitted('opened')).toBeUndefined()
 
     first.click()
     await flushPromises()
@@ -77,6 +80,7 @@ describe('a press', () => {
     second.click()
     await flushPromises()
     expect(opened.mock.calls.map(([link]) => link)).toEqual([FOLDER_LINK, SESSION_LINK])
+    expect(wrapper.getComponent(OpenAction).emitted('opened')).toHaveLength(1)
     await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
     expect(say).toHaveBeenCalledWith(`Session ${NAME} opened in VS Code`, 'done')
     wrapper.unmount()
@@ -179,6 +183,7 @@ describe('a press', () => {
       'refused',
     )
     expect(reads).toHaveBeenCalledTimes(2)
+    expect(wrapper.getComponent(OpenAction).emitted('opened')).toBeUndefined()
     wrapper.unmount()
   })
 

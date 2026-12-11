@@ -54,6 +54,7 @@ from server.projects import project_registry
 from server.quota import samples
 from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
+from tests.open_plan_fixtures import temporary_drive
 from tests.registry_fixtures import project_entry, registry_bytes
 from tests.test_planning_questions import BOOLEAN, CHOICE, MULTI, TEXT
 from tests.web_fixture_closed import closed_in_period
@@ -108,6 +109,7 @@ class _Normalizer:
         if _DAY.match(value):
             return _INSTANT[:10]
         # As a path and as a link encodes it; the plan names both.
+        value = value.replace("://file/" + _uri_path(self.root), "://file//workspace")
         for spelling in (str(self.root), self.root.as_posix(), _uri_path(self.root)):
             value = value.replace(spelling, "/workspace")
         if value.startswith("/workspace"):
@@ -376,6 +378,83 @@ class _Scenario:
         question = answer["waits_for_owner"]["question"]
         return self.http(f"/api/modules/planning/request?{self.scope(id=question)}")
 
+    def option_actions(self) -> dict:
+        """A question whose options carry Valkama writes, as the owner's answer left it: the
+        line under each option, and the chosen one's results, one carried out and one that
+        no longer applied."""
+
+        asked = str(
+            self.tool(
+                "create_work_item",
+                space=SPACE,
+                title="Export of the old route",
+                checklist=["The route answers 410"],
+            )["reference"]
+        )
+        other = str(
+            self.tool("create_work_item", space=SPACE, title="Docs of the old route")["reference"]
+        )
+        card = self.http(f"/api/modules/planning/work-item?{self.scope(reference=asked)}")
+        step = card["state"]["payload"]["work_item"]["checklist"][0]["id"]
+        summary = {"done": "The route is gone.", "next": "Nothing."}
+        question = self.tool(
+            "create_work_item_request",
+            id=asked,
+            kind="decision",
+            prompt="Drop the old route?",
+            fields=[
+                {
+                    "id": "route",
+                    "label": "Route",
+                    "type": "choice",
+                    "required": True,
+                    "options": [
+                        {
+                            "id": "drop",
+                            "label": "Drop it",
+                            "recommended": True,
+                            "actions": [
+                                {
+                                    "do": "close",
+                                    "item": other,
+                                    "state": "cancelled",
+                                    "summary": summary,
+                                },
+                                {"do": "tick", "step": step},
+                                {"do": "link", "other": other, "kind": "relates-to"},
+                            ],
+                        },
+                        {
+                            "id": "keep",
+                            "label": "Keep it",
+                            "actions": [
+                                {
+                                    "do": "transition",
+                                    "state": "blocked",
+                                    "reason": "Waits for the vendor.",
+                                }
+                            ],
+                        },
+                    ],
+                }
+            ],
+            author="asking-agent",
+        )
+        self.http(
+            "/api/planning/work-item/checklist/tick",
+            {"id": asked, "item_id": step, "author": "user"},
+        )
+        self.http(
+            "/api/planning/request/answer",
+            {
+                "id": question["request_id"],
+                "expected_revision": question["revision"],
+                "author": "user",
+                "answers": {"route": "drop"},
+            },
+        )
+        return self.http(f"/api/modules/planning/request?{self.scope(id=question['request_id'])}")
+
     def triage_group(self) -> dict:
         """The question about a group of findings an agent proposes as one goal, with the
         write that waits for the owner's answer."""
@@ -455,6 +534,37 @@ class _Scenario:
             ),
             "card-returned": self.http(
                 f"/api/modules/planning/work-item?{self.scope(reference=back)}"
+            ),
+        }
+
+    def watched(self) -> dict[str, dict]:
+        """A card with a watch waiting on it, one that fired on a signal with its note, and
+        one its setter cancelled."""
+
+        ref = str(self.tool("create_work_item", space=SPACE, title="Watched card")["reference"])
+        setter = calls.Identity(
+            state=calls.CONFIRMED,
+            source=calls.CLAUDE_HOOK,
+            session_id="6f1c2a8e-0000-4000-8000-0000000000f6",
+            client="claude",
+        )
+        conn = store.connect()
+        try:
+            with calls.bind(setter, "apply_work_item_changes"):
+                service.set_watch(conn, ref, {"on": "signal", "signal": "built"})
+                service.set_watch(
+                    conn, ref, {"on": "silence", "quiet_days": 2, "action": "to_triage"}
+                )
+                gone = service.set_watch(conn, ref, {"on": "signal", "signal": "gone"})
+                service.cancel_watch(conn, ref, gone["watch_id"])
+            with calls.bind(calls.Identity(state=calls.UNCONFIRMED, source=calls.CLI), "signal"):
+                service.send_signal(conn, ref, "built", "artifacts in out/")
+            conn.commit()
+        finally:
+            conn.close()
+        return {
+            "card-watched": self.http(
+                f"/api/modules/planning/work-item?{self.scope(reference=ref)}"
             ),
         }
 
@@ -1383,7 +1493,15 @@ class _Scenario:
             "composed-texts": {
                 "questions": {key: list(names) for key, names in composed.QUESTIONS.items()},
                 "decisions": {key: list(names) for key, names in composed.DECISIONS.items()},
+                "watches": {key: list(names) for key, names in composed.WATCHES.items()},
+                "outcomes": {key: list(names) for key, names in composed.OUTCOMES.items()},
+                "outcome_acts": {key: list(names) for key, names in composed.OUTCOME_ACTS.items()},
+                "actions": {key: list(names) for key, names in composed.ACTIONS.items()},
             },
+            # Last, so no reference an answer above names moves.
+            **self.watched(),
+            # Last of all: the two cards it files take numbers no answer above holds.
+            "request-option-actions": self.option_actions(),
         }
 
 
@@ -1484,6 +1602,7 @@ def generate() -> dict[str, str]:
             mock.patch.dict(os.environ, environment),
             mock.patch.object(project_registry, "_read_registry_bytes", registry.read_bytes),
             mock.patch.object(url_schemes, "detect", _everything_but_cursor),
+            temporary_drive(root),
         ):
             scenario = _Scenario(root)
             try:

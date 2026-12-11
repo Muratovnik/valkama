@@ -152,3 +152,33 @@ test('the context menu is asked for on the window it was opened in', () => {
   listeners['context-menu']({}, params)
   assert.deepEqual(menus, [{ from: target, params }])
 })
+
+test('native zoom uses the primary modifier within Valkama, clamps repeated steps and resets', () => {
+  const { target, listeners } = contents()
+  let level = 0
+  let address = APP
+  target.getURL = () => address
+  target.getZoomLevel = () => level
+  target.setZoomLevel = next => { level = next }
+  const press = (key, extra = {}) => {
+    let prevented = false
+    listeners['before-input-event']({ preventDefault() { prevented = true } }, {
+      type: 'keyDown', key, [process.platform === 'darwin' ? 'meta' : 'control']: true, ...extra,
+    })
+    return prevented
+  }
+  assert.equal(press('+'), true)
+  assert.equal(level, 1)
+  for (let count = 0; count < 10; count++) press('=')
+  assert.equal(level, 5)
+  for (let count = 0; count < 12; count++) press('-')
+  assert.equal(level, -3)
+  assert.equal(press('0'), true)
+  assert.equal(level, 0)
+  assert.equal(press('a'), false)
+  assert.equal(press('=', { alt: true }), false)
+  assert.equal(press('-', { type: 'keyUp' }), false)
+  address = 'https://example.org'
+  assert.equal(press('+'), false)
+  assert.equal(level, 0)
+})

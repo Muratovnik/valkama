@@ -3,6 +3,8 @@ import type { Ref } from 'vue'
 
 import type { PendingCount } from '@/features/input-requests/composables/useInputRequests.ts'
 
+import { reviewStep } from '@/entities/work-item/composables/reviewStep.ts'
+
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
@@ -51,8 +53,11 @@ export function useGlobalWorkActions(
   })
 
   /** A task's card: over the module on show where it opens one, else on the task's board. */
-  const openTarget = (target: PlanningTarget) =>
-    openRoute(inPlace(target) ?? planningTargetRoute(target))
+  const openTarget = (target: PlanningTarget & { step?: string }) => {
+    const { step, ...card } = target
+    reviewStep.value = step ? { target: card, id: step } : null
+    openRoute(inPlace(card) ?? planningTargetRoute(card))
+  }
 
   /** The finder, searching for text a surface hands it: the board filter's last row. */
   function findText(text: string) {

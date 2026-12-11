@@ -1,4 +1,4 @@
-"""The worktree helper links modules only where the lockfile is the main checkout's, and unlinks before Git removes."""
+"""The worktree helper shares dependencies with matching pins and unlinks before Git removes."""
 
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ from unittest import mock
 from server import git_worktrees, processes
 from tests import worktree
 
-WEB_LOCK = b'{"name": "web", "lockfileVersion": 3, "packages": {"": {}}}\n'
-DESKTOP_LOCK = b'{"name": "desktop", "lockfileVersion": 3, "packages": {"": {}}}\n'
+WEB_LOCK = b'{"name":"web","packages":{"node_modules/tool":{"version":"3.0.0"}}}\n'
+DESKTOP_LOCK = b'{"name":"desktop","packages":{"node_modules/tool":{"version":"3.0.0"}}}\n'
 
 
 class WorktreeCase(unittest.TestCase):
@@ -29,11 +29,14 @@ class WorktreeCase(unittest.TestCase):
         self.main = self.base / "main"
         self.main.mkdir()
         self.git(self.main, "init", "-q", "-b", "main")
-        (self.main / ".gitignore").write_bytes(b"node_modules/\n")
+        # Git treats a junction as a directory but a POSIX symlink as a file.
+        # Exercise the checkout's actual rules on both kinds of link.
+        (self.main / ".gitignore").write_bytes((worktree.ROOT / ".gitignore").read_bytes())
         for name, lock in (("web", WEB_LOCK), ("desktop", DESKTOP_LOCK)):
             (self.main / name).mkdir()
             (self.main / name / "package-lock.json").write_bytes(lock)
             (self.main / name / "node_modules").mkdir()
+            (self.main / name / "node_modules" / ".package-lock.json").write_bytes(lock)
             (self.main / name / "node_modules" / "marker.txt").write_text(name, encoding="utf-8")
         self.git(self.main, "add", "-A")
         self.git(self.main, "commit", "-q", "-m", "chore: the packages")
@@ -72,11 +75,31 @@ class WorktreeCase(unittest.TestCase):
 
 
 class AddTests(WorktreeCase):
+    def test_stale_modules_refuse_before_git_creates_a_branch_or_a_worktree(self) -> None:
+        path = self.base / "wt"
+        for name, lock in (("web", WEB_LOCK), ("desktop", DESKTOP_LOCK)):
+            with self.subTest(package=name):
+                hidden = self.main / name / "node_modules" / ".package-lock.json"
+                hidden.write_bytes(lock.replace(b"3.0.0", b"2.0.0"))
+
+                code, _out, err = self.run_tool("add", "-b", "probe", str(path))
+
+                self.assertEqual(1, code)
+                self.assertIn(f"npm ci is needed in {self.main / name}", err)
+                self.assertIn("tool is 2.0.0, locked 3.0.0", err)
+                self.assertFalse(self.registered(path))
+                self.assertFalse(os.path.lexists(path))
+                self.assertEqual("", self.git(self.main, "branch", "--list", "probe"))
+                self.assert_main_modules_intact()
+                hidden.write_bytes(lock)
+
     def test_a_package_with_the_main_lockfile_is_linked_and_one_with_another_is_not(self) -> None:
         self.git(self.main, "switch", "-q", "-c", "side")
         (self.main / "desktop" / "package-lock.json").write_bytes(DESKTOP_LOCK.replace(b"3", b"4"))
         self.git(self.main, "commit", "-q", "-am", "chore: another desktop lockfile")
         self.git(self.main, "switch", "-q", "main")
+        # A stale install we would not share cannot rule out this branch.
+        (self.main / "desktop" / "node_modules" / ".package-lock.json").unlink()
         path = self.base / "wt"
 
         code, out, err = self.run_tool("add", "-b", "probe", str(path), "side")
@@ -113,6 +136,20 @@ class AddTests(WorktreeCase):
 
 
 class LinkTests(WorktreeCase):
+    def test_a_failed_install_in_one_package_leaves_all_links_out(self) -> None:
+        path = self.base / "wt"
+        self.git(self.main, "worktree", "add", "-q", "--detach", str(path))
+        (self.main / "desktop" / "node_modules" / ".package-lock.json").unlink()
+
+        code, _out, err = self.run_tool("link", str(path))
+
+        self.assertEqual(1, code)
+        self.assertIn("no .package-lock.json", err)
+        self.assertIn("npm ci", err)
+        for name in ("web", "desktop"):
+            self.assertFalse(os.path.lexists(path / name / "node_modules"))
+        self.assert_main_modules_intact()
+
     def test_modules_already_in_place_are_left_and_missing_ones_linked(self) -> None:
         path = self.base / "wt"
         self.git(self.main, "worktree", "add", "-q", "-b", "plain", str(path))
@@ -142,6 +179,94 @@ class LinkTests(WorktreeCase):
                 self.assertIn(reason, err)
         self.assertFalse(os.path.lexists(stranger / "web" / "node_modules"))
         self.assertFalse(git_worktrees.is_reparse_point(str(self.main / "web" / "node_modules")))
+
+
+class EnvironmentTests(WorktreeCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.path = self.base / "wt"
+        for name, requirements in (
+            (".venv", "requirements-dev.txt"),
+            (".venv-semgrep", "requirements-semgrep.txt"),
+        ):
+            (self.main / name).mkdir()
+            (self.main / name / "marker").write_bytes(name.encode())
+            (self.main / requirements).write_bytes(b"tool==1\n")
+        self.git(self.main, "add", "-A")
+        self.git(self.main, "commit", "-q", "-m", "chore: pin the tools")
+
+    def test_add_shares_both_environments_and_remove_unlinks_them_before_git(self) -> None:
+        code, _out, err = self.run_tool("add", "--detach", str(self.path))
+        self.assertEqual(0, code, err)
+        names = (".venv", ".venv-semgrep")
+        for name in names:
+            self.assertTrue((self.path / name).samefile(self.main / name))
+        self.assertEqual("", self.git(self.path, "status", "--porcelain"))
+
+        git_text = git_worktrees.git_text
+
+        def inspect_removal(root: str, *args: str) -> processes.TextResult:
+            if args[:2] == ("worktree", "remove"):
+                for name in names:
+                    self.assertFalse(os.path.lexists(self.path / name))
+            return git_text(root, *args)
+
+        with mock.patch.object(git_worktrees, "git_text", side_effect=inspect_removal):
+            code, _out, err = self.run_tool("remove", str(self.path))
+        self.assertEqual(0, code, err)
+        self.assertFalse(os.path.lexists(self.path))
+        for name in names:
+            self.assertEqual(name.encode(), (self.main / name / "marker").read_bytes())
+
+    def test_an_extra_byte_in_one_file_prevents_only_that_link(self) -> None:
+        # The pinned version is the same, but the bytes are not.
+        (self.main / "requirements-semgrep.txt").write_bytes(b"tool==1\n\n")
+
+        code, out, err = self.run_tool("add", "--detach", str(self.path))
+
+        self.assertEqual(0, code, err)
+        self.assertTrue((self.path / ".venv").samefile(self.main / ".venv"))
+        self.assertFalse(os.path.lexists(self.path / ".venv-semgrep"))
+        self.assertIn("requirements-semgrep.txt", out)
+
+    def test_link_keeps_a_private_environment_and_repairs_only_a_missing_one(self) -> None:
+        self.git(self.main, "worktree", "add", "-q", "--detach", str(self.path))
+        own = self.path / ".venv-semgrep"
+        own.mkdir()
+        (own / "local").write_bytes(b"private")
+        (self.main / "requirements-dev.txt").unlink()
+
+        code, _out, err = self.run_tool("link", str(self.path))
+        self.assertEqual(0, code, err)
+        self.assertFalse(os.path.lexists(self.path / ".venv"))
+        self.git(self.main, "restore", "requirements-dev.txt")
+        code, _out, err = self.run_tool("link", str(self.path))
+        self.assertEqual(0, code, err)
+        self.assertTrue((self.path / ".venv").samefile(self.main / ".venv"))
+        self.assertEqual(b"private", (own / "local").read_bytes())
+        self.assertFalse(git_worktrees.is_reparse_point(str(own)))
+
+    def test_a_dirty_worktree_keeps_its_links(self) -> None:
+        code, _out, err = self.run_tool("add", "--detach", str(self.path))
+        self.assertEqual(0, code, err)
+        (self.path / "draft.txt").write_bytes(b"draft")
+
+        code, _out, err = self.run_tool("remove", str(self.path))
+
+        self.assertEqual(1, code)
+        self.assertIn("has changes", err)
+        for name in (".venv", ".venv-semgrep"):
+            self.assertTrue((self.path / name).samefile(self.main / name))
+
+    def test_a_missing_main_environment_leaves_no_dangling_link(self) -> None:
+        (self.main / ".venv").rename(self.main / ".venv-spare")
+
+        code, out, err = self.run_tool("add", "--detach", str(self.path))
+
+        self.assertEqual(0, code, err)
+        self.assertFalse(os.path.lexists(self.path / ".venv"))
+        self.assertIn(f"build {self.main / '.venv'} from requirements-dev.txt", out)
+        self.assertTrue((self.path / ".venv-semgrep").samefile(self.main / ".venv-semgrep"))
 
 
 class RemoveTests(WorktreeCase):
@@ -196,9 +321,6 @@ class KeepRecordsTests(WorktreeCase):
 
     def setUp(self) -> None:
         super().setUp()
-        # Records live under the ignored tmp/; this exclude file is shared by every worktree.
-        with (self.main / ".git" / "info" / "exclude").open("a", encoding="utf-8") as exclude:
-            exclude.write("tmp/\n")
         self.path = self.base / "wt"
         code, _out, err = self.run_tool("add", "-b", "probe", str(self.path))
         self.assertEqual(0, code, err)

@@ -181,7 +181,14 @@ test('the rail: the tile after the pauses says the first class and the classes; 
   const sections = await page
     .locator('.analytics-rail-entry')
     .evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.section))
-  expect(sections.slice(4, 9)).toEqual(['pauses', CONTEXT_SECTION, 'timeline', 'waits', 'seat'])
+  expect(sections.slice(4, 10)).toEqual([
+    'pauses',
+    CONTEXT_SECTION,
+    'timeline',
+    'waits',
+    'mcp_activity',
+    'seat',
+  ])
   await expect(tileOf(page)).toHaveAttribute('data-state', 'ready')
   await expect(tileOf(page)).toContainText(messages.ru.analytics.context.classes.tool)
   await expect(entryOf(page)).toContainText('6 классов')

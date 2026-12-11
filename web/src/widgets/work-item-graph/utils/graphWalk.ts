@@ -16,6 +16,8 @@
 
 import type { PlacedFrame, PlacedNode } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 
+import { NAVIGATION_KEYS } from '@/shared/lib/navigationKeys.ts'
+
 export type GraphWalkKey = 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'End' | 'Home'
 
 /** A box in the field's own space. */
@@ -45,10 +47,10 @@ export const frameTarget = (frameId: string) => `frame:${frameId}`
 export const foldOf = (id: string): string | null => /^frame:(.+):fold$/u.exec(id)?.[1] ?? null
 
 const DIRECTIONS: Record<string, { x: number; y: number }> = {
-  ArrowDown: { x: 0, y: 1 },
-  ArrowLeft: { x: -1, y: 0 },
-  ArrowRight: { x: 1, y: 0 },
-  ArrowUp: { x: 0, y: -1 },
+  [NAVIGATION_KEYS.next]: { x: 0, y: 1 },
+  [NAVIGATION_KEYS.left]: { x: -1, y: 0 },
+  [NAVIGATION_KEYS.right]: { x: 1, y: 0 },
+  [NAVIGATION_KEYS.previous]: { x: 0, y: -1 },
 }
 
 /** A sideways step weighs this many steps ahead. */
@@ -139,9 +141,9 @@ export function graphWalk(
   fromId: string,
   key: GraphWalkKey,
 ): string | null {
-  if (key === 'Home' || key === 'End') {
+  if (key === NAVIGATION_KEYS.first || key === NAVIGATION_KEYS.last) {
     const ordered = [...targets].sort(readingOrder)
-    return (key === 'Home' ? ordered[0] : ordered.at(-1))?.id ?? null
+    return (key === NAVIGATION_KEYS.first ? ordered[0] : ordered.at(-1))?.id ?? null
   }
   const from = targets.find((target) => target.id === fromId)
   if (!from) return null

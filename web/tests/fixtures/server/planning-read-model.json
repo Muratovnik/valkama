@@ -382,6 +382,10 @@
       "comment_count": 0,
       "queue_order": null,
       "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
       "parent": null
     },
     {
@@ -425,6 +429,10 @@
       "comment_count": 7,
       "queue_order": null,
       "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
       "parent": null
     },
     {
@@ -471,6 +479,10 @@
       "comment_count": 0,
       "queue_order": null,
       "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
       "parent": null
     },
     {
@@ -517,6 +529,10 @@
       "comment_count": 0,
       "queue_order": null,
       "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
       "parent": null
     },
     {
@@ -559,6 +575,10 @@
       "comment_count": 0,
       "queue_order": null,
       "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
       "parent": "MAIN-15"
     },
     {
@@ -602,6 +622,10 @@
       "comment_count": 0,
       "queue_order": null,
       "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
       "parent": "MAIN-16"
     },
     {
@@ -651,6 +675,10 @@
       "comment_count": 0,
       "queue_order": 1,
       "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
       "parent": "MAIN-11"
     },
     {
@@ -694,6 +722,10 @@
       "comment_count": 0,
       "queue_order": 2,
       "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
       "parent": "MAIN-10"
     },
     {
@@ -740,6 +772,10 @@
       "comment_count": 0,
       "queue_order": null,
       "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
       "parent": "MAIN-5"
     },
     {
@@ -811,6 +847,10 @@
       "comment_count": 2,
       "queue_order": null,
       "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
       "parent": null
     },
     {
@@ -858,6 +898,10 @@
       "comment_count": 0,
       "queue_order": null,
       "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
       "parent": "MAIN-7"
     },
     {
@@ -942,6 +986,10 @@
       "comment_count": 0,
       "queue_order": null,
       "other_space": null,
+      "timing": {
+        "state_since": null,
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
       "parent": "MAIN-4"
     },
     {
@@ -981,6 +1029,10 @@
       "comment_count": 0,
       "queue_order": null,
       "other_space": null,
+      "timing": {
+        "state_since": null,
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
       "parent": null
     },
     {
@@ -1026,6 +1078,10 @@
       "comment_count": 0,
       "queue_order": null,
       "other_space": null,
+      "timing": {
+        "state_since": null,
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
       "parent": null
     },
     {
@@ -1071,6 +1127,10 @@
       "comment_count": 0,
       "queue_order": null,
       "other_space": null,
+      "timing": {
+        "state_since": null,
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
       "parent": "MAIN-9"
     },
     {
@@ -1116,6 +1176,10 @@
       "comment_count": 0,
       "queue_order": null,
       "other_space": null,
+      "timing": {
+        "state_since": null,
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
       "parent": "MAIN-10"
     }
   ],

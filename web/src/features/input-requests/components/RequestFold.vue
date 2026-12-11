@@ -34,8 +34,12 @@ import RequestUnsent from '@/features/input-requests/components/RequestUnsent.vu
 import { isStructured } from '@/features/input-requests/utils/reviewForm.ts'
 import { spokenRequest } from '@/features/input-requests/utils/spokenFields.ts'
 
+import ReviewNoteBundle from '@/entities/work-item/components/ReviewNoteBundle.vue'
+import { readNotes } from '@/entities/work-item/utils/reviewNotes.ts'
+
 import { endedByClose } from '@/shared/api/inputRequestModel.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
+import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { actorName } from '@/shared/lib/actor.ts'
 import { titleRuns } from '@/shared/lib/titleRuns.ts'
 import { unbroken } from '@/shared/lib/unbroken.ts'
@@ -55,10 +59,12 @@ const props = withDefaults(
     unsent: string
     /** What was chosen and not sent when it closed, a line per field. */
     unsentChosen: readonly string[]
+    target?: PlanningTarget
     /** The answer given here was recorded and carried nothing out. */
     warned?: boolean
     /** The id of the line that says so, which describes the question too. */
     warningId?: string
+    warnings?: string[]
   }>(),
   { warned: false, warningId: undefined },
 )
@@ -92,10 +98,25 @@ const replier = computed(() => {
 const warningRuns = computed(() =>
   titleRuns(t('requests.answerMovedNothing', { reference: props.request.reference })),
 )
+// Only the review service's two documented causes have a local equivalent.
+function warningDetail(reason: string) {
+  const intro = `this review question no longer applies: ${props.request.reference}`
+  const cause = reason.replace(/, so the answer moved nothing$/u, '')
+  if (cause === `${intro} is not in review`) return t('requests.reviewEnded')
+  if (cause === `${intro} answers only the latest review question asked on it`)
+    return t('requests.reviewSuperseded')
+  return reason
+}
+const warningDetails = computed(
+  () => props.warnings?.map((reason) => warningDetail(reason)).join(' ') ?? '',
+)
 const structured = computed(() => isStructured(props.request.fields))
 /** One text field reads as the sentence it is, with nothing to tell it from. */
 const bareText = computed(() => props.request.fields.length === 1)
-const note = computed(() => props.request.note ?? '')
+const bundle = computed(() =>
+  props.request.purpose === 'review' ? readNotes(props.request.note ?? '') : null,
+)
+const note = computed(() => bundle.value?.text ?? props.request.note ?? '')
 /** Each field answered on its own, where the question is not answered row by row. */
 const plainFields = computed(() => (structured.value ? [] : spoken.value.fields))
 const closing = computed(() => {
@@ -113,6 +134,9 @@ const closing = computed(() => {
   const signed = person === false ? 'requests.agentResolved' : 'requests.resolvedBy'
   return `${state} · ${t(signed, { actor: actorName(by) })}`
 })
+const answerIdentity = computed(() =>
+  props.target?.writable && !props.request.by_person ? props.request.answer_session : null,
+)
 </script>
 
 <template>
@@ -133,6 +157,8 @@ const closing = computed(() => {
         class="request-reply-meta request-state"
         role="status"
         :when="answerTime"
+        :identity="answerIdentity"
+        :author-label="replier"
         phrase
         >{{ replier }}</MetaLine
       >
@@ -147,7 +173,7 @@ const closing = computed(() => {
           name="alert"
           :size="16"
         />
-        <span v-text-runs="warningRuns" />
+        <span><span v-text-runs="warningRuns" /> {{ warningDetails }}</span>
       </p>
       <RequestSummary
         v-if="structured"
@@ -160,6 +186,7 @@ const closing = computed(() => {
         :field="field"
         :note="request.field_notes?.[field.id]"
         :own="request.own?.[field.id]"
+        :results="request.option_results?.[field.id]"
         :value="request.answers?.[field.id]"
       />
       <blockquote
@@ -170,6 +197,11 @@ const closing = computed(() => {
         <span class="request-reply-note-label">{{ t('requests.questionNote') }}</span>
         <RichText :source="note" />
       </blockquote>
+      <ReviewNoteBundle
+        v-if="bundle"
+        :rows="bundle.rows"
+        :target="target"
+      />
       <RequestHistory
         v-if="request.history.length"
         :request="spoken"

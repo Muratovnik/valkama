@@ -62,6 +62,7 @@ _ROWS: dict[str, dict[str, object]] = {
     # The event it marks is the new rowid each probe takes.
     "agent_decisions": {"point": "decision", "what": "probe"},
     "analytics_surface_uses": {"day": "0001-01-01", "kind": "page_open", "count": 1},
+    "analytics_tunnel_reads": {"minute": 1, "count": 1},
     "commits": {"project_id": _NEW, "hash": "0" * 40, "reported_at": "probe"},
     "execution_sessions": {"execution_id": _NEW, "session_id": _NEW, "relation": "launched"},
     "executions": {
@@ -163,6 +164,23 @@ _ROWS: dict[str, dict[str, object]] = {
         "basis": "accepted",
         "taken_at": "probe",
     },
+    "work_item_check_receipts": {
+        "work_item_id": _NEW,
+        "client": "codex",
+        "session_id": _NEW,
+        "agent_id": "",
+        "tool_use_id": _NEW,
+        "project_id": "project",
+        "worktree": "root",
+        "command": "pytest",
+        "exit_code": 0,
+        "failed": 0,
+        "revision": 0,
+        "head": "",
+        "fingerprint": "",
+        "dirty_paths": "[]",
+        "conditions": "{}",
+    },
     "work_item_comments": {"work_item_id": _NEW, "body": "probe"},
     "work_item_commits": {"work_item_id": _NEW, "commit_id": 0, "attached_by": "server"},
     "work_item_deferrals": {
@@ -210,6 +228,17 @@ _ROWS: dict[str, dict[str, object]] = {
         "from_call": 0,
         "created_call": 0,
     },
+    "work_item_watches": {
+        "watch_id": _NEW,
+        "work_item_id": _NEW,
+        "condition": "moment",
+        "at": "probe",
+        "action": "wake",
+        "wakes": "all",
+        "session_id": "probe",
+        "since": "probe",
+        "expires_at": "probe",
+    },
     "work_items": {
         "work_item_id": _NEW,
         "planning_space_id": _NEW,
@@ -243,6 +272,10 @@ _WRITTEN: dict[tuple[str, str], tuple[_Values, _Values]] = {
         "analytics_surface_uses",
         "day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'",
     ): (({"day": "1-01-01"},), ()),
+    ("analytics_tunnel_reads", "typeof(count) = 'integer' AND count > 0"): (
+        ({"count": 0}, {"count": 1.5}),
+        ({"count": 1},),
+    ),
     ("analytics_surface_uses", "typeof(count) = 'integer' AND count > 0"): (
         ({"count": 0}, {"count": 1.5}),
         (),
@@ -354,6 +387,35 @@ _WRITTEN: dict[tuple[str, str], tuple[_Values, _Values]] = {
         ({"delivered_call": 1}, {"delivered_at": "probe"}),
         ({"delivered_call": 1, "delivered_at": "probe"},),
     ),
+    ("work_item_watches", "(state = 'waiting') = (ended_at IS NULL)"): (
+        ({"ended_at": "probe"}, {"state": "fired"}),
+        ({"state": "fired", "ended_at": "probe"},),
+    ),
+    ("work_item_watches", "(outcome_key IS NULL) = (outcome_values IS NULL)"): (
+        ({"outcome_key": "ran_out"}, {"outcome_values": "{}"}),
+        ({"outcome_key": "ran_out", "outcome_values": "{}"},),
+    ),
+    (
+        "work_item_watches",
+        "CASE condition WHEN 'state' THEN target_item_id IS NOT NULL AND target_state IS NOT NULL"
+        " WHEN 'answer' THEN request_id IS NOT NULL WHEN 'silence' THEN quiet_days IS NOT NULL"
+        " AND (target_item_id IS NOT NULL OR request_id IS NOT NULL) WHEN 'moment' THEN at IS NOT"
+        " NULL ELSE signal IS NOT NULL END",
+    ): (
+        (
+            {"at": None},
+            {"condition": "state", "target_item_id": "probe"},
+            {"condition": "state", "target_state": "review"},
+            {"condition": "answer"},
+            {"condition": "silence", "quiet_days": 3},
+            {"condition": "silence", "target_item_id": "probe"},
+            {"condition": "signal"},
+        ),
+        (
+            {"condition": "silence", "quiet_days": 3, "request_id": "probe"},
+            {"condition": "signal", "at": None, "signal": "probe"},
+        ),
+    ),
 }
 
 #: A listed value another clause of the row ties to a second column, with the
@@ -367,6 +429,17 @@ _TAKEN_WITH: dict[tuple[str, str, object], dict[str, object]] = {
     ("quota_samples", "kind", "week_model"): {"model": "probe"},
     ("quota_samples", "source", "poll"): _POLLED,
     ("quota_samples", "source", "import"): _POLLED,
+    ("work_item_watches", "condition", "state"): {
+        "target_item_id": "probe",
+        "target_state": "review",
+    },
+    ("work_item_watches", "condition", "answer"): {"request_id": "probe"},
+    ("work_item_watches", "condition", "silence"): {"quiet_days": 3, "target_item_id": "probe"},
+    ("work_item_watches", "condition", "signal"): {"signal": "probe"},
+    **{
+        ("work_item_watches", "state", state): {"ended_at": "probe"}
+        for state in ("fired", "expired", "cancelled")
+    },
 }
 
 #: Values a store before the work model held, which a fresh one refuses.

@@ -53,6 +53,7 @@ import { PAUSE_WAITS } from '@/shared/api/analyticsPausesApi.ts'
 import type { Pauses, PauseWait } from '@/shared/api/analyticsPausesApi.ts'
 import { uiDegraded, uiEmpty, uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
+import { sentences } from '@/shared/lib/sentences.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
@@ -113,7 +114,23 @@ const CAVEATS = [
   'period',
   'cost',
 ] as const
-const about = computed(() => CAVEATS.map((caveat) => t(`analytics.pauses.about.${caveat}`)))
+const about = computed(() => {
+  const hints = CAVEATS.map((caveat) => t(`analytics.pauses.about.${caveat}`))
+  const read = pausesRead.value
+  if (read.status === 'ready') {
+    const at = new Intl.DateTimeFormat(locale.value, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(new Date(read.readAt))
+    const source = t('analytics.pauses.reportSource', {
+      at,
+      read: count(read.pauses.runs.read),
+      missing: count(read.pauses.runs.missing),
+    })
+    hints.push(sentences([source], { closed: true }))
+  }
+  return hints
+})
 
 /** A bucket's words by the answer's key; a key this build does not know stands as it is. */
 const BUCKET_WORDS: Readonly<Record<string, string>> = {
@@ -170,15 +187,26 @@ const heads = computed(() => HEADS.map((head) => t(`analytics.pauses.heads.${hea
  * A line's cells in the heads' order; the cold requests sent while background work ran are «—»
  * where the client does not tell it.
  */
-function cells(figures: PauseFigures, backgroundKnown: boolean) {
+function cells(figures: PauseFigures, backgroundKnown: boolean, total = false) {
   return [
     count(figures.requests),
     shareOf(figures.readShare),
     shareOf(figures.writeShare),
     count(figures.cold),
     backgroundKnown ? count(figures.backgroundCold ?? 0) : ABSENT,
-    usageWords.cost(figures.cost),
+    costLabel(figures, total),
   ]
+}
+
+function costLabel(figures: PauseFigures, total: boolean) {
+  const cost = figures.cost === null ? t('analytics.pauses.noPrice') : usageWords.cost(figures.cost)
+  if (!figures.requests || (!total && (figures.cost === null || !figures.unpricedRequests)))
+    return cost
+  return t('analytics.pauses.partialPrice', {
+    cost,
+    priced: count(figures.requests - figures.unpricedRequests),
+    total: count(figures.requests),
+  })
 }
 
 const tables = (pauses: Pauses) =>
@@ -193,7 +221,7 @@ const tables = (pauses: Pauses) =>
         name: bucketName(line.bucket),
         cells: cells(line.figures, table.backgroundKnown),
       })),
-      total: cells(table.total, table.backgroundKnown),
+      total: cells(table.total, table.backgroundKnown, true),
     }
   })
 </script>

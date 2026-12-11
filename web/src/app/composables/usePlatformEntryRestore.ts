@@ -3,6 +3,8 @@ import type { Ref } from 'vue'
 
 import { useDebounceFn } from '@vueuse/core'
 
+import { rememberWorkFilter, restoreWorkFilter } from '@/entities/work-item/utils/lastWorkFilter.ts'
+
 import { savePlatformUiPrefs } from '@/shared/api/platformApi.ts'
 import type { PlatformContextReady, PlatformUiPrefs } from '@/shared/api/platformApiTypes.ts'
 import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'
@@ -20,6 +22,7 @@ interface EntryInputs {
   modules: Ref<readonly ModuleManifest[]>
   modulesSettled: Ref<boolean>
   route: Ref<PlatformRoute>
+  notifyFallback?: (reason: 'project' | 'space' | 'filter') => void
   writeRoute: (next: PlatformRoute, mode?: 'push' | 'replace') => Promise<void> | void
 }
 
@@ -77,7 +80,25 @@ export function usePlatformEntryRestore(inputs: EntryInputs) {
     const prefs = context?.ui_prefs
     const preferred =
       context && prefs ? resolvedPreferredRoute(context, prefs, inputs.modules.value) : null
-    if (preferred) return preferred
+    if (preferred && prefs) {
+      if (
+        preferred.scope.kind === 'space' &&
+        prefs.scope.kind === 'space' &&
+        preferred.scope.project_ref?.project_id !== prefs.scope.project_ref?.project_id
+      ) {
+        inputs.notifyFallback?.('project')
+        return preferred
+      }
+      const manifest = inputs.modules.value.find(
+        (module) => module.module_id === preferred.module_id,
+      )
+      if (!manifest) return inputs.defaultRoute
+      const result = restoreWorkFilter(preferred, manifest)
+      if (result.discarded) inputs.notifyFallback?.('filter')
+      return result.route
+    }
+    if (prefs?.scope.kind === 'space' && context && !restoredScope(context, prefs.scope))
+      inputs.notifyFallback?.('space')
     // Nothing remembered, or it is gone. One space is an unambiguous destination
     // on its own; anything else lands on the shell default.
     const spaces = context?.spaces ?? []
@@ -110,34 +131,56 @@ export function usePlatformEntryRestore(inputs: EntryInputs) {
   })
 
   let lastSavedPrefs = ''
-  const savePrefsSoon = useDebounceFn((prefs: PlatformUiPrefs, encoded: string) => {
-    lastSavedPrefs = encoded
-    void savePlatformUiPrefs(prefs).catch(() => {})
+  // Serialize writes so that an older request cannot overwrite the latest route.
+  // Compare against the last acknowledgement only when this write gets its turn.
+  let pending = Promise.resolve()
+  const savePrefsSoon = useDebounceFn((prefs: PlatformUiPrefs, current: () => boolean) => {
+    pending = pending.then(async () => {
+      if (!current()) return
+      const encoded = JSON.stringify(prefs)
+      if (encoded === lastSavedPrefs) return
+      try {
+        await savePlatformUiPrefs(prefs)
+        lastSavedPrefs = encoded
+      } catch {
+        // A lost reply leaves the stored route unknown. Allow a later visit to save it.
+        lastSavedPrefs = ''
+      }
+    })
   }, 400)
 
   watch(
     [
       inputs.modulesSettled,
+      inputs.blocked,
       inputs.entryRestorePending,
       () => inputs.route.value.module_id,
       () => JSON.stringify(inputs.route.value.scope),
       () => JSON.stringify(inputs.route.value.entity),
+      () => inputs.route.value.state,
     ],
-    () => {
+    (_, __, cleanup) => {
       if (inputs.entryRestorePending.value || inputs.blocked.value || !inputs.modulesSettled.value)
         return
       // An address naming a section the shell does not list lost its way; it is
       // not the place to come back to next time.
       const moduleId = inputs.route.value.module_id
-      if (!inputs.modules.value.some((module) => module.module_id === moduleId)) return
+      const manifest = inputs.modules.value.find((module) => module.module_id === moduleId)
+      if (!manifest) return
+      const context = inputs.contextReady.value
+      if (context && restoredScope(context, inputs.route.value.scope) === inputs.route.value.scope)
+        rememberWorkFilter(inputs.route.value, manifest)
       const prefs: PlatformUiPrefs = {
         module_id: inputs.route.value.module_id,
         scope: inputs.route.value.scope,
         ...(inputs.route.value.entity ? { resource_ref: inputs.route.value.entity } : {}),
       }
-      const encoded = JSON.stringify(prefs)
-      if (encoded === lastSavedPrefs) return
-      void savePrefsSoon(prefs, encoded)
+      let current = true
+      cleanup(() => {
+        current = false
+        savePrefsSoon.cancel()
+      })
+      void savePrefsSoon(prefs, () => current)
     },
   )
 

@@ -78,6 +78,17 @@ function guardWindow(contents, { appUrl, openExternal, showContextMenu, windowOp
     event.preventDefault()
     if (startupAction(url) === null) openOutside(url, openExternal)
   })
+  // The application has no menu bar to supply Chromium's usual zoom accelerators.
+  contents.on('before-input-event', (event, input) => {
+    const primary = process.platform === 'darwin' ? input.meta : input.control
+    if (!primary || input.alt || input.isComposing || input.type !== 'keyDown') return
+    const key = input.key
+    if (!['+', '=', '-', '_', '0'].includes(key) || !isSameOrigin(contents.getURL(), appUrl)) return
+    const direction = key === '-' || key === '_' ? -1 : 1
+    const level = key === '0' ? 0 : Math.max(-3, Math.min(5, contents.getZoomLevel() + direction))
+    contents.setZoomLevel(level)
+    event.preventDefault()
+  })
   contents.on('context-menu', (_event, params) => {
     void showContextMenu(contents, params)
   })

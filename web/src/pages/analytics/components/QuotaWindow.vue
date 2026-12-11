@@ -223,7 +223,23 @@ const facts = computed(() => {
       text: words.forecastLine(window, today),
       quiet: window.forecast === null,
     }
-    return ended.value ? [] : [forecast, reset]
+    if (ended.value) return []
+    const sparse =
+      window.forecast &&
+      !('outcome' in window.forecast && window.forecast.outcome === 'spent') &&
+      window.latest.used_percent < 100 &&
+      window.readings.length <= 2
+    return sparse
+      ? [
+          forecast,
+          {
+            key: 'sample',
+            text: t('analytics.quota.shortSample', { count: window.readings.length }),
+            quiet: true,
+          },
+          reset,
+        ]
+      : [forecast, reset]
   }
   const latest = { key: 'latest', text: words.latest(window, now, today, freshFor), quiet: true }
   return [

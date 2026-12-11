@@ -47,7 +47,7 @@
  * A write started elsewhere for several questions at once goes through `send`, with the draft
  * it fills and a right to move focus of its own, and is told how it ended.
  */
-import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
+import { computed, nextTick, onMounted, provide, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useEventListener } from '@vueuse/core'
@@ -70,6 +70,7 @@ import { hasDraft, stillRefused } from '@/features/input-requests/utils/validate
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import { provideDocumentLinks } from '@/entities/project-document/documentLinks.ts'
+import NoticeDelivery from '@/entities/work-item/components/NoticeDelivery.vue'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
@@ -79,6 +80,7 @@ import type { FocusRight } from '@/shared/lib/focusRight.ts'
 import { unbroken } from '@/shared/lib/unbroken.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
+import { editorSubmitAllowed } from '@/shared/ui/editorSubmit.ts'
 import type MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import { stopStrayPresses } from '@/shared/ui/strayPress.ts'
@@ -93,6 +95,7 @@ const props = withDefaults(
     itemClosed?: boolean
     kind?: QuestionRecord['kind']
     project?: QuestionRecord['project']
+    sequence?: boolean
     space?: QuestionRecord['space']
     standalone?: boolean
     suggest?: InstanceType<typeof MarkdownEditor>['$props']['suggest']
@@ -103,6 +106,7 @@ const props = withDefaults(
     kind: 'choice',
     project: null,
     space: null,
+    sequence: false,
     standalone: false,
     suggest: undefined,
   },
@@ -113,6 +117,10 @@ const emit = defineEmits<{
   'update:draft': [draft: RequestDraft]
   'updated': [entry: InputRequestEntry, right: FocusRight]
 }>()
+provide(
+  editorSubmitAllowed,
+  computed(() => !props.sequence),
+)
 const { t, te, d } = useI18n()
 const promptId = useId()
 const metaId = useId()
@@ -145,6 +153,7 @@ const {
   canRefresh,
   changeable,
   changing,
+  declinable,
   declining,
   error,
   fieldsDisabled,
@@ -161,6 +170,8 @@ const {
   supported,
   unchanged,
   warned,
+  warnings,
+  detail,
   writable,
 } = useRequestWrites({
   draft: () => props.draft,
@@ -189,6 +200,7 @@ const prompt = computed(() => composed.prompt(request.value))
 /** What the form offers, a purpose's answer named as its buttons name it, which its prompt names. */
 const fields = computed(() => answeredFields(request.value, t, te))
 const kind = useKindAnswers({
+  explicitChoice: () => props.sequence,
   answers: () => props.answers,
   entry: () => props.entry,
   draft: () => props.draft,
@@ -254,7 +266,11 @@ const changeFact = computed(() => {
 /** The error says the draft is kept only when there is one to keep. */
 const errorText = computed(() => {
   const kept = hasDraft(props.draft) ? '' : 'Bare'
-  return error.value ? t(`requests.${error.value}${kept}`) : ''
+  return error.value
+    ? [t(`requests.${error.value}${kept}`), props.sequence && detail.value]
+        .filter(Boolean)
+        .join(' ')
+    : ''
 })
 /** What the form still held when the question closed some other way: words, and what was chosen. */
 const unsent = computed(() => (inForm.value ? '' : unsentWords(request.value, props.draft)))
@@ -323,6 +339,8 @@ function writeNote(note: string) {
   stepBack()
   emit('update:draft', { ...props.draft, note })
 }
+const visibleRequest = computed(() => (waiting.value ? request.value.request_id : undefined))
+const sequenceEntry = computed(() => (props.sequence ? props.entry : undefined))
 defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, reveal, send })
 </script>
 
@@ -331,6 +349,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, reveal, send })
     ref="card"
     class="request-card"
     tabindex="-1"
+    :data-visible-request="visibleRequest"
     :aria-busy="busyMark"
     :aria-labelledby="labelledBy"
     :aria-describedby="describedBy"
@@ -406,16 +425,18 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, reveal, send })
         :suggest="suggest"
         @edit="edit"
         @note="writeNote"
-        @submit="pressOnward"
+        @submit="!sequence && pressOnward()"
       />
     </template>
     <RequestFold
       v-else
+      :target="entry.target"
       :outcome-id="outcomeId"
       :request="request"
       :unsent="unsent"
       :unsent-chosen="unsentChosen"
       :warned="warned"
+      :warnings="warnings"
       :warning-id="warningId"
     />
     <p
@@ -424,14 +445,20 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, reveal, send })
     >
       {{ changeFact }}
     </p>
+    <NoticeDelivery
+      v-if="request.status === 'answered' || request.status === 'declined'"
+      :receipts="request.delivery"
+    />
     <RequestFoot
       v-if="hasFoot"
       ref="foot"
+      :sequence-entry="sequenceEntry"
       :answers="offered"
       :asking="asking"
       :asking-cancel="askingCancel"
       :busy="busy"
       :changing="changing"
+      :declinable="declinable"
       :declining="stepStands"
       :disabled="sendDisabled"
       :dismissable="standalone && !inForm"

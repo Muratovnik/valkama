@@ -1,6 +1,7 @@
 import { inject, nextTick, provide, ref, watch } from 'vue'
 import type { InjectionKey } from 'vue'
 
+import { useTabDraft } from '@/widgets/work-item-inspector/utils/tabDraft.ts'
 import { useDraftSource } from '@/widgets/work-item-inspector/utils/useDraftGuard.ts'
 import { useInspectorMutation } from '@/widgets/work-item-inspector/utils/useInspectorMutation.ts'
 
@@ -64,7 +65,8 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
   const { pending, error, submit } = useInspectorMutation(identity, reread)
   const writes = useThreadWrites(identity, submit)
   const open = ref<{ form: ThreadForm; key: string } | null>(null)
-  const replies = ref<Record<string, string>>({})
+  const saved = useTabDraft(identity, 'reply')
+  const replies = ref<Record<string, string>>(saved.read())
   const decisions = ref<Record<string, string>>({})
   const marks = ref<Record<string, boolean>>({})
   const chosen = new Map<string, ReturnType<typeof chosenTasks>>()
@@ -82,7 +84,22 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
   let owedReply: { id: number; right: FocusRight } | null = null
   let opener: HTMLElement | null = null
 
-  useDraftSource('reply', () => Object.values(replies.value).some((text) => text.trim()))
+  // Only text survives. Never replay a resolve choice or notify a previously selected agent.
+  const saveReplies = () =>
+    saved.write(Object.fromEntries(Object.entries(replies.value).filter(([, text]) => text.trim())))
+  function setReply(key: string, text: string) {
+    replies.value[key] = text
+    if (text.trim()) return
+    const stored = saved.read()
+    if (Object.hasOwn(stored, key)) {
+      delete stored[key]
+      saved.write(stored)
+    }
+  }
+  useDraftSource('reply', () => Object.values(replies.value).some((text) => text.trim()), {
+    save: saveReplies,
+    forget: saved.forget,
+  })
   useDraftSource('resolution', () => Object.values(decisions.value).some((text) => text.trim()))
 
   // A draft emptied forgets what was chosen in it, as a comment's does.
@@ -94,9 +111,9 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     { deep: true },
   )
 
-  watch(identity, () => {
+  watch([identity, saved.key], () => {
     open.value = null
-    replies.value = {}
+    replies.value = saved.read()
     chosen.clear()
     decisions.value = {}
     marks.value = {}
@@ -161,7 +178,7 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     const current = open.value
     if (!current) return
     if (current.form === 'reply') {
-      replies.value[current.key] = ''
+      setReply(current.key, '')
       marks.value[current.key] = false
     } else if (current.form === 'resolve') decisions.value[current.key] = ''
     void hide(current.form, grantFocus())
@@ -197,7 +214,7 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     void writes
       .reply(parent, words, marking ? root : null, (id) => {
         written = id
-        replies.value[key] = ''
+        setReply(key, '')
         marks.value[key] = false
         closed = closeForRead(right)
       })
@@ -280,6 +297,7 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     sendReply,
     sendResolve,
     sendSteps,
+    setReply,
     settleFocus,
     show,
     stepsOpen,

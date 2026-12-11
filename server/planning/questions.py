@@ -504,6 +504,27 @@ def latest_asked(conn: sqlite3.Connection, work_item_id: str, purpose: str) -> s
     return found
 
 
+def request_id(conn: sqlite3.Connection, identity: object) -> str:
+    """The whole id `identity` names (`model.short_identifier`), reading only the ids it begins."""
+
+    if not isinstance(identity, str) or len(identity) >= model.UUID_LENGTH:
+        return model.identifier(identity, "request_id")
+    # Only the ids it begins are read; a start too short to name one reads none, and
+    # the resolver refuses it.
+    begun = (
+        [
+            str(found)
+            for (found,) in conn.execute(
+                "SELECT request_id FROM work_item_requests WHERE substr(request_id, 1, ?) = ?",
+                (len(identity), identity),
+            )
+        ]
+        if len(identity) >= model.SHORT_ID_LEAST
+        else []
+    )
+    return model.short_identifier(identity, "request_id", begun, "this store")
+
+
 def log_event(
     conn: sqlite3.Connection, work_item_id: str, action: str, request_id: str, author: str | None
 ) -> int:

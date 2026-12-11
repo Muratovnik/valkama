@@ -90,6 +90,17 @@ class PresenceRecordTests(unittest.TestCase):
         self.report(page_id="two", focused=False, work_item_id=None)
         self.assertTrue(self.record.visible("item"))
 
+    def test_only_the_focused_page_with_the_named_question_suppresses_it(self) -> None:
+        self.report(hub_open=True)
+        self.assertFalse(self.record.visible("item", request_id="first"))
+        self.report(request_ids=["first"])
+        self.assertTrue(self.record.visible("item", request_id="first"))
+        self.assertFalse(self.record.visible("item", request_id="second"))
+        self.report(focused=False, request_ids=["first"])
+        self.assertFalse(self.record.visible("item", request_id="first"))
+        with self.assertRaises(presence.PresenceError):
+            self.report(request_ids=["first"] * 65)
+
     def test_a_report_of_another_shape_is_refused(self) -> None:
         for wrong in (
             {"page_id": "one"},
@@ -133,6 +144,12 @@ class Listener(unittest.TestCase):
             mock.patch.object(toast, "log_path", return_value=str(self.root / "log")),
             mock.patch.object(toast, "logo_uri", return_value=None),
             mock.patch.object(toast, "show", side_effect=self._show),
+            mock.patch.object(toast, "cancel_question"),
+            mock.patch.object(
+                toast,
+                "show_question",
+                side_effect=lambda msg, waiting: waiting() and toast.show(msg),
+            ),
             mock.patch.object(toast, "remove", side_effect=self._remove),
             mock.patch.object(toast, "check", self.check),
             mock.patch.object(presence, "PRESENCE", presence.Presence()),
@@ -245,6 +262,10 @@ class PresenceOverHttpTests(Listener):
         self.call("POST", "/api/alerts/presence", self.page(work_item_id=None, hub_open=True))
         self.assertTrue(emit.listener_sees(identity, question=True))
         self.assertFalse(emit.listener_sees(identity, question=False))
+        self.assertFalse(emit.listener_sees(identity, question=True, request_id="first"))
+        self.call("POST", "/api/alerts/presence", self.page(request_ids=["first"]))
+        self.assertTrue(emit.listener_sees(identity, question=True, request_id="first"))
+        self.assertFalse(emit.listener_sees(identity, question=True, request_id="second"))
 
 
 class SettingsOverHttpTests(Listener):
@@ -484,10 +505,16 @@ class AnsweredInTheInterfaceTests(Listener):
         self.assertEqual(["question_answered"], [event["kind"] for event in answer["from_person"]])
 
     def test_answering_the_last_question_takes_the_toast_and_a_summary_back(self) -> None:
-        self.resolve("answer", self.question(), answers={"answer": "first"})
+        first = self.question()
+        self.resolve("answer", first, answers={"answer": "first"})
         emit.EMITTER.flush(5)
         self.assertEqual(
-            [(self.ref, messages.GROUP), (messages.SUMMARY_TAG, messages.GROUP)], self.removed
+            [
+                (emit.question_tag(first["request_id"]), messages.GROUP),
+                (self.ref, messages.GROUP),
+                (messages.SUMMARY_TAG, messages.GROUP),
+            ],
+            self.removed,
         )
 
     def test_declining_it_does_the_same(self) -> None:
@@ -500,7 +527,7 @@ class AnsweredInTheInterfaceTests(Listener):
         self.question()
         self.resolve("answer", first, answers={"answer": "first"})
         emit.EMITTER.flush(5)
-        self.assertEqual([], self.removed)
+        self.assertEqual([(emit.question_tag(first["request_id"]), messages.GROUP)], self.removed)
 
     def test_the_older_route_takes_it_back_too(self) -> None:
         record = self.question()

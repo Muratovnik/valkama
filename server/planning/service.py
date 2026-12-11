@@ -49,6 +49,7 @@ from . import (
     triage,
     volumes,
     waiting,
+    watches,
     words,
 )
 from . import participants as working
@@ -500,6 +501,7 @@ def search_work_items(
     exact: bool = False,
     open_items: bool | None = None,
     similar: bool = False,
+    finder: bool = False,
 ) -> list[dict]:
     """Items whose text, labels, source, projects, summary, comments or questions carry the query.
 
@@ -542,6 +544,7 @@ def search_work_items(
         similar=similar,
         limit=limit,
         offset=offset,
+        finder=finder,
     )
     return present(rows)
 
@@ -568,6 +571,7 @@ def _search_rows(
     limit: int,
     offset: int,
     among: list[str] | None = None,
+    finder: bool = False,
 ) -> _Found:
     """The rows of one query of `search_work_items`, read as that search reads it, and
     how a list shows them; `among`, when given, keeps only the items it names by id.
@@ -603,6 +607,8 @@ def _search_rows(
             among=among,
         )
         if rows is not None:
+            if finder:
+                return rows, lambda shown: _presented(conn, shown, finder=(text, found))
             return rows, lambda shown: _presented(
                 conn, shown, lambda row: words.hits(conn, row, found)
             )
@@ -615,6 +621,7 @@ def _search_rows(
         label=label,
         closed=closed,
         among=among,
+        finder=finder,
     )
 
 
@@ -622,6 +629,8 @@ def _presented(
     conn: sqlite3.Connection,
     rows: Sequence[sqlite3.Row],
     why: Callable[[sqlite3.Row], dict[str, object]] | None = None,
+    *,
+    finder: tuple[str, list[str]] | None = None,
 ) -> list[dict]:
     """The items a search found as a list shows them, each with what `why` says of it,
     such as the lines that hold the words (`words.hits`)."""
@@ -630,15 +639,17 @@ def _presented(
     projects = item_projects.of_items(conn, rows)
     settings = participation.load(conn)
     stack = read_model.triage_stacks(conn, rows)
-    return [
-        {
-            **read_model.present(
-                conn, row, tree=tree, projects=projects, settings=settings, stack=stack
-            ),
-            **(why(row) if why is not None else {}),
-        }
-        for row in rows
-    ]
+    items = []
+    for row in rows:
+        item = read_model.present(
+            conn, row, tree=tree, projects=projects, settings=settings, stack=stack
+        )
+        if finder is not None:
+            item.update(words.finder_detail(conn, row, item, *finder))
+        elif why is not None:
+            item.update(why(row))
+        items.append(item)
+    return items
 
 
 def _phrase_rows(
@@ -651,6 +662,7 @@ def _phrase_rows(
     label: str | None,
     closed: bool | None,
     among: list[str] | None,
+    finder: bool = False,
 ) -> _Found:
     """The search before the word index: the whole query as one substring."""
 
@@ -715,6 +727,10 @@ def _phrase_rows(
             item = read_model.present(
                 conn, row, tree=tree, projects=projects, settings=settings, stack=stack
             )
+            if finder:
+                item.update(words.finder_detail(conn, row, item, text, None))
+                found.append(item)
+                continue
             comment_hit = row["comment_hit"] or decisions.get(str(row["work_item_id"]))
             if comment_hit:
                 item["comment_hit"] = words.excerpt(comment_hit, words.stems(text))
@@ -1658,6 +1674,10 @@ def update_work_item(
                 conn, identity, kept_from, author, moved_from=row
             ).answer()
         return answer
+    if "description" in edited.split(","):
+        from . import description_versions
+
+        description_versions.remember(conn, row, model.actor(author))
     _write(conn, row, updates, parameters)
     if reprojected and changes is not None:
         item_projects.replace(conn, identity, changes)
@@ -2262,7 +2282,7 @@ def list_pins(conn: sqlite3.Connection, spaces: list[str]) -> list[dict]:
 
 
 #: The most characters one event's detail may hold; `_log` refuses a longer one.
-EVENT_DETAIL_LIMIT = 512
+EVENT_DETAIL_LIMIT = model.EVENT_DETAIL_LIMIT
 
 
 def transition_reason(reason: str, state_key: str) -> str:
@@ -2944,6 +2964,169 @@ def return_deferred(conn: sqlite3.Connection, due: deferral.Due) -> str | None:
     return reference
 
 
+# -- watches -----------------------------------------------------------------
+
+
+#: The question a watch that asks the owner puts on its item.
+WATCH_ASK_FIELDS = (
+    {
+        "id": "answer",
+        "label": "What next",
+        "type": "text",
+        "required": False,
+        "options": [],
+    },
+)
+
+
+@_marked
+def set_watch(
+    conn: sqlite3.Connection, reference: str, entry: object, *, author: str | None = None
+) -> dict:
+    """`watch`: put a watch on the item for the session the call proved; its record.
+
+    The condition is checked as it stands now (`watches.check`): one that cannot come
+    or has come already is refused, and so is a watch past the limits (`watches.put`).
+    """
+
+    if not isinstance(entry, Mapping):
+        raise model.PlanningError(f"{watches.TAG} watch is an object: send {{on, ...}}")
+    row = read_model.item_row(conn, reference)
+    spec = watches.check(
+        conn,
+        row,
+        entry,
+        resolve_item=lambda named: read_model.item_row(conn, named),
+        resolve_request=lambda named: _request_row(conn, named),
+    )
+    return watches.put(conn, row, spec, author=author)
+
+
+def _request_row(conn: sqlite3.Connection, named: object) -> sqlite3.Row:
+    found: sqlite3.Row | None = conn.execute(
+        "SELECT * FROM work_item_requests WHERE request_id = ?",
+        (questions.request_id(conn, named),),
+    ).fetchone()
+    if found is None:
+        raise model.PlanningError("that request does not exist")
+    return found
+
+
+@_marked
+def cancel_watch(
+    conn: sqlite3.Connection, reference: str, watch_id: object, *, author: str | None = None
+) -> dict:
+    """`watch_cancel`: end a waiting watch as cancelled; the owner cancels any, an agent
+    its own session's. The cancel is the caller's own write, so it wakes nobody."""
+
+    row = read_model.item_row(conn, reference)
+    watch = watches.cancellable(conn, row, str(watch_id))
+    by = "owner" if calls.by_person() else "session"
+    watches.end(conn, watches.Due(watch, "cancelled", watches.cancelled(by)), author=author)
+    return watches.record(conn, watches.row(conn, str(watch["watch_id"])))
+
+
+@_marked
+def send_signal(
+    conn: sqlite3.Connection,
+    reference: str,
+    name: object,
+    note: object = None,
+) -> dict:
+    """`signal`: fire every waiting watch on the item that waits for `name`; refused
+    (`signal_unexpected`) when none does. The note is kept as untrusted text. The watches
+    fire as Valkama's own call; the sender's call keeps a row of its own."""
+
+    row = read_model.item_row(conn, reference)
+    named = watches.signal_name(name, "signal.name")
+    kept = watches.note_text(note)
+    expecting = watches.signalled(conn, row, named)
+    came = watches.fired("signal", f"the signal {named} came", signal=named)
+    fired = end_watches(conn, [watches.Due(watch, "fired", came, kept) for watch in expecting])
+    return {"signal": named, "fired": fired}
+
+
+def end_watches(conn: sqlite3.Connection, dues: Sequence[watches.Due]) -> list[str]:
+    """End each watch as its `Due` says, as Valkama's own call (`watches.TOOL`); the ids
+    of those it ended. A fired watch does what it was set to do in the same write, and
+    what that writes brings no other watch (`watches.quiet`)."""
+
+    ended: list[str] = []
+    for due in dues:
+        with calls.bind(calls.valkama(), watches.TOOL), watches.quiet(conn):
+            act = None
+            if due.state == "fired":
+                watch = due.watch
+
+                def act(watch: sqlite3.Row = watch) -> composed.Text | None:
+                    return _watch_acts(conn, watch)
+
+            if watches.end(conn, due, act=act) is not None:
+                ended.append(str(due.watch["watch_id"]))
+    return ended
+
+
+def sweep_watches(conn: sqlite3.Connection, *, limit: int) -> int:
+    """The sweep's step: what the clock brought ends, at most `limit` watches."""
+
+    return len(end_watches(conn, watches.time_due(conn, limit)))
+
+
+def _watch_acts(conn: sqlite3.Connection, watch: sqlite3.Row) -> composed.Text | None:
+    """What a fired watch does beyond waking: its item back to triage, or a question to
+    the owner; what that did (`composed.OUTCOME_ACTS`), or None for a wake."""
+
+    action = str(watch["action"])
+    if action == "wake":
+        return None
+    item_id = str(watch["work_item_id"])
+    row = read_model.item_by_id(conn, item_id)
+    reference = read_model.reference(conn, row)
+    if action == "ask":
+        questions.ask(
+            conn,
+            item_id,
+            kind="question",
+            prompt=composed.question(
+                "watch_fired",
+                f"A watch on {reference} fired: {watches.said(conn, watch)}."
+                " What should happen next?",
+                reference=reference,
+                condition=watches.condition(conn, watch).message(),
+            ),
+            fields=request_model.fields(list(WATCH_ASK_FIELDS)),
+            author=watches.AUTHOR,
+        )
+        return composed.outcome_act("asked", "the owner was asked")
+    state = read_model.state_by_id(conn, str(row["state_id"]))
+    if state["category"] == "triage":
+        return composed.outcome_act("in_triage", "it stood in triage already")
+    if state["is_terminal"]:
+        return composed.outcome_act("closed", "it is closed and stays so")
+    target = states.reachable(conn, row, "triage")
+    if target is None:
+        return composed.outcome_act(
+            "no_triage", "its workflow reaches no triage from where it stands; it stays"
+        )
+    conn.execute("SAVEPOINT planning_watch_action")
+    try:
+        _transition(
+            conn,
+            item_id,
+            str(target["state_id"]),
+            reason=f"a watch fired: {watch['watch_id']}",
+            author=watches.AUTHOR,
+        )
+    except model.PlanningError as error:
+        conn.execute("ROLLBACK TO planning_watch_action")
+        conn.execute("RELEASE planning_watch_action")
+        return composed.outcome_act(
+            "refused", f"it stays where it stood: {error}", refusal=str(error)
+        )
+    conn.execute("RELEASE planning_watch_action")
+    return composed.outcome_act("to_triage", "back to triage")
+
+
 def _put_off_ends(conn: sqlite3.Connection, identity: str, author: str | None) -> None:
     """The item left deferred: its condition goes, and the question its coming asked."""
 
@@ -3040,6 +3223,17 @@ class _Condition:
     comments: int | None
     said: str
     named: str | None
+
+
+def put_off_checked(
+    conn: sqlite3.Connection, row: sqlite3.Row, until: object, reason: object
+) -> str:
+    """The condition a put-off of `row` until `until` for `reason` names, as a person reads
+    it, checked as `defer_work_item` checks both before it writes, and refused as it
+    refuses them; nothing is written."""
+
+    _put_off_reason(reason)
+    return _condition(conn, row, until).said
 
 
 def _condition(conn: sqlite3.Connection, row: sqlite3.Row, until: object) -> _Condition:
@@ -4120,6 +4314,10 @@ def marking(conn: sqlite3.Connection, person: waiting.Place | None = None) -> It
     under it, so a write that changes how the goal stands (`Settled.moved`) ends it:
     work filed under it, the wait entered or left.
 
+    The outermost also reads the watches (`watches.frame`): what the write moved into
+    the state a watch waits for, and the question it answered, fire those watches at
+    its end (`end_watches`).
+
     `person` is where the history stood before a person's write, which the route
     passes to the frame it opens: what that write told nobody is left for the next
     session (`waiting.after_person`) after the wait is settled, so what entering it
@@ -4127,8 +4325,12 @@ def marking(conn: sqlite3.Connection, person: waiting.Place | None = None) -> It
     a person's act that ended the wait leaves no words behind it.
     """
 
-    with closing.frame(conn) as settled:
+    with watches.frame(conn) as write, closing.frame(conn) as settled:
         yield settled.entered
+        # The watches the write's moves and answers brought fire in the same write,
+        # before its containers settle, so what a watch's action moved settles with it.
+        if write is not None:
+            end_watches(conn, watches.event_due(conn, write))
     baselines.settle(conn, settled.marked)
     if person is not None:
         waiting.after_person(conn, person)
@@ -4670,7 +4872,7 @@ def set_checklist(
     existing = model.checklist(row["checklist"])
     items, clarifying = _clarifying(items)
     items = _whole_ids(items, existing, conn, row)
-    sent_steps = model.checklist(items)
+    sent_steps = model.checklist(items, submitted=True)
     # The steps as sent, beside the steps as read; anything but a list (a stored
     # checklist's JSON text) carries nothing new.
     sent = items if isinstance(items, list) else [None] * len(sent_steps)
@@ -4819,7 +5021,7 @@ def add_checklist_steps(
             raise model.PlanningError(
                 f"items[{index}] takes text and done; a step of the item is changed by checklist"
             )
-    added = model.checklist(items)
+    added = model.checklist(items, submitted=True)
     texts = [str(step["text"]) for step in existing]
     for step in added:
         if str(step["text"]) in texts:
@@ -5214,10 +5416,13 @@ def tick_checklist_item(
     item_id: str,
     *,
     done: bool = True,
+    evidence: object = None,
     author: str | None = None,
     force: bool = False,
     expected_revision: int | None = None,
 ) -> dict:
+    from . import check_receipts
+
     row = _row_for_write(conn, reference, expected_revision)
     steps = model.checklist(row["checklist"])
     step = _step(steps, item_id, conn, row)
@@ -5227,6 +5432,12 @@ def tick_checklist_item(
         raise model.PlanningError(
             f"that step is claimed by {step['claimed_by']}; pass force to complete it anyway"
         )
+    if evidence is not None:
+        if not done:
+            raise model.PlanningError("evidence is only recorded when completing a condition")
+        step["proof"] = check_receipts.binding(conn, str(row["work_item_id"]), step, evidence)
+    elif not done:
+        step.pop("proof", None)
     step["done"] = bool(done)
     step["done_by"] = label if done else ""
     step["claimed_by"] = "" if done else step["claimed_by"]
@@ -5277,7 +5488,7 @@ def link_work_items(
     if from_id == to_id:
         raise model.PlanningError("a work item cannot be linked to itself")
     link = model.link_kind(kind)
-    stored = _stored_link(conn, from_id, to_id, link)
+    stored = stored_link(conn, from_id, to_id, link)
     if remove:
         changed = stored is not None
         if changed:
@@ -5865,7 +6076,7 @@ def _repoint_links(
     return moved
 
 
-def _stored_link(conn: sqlite3.Connection, source: str, target: str, kind: str) -> int | None:
+def stored_link(conn: sqlite3.Connection, source: str, target: str, kind: str) -> int | None:
     """The id of the record that holds this link, or None when there is none.
 
     A symmetric kind is one record whichever end wrote it, so it is looked for in

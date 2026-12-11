@@ -260,6 +260,17 @@ EVENT_ACTIONS = (
     # by the call that wrote it (`planning.triage`): `seen` or `cleared`. A mark the
     # store takes away, when the item changes, writes none.
     "triage_seen",
+    # Schema 33: a watch set on the item, and how it ended (`planning.watches`): its
+    # condition and action as the detail when set; when it fired, lapsed or was
+    # cancelled, the watch's id and why, `<watch_id> <outcome>`.
+    "watch_set",
+    "watch_fired",
+    "watch_expired",
+    "watch_cancelled",
+    # Schema 33: one action of an option the owner's answer chose, on the item the question
+    # was asked on (`planning.option_actions`): `<outcome>: <line>`, and `: <why>` behind
+    # one not carried out.
+    "option_action",
 )
 _EVENT_ACTION_SET = frozenset(EVENT_ACTIONS)
 #: The actions that say which state an item came to stand in: `created` and
@@ -769,7 +780,7 @@ def names_exactly(query: str, reference: str) -> bool:
     return number is not None and reference.endswith(f"-{number}")
 
 
-def checklist(value: object) -> list[dict]:
+def checklist(value: object, *, submitted: bool = False) -> list[dict]:
     """The steps of one item, each with the id that lets two agents split it.
 
     `by_previous_holder` says the step's tick was made by a holder whose lease
@@ -798,10 +809,20 @@ def checklist(value: object) -> list[dict]:
             continue
         if not isinstance(raw, dict):
             raise PlanningError(f"{where} must be a string or an object")
-        unknown = set(raw) - {"id", "text", "done", "claimed_by", "done_by", PREVIOUS_HOLDER}
+        unknown = set(raw) - {
+            "id",
+            "text",
+            "done",
+            "claimed_by",
+            "done_by",
+            PREVIOUS_HOLDER,
+            "proof",
+        }
         if unknown:
             raise PlanningError(f"{where} has unknown field(s): {', '.join(sorted(unknown))}")
         item_id = identifier(raw.get("id") or new_id(), f"{where}.id")
+        if submitted and "proof" in raw:
+            raise PlanningError("use checklist_ticks.evidence to attach a check")
         if item_id in seen_ids:
             raise PlanningError(f"{where}.id repeats within one checklist")
         seen_ids.add(item_id)
@@ -823,6 +844,7 @@ def checklist(value: object) -> list[dict]:
                 if raw.get("done_by")
                 else "",
                 PREVIOUS_HOLDER: flagged,
+                **({"proof": raw["proof"]} if "proof" in raw else {}),
             }
         )
     return items
@@ -903,6 +925,8 @@ def labels_change(before: list[str], after: list[str] | None) -> str | None:
 #: and every character one JSON writes as a six-character escape (`\u0001`). Over the
 #: limit of a detail a caller writes, which a full set of long labels would break.
 _LONGEST_SET = ["\x01" * MAX_LABEL_LENGTH] * MAX_LABELS
+#: The most characters one event's detail may hold, but a `labels_changed` one.
+EVENT_DETAIL_LIMIT = 512
 LABELS_DETAIL_LIMIT = len(dumps({"from": _LONGEST_SET, "to": _LONGEST_SET}))
 
 

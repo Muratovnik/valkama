@@ -50,6 +50,10 @@ def build_legacy_root(
     os.makedirs(os.path.join(root, f"{prefix}.modules"))
     database = os.path.join(root, f"{prefix}.sqlite3")
     conn = sqlite3.connect(database)
+    if schema == store.STORE_SCHEMA_VERSION:
+        # A current stamp cannot make an unrelated file eligible for adoption.
+        # The board below is an extra payload used to prove the whole file moved.
+        conn.executescript(store.SCHEMA)
     conn.execute("CREATE TABLE boards(id INTEGER PRIMARY KEY, name TEXT)")
     conn.execute("INSERT INTO boards(name) VALUES ('Example Board')")
     conn.execute(f"PRAGMA user_version={schema}")
@@ -357,6 +361,10 @@ class StoreAdoptionTests(unittest.TestCase):
             # this process's exists() check (already passed, above) and its
             # own rename call: the destination appears out from under it.
             os.makedirs(dst)
+            # The winner has moved a populated directory. POSIX rename can
+            # replace an empty directory, unlike the scenario under test.
+            with open(os.path.join(dst, "valkama.sqlite3"), "wb") as winner:
+                winner.write(b"other store")
             real_rename(src, dst)
 
         with mock.patch("os.rename", side_effect=racing_rename):
@@ -364,7 +372,8 @@ class StoreAdoptionTests(unittest.TestCase):
                 store.adopt_legacy_store()
 
         self.assertTrue(os.path.isdir(legacy), "the loser's legacy root is left untouched")
-        self.assertTrue(os.path.isdir(current), "the winner's directory is not disturbed")
+        with open(os.path.join(current, "valkama.sqlite3"), "rb") as winner:
+            self.assertEqual(b"other store", winner.read())
         self.assertFalse(
             os.path.exists(os.path.join(legacy, "MOVED-FROM.txt")),
             "a refused adoption records no move",

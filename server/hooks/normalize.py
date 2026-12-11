@@ -83,7 +83,6 @@ LABEL_CUT = "…"
 #: Fields read from every lifecycle input; `turn_id` is filled from Codex
 #: `turn_id` or Claude `prompt_id`.
 _COMMON = (
-    "session_id",
     "agent_id",
     "agent_type",
     "permission_mode",
@@ -170,6 +169,11 @@ def _text(value: object, field: str) -> str | None:
     if not cleaned or len(cleaned) > LIMITS[field]:
         return None
     return cleaned
+
+
+def session_id(payload: dict) -> str | None:
+    """The same attribution boundary for a kept event and its rejected-input diagnostic."""
+    return _text(payload.get("session_id"), "session_id")
 
 
 def agent_label(value: object) -> str | None:
@@ -302,6 +306,7 @@ def _kept(client: str, hook_event: str, kind: str, payload: dict) -> dict[str, s
     fields: dict[str, str | None] = {
         field: _text(payload.get(field), field) for field in (*_COMMON, *_PER_KIND.get(kind, ()))
     }
+    fields["session_id"] = session_id(payload)
     if fields["session_id"] is None:
         return None
     fields["turn_id"] = _text(

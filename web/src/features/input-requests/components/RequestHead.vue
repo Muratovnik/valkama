@@ -49,8 +49,15 @@ const height = computed(() => header.value?.height ?? 0)
 const request = computed(() => props.entry.request)
 const asked = computed(() => d(new Date(request.value.created_at), 'activity'))
 /** An agent asks, whatever name it signs with: this interface asks nothing. */
-const authorName = computed(() => actorName(request.value.author))
+const authorName = computed(
+  () =>
+    (props.entry.target.writable && request.value.author_session?.title) ||
+    actorName(request.value.author),
+)
 const authorSession = computed(() => actorSession(request.value.author))
+const authorIdentity = computed(() =>
+  props.entry.target.writable ? request.value.author_session : null,
+)
 defineExpose({ height })
 </script>
 
@@ -85,6 +92,8 @@ defineExpose({ height })
       class="request-meta"
       :when="asked"
       :session="authorSession"
+      :identity="authorIdentity"
+      :author-label="authorName"
       >{{ authorName }}</MetaLine
     >
     <template #actions>

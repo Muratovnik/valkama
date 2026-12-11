@@ -48,6 +48,8 @@ const props = defineProps<{
   spaces: readonly ShellSpace[] | null
   /** Empty while the module is not yet known; the line keeps its height. */
   title: string
+  hideProjects?: boolean
+  hideScopes?: boolean
 }>()
 
 const emit = defineEmits<{ scope: [value: OperatingScope] }>()
@@ -267,7 +269,10 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
         {{ title }}
       </h1>
     </div>
-    <div class="context-controls">
+    <div
+      v-if="!hideScopes"
+      class="context-controls"
+    >
       <div
         v-if="spaceChoiceShown"
         class="operating-scope"
@@ -286,7 +291,7 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
         />
       </div>
       <div
-        v-if="scopeKnown && projectChoiceShown"
+        v-if="!hideProjects && scopeKnown && projectChoiceShown"
         class="project-scope"
         data-scope-choice="project"
       >

@@ -33,6 +33,7 @@ import {
   WORK_ITEM_KINDS,
   WORK_ITEM_REFERENCE,
 } from '@/shared/api/planningModel.ts'
+import { withheldField } from '@/shared/api/planningRecordRules.ts'
 import { readRefusal } from '@/shared/api/planningRefusal.ts'
 import { enumField, invalid, ISO, PROJECT_ID, UUID } from '@/shared/api/platformApiGuards.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
@@ -123,6 +124,7 @@ const memberSchema = strictObject({
   created_at: boundedText(ISO, 96),
   closed_at: boundedText(ISO, 96).nullable(),
   workable: z.boolean(),
+  withheld: withheldField().optional(),
   /** Its place in its space's queue, 1 given next; null when the queue does not give it. */
   queue_order: positiveInt().nullable(),
 })
@@ -201,7 +203,7 @@ export async function fetchWorkItemChain(
   scope: ChainScope,
   signal?: AbortSignal,
 ): Promise<WorkItemChain> {
-  const parameters = new URLSearchParams({ id, scope })
+  const parameters = new URLSearchParams({ id, scope, member_reasons: 'true' })
   const { response, payload } = await readJsonResponse(
     `/api/planning/work-item/chain?${parameters}`,
     { signal },

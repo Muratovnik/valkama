@@ -17,6 +17,7 @@ percent-encoding: a `#` or a `?` in a folder name must not end the path.
 from __future__ import annotations
 
 import importlib
+import ntpath
 import os
 import re
 import shutil
@@ -80,7 +81,7 @@ def _winreg() -> ModuleType | None:
 def command_executable(command: str) -> str:
     """The program a `shell\\open\\command` value starts, with variables expanded."""
 
-    found = _LEADING_EXECUTABLE.match(os.path.expandvars(command))
+    found = _LEADING_EXECUTABLE.match(ntpath.expandvars(command))
     return next((part for part in found.groups() if part), "") if found else ""
 
 

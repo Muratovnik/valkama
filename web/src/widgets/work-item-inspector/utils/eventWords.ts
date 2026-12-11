@@ -14,6 +14,7 @@
  */
 import { mentionHistoryWords } from '@/widgets/work-item-inspector/utils/mentionLines.ts'
 import type { MentionRecord } from '@/widgets/work-item-inspector/utils/mentionLines.ts'
+import { watchEventWords } from '@/widgets/work-item-inspector/utils/watchEventWords.ts'
 import {
   acceptedWords,
   childLeftWords,
@@ -29,6 +30,7 @@ import type { CountedTranslate } from '@/widgets/work-item-inspector/utils/workE
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { LINK_KINDS } from '@/shared/api/planningModel.ts'
+import type { WatchEvent } from '@/shared/api/watchModel.ts'
 import { plainText } from '@/shared/lib/richText.ts'
 import { standardState } from '@/shared/lib/stateNames.ts'
 import type { NamedState } from '@/shared/lib/stateNames.ts'
@@ -38,6 +40,8 @@ type Translate = CountedTranslate
 interface RecordedEvent {
   detail: string
   action?: string
+  /** On a watch's event, the words of the watch its line names. */
+  watch?: WatchEvent
 }
 
 /** As much of a thread's first words as a line of history holds. */
@@ -222,6 +226,13 @@ export function eventWords(event: RecordedEvent, context: EventContext) {
     // Both sets as JSON, which says nothing at a glance: the labels added and those taken off.
     case 'labels_changed': {
       return labelWords(event.detail, t)
+    }
+    // The watch's id and its condition or outcome in English: the watch's own words.
+    case 'watch_set':
+    case 'watch_fired':
+    case 'watch_expired':
+    case 'watch_cancelled': {
+      return watchEventWords(event, t, (key) => nameState(key) ?? key, day)
     }
     default: {
       return event.detail

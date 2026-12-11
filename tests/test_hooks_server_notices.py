@@ -11,6 +11,11 @@ item whole, to a recipient that held it at its last read once more, and through 
 to whoever works under the goal. It wakes nobody unless its kind is one that asks for a
 session (`person_events.SERVER_ASKS`: a goal or stage awaiting confirmation), and then
 it wakes as a person's act does. A write the server makes inside an agent's call is that agent's.
+
+A watch's end is such a record of its own kind: it wakes the session that set the watch
+whatever else that session hears of the item and outside the hourly limit of other
+sessions' wakes, and the item's other holders within that limit, unless the watch was set
+to wake its setter alone.
 """
 
 from __future__ import annotations
@@ -18,19 +23,23 @@ from __future__ import annotations
 import json
 import re
 import unittest
+from datetime import UTC, datetime, timedelta
 from unittest import mock
 
 from server.hooks import notify
-from server.planning import leases, participation, person_events, service
+from server.planning import leases, participation, person_events, service, sweep, watches
 from tests.test_hooks_tree_notices import (
+    AS_A,
     AS_A2,
     AS_B,
     AS_C,
+    AS_D,
     AS_F,
     FROM_AGENTS,
     A,
     B,
     C,
+    D,
     F,
     Harness,
 )
@@ -177,6 +186,79 @@ class WhoseRecordTests(Lapsed):
         assert told is not None, "A works under the goal and hears where T2 stands"
         self.assertRegex(told, rf"\n- status at \S+ by session {B}: «")
         self.assertNotIn("by Valkama", told)
+
+
+class WatchEndTests(Harness):
+    """F holds T3 and A holds its step: A sets a watch on T3, and the sweep ends it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        answer = self.agent(
+            "apply_work_item_changes", AS_F, id=self.t3, claim=True, checklist=["Check it"]
+        )
+        step = answer["applied"]["checklist"][0]["item_id"]
+        self.agent("claim_work_item_checklist_item", AS_A, id=self.t3, item_id=step)
+        self.settle(A, F)
+        self.now = datetime.now(UTC).replace(microsecond=0)
+
+    def set_watch(self, **entry: object) -> None:
+        self.agent("apply_work_item_changes", AS_A, id=self.t3, watch=entry)
+        self.settle(A, F)
+
+    def moment(self, **entry: object) -> None:
+        at = (self.now + timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.set_watch(on="moment", at=at, **entry)
+        self.pass_at(self.now + timedelta(minutes=3))
+
+    def pass_at(self, moment: datetime) -> None:
+        with mock.patch.object(leases, "utc_now", lambda: moment):
+            done = sweep.run_pass(self.conn)
+        self.assertEqual(
+            {sweep.WATCHES: 1}, {k: v for k, v in done.changed.items() if k == sweep.WATCHES}
+        )
+
+    def test_it_wakes_its_setter_outside_the_hourly_limit_and_other_holders_within_it(
+        self,
+    ) -> None:
+        with mock.patch.object(notify, "MOST_WAKES", 0):
+            self.moment()
+            status, text = self.watch(A)
+            self.assertEqual(notify.WAKE_STATUS, status, "the setter is woken past the limit")
+            self.assertIn("the moment came", text)
+            self.assertIn(WOKE_FOR_VALKAMA, text)
+            status, text = self.watch(F, alive=1.0)
+            self.assertNotEqual(notify.WAKE_STATUS, status, "F's wakes are within the limit")
+
+    def test_a_setter_that_holds_nothing_there_is_woken_all_the_same(self) -> None:
+        self.agent(
+            "apply_work_item_changes",
+            AS_D,
+            id=self.t3,
+            watch={"on": "signal", "signal": "go", "expires_days": 1},
+        )
+        self.settle(D)
+        self.pass_at(self.now + timedelta(days=1, minutes=1))
+        status, text = self.watch(D)
+        self.assertEqual(notify.WAKE_STATUS, status, text)
+        self.assertIn(watches.EXPIRED, text)
+
+    def test_the_other_holders_are_woken_while_the_limit_allows(self) -> None:
+        self.moment()
+        status, text = self.watch(F)
+        self.assertEqual(notify.WAKE_STATUS, status, text)
+        self.assertIn("the moment came", text)
+
+    def test_a_watch_for_its_setter_alone_wakes_nobody_else(self) -> None:
+        self.moment(wakes="setter")
+        self.assertEqual(notify.WAKE_STATUS, self.watch(A)[0])
+        self.assertEqual((0, ""), self.watch(F, alive=1.0))
+
+    def test_its_expiry_wakes_its_setter_with_the_outcome(self) -> None:
+        self.set_watch(on="signal", signal="build-done", expires_days=1)
+        self.pass_at(self.now + timedelta(days=1, minutes=1))
+        status, text = self.watch(A)
+        self.assertEqual(notify.WAKE_STATUS, status)
+        self.assertIn(watches.EXPIRED, text)
 
 
 if __name__ == "__main__":

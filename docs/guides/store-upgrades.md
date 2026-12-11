@@ -8,14 +8,21 @@ earlier build.
 
 ## Migrating an older store
 
-This build opens only a store at its own schema, 30, and migrates none as it opens
-it. A store Valkama 3.0 left, at schema 25, is refused with "run `valkama migrate 3.1`
-once" and left as it was. A store Valkama 2.9 left -- schema 18 with its word index, or
+This build opens schema 34. A Valkama 3.1 store (schema 30) or a schema-33
+development store requires `valkama migrate 3.2`. A 3.0 store (schema 25)
+requires `valkama migrate 3.1`. Opening one of these stores leaves it untouched.
+A store Valkama 2.9 left -- schema 18 with its word index, or
 17 with it from a 2.9 build before schema 18 -- is refused with "run `valkama migrate
 work-model` once" and left as it was. An older store, or one at 17 without the index, is refused with
 "open it with Valkama 2.9 first" and left exactly as it was, with no snapshot and no
 write. Open it with Valkama 2.9 once, which carries a store of any earlier schema
 forward under its own snapshots as that release describes, and then come back.
+
+Development schemas 19–24, 26–29, 31 and 32 have no migration in this build.
+Keep the original store and its images together. Open a **separate copy** with
+the build that created it, or restore a snapshot from a supported release.
+Valkama 2.9 cannot downgrade these stores. Changing SQLite's `user_version` by
+hand leaves the tables and their contents unchanged and risks data loss.
 
 A store still in the directory an earlier product name left, `~/.agent-hub` or
 `~/.agent-kanban`, is checked the same way before it is moved to `~/.valkama`: one
@@ -23,6 +30,41 @@ this build refuses stays where it is, with nothing moved, renamed or noted. When
 the move stops after the directory was moved, for instance because another program
 held one of its files, the next start finishes it and opens no new store until it
 has.
+
+## Migrating a 3.1 store
+
+The same command upgrades the schema-33 preview. First try
+`valkama migrate 3.2 --dry-run` to migrate a disposable copy.
+
+Stop every process that holds the store -- the listener and every agent client --
+wait three minutes, and run:
+
+```powershell
+valkama migrate 3.2
+```
+
+It migrates the configured store as the 3.0 store's migration below does, with what the
+work-model migration says of a server still running, the report, `--dry-run` and
+`--into`. Before its first write it takes a verified snapshot labelled `pre3.2` in
+`backups/` beside the store, with the pictures beside it. Then, in one transaction, it
+counts every table's rows, creates the empty table of the watches set on work items,
+adds to the table of questions the empty column of what the owner's answer did with the
+writes its chosen option carried, builds the table of work item events again, every
+event kept with its id, so that it takes the four events that record a watch set and how
+it ended and the one that records each write an answer carried out or did not, and adds
+to the table of watches the empty columns of the key and values a watch's outcome is said
+from in the reader's language. Schema 33 already has these changes. Both starting
+stores gain two indexes for Planning writes and empty tables for check receipts,
+previous descriptions and anonymous read counts. Only a dedicated registration
+marked with `--via-tunnel` can record new reads. Earlier
+counts are preserved when a schema-30 store needs the context counters. Its postconditions are those of the 3.0 store's migration.
+No usage run is read again.
+
+To go back, [restore the `pre3.2` snapshot](#restoring-a-snapshot)
+and pin the build that created the original store with
+`launcher install --revision <commit>`. The restored store excludes all changes
+after the migration, including watches and the results of option writes.
+A 3.1 build refuses a store at 34.
 
 ## Migrating a 3.0 store
 
@@ -45,7 +87,9 @@ the empty tables of the context composition and creates empty tables for each ru
 states, calls, hooks and the intervals each call held. The Analytics counter table
 keeps its existing counts and accepts the context, Timeline and Waits section
 openings, successful reads from their CLI commands, and successful context reads
-from MCP. Its postconditions hold the
+from MCP. It takes the 3.1 store's steps as well: the empty table of watches, the
+empty column of the options' results, the events built again to take theirs and the
+empty columns of the watches' composed outcomes. Its postconditions hold the
 store to the shape of a fresh one, every row to where it was, the keys and pages to
 SQLite's checks, a second run to having nothing to do and the snapshot to holding the
 store as it was.
@@ -67,18 +111,17 @@ ended. A server started after a reading that ran to the end finds no run waiting
 takes no snapshot.
 
 Each run is read again in a transaction of its own. Ctrl+C or a failure part way stops
-the reading and not the migration: the store stays at 30 and consistent, the runs read
+the reading and not the migration: the store stays at 34 and consistent, the runs read
 so far stay current, the one being read keeps the rows it had, the command says how
 many are left, and the server's background reader reads those at its own pace, about a
 second of work in six, after a `usagerebuild` snapshot of its own. Without the liveness file beside the store no run is read again,
 by the command or by the server, and the command says so. `--dry-run` reads nothing
 again, since its copy has no liveness file.
 
-To go back to Valkama 3.0, stop every process that holds the store, delete the `-wal`
-and `-shm` files beside it, put the `pre3.1` snapshot in place of the database and its
-`.images` folder in place of `images`, as [Restoring a snapshot](#restoring-a-snapshot)
-describes, and pin the 3.0 release with `launcher install --revision <commit>`.
-Everything written since the migration is lost. A 3.0 build refuses a store at 30.
+To go back to Valkama 3.0, [restore the `pre3.1` snapshot](#restoring-a-snapshot)
+and pin the 3.0 release with `launcher install --revision <commit>`.
+The restored store excludes all changes after the migration.
+A 3.0 build refuses a store at 34.
 
 ## Migrating a 2.9 store
 
@@ -167,42 +210,48 @@ the refs table is rebuilt to refuse the kind `commit`, as a fresh store's does.
 keeps the copy and its snapshot there, and without it the copy goes when the run
 ends. The copy has no liveness file, so a dry run needs no server stopped. The copy
 takes the pictures its rows name; when one of them is taken back while the copy is
-made, the dry run stops before it migrates anything and asks to be run again. To go
-back to Valkama 2.9 after the migration, stop every process that holds the store,
-delete the `-wal` and `-shm` files beside it, put the `pre3.0` snapshot in place of
-the database and its `.images` folder in place of `images`, as
-[Restoring a snapshot](#restoring-a-snapshot) describes. Then, still with this
-release, run `valkama projects downgrade`: Valkama 2.9 cannot read the registry
+made, the dry run stops before it migrates anything and asks to be run again.
+To go back to Valkama 2.9 after the migration,
+[restore the `pre3.0` snapshot](#restoring-a-snapshot).
+Then, still with this release, run `valkama projects downgrade`. Valkama 2.9 cannot read the registry
 format `projects upgrade` wrote, and the downgrade returns the bytes it replaced
 ([Project registry](configuration.md#project-registry)). Only then pin the 2.9
 release with `launcher install --revision <commit>`; everything written since the
 migration, and every registry change since the upgrade, is lost. A 2.9 build
-refuses a store at 30. The work-model migration takes the steps of the 3.0 store's
-migration as well, so a 2.9 store reaches 30 in one run.
+refuses a store at 34. The work-model migration takes the steps of the 3.0 and 3.1
+stores' migrations as well, so a 2.9 store reaches 34 in one run.
 
 The sections below describe the snapshots the earlier upgrades took and how to go
 back from them.
 
 ## Restoring a snapshot
 
-Every snapshot taken from schema 14 on carries the pictures as well: a folder
-with the snapshot's name and `.images` after it stands beside the snapshot file,
-and a snapshot counts as verified only when that folder holds every picture the
-store held, each file's SHA-256 equal to its name. To restore one, stop every
-process that holds the store, delete the `-wal` and `-shm` files beside it, copy
-the snapshot file in place of the database, delete the `images` folder beside it
-and put a copy of the snapshot's `.images` folder there under the name `images`;
-a snapshot with no `.images` folder held no pictures, and the store then has
-none. The folder's `.store` file names the store it belongs to, and a snapshot's
-`.images` carries it, so the restored folder is still its store's. Every open of
-the store also removes a picture file that no item holds, so a picture written
-after the snapshot does not outlive the restore even when the folder was not
-replaced; a store neither clears nor writes into a folder whose `.store` names
-another store, as one opened from a second database file in the same directory
-would find it. Going back to a build at schema 13 is the same with
-the `preschema14` snapshot, which has no `.images` folder, before pinning the
-earlier release as described below for schema 9: everything written since is
-lost, pictures included.
+A verified snapshot contains the SQLite database and the images referenced by
+its rows. For example, `example.sqlite3` and `example.images/` form one recovery
+point. The folder contains the hidden `.store` file identifying its owner and
+each image under the SHA-256 digest of its contents. A store with no image
+references needs only the database. A missing folder by itself does not prove
+that there were no images.
+
+1. Choose the snapshot and the build that can open its schema. Keep the
+   original files unchanged. The snapshot excludes every later change.
+2. Copy the `.sqlite3` file into a **new, empty directory** as `valkama.sqlite3`.
+   If the snapshot has a matching `.images` folder, copy it alongside as
+   `images`, including `.store`. Never merge pictures from two snapshots.
+3. Set `VALKAMA_DB` to this copy in a separate shell. Use the matching build to
+   check the expected items and open their images. Stop if any are missing or
+   the folder belongs to another store. For a 2.9 rollback, follow the registry
+   downgrade instructions under [Migrating a 2.9 store](#migrating-a-29-store)
+   before switching builds.
+4. Before a live switch, stop every process using either copy. Keep the
+   previous database, its `-wal` and `-shm` files and its images together for
+   rollback. Point the configuration at the tested copy in its own directory.
+   If you must reuse the original path, move the old files aside together first.
+   Never remove or replace a neighbouring store's `images` directory. Use the
+   new directory when ownership is uncertain.
+
+The `preschema14` snapshot predates image support. Restoring it and pinning the
+earlier release returns the store to schema 13 without later pictures.
 
 ## Changes that took no migration
 
@@ -256,12 +305,50 @@ the upgraded store going back discards, so nothing more is lost.
 
 Before changing a store, an upgrade takes a clean SQLite snapshot in the
 `backups/` directory beside the configured database. The generated filename
-begins `valkama-` and includes a migration label such as `preschema9` or
-`preproductmodel`. To check recovery without replacing your working store, copy
-the snapshot to a separate path and set `VALKAMA_DB` to the copy. The database
-path may differ from the default when `store` or `VALKAMA_DB` is configured.
-Generated snapshots retain the last five files per
-migration label. A snapshot that a retry would reuse but that cannot be read --
+begins `valkama-` and includes a migration label such as `pre3.2`. The
+[restore procedure](#restoring-a-snapshot) covers the matching images.
+Valkama retains the five newest generated snapshots per store identity and
+migration label. The doctor checks migration snapshots against the store
+identity and source schema, runs SQLite integrity and foreign key checks and
+verifies their images. Other copies, such as daily backups, are tracked
+separately. These checks cannot confirm which items you expected to find.
+
+A snapshot that a retry would reuse but that cannot be read --
 half a file left by a process killed while writing it -- is renamed with the
 suffix `.unverified`, kept, and replaced by a fresh snapshot; remove it by hand
 once you no longer need it.
+
+## Daily recovery points
+
+Run `python valkama.py backup --now` to verify a local recovery point. To repeat
+the check every 24 hours, set `"daily_backups": "on"` in the
+[configuration file](configuration.md) and restart the main listener.
+It checks as soon as the server starts serving and every ten minutes thereafter.
+The first request wakes an on-demand listener. While the listener is stopped,
+a scheduler can run `python valkama.py backup --if-due` instead. The two paths
+share a lock. After a gap, one pass catches up, however many days went by.
+
+Run `python valkama.py backup` for the directory, the last verified file, time
+in UTC, intervals missed before that check, whether another check is due and
+the latest failure. The timestamp records the last successful verification.
+Replacing the database with a different store or schema at the same path
+makes another check due immediately. Status checks the snapshot's image
+inventory and owner marker without hashing the files. Missing or unexpected
+files make another check due. Run `python valkama.py backup --if-due` to
+refresh the copy from the source, or `python valkama.py backup --now` to
+verify the contents immediately.
+
+A failure keeps the previous success for the same store. A write failure
+can prevent status updates, so check the command or listener's error output.
+Verification holds off writers while it checks SQLite, compares the schema
+version and rows, and hashes the copied images. Allow time and disk space
+for a full copy. Identical data can reuse a verified file. The five most
+recent daily copies for each store have their own retention limit and cannot
+displace migration snapshots.
+
+Follow [Restoring a snapshot](#restoring-a-snapshot) to test a daily copy.
+
+These copies contain private task data. Keep them out of repositories and
+shared folders. They do not survive loss of the disk. Configuration, access
+tokens, transcript files and browser state live separately. Recreate credentials
+on the destination and check local paths before starting its listener.

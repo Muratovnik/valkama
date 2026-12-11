@@ -60,8 +60,10 @@ describe('five hours that last to the reset', () => {
     const tileTail = tile(page, 'quota_five_hour').findAll('[data-mark="ahead"]')
     expect(tileTail).toHaveLength(1)
     expect(tileTail[0]?.attributes('style')).toContain('inline-size: 35%')
-    expect(tile(page, 'quota_five_hour').get('.window-track').attributes('aria-label')).toBe(
-      'Five hours: 0% used, steady use since the window started would be at 20% now, up to date. Forecast · By the reset: 35%',
+    expect(
+      plain(tile(page, 'quota_five_hour').get('.window-track').attributes('aria-label') ?? ''),
+    ).toBe(
+      'Five hours: 0% used, steady use since the window started would be at 20% now, up to date. Forecast · By the reset: 35%. Read 3 min ago from the status line',
     )
     const window = accountNamed(page, NIGHT_NAME).get('.quota-window[data-window="five_hour"]')
     const tail = window.findAll('[data-mark="ahead"]')

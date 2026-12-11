@@ -17,18 +17,23 @@ import {
   positiveInt,
   strictObject,
   uniqueList,
+  WORK_ITEM_REFERENCE,
   z,
 } from '@/shared/api/contract.ts'
 import { executorSchema } from '@/shared/api/executorModel.ts'
 import { itemProjectsField } from '@/shared/api/itemProjectsModel.ts'
 import { liveWorkMapSchema } from '@/shared/api/liveWorkModel.ts'
+import {
+  commentSchema,
+  mentionRecordSchema,
+  summarySchema,
+  toldSchema,
+} from '@/shared/api/planningCommentModel.ts'
 import { eventSchema } from '@/shared/api/planningEventActions.ts'
 import {
-  conditionsChangedField,
-  deferredField,
   lapsedClaimField,
   recordObject,
-  returnedField,
+  waitingShape,
   withheldField,
 } from '@/shared/api/planningRecordRules.ts'
 import {
@@ -40,8 +45,14 @@ import {
 } from '@/shared/api/planningSpaceModel.ts'
 import { actor, callField, holderField, serverText } from '@/shared/api/planningText.ts'
 import { enumField, ID, invalid, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
-
-export { SPACE_KEY, TITLE } from '@/shared/api/planningSpaceModel.ts'
+export { WORK_ITEM_REFERENCE } from '@/shared/api/contract.ts'
+export {
+  deliverySchema,
+  type NoticeReceipt,
+  resolutionSchema,
+  summarySchema,
+  toldSchema,
+} from '@/shared/api/planningCommentModel.ts'
 
 export const PLANNING_READ_MODEL = 'valkama-planning-read-model' as const
 
@@ -75,8 +86,6 @@ export const PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const
 export const LINK_KINDS = ['blocks', 'discovered-from', 'duplicates', 'relates-to'] as const
 const REF_KINDS = ['memory', 'session', 'url'] as const
 
-/** `MAIN-142`: what a person types and what a URL carries. */
-export const WORK_ITEM_REFERENCE = /^[A-Z][A-Z0-9]{1,7}-[1-9]\d{0,8}$/u
 export const STATE_KEY = /^[a-z][a-z0-9-]{0,31}$/u
 
 /** A state as it reads outside its workflow: no id, which only that workflow resolves. */
@@ -158,6 +167,11 @@ const workItemBriefShape = {
   revision: positiveInt(true),
   created_at: boundedText(ISO, 96),
   updated_at: boundedText(ISO, 96),
+  /** Recorded work in the space's view. Derived container states have no entry of their own. */
+  timing: strictObject({
+    state_since: boundedText(ISO, 96).nullable(),
+    last_activity_at: boundedText(ISO, 96),
+  }).optional(),
   /** Workable now: its space's take-next queue may give it, and `withheld` is empty. */
   workable: z.boolean(),
   /** Why the queue does not give it, each reason once, in the server's one order. */
@@ -199,14 +213,6 @@ const workItemRowSchema = recordObject({
   comment_count: positiveInt(true),
   queue_order: positiveInt().nullable(),
   parent: parentField(),
-})
-
-export const summarySchema = strictObject({
-  done: blankable(4000),
-  next: blankable(4000),
-  why: blankable(4000).optional(),
-  /** What hindered the work itself: `none`, or a line per hindrance. */
-  friction: blankable(4000).optional(),
 })
 
 /**
@@ -264,90 +270,6 @@ const refSchema = strictObject({
   author: actor(),
   at: boundedText(ISO, 96),
 })
-
-/**
- * A root's resolved mark: who set it, when, and the one-line decision, which may
- * be blank. `by_person` is the server's fact about the call, as on a comment.
- */
-export const resolutionSchema = strictObject({
-  at: boundedText(ISO, 96),
-  by: actor(),
-  by_person: z.boolean().nullable(),
-  text: blankable(280).refine((value) => !/[\r\n]/u.test(value), { message: 'expected one line' }),
-})
-
-/**
- * Who wrote a comment and where it hangs. `by_person` is true for a write that
- * came through the interface, false for another call, and null for a row with no
- * call. A root has neither parent; a reply has one and never a mark.
- */
-const commentIdentity = {
-  id: positiveInt(),
-  author: actor(),
-  by_person: z.boolean().nullable(),
-  resolution: resolutionSchema.nullable(),
-  /** The other items the comment told, by reference; a number in its text tells nobody. */
-  mentions: boundedList(boundedText(WORK_ITEM_REFERENCE, 20), 20).optional(),
-  /** Present only on a comment that waits for a reply, with whether another session or a person gave one. */
-  awaits_reply: z.literal(true).optional(),
-  answered: z.boolean().optional(),
-}
-
-/**
- * A text on another item that told this one: `in` a comment, a report, the summary or
- * the description, the first three by `comment_id`. `from` is the item the words stand
- * on now and `quote` what they said; both are null once that item is deleted.
- */
-const mentionRecordSchema = strictObject({
-  in: enumField(['comment', 'report', 'summary', 'description'] as const),
-  comment_id: positiveInt().nullable(),
-  from: boundedText(WORK_ITEM_REFERENCE, 20).nullable(),
-  at: boundedText(ISO, 96),
-  by_person: z.boolean().nullable(),
-  author: actor(),
-  quote: blankable(300).nullable(),
-})
-/**
- * Who will hear an item a write told, as the write answers it: the holders of its claim
- * and its steps, and `told` when nobody will.
- */
-export const toldSchema = strictObject({
-  reference: boundedText(WORK_ITEM_REFERENCE, 20),
-  holders: boundedList(holderField(), 101),
-  told: serverText().optional(),
-})
-const commentSchema = z.union([
-  strictObject({
-    ...commentIdentity,
-    kind: z.literal('comment'),
-    checklist_item_id: boundedText(UUID, 36).nullable().optional(),
-    checklist_item_text: blankable(1000).nullable().optional(),
-    report: z.null(),
-    body: boundedText(/^[^\u{0}]{1,8000}$/u, 8000),
-    at: boundedText(ISO, 96),
-    reply_to: positiveInt().nullable(),
-    reply_to_request: boundedText(UUID, 36).nullable(),
-  }).refine(
-    (comment) =>
-      (comment.reply_to === null && comment.reply_to_request === null) ||
-      ((comment.reply_to === null) !== (comment.reply_to_request === null) &&
-        !comment.checklist_item_id &&
-        comment.resolution === null),
-    { message: 'a reply has one parent, no step and no mark' },
-  ),
-  // A report is always a root: no write takes a parent for one.
-  strictObject({
-    ...commentIdentity,
-    kind: z.literal('report'),
-    checklist_item_id: z.null().optional(),
-    checklist_item_text: z.null().optional(),
-    report: summarySchema,
-    body: blankable(8000),
-    at: boundedText(ISO, 96).nullable(),
-    reply_to: z.null(),
-    reply_to_request: z.null(),
-  }),
-])
 
 /**
  * A session that follows the item, as the call that subscribed proved it. `label` is the holder
@@ -415,6 +337,31 @@ const workItemAgentSchema = strictObject({
   executor: executorSchema.optional(),
 })
 
+const checkRunSchema = strictObject({
+  id: positiveInt(),
+  command: z.string().min(1).max(400),
+  exit_code: z.number().int().nullable(),
+  recorded_at: boundedText(ISO, 96),
+  revision: positiveInt(true),
+  head: blankable(64),
+  project_id: z.string().min(1),
+  state: enumField(['current', 'failed', 'stale', 'unknown'] as const),
+})
+const conditionResultSchema = z.union([
+  checkRunSchema,
+  strictObject({
+    state: enumField(['skipped', 'stale'] as const),
+    reason: z.string().min(1).max(400),
+  }),
+  strictObject({ state: enumField(['unknown', 'stale'] as const) }),
+])
+const verificationSchema = strictObject({
+  runs: boundedList(checkRunSchema, 12),
+  conditions: z.record(boundedText(UUID, 36), conditionResultSchema),
+  unmentioned_paths: z.array(z.string().min(1)),
+  incomplete: z.boolean(),
+})
+
 const workItemShape = {
   ...workItemBriefShape,
   parent: parentField(),
@@ -426,6 +373,7 @@ const workItemShape = {
   description: blankable(20_000),
   summary: summarySchema.nullable(),
   summary_comment_id: positiveInt().nullable(),
+  verification: verificationSchema.optional(),
   // The server counts neither, so neither does the card.
   links: z.array(linkSchema),
   refs: z.array(refSchema),
@@ -446,11 +394,8 @@ const workItemShape = {
   participants: boundedList(participantSchema, 50).optional(),
   // What a goal's or stage's confirmer checks, only while it awaits confirmation.
   confirmation: confirmationSchema.optional(),
-  // Why it waits while put off, and why it came back while it stands in triage after that.
-  deferred: deferredField().optional(),
-  returned: returnedField().optional(),
-  // What became of steps taken off, reworded or moved to another item, once any were.
-  conditions_changed: conditionsChangedField().optional(),
+  // Why it waits while put off or came back, what became of steps, and the watches waiting on it.
+  ...waitingShape,
   // A transition answers with these; a plain read does not.
   warnings: z.array(serverText()).optional(),
   overridden: uniqueList(boundedText(ID, 64), 16).optional(),
@@ -602,3 +547,5 @@ export function validateWorkItemBrief(value: unknown, path = 'planning.workItem'
 export function workableIds(items: readonly WorkItemBrief[]): Set<string> {
   return new Set(items.filter((item) => item.workable).map((item) => item.work_item_id))
 }
+
+export { SPACE_KEY, TITLE } from '@/shared/api/planningSpaceModel.ts'

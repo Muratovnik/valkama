@@ -22,6 +22,8 @@ const REFERENCE = /^[A-Z][A-Z\d]{1,7}-[1-9]\d{0,8}$/u
 const BASES = new Set(['owner', 'assignment', 'inherited', 'label_rule', 'agent', 'migrated'])
 const KINDS = new Set(['task', 'bug', 'improvement', 'goal', 'stage'])
 const CAME = new Set(['completed', 'cancelled', 'deleted'])
+/** The note of a move back to triage a watch's firing made, naming the watch by its id. */
+const WATCH_FIRED = /^a watch fired: [0-9a-f-]{36}$/u
 
 /** `basis` or `basis: label`, as an acceptance writes it. */
 export function acceptedWords(detail: string, t: CountedTranslate) {
@@ -86,12 +88,14 @@ export function untilWords(
 
 /**
  * A note the service writes for a move or an opening it makes itself: a claim, a failed launch,
- * an acceptance with the goal above, a merge into a survivor, a change of kind and a move out of a
- * goal. Null for a note of another shape, which is a writer's own.
+ * an acceptance with the goal above, a merge into a survivor, a change of kind, a move out of a
+ * goal and a move back to triage a watch made. Null for a note of another shape, which is a
+ * writer's own.
  */
 export function serviceNoteWords(note: string, t: CountedTranslate): string | null {
   if (note === 'claimed') return t('history.event.claimed')
   if (note === 'launch_failed') return t('history.event.launchFailed')
+  if (WATCH_FIRED.test(note)) return t('history.event.watchFired')
   const [, kind = ''] = /^converted from an? ([a-z]+)$/u.exec(note) ?? []
   if (KINDS.has(kind)) return t('history.event.convertedFrom', { kind: t(`workItem.kind.${kind}`) })
   const [, said = '', reference = ''] = /^(accepted with|duplicate of) (\S+)$/u.exec(note) ?? []

@@ -47,6 +47,30 @@ export function spaceName(
   return listed(spaces, space)?.name ?? space.space_key
 }
 
+/** Same-named spaces in the finder keep their key; repeated keys also need the store. */
+export function distinguishedSpaceName(
+  spaces: readonly SpaceName[],
+  space: Pick<SpaceName, 'data_scope_id' | 'space_key'>,
+): string {
+  const name = spaceName(spaces, space)
+  const others = spaces.filter(
+    (item) =>
+      item.name.toLocaleLowerCase() === name.toLocaleLowerCase() &&
+      (item.space_key !== space.space_key || item.data_scope_id !== space.data_scope_id),
+  )
+  if (!others.length) return name
+  const label = name === space.space_key ? name : `${name} · ${space.space_key}`
+  const repeated = others.filter((item) => item.space_key === space.space_key)
+  if (!repeated.length) return label
+  let length = 6
+  while (
+    length < space.data_scope_id.length &&
+    repeated.some((item) => item.data_scope_id.startsWith(space.data_scope_id.slice(0, length)))
+  )
+    length += 1
+  return `${label} · ${space.data_scope_id.slice(0, length)}`
+}
+
 /**
  * A project's name as the context bar names it in that space, or its id when the space does
  * not offer it, as the bar names a project the space does not list.

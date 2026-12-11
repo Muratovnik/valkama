@@ -12,6 +12,14 @@ import type { LiveState } from '@/shared/api/liveWorkModel.ts'
 
 export type LiveSign = 'working' | 'asks' | 'waiting' | 'held' | 'quiet'
 
+/** Local time at which the client reported an outstanding wait. */
+export const noticeTimeFormat = {
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+} as const
+
 /** The sign of a live state; `asks` counts only for a waiting one. */
 export function liveSign(state: LiveState | null | undefined, asks = false): LiveSign | null {
   if (state === null || state === undefined) return null

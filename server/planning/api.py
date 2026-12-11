@@ -26,6 +26,7 @@ from . import (
     chain,
     commits,
     decisions,
+    description_versions,
     goal_volumes,
     groups,
     held,
@@ -34,6 +35,7 @@ from . import (
     live_frame,
     mention_records,
     model,
+    owner_results,
     participants,
     participation,
     read_model,
@@ -49,6 +51,7 @@ from . import (
     views,
     volumes,
     waiting,
+    watches,
 )
 
 PLANNING_API_INTERFACE = f"{model.PLANNING_INTERFACE}-api"
@@ -148,6 +151,8 @@ def error_response(error: BaseException) -> tuple[int, dict]:
             }
         }
     if isinstance(error, images.ImageRefusedError):
+        return error.status, {"error": {"code": error.code, "message": str(error)}}
+    if isinstance(error, watches.WatchRefusedError):
         return error.status, {"error": {"code": error.code, "message": str(error)}}
     if isinstance(error, model.WorkItemNotFoundError):
         return 404, {"error": {"code": "not_found", "message": str(error)}}
@@ -392,6 +397,9 @@ def _part_names(parameters: Mapping[str, list[str]]) -> list[str] | None:
 #: How each part but the card, the comments, the events and the sections is read, as the
 #: field of its name.
 _PART_READERS: dict[str, Callable[[sqlite3.Connection, sqlite3.Row], dict]] = {
+    "description_versions": lambda conn, row: {
+        "description_versions": description_versions.versions(conn, row)
+    },
     "links": lambda conn, row: {"links": read_model.links(conn, str(row["work_item_id"]))},
     "refs": lambda conn, row: {"refs": read_model.refs(conn, str(row["work_item_id"]))},
     "commits": lambda conn, row: {"commits": read_model.commits(conn, str(row["work_item_id"]))},
@@ -508,7 +516,10 @@ def _chain(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dic
     return {
         "interface_version": PLANNING_API_INTERFACE,
         "chain": chain.chain(
-            conn, _required(parameters, "id"), "chain" if scope is None else scope
+            conn,
+            _required(parameters, "id"),
+            "chain" if scope is None else scope,
+            member_reasons=_switch(parameters, "member_reasons"),
         ),
     }
 
@@ -578,6 +589,7 @@ def _requests(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> 
             reference=_first(parameters, "id"),
             status=_first(parameters, "status"),
             answered_after=_first(parameters, "answered_after"),
+            decision=_first(parameters, "decision"),
             limit=_int(_first(parameters, "limit"), "limit", 100),
             offset=_offset(parameters),
             addressed=_switch(parameters, "addressed"),
@@ -692,7 +704,8 @@ def _goal_volumes(conn: sqlite3.Connection, parameters: Mapping[str, list[str]])
 #: The reads under `/api/planning/` that name their scope exactly, by `data_scope_id` and
 #: `space_key`, and answer for the store this service writes. Every other read here
 #: takes no data scope.
-SCOPED_READS = frozenset({"/api/planning/volumes"})
+_OWNER_READS = frozenset({"/api/planning/turn-results", "/api/planning/space-changes"})
+SCOPED_READS = _OWNER_READS | {"/api/planning/volumes"}
 
 #: The item's usage read, the one read that takes a reader of the quota.
 _ITEM_USAGE = "/api/planning/work-item/usage"
@@ -716,6 +729,8 @@ _READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict]]
     "/api/planning/requests": _requests,
     "/api/planning/request": _request,
     "/api/planning/held": _held,
+    "/api/planning/turn-results": owner_results.listing,
+    "/api/planning/space-changes": owner_results.changes,
     "/api/planning/participation": _participation,
     "/api/planning/decisions": _decisions,
     "/api/planning/commits/unattached": _unattached,
@@ -729,10 +744,16 @@ _READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict]]
 
 # -- writes ------------------------------------------------------------------
 
+_TURN_OPENED = "/api/planning/turn-results/opened"
+
 
 def handle_post(
     conn: sqlite3.Connection, path: str, payload: Mapping[str, object]
 ) -> tuple[int, dict] | None:
+    if path == _TURN_OPENED:
+        if not isinstance(payload, Mapping):
+            raise PlanningHttpError(400, "invalid_request", "request body must be a JSON object")
+        return 200, owner_results.opened(conn, payload)
     writer = _WRITES.get(path)
     if writer is None:
         return None
@@ -854,6 +875,45 @@ def _update(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
         answer = _edited(conn, payload)
         where = mention_records.description_of(str(source["work_item_id"]))
         return _with_mentions(conn, answer, where, named, payload, key=TOLD)
+
+
+def _reviewed_field(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
+    """Apply one previewed field edit without accepting work as a side effect of a label."""
+    actions = {"priority", "add_label", "remove_label"} & payload.keys()
+    revision = _optional_int(payload, "expected_revision")
+    extra = payload.keys() - actions - {"id", "expected_revision", "author"}
+    if len(actions) != 1 or revision is None or extra:
+        raise PlanningHttpError(400, "invalid_request", "expected one field and its revision")
+    field = actions.pop()
+    value = _text(payload, field)
+    with _all_or_nothing(conn):
+        row = read_model.item_row(conn, _text(payload, "id"))
+        actual = int(row["revision"])
+        if actual != revision:
+            raise model.RevisionConflictError(revision, actual)
+        edits: dict[str, Any]
+        if field == "priority":
+            priority = model.priority(value)
+            same = row["priority"] == priority
+            edits = {"priority": priority}
+        else:
+            label = model.labels([value])[0]
+            adding = field == "add_label"
+            same = (label in json.loads(row["labels"])) == adding
+            edits = {"labels_add" if adding else "labels_remove": [label]}
+        if same:
+            return read_model.present(conn, row, full=True)
+        answer = service.update_work_item(
+            conn,
+            str(row["work_item_id"]),
+            expected_revision=revision,
+            author=_author(payload),
+            **edits,
+        )
+        after = read_model.item_by_id(conn, str(row["work_item_id"]))
+        if (row["state_id"], row["acceptance"]) != (after["state_id"], after["acceptance"]):
+            raise PlanningHttpError(409, "field_changes_state", "the label would accept this task")
+    return answer
 
 
 def _edited(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
@@ -1009,6 +1069,7 @@ def _checklist_tick(conn: sqlite3.Connection, payload: Mapping[str, object]) -> 
         _text(payload, "id"),
         _text(payload, "item_id"),
         done=done,
+        evidence=payload.get("evidence"),
         author=_author(payload),
         force=_flag(payload, "force"),
         expected_revision=_optional_int(payload, "expected_revision"),
@@ -1035,6 +1096,14 @@ def _merge(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
         force=_flag(payload, "force"),
         expected_revision=_optional_int(payload, "expected_revision"),
         author=_author(payload),
+    )
+
+
+def _cancel_watch(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
+    """The owner cancels a waiting watch on an item, whoever set it; its record."""
+
+    return service.cancel_watch(
+        conn, _text(payload, "id"), payload.get("watch_id"), author=_author(payload)
     )
 
 
@@ -1465,7 +1534,7 @@ APPLY_GROUPS: tuple[tuple[str, frozenset[str]], ...] = (
     ("convert", frozenset({"to", "leftover", "force"})),
     ("checklist", frozenset({"items", "force", "following"})),
     ("checklist_add", frozenset({"items", "after"})),
-    ("checklist_ticks", frozenset({"item_id", "done", "force"})),
+    ("checklist_ticks", frozenset({"item_id", "done", "force", "evidence"})),
     ("refs", frozenset({"kind", "value", "label"})),
     ("commits", frozenset({"repository", "hash", "label", "remove"})),
     ("links", frozenset({"other", "kind", "remove"})),
@@ -1486,6 +1555,11 @@ APPLY_GROUPS: tuple[tuple[str, frozenset[str]], ...] = (
             }
         ),
     ),
+    # A watch, its cancel and a signal: each one object, after the questions a watch may
+    # name and before a transition, whose move the end of the write reads for them.
+    ("watch", watches.WATCH_FIELDS),
+    ("watch_cancel", watches.CANCEL_FIELDS),
+    ("signal", watches.SIGNAL_FIELDS),
     ("summary", frozenset({"done", "next", "why", "friction", "list", "mentions"})),
     # A boolean, not an object: `_steps` takes it whole. It stands beside no state change.
     ("triage_seen", frozenset()),
@@ -1524,7 +1598,12 @@ MAX_APPLY_ENTRIES = 100
 _COMMENT_ANSWER = ("comment_id", "reply_to", "reply_to_request", "list_request_id", "mentions")
 
 #: The groups whose entry may be one text, read as the object with that text at this field.
-_SHORTHANDS = {"checklist_ticks": "item_id", "transition": "state"}
+_SHORTHANDS = {
+    "checklist_ticks": "item_id",
+    "transition": "state",
+    "watch_cancel": "watch_id",
+    "signal": "name",
+}
 #: The groups whose text cannot be read as an object, with the object their refusal shows,
 #: so the caller writes it in its next call: a summary's text does not say what was done
 #: and what comes next apart.
@@ -1747,6 +1826,16 @@ def _apply_step(
         if asked.get("status") == "answered":
             names += ("status", "answers", "note")
         return {}, {name: asked[name] for name in names}
+    if group == "watch":
+        return {}, service.set_watch(conn, _text(base, "id"), entry, author=_author(base))
+    if group == "watch_cancel":
+        cancelled = service.cancel_watch(
+            conn, _text(base, "id"), entry.get("watch_id"), author=_author(base)
+        )
+        return {}, {name: cancelled[name] for name in ("watch_id", "state", "outcome")}
+    if group == "signal":
+        sent = service.send_signal(conn, _text(base, "id"), entry.get("name"), entry.get("note"))
+        return {}, sent
     if group == "summary":
         beside = {name: entry[name] for name in ("list", "mentions") if name in entry}
         summary = {name: value for name, value in entry.items() if name not in beside}
@@ -2038,6 +2127,7 @@ _WRITES: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], dict]] =
     "/api/planning/participation": _write_participation,
     "/api/planning/work-items": _create,
     "/api/planning/work-item/update": _update,
+    "/api/planning/work-item/reviewed-field": _reviewed_field,
     "/api/planning/work-item/delete": _delete,
     "/api/planning/work-item/transition": _transition,
     "/api/planning/work-item/defer": _defer,
@@ -2051,6 +2141,7 @@ _WRITES: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], dict]] =
     "/api/planning/work-item/link": _link,
     "/api/planning/work-item/merge": _merge,
     "/api/planning/work-item/pin": _pin,
+    "/api/planning/work-item/watch/cancel": _cancel_watch,
     "/api/planning/work-item/summary": _summary,
     "/api/planning/work-item/comment": _comment,
     "/api/planning/work-item/comment/resolve": _resolve,
@@ -2067,4 +2158,4 @@ _WRITES: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], dict]] =
 }
 
 READ_PATHS = tuple(sorted(_READS))
-WRITE_PATHS = tuple(sorted(_WRITES))
+WRITE_PATHS = tuple(sorted((*_WRITES, _TURN_OPENED)))

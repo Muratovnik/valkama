@@ -109,6 +109,13 @@ next prompt or tool call and can opt into idle notifications. `notify` switches 
 [the hook contract](../hook-contract.md#telling-the-agent-what-a-person-did)
 says who is told, what a notice holds and what it costs.
 
+In the work item, open **Notification delivery** below a comment, mention or answer.
+Each entry identifies the receiving session and agent, the target item and the time.
+A confirmed hook output means the client hook wrote that entry; a long entry can be
+marked as an excerpt. A Codex queue result records the earlier wake attempt. Without
+a receipt the card shows that delivery is unconfirmed. Opening or reading the words
+in the client is outside these observations.
+
 ### Idle Codex notifications
 
 Create `~/.valkama/codex-wake-executable` with the absolute path to your local

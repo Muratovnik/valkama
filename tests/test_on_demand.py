@@ -5,6 +5,8 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import runpy
+import select
 import socket
 import sqlite3
 import subprocess
@@ -61,6 +63,39 @@ def _wait_for_log(home: Path, text: str, *, seconds: float = 30.0) -> str:
     raise AssertionError(f"never logged {text!r}: {log.exists() and log.read_text('utf-8')}")
 
 
+def _run_with_client(home: Path, load: on_demand.Load) -> tuple[int, int]:
+    """Queue a real client before entering the synchronous server loop.
+
+    A failed log assertion in a connector thread must not leave the test thread
+    waiting forever. Check the log after the handoff and bound the socket wait.
+    """
+
+    def bounded_poll(readers, writers, errors, timeout):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise AssertionError("the listener did not hand off the first connection")
+        ready = select.select(readers, writers, errors, min(timeout, remaining))
+        if timeout and not ready[0]:
+            raise AssertionError("the queued connection was not accepted")
+        return ready
+
+    with (
+        on_demand._bind(0) as listener,
+        socket.create_connection(listener.getsockname(), timeout=5) as client,
+        mock.patch.object(on_demand, "_bind", return_value=listener),
+        mock.patch.object(on_demand, "select") as polling,
+    ):
+        client.sendall(b"GET / HTTP/1.1\r\n\r\n")
+        deadline = time.monotonic() + 5
+        polling.select.side_effect = bounded_poll
+        port = listener.getsockname()[1]
+        status = on_demand.run(port, load=load)
+        if listener.fileno() != -1:
+            raise AssertionError("the server left its listening socket open")
+    _wait_for_log(home, f"holding port {port}", seconds=1)
+    return status, port
+
+
 class AgreementTests(unittest.TestCase):
     """What this module spells itself, because importing the owner is what it avoids."""
 
@@ -77,6 +112,39 @@ class AgreementTests(unittest.TestCase):
         self.assertTrue(http_surface._NOT_FRAMED)
         for name, value in http_surface._NOT_FRAMED.items():
             self.assertEqual(value, fields.get(name), name)
+
+    def test_only_a_complete_local_presence_read_can_avoid_loading(self) -> None:
+        request = b"GET /api/alerts/presence?hub=1&work_item=a HTTP/1.1\r\n"
+        host = b"hOsT: 127.0.0.1:8673\r\n"
+        complete = request + host + b"\r\n"
+        self.assertTrue(on_demand._asks_presence(complete, 8673))
+        for refused in (
+            complete[:-1],
+            complete.replace(b"GET ", b"POST "),
+            complete.replace(b"HTTP/1.1", b"HTTP/1.0"),
+            complete.replace(b"presence?", b"presence/other?"),
+            complete.replace(b"work_item=a", b"work_item="),
+            complete.replace(b"work_item=a", b"other_work_item=a"),
+            complete.replace(b"8673", b"8688"),
+            request + b"\r\n",
+            request + host + host + b"\r\n",
+        ):
+            with self.subTest(refused=refused):
+                self.assertFalse(on_demand._asks_presence(refused, 8673))
+
+    def test_a_blank_first_item_is_left_to_the_server_for_refusal(self) -> None:
+        for query in (
+            b"work_item=&work_item=a",
+            b"work%5Fitem=&work_item=a",
+            b"work_item&work_item=a",
+            b"work_item=#a",
+        ):
+            with self.subTest(query=query):
+                request = (
+                    b"GET /api/alerts/presence?" + query + b" HTTP/1.1\r\n"
+                    b"Host: 127.0.0.1:8673\r\n\r\n"
+                )
+                self.assertFalse(on_demand._asks_presence(request, 8673))
 
     def test_only_its_exact_command_line_is_answered_here(self) -> None:
         with mock.patch.object(on_demand, "run", return_value=0) as run:
@@ -116,6 +184,31 @@ class LogTests(unittest.TestCase):
         self.addCleanup(environment.stop)
         os.environ.pop("XDG_DATA_HOME", None)
 
+    def test_windowless_output_shares_a_line_buffered_log(self) -> None:
+        process = mock.Mock(stdout=None, stderr=None)
+        with mock.patch.object(on_demand, "sys", process):
+            on_demand._give_output_a_home()
+            with process.stderr as stream:
+                self.assertIs(stream, process.stdout)
+                stream.write("запуск\n")
+                self.assertIn("запуск", _log_file(self.home).read_text(encoding="utf-8"))
+                on_demand._give_output_a_home()
+                self.assertIs(stream, process.stderr)
+
+    def test_unavailable_log_keeps_an_existing_stream_and_redirects_the_missing_one(self) -> None:
+        _log_file(self.home).mkdir(parents=True)
+        for missing, existing in (("stderr", "stdout"), ("stdout", "stderr")):
+            original = mock.Mock()
+            process = mock.Mock(**{missing: None, existing: original})
+            with self.subTest(missing=missing), mock.patch.object(on_demand, "sys", process):
+                on_demand._give_output_a_home()
+                with getattr(process, missing) as stream:
+                    self.assertIs(original, getattr(process, existing))
+                    self.assertEqual(os.devnull, stream.name)
+                    stream.write("запуск\n")
+                    stream.flush()
+                on_demand._log("cannot write here")
+
     def test_it_stays_out_of_the_stores_home_and_beside_the_launchers_files(self) -> None:
         on_demand._log("said")
         self.assertIn("said", _log_file(self.home).read_text(encoding="utf-8"))
@@ -124,6 +217,19 @@ class LogTests(unittest.TestCase):
         self.assertEqual(
             launcher.default_releases().parent, Path(on_demand.log_path()).parent.resolve()
         )
+
+    def test_the_failure_page_names_a_configured_data_home_without_disclosing_it(self) -> None:
+        private = self.home / "private-data"
+        os.environ.pop("LOCALAPPDATA", None)
+        os.environ["XDG_DATA_HOME"] = str(private)
+        on_demand._log("said")
+        self.assertTrue((private / "valkama" / "on-demand.log").is_file())
+        # The listener builds the static error page at import, before loading
+        # the server. Give it the same environment as the process writing the log.
+        page = runpy.run_path(on_demand.__file__)["_LOAD_FAILED_BODY"]
+        self.assertIn(b"XDG_DATA_HOME", page)
+        self.assertNotIn(b"private-data", page)
+        self.assertNotIn(b"~/.local/share", page)
 
     def test_a_long_log_moves_aside(self) -> None:
         log = _log_file(self.home)
@@ -164,6 +270,7 @@ class RealProcessTests(unittest.TestCase):
             "VALKAMA_NO_TRAY": "1",
         }
         self.environment.pop(launcher.LAUNCHER_ENV, None)
+        self.environment.pop("XDG_DATA_HOME", None)
 
     def start(self) -> subprocess.Popen:
         # `-X importtime` writes each module as it is imported, which is the record of
@@ -185,7 +292,7 @@ class RealProcessTests(unittest.TestCase):
                 env=self.environment,
                 cwd=self.home,
             )
-        self.addCleanup(process.wait)
+        self.addCleanup(process.wait, timeout=10)
         self.addCleanup(process.kill)
         return process
 
@@ -285,7 +392,7 @@ class RealProcessTests(unittest.TestCase):
                 self.assertEqual(status, int(answer.split()[1]), answer)
                 self.assertIn("server.http_surface", self.loaded())
                 process.kill()
-                process.wait()
+                process.wait(timeout=10)
 
     def test_a_connection_that_says_nothing_at_first_is_still_served(self) -> None:
         """A browser's preconnect: it wakes the server, which reads it when it speaks."""
@@ -416,6 +523,28 @@ class LoadFailureTests(unittest.TestCase):
                     thread.join(10)
                 self.assertFalse(thread.is_alive())
 
+    def test_a_queued_retry_is_served_after_the_pause_expires(self) -> None:
+        # Queue the next request before the first failure. Draining the entire
+        # queue without rechecking the deadline would send a second 503.
+        queued: list[socket.socket] = []
+
+        def fails_once(
+            listener: socket.socket, _port: int, _origin: str | None, waiting: on_demand.Waiting
+        ) -> None:
+            if not queued:
+                client = socket.create_connection(listener.getsockname(), timeout=5)
+                self.addCleanup(client.close)
+                queued.append(client)
+                client.sendall(b"GET / HTTP/1.1\r\n\r\n")
+                raise RuntimeError("first load")
+            self.serve_one(listener, waiting)
+
+        with mock.patch.object(on_demand, "RELOAD_AFTER_SECONDS", 0.0):
+            status, _port = _run_with_client(self.home, fails_once)
+        self.assertEqual(0, status)
+        with queued[0].makefile("rb") as response:
+            self.assertIn(b" 200 ", response.readline())
+
     def test_a_load_is_tried_again_only_after_a_pause(self) -> None:
         attempts: list[int] = []
 
@@ -444,19 +573,9 @@ class LoadFailureTests(unittest.TestCase):
             listener.close()
             raise RuntimeError("the server crashed")
 
-        client: list[socket.socket] = []
-
-        def connect() -> None:
-            _wait_for_log(self.home, f"holding port {self.port}")
-            client.append(socket.create_connection(("127.0.0.1", self.port), timeout=5))
-
-        thread = threading.Thread(target=connect)
-        thread.start()
-        stderr = mock.patch.object(sys, "stderr", mock.Mock())
-        with stderr:
-            self.assertEqual(1, on_demand.run(self.port, load=dies))
-        thread.join(10)
-        client[0].close()
+        with mock.patch.object(sys, "stderr", mock.Mock()):
+            status, _port = _run_with_client(self.home, dies)
+        self.assertEqual(1, status)
 
 
 class FollowReleaseTests(unittest.TestCase):
@@ -477,6 +596,7 @@ class FollowReleaseTests(unittest.TestCase):
         )
         environment.start()
         self.addCleanup(environment.stop)
+        os.environ.pop("XDG_DATA_HOME", None)
 
     def name_release(self, source: str) -> None:
         (self.directory / on_demand._MANIFEST_NAME).write_text(
@@ -496,25 +616,19 @@ class FollowReleaseTests(unittest.TestCase):
 
     def test_another_release_takes_over_on_the_first_connection(self) -> None:
         self.name_release(str(self.directory / "newer" / "valkama.py"))
-        port = _free_port()
         load = mock.Mock()
-        waking: list[socket.socket] = []
-
-        def connect() -> None:
-            _wait_for_log(self.directory, f"holding port {port}")
-            waking.append(socket.create_connection(("127.0.0.1", port), timeout=5))
-
-        thread = threading.Thread(target=connect)
-        thread.start()
         with mock.patch.object(launcher, "start_on_demand_listener") as start:
-            self.assertEqual(0, on_demand.run(port, load=load))
-        thread.join(10)
-        waking[0].close()
+            status, port = _run_with_client(self.directory, load)
+        self.assertEqual(0, status)
         load.assert_not_called()
         start.assert_called_once_with(str(self.directory), port)
-        # The port is free for the release that took over.
-        with socket.socket() as probe:
-            probe.bind(("127.0.0.1", port))
+        # A replacement listener must be able to serve here. Match its socket
+        # policy: a plain bind on POSIX can fail until TIME_WAIT expires even
+        # though the old listener closed and the replacement can already listen.
+        with on_demand._bind(port) as replacement:
+            self.assertEqual(("127.0.0.1", port), replacement.getsockname())
+            with socket.create_connection(replacement.getsockname(), timeout=2):
+                pass
 
     def test_a_process_waiting_for_a_taken_port_follows_too(self) -> None:
         self.name_release(str(self.directory / "newer" / "valkama.py"))
@@ -559,7 +673,7 @@ class ChildWindowTests(unittest.TestCase):
 class DoctorTests(unittest.TestCase):
     def test_one_line_says_whether_login_starts_the_listener(self) -> None:
         for state, status, code in (
-            ("disabled", "ok", "autostart-off"),
+            ("disabled", "off", "autostart-off"),
             ("enabled", "ok", "autostart-on"),
             ("stale", "warn", "autostart-stale"),
             ("foreign", "warn", "autostart-foreign"),

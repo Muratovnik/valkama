@@ -34,6 +34,7 @@ import type { ViewSort } from '@/widgets/work-item-views/utils/workOrder.ts'
 import { useWorkFilter } from '@/features/work-filter/useWorkFilter.ts'
 
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
+import { WORK_COMMANDS } from '@/entities/work-item/utils/workCommands.ts'
 import { EMPTY_WORK_FILTER } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 
@@ -79,6 +80,7 @@ const props = defineProps<{
   /** The planning space the views are saved in. */
   viewPlace: string
   writable: boolean
+  bulk?: boolean
   /** The groupings the view on the stage offers: the board's unless it says. */
   groupings?: readonly ViewGrouping[]
   /** The space is being read, so the bar has nothing to count yet and says no number. */
@@ -88,11 +90,13 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  'bulk': []
   'create': []
   'exit-chain': []
   /** Search every project for the filter's text, from the last row of its menu. */
   'find': [text: string]
   'group': [grouping: ViewGrouping]
+  'help': []
   'sort': [sort: ViewSort]
   /** A saved view chosen: the address state it keeps. */
   'state': [state: Record<string, string | number | boolean>]
@@ -102,6 +106,10 @@ const emit = defineEmits<{
 const filter = defineModel<WorkFilter>('filter', { required: true })
 
 const { t } = useI18n()
+
+const createHint = computed(() =>
+  t('workCommands.createHint', { key: WORK_COMMANDS.create.keys[0] }),
+)
 
 const VIEW_MODES: readonly PlanningViewMode[] = ['kanban', 'list', 'graph']
 const viewSegments = computed(() =>
@@ -153,6 +161,7 @@ const chips = useTemplateRef<{ focusLast: () => boolean }>('chips')
 function focusChips() {
   chips.value?.focusLast()
 }
+defineExpose({ focusField })
 </script>
 
 <template>
@@ -180,11 +189,14 @@ function focusChips() {
         @update:model-value="pickView"
       />
       <PlanningViewMenu
+        :bulk="bulk"
         :grouping="grouping"
         :groupings="groupings"
         :place="viewPlace"
         :sort="sort ?? null"
         :state="routeState"
+        @bulk="emit('bulk')"
+        @help="emit('help')"
         @group="(value) => emit('group', value)"
         @sort="(value) => emit('sort', value)"
         @state="(state) => emit('state', state)"
@@ -217,14 +229,14 @@ function focusChips() {
       </FacetFilter>
       <VButton
         v-if="writable"
-        v-tooltip.clipped="t('workItem.create')"
+        v-tooltip.detail="createHint"
         class="workspace-action"
         variant="primary"
         reach
         @click="emit('create')"
       >
         <span aria-hidden="true">+</span
-        ><span class="workspace-action-text">{{ t('workItem.create') }}</span>
+        ><span class="workspace-action-text">{{ t(WORK_COMMANDS.create.label) }}</span>
       </VButton>
     </div>
     <div class="workspace-status">

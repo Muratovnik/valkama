@@ -2,12 +2,14 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import AppBuildNotice from '@/app/components/AppBuildNotice.vue'
 import AppContextBar from '@/app/components/AppContextBar.vue'
 import AppDocumentPage from '@/app/components/AppDocumentPage.vue'
 import AppModuleStage from '@/app/components/AppModuleStage.vue'
 import AppNotice from '@/app/components/AppNotice.vue'
 import AppRequestsHub from '@/app/components/AppRequestsHub.vue'
 import AppRouteRecovery from '@/app/components/AppRouteRecovery.vue'
+import { requestWindowTitle } from '@/app/composables/requestWindowTitle.ts'
 import { useAlertPresence } from '@/app/composables/useAlertPresence.ts'
 import { useAppDocuments } from '@/app/composables/useAppDocuments.ts'
 import { useAppReferenceLinks } from '@/app/composables/useAppReferenceLinks.ts'
@@ -32,14 +34,18 @@ import DocumentDrawer from '@/widgets/document-viewer/components/DocumentDrawer.
 import GlobalWorkFinder from '@/features/global-find/GlobalWorkFinder.vue'
 import { provideOpenNotice } from '@/features/session-open/openNotice.ts'
 import SessionContext from '@/features/session-open/SessionContext.vue'
+import TranscriptPanel from '@/features/session-open/TranscriptPanel.vue'
 import SpaceWindow from '@/features/space-window/SpaceWindow.vue'
 import WorkItemLinkPanel from '@/features/work-item-link/WorkItemLinkPanel.vue'
 
 import type { PlanningConnectionState } from '@/shared/api/planningApi.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
+import type { ModuleId } from '@/shared/api/platformModuleContract.ts'
+import { inPrimaryStore, resolvePlanningRouteSelection } from '@/shared/api/platformPlanningRefs.ts'
 import { failureMessage } from '@/shared/api/typedFailure.ts'
 import type { TypedFailure } from '@/shared/api/typedFailure.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { provideSpaceNames } from '@/shared/lib/spaceNames.ts'
 import ReferencePreview from '@/shared/ui/ReferencePreview.vue'
 import TooltipHost from '@/shared/ui/TooltipHost.vue'
@@ -206,6 +212,34 @@ const contextTitle = computed(() => {
   if (entryRestorePending.value) return ''
   return routeLost.value ? t('platform.route.lostTitle') : moduleTitle.value
 })
+// A late card close can overlap a new route. Only use an item in the new route's space.
+const selectedItem = computed(() => {
+  if (!moduleStage.value?.openCardId || route.value.module_id !== 'planning') return null
+  const { entity, scope } = route.value
+  const selection = resolvePlanningRouteSelection(
+    entity,
+    scope.kind === 'space' ? scope.space_ref : undefined,
+  )
+  return selection.status === 'ready' ? selection.work_item_ref : null
+})
+watch(
+  () => {
+    return documentPage.value === null
+      ? requestWindowTitle(
+          pendingRequestCount.value,
+          selectedItem.value?.reference ?? contextTitle.value,
+        )
+      : null
+  },
+  (title) => {
+    if (title !== null) document.title = title
+  },
+  { immediate: true },
+)
+const hideProjects = computed(() => activeModule.value === 'settings')
+const hideScopes = computed(
+  () => hideProjects.value && route.value.state?.section !== 'participation',
+)
 const barScope = computed(() => (entryRestorePending.value ? null : operatingScope.value))
 /**
  * The spaces the bar names a scope by, or null until the context and the module list have
@@ -216,6 +250,23 @@ const barSpaces = computed(() =>
     ? null
     : (contextReady.value?.spaces ?? []),
 )
+/** A route may name a missing task. Offer actions only once its card has resolved. */
+const finderCard = computed(() => {
+  const item = selectedItem.value
+  return item
+    ? { ...item, writable: inPrimaryStore(primaryWriteScopeId.value, item.space_ref.data_scope_id) }
+    : null
+})
+
+function createFromFinder() {
+  if (moduleStage.value?.openComposer()) finderOpen.value = false
+}
+
+function navigateFromFinder(module: ModuleId) {
+  finderOpen.value = false
+  switchModule(module)
+}
+
 const contextBar = useTemplateRef<{ chooseSpace: () => void }>('contextBar')
 /** An address that can only be left by choosing a space opens that choice in the bar. */
 const chooseSpace = () => contextBar.value?.chooseSpace()
@@ -244,7 +295,7 @@ function openEntity(entity?: EntityRef) {
   })
 }
 
-const { openSession, sessionContext } = useSessionOpening({
+const { openSession, sessionContext, sessionActor } = useSessionOpening({
   contextReady,
   moduleRegistrations,
   modulesSettled,
@@ -262,6 +313,24 @@ const { documentView, openDocument } = useAppDocuments([
 // What a path written in free text can do from here: see the composable.
 useDocumentOpening(say, openDocument)
 provideOpenNotice(say)
+const transcript = provideTranscriptOpening(
+  (actor) => void openSession(actor.session_id, false, actor),
+  () => t('textLinks.openSession'),
+)
+const sessionTranscriptAllowed = computed(() => {
+  const primary = contextReady.value?.primary.data_scope_id
+  if (!primary || finderCard.value?.writable === false) return false
+  const scope = operatingScope.value
+  if (scope.kind === 'space' && scope.space_ref.data_scope_id !== primary) return false
+  const origin = sessionContext.value?.space_root?.resource_ref
+  if (!origin) return true
+  const selection = resolvePlanningRouteSelection(origin)
+  return (
+    selection.status === 'ready' &&
+    !selection.work_item_ref &&
+    selection.space_ref?.data_scope_id === primary
+  )
+})
 // References written in free text, anywhere in the shell: see the composable.
 useAppReferenceLinks({
   spaces: () => contextReady.value?.spaces ?? [],
@@ -280,6 +349,7 @@ usePlatformEntryRestore({
   modulesSettled,
   entryRestorePending,
   blocked: routeBlocked,
+  notifyFallback: (reason) => say(t(`workFilterRestore.${reason}`), 'done'),
   defaultRoute: DEFAULT_ROUTE,
   writeRoute: moveRoute,
 })
@@ -315,10 +385,13 @@ usePlatformEntryRestore({
     />
 
     <div class="app-main">
+      <AppBuildNotice />
       <AppContextBar
         ref="contextBar"
         :title="contextTitle"
         :scope="barScope"
+        :hide-scopes="hideScopes"
+        :hide-projects="hideProjects"
         :spaces="barSpaces"
         @scope="switchScope"
       />
@@ -374,9 +447,16 @@ usePlatformEntryRestore({
         />
       </div>
 
+      <TranscriptPanel
+        v-if="transcript"
+        :target="transcript"
+        @close="transcript = null"
+      />
       <SessionContext
         v-if="sessionContext"
         :context="sessionContext"
+        :actor="sessionActor"
+        :transcript-allowed="sessionTranscriptAllowed"
         @close="sessionContext = null"
       />
     </div>
@@ -386,6 +466,11 @@ usePlatformEntryRestore({
     :open="finderOpen"
     :text="finderText"
     :spaces="contextReady?.spaces ?? []"
+    :modules="modules"
+    :current="finderCard"
+    :create-place="moduleStage?.createPlace ?? ''"
+    @create="createFromFinder"
+    @navigate="navigateFromFinder"
     @close="finderOpen = false"
     @select="openTarget"
   />
@@ -403,10 +488,13 @@ usePlatformEntryRestore({
     v-if="documentPage === null"
     :view="documentView"
   />
-  <AppDocumentPage
+  <div
     v-else
-    :address="documentPage"
-  />
+    class="standalone-document"
+  >
+    <AppBuildNotice />
+    <AppDocumentPage :address="documentPage" />
+  </div>
   <!-- Beside the overlays rather than in the workspace, whose containment would hold it under
        them: a press inside a card or a dialog says what it did here. -->
   <AppNotice
@@ -420,6 +508,13 @@ usePlatformEntryRestore({
 </template>
 
 <style scoped>
+.standalone-document {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
 /* The workspace, as a panel lying on the chrome. One outside corner — where
    the rail and the context bar hand over — is rounded, and the two edges that
    meet there carry the hairline. The other three sides run to the window, so

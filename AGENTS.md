@@ -135,8 +135,9 @@ schema but its own. Installing a commit that raises the store schema therefore
 stops every session at its next open of the store, and a store Valkama 2.9 left
 needs `valkama migrate work-model` once, run with every session stopped; it takes
 the verified recovery point `pre3.0` first. A store Valkama 3.0 left needs
-`valkama migrate 3.1` the same way, after the recovery point `pre3.1`; a later raise
-of the 3.1 line appends its step to `store.LINE_3_1_STEPS`, which both commands take.
+`valkama migrate 3.1` the same way, after the recovery point `pre3.1`, and one Valkama
+3.1 left, or one from the schema-33 preview, needs `valkama migrate 3.2`, after `pre3.2`. A raise after 3.1.0 appends its
+step to `store.LINE_3_2_STEPS`, which `migrate 3.2` and both earlier commands take.
 Treat that install and that command as one migration and give them the same backup
 and rollback. Only the
 managed launcher shim records the current release entry point and interpreter.
@@ -286,6 +287,12 @@ test reads is not a document, and its change runs `handoff` as code does:
 `python tests/affected.py BASE..HEAD --list --why` names; `DESIGN.md` is read
 in `web/` too).
 
+Before the first recorded integration step, the integrator prepares the web
+bundle on the integrated head. If a build input changed, follow the preparation
+and clean-tree checks in `.agents/rules/quality-gates.md` first. Start the
+record on the resulting commit, including any `build(web)` commit. The build
+in the list below verifies that the committed bundle is reproducible.
+
 - The `integration` list. For Valkama changes run:
 
 ```powershell
@@ -297,7 +304,7 @@ typos
 vulture server tests valkama.py vulture_whitelist.py --min-confidence 60
 mypy
 lint-imports --cache-dir .cache/import-linter
-semgrep scan --config p/python --config p/security-audit --metrics off --error server valkama.py
+semgrep scan --config p/python --config p/security-audit --metrics off --error --strict --timeout 30 server valkama.py
 python tests/parallel.py --coverage
 python -m coverage report
 python windows/release.py coverage-margin
@@ -361,13 +368,17 @@ explicitly authorizes that hook mutation and its rollback:
   The runner, `npm test` and the whole `unittest` suite go through the
   machine's heavy-process gate, with the kinds `.heavy-gate.toml` declares: in
   an agent's session a run that finds no room exits 75, and
-  `HEAVY_GATE_WAIT=1` makes it wait.
+  `HEAVY_GATE_WAIT=1` makes it wait. Both `tests/isolated.py gates` and
+  `windows/release.py check` wait by default unless you set `HEAVY_GATE_WAIT=0`.
   A defect that depends on a neighbouring worktree shows up only at this run.
 - When the work is split across parallel worktrees of this repository, each
   worktree is made with `python tests/worktree.py add`, which links its
   `web` and `desktop` `node_modules` to the main checkout's where the lockfile
-  is the same byte for byte, and removed with `python tests/worktree.py
-  remove`, which takes the links out first and moves the records made at main's
+  is the same byte for byte. It also links each missing Python environment
+  (`.venv`, `.venv-semgrep`) whose requirements file matches byte for byte.
+  Before changing pins, remove only that link and build a private environment.
+  Remove the worktree with `python tests/worktree.py remove`, which takes
+  the links out first and moves the records made at main's
   head into the main checkout's `tmp/records/`. `npm ci` runs only in a package
   with no link: through one it empties the modules of every checkout sharing
   them. The runners refuse a worktree with a copy where a link was due.

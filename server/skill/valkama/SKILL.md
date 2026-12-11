@@ -1,6 +1,6 @@
 ---
 name: valkama
-description: Track work in a Valkama planning space through the Valkama MCP tools — find or file the work item for a change, claim it, keep its checklist, refs and links, merge duplicates, block it, ask the owner a question, file a finding for triage, and close it with a summary. Use when a task names Valkama or a Valkama work item (a reference such as MAIN-12 in a Valkama space), calls a Valkama planning tool (claim_work_item, apply_work_item_changes and the rest), when the owner's instructions say to track work in Valkama or the owner asks for a triage review, and when a subagent without those tools must report its work for the item. Not for other trackers such as GitHub issues, Jira or Linear, a client's own session task list, or writing a plan document.
+description: Search Valkama before filing work. Claim the task for a change. A lookup alone needs no claim. Track checklists, refs and links, merge duplicates, block work, ask the owner, file findings for triage and close with a summary. Use when a task names Valkama or a Valkama work item (a reference such as MAIN-12 in a Valkama space), calls a Valkama planning tool (claim_work_item, apply_work_item_changes and the rest), when the owner's instructions say to track work in Valkama or the owner asks for a triage review, and when a subagent without those tools must report its work for the item. Not for other trackers such as GitHub issues, Jira or Linear, a client's own session task list, or writing a plan document.
 ---
 
 # Valkama planning
@@ -71,8 +71,8 @@ splitting one or a part off it, or handing items to other agents.
    atomic and refuses naming the holder when someone else has the item. It also
    starts the work, moving a triage, deferred or ready task to the first active
    state (the acknowledgement's `started` says so): send no transition to start.
-   Read the instructions of each root the answer's `project_roots` names before
-   you edit it. A goal or stage is never claimed: claim a task under it.
+   Read each `project_roots` directory's instructions before editing. Coordinate `file_overlaps`
+   with their holders. A goal or stage is never claimed: claim a task under it.
 
 The holder is the session your client proved, written as
 `claim_ref: "codex (session <id>)"`; `author` is the name the history records
@@ -175,7 +175,7 @@ text of one the item has keeps its id, claim and tick. Add steps with
 `checklist_add: {"items": ["…"], "after": "<item_id>"}` (the end without `after`),
 sending none of the item's; the acknowledgement lists each step's `item_id`. Tick a step by its `item_id` in the batch's `checklist_ticks`,
 and `done: false` reopens it. Leaving out a claimed or completed step is refused
-unless `force`, which discards its state.
+unless `force`, which discards its state. [Attach check receipts or a reason to skip](references/tools.md#verification-evidence) before review.
 
 **Shared items.** When agents split one item, each claims its step with
 `claim_work_item_checklist_item` before working on it and ticks it when done.
@@ -287,22 +287,14 @@ root's `comment_id` back to the agent that delegated.
 one button: see [the tool reference](references/tools.md#comments-and-threads).
 
 **Telling another item.** A number in a text is a link and tells nobody. To tell
-the work on another item, name it in `mentions`: the batch's `comment`,
-`comments`, `summary` and `update` with a `description` take up
-to 5 references, on a root or a reply, and a session names one item at most 3 times
-an hour (`mention_limit` refuses the fourth: write once on that item instead). A
-summary or a description saved again tells only the items the text it replaces did
-not name, so rewriting one wakes nobody twice. The text stays where it is, each
-item named keeps a record of it that its `mentions` part reads, and every comment
-lists the items it told in its own `mentions`. The answer says, per item, who
-holds it in `holders`, and in `told` why nobody will hear it: no holder yet (it
-waits for whoever takes the item), the item is closed, or the call proved no
-session. Naming the item written on, or an item twice, is refused. Tell an item
-only with news for the work there.
+the work on another item, name it in `mentions`, as [the tool reference](references/tools.md#telling-another-item)
+says, and only with news for the work there.
 
 **Asking another session.** When you need another session's answer before you go on — a choice,
 a yes or no — ask it with `addressees`, as [the tool reference](references/tools.md#asking-another-session)
 says. To talk a question over with another session and settle it together, follow [the discussion protocol](references/discussion.md).
+
+**Waiting for something.** To be woken once when an item reaches a state, a question is answered, a day comes or a process signals, set a `watch`: see [watches](references/watches.md).
 
 **Resolved threads.** The batch's `resolutions` mark a thread's root resolved
 with a one-line decision, and `reopen: true` removes the mark, up to 100 roots in
@@ -399,13 +391,12 @@ a comment. A transition to a blocked state is refused without a reason.
 `create_work_item_request` puts a typed `question` or `decision` on the item,
 with a `prompt` and up to 40 `fields` (`text`, `choice`, `multi_choice`,
 `boolean` or `verdict`). An option may add a markdown `description` of what
-choosing it means, and `recommended`: at most one in a `choice`, any number in a
-`multi_choice`. A field may add a markdown `description`, a `group` (the heading
-its section stands under; the fields of one group stand together) and `under`
-(below); a `verdict` may add `recommended`: `accept`, `later` or `reject`.
-Whenever you recommend an option or a verdict, give `why` beside it: markdown on
-why that one, which the owner reads by pointing at the recommendation. It is
-taken only beside `recommended` (true on an option).
+choosing it means, and `recommended`: at most one in a `choice`. A field may add a
+`description`, a `group` (its section's heading) and `under` (below); a `verdict`
+may add `recommended`: `accept`, `later` or `reject`. Whenever you recommend, give
+`why` beside it: markdown on why that one, read by pointing at the recommendation.
+An option of a `choice` may carry the Valkama writes the owner's choice of it makes:
+[options that carry writes](references/tools.md#options-that-carry-writes).
 
 A review of many points is one `verdict` field per proposal: see
 [the tool reference](references/tools.md#a-review-of-many-points).

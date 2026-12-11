@@ -11,13 +11,15 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from urllib.parse import quote
 
 from server import http_surface, processes, refs, store
-from server.planning import model
+from server.planning import commits, model, service
 from server.projects import project_registry
 from tests import SUITE_STORE
 from tests.registry_fixtures import project_entry, registry_bytes
@@ -91,6 +93,149 @@ class ShowCommitTests(unittest.TestCase):
         handler._send = lambda code, body, _content_type: captured.update(code=code, body=body)
         handler.do_GET()
         return int(captured["code"]), bytes(captured["body"])
+
+    def attach_commit(self, revision: str) -> None:
+        conn = store.connect()
+        try:
+            service.create_planning_space(conn, name="Example", key="EX")
+            item = service.create_work_item(conn, space="EX", title="Check a change")
+            commits.attach(conn, item["reference"], "alpha", revision)
+            service.create_work_item(conn, space="EX", title="Another card")
+            self.owner_id, self.sibling_id = (
+                row[0]
+                for row in conn.execute("SELECT work_item_id FROM work_items ORDER BY number")
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def test_patch_only_for_an_attached_pair_and_a_path_in_that_commit(self) -> None:
+        self.git(self.project, "config", "log.showRoot", "false")
+        with self.registry():
+            url = f"/api/commit?repository=alpha&hash={self.commit}&view=changes"
+            self.assertEqual(400, self.get(url)[0])
+            self.attach_commit(self.commit)
+            self.assertEqual(400, self.get(url)[0])
+            wrong = url + "&item=" + self.sibling_id
+            self.assertEqual(400, self.get(wrong)[0])
+            self.assertEqual(400, self.get(wrong + "&file=notes.md")[0])
+            url += "&item=" + self.owner_id
+            code, body = self.get(url)
+            self.assertEqual(200, code, body)
+            listing = json.loads(body)
+            self.assertEqual(["notes.md"], listing["files"])
+            self.assertRegex(listing["file_ids"][0], r"^[0-9a-f]{64}$")
+            self.assertEqual("", listing["base"])
+            self.assertNotIn("patch", listing)
+            self.assertEqual(400, self.get(url.replace("alpha", "beta"))[0])
+            self.assertEqual(400, self.get(url.replace(self.commit, self.commit[:8]))[0])
+            for path in ("../notes.md", ":/", "--stat", "notes.*", ".git/config"):
+                self.assertEqual(400, self.get(url + "&file=" + quote(path))[0], path)
+            code, body = self.get(url + "&file=notes.md")
+        self.assertEqual(200, code, body)
+        self.assertIn("+alpha", json.loads(body)["patch"])
+
+    @unittest.skipIf(os.name == "nt", "requires arbitrary bytes in file names")
+    def test_one_undecodable_name_leaves_the_other_changes_readable(self) -> None:
+        raw_name = os.fsdecode(b"bad-\xff")
+        (Path(self.project) / raw_name).write_bytes(b"cannot read by name")
+        (Path(self.project) / "ok.txt").write_bytes(b"readable")
+        self.git(self.project, "add", ".")
+        self.git(
+            self.project,
+            "-c",
+            "user.name=Test User",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--quiet",
+            "-m",
+            "two paths",
+        )
+        revision = self.git(self.project, "rev-parse", "HEAD")
+        with self.registry():
+            self.attach_commit(revision)
+            url = f"/api/commit?repository=alpha&hash={revision}&view=changes&item={self.owner_id}"
+            listing = json.loads(self.get(url)[1])
+            self.assertTrue(listing["truncated"])
+            self.assertEqual(["ok.txt"], listing["files"])
+            self.assertIn("+readable", json.loads(self.get(url + "&file=ok.txt")[1])["patch"])
+
+    def test_credential_files_and_sensitive_lines_are_not_returned(self) -> None:
+        root = Path(self.project)
+        token = secrets.token_hex(16)
+        (root / ".env.local").write_text(f"DEMO={token}")
+        (root / "example.txt").write_text(f"Authorization: Bearer {token}")
+        (root / "data.txt").write_text(f'{{"client_secret": "{token}"}}')
+        (root / "visible.txt").write_text("ordinary text")
+        self.git(self.project, "add", "-f", ".env.local", "example.txt", "data.txt", "visible.txt")
+        self.git(
+            self.project,
+            "-c",
+            "user.name=Test User",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--quiet",
+            "-m",
+            "fixture",
+        )
+        with self.registry():
+            revision = self.git(self.project, "rev-parse", "HEAD")
+            self.attach_commit(revision)
+            url = f"/api/commit?repository=alpha&hash={revision}&view=changes&item={self.owner_id}"
+            listing = json.loads(self.get(url)[1])
+            self.assertTrue(listing["truncated"])
+            self.assertNotIn(".env.local", listing["files"])
+            for name in [".env.local", "example.txt", "data.txt"]:
+                status, body = self.get(url + "&file=" + name)
+                self.assertEqual(400, status)
+                self.assertNotIn(token.encode(), body)
+            self.assertIn(b"ordinary text", self.get(url + "&file=visible.txt")[1])
+
+    def test_one_literal_file_even_with_other_commits_and_uncommitted_edits(self) -> None:
+        def save(subject: str) -> str:
+            self.git(self.project, "add", ".")
+            self.git(
+                self.project,
+                "-c",
+                "user.name=Test User",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-m",
+                subject,
+            )
+            return self.git(self.project, "rev-parse", "HEAD")
+
+        root = Path(self.project)
+        (root / "other.txt").write_bytes(b"unrelated\n")
+        base = save("unrelated")
+        name = "заметка [1].txt"
+        (root / name).write_bytes(b"expected\n")
+        (root / "заметка 1.txt").write_bytes(b"not this file\n")
+        (root / "picture.bin").write_bytes(b"image\0bytes")
+        (root / "many.txt").write_bytes(b"x" * 300000)
+        revision = save("selected")
+        (root / name).write_bytes(b"unsaved\n")
+        with self.registry():
+            self.attach_commit(revision)
+            url = f"/api/commit?repository=alpha&hash={revision}&view=changes&item={self.owner_id}"
+            code, body = self.get(url)
+            self.assertEqual(200, code, body)
+            self.assertEqual(base, json.loads(body)["base"])
+            self.assertEqual(400, self.get(url + "&file=other.txt")[0])
+            patch = json.loads(self.get(url + "&file=" + quote(name))[1])["patch"]
+            self.assertIn("+expected", patch)
+            self.assertNotIn("unsaved", patch)
+            self.assertNotIn("not this file", patch)
+            binary = json.loads(self.get(url + "&file=picture.bin")[1])
+            self.assertTrue(binary["binary"])
+            self.assertEqual("", binary["patch"])
+            large = json.loads(self.get(url + "&file=many.txt")[1])
+            self.assertTrue(large["truncated"])
+            self.assertLess(len(large["patch"]), 300000)
+        self.assertEqual(b"unsaved\n", (root / name).read_bytes())
 
     def test_a_commit_is_shown_from_its_projects_root_alone(self) -> None:
         # The other registered repository is never asked, though it is a repository too.

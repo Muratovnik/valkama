@@ -15,7 +15,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useSessionUsage } from '@/widgets/work-item-inspector/utils/useSessionUsage.ts'
-import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
+import { saysAnything, useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
 import { timelineDays, timelinePageAddress } from '@/shared/api/analyticsAddress.ts'
 
@@ -35,6 +35,11 @@ export function useSessionAllTime(options: {
 
   function rows(session: string) {
     const usage = read.answers.value.get(session) ?? null
+    if (usage?.mcp?.writes && !saysAnything({ ...usage, seconds: usage.agent_seconds }))
+      return [
+        { key: 'mcp', name: t('mcpActivity.writes'), text: String(usage.mcp.writes) },
+        { key: 'coverage', name: t('mcpActivity.coverage'), text: t('mcpActivity.noMeter') },
+      ]
     return [
       {
         key: 'agents',
@@ -66,13 +71,16 @@ export function useSessionAllTime(options: {
         ? [{ key: 'failed', name: t('analytics.detail.allTimeFailed'), text: '' }]
         : each,
       names: each.map((row) => row.name),
-      about: [t('workItem.usage.backgroundNote')],
-      timelineHref: usage
-        ? timelinePageAddress(
-            { scope: 'session', references: [usage.session_id] },
-            timelineDays(usage.first_at, usage.last_at),
-          )
-        : '',
+      about: each.some((row) => row.key === 'background')
+        ? [t('workItem.usage.backgroundNote')]
+        : [],
+      timelineHref:
+        usage && !(usage.mcp?.writes && !saysAnything({ ...usage, seconds: usage.agent_seconds }))
+          ? timelinePageAddress(
+              { scope: 'session', references: [usage.session_id] },
+              timelineDays(usage.first_at, usage.last_at),
+            )
+          : '',
     }
   })
 }

@@ -34,7 +34,7 @@ async function openDiagnostics(page: Page, width: number) {
     .getByRole('tablist', { name: 'Settings section' })
     .getByRole('tab', { name: 'Diagnostics' })
     .click()
-  await expect(page.locator('.health-level').first()).toBeVisible()
+  await expect(page.locator('.health-finding').first()).toBeVisible()
 }
 
 /**
@@ -76,8 +76,8 @@ for (const width of WIDTHS)
     const toggles = page.locator(
       '.installation-health [aria-expanded], .installation-health summary',
     )
-    // «Passed checks» and the technical details of each finding.
-    await expect(toggles).toHaveCount(3)
+    // Each actionable finding offers details. Passed results are visible as soon as the report arrives.
+    await expect(toggles).toHaveCount(2)
     const read: Awaited<ReturnType<typeof readToggle>>[] = []
     for (const toggle of await toggles.all()) read.push(await readToggle(toggle))
     const weights = read.flatMap((toggle) => toggle.weights)
@@ -101,7 +101,7 @@ for (const width of WIDTHS)
 test('the time of the check is set in the type of the counts beside it', async ({ page }) => {
   await openDiagnostics(page, 1280)
   const sizes = await page.evaluate(() =>
-    ['.health-checked', '.health-countline', '.health-detail'].map(
+    ['.health-checked', '.health-countline'].map(
       (selector) => getComputedStyle(document.querySelector(selector) as Element).fontSize,
     ),
   )
@@ -114,16 +114,15 @@ for (const width of WIDTHS)
   test(`the diagnostics levels start on one edge at ${width}px`, async ({ page }) => {
     await openDiagnostics(page, width)
     const passed = page.locator('.health-passed')
-    await passed.locator('[aria-expanded], summary').first().click()
     await expect(passed.locator('.health-passed-title').first()).toBeVisible()
     const edges = await page.evaluate(() =>
       [
-        '.health-section-head .section-heading',
-        '.health-level-head .health-level-state',
+        '.health-attention > .section-heading',
+        '.health-passed > .section-heading',
         '.health-finding .health-finding-state',
         '.health-finding .health-detail',
         '.health-passed-title',
-        '.health-passed [aria-expanded] svg',
+        '.health-passed-grid',
       ].flatMap((selector) =>
         [...document.querySelectorAll(selector)].map((element) => ({
           what: selector,
@@ -131,7 +130,7 @@ for (const width of WIDTHS)
         })),
       ),
     )
-    expect(edges.length).toBeGreaterThanOrEqual(8)
+    expect(edges.length).toBeGreaterThanOrEqual(7)
     const lefts = edges.map(({ left }) => left)
     expect(Math.max(...lefts) - Math.min(...lefts), JSON.stringify(edges)).toBeLessThanOrEqual(1)
   })
@@ -207,24 +206,28 @@ for (const width of WIDTHS)
 // A narrow workspace stacks a passed check's words under its name and a technical value under
 // its term. The stacking rule lost to the nested rule of two columns, so at a phone's width
 // «Schema 5 is supported by this build» was set a few letters to a line beside its name.
-test('the diagnostics rows stack their two cells at 390px', async ({ page }) => {
+test('technical terms and values stack, and passed levels share one column at 390px', async ({
+  page,
+}) => {
   await openDiagnostics(page, 390)
-  await page.locator('.health-passed').getByRole('button').click()
   await page.locator('.health-technical').first().getByRole('button').click()
   await expect(page.locator('.health-passed-row').first()).toBeVisible()
-  const rows = await page
-    .locator('.health-passed-row, .installation-health .health-technical-row')
-    .evaluateAll((all) =>
-      all.map((row) => {
-        // A row's two cells: a technical row's term and value, a passed check's state and
-        // what it found.
-        const cell = (selector: string) => row.querySelector(selector)?.getBoundingClientRect()
-        const first = cell('dt, [data-dimension]')
-        const second = cell('dd, .health-passed-detail')
-        if (!first || !second) throw new Error(`${row.className}: a cell is missing`)
-        return { row: row.className, apart: Math.round(Math.abs(second.left - first.left)) }
-      }),
-    )
+  const rows = await page.locator('.installation-health .health-technical-row').evaluateAll((all) =>
+    all.map((row) => {
+      // A row's two cells: a technical row's term and value, a passed check's state and
+      // what it found.
+      const cell = (selector: string) => row.querySelector(selector)?.getBoundingClientRect()
+      const first = cell('dt')
+      const second = cell('dd')
+      if (!first || !second) throw new Error(`${row.className}: a cell is missing`)
+      return { row: row.className, apart: Math.round(Math.abs(second.left - first.left)) }
+    }),
+  )
+  expect(
+    await page
+      .locator('.health-passed-grid')
+      .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length),
+  ).toBe(1)
   expect(rows.length).toBeGreaterThanOrEqual(3)
   expect(rows.filter(({ apart }) => apart > 1)).toEqual([])
 })
@@ -269,22 +272,14 @@ for (const width of WIDTHS)
     page,
   }) => {
     await openDiagnostics(page, width)
-    const heading = page.locator('.health-section-head .section-heading').first()
     const finding = page.locator('.health-finding').first()
     await expect(finding.locator('.health-detail')).toBeVisible()
-    const cases = [
-      {
-        what: 'passed',
-        toggle: page.locator('.health-passed').getByRole('button').first(),
-        column: heading,
-      },
-      {
-        what: 'technical',
-        toggle: finding.locator('.health-technical').getByRole('button'),
-        column: finding.locator('.health-detail'),
-      },
-    ]
-    for (const { what, toggle, column } of cases) await expectFoldOnEdge(page, toggle, column, what)
+    await expectFoldOnEdge(
+      page,
+      finding.locator('.health-technical').getByRole('button'),
+      finding.locator('.health-detail'),
+      'technical',
+    )
   })
 
 const SECTIONS = { en: 'Settings section', ru: 'Раздел настроек' } as const

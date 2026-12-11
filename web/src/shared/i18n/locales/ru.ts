@@ -11,28 +11,32 @@ import { connectionMessages } from '@/shared/i18n/connectionMessages.ts'
 import { decisionPointMessages } from '@/shared/i18n/decisionPointMessages.ts'
 import { decisionsMessages } from '@/shared/i18n/decisionsMessages.ts'
 import { discussionThreadMessages } from '@/shared/i18n/discussionThreadMessages.ts'
+import { doctorArchiveMessages } from '@/shared/i18n/doctorArchiveMessages.ts'
 import { doctorCommitMessages } from '@/shared/i18n/doctorCommitMessages.ts'
 import { doctorDesktopMessages } from '@/shared/i18n/doctorDesktopMessages.ts'
 import { doctorLoginMessages } from '@/shared/i18n/doctorLoginMessages.ts'
 import { doctorProjectMessages } from '@/shared/i18n/doctorProjectMessages.ts'
 import { doctorQuotaMessages } from '@/shared/i18n/doctorQuotaMessages.ts'
+import { doctorUsageMessages } from '@/shared/i18n/doctorUsageMessages.ts'
+import { doctorViewMessages } from '@/shared/i18n/doctorViewMessages.ts'
 import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
 import { graphEdgeLabelMessages } from '@/shared/i18n/graphEdgeLabelMessages.ts'
 import { graphFrameMessages } from '@/shared/i18n/graphFrameMessages.ts'
 import { inputRequestMessages } from '@/shared/i18n/inputRequestMessages.ts'
 import { listFindMessages } from '@/shared/i18n/listFindMessages.ts'
 import { liveWorkMessages } from '@/shared/i18n/liveWorkMessages.ts'
+import { mcpActivityMessages } from '@/shared/i18n/mcpActivityMessages.ts'
 import { memoryProviderMessages } from '@/shared/i18n/memoryProviderMessages.ts'
 import { mentionMessages } from '@/shared/i18n/mentionMessages.ts'
 import { openMessages } from '@/shared/i18n/openMessages.ts'
 import { pastedImageMessages } from '@/shared/i18n/pastedImageMessages.ts'
 /* Русский каталог; tests/i18n.test.ts проверяет совпадение ключей. */
-import { platformIntegrationMessages } from '@/shared/i18n/platformIntegrationMessages.ts'
+import { platformMessages } from '@/shared/i18n/platformMessages.ts'
 import { richTextMessages } from '@/shared/i18n/richTextMessages.ts'
 import { settingsMessages } from '@/shared/i18n/settingsMessages.ts'
-import { shellScopeMessages } from '@/shared/i18n/shellScopeMessages.ts'
 import { spaceWindowMessages } from '@/shared/i18n/spaceWindowMessages.ts'
 import { timeMessages } from '@/shared/i18n/timeMessages.ts'
+import { transcriptMessages } from '@/shared/i18n/transcriptMessages.ts'
 import { treeRowMessages } from '@/shared/i18n/treeRowMessages.ts'
 import { viewMenuMessages } from '@/shared/i18n/viewMenuMessages.ts'
 import { volumesMessages } from '@/shared/i18n/volumesMessages.ts'
@@ -49,12 +53,78 @@ import { workItemLinkMessages } from '@/shared/i18n/workItemLinkMessages.ts'
 import { workItemNextStepMessages } from '@/shared/i18n/workItemNextStepMessages.ts'
 import { workItemPreviewMessages } from '@/shared/i18n/workItemPreviewMessages.ts'
 import { workItemUsageMessages } from '@/shared/i18n/workItemUsageMessages.ts'
+import { workItemWatchMessages } from '@/shared/i18n/workItemWatchMessages.ts'
 
 export const ru = {
+  buildNotice: {
+    available: 'Доступна новая сборка. В этом окне — {loaded}, на сервере — {available}.',
+    reload: 'Обновить окно…',
+    drafts: 'Сохраните черновики перед обновлением окна.',
+    confirm: 'Черновики сохранены, обновить',
+    later: 'Продолжить работу',
+  },
+  workFilterRestore: {
+    space: 'Прежнее пространство недоступно. Откройте одно из доступных.',
+    project: 'Прежний проект недоступен. Открыто его пространство.',
+    filter: 'Сохранённый фильтр прочитать не удалось. Открыта доска без фильтра.',
+  },
+  workBrief: {
+    title: 'Краткое задание',
+    destination: 'Связанная сессия: {session}',
+    preview: 'Текст для ручной передачи',
+    copy: 'Скопировать задание',
+    conditions: 'Открытые условия',
+    none: 'Открытых условий нет.',
+    more: 'Остальные условия — в карточке ({count}).',
+    next: 'Следующий шаг из выбранного отчёта: {next}',
+    check: 'Перед продолжением перечитайте актуальную карточку.',
+    copied: 'Задание скопировано.',
+    refused: 'Не удалось скопировать. Выделите текст и скопируйте вручную.',
+    changed: 'Пока черновик был открыт, карточка изменилась.',
+    refresh: 'Собрать заново из карточки',
+    emptySpace: 'В пространстве пока нет задач.',
+    emptyScope: 'В этой области пока нет задач.',
+    hidden: 'Условия скрыли все задачи ({count}).',
+  },
+  listVisit: {
+    previous: 'Предыдущая задача списка',
+    next: 'Следующая задача списка',
+    position: '{position} из {total}',
+    gone: 'Задача вышла из выборки',
+    changed: 'Часть задач вышла из выборки',
+  },
+  workTiming: { state: 'В состоянии {duration}', activity: 'Последнее событие {age}' },
+  triageReview: {
+    keep: 'Оставить в {state}',
+    position: '{reference} · {position} из {total}',
+    failed: 'Не удалось поставить отметку разбора.',
+  },
+  workCommands: {
+    createHint: 'Создать задачу · {key}, когда задача в фокусе',
+    help: 'Клавиши задач',
+    open: 'Открыть задачу в фокусе',
+    copyLink: 'Скопировать ссылку на задачу',
+    previous: 'Перейти к предыдущему элементу',
+    next: 'Перейти к следующему элементу',
+    first: 'Перейти к первому элементу',
+    last: 'Перейти к последнему элементу',
+    filter: 'Найти команду',
+    close: 'Закрыть справку по клавишам',
+    empty: 'Подходящих команд нет.',
+    horizontal: 'Перейти влево или вправо',
+    page: 'Перейти на страницу строк',
+    scope: {
+      kanban: 'Когда плитка в фокусе, ↑ и ↓ перемещают по колонке, а ← и → — между колонками.',
+      list: 'Когда строка в фокусе, ↑ и ↓ перемещают по списку. Enter открывает задачу.',
+      graph: 'Когда узел в фокусе, стрелки перемещают по графу в выбранном направлении.',
+    },
+  },
   workItemLink: workItemLinkMessages.ru.workItemLink,
   compose: workItemComposeMessages.ru.compose,
   history: activityMessages.ru.history,
   alerts: alertMessages.ru.alerts,
+  doctorView: doctorViewMessages.ru,
+  transcript: transcriptMessages.ru,
   open: openMessages.ru.open,
   time: timeMessages.ru.time,
   tree: treeRowMessages.ru.tree,
@@ -72,7 +142,25 @@ export const ru = {
   pastedImages: pastedImageMessages.ru.pastedImages,
   ...connectionMessages.ru,
   liveWork: liveWorkMessages.ru.liveWork,
+  reviewLines: {
+    choose:
+      'Выберите строку или выделите до 12 строк одной стороны. С клавиатуры используйте стрелки, с Shift — диапазон.',
+    old: 'До изменения',
+    new: 'После изменения',
+    remark: 'Замечание',
+    quote: 'Приложить выбранный код',
+    add: 'В подборку',
+    saved: 'Замечание в черновике этой вкладки.',
+    full: 'Сократите текст или уберите часть замечаний.',
+    drafts: 'Замечания к возврату',
+    include: 'Включить эту подборку при возврате',
+    remove: 'Убрать',
+    open: 'Показать из проверенной версии',
+    historical: 'Привязка устарела. Проверенный коммит больше не прикреплён к задаче.',
+    unavailable: 'Исходный фрагмент недоступен.',
+  },
   commits: workItemFactMessages.ru.commits,
+  mcpActivity: mcpActivityMessages.ru,
   analytics: analyticsMessages.ru.analytics,
   decisions: decisionsMessages.ru,
   decisionPoints: decisionPointMessages.ru,
@@ -93,103 +181,7 @@ export const ru = {
     unavailable:
       'Реестр разделов Valkama недоступен. Обновите страницу после переподключения локального сервиса.',
   },
-  platform: {
-    modules: {
-      planning: 'Работа',
-      sessions: 'Сессии',
-      analytics: 'Аналитика',
-      decisions: 'Решения агентов',
-      volumes: 'Объёмы',
-      improvements: 'Улучшения',
-      skills: 'Навыки',
-      memory: 'Память',
-      settings: 'Настройки',
-    },
-    navigation: {
-      groups: {
-        work: 'Работа',
-        understand: 'Анализ',
-        capabilities: 'Возможности',
-        system: 'Система',
-      },
-    },
-    scope: shellScopeMessages.ru.scope,
-    bindings: {
-      mapped: 'Связан',
-      missing: 'Не найден',
-      unbound: 'Не связан',
-      unavailable: 'Недоступен',
-    },
-    states: {
-      'loading': 'Загрузка',
-      'ready': 'Готово',
-      'empty': 'Здесь пока пусто',
-      'error': 'Не удалось загрузить представление',
-      'unavailable': 'Недоступно',
-      'permission-denied': 'Доступ запрещён',
-      'degraded': 'Показаны неполные данные',
-      'refreshing': 'Обновление…',
-      'contractInvalidDetail':
-        'Эта сборка не может прочитать ответ локального сервиса. Обновите или перезапустите Valkama и повторите.',
-    },
-    failures: {
-      contractInvalid:
-        'Эта сборка не может прочитать ответ локального сервиса. Перезапустите или обновите Valkama и повторите.',
-      dependencyUnavailable: 'Локальная зависимость этого представления недоступна.',
-      mutationFailed: 'Изменение не сохранено. Повторите после подключения локального сервиса.',
-      notFound: 'Такой записи нет: её удалили или адрес указывает не туда.',
-      permissionDenied: 'Локальный сервис отклонил этот запрос.',
-      requestFailed: 'Локальный сервис не завершил запрос.',
-      requestTimeout:
-        'Локальный сервис не ответил вовремя. Проверьте, что Valkama запущен, и повторите.',
-      sessionFeedFailed: 'Не удалось загрузить активность сессии.',
-      sessionsRequestFailed: 'Не удалось загрузить сессии.',
-      streamDisconnected: 'Поток обновлений сессий прерван.',
-      viewDownloadFailed:
-        'Эта часть интерфейса не загрузилась. Повторите; после обновления Valkama перезагрузите окно.',
-      unknown: 'Запрос завершился ошибкой (технический код: {code}).',
-    },
-    actions: {
-      retry: 'Повторить',
-      cancel: 'Отмена',
-      expand: 'Показать полностью',
-      collapse: 'Свернуть',
-      // Named by the server, not by any call site here: the Kernel builds
-      // `platform.actions.<permission_id>` from the adapter's declared
-      // permissions, so a reachability scan over this repository cannot see them.
-      relation: { attach: 'Привязать', remove: 'Удалить' },
-      resource: { open: 'Открыть' },
-    },
-    route: {
-      unknown: 'Раздел «{module}» не найден. Выберите раздел в навигации.',
-      unavailable: 'Раздел «{module}» не может открыть этот адрес в текущей рабочей области.',
-      invalid: 'Этот выбор нельзя открыть в текущем разделе.',
-      notFound: 'Раздел не найден: по этому адресу в Valkama ничего нет.',
-      lostTitle: 'Раздел не найден',
-      stateDropped: 'Настройки вида в адресе не прочитаны и сброшены — раздел открыт как обычно.',
-      queryDropped: 'Часть адреса не прочитана и отброшена — раздел открыт без неё.',
-    },
-    planning: shellScopeMessages.ru.planning,
-    sessionsScope: {
-      projectNote:
-        'Сессии показываются по всему парку агентов. Отдельного просмотра сессий проекта пока нет.',
-      showGlobal: 'Показать все сессии',
-    },
-    improvementsScope: {
-      projectNote:
-        'Улучшения пока ведутся на глобальном уровне. Отдельного просмотра для проекта нет.',
-      showGlobal: 'Показать все улучшения',
-    },
-    coreWrites: {
-      primaryOwnerRequired:
-        'Изменения карточек ядра здесь недоступны. Они включаются, только когда эта точная доска подтверждена как основное хранилище с правом записи; подключённые хранилища остаются только для чтения.',
-    },
-    activity: {
-      primaryBindingRequired:
-        'В этой записи активности нет идентификатора области данных. Её можно открыть только через одну точную привязку основного хранилища.',
-    },
-    integrations: platformIntegrationMessages.ru.integrations,
-  },
+  platform: platformMessages.ru,
   accessibility: {
     skipToContent: 'Перейти к основному содержимому',
   },
@@ -336,19 +328,14 @@ export const ru = {
     checking: 'Проверяем…',
     loadFailed: 'Не удалось получить отчёт о состоянии. Повторите проверку.',
     refreshFailed: 'Новую проверку завершить не удалось. Ниже остался предыдущий отчёт.',
-    summary: 'Требуют внимания: {attention} · пройдено: {passed}',
     lastChecked: 'Проверено {at}',
     attention: 'Требует внимания',
-    passedCount: 'Пройдено проверок: {count}',
-    action: 'Что сделать',
     technical: 'Технические детали',
     technicalCode: 'Код',
     technicalDetail: 'Ответ проверки',
     technicalFix: 'Техническая рекомендация',
-    allGood: 'Проблем нет',
-    allGoodDetail: 'Все выполненные проверки пройдены.',
     overall: {
-      ok: 'Всё в порядке',
+      ok: 'Всё работает',
       warn: 'Есть замечания',
       fail: 'Установка требует вмешательства',
       unknown: 'Не все проверки смогли ответить',
@@ -356,7 +343,7 @@ export const ru = {
     level: {
       installation: 'Установка',
       projects: 'Проекты',
-      capabilities: 'Возможности',
+      capabilities: 'Запуск агентов',
       connections: 'Подключения',
     },
     findingFallback: {
@@ -366,193 +353,236 @@ export const ru = {
     },
     finding: {
       'check-failed': {
-        title: 'Проверка «{group}» не выполнена',
+        title: '{group} — Проверка не выполнилась',
         detail: 'Диагностика завершилась ошибкой.',
         fix: 'Причина указана в технических деталях. Исправьте её или передайте отчёт разработчикам.',
+        values: {
+          group: {
+            'configuration': 'Файл конфигурации',
+            'store': 'Хранилище',
+            'runtime': 'Среда выполнения',
+            'skills': 'Навык Valkama',
+            'commits': 'Коммиты',
+            'quota': 'Квота',
+            'quota-poll': 'Опрос квоты',
+            'drivers': 'Клиенты агентов',
+            'adapters': 'Адаптеры',
+            'projects': 'Проекты',
+          },
+        },
       },
       'configuration-invalid': {
-        title: 'Файл конфигурации не читается',
+        title: 'Файл конфигурации — Не читается',
         detail: 'Valkama не может применить локальную конфигурацию.',
         fix: 'Исправьте или удалите файл конфигурации. Без него будут использованы безопасные значения по умолчанию.',
       },
       'configuration-defaults': {
-        title: 'Конфигурация по умолчанию',
+        title: 'Конфигурация — По умолчанию',
         detail: 'Используются встроенные значения и переменные среды.',
       },
       'configuration-unresolved': {
-        title: 'Не разрешены ссылки конфигурации',
+        title: 'Ссылки конфигурации — Не разрешены',
         detail: 'Не заданы значения: {names}.',
         fix: 'Задайте нужные переменные или укажите для ссылок значения по умолчанию.',
       },
       'configuration-file': {
-        title: 'Конфигурация загружена',
+        title: 'Конфигурация — Загружена',
         detail: 'Применены локальные параметры: {names}.',
       },
       'store-missing': {
-        title: 'Хранилище ещё не создано',
+        title: 'Хранилище — Ещё не создано',
         detail: 'Локальная база данных Valkama не найдена.',
         fix: 'Запустите Valkama: хранилище будет создано при первом открытии.',
       },
       'store-unreadable': {
-        title: 'Хранилище не открывается',
+        title: 'Хранилище — Не открывается',
         detail: 'Valkama не может безопасно прочитать локальную базу.',
         fix: 'Закройте процессы, удерживающие файл, и проверьте диск. Резервные копии доступны в каталоге Valkama.',
       },
       'store-schema-newer': {
-        title: 'Хранилище новее этой сборки',
+        title: 'Схема хранилища — Новее этой сборки',
         detail: 'Схема хранилища: {stored}; сборка понимает до {supported}.',
         fix: 'Перезапустите клиент, чтобы он запустил сервер из текущей сборки.',
       },
       'store-schema-supported': {
-        title: 'Схема хранилища',
+        title: 'Схема хранилища — Поддерживается',
         detail: 'Схема {stored} поддерживается этой сборкой.',
       },
       'backups-missing': {
-        title: 'Нет точки восстановления',
+        title: 'Резервные копии — Снимки не найдены',
         detail: 'Рядом с хранилищем нет снимков.',
         fix: 'Создайте снимок перед следующим изменением схемы.',
       },
       'backups-available': {
-        title: 'Точки восстановления',
+        title: 'Резервные копии — Есть',
         detail: 'Доступно снимков: {count}.',
       },
       'hook-spool-pending': {
-        title: 'События хуков ждут доставки',
+        title: 'Очередь хуков — Есть ждущие события',
         detail: 'В очереди ждут файлы событий хуков: {count}; самое раннее от {oldest}.',
         fix: 'Один раз запустите любую сессию агента или локальный сервер текущей сборки — очередь будет доставлена. Оставшиеся файлы записаны для другой схемы хранилища; переустановите запускатель.',
       },
       'hook-spool-empty': {
-        title: 'Очередь хуков',
+        title: 'Очередь хуков — Пуста',
         detail: 'Событий хуков в очереди нет.',
       },
       'hook-spool-rejected': {
-        title: 'Отклонённые события хуков',
+        title: 'Отклонённые события хуков — Отложены',
         detail: 'Не удалось прочитать файлы очереди: {count}. Они отложены.',
         fix: 'Прочитайте файлы .rejected в папке очереди: повторно они не обрабатываются. Удаляйте каждый, когда причина понятна.',
       },
       'hook-delivery': {
-        title: 'События хуков из очереди',
+        title: 'Доставка через очередь — {count}',
         detail: 'Событий хуков, доставленных через очередь за последние {days} дн.: {count}.',
       },
       'planning-write-identity': {
-        title: 'Подтверждение записей в Planning',
-        detail: 'Записи в Planning за последние {days} дн. по состоянию и источнику: {writes}',
+        title: 'Изменения задач — По источникам',
+        detail: 'Изменения задач за последние {days} дн. — {writes}',
+      },
+      'hook-input-unsupported': {
+        title: 'Хуки {client} — Неизвестное событие',
+        detail: 'Событие {event} для {client} не поддерживается. Получено {at}.',
+        fix: 'Сверьте регистрацию хука и форму входного события с контрактом в docs/hook-contract.md.',
+      },
+      'hook-input-invalid-json': {
+        title: 'Хуки {client} — Некорректные данные',
+        detail:
+          '{client} передал в {event} сообщение, которое не удалось прочитать как объект JSON. Получено {at}.',
+        fix: 'Сверьте регистрацию хука и форму входного события с контрактом в docs/hook-contract.md.',
+      },
+      'hook-input-event-mismatch': {
+        title: 'Хуки {client} — Имена не совпадают',
+        detail: '{client} вызвал {event}, но имя события в сообщении отличается. Получено {at}.',
+        fix: 'Сверьте регистрацию хука и форму входного события с контрактом в docs/hook-contract.md.',
+      },
+      'hook-input-session-id': {
+        title: 'Хуки {client} — Нет номера сессии',
+        detail:
+          'В сообщении {client} для {event} отсутствует допустимый идентификатор сессии. Получено {at}.',
+        fix: 'Сверьте регистрацию хука и форму входного события с контрактом в docs/hook-contract.md.',
+      },
+      'hook-input-unobserved': {
+        title: 'Хуки {client} — Нет событий',
+        detail:
+          'В хранилище нет принятого события жизненного цикла от {client}. Активность сессий по этому источнику неизвестна.',
+        fix: 'Проверьте регистрацию хуков и разрешения в клиенте.',
       },
       'hook-last-event': {
-        title: 'Последнее событие хуков',
+        title: 'События хуков — Поступают',
         detail: 'Последнее событие хуков по клиентам: {clients}.',
       },
       'hook-last-event-none': {
-        title: 'Событий хуков нет',
+        title: 'События хуков — Нет',
         detail: 'Ни один хук клиента не записал событие в это хранилище.',
         fix: 'Зарегистрируйте хуки клиентов, которые запускают valkama hook. До этого сессии видны только по вызовам инструментов и запускам.',
       },
       'execution-events-unreadable': {
-        title: 'События выполнения не читаются',
+        title: 'События выполнения — Не читаются',
         detail: 'Не удалось прочитать дерево выполнения.',
         fix: 'Один раз откройте хранилище текущей сборкой — она добавит таблицу.',
       },
       'attempts-store-unavailable': {
-        title: 'Не удалось проверить запуски',
+        title: 'Незавершённые запуски — Не проверены',
         detail: 'Хранилище недоступно, поэтому состояние запусков неизвестно.',
         fix: 'Сначала исправьте проблему хранилища выше.',
       },
       'attempts-unreadable': {
-        title: 'Запуски не читаются',
+        title: 'Незавершённые запуски — Не читаются',
         detail: 'Данные о незавершённых запусках недоступны.',
         fix: 'Откройте технические детали и устраните ошибку чтения.',
       },
       'attempts-clear': {
-        title: 'Незавершённые запуски',
-        detail: 'Зависших запусков нет.',
+        title: 'Незавершённые запуски — Нет',
+        detail: 'Нет запусков, оставшихся без исполнителя.',
       },
       'attempts-open': {
-        title: 'Есть незавершённые запуски',
+        title: 'Запуски без исполнителя — {count}',
         detail: 'Без завершения осталось запусков: {count}.',
         fix: 'Запустите сервер один раз: он закроет запуски, процессы которых уже нельзя опросить.',
       },
       'web-build-available': {
-        title: 'Интерфейс собран',
+        title: 'Сборка интерфейса — Найдена',
         detail: 'Готовая сборка интерфейса найдена.',
       },
       'web-build-missing': {
-        title: 'Интерфейс не собран',
+        title: 'Сборка интерфейса — Нет',
         detail: 'Готовая сборка интерфейса отсутствует.',
         fix: 'В каталоге web выполните npm ci, затем npm run build.',
       },
       'skill-installed': {
-        title: 'Навык Valkama для {title}',
+        title: 'Навык для {title} — Актуален',
         detail: 'Навык совпадает с релизом, закреплённым лаунчером.',
       },
       'skill-missing': {
-        title: 'Нет навыка Valkama для {title}',
+        title: 'Навык для {title} — Не установлен',
         detail: 'Агенты в {title} работают с инструментами планирования без описанной процедуры.',
         fix: 'Выполните valkama skill install --client {client}.',
       },
       'skill-outdated': {
-        title: 'Навык Valkama для {title} устарел',
+        title: 'Навык для {title} — Устарел',
         detail: 'Навык взят из другого релиза, чем закреплённый лаунчером.',
         fix: 'Выполните valkama skill install --client {client}; valkama launcher install тоже его обновляет.',
       },
       'skill-drifted': {
-        title: 'Навык Valkama для {title} изменён',
+        title: 'Навык для {title} — Изменён',
         detail: 'Его файлы отличаются от записанных Valkama.',
         fix: 'Выполните valkama skill install --client {client} --force, чтобы вернуть его; правки будут потеряны.',
       },
       'skill-unmanaged': {
-        title: 'Другой навык с именем valkama для {title}',
-        detail: 'По пути {path} лежит навык, который Valkama не записывала.',
+        title: 'Навык для {title} — Не от Valkama',
+        detail: 'В папке клиента уже есть другой навык с именем valkama.',
         fix: 'Удалите его или замените: valkama skill install --client {client} --force.',
       },
       'skill-no-client': {
-        title: 'Навык Valkama',
+        title: 'Навык Valkama — Нет клиентов',
         detail: 'Ни Claude Code, ни Codex не настроены для этого пользователя.',
       },
+      ...doctorArchiveMessages.ru,
       ...doctorCommitMessages.ru,
       ...doctorLoginMessages.ru,
       ...doctorDesktopMessages.ru,
       ...doctorQuotaMessages.ru,
+      ...doctorUsageMessages.ru,
       ...doctorProjectMessages.ru,
       'listener-offline': {
-        title: 'Локальный сервер не запущен',
+        title: 'Локальный сервер — Не запущен',
         detail: 'На порту {port} нет ответа.',
         fix: 'Запустите локальный сервер Valkama.',
       },
       'listener-current': {
-        title: 'Локальный сервер',
+        title: 'Локальный сервер — Текущая сборка',
         detail: 'Порт {port} обслуживает текущую сборку.',
       },
       'listener-stale': {
-        title: 'Запущен устаревший сервер',
+        title: 'Локальный сервер — Устаревшая сборка',
         detail: 'Порт {port} обслуживает другую сборку Valkama.',
         fix: 'Остановите этот процесс и запустите сервер из текущего каталога.',
       },
       'driver-available': {
-        title: 'Клиент {client}',
+        title: '{title} — Найден',
         detail: 'Исполняемый файл найден.',
       },
       'driver-missing': {
-        title: 'Клиент {client} не найден',
+        title: '{title} — Не найден',
         detail: 'Запуск через этот клиент недоступен.',
-        fix: 'Установите {client} или задайте абсолютный путь в {variable}.',
+        fix: 'Установите {title} или задайте абсолютный путь в {variable}.',
       },
       'adapter-ready': {
-        title: 'Источник {adapter}',
+        title: '{adapter} — На связи',
         detail: 'Источник готов к работе.',
       },
       'adapter-unconfigured': {
-        title: 'Источник {adapter} не настроен',
-        detail:
-          'Этот необязательный источник наблюдает локальное использование и активность. Каталог его журналов не настроен.',
-        fix: 'Укажите каталог журналов, только если нужны эти наблюдения. До этого использование не наблюдается, а не равно нулю; остальные функции Valkama доступны.',
+        title: '{adapter} — Папка не задана',
+        detail: 'Данные об использовании из этого журнала не поступают.',
+        fix: 'Укажите папку с журналами, чтобы учитывать использование этого клиента.',
       },
       'adapter-unavailable': {
-        title: 'Источник {adapter} недоступен',
-        detail: 'Предоставляемая им возможность временно не отвечает.',
+        title: '{adapter} — Нет ответа',
+        detail: 'Valkama не смогла прочитать данные источника.',
         fix: 'Проверьте сам источник. Остальные части Valkama продолжают работать.',
       },
       'adapter-record-refused': {
-        title: 'Запись адаптера {adapter} непригодна',
+        title: 'Запись адаптера {adapter} — Непригодна',
         detail:
           'Установленное объявление не соответствует контракту адаптера, поэтому адаптер не подключён.',
         fix: 'Проверьте адаптер заново и переустановите его или удалите запись, если она больше не нужна. Остальные части Valkama продолжают работать.',
@@ -714,6 +744,16 @@ export const ru = {
       resume: 'Вернуться к неотправленному итогу',
     },
     unknownTime: 'Время неизвестно',
+    noticeDelivery: {
+      summary: 'Доставка уведомления',
+      unknown: 'Подтверждения доставки нет',
+      hook_output: 'Хук выдал уведомление',
+      hook_excerpt: 'Хук выдал фрагмент записи',
+      queued: 'Принято очередью Codex',
+      queue_uncertain: 'Результат постановки в очередь неизвестен',
+      queue_failed: 'Не удалось поставить в очередь',
+      agent: 'Агент {agent}',
+    },
     unknownAuthor: 'Автор не указан',
     related: {
       add: 'Добавить связь',
@@ -771,6 +811,7 @@ export const ru = {
     ...workItemHeadMessages.ru,
     ...workItemFactMessages.ru,
     ...workItemNextStepMessages.ru,
+    ...workItemWatchMessages.ru,
     filter: workFilterMessages.ru.filter,
     ...viewMenuMessages.ru,
     kindLabel: 'Тип',
@@ -851,6 +892,29 @@ export const ru = {
     newTitle: 'Новая работа',
     cancel: 'Отмена',
     checklist: 'Условия',
+    reviewOpen: 'Не выполнено',
+    reviewConfirm: 'Нужна повторная отметка',
+    reviewUnchecked: 'Отмечено без проверки',
+    reviewDescription: 'Описание задачи',
+    reviewQuestions: 'Другие вопросы по задаче',
+    reviewPartial: 'Прочитана только часть вопросов.',
+    reviewThreads: 'Незакрытые обсуждения ({n})',
+    reviewReworded: 'Изменённые условия',
+    reviewMoved: 'Перенесено в {to}: {n}',
+    checkEvidence: 'Проверка условий',
+    checkEmpty: 'Записанных проверок нет.',
+    checkRuns: 'Последние запуски ({n})',
+    checkPaths: 'Изменённые файлы, не названные в итоге',
+    checkIncomplete: 'Часть изменений не удалось прочитать.',
+    checkRevision: 'редакция задачи {n}',
+    checkExit: 'код выхода {n}',
+    checkState: {
+      current: 'Проверка прошла',
+      failed: 'Проверка не прошла',
+      unknown: 'Результат неизвестен',
+      stale: 'Нужна повторная проверка',
+      skipped: 'Пропущено',
+    },
     checklistProgress: '{done}/{total} готово',
     stepHeldBy: 'в работе',
     stepDoneBy: 'завершил',

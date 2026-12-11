@@ -85,6 +85,12 @@ STEP_NAMES = [
     "refs-without-commits",
     "baselines",
     "triage-marks",
+    "watches",
+    "option-results",
+    "watch-outcomes",
+    "check-receipts",
+    "description-versions",
+    "mcp-activity",
 ]
 #: Its postconditions in the order it checks them: a second run, then the fault check, last.
 POSTCONDITION_NAMES = [
@@ -490,6 +496,8 @@ def build(path: str, schema: int = 17) -> dict[str, str]:
         schema17.raise_to_18(path)
     folder = planning_images.directory_beside(path)
     os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, planning_images.MARKER), "w", encoding="utf-8") as handle:
+        handle.write(DATA_SCOPE)
     with open(os.path.join(folder, hashlib.sha256(PICTURE).hexdigest()), "wb") as handle:
         handle.write(PICTURE)
     return ids
@@ -780,6 +788,9 @@ class MigratedStoreTests(StoreCase):
         self.assertEqual(os.path.join(self.directory.name, "backups"), os.path.dirname(point))
         digest = hashlib.sha256(PICTURE).hexdigest()
         self.assertTrue(os.path.isfile(os.path.join(store_backups.images_beside(point), digest)))
+        marker = os.path.join(store_backups.images_beside(point), planning_images.MARKER)
+        with open(marker, encoding="utf-8") as handle:
+            self.assertEqual(DATA_SCOPE, handle.read())
         # Restored as the store upgrades guide says: the copy in the store's place opens as
         # the store 2.9 left, which this build refuses until the migration runs again.
         restored = os.path.join(self.directory.name, "restored", "valkama.sqlite3")
@@ -857,8 +868,8 @@ class MigratedStoreTests(StoreCase):
         )
 
     def test_the_timeline_s_tracks_are_created_empty(self) -> None:
-        """A 2.9 store reaches schema 30 with both tracks and empty holding intervals, as a fresh
-        store declares them: reading the runs again fills them."""
+        """A 2.9 store reaches this schema with both tracks and empty holding intervals, as a
+        fresh store declares them: reading the runs again fills them. The watches start empty."""
 
         [step] = [step for step in self.report["steps"] if step["name"] == "usage-timeline"]
         tables = ["usage_run_states", "usage_run_calls"]
@@ -867,8 +878,13 @@ class MigratedStoreTests(StoreCase):
         self.assertEqual(
             (True, {"tables": ["usage_run_call_holds"]}), (holds["needed"], holds["result"])
         )
-        self.assertEqual([(30,)], [tuple(row) for row in self.read("PRAGMA user_version")])
-        tables += ["usage_run_call_holds"]
+        self.assertEqual([(34,)], [tuple(row) for row in self.read("PRAGMA user_version")])
+        tables += [
+            "usage_run_call_holds",
+            "work_item_watches",
+            "work_item_check_receipts",
+            "work_item_description_versions",
+        ]
         for table in tables:
             self.assertEqual(
                 [(0,)], [tuple(row) for row in self.read(f"SELECT COUNT(*) FROM {table}")]
@@ -1080,7 +1096,7 @@ class MigratedStoreTests(StoreCase):
         columns = [row[1] for row in self.read("PRAGMA table_info(work_item_requests)")]
         self.assertEqual(
             ["addressee", "purpose", "action_id"],
-            columns[-5:-2],
+            columns[-6:-3],
             "in the order a fresh store declares them",
         )
         [index] = self.read(
@@ -1136,12 +1152,16 @@ class MigratedStoreTests(StoreCase):
                 "fresh-tables": {
                     "added": [
                         "agent_decisions",
+                        "analytics_tunnel_reads",
                         "label_settings",
                         "participation_settings",
                         "pending_actions",
                         "triage_marks",
+                        "work_item_check_receipts",
                         "work_item_deferrals",
+                        "work_item_description_versions",
                         "work_item_waiting_notices",
+                        "work_item_watches",
                     ]
                 },
             },
@@ -2456,7 +2476,9 @@ class RefusalTests(unittest.TestCase):
 
 @contextlib.contextmanager
 def with_step(step: store_steps.Step) -> Iterator[None]:
-    with mock.patch.object(migration, "STEPS", (*migration.STEPS, step)):
+    """The migration with `step` taken last, after the later lines' steps too."""
+
+    with mock.patch.object(store, "LINE_3_2_STEPS", (*store.LINE_3_2_STEPS, step)):
         yield
 
 

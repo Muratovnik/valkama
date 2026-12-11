@@ -1,17 +1,22 @@
 import { watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { workItemLinkAddress } from '@/shared/api/platformRoute.ts'
+import { workItemAddress } from '@/entities/work-item/utils/workItemAddress.ts'
+
+import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { useCopyNote } from '@/shared/lib/copyNote.ts'
 
 /**
- * Copying a work item's number or its short address, `/open/<number>` on this origin, which
+ * Copying a work item's number or its address on this origin, which
  * opens the card wherever it is followed: the desktop app has no address bar to take it from.
  * Each says what happened in a note, and a clipboard that refuses is said as refused
  * (`useCopyNote`). A card's head and the card a reference shows both copy through this, with the
  * same words.
  */
-export function useWorkItemCopy(reference: () => string) {
+export function useWorkItemCopy(
+  reference: () => string,
+  target: () => PlanningTarget | null | undefined,
+) {
   const { t } = useI18n()
   const { clear, copy, failed, note } = useCopyNote()
 
@@ -22,7 +27,7 @@ export function useWorkItemCopy(reference: () => string) {
   }
 
   // One card shows at a time and moves from reference to reference: a note is about the last one.
-  watch(reference, clear)
+  watch([reference, () => target()?.space_ref.data_scope_id], clear)
 
   return {
     failed,
@@ -31,7 +36,7 @@ export function useWorkItemCopy(reference: () => string) {
       copyAs(reference(), 'workItem.head.referenceCopied', 'workItem.head.referenceCopyFailed'),
     copyLink: () =>
       copyAs(
-        workItemLinkAddress(location.origin, reference()),
+        workItemAddress(location.origin, reference(), target()),
         'workItem.head.linkCopied',
         'workItem.head.linkCopyFailed',
       ),

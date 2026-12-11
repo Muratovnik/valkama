@@ -4,10 +4,10 @@ import { useI18n } from 'vue-i18n'
 
 import { useWorkItemReferencePreview } from '@/entities/work-item/composables/useWorkItemReferencePreview.ts'
 import { waitingOn } from '@/entities/work-item/utils/waiting.ts'
+import { workItemAddress } from '@/entities/work-item/utils/workItemAddress.ts'
 
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
-import { workItemLinkAddress } from '@/shared/api/platformRoute.ts'
 import { provideReferenceLinks, referenceSpaceKey } from '@/shared/lib/referenceLinks.ts'
 
 /**
@@ -25,6 +25,7 @@ import { provideReferenceLinks, referenceSpaceKey } from '@/shared/lib/reference
 export function usePlanningReferenceLinks(
   space: MaybeRefOrGetter<PlanningSpaceRef | undefined>,
   model: MaybeRefOrGetter<PlanningReadModel | null>,
+  writable: MaybeRefOrGetter<boolean>,
   open: (reference: string) => void,
 ) {
   const { t } = useI18n()
@@ -45,14 +46,16 @@ export function usePlanningReferenceLinks(
       referenceSpaceKey(reference.value) === bound.space_key
     if (!owned) return parent(reference)
     if (!held.value.has(reference.value)) return null
+    const target = { space_ref: bound, reference: reference.value, writable: toValue(writable) }
     return {
       title: t('textLinks.openItem', { reference: reference.value }),
-      href: workItemLinkAddress('', reference.value),
+      href: workItemAddress('', reference.value, target),
       open: () => open(reference.value),
       preview: previewOf(() => {
         const item = held.value.get(reference.value) ?? null
         return {
           reference: reference.value,
+          target,
           item,
           waitingOn: item ? waiting.value.get(item.work_item_id) : null,
         }

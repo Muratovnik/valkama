@@ -38,7 +38,11 @@ export interface OpenPress {
  * A press on a session: `target` is read at the press, and `name` is who the status
  * region says it opened, as the surface prints that session.
  */
-export function useOpenPress(target: () => OpenTarget, name: () => string): OpenPress {
+export function useOpenPress(
+  target: () => OpenTarget,
+  name: () => string,
+  opened?: () => void,
+): OpenPress {
   const { t } = useI18n()
   const say = useOpenNotice()
   const busy = ref(false)
@@ -46,8 +50,9 @@ export function useOpenPress(target: () => OpenTarget, name: () => string): Open
 
   function report(outcome: Outcome) {
     say(outcomeWords(t, outcome, { kind: 'session', name: name() }), outcomeKind(outcome))
-    const opened = target()
-    if (outcome.status === 'refused' && opened.kind === 'session') heardOfSession(opened.session)
+    if (outcome.status === 'opened') opened?.()
+    const chosen = target()
+    if (outcome.status === 'refused' && chosen.kind === 'session') heardOfSession(chosen.session)
   }
 
   /** What came of a single action: done, or a panel where it says more can be done. */

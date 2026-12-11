@@ -204,17 +204,15 @@ test('Settings and its Diagnostics step down from the module name', async ({ pag
     .getByRole('tablist', { name: 'Раздел настроек' })
     .getByRole('tab', { name: 'Диагностика' })
     .click()
-  await expect(page.locator('.health-level').first()).toBeVisible()
-  await page.locator('.health-passed').getByRole('button').first().click()
+  await expect(page.locator('.health-finding').first()).toBeVisible()
   await expect(page.locator('.health-passed-title').first()).toBeVisible()
   await expectScale(page, 'Diagnostics', [
     moduleName,
     ['the diagnostics', '.installation-health .health-head .section-heading', 'section'],
-    ['what needs attention', '.health-section-head .section-heading', 'group'],
-    ['the passed checks', '.health-passed > .disclosure-head .disclosure-summary', 'group'],
-    ['a level needing attention', '.health-level-head .state-label', 'block'],
+    ['what needs attention', '.health-attention > .section-heading', 'group'],
+    ['the passed checks', '.health-passed > .section-heading', 'group'],
     ['a passed level', '.health-passed-title', 'block'],
-    ['a finding', '.health-finding-state .state-label', 'label'],
+    ['a finding', '.health-finding-title', 'block'],
   ])
 })
 
@@ -263,8 +261,7 @@ test('Settings ranks its headings by their nesting, under the module name', asyn
     .getByRole('tablist', { name: 'Раздел настроек' })
     .getByRole('tab', { name: 'Диагностика' })
     .click()
-  await expect(page.locator('.health-level').first()).toBeVisible()
-  await page.locator('.health-passed').getByRole('button').first().click()
+  await expect(page.locator('.health-finding').first()).toBeVisible()
   await expect(page.locator('.health-passed-title').first()).toBeVisible()
   const diagnostics = await outline(page)
   await info.attach('outline', {
@@ -273,8 +270,11 @@ test('Settings ranks its headings by their nesting, under the module name', asyn
   })
   expect.soft(skips(diagnostics), 'Diagnostics: no rank skipped').toEqual([])
   const under = (words: string) => diagnostics.find((heading) => heading.words === words)?.under
-  expect.soft(under('Диагностика установки')).toBe('Настройки')
-  expect.soft(under('Требует внимания')).toBe('Диагностика установки')
+  const title = await page.locator('.health-summary h2').textContent()
+  const verdict = title?.replaceAll(/\s+/gu, ' ').trim() ?? ''
+  expect(verdict).not.toBe('')
+  expect.soft(under(verdict)).toBe('Настройки')
+  expect.soft(under('Требует внимания')).toBe(verdict)
   // A passed level stands under the passed checks, not under what needs attention.
   const passed = await page.locator('.health-passed-title').allTextContents()
   expect(passed.length).toBeGreaterThan(0)

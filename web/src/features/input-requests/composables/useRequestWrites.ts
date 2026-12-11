@@ -8,6 +8,13 @@ import { isCommentList, requestIdentity } from '@/features/input-requests/utils/
 import { checkAnswers, EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
+import {
+  noteKey,
+  notesToSend,
+  sentNotes,
+  withNotes,
+} from '@/entities/work-item/utils/reviewNotes.ts'
+
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
 import {
   answerInputRequest,
@@ -17,6 +24,7 @@ import {
   InputRequestError,
 } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
+import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { grantFocus } from '@/shared/lib/focusRight.ts'
 import type { FocusRight } from '@/shared/lib/focusRight.ts'
 
@@ -101,7 +109,14 @@ export function useRequestWrites(host: {
    * Only that answer says it, so it stands until another write or another question, not until
    * the next read of the list, which says nothing of it.
    */
-  const warned = ref(false)
+  const answerWarning = ref<{ details: string[]; version: number } | null>(null)
+  const warnings = computed(() =>
+    answerWarning.value?.version === local.value.request.answer_version
+      ? answerWarning.value.details
+      : [],
+  )
+  const warned = computed(() => warnings.value.length > 0)
+  const detail = ref('')
   const now = ref(Date.now())
   let generation = 0
   const request = computed(() => local.value.request)
@@ -114,6 +129,7 @@ export function useRequestWrites(host: {
     clearInterval(timer)
   })
   function forget() {
+    detail.value = ''
     error.value = ''
     listed.value = null
     refused.value = []
@@ -124,7 +140,7 @@ export function useRequestWrites(host: {
     if (requestIdentity(entry) !== requestIdentity(local.value)) {
       generation++
       busy.value = false
-      warned.value = false
+      answerWarning.value = null
       forget()
     } else if (entry.request.revision < request.value.revision) return
     if (entry.request.status !== 'pending' && !changing.value) forget()
@@ -148,9 +164,18 @@ export function useRequestWrites(host: {
   const changing = computed(
     () => request.value.status === 'answered' && host.draft().changing !== null,
   )
+  /**
+   * Its options carry Valkama writes, which the owner's answer carries out once: the server
+   * refuses to decline it or to change the answer, so neither is offered.
+   */
+  const carriesActions = computed(() =>
+    request.value.fields.some((field) => field.options.some((option) => option.actions)),
+  )
+  const declinable = computed(() => !carriesActions.value)
   /** Whether this answer can be changed from here, as far as the card can tell. */
   const changeable = computed(
     () =>
+      !carriesActions.value &&
       host.entry().target.writable &&
       local.value.target.writable &&
       request.value.status === 'answered' &&
@@ -227,7 +252,28 @@ export function useRequestWrites(host: {
     if (!checked || action === 'decline') return declineInputRequest(entry)
     const { note, changing: base } = draft
     const parts = { own: checked.own, field_notes: checked.fieldNotes }
-    if (action === 'answer') return answerInputRequest(entry, checked.values, note, parts)
+    if (action === 'answer') {
+      const key = noteKey(
+        planningSpaceEntity(entry.target.space_ref).resource_id,
+        entry.request.work_item_id,
+      )
+      const rows =
+        entry.request.purpose === 'review' && checked.values.answer === 'return'
+          ? notesToSend(key, entry.request.request_id)
+          : null
+      if (!rows) return answerInputRequest(entry, checked.values, note, parts)
+      const body = withNotes(note, rows)
+      if (body.length > 8000) throw new RangeError('Review notes exceed the answer limit')
+      return answerInputRequest(entry, checked.values, body, parts).then((result) => {
+        if (
+          requestIdentity(result) === requestIdentity(entry) &&
+          result.request.status === 'answered' &&
+          result.request.note === body
+        )
+          sentNotes(key, rows)
+        return result
+      })
+    }
     const atBase = {
       ...entry,
       request: { ...entry.request, revision: base ?? entry.request.revision },
@@ -251,9 +297,10 @@ export function useRequestWrites(host: {
     const identity = requestIdentity(local.value)
     const current = ++generation
     busy.value = true
+    detail.value = ''
     error.value = ''
     listed.value = null
-    warned.value = false
+    answerWarning.value = null
     try {
       const result = await send(action, checked, draft)
       if (current !== generation || identity !== requestIdentity(local.value)) return 'held'
@@ -262,7 +309,10 @@ export function useRequestWrites(host: {
         return 'failed'
       }
       local.value = result
-      warned.value = Boolean(result.request.warnings?.length)
+      answerWarning.value = {
+        version: result.request.answer_version,
+        details: result.request.warnings ?? [],
+      }
       await settle(result, action, right)
       return 'sent'
     } catch (error_) {
@@ -270,7 +320,10 @@ export function useRequestWrites(host: {
       if (error_ instanceof InputRequestError && error_.cancelList) {
         listed.value = error_.cancelList
         await host.failed(right)
-      } else await fail(failure(error_), true, right)
+      } else {
+        if (error_ instanceof InputRequestError) detail.value = error_.detail
+        await fail(failure(error_), true, right)
+      }
       return 'failed'
     } finally {
       if (current === generation) {
@@ -308,6 +361,7 @@ export function useRequestWrites(host: {
     canRefresh,
     changeable,
     changing,
+    declinable,
     declining,
     error,
     fieldsDisabled,
@@ -325,6 +379,8 @@ export function useRequestWrites(host: {
     supported,
     unchanged,
     warned,
+    warnings,
+    detail,
     writable,
   }
 }

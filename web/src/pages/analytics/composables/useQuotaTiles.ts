@@ -32,6 +32,7 @@ import {
   forecastEnds,
   runOut,
   sectionWindows,
+  stateAt,
   tightest,
   withoutFiveHours,
 } from '@/pages/analytics/utils/quotaFigures.ts'
@@ -88,7 +89,10 @@ export function useQuotaTiles(options: {
     // A window spent already has run out: its share says so, and its state how old that is.
     const out = runOut(window, answered)
     const count =
-      out !== null && out > answered && Number.isFinite(out)
+      stateAt(window, now, quota.fresh_for_seconds) === 'fresh' &&
+      out !== null &&
+      out > now &&
+      Number.isFinite(out)
         ? t('analytics.quota.tile.runsOut', { at: words.runOutWords(window, out, today, true) })
         : words.state(window, now, quota.fresh_for_seconds)
     return {
@@ -102,7 +106,7 @@ export function useQuotaTiles(options: {
       count,
       busy: read.refreshing,
       meter: {
-        label: words.barLabel(window, now, today, quota.fresh_for_seconds),
+        label: words.barRead(window, now, today, quota.fresh_for_seconds),
         used: window.latest.used_percent,
         even: window.even_percent,
         forecast: forecastEnds(forecastCourses(window, answered)),

@@ -388,9 +388,13 @@ def watch(session: str, turn: str, environ: Mapping[str, str] | None = None) -> 
         return
     source = os.environ if environ is None else environ
     store, enabled = notify.settings(source)
-    state = notify.state_directory(store, create=False) if store and enabled else None
-    if store is None or state is None:
+    if not store or not enabled:
         return
+    # Reading an existing idle marker bounds retries if SQLite is temporarily busy.
+    # No mark is consumed or written until the loop opens a compatible store.
+    from . import marks
+
+    state = marks.directory(store)
     base = os.path.join(state, session)
     idle = _marker(base, "idle")
     try:
@@ -408,10 +412,15 @@ def watch(session: str, turn: str, environ: Mapping[str, str] | None = None) -> 
             executable = _executable(source) if enabled and store_now == store else None
             if executable is None:
                 return
-            if conn is None or now >= refresh_at:
+            fresh = conn is None or now >= refresh_at
+            if fresh:
                 if conn is not None:
                     conn.close()
-                conn = notify.connect(store)
+                try:
+                    conn = notify.connect(store, stop_on_schema=True)
+                except notify.OtherSchemaError:
+                    conn = None
+                    return
                 version = None
                 refresh_at = now + CATCH_UP_SECONDS
             if conn is not None:
@@ -421,6 +430,12 @@ def watch(session: str, turn: str, environ: Mapping[str, str] | None = None) -> 
                     # version sees commits from either surface, never their payloads.
                     current = conn.execute("PRAGMA data_version").fetchone()[0]
                     if current != version:
+                        if not fresh:
+                            # Reopen at the configured path before reading changed news.
+                            # The old handle can outlive an in-place migration or replacement.
+                            conn.close()
+                            conn = None
+                            continue
                         version = current
                         news = notify.collect(
                             conn,
@@ -452,10 +467,36 @@ def watch(session: str, turn: str, environ: Mapping[str, str] | None = None) -> 
                                     partial(_queue, executable, session, state, source, prompt),
                                 )
                                 _transition(base, turn, "result", result)
+                                from . import receipts
+
+                                sent = codex_notice.matching_entry(
+                                    session,
+                                    address,
+                                    (
+                                        (ref, title, event)
+                                        for ref, title, batch in news
+                                        for event in batch
+                                    ),
+                                )
+                                if sent is not None:
+                                    stage = {
+                                        "accepted": "queued",
+                                        "queued-resume-failed": "queued",
+                                        "timeout": "queue_uncertain",
+                                    }.get(result, "queue_failed")
+                                    receipts.record(
+                                        store,
+                                        "codex",
+                                        session,
+                                        None,
+                                        [(address.reference, "", sent)],
+                                        stage,
+                                    )
                             return
                 except _sqlite3.Error:
-                    conn.close()
-                    conn = None
+                    if conn is not None:
+                        conn.close()
+                        conn = None
             slow = time.time() - idle_since > notify.SLOW_AFTER_SECONDS
             time.sleep(notify.SLOW_POLL_SECONDS if slow else notify.POLL_SECONDS)
     finally:

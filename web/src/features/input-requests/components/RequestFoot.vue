@@ -22,6 +22,7 @@ import RequestActions from '@/features/input-requests/components/RequestActions.
 import RequestCancelList from '@/features/input-requests/components/RequestCancelList.vue'
 import RequestLater from '@/features/input-requests/components/RequestLater.vue'
 import RequestNoteToggle from '@/features/input-requests/components/RequestNoteToggle.vue'
+import SequenceDecision from '@/features/input-requests/components/SequenceDecision.vue'
 import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.ts'
 
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
@@ -65,8 +66,9 @@ const props = withDefaults(
     listed?: CancelList | null
     /** The comment on the list can be opened from here, how it stands, and what it is on. */
     note?: { disabled: boolean; open: boolean; title: string; written: boolean } | null
-    /** What Send says, where it sends something other than an answer. */
     sendWord?: string
+    /** What Send says, where it sends something other than an answer. */
+    sequenceEntry?: InputRequestEntry
   }>(),
   {
     answers: () => [],
@@ -152,7 +154,25 @@ defineExpose({
       ref="list"
       :list="listed"
     />
+    <SequenceDecision
+      v-if="sequenceEntry && waiting && answers.length"
+      :entry="sequenceEntry"
+      :answers="answers"
+      :disabled="disabled"
+      :busy="busy"
+      :later-open="!!later?.open"
+      :refreshable="refreshable"
+      @answer="(index, confirmed) => emit('answer', index, confirmed)"
+      @refresh="emit('refresh')"
+    />
+    <p
+      v-if="sequenceEntry && waiting && !answers.length"
+      class="request-undecided"
+    >
+      {{ t('requests.kinds.effects.record') }}
+    </p>
     <RequestActions
+      v-if="!(sequenceEntry && waiting && answers.length)"
       v-show="!askingCancel"
       ref="actions"
       :answers="answers"

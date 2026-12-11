@@ -187,3 +187,30 @@ for (const viewport of [
     await expect(drawer).toBeVisible()
   })
 }
+
+test('a different server UI build leaves a comment draft in place until the reader confirms reload', async ({
+  page,
+}) => {
+  await installDiscussionBackend(page)
+  const loaded = 'a'.repeat(64)
+  let available = loaded
+  await page.route('**/modules/planning/space/**', async (route) => {
+    if (route.request().resourceType() !== 'document') return route.fallback()
+    const response = await route.fetch()
+    const html = await response.text()
+    const body = html.replace(/(<meta\s+name="valkama-ui-build"\s+content=")[^"]+/u, `$1${loaded}`)
+    return route.fulfill({ response, body })
+  })
+  await page.route('**/api/runtime', (route) =>
+    route.fulfill({ json: { interface_version: 'runtime', static: { sha256: available } } }),
+  )
+  await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
+  await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
+  const draft = page.locator('.drawer').getByRole('textbox', { name: 'Comment', exact: true })
+  await draft.fill('Draft survives the server restart')
+  available = 'b'.repeat(64)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.locator('.build-notice')).toContainText('bbbbbbbbbbbb')
+  await expect(draft).toHaveValue('Draft survives the server restart')
+  await expect(draft).toBeFocused()
+})

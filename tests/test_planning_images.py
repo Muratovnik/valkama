@@ -384,14 +384,14 @@ class BackupTests(StoreCase):
         copy = store_backups.copy_pictures
         attempts: list[str] = []
 
-        def upload_meanwhile(source: str, destination: str) -> None:
+        def upload_meanwhile(source: str, destination: str, *, names: set[str]) -> list[str]:
             # Another process pastes a picture after VACUUM INTO and before the copy.
             try:
                 images.store(other, self.second, png(28))
                 attempts.append("committed")
             except sqlite3.OperationalError:
                 attempts.append("waited")
-            copy(source, destination)
+            return copy(source, destination, names=names)
 
         with mock.patch.object(store_backups, "copy_pictures", upload_meanwhile):
             snapshot, _ = store_backups.verified_snapshot(
@@ -408,10 +408,10 @@ class BackupTests(StoreCase):
         copy = Path(store_backups.images_beside(snapshot)) / sha(data)
         copy.write_bytes(png(22))
         with self.assertRaisesRegex(RuntimeError, "does not hold"):
-            store_backups.verify_pictures(snapshot, str(self.folder))
+            store_backups.verify_pictures(snapshot)
         copy.unlink()
         with self.assertRaisesRegex(RuntimeError, "lacks 1 picture"):
-            store_backups.verify_pictures(snapshot, str(self.folder))
+            store_backups.verify_pictures(snapshot)
 
     def test_a_reused_snapshot_with_a_broken_picture_is_set_aside_for_a_fresh_one(self) -> None:
         data = png(23)
@@ -426,6 +426,17 @@ class BackupTests(StoreCase):
         self.assertNotEqual(first, second)
         self.assertTrue(os.path.exists(first + store_backups.UNVERIFIED_SUFFIX))
         self.assertEqual(data, (Path(store_backups.images_beside(second)) / sha(data)).read_bytes())
+
+    def test_retention_never_deletes_a_replaced_or_mixed_picture_directory(self) -> None:
+        images.store(self.conn, self.first, png(24))
+        first = store_backups.snapshot(self.conn, store.backup_location(), "manual")
+        extra = Path(store_backups.images_beside(first)) / "keep"
+        extra.write_bytes(b"unrelated")
+        for _ in range(6):
+            store_backups.snapshot(self.conn, store.backup_location(), "manual")
+        self.assertTrue(extra.is_file())
+        self.assertEqual(b"unrelated", extra.read_bytes())
+        self.assertTrue(Path(first).is_file())
 
     def test_retention_takes_a_snapshot_s_pictures_with_it(self) -> None:
         images.store(self.conn, self.first, png(24))
@@ -444,6 +455,17 @@ class SharedDirectoryTests(StoreCase):
             other = store.connect()
         self.addCleanup(other.close)
         return other
+
+    def test_neighbouring_migrations_cannot_evict_a_stores_snapshots(self) -> None:
+        images.store(self.conn, self.first, png(63))
+        mine = store_backups.snapshot(self.conn, store.backup_location(), "manual")
+        other = self.open_other()
+        for _ in range(6):
+            store_backups.snapshot(other, store.backup_location(), "manual")
+        self.assertTrue(Path(mine).is_file())
+        self.assertEqual(
+            png(63), (Path(store_backups.images_beside(mine)) / sha(png(63))).read_bytes()
+        )
 
     def test_opening_another_store_beside_this_one_removes_none_of_its_pictures(self) -> None:
         pictures = [png(60), png(61)]

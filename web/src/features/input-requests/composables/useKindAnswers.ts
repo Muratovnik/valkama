@@ -43,7 +43,6 @@ interface Writes {
  * work the answer itself cancels first.
  */
 export function useKindAnswers(host: {
-  /** The id of the choice of a day, which the answer that opens it controls. */
   laterId: string
   question: Readonly<Ref<HTMLElement | null>>
   waiting: Readonly<Ref<boolean>>
@@ -52,6 +51,8 @@ export function useKindAnswers(host: {
   draft: () => RequestDraft
   /** The question, whose space the cards a put-off can wait on are searched in. */
   entry: () => InputRequestEntry
+  /** The id of the choice of a day, which the answer that opens it controls. */
+  explicitChoice?: () => boolean
   /** Focus goes to the day once its choice opens. */
   focusDay: () => void
   kind: () => QuestionRecord['kind']
@@ -85,7 +86,7 @@ export function useKindAnswers(host: {
     return typeof day === 'string' ? day : ''
   }
   const laterDay = computed(() => dayIn(host.draft()))
-  const laterOpen = ref(dayIn(host.draft()) !== '')
+  const laterOpen = ref(!host.explicitChoice?.() && dayIn(host.draft()) !== '')
   /** The choice of a day: its id, whether it stands open, and the day it holds. */
   const laterControl = computed(() =>
     byAnswers.value && laterAnswer.value >= 0

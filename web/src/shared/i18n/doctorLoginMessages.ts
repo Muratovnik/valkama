@@ -6,84 +6,104 @@
 export const doctorLoginMessages = {
   en: {
     'alerts-ready': {
-      title: 'Windows notifications',
+      title: 'Windows notifications — Ready',
       detail: 'The shortcut is there and the helper can be built. Listener at login: {autostart}.',
+      values: {
+        autostart: {
+          enabled: 'on',
+          disabled: 'off',
+          stale: 'out of date',
+          foreign: 'held by another program',
+          unsupported: 'not available on this system',
+          unknown: 'unknown',
+        },
+      },
     },
     'alerts-no-desktop': {
-      title: 'Windows notifications are off',
+      title: 'Windows notifications — Off',
       detail: 'They need the desktop app, which is not installed.',
     },
     'alerts-no-shortcut': {
-      title: 'Windows drops every notification',
+      title: 'Windows notifications — Dropped',
       detail: 'The Start menu has no Valkama shortcut.',
       fix: 'Reinstall the desktop app.',
     },
     'alerts-no-helper': {
-      title: 'Windows notifications cannot be shown',
+      title: 'Windows notifications — Cannot be shown',
       detail: 'This Windows lacks the .NET Framework 4 compiler or the WinRT metadata.',
       fix: 'Turn on .NET Framework 4 in Windows features.',
     },
     'alerts-switched-off': {
-      title: 'Windows notifications are off',
+      title: 'Windows notifications — Off',
       detail: '{switch} is set.',
     },
     'autostart-off': {
-      title: 'Listener at login is off',
+      title: 'Listener at login — Off',
       detail: 'A work item link opens only while a server is running.',
     },
     'autostart-on': {
-      title: 'Listener at login',
+      title: 'Listener at login — On',
       detail: 'Login holds port {port} until a link is followed.',
     },
     'autostart-stale': {
-      title: 'Listener at login is out of date',
+      title: 'Listener at login — Out of date',
       detail: 'The autostart value runs another command than this launcher would write.',
       fix: 'Turn autostart on again from the launcher.',
     },
     'autostart-foreign': {
-      title: 'Another program holds the autostart value',
+      title: 'Listener at login — Held by another program',
       detail: 'The Valkama autostart value runs a command this launcher did not write.',
       fix: 'Check that command. Turning autostart on with force replaces it.',
     },
   },
   ru: {
     'alerts-ready': {
-      title: 'Оповещения Windows',
+      title: 'Оповещения Windows — Готовы',
       detail: 'Ярлык на месте, помощник можно собрать. Слушатель при входе: {autostart}.',
+      values: {
+        autostart: {
+          enabled: 'включён',
+          disabled: 'выключен',
+          stale: 'устарел',
+          foreign: 'занят другой программой',
+          unsupported: 'недоступен в этой системе',
+          unknown: 'неизвестно',
+        },
+      },
     },
     'alerts-no-desktop': {
-      title: 'Оповещения Windows выключены',
+      title: 'Оповещения Windows — Выключены',
       detail: 'Им нужно приложение Valkama, а оно не установлено.',
     },
     'alerts-no-shortcut': {
-      title: 'Windows отбрасывает все оповещения',
+      title: 'Оповещения Windows — Отбрасываются',
       detail: 'В меню «Пуск» нет ярлыка Valkama.',
       fix: 'Переустановите приложение.',
     },
     'alerts-no-helper': {
-      title: 'Оповещения Windows показать нельзя',
+      title: 'Оповещения Windows — Не показываются',
       detail: 'В этой Windows нет компилятора .NET Framework 4 или метаданных WinRT.',
       fix: 'Включите .NET Framework 4 в компонентах Windows.',
     },
     'alerts-switched-off': {
-      title: 'Оповещения Windows выключены',
+      title: 'Оповещения Windows — Выключены',
       detail: 'Задана переменная {switch}.',
     },
     'autostart-off': {
-      title: 'Слушатель при входе выключен',
+      title: 'Слушатель при входе — Выключен',
       detail: 'Ссылка на задачу открывается, только пока запущен сервер.',
     },
     'autostart-on': {
-      title: 'Слушатель при входе',
+      title: 'Слушатель при входе — Включён',
       detail: 'При входе порт {port} занимается и ждёт первого перехода по ссылке.',
     },
     'autostart-stale': {
-      title: 'Слушатель при входе устарел',
+      title: 'Слушатель при входе — Устарел',
       detail: 'Значение автозагрузки запускает не ту команду, которую записал бы лаунчер.',
       fix: 'Включите автозагрузку заново из лаунчера.',
     },
     'autostart-foreign': {
-      title: 'Значение автозагрузки занято другой программой',
+      title: 'Слушатель при входе — Занят другой программой',
       detail: 'Значение автозагрузки Valkama запускает команду, которую этот лаунчер не писал.',
       fix: 'Проверьте эту команду. Включение автозагрузки с принуждением заменит её.',
     },

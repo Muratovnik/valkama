@@ -33,6 +33,7 @@ from server.projects import project_registry
 from server.session_open import PathTarget, SessionTarget
 from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
+from tests.open_plan_fixtures import temporary_drive
 from tests.registry_fixtures import project_entry, registry_bytes
 
 UID = "00000000-0000-4000-8000-0000000000a1"
@@ -90,6 +91,7 @@ class PlanCase(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name).resolve()
+        self.enterContext(temporary_drive(self.root))
         environment = mock.patch.dict(os.environ, {"VALKAMA_DB": str(self.root / "store.sqlite3")})
         environment.start()
         self.addCleanup(environment.stop)
@@ -968,6 +970,7 @@ class PathTargetCase(PlanCase):
         scratch = tempfile.TemporaryDirectory(dir=scratch_root)
         self.addCleanup(scratch.cleanup)
         self.scratch = Path(os.path.realpath(scratch.name))
+        self.enterContext(temporary_drive(self.scratch))
         self.project = self.scratch / "project"
         self.nested = self.project / "docs" / "a b#c"
         self.nested.mkdir(parents=True)
@@ -1003,12 +1006,17 @@ class PathTargetCase(PlanCase):
             seen=frozenset(),
         )
 
-    def assert_refused(self, code: str, plan: dict[str, Any]) -> None:
+    def assert_refused(self, code: str, plan: dict[str, Any], *, supplied: str = "") -> None:
         self.assertEqual(
             [{"kind": "explain", "reason": "path-refused", "code": code}], plan["steps"]
         )
         self.assertIsNone(plan["opens"])
-        self.assertNotIn(str(self.scratch), json.dumps(plan))
+        # The target echoes caller input. No resolved path may be disclosed
+        # elsewhere, including on Windows where JSON escapes backslashes.
+        answer = {**plan, "target": dict(plan["target"])}
+        if supplied:
+            self.assertEqual(supplied, answer["target"].pop("path"))
+        self.assertNotIn(json.dumps(str(self.scratch))[1:-1], json.dumps(answer))
 
 
 class FileTargetTests(PathTargetCase):
@@ -1078,9 +1086,11 @@ class FileTargetTests(PathTargetCase):
         self.assert_refused("outside_root", self.path_plan("file", "../neighbour/secret.md"))
 
     def test_another_registered_project_is_outside_this_one(self) -> None:
-        self.assert_refused(
-            "outside_root", self.path_plan("file", str(self.neighbour / "secret.md"))
-        )
+        absolute = str(self.neighbour / "secret.md")
+        if os.name != "nt":
+            self.assert_refused("invalid_path", self.path_plan("file", absolute), supplied=absolute)
+            absolute = "T:" + absolute
+        self.assert_refused("outside_root", self.path_plan("file", absolute), supplied=absolute)
         self.assertEqual(
             ["focus-folder", "open-file"],
             kinds(self.path_plan("file", "secret.md", project="other")),
@@ -1342,6 +1352,7 @@ class OverHttpTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name).resolve()
+        self.enterContext(temporary_drive(self.root))
         environment = mock.patch.dict(os.environ, {"VALKAMA_DB": str(self.root / "store.sqlite3")})
         environment.start()
         self.addCleanup(environment.stop)

@@ -7,8 +7,10 @@ import os
 import unittest
 from unittest import mock
 
+from server.planning import calls
 from server.telemetry import usage_collect
 from server.telemetry.usage_steps import PEER, PROMPT, Step, codex_step
+from server.telemetry.usage_targets import CLAUDE, CODEX, Target
 from tests.usage_fixtures import HOUR, Case, CodexRun, stamp
 
 
@@ -200,6 +202,39 @@ class CodexTests(CodexCase):
         self.assertEqual(30.0, self.seconds("sess-1", "grand"))
         self.assertTrue(self.run_row("sess-1", "grand")["path"].endswith(".jsonl.zst"))
 
+    def test_codex_thread_accepts_both_write_shapes_without_borrowing_a_sibling(self) -> None:
+        ref, item = self.item()
+        wrong, _ = self.item("Not this one")
+        self.rollout()
+        self.ticks((0, HOUR))
+        for thread in ("paired", "legacy"):
+            path = self.root / "codex" / "2030/03/04" / f"rollout-{thread}.jsonl"
+            child = CodexRun(path, thread, "sess-1")
+            child.settings(1)
+            child.started(2)
+            child.usage_record(5, input_tokens=9, cached=0, output=1)
+            child.complete(20)
+        self.write("sess-1", ref, 3, "paired")
+        self.write("legacy", ref, 3)
+        self.write("another-parent", wrong, 4, "paired")
+        self.write("sess-1", wrong, 5, "sibling")
+        self.conn.execute(
+            "UPDATE execution_events SET identity_source = 'codex-meta', client = 'codex'"
+            " WHERE kind = 'planning_write'"
+        )
+        self.conn.commit()
+        # These writes arrive later under the same ids, proved by Claude.
+        self.write("sess-1", wrong, 4, "paired")
+        self.write("legacy", wrong, 4)
+        self.read()
+        self.read()
+        for thread in ("paired", "legacy"):
+            with self.subTest(thread=thread):
+                self.assertEqual(9, self.tokens("input_tokens", "sess-1", thread))
+                self.assertEqual(
+                    {item}, {s["work_item_id"] for s in self.segments("sess-1", thread)}
+                )
+
     def test_a_child_with_a_session_row_of_its_own_is_counted_once(self) -> None:
         run = self.rollout()
         self.ticks((0, HOUR))
@@ -237,6 +272,69 @@ class CodexTests(CodexCase):
         self.assertEqual(HOUR - 10, row["human_seconds"])
         self.assertEqual(HOUR - 10, row["subagent_seconds"])
         self.assertEqual(9 + 10 + 5, self.seconds())
+
+
+class UsageEventTests(Case):
+    """The collector may only borrow a thread name when the run it names is clear."""
+
+    def event(
+        self,
+        uid: str,
+        session: str,
+        agent: str | None,
+        source: str,
+        client: str | None = None,
+        *,
+        state: str = calls.CONFIRMED,
+    ) -> int:
+        kind = "attention" if source == "hook" else calls.KIND
+        cursor = self.reader.execute(
+            "INSERT INTO execution_events(event_uid, kind, session_id, agent_id, identity_source,"
+            " identity_state, client, work_item_id, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                uid,
+                kind,
+                session,
+                agent,
+                source,
+                state,
+                client,
+                uid if kind == calls.KIND else None,
+                stamp(3),
+            ),
+        )
+        assert cursor.lastrowid is not None
+        return cursor.lastrowid
+
+    def event_ids(self, target: Target, after: int = 0) -> list[int]:
+        return [event[1] for event in self.collector._events(target, after)]
+
+    def test_a_write_uses_the_proving_channel_and_a_launch_uses_its_client(self) -> None:
+        # The handshake client name, when present, need not name the channel.
+        codex = self.event("codex", "s", None, calls.CODEX_META, CLAUDE)
+        pair = self.event("pair", "s", None, calls.CLAUDE_PAIR, CODEX)
+        hook = self.event("hook", "s", None, calls.CLAUDE_HOOK)
+        self.event("unproved", "s", None, calls.CODEX_META, state=calls.UNCONFIRMED)
+        launch = self.event("launch", "s", None, calls.LAUNCH, CODEX)
+        notice = self.event("notice", "s", None, "hook", state=calls.UNCONFIRMED)
+        question = self.event("question", "s", None, "hook", CLAUDE)
+        self.assertEqual([codex, launch, notice], self.event_ids(Target("s", "", CODEX)))
+        self.assertEqual([pair, hook, notice, question], self.event_ids(Target("s", "", CLAUDE)))
+        self.assertEqual([launch, notice], self.event_ids(Target("s", "", CODEX), after=hook))
+
+    def test_a_standalone_name_requires_one_codex_parent_and_no_root(self) -> None:
+        for other, agent in (("second", "two-parents"), ("own-run", "")):
+            thread = agent or other
+            with self.subTest(thread=thread):
+                target = Target("first", thread, CODEX)
+                self.collector._run(target, "rollout")
+                exact = self.event(f"pair-{thread}", "first", thread, calls.CODEX_META)
+                alias = self.event(f"alias-{thread}", thread, None, calls.CODEX_META)
+                notice = self.event(f"notice-{thread}", thread, None, "hook")
+                self.event(f"claude-{thread}", thread, None, "hook", CLAUDE)
+                self.assertEqual([exact, alias, notice], self.event_ids(target))
+                self.collector._run(Target(other, agent, CODEX), "conflict")
+                self.assertEqual([exact], self.event_ids(target))
 
 
 class CodexRootTests(CodexCase):

@@ -20,6 +20,7 @@ export const activityMessages = {
       allStatuses: 'All statuses',
       client: 'Client',
       allClients: 'All clients',
+      labelRun: 'Label changes ({count}) · {author}',
       noMatches: 'No matching records',
       reset: 'Clear filters',
       unknownDate: 'Unknown date',
@@ -34,6 +35,7 @@ export const activityMessages = {
       labelsRemoved: 'Removed: {labels}',
       labelName: '“{label}”',
       event: historyEventMessages.en.event,
+      watch: historyEventMessages.en.watch,
     },
     activity: {
       ...mentionMessages.en.activity,
@@ -54,6 +56,7 @@ export const activityMessages = {
       allStatuses: 'Все статусы',
       client: 'Клиент',
       allClients: 'Все клиенты',
+      labelRun: 'Изменения меток ({count}) · {author}',
       noMatches: 'Нет подходящих записей',
       reset: 'Сбросить фильтры',
       unknownDate: 'Дата неизвестна',
@@ -68,6 +71,7 @@ export const activityMessages = {
       labelsRemoved: 'Снято: {labels}',
       labelName: '«{label}»',
       event: historyEventMessages.ru.event,
+      watch: historyEventMessages.ru.watch,
     },
     activity: {
       ...mentionMessages.ru.activity,

@@ -28,6 +28,7 @@ export interface MentionLine {
   place: MentionPlace
   /** Their first words, without their markup; empty where there are none to show. */
   quote: string
+  delivery?: MentionRecord['delivery']
 }
 
 function placeOf(record: MentionRecord): MentionPlace {
@@ -47,6 +48,7 @@ export function mentionLines(records: readonly MentionRecord[]): MentionLine[] {
     taken.add(key)
     return {
       key,
+      ...(record.delivery ? { delivery: record.delivery } : {}),
       at: record.at,
       place: placeOf(record),
       from: record.from,

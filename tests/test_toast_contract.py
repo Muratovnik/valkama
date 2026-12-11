@@ -25,6 +25,7 @@ import sys
 import tempfile
 import time
 import unittest
+import uuid
 from pathlib import Path
 from unittest import mock
 
@@ -85,6 +86,7 @@ class SwitchTests(ExecutorTestCase):
             mock.patch.object(processes, "run_text", side_effect=refuse),
         ):
             self.assertFalse(toast.show(message()))
+            self.assertFalse(toast.show_question(message(tag="owner:test"), lambda: True))
             self.assertFalse(toast.remove("MAIN-12", "valkama"))
             self.state = toast.check()
 
@@ -126,6 +128,68 @@ class CommandLineTests(ExecutorTestCase):
         self.assertRegex(argv[2], r"^[A-Za-z0-9+/]+=*$")
         self.assertEqual(dict(shown), decoded(argv[2]))
         self.assertEqual({"cwd": os.path.dirname(EXECUTABLE)}, keywords)
+
+    def test_question_requires_a_matching_positive_native_acknowledgement(self) -> None:
+        shown = message(tag="owner:test-question")
+        reply = {key: shown[key] for key in ("aumid", "tag", "group")}
+        reply.update(op="show", shown=True)
+        for status, values, expected in (
+            (0, {}, True),
+            (3, {}, False),
+            (0, {"shown": False}, False),
+            (0, {"shown": 1}, False),
+            (0, {"tag": "owner:different"}, False),
+            (0, {"op": "remove"}, False),
+        ):
+            with self.subTest(status=status, values=values):
+                winapi = mock.Mock()
+                winapi.CreateEventW.return_value = 47
+
+                def waiting(winapi: mock.Mock = winapi) -> bool:
+                    winapi.CreateEventW.assert_called_once_with(
+                        0, True, False, r"Local\Valkama.Question.Cancel.test-question"
+                    )
+                    winapi.CloseHandle.assert_not_called()
+                    return True
+
+                result = processes.TextResult(status, json.dumps({**reply, **values}), "")
+                with (
+                    mock.patch.dict(sys.modules, {"_winapi": winapi}),
+                    mock.patch.object(processes, "run_text", return_value=result) as run,
+                    mock.patch.object(processes, "start_detached", side_effect=refuse),
+                ):
+                    self.assertEqual(expected, toast.show_question(shown, waiting))
+                [(argv,), options] = run.call_args
+                self.assertEqual([EXECUTABLE, "show"], argv[:2])
+                self.assertTrue(decoded(argv[2])["watch_question"])
+                self.assertEqual(toast.CHECK_TIMEOUT, options["timeout"])
+                winapi.CloseHandle.assert_called_once_with(47)
+
+    def test_answer_before_dispatch_starts_no_helper(self) -> None:
+        winapi = mock.Mock()
+        with (
+            mock.patch.dict(sys.modules, {"_winapi": winapi}),
+            mock.patch.object(processes, "run_text", side_effect=refuse),
+        ):
+            self.assertFalse(toast.show_question(message(tag="owner:closed"), lambda: False))
+        winapi.CloseHandle.assert_called_once_with(winapi.CreateEventW.return_value)
+
+    def test_cancel_signals_only_an_existing_sender_without_starting_a_helper(self) -> None:
+        winapi = mock.Mock()
+        winapi.OpenEventW.side_effect = [None, 42]
+        with (
+            mock.patch.dict(sys.modules, {"_winapi": winapi}),
+            mock.patch.object(processes, "start_detached", side_effect=refuse),
+            mock.patch.object(processes, "run_text", side_effect=refuse),
+        ):
+            toast.cancel_question("MAIN-12")
+            toast.cancel_question("owner:done")
+            toast.cancel_question("owner:q")
+        self.assertEqual(2, winapi.OpenEventW.call_count)
+        winapi.OpenEventW.assert_called_with(2, False, r"Local\Valkama.Question.Cancel.q")
+        winapi.CreateEventW.assert_not_called()
+        winapi.SetEvent.assert_called_once_with(42)
+        winapi.CloseHandle.assert_called_once_with(42)
 
     def test_remove_names_valkama_and_the_item(self) -> None:
         argv, _ = self.started(lambda: toast.remove("MAIN-12", "valkama"))
@@ -321,6 +385,17 @@ class HelperDryRunTests(unittest.TestCase):
             },
             self.plan("show", dict(shown)),
         )
+
+    def test_guarded_plan_observes_cancellation_from_another_process_without_showing(self) -> None:
+        tag = f"owner:{uuid.uuid4()}"
+        guarded = {**message(tag=tag), "watch_question": True}
+        self.assertFalse(self.plan("show", guarded)["delivery_open"])
+        with toast._question_window(tag):
+            self.assertTrue(self.plan("show", guarded)["delivery_open"])
+            toast.cancel_question(tag)
+            result = self.plan("show", guarded)
+            self.assertFalse(result["delivery_open"])
+            self.assertFalse(result["shown"])
 
     def test_an_expiry_already_past_is_not_shown_and_none_is_carried_as_none(self) -> None:
         past = self.plan("show", dict(message(expires_at="2001-01-01T00:00:00Z")))

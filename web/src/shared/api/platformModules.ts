@@ -114,6 +114,7 @@ export const OFFLINE_MODULE_FALLBACK: readonly ModuleManifest[] = Object.freeze(
       'status',
       'chain',
       'chain_scope',
+      'history_event',
       'closed',
       'group',
       'branch',

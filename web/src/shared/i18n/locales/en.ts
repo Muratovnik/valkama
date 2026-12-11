@@ -11,28 +11,32 @@ import { connectionMessages } from '@/shared/i18n/connectionMessages.ts'
 import { decisionPointMessages } from '@/shared/i18n/decisionPointMessages.ts'
 import { decisionsMessages } from '@/shared/i18n/decisionsMessages.ts'
 import { discussionThreadMessages } from '@/shared/i18n/discussionThreadMessages.ts'
+import { doctorArchiveMessages } from '@/shared/i18n/doctorArchiveMessages.ts'
 import { doctorCommitMessages } from '@/shared/i18n/doctorCommitMessages.ts'
 import { doctorDesktopMessages } from '@/shared/i18n/doctorDesktopMessages.ts'
 import { doctorLoginMessages } from '@/shared/i18n/doctorLoginMessages.ts'
 import { doctorProjectMessages } from '@/shared/i18n/doctorProjectMessages.ts'
 import { doctorQuotaMessages } from '@/shared/i18n/doctorQuotaMessages.ts'
+import { doctorUsageMessages } from '@/shared/i18n/doctorUsageMessages.ts'
+import { doctorViewMessages } from '@/shared/i18n/doctorViewMessages.ts'
 import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
 import { graphEdgeLabelMessages } from '@/shared/i18n/graphEdgeLabelMessages.ts'
 import { graphFrameMessages } from '@/shared/i18n/graphFrameMessages.ts'
 import { inputRequestMessages } from '@/shared/i18n/inputRequestMessages.ts'
 import { listFindMessages } from '@/shared/i18n/listFindMessages.ts'
 import { liveWorkMessages } from '@/shared/i18n/liveWorkMessages.ts'
+import { mcpActivityMessages } from '@/shared/i18n/mcpActivityMessages.ts'
 import { memoryProviderMessages } from '@/shared/i18n/memoryProviderMessages.ts'
 import { mentionMessages } from '@/shared/i18n/mentionMessages.ts'
 import { openMessages } from '@/shared/i18n/openMessages.ts'
 import { pastedImageMessages } from '@/shared/i18n/pastedImageMessages.ts'
 /* English copy; tests/i18n.test.ts enforces parity with Russian keys. */
-import { platformIntegrationMessages } from '@/shared/i18n/platformIntegrationMessages.ts'
+import { platformMessages } from '@/shared/i18n/platformMessages.ts'
 import { richTextMessages } from '@/shared/i18n/richTextMessages.ts'
 import { settingsMessages } from '@/shared/i18n/settingsMessages.ts'
-import { shellScopeMessages } from '@/shared/i18n/shellScopeMessages.ts'
 import { spaceWindowMessages } from '@/shared/i18n/spaceWindowMessages.ts'
 import { timeMessages } from '@/shared/i18n/timeMessages.ts'
+import { transcriptMessages } from '@/shared/i18n/transcriptMessages.ts'
 import { treeRowMessages } from '@/shared/i18n/treeRowMessages.ts'
 import { viewMenuMessages } from '@/shared/i18n/viewMenuMessages.ts'
 import { volumesMessages } from '@/shared/i18n/volumesMessages.ts'
@@ -49,12 +53,78 @@ import { workItemLinkMessages } from '@/shared/i18n/workItemLinkMessages.ts'
 import { workItemNextStepMessages } from '@/shared/i18n/workItemNextStepMessages.ts'
 import { workItemPreviewMessages } from '@/shared/i18n/workItemPreviewMessages.ts'
 import { workItemUsageMessages } from '@/shared/i18n/workItemUsageMessages.ts'
+import { workItemWatchMessages } from '@/shared/i18n/workItemWatchMessages.ts'
 
 export const en = {
+  buildNotice: {
+    available: 'A new version is available. This window: {loaded}. Server: {available}.',
+    reload: 'Reload window…',
+    drafts: 'Save your drafts before reloading this window.',
+    confirm: 'Drafts saved, reload',
+    later: 'Keep working',
+  },
+  workFilterRestore: {
+    space: 'The previous space is unavailable. Choose an available space.',
+    project: 'The previous project is unavailable. Showing its space.',
+    filter: 'The saved filter could not be restored. Showing the unfiltered board.',
+  },
+  workBrief: {
+    title: 'Task brief',
+    destination: 'Linked session: {session}',
+    preview: 'Text for manual handoff',
+    copy: 'Copy task brief',
+    conditions: 'Open conditions',
+    none: 'No open conditions.',
+    more: 'See the card for the remaining conditions ({count}).',
+    next: 'Next step from the selected report: {next}',
+    check: 'Read the current card before continuing.',
+    copied: 'Task brief copied.',
+    refused: 'Copy failed. Select and copy the text manually.',
+    changed: 'The card changed while this draft was open.',
+    refresh: 'Rebuild from the current card',
+    emptySpace: 'No tasks in this space yet.',
+    emptyScope: 'No tasks in this scope yet.',
+    hidden: 'The filter hides all {count} tasks.',
+  },
+  listVisit: {
+    previous: 'Previous list item',
+    next: 'Next list item',
+    position: '{position} of {total}',
+    gone: 'Item no longer matches',
+    changed: 'Some items no longer match',
+  },
+  workTiming: { state: 'In state for {duration}', activity: 'Last activity {age}' },
+  triageReview: {
+    keep: 'Keep in {state}',
+    position: '{reference} · {position} of {total}',
+    failed: 'Could not mark this item as reviewed.',
+  },
+  workCommands: {
+    createHint: 'Create a task · {key} while a task has focus',
+    help: 'Keyboard shortcuts',
+    open: 'Open the focused task',
+    copyLink: 'Copy task link',
+    previous: 'Focus previous item',
+    next: 'Focus next item',
+    first: 'Focus first item',
+    last: 'Focus last item',
+    filter: 'Find a command',
+    close: 'Close shortcut guide',
+    empty: 'No matching commands.',
+    horizontal: 'Move focus left or right',
+    page: 'Move focus by a page of rows',
+    scope: {
+      kanban: 'On a focused tile, ↑ and ↓ move within its column. ← and → cross columns.',
+      list: 'On a focused row, ↑ and ↓ move through the list. Enter opens the task.',
+      graph: 'On a focused node, arrow keys move through the graph in that direction.',
+    },
+  },
   workItemLink: workItemLinkMessages.en.workItemLink,
   compose: workItemComposeMessages.en.compose,
   history: activityMessages.en.history,
   alerts: alertMessages.en.alerts,
+  doctorView: doctorViewMessages.en,
+  transcript: transcriptMessages.en,
   open: openMessages.en.open,
   time: timeMessages.en.time,
   tree: treeRowMessages.en.tree,
@@ -72,7 +142,25 @@ export const en = {
   pastedImages: pastedImageMessages.en.pastedImages,
   ...connectionMessages.en,
   liveWork: liveWorkMessages.en.liveWork,
+  reviewLines: {
+    choose:
+      'Choose a line or select up to 12 lines on one side. Use the arrow keys to move and Shift to extend the range.',
+    old: 'Before the change',
+    new: 'After the change',
+    remark: 'Review note',
+    quote: 'Include the selected code',
+    add: 'Add to draft',
+    saved: 'Review note saved in this tab.',
+    full: 'Shorten the text or remove a note.',
+    drafts: 'Notes for the return',
+    include: 'Include these notes when returning the item',
+    remove: 'Remove',
+    open: 'Show the reviewed version',
+    historical: 'This anchor is stale. The reviewed commit is no longer attached to this item.',
+    unavailable: 'The original excerpt is unavailable.',
+  },
   commits: workItemFactMessages.en.commits,
+  mcpActivity: mcpActivityMessages.en,
   analytics: analyticsMessages.en.analytics,
   decisions: decisionsMessages.en,
   decisionPoints: decisionPointMessages.en,
@@ -93,105 +181,7 @@ export const en = {
     unavailable:
       'The Valkama module registry is unavailable. Refresh after the local service reconnects.',
   },
-  platform: {
-    modules: {
-      planning: 'Work',
-      sessions: 'Sessions',
-      analytics: 'Analytics',
-      decisions: 'Agent decisions',
-      volumes: 'Volumes',
-      improvements: 'Improvements',
-      skills: 'Skills',
-      memory: 'Memory',
-      settings: 'Settings',
-    },
-    navigation: {
-      groups: {
-        work: 'Work',
-        understand: 'Understand',
-        capabilities: 'Capabilities',
-        system: 'System',
-      },
-    },
-    scope: shellScopeMessages.en.scope,
-    bindings: {
-      mapped: 'Mapped',
-      missing: 'Not found',
-      unbound: 'Unbound',
-      unavailable: 'Unavailable',
-    },
-    states: {
-      'loading': 'Loading',
-      'ready': 'Ready',
-      'empty': 'Nothing here yet',
-      'error': 'Could not load this view',
-      'unavailable': 'Unavailable',
-      'permission-denied': 'Permission denied',
-      'degraded': 'Showing degraded data',
-      'refreshing': 'Refreshing…',
-      'contractInvalidDetail':
-        'This build cannot read the response from the local service. Update or restart Valkama, then retry.',
-    },
-    failures: {
-      contractInvalid:
-        'This build cannot read the local service response. Restart or update Valkama, then retry.',
-      dependencyUnavailable: 'The local dependency for this view is unavailable.',
-      mutationFailed: 'The change was not saved. Retry when the local service reconnects.',
-      notFound: 'There is no such record: it was deleted, or the address points elsewhere.',
-      permissionDenied: 'The local service denied this request.',
-      requestFailed: 'The local service did not complete the request.',
-      requestTimeout:
-        'The local service did not respond in time. Check that Valkama is running, then retry.',
-      sessionFeedFailed: 'Session activity could not be loaded.',
-      sessionsRequestFailed: 'Sessions could not be loaded.',
-      streamDisconnected: 'Live session updates were interrupted.',
-      viewDownloadFailed:
-        'This part of the interface did not download. Retry; after a Valkama update, reload the window.',
-      unknown: 'The request failed (technical code: {code}).',
-    },
-    actions: {
-      retry: 'Retry',
-      cancel: 'Cancel',
-      expand: 'Show all',
-      collapse: 'Show less',
-      // Named by the server, not by any call site here: the Kernel builds
-      // `platform.actions.<permission_id>` from the adapter's declared
-      // permissions, so a reachability scan over this repository cannot see them.
-      relation: { attach: 'Attach', remove: 'Remove' },
-      resource: { open: 'Open' },
-    },
-    route: {
-      unknown: 'Section “{module}” not found. Choose a section in the navigation.',
-      unavailable: 'The “{module}” module cannot open this address in the current scope.',
-      invalid: 'That choice cannot be opened in this section.',
-      notFound: 'Section not found: there is nothing at this address in Valkama.',
-      lostTitle: 'Section not found',
-      stateDropped:
-        'The view settings in the address could not be read and were reset; the section opened as usual.',
-      queryDropped:
-        'Part of the address could not be read and was dropped; the section opened without it.',
-    },
-    planning: shellScopeMessages.en.planning,
-    sessionsScope: {
-      projectNote:
-        'Sessions are shown for the whole agent fleet. A per-project session view is not available yet.',
-      showGlobal: 'Show all sessions',
-    },
-    improvementsScope: {
-      projectNote:
-        'Improvements are managed at the Global level for now. A per-project view is not available yet.',
-      showGlobal: 'Show all improvements',
-    },
-    coreWrites: {
-      primaryOwnerRequired:
-        'Core card changes are unavailable here. They are enabled only when this exact board is confirmed as the writable primary store; attached data stores remain read-only.',
-    },
-    activity: {
-      primaryBindingRequired:
-        'This activity entry has no data-scope identity. It can open only through one exact primary-store binding.',
-    },
-    integrations: platformIntegrationMessages.en.integrations,
-  },
+  platform: platformMessages.en,
   accessibility: {
     skipToContent: 'Skip to main content',
   },
@@ -338,17 +328,12 @@ export const en = {
     checking: 'Checking…',
     loadFailed: 'The health report could not be loaded. Run the check again.',
     refreshFailed: 'The new check failed. The previous report remains below.',
-    summary: '{attention} need attention · {passed} passed',
     lastChecked: 'Checked {at}',
     attention: 'Needs attention',
-    passedCount: 'Passed checks: {count}',
-    action: 'What to do',
     technical: 'Technical details',
     technicalCode: 'Code',
     technicalDetail: 'Check response',
     technicalFix: 'Technical recommendation',
-    allGood: 'No problems found',
-    allGoodDetail: 'Every completed check passed.',
     overall: {
       ok: 'Everything checks out',
       warn: 'There are findings to review',
@@ -358,7 +343,7 @@ export const en = {
     level: {
       installation: 'Installation',
       projects: 'Projects',
-      capabilities: 'Capabilities',
+      capabilities: 'Agent launching',
       connections: 'Connections',
     },
     findingFallback: {
@@ -368,193 +353,236 @@ export const en = {
     },
     finding: {
       'check-failed': {
-        title: '{group} check did not run',
+        title: '{group} — Check did not run',
         detail: 'The diagnostic check ended with an error.',
         fix: 'The cause is in the technical details. Address it or report the result to the maintainers.',
+        // The server names the group by its id; these are its words.
+        values: {
+          group: {
+            'configuration': 'Configuration file',
+            'store': 'Store',
+            'runtime': 'Runtime',
+            'skills': 'Valkama skill',
+            'commits': 'Commits',
+            'quota': 'Quota',
+            'quota-poll': 'Quota polling',
+            'drivers': 'Agent clients',
+            'adapters': 'Adapters',
+            'projects': 'Projects',
+          },
+        },
       },
       'configuration-invalid': {
-        title: 'Configuration file cannot be read',
+        title: 'Configuration file — Unreadable',
         detail: 'Valkama cannot apply the local configuration.',
         fix: 'Fix or remove the configuration file. Safe defaults are used when it is absent.',
       },
       'configuration-defaults': {
-        title: 'Default configuration',
+        title: 'Configuration — Defaults',
         detail: 'Built-in values and environment variables are in use.',
       },
       'configuration-unresolved': {
-        title: 'Configuration references are unresolved',
+        title: 'Configuration references — Unresolved',
         detail: 'Values are missing for: {names}.',
         fix: 'Set the required variables or give the references default values.',
       },
       'configuration-file': {
-        title: 'Configuration loaded',
+        title: 'Configuration — Loaded',
         detail: 'Local settings are applied for: {names}.',
       },
       'store-missing': {
-        title: 'Store has not been created',
+        title: 'Store — Not created yet',
         detail: 'The local Valkama database was not found.',
         fix: 'Start Valkama. The store is created the first time it opens.',
       },
       'store-unreadable': {
-        title: 'Store cannot be opened',
+        title: 'Store — Cannot be opened',
         detail: 'Valkama cannot safely read the local database.',
         fix: 'Close processes holding the file and check the disk. Backups are available in the Valkama data folder.',
       },
       'store-schema-newer': {
-        title: 'Store is newer than this build',
+        title: 'Store schema — Newer than this build',
         detail: 'The store uses schema {stored}; this build understands up to {supported}.',
         fix: 'Restart the client so it starts the server from the current build.',
       },
       'store-schema-supported': {
-        title: 'Store schema',
+        title: 'Store schema — Supported',
         detail: 'Schema {stored} is supported by this build.',
       },
       'backups-missing': {
-        title: 'No recovery point',
+        title: 'Backups — Snapshots missing',
         detail: 'No snapshot exists beside the store.',
         fix: 'Create a snapshot before the next schema change.',
       },
       'backups-available': {
-        title: 'Recovery points',
+        title: 'Backups — Available',
         detail: '{count} snapshots are available.',
       },
       'hook-spool-pending': {
-        title: 'Hook events are waiting',
+        title: 'Hook spool — Events waiting',
         detail: '{count} hook event files wait in the spool; the oldest is from {oldest}.',
         fix: 'Start any agent session or the local server once with the current build: it delivers the spool. Files that stay were written for another store schema; reinstall the launcher.',
       },
       'hook-spool-empty': {
-        title: 'Hook spool',
+        title: 'Hook spool — Empty',
         detail: 'No hook event is waiting.',
       },
       'hook-spool-rejected': {
-        title: 'Rejected hook events',
+        title: 'Rejected hook events — Set aside',
         detail: '{count} spool files could not be read and were set aside.',
         fix: 'Read the .rejected files in the spool folder; they are never retried. Delete each one once it is understood.',
       },
       'hook-delivery': {
-        title: 'Hook events from the spool',
+        title: 'Spool delivery — {count}',
         detail: '{count} hook events reached the store through the spool in the last {days} days.',
       },
       'planning-write-identity': {
-        title: 'Planning write identity',
+        title: 'Planning writes — By source',
         detail: 'Planning writes in the last {days} days by identity and source: {writes}',
       },
+      'hook-input-unsupported': {
+        title: '{client} hooks — Unsupported event',
+        detail: '{client} sent an unsupported {event} event at {at}.',
+        fix: 'Check the handler and input shape against docs/hook-contract.md.',
+      },
+      'hook-input-invalid-json': {
+        title: '{client} hooks — Invalid JSON',
+        detail: 'The {event} input from {client} at {at} could not be read as a JSON object.',
+        fix: 'Check the handler and input shape against docs/hook-contract.md.',
+      },
+      'hook-input-event-mismatch': {
+        title: '{client} hooks — Event mismatch',
+        detail: 'The {event} input from {client} at {at} named a different hook.',
+        fix: 'Check the handler and input shape against docs/hook-contract.md.',
+      },
+      'hook-input-session-id': {
+        title: '{client} hooks — Missing session ID',
+        detail: 'The {event} input from {client} at {at} had no usable session ID.',
+        fix: 'Check the handler and input shape against docs/hook-contract.md.',
+      },
+      'hook-input-unobserved': {
+        title: '{client} hooks — No events',
+        detail:
+          'This store has received no lifecycle event from {client}. Session activity from this source is unknown.',
+        fix: 'Check the hook registration and permissions in the client.',
+      },
       'hook-last-event': {
-        title: 'Last hook event',
+        title: 'Hook events — Arriving',
         detail: 'Latest hook event per client: {clients}.',
       },
       'hook-last-event-none': {
-        title: 'No hook events',
+        title: 'Hook events — None',
         detail: 'No client hook has written an event into this store.',
         fix: 'Register the client hooks that run valkama hook. Until then sessions are seen only through tool calls and launches.',
       },
       'execution-events-unreadable': {
-        title: 'Execution events cannot be read',
+        title: 'Execution events — Unreadable',
         detail: 'The execution tree could not be read.',
         fix: 'Open the store once with the current build; it adds the table.',
       },
       'attempts-store-unavailable': {
-        title: 'Runs could not be checked',
+        title: 'Unfinished runs — Not checked',
         detail: 'The store is unavailable, so the state of runs is unknown.',
         fix: 'Resolve the store problem above first.',
       },
       'attempts-unreadable': {
-        title: 'Runs cannot be read',
+        title: 'Unfinished runs — Unreadable',
         detail: 'Data about unfinished runs is unavailable.',
         fix: 'Open the technical details and resolve the read error.',
       },
       'attempts-clear': {
-        title: 'Unfinished runs',
+        title: 'Unfinished runs — None',
         detail: 'No stale runs are open.',
       },
       'attempts-open': {
-        title: 'Unfinished runs remain',
+        title: 'Runs without a runner — {count}',
         detail: '{count} runs have no recorded end.',
         fix: 'Start the server once. It closes runs whose processes can no longer be polled.',
       },
       'web-build-available': {
-        title: 'Interface build',
+        title: 'Interface build — Found',
         detail: 'A built interface is available.',
       },
       'web-build-missing': {
-        title: 'Interface is not built',
+        title: 'Interface build — Missing',
         detail: 'The built web interface is missing.',
         fix: 'Run npm ci and then npm run build in the web directory.',
       },
       'skill-installed': {
-        title: 'Valkama skill for {title}',
+        title: 'Skill for {title} — Current',
         detail: 'The skill matches the release the launcher pins.',
       },
       'skill-missing': {
-        title: 'No Valkama skill for {title}',
+        title: 'Skill for {title} — Not installed',
         detail: 'Agents in {title} use the planning tools without the procedure around them.',
         fix: 'Run valkama skill install --client {client}.',
       },
       'skill-outdated': {
-        title: 'Valkama skill for {title} is out of date',
+        title: 'Skill for {title} — Out of date',
         detail: 'The skill comes from another release than the one the launcher pins.',
         fix: 'Run valkama skill install --client {client}; valkama launcher install also refreshes it.',
       },
       'skill-drifted': {
-        title: 'Valkama skill for {title} was edited',
+        title: 'Skill for {title} — Edited',
         detail: 'Its files differ from the ones Valkama wrote.',
         fix: 'Run valkama skill install --client {client} --force to restore it; that discards the edits.',
       },
       'skill-unmanaged': {
-        title: 'Another skill named valkama for {title}',
-        detail: 'A skill Valkama did not write is at {path}.',
+        title: 'Skill for {title} — Not written by Valkama',
+        detail: 'The client already has a different skill named valkama.',
         fix: 'Remove it, or replace it with valkama skill install --client {client} --force.',
       },
       'skill-no-client': {
-        title: 'Valkama skill',
+        title: 'Valkama skill — No client',
         detail: 'Neither Claude Code nor Codex is set up for this user.',
       },
+      ...doctorArchiveMessages.en,
       ...doctorCommitMessages.en,
       ...doctorLoginMessages.en,
       ...doctorDesktopMessages.en,
       ...doctorQuotaMessages.en,
+      ...doctorUsageMessages.en,
       ...doctorProjectMessages.en,
       'listener-offline': {
-        title: 'Local server is not running',
+        title: 'Local server — Not running',
         detail: 'Nothing is answering on port {port}.',
         fix: 'Start the local Valkama server.',
       },
       'listener-current': {
-        title: 'Local server',
+        title: 'Local server — Current build',
         detail: 'Port {port} is serving the current build.',
       },
       'listener-stale': {
-        title: 'A stale server is running',
+        title: 'Local server — Stale build',
         detail: 'Port {port} is serving a different Valkama build.',
         fix: 'Stop that process and start the server from the current directory.',
       },
       'driver-available': {
-        title: '{client} client',
+        title: '{title} — Found',
         detail: 'The executable was found.',
       },
       'driver-missing': {
-        title: '{client} client was not found',
+        title: '{title} — Not found',
         detail: 'Launching through this client is unavailable.',
-        fix: 'Install {client}, or set its absolute path in {variable}.',
+        fix: 'Install {title}, or set its absolute path in {variable}.',
       },
       'adapter-ready': {
-        title: '{adapter} source',
+        title: '{adapter} — Ready',
         detail: 'The source is ready.',
       },
       'adapter-unconfigured': {
-        title: '{adapter} source is not configured',
+        title: '{adapter} — Directory not set',
         detail:
           'This optional source observes local usage and activity. Its journal directory has not been configured.',
         fix: 'Configure the journal directory only if you want these observations. Until then, usage is not observed rather than zero; other Valkama functions remain available.',
       },
       'adapter-unavailable': {
-        title: '{adapter} source is unavailable',
+        title: '{adapter} — Not answering',
         detail: 'The capability it provides is temporarily not answering.',
         fix: 'Check the source itself. The rest of Valkama remains available.',
       },
       'adapter-record-refused': {
-        title: 'Adapter record {adapter} is not usable',
+        title: 'Adapter record {adapter} — Not usable',
         detail:
           'The installed declaration does not match the adapter contract, so the adapter is not connected.',
         fix: 'Check the adapter again and reinstall it, or delete the record if it is no longer used. The rest of Valkama remains available.',
@@ -716,6 +744,16 @@ export const en = {
       resume: 'Back to the unsent outcome',
     },
     unknownTime: 'Unknown time',
+    noticeDelivery: {
+      summary: 'Notification delivery',
+      unknown: 'No confirmed delivery',
+      hook_output: 'Included in hook output',
+      hook_excerpt: 'Excerpt included in hook output',
+      queued: 'Accepted by the Codex queue',
+      queue_uncertain: 'Queue outcome unknown',
+      queue_failed: 'Queue attempt failed',
+      agent: 'Agent {agent}',
+    },
     unknownAuthor: 'Author not recorded',
     related: {
       add: 'Add link',
@@ -771,6 +809,7 @@ export const en = {
     ...workItemHeadMessages.en,
     ...workItemFactMessages.en,
     ...workItemNextStepMessages.en,
+    ...workItemWatchMessages.en,
     filter: workFilterMessages.en.filter,
     ...viewMenuMessages.en,
     kindLabel: 'Kind',
@@ -851,6 +890,29 @@ export const en = {
     newTitle: 'New work',
     cancel: 'Cancel',
     checklist: 'Conditions',
+    reviewOpen: 'Incomplete',
+    reviewConfirm: 'Needs confirmation',
+    reviewUnchecked: 'Marked done without a check',
+    reviewDescription: 'Task description',
+    reviewQuestions: 'Other questions on this task',
+    reviewPartial: 'Only some questions could be read.',
+    reviewThreads: 'Unresolved discussions ({n})',
+    reviewReworded: 'Changed conditions',
+    reviewMoved: 'Moved to {to}: {n}',
+    checkEvidence: 'Condition checks',
+    checkEmpty: 'No checks recorded.',
+    checkRuns: 'Recent runs ({n})',
+    checkPaths: 'Changed files missing from the outcome',
+    checkIncomplete: 'Some changes could not be read.',
+    checkRevision: 'item revision {n}',
+    checkExit: 'exit code {n}',
+    checkState: {
+      current: 'Passed',
+      failed: 'Failed',
+      unknown: 'Result unknown',
+      stale: 'Check again',
+      skipped: 'Skipped',
+    },
     checklistProgress: '{done}/{total} done',
     stepHeldBy: 'in work',
     stepDoneBy: 'completed by',

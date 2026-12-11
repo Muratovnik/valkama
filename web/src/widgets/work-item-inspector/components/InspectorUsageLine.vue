@@ -13,6 +13,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import McpUsageNote from '@/widgets/work-item-inspector/components/McpUsageNote.vue'
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
 import { itemTimelineLink } from '@/widgets/work-item-inspector/utils/analyticsLink.ts'
 import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
@@ -27,6 +28,9 @@ const { agentTime, itemCost, notes, sideBySide, time, tokens } = useUsageWords()
 const context = injectInspectorUsage()
 const read = context?.read
 const usage = computed(() => read?.usage.value ?? null)
+const mcpDimension = computed<'work_item' | undefined>(() =>
+  usage.value?.scope === 'item' ? 'work_item' : undefined,
+)
 const timeline = computed(() =>
   context && !context.isContainer.value
     ? itemTimelineLink(context.reference(), 'item', usage.value)
@@ -83,6 +87,13 @@ const explanation = computed(() => {
       >{{ t('analytics.timeline.section') }}</ScreenLink
     >
   </div>
+  <McpUsageNote
+    v-else-if="usage?.mcp?.writes"
+    :counts="usage.mcp"
+    :measured="false"
+    :dimension="mcpDimension"
+    :value="usage.work_item_id"
+  />
 </template>
 
 <style scoped>

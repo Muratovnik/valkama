@@ -20,12 +20,15 @@ the pull request.
 git clone <your fork>
 cd valkama
 pip install -r requirements-dev.txt     # the gate toolchain; the server needs none of it
-python -m venv .venv-semgrep            # semgrep's own environment, see below
+py -3.14 -m venv .venv-semgrep         # Windows
 .venv-semgrep/Scripts/python -m pip install -r requirements-semgrep.txt
 python valkama.py serve                 # http://127.0.0.1:8642/
 ```
 
-Python 3.14 or newer. If you touch the UI or the desktop shell you also need
+On Linux and macOS, use `python3.14` in place of `py -3.14` and
+`.venv-semgrep/bin/python` in place of `.venv-semgrep/Scripts/python`.
+
+The server requires Python 3.14 or newer. For UI or desktop changes, you also need
 Node 22.22.2+ or 24.15+:
 
 ```bash
@@ -53,7 +56,7 @@ typos
 vulture server tests valkama.py vulture_whitelist.py --min-confidence 60
 mypy
 lint-imports --cache-dir .cache/import-linter
-semgrep scan --config p/python --config p/security-audit --metrics off --error server valkama.py
+semgrep scan --config p/python --config p/security-audit --metrics off --error --strict --timeout 30 server valkama.py
 python tests/parallel.py --coverage
 python -m coverage report
 python windows/release.py coverage-margin
@@ -71,6 +74,11 @@ its own: its releases pin `pywin32==311`, which has no wheel for Python 3.15, th
 Python the project's `.venv` is built on. Build that environment on the newest
 Python it installs on (3.14 today) and put its `Scripts` (or `bin`) directory
 first on `PATH` when you run `semgrep`.
+
+Semgrep allows 30 seconds per rule per file. A finding fails the gate
+(`--error`), as does a warning such as a rule timing out (`--strict`).
+If a scan times out, check the file and rule named in the warning before
+rerunning it. Zero findings alone do not establish that the scan finished.
 
 The history audit reads every commit and needs a clean tracked tree, so it runs
 on the clean head before publication, not between commits. Before each commit,

@@ -160,9 +160,8 @@ class ExecutionDriver(Protocol):
     """What the registry needs from a driver, so a module can be one.
 
     Structural rather than a base class on purpose: each driver is a module,
-    and a module cannot inherit. The three members are the whole contract — say
-    what this client supports, build one command line for it, and read what it
-    writes back.
+    and a module cannot inherit. The runtime asks this module about the client's
+    command line, its stdout and the native records in a verified transcript.
     """
 
     def capabilities(self) -> DriverCapabilities: ...
@@ -170,6 +169,28 @@ class ExecutionDriver(Protocol):
     def argv(self, request: CommandRequest) -> list[str]: ...
 
     def read_stdout_event(self, event: Mapping[str, object]) -> StdoutReading: ...
+
+    def transcript_scope(self, row: dict) -> tuple[str, int | None]: ...
+
+    def transcript_identity(self, row: dict) -> tuple[str, str | None] | None: ...
+
+    def transcript_filename(
+        self, path: str, *, session_id: str, agent_id: str | None = None
+    ) -> bool: ...
+
+    def subagent_transcript_path(
+        self, parent_path: str, *, session_id: str, agent_id: str | None = None
+    ) -> str | None: ...
+
+    def read_transcript_record(
+        self,
+        row: dict,
+        *,
+        session_id: str,
+        agent_id: str | None = None,
+        thread_only: bool = False,
+        first_owned_ordinal: int | None = None,
+    ) -> list[dict]: ...
 
 
 __all__ = [

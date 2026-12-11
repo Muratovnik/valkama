@@ -313,6 +313,18 @@ def settings(environ: Mapping[str, str] | None = None) -> tuple[str | None, bool
 
 
 def state_directory(store: str, *, create: bool) -> str | None:
+    """Only a compatible store may own or update notification files beside it."""
+
+    conn = connect(store)
+    if conn is None:
+        return None
+    try:
+        return _state_directory(store, create=create)
+    finally:
+        conn.close()
+
+
+def _state_directory(store: str, *, create: bool) -> str | None:
     """`notify/` beside the store, created only inside a store directory that exists.
 
     Whether the store's directory exists is how the first full open tells that
@@ -335,19 +347,35 @@ def state_directory(store: str, *, create: bool) -> str | None:
     return directory
 
 
-def connect(store: str) -> sqlite3.Connection | None:
-    """A read-only connection, or None. The hook never writes the store."""
+class OtherSchemaError(Exception):
+    """Stop a watcher on an incompatible store, while a temporarily busy store can recover."""
+
+
+def connect(store: str, *, stop_on_schema: bool = False) -> sqlite3.Connection | None:
+    """A read-only connection to this build's store, or None when it cannot be read."""
 
     if not os.path.isfile(store):
         return None
     import _sqlite3
 
+    from .. import store_shape
     from ..sqlite_uri import file_uri
 
     try:
-        return _sqlite3.connect(file_uri(store, "ro"), uri=True, timeout=0.2, isolation_level=None)
+        conn = _sqlite3.connect(file_uri(store, "ro"), uri=True, timeout=0.2, isolation_level=None)
     except _sqlite3.Error:
         return None
+    try:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version == store_shape.SCHEMA_VERSION and store_shape.matches(conn):
+            return conn
+    except _sqlite3.Error:
+        conn.close()
+        return None
+    conn.close()
+    if stop_on_schema:
+        raise OtherSchemaError
+    return None
 
 
 # --- who ---------------------------------------------------------------------
@@ -1150,6 +1178,12 @@ def collect(
                         for scoped, mark, read in reads
                     ]
             tell, woke = agents, False
+            for _s, _m, read in reads:
+                for entry in read[1] if read else ():
+                    _watched(entry, session_id)
+            for entries in feed[1].values() if feed else ():
+                for entry in entries:
+                    _watched(entry, session_id)
             waking = [
                 entry
                 for entry in [
@@ -1164,8 +1198,11 @@ def collect(
             # waits with it is told with it, as with any wake.
             closed = any(entry.get("via") not in OTHERS for entry in waking)
             # Valkama's record that asks wakes as a person's act does: never held back, and
-            # not counted among the wakes other sessions make.
-            server = any(entry.get("via") == VALKAMA for entry in waking)
+            # not counted among the wakes other sessions make. A watch's end that wakes a
+            # session other than its setter is counted among them (`_watched`).
+            server = any(
+                entry.get("via") == VALKAMA and not entry.get("counted") for entry in waking
+            )
             person = (
                 closed or any(read[0] for _s, _m, read in reads if read) or bool(feed and feed[0])
             )
@@ -1190,6 +1227,14 @@ def collect(
                     )
                     for scoped, mark, read in reads
                 ]
+            # The item or store can disappear while a hook flushes or a queue waits.
+            batches = [batch for _, _, read in reads if read for batch in read[:2]]
+            if feed is not None:
+                batches.extend(batch for rows in feed[:2] for batch in rows.values())
+            if any(batches):
+                from . import receipts
+
+                receipts.bind(conn, (entry for batch in batches for entry in batch))
         finally:
             conn.execute("COMMIT")
         news = News()
@@ -1323,15 +1368,17 @@ def _read(
     )
     if listens == ALL and not (holds or works_on or (mark is not None and mark[2])):
         spoken += _followed(conn, item, heard, newest, session_id, agent_id)
-    if listens != ADDRESSED_ONLY or (mark is not None and mark[2]):
-        # Valkama's own records reach whoever hears the item whole, and one that held it
-        # at its last read once more; a mute keeps other sessions out, not Valkama.
-        recorded = [
-            _at_call(entry, call)
-            for call, entry in person_events.valkama_since(conn, item, heard)
-            if call <= newest and _live_notice(conn, item, call, entry)
-        ]
-        spoken += _owed(conn, item, recorded, session_id)
+    # Valkama's own records reach whoever hears the item whole, and one that held it
+    # at its last read once more; a mute keeps other sessions out, not Valkama. The end
+    # of a watch reaches the session that set it however it hears the item (`_watched`).
+    whole_records = listens != ADDRESSED_ONLY or (mark is not None and mark[2])
+    recorded = []
+    for call, entry in person_events.valkama_since(conn, item, heard):
+        if call > newest or not _live_notice(conn, item, call, entry):
+            continue
+        if whole_records or entry.get("watch_setter") == session_id:
+            recorded.append(_at_call(entry, call))
+    spoken += _owed(conn, item, recorded, session_id)
     if holds and signature[3]:
         # A blocker's state, a person's, another session's or Valkama's, is read from the
         # one place other sessions' news is: a close reads as a change once a later
@@ -1453,6 +1500,20 @@ def _live_notice(conn: sqlite3.Connection, item: str, call: int, entry: dict) ->
         ).fetchone()
         is not None
     )
+
+
+def _watched(entry: dict, session_id: str) -> None:
+    """A watch's end as this recipient's wake: the session that set it is woken as a
+    person's act wakes it, outside the hourly limit; another is woken within that limit
+    (`counted`), or, for a watch set to wake its setter alone, told and not woken."""
+
+    setter = entry.get("watch_setter")
+    if setter is None:
+        return
+    if setter == session_id:
+        entry.pop("counted", None)
+    elif entry.get("watch_wakes") == "setter":
+        entry.pop("asks", None)
 
 
 def _wakes(entry: dict) -> bool:
@@ -1697,6 +1758,19 @@ def notice(
                 rest = locations + rest
                 room -= len(locations)
                 text, told, _whole = _notice(news, orchestrator, wake, busy, room, anchor)
+    if len(text) > room:
+        # A forced first entry may itself exceed the budget. Only complete emitted
+        # lines, in order (two records can have identical words), identify records.
+        complete = iter(text[: max(0, room - 1)].split("\n")[:-1])
+        visible = []
+        for record in told:
+            if record[2]["kind"] == "folded":
+                continue
+            line = _line(record[2])
+            if not any(candidate == line for candidate in complete):
+                break
+            visible.append(record)
+        told = visible
     return _bounded(text, room) + "\n" + rest, told
 
 
@@ -1936,6 +2010,9 @@ def _line(entry: dict) -> str:
     line = f"- {kind} at {entry['at']}{_where(entry)}{_flags(entry)}"
     if entry.get("answered_you"):
         return f"{line}: {said}" if said else line
+    if count := entry.get("line_remark_count"):
+        noun = "line remark" if count == 1 else "line remarks"
+        line += f" — {count} {noun}; read with get_work_item_request id={entry['request_id']}"
     quoted = f": {quote(said)}" if said else ""
     if not entry.get("asked_of_you"):
         return line + quoted
@@ -2160,6 +2237,7 @@ def deliver(
     lead: str = "",
     shown_events: list[tuple[str, str, dict]] | None = None,
     address: Notice | None = None,
+    delivered_to: list[tuple[str, str, str | None]] | None = None,
 ) -> bytes | None:
     """The answer to one delivery hook, or None when there is nothing to tell.
 
@@ -2195,39 +2273,33 @@ def deliver(
     store, enabled = settings(environ)
     if store is None:
         return _lead(hook_event, lead)
-    state = state_directory(store, create=enabled)
-    idle = (
-        os.path.join(state, marks_file.recipient_key(session_id, None) + ".idle")
-        if state and client == "claude" and agent_id is None
-        else None
-    )
-    if idle and hook_event == "UserPromptSubmit":
-        _remove(idle)
-    news: list = News()
-    language = None
-    if enabled and state and not (hook_event == "Stop" and payload.get("stop_hook_active")):
-        conn = connect(store)
-        if conn is not None:
-            try:
-                # A notice at `Stop` continues the turn: another agent's words do only when
-                # they ask for this session, and only an orchestrator's.
-                stop = hook_event == "Stop"
-                news = collect(
-                    conn,
-                    state,
-                    session_id,
-                    agent_id,
-                    agents=not stop,
-                    wake=stop and agent_id is None,
-                )
-                # Claude Code shows an orchestrator's `systemMessage` in the person's chat
-                # and Codex as a warning; a subagent's never reaches the person.
-                if news and agent_id is None:
-                    language = shown_language(conn)
-            finally:
-                conn.close()
-    if idle and hook_event == "Stop" and not news:
-        _touch(idle)
+    conn = connect(store)
+    if conn is None:
+        return _lead(hook_event, lead)
+    try:
+        state = _state_directory(store, create=enabled)
+        idle = (
+            os.path.join(state, marks_file.recipient_key(session_id, None) + ".idle")
+            if state and client == "claude" and agent_id is None
+            else None
+        )
+        if idle and hook_event == "UserPromptSubmit":
+            _remove(idle)
+        news: list = News()
+        language = None
+        if enabled and state and not (hook_event == "Stop" and payload.get("stop_hook_active")):
+            # At Stop, another agent's words continue only an orchestrator's turn,
+            # and only when addressed to that session.
+            stop = hook_event == "Stop"
+            news = collect(
+                conn, state, session_id, agent_id, agents=not stop, wake=stop and agent_id is None
+            )
+            if news and agent_id is None:
+                language = shown_language(conn)
+        if idle and hook_event == "Stop" and not news:
+            _touch(idle)
+    finally:
+        conn.close()
     if not news:
         return _lead(hook_event, lead)
     characters = CLIENT_CHARACTERS.get(client, MOST_CHARACTERS)
@@ -2247,14 +2319,17 @@ def deliver(
     text, told = notice(
         news, orchestrator=agent_id is None, wake=False, characters=characters, anchor=anchor
     )
-    if address is not None and anchor is not None:
+    if address is not None and any(entry is anchor for _, _, entry in told):
         text = address.message + _LEAD_BREAK + text
         language = None
-    if shown_events is not None:
-        shown_events.extend(told)
     if lead:
         text = lead + _LEAD_BREAK + text
-    return output(hook_event, text, shown(told, language) if language else None)
+    answer = output(hook_event, text, shown(told, language) if language else None)
+    if shown_events is not None:
+        shown_events.extend(told)
+    if told and delivered_to is not None:
+        delivered_to.append((store, session_id, agent_id))
+    return answer
 
 
 #: What stands between the lead and the notice after it.
@@ -2347,7 +2422,10 @@ def watch(payload: dict, environ: Mapping[str, str] | None = None) -> int:
     try:
         if not lock.take(1):
             return 0
-        return _watch(source, state, str(store), session_id, key)
+        from contextlib import closing
+
+        with closing(_Process(source.get("CLAUDE_PID"))) as client:
+            return _watch(source, state, str(store), session_id, key, client)
     finally:
         lock.close()
 
@@ -2396,9 +2474,10 @@ def one_turn(options: list[str]) -> bool:
     return prints and not stream
 
 
-def _watch(environ: Mapping[str, str], state: str, store: str, session_id: str, key: str) -> int:
+def _watch(
+    environ: Mapping[str, str], state: str, store: str, session_id: str, key: str, client: _Process
+) -> int:
     started = time.time()
-    client = _Process(environ.get("CLAUDE_PID"))
     pending_since = None
     while True:
         slow = time.time() - started > SLOW_AFTER_SECONDS
@@ -2408,7 +2487,10 @@ def _watch(environ: Mapping[str, str], state: str, store: str, session_id: str, 
         store_now, enabled = settings(environ)
         if not enabled or store_now != store:
             return 0
-        conn = connect(store)
+        try:
+            conn = connect(store, stop_on_schema=True)
+        except OtherSchemaError:
+            return 0
         if conn is None:
             continue
         try:
@@ -2428,9 +2510,13 @@ def _watch(environ: Mapping[str, str], state: str, store: str, session_id: str, 
         pending_since = None
         if not news:
             continue  # a tool call carried it first
-        text = render(news, orchestrator=True, wake=True, busy=not idle)
+        text, told = notice(news, orchestrator=True, wake=True, busy=not idle)
         sys.stderr.buffer.write(text.encode("utf-8", "replace") + b"\n")
         sys.stderr.buffer.flush()
+        if told:
+            from . import receipts
+
+            receipts.record(store, "claude", session_id, None, told, "hook_output")
         return WAKE_STATUS
 
 
@@ -2447,22 +2533,45 @@ class _Process:
     def __init__(self, pid: str | None) -> None:
         self.pid = int(pid) if pid and pid.isdigit() else None
         self.handle = None
-        if self.pid is not None and os.name == "nt":
+        self.pidfd: int | None = None
+        if self.pid is None:
+            return
+        if sys.platform == "win32":
             import ctypes
 
             self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
             self.kernel.OpenProcess.restype = ctypes.c_void_p
             self.kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+            self.kernel.CloseHandle.argtypes = [ctypes.c_void_p]
             synchronize = 0x00100000
             self.handle = self.kernel.OpenProcess(synchronize, False, self.pid) or None
+
+        elif hasattr(os, "pidfd_open"):
+            import contextlib
+
+            # kill(pid, 0) can still succeed until the client's parent reaps it.
+            with contextlib.suppress(OSError):
+                self.pidfd = os.pidfd_open(self.pid)
+
+    def close(self) -> None:
+        if sys.platform == "win32" and self.handle is not None:
+            self.kernel.CloseHandle(self.handle)
+        if self.pidfd is not None:
+            os.close(self.pidfd)
 
     def alive(self) -> bool:
         if self.pid is None:
             return True
-        if os.name == "nt":
+        if sys.platform == "win32":
             if self.handle is None:
                 return True  # not ours to judge: the client's timeout still ends this
             return self.kernel.WaitForSingleObject(self.handle, 0) != 0
+        if self.pidfd is not None:
+            import select
+
+            poller = select.poll()
+            poller.register(self.pidfd, select.POLLIN)
+            return not poller.poll(0)
         try:
             os.kill(self.pid, 0)
         except ProcessLookupError:

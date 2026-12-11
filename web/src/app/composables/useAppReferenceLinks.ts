@@ -59,6 +59,7 @@ export function useAppReferenceLinks(options: {
 
   const previewRead = useReadWorkItemPreview(
     (space) => options.spaces().find((item) => sameSpace(item, space))?.name ?? null,
+    options.primaryScope,
   )
 
   const spaces = computed(() => spacesByKey(options.spaces(), options.primaryScope()))

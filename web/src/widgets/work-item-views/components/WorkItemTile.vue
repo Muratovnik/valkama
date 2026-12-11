@@ -57,6 +57,7 @@ import { computed, h, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { drawHead, drawMarks } from '@/entities/work-item/components/drawMarks.ts'
+import WorkItemTiming from '@/entities/work-item/components/WorkItemTiming.vue'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 import { useLabelFit } from '@/entities/work-item/composables/useLabelRoom.ts'
 import { useMarkWords } from '@/entities/work-item/composables/useMarkWords.ts'
@@ -242,6 +243,10 @@ const describedBy = computed(() => {
       ref="labelLine"
       v-memo="[labelKey, props.filter, locale]"
       class="tile-labels"
+    />
+    <WorkItemTiming
+      v-if="item.timing"
+      :timing="item.timing"
     />
     <component
       :is="drawMarks(factRun, { surface: 'tile', words })"

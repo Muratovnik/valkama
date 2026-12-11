@@ -177,6 +177,18 @@ describe('the server fixtures', () => {
     expect(back.events.at(-1)?.action).toBe('returned')
   })
 
+  it('list the watches waiting on a card, and record the ends of the others', () => {
+    const watched = cardItem('card-watched.json')
+    expect(watched.watches?.map(({ on, action, state }) => [on, action, state])).toEqual([
+      ['silence', 'to_triage', 'waiting'],
+    ])
+    expect(
+      watched.events
+        .filter(({ action }) => action.startsWith('watch_'))
+        .map(({ action }) => action),
+    ).toEqual(['watch_set', 'watch_set', 'watch_set', 'watch_cancelled', 'watch_fired'])
+  })
+
   it('say what work put off until new comments waits for, and that they came', () => {
     const { deferred } = cardItem('card-deferred-comments.json')
     expect([deferred?.until_item, deferred?.until_comments]).toEqual([null, 2])
@@ -346,5 +358,13 @@ describe('the server fixtures', () => {
       'later',
     ])
     expect(group.action?.proposed.items?.length).toBe(2)
+    // Options that carry writes: the chosen one's results, one write no longer applying.
+    const carrying = validateInputRequestDetail(read('request-option-actions.json')).request
+    expect(carrying.fields[0]?.options.map((option) => option.actions?.length)).toEqual([3, 1])
+    expect(carrying.option_results?.route?.map((result) => result.outcome)).toEqual([
+      'carried_out',
+      'inapplicable',
+      'carried_out',
+    ])
   })
 })

@@ -15,6 +15,7 @@ import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords
 
 import {
   CONTEXT_SECTION,
+  MCP_ACTIVITY_SECTION,
   OVERVIEW,
   PAUSES_SECTION,
   QUOTA_SECTIONS,
@@ -44,6 +45,7 @@ export function usePageSections(options: {
     { value: CONTEXT_SECTION, label: t('analytics.context.section') },
     { value: TIMELINE_SECTION, label: t('analytics.timeline.section') },
     { value: WAITS_SECTION, label: t('analytics.waits.section') },
+    { value: MCP_ACTIVITY_SECTION, label: t('mcpActivity.heading') },
     ...options.dimensions().map((value) => ({ value, label: words.dimension(value) })),
   ])
 

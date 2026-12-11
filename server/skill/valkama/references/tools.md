@@ -4,6 +4,61 @@ Exact shapes for the Valkama tools, for when the procedure in
 `SKILL.md` needs one. The published tool schemas are the contract; this page
 says what they mean together.
 
+## Read-only space
+
+A process explicitly started with `mcp --read-space KEY` offers title search
+and a five-field item lookup only. Use the full item reference. The write and
+handoff instructions below apply only to a regular connection.
+
+## Resuming work
+
+Pass `continuation: true` on `get_work_item`, `claim_work_item` or
+`claim_ready_work_item` to include a short handoff alongside the answer.
+A release or an empty queue gives no handoff. Check the revision and holder
+before editing. The report records its writer and time. When
+`check_newer_comment` is true, read the newer comment and reconcile it with
+the reported next step. Even a recent report cannot grant permission.
+
+Each list shows up to three entries. `more` flags omitted entries and
+`clipped` flags an excerpt. Read direct blockers by reference for full
+reports. Only blockers in the same space are shown. Read `parts: ["links"]`
+for the complete list, `unresolved: true` for threads and `parts: ["questions"]`
+for owner questions. Session-addressed prompts stay out of this handoff.
+Use the existing `summary` in `apply_work_item_changes` to leave progress and
+the next concrete step before passing work on.
+
+## When a brief needs a question
+
+For a typo with the replacement already supplied, make the edit and check
+it where it appears. A separate plan or question adds nothing.
+
+For a change spanning two clients, identify what both must keep doing.
+If the owner asks to stop duplicate notices, first distinguish the same
+request delivered twice from two different requests on one task. Ask which
+recipient should see each one if the brief leaves that open. Verify the
+repeat, the second request and closing either one independently. Attach
+only the checks that apply to this task.
+
+## Before handing work over
+
+For the session the client proved, `get_work_item(id=…, session_check=true)`
+lists up to three holds and three recently touched items in this space,
+plus unmatched commits from your own session and agent in this item's
+projects. Look at `more` in each group. Being in the list does not connect a
+commit to the task. Check the diff before attaching it. Use
+`continuation: true` on a particular item for the discussion and open questions.
+A pause by another holder is no evidence that it lost the task.
+
+## Finding a prior decision
+
+Before asking the owner again, try `list_work_item_requests` with an exact
+`space` or item `id` and `decision` set to part of the question or answer.
+It matches text without regard to case, including older answers from the
+interface. The result shows the **current** answer, even if an agent changed
+it. Check the item, author, `by_person`, time and version. Read the request
+with `get_work_item_request` for the full history. A match identifies a
+precedent. Only the owner can extend a decision to a new action or scope.
+
 ## Naming things
 
 - **An item** is named by its reference (`MAIN-12`) or its `work_item_id`.
@@ -162,6 +217,35 @@ its space's default project when it names none, `project_id`, `display_name`,
 was not read, so `root` and `display_name` are null). The projects of the item's
 space come first, its default one before the others, then the rest, each part by
 id. The claim does not depend on them.
+
+Declare the files a task will edit in its description. Give each path relative to
+the root of the registered project it belongs to, one file per line. A new file
+can be declared before it exists.
+
+```valkama-files
+example: src/parser.py
+example: tests/test_parser.py
+```
+
+When an agent claims the task, `planned_files` lists its valid declarations. A
+matching path on another active task with a current holder appears in
+`file_overlaps`, with that task's reference and holder. Coordinate the edits
+with that holder. Both claims stay in place. Editing the declaration changes the
+next claim's answer, and releasing the other task removes its overlap.
+Only exact repository-relative paths match. Use the spelling tracked by Git.
+Absolute paths and paths with `..` are ignored, as are projects outside the
+task's registered roots. `file_overlaps_omitted` counts overlaps past the first 30.
+
+## Verification evidence
+
+After a foreground check while holding the item, read its card's `verification.runs`.
+Attach the matching run to the condition with `checklist_ticks: [{"item_id":"…","evidence":{"receipt":12}}]`.
+Before review, repeat a stale or failed check and attach the new receipt.
+If the project's registered location changes or its worktree is removed, check the
+current checkout and attach the new receipt there. If a check cannot
+run or its client supplied no result, record the reason with `"evidence":{"skip":"…"}`.
+Name changed paths in the outcome when they belong to the work. A check may report changes
+from somebody else in the same working tree.
 
 ## Writes that wait for the owner
 
@@ -336,6 +420,9 @@ resolves its discussion, records its summary and moves its state:
 | `triage_seen` | `true` or `false` | marks an item waiting for a triage review as seen, or takes the mark away; not with `transition`, `defer` or `move_out` |
 | `transition` | `{"state": "completed", "reason": "…", "force": false}`; a bare `"completed"` is `{"state": "completed"}` | moves the state |
 | `defer` | `{"until": "2026-12-01", "reason": "…", "force": false}`, not with `transition`, `move_out` or `convert` | puts the item off until a day, a time with its zone, a count of new comments (`3 comments`), a count or a day whichever comes first (`2026-12-01 or 3 comments`), or an open item's close ([work model](work-model.md#goals-and-stages)) |
+| `watch` | `{"on": "state", "item": "MAIN-14", "state": "review", "action": "wake", "expires_days": 7}` | waits for a condition and wakes you once ([watches](watches.md)) |
+| `watch_cancel` | `{"watch_id": "…"}`, or the id alone | cancels a waiting watch your session set |
+| `signal` | `{"name": "build-done", "note": "…"}`, or the name alone | fires the watches on the item that wait for that signal |
 | `move_out` | `{"reason": "…", "force": false}`, not with `transition`, `defer` or `convert` | takes the item out of its goal or stage, to triage |
 
 A list group holds at most 100 entries. `checklist_ticks` can name only steps
@@ -406,6 +493,22 @@ field, `items`, which the owner ticks with one button: its answer is
 waits for it: it raises no alert and is not among the questions waiting for the
 owner. Read it with the item's questions, where it carries `comment_id`.
 
+### Telling another item
+
+A number in a text is a link and tells nobody. To tell
+the work on another item, name it in `mentions`: the batch's `comment`,
+`comments`, `summary` and `update` with a `description` take up
+to 5 references, on a root or a reply, and a session names one item at most 3 times
+an hour (`mention_limit` refuses the fourth: write once on that item instead). A
+summary or a description saved again tells only the items the text it replaces did
+not name, so rewriting one wakes nobody twice. The text stays where it is, each
+item named keeps a record of it that its `mentions` part reads, and every comment
+lists the items it told in its own `mentions`. The answer says, per item, who
+holds it in `holders`, and in `told` why nobody will hear it: no holder yet (it
+waits for whoever takes the item), the item is closed, or the call proved no
+session. Naming the item written on, or an item twice, is refused. Tell an item
+only with news for the work there.
+
 ## Searching
 
 `search_work_items` finds the items holding every word of `query`, in any field,
@@ -438,8 +541,8 @@ otherwise; `truncated` and `next_offset` say whether more follow.
 
 `get_work_item` takes `id` and reads an item by parts. `parts` names them, one
 name or a list: `card`, `comments`, `events`, `links`, `refs`, `commits`,
-`questions`, `mentions`, `sessions`, `images`, `subscribers`, `claim` and
-`sections`, and on a goal or stage `participants`, and `confirmation` while it
+`questions`, `mentions`, `sessions`, `images`, `subscribers`, `claim`,
+`sections`, `description_versions`, and on a goal or stage `participants`, and `confirmation` while it
 awaits confirmation. The
 answer carries `reference`, `revision` and the fields of each part named, the
 card's among them when `card` is. Without `parts` it reads the card, and a mode
@@ -473,6 +576,7 @@ is left out.
 | `questions` | `count`, `open` and `addressed_open`, the open requests asked of agent sessions | `questions` as [Requests](#requests) says |
 | `mentions` | `count` | `mentions`, the 50 newest texts on other items that named this one, oldest first, each with `in` (`comment`, `report`, `summary` or `description`), `from`, `quote`, `author`, `by_person` and `at`; `mentions_total` |
 | `claim` | `count`, 1 while it is held | `claim`, the lease: `holder`, `state`, `session_id`, `agent_id`, `source`, `acquired_at`, `last_seen` and `expires_at`, the time it lapses unless the session shows a sign of life; null while nobody holds it |
+| `description_versions` | `count` | Up to 20 previous descriptions, newest first, with the revision, who replaced the text and when. Restore by updating the description at the revision read with this part. |
 | `sections` | `count`, for a description longer than 2,000 characters | `sections`, as below |
 | `commits` | `count`, the commits attached now | `commits`, the newest first, each with `repository`, `display_name`, `hash`, `subject`, `committed_at`, `session`, `agent`, `attached_by` (`server`, `manual` or `migrated`) and `label` |
 | `links`, `refs`, `sessions`, `images`, `subscribers` | `count` | the list of that name |
@@ -485,6 +589,14 @@ For a Codex notice, use the address in the notification hook's context. Read a `
 `event_id`, call `get_work_item(id=…, event_id=…)` with the stated card and
 event. Use the record Valkama returns to establish the source and what the
 event authorizes.
+
+Comments, mentions and the current answer to a request may include `delivery`.
+Each receipt has `client`, `session`, `agent` (null for the root session), target
+`reference`, UTC `at` and `state`. A queue receipt records successful insertion, failure
+(`queue_failed`) or an uncertain result (`queue_uncertain`). A hook receipt records an excerpt
+(`hook_excerpt`) or the hook's full output (`hook_output`). A missing receipt or one that
+cannot identify both the store and the original message leaves delivery unknown. A hook receipt establishes which words the hook output. Whether the recipient
+read them remains unknown.
 
 The comments part takes one of these modes:
 
@@ -698,6 +810,35 @@ you recommend; without `recommended` it is refused naming the option or field. A
 option of it (a verdict's word under a verdict); it leaves `group` out or repeats
 its parent's, and it is shown and answered only while the parent's answer holds
 that option. The fields of one question fit in 64 KiB as stored.
+
+### Options that carry writes
+
+An option of a `choice` field may carry `actions`: 1 to 20 Valkama writes the
+owner's choice of it makes, so that the answer does the work instead of you doing it
+after reading the answer. Only these, and no script or command:
+
+- `{"do": "transition", "state": "blocked", "reason": "…"}`: a state that is not
+  terminal, deferred or review, and not the one the item stands in;
+- `{"do": "close", "summary": {"done": "…", "next": "…"}, "state": "cancelled"}`:
+  `state` is terminal, `completed` when left out;
+- `{"do": "tick", "step": "<step item_id>"}`: an open step;
+- `{"do": "defer", "until": "2026-12-01", "reason": "…"}`;
+- `{"do": "link", "other": "MAIN-5", "kind": "relates-to"}`, and `unlink` the same.
+
+Each takes `item`, an item of the same space, and acts on the item asked about
+without it. One option moves an item once. Each action is checked when you ask, as
+its write would be, and a wrong one refuses the question naming its option. Under
+the option the owner reads the line the server composed from the action, never your
+words about it, so the label says why and the line says what. Only the owner answers
+such a question: it is refused to sessions, on a list under a comment and on a
+decision you decide yourself, never declined, and its answer never changed.
+
+When the owner answers, each action of the chosen option is checked again: one whose
+item moved, closed, or lost or changed its step or link since you asked is not made,
+and one its item refuses is undone, the others still made. You follow the item and
+hear `option_action` for each, `<outcome>: <line>` with `: <why>` behind one not
+made; `option_results` on the question says the same by field. Act on what was not
+made: it is yours to do, or to ask again.
 
 ### A review of many points
 

@@ -3,18 +3,25 @@
 Some texts the owner reads are written by Valkama itself, not by an agent: the prompt
 of a question a waiting write asks (a goal an agent proposes, a task it files in a goal,
 a cancel, a close, a put-off, a change of a goal's steps, a group of findings), the
-question a put-off that came back asks, and what the summary of agent decisions says
-was decided. They are stored in English, and an agent reads that text through the tools
-as it always did. Beside it the service stores a key and the values the text is made of,
-so the interface can say the same in the reader's language from its own catalogue,
-never by parsing the English: `work_item_requests.prompt_key` and `prompt_values`,
-`agent_decisions.what_key` and `what_values`. A row written before them has neither,
-and is shown as its text.
+question a put-off that came back asks, what the summary of agent decisions says
+was decided, the condition of a watch, how a watch ended and the question a fired watch
+asks. They are stored in English, and an agent reads that text through the tools as it
+always did. Beside it the service stores a key and the values the text is made of, so the
+interface can say the same in the reader's language from its own catalogue, never by
+parsing the English: `work_item_requests.prompt_key` and `prompt_values`,
+`agent_decisions.what_key` and `what_values`, `work_item_watches.outcome_key` and
+`outcome_values`. A row written before them has neither, and is shown as its text. A
+watch's condition is composed each time it is read, from the watch's own row, so it needs
+no stored key.
 
-This module is the one definition of each key: `QUESTIONS` and `DECISIONS` name every
-key with the values it carries, and `question` and `decision` refuse a key not named
-there or values other than its own. The values are what the words need -- references,
-counts, titles, a state's key, an agent's own reason or summary as it wrote it, lists
+The line under an option that says what choosing it does is composed the same way, from
+the action the option carries, and stored beside it (`ACTIONS`).
+
+This module is the one definition of each key: `QUESTIONS`, `DECISIONS`, `WATCHES`,
+`OUTCOMES`, `OUTCOME_ACTS` and `ACTIONS` name every key with the values it carries, and
+`question`, `decision`, `watch`, `outcome`, `outcome_act` and `action` refuse a key not
+named there or values other than its own. The values are what the words need --
+references, counts, titles, a state's key, an agent's own reason or summary as it wrote it, lists
 of them -- never a fragment of English already put into words.
 `docs/connection-contract.md` («Texts the service composes») gives the same list.
 """
@@ -53,6 +60,8 @@ from dataclasses import dataclass
 #: - `steps_asked`: an agent changes the steps of a goal or stage: the texts `removed`,
 #:   each `{from, to}` of `rewritten`, and its `reason`.
 #: - `group_asked`: a group of `count` findings proposed as the goal titled `title`.
+#: - `watch_fired`: a watch on `reference` set to ask the owner fired; `condition` is
+#:   its condition as `WATCHES` composes it, `{key, values}`.
 QUESTIONS: Mapping[str, tuple[str, ...]] = {
     "task_filed": ("reference", "goal", "title"),
     "task_moved_in": ("reference", "goal", "title"),
@@ -76,6 +85,7 @@ QUESTIONS: Mapping[str, tuple[str, ...]] = {
     "confirm_agent_empty": ("reference", "summary", "cancelled", "moved_out", "steps", "hidden"),
     "steps_asked": ("reference", "kind", "title", "removed", "rewritten", "reason"),
     "group_asked": ("count", "title"),
+    "watch_fired": ("reference", "condition"),
 }
 
 #: What the summary of agent decisions says was decided, by key, each with its values.
@@ -105,7 +115,100 @@ DECISIONS: Mapping[str, tuple[str, ...]] = {
     "group": ("title", "answer", "count"),
 }
 
-__all__ = ["DECISIONS", "QUESTIONS", "Text", "decision", "plain", "question"]
+#: The condition a watch waits for, by the condition's own name, each with its values.
+#:
+#: - `state`: the item `reference` comes to `state`, a state's key or a category as the
+#:   watch names it; `reference` is null once that item was deleted.
+#: - `answer`: the question `question` is answered.
+#: - `silence`: the item `reference`, or the question `question`, stands `days` days with
+#:   nothing new; the other is null, and both are null once the item was deleted.
+#: - `moment`: the moment `at`, a stored time; `quota` says it is a quota window's reset.
+#: - `signal`: a process sends the signal `signal`.
+WATCHES: Mapping[str, tuple[str, ...]] = {
+    "state": ("reference", "state"),
+    "answer": ("question",),
+    "silence": ("reference", "question", "days"),
+    "moment": ("at", "quota"),
+    "signal": ("signal",),
+}
+
+#: How a watch ended, by what ended it, each with its values (`planning.watches.end`).
+#:
+#: - Fired: `came` (the item `reference` came to `state`, as the watch names it),
+#:   `answered` (the question it waited on was answered), `silent` (the item, or the
+#:   question `question` when not null, stood `days` days with nothing new), `moment` (the
+#:   moment `at` came; `quota` says it was a quota window's reset) and `signal` (the signal
+#:   `signal` came). Each carries `did`: what the watch's action did (`OUTCOME_ACTS`), or
+#:   null for a watch that only wakes.
+#: - Expired: `ran_out` (its time ran out first), `deleted` (the item it waited on was
+#:   deleted), `closed` (the item `reference` closed in the state whose key is `closed`, so
+#:   `state` will not come), `unanswerable` (the question it waited on is `status`:
+#:   `declined`, `expired` or `deleted`) and `not_waiting` (the question whose silence it
+#:   waited for is no longer waiting).
+#: - Cancelled: `cancelled`, by `owner` or by the `session` that set it.
+OUTCOMES: Mapping[str, tuple[str, ...]] = {
+    "came": ("reference", "state", "did"),
+    "answered": ("did",),
+    "silent": ("question", "days", "did"),
+    "moment": ("at", "quota", "did"),
+    "signal": ("signal", "did"),
+    "ran_out": (),
+    "deleted": (),
+    "closed": ("reference", "closed", "state"),
+    "unanswerable": ("status",),
+    "not_waiting": (),
+    "cancelled": ("by",),
+}
+
+#: What a fired watch's action did, the `did` of its outcome: `asked` the owner; for one
+#: that returns its item to triage, `to_triage`, or why the item stayed: `in_triage`
+#: already, `closed`, `no_triage` (its workflow reaches none from where it stands) or
+#: `refused`, with the `refusal` as the service wrote it.
+OUTCOME_ACTS: Mapping[str, tuple[str, ...]] = {
+    "asked": (),
+    "to_triage": (),
+    "in_triage": (),
+    "closed": (),
+    "no_triage": (),
+    "refused": ("refusal",),
+}
+
+#: The line under an option that says what choosing it does, one per action it carries
+#: (`planning.option_actions`), by the action's kind, each with its values. Every one
+#: names the item it acts on, `reference`, with its `title` when the question was asked.
+#:
+#: - `transition`: move it to the state whose key is `state`, with the agent's `reason`
+#:   or null.
+#: - `close`: close it in the state whose key is `state`, with the agent's `summary`
+#:   (`done`, `next`, and `why` when given).
+#: - `tick`: tick its step whose text is `step`.
+#: - `defer`: put it off until `until`, as a person reads the condition, for `reason`.
+#: - `link`, `unlink`: add or remove its link of the kind `kind` to `other`.
+ACTIONS: Mapping[str, tuple[str, ...]] = {
+    "transition": ("reference", "title", "state", "reason"),
+    "close": ("reference", "title", "state", "summary"),
+    "tick": ("reference", "title", "step"),
+    "defer": ("reference", "title", "until", "reason"),
+    "link": ("reference", "title", "kind", "other"),
+    "unlink": ("reference", "title", "kind", "other"),
+}
+
+__all__ = [
+    "ACTIONS",
+    "DECISIONS",
+    "OUTCOMES",
+    "OUTCOME_ACTS",
+    "QUESTIONS",
+    "WATCHES",
+    "Text",
+    "action",
+    "decision",
+    "outcome",
+    "outcome_act",
+    "plain",
+    "question",
+    "watch",
+]
 
 
 @dataclass(frozen=True)
@@ -142,6 +245,30 @@ def decision(key: str, text: str, **values: object) -> Text:
     """What the summary of decisions says, `text` in English, said by `key`."""
 
     return _composed(DECISIONS, key, text, values)
+
+
+def watch(key: str, text: str, **values: object) -> Text:
+    """A watch's condition, `text` in English, said by `key`."""
+
+    return _composed(WATCHES, key, text, values)
+
+
+def outcome(key: str, text: str, **values: object) -> Text:
+    """How a watch ended, `text` in English, said by `key`."""
+
+    return _composed(OUTCOMES, key, text, values)
+
+
+def outcome_act(key: str, text: str, **values: object) -> Text:
+    """What a fired watch's action did, `text` in English, said by `key`."""
+
+    return _composed(OUTCOME_ACTS, key, text, values)
+
+
+def action(key: str, text: str, **values: object) -> Text:
+    """The line under an option that says what one of its actions does, `text` in English."""
+
+    return _composed(ACTIONS, key, text, values)
 
 
 def plain(said: Text | str) -> str:

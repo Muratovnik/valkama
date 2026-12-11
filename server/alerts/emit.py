@@ -13,19 +13,11 @@ tools to keep. Only an agent's write raises an alert: the owner does not need to
 be told what they just did. Any write can take one back: an answered question
 removes the toast that asked it, whoever answered.
 
-Reading happens in the caller's thread, on the caller's connection, because a
-SQLite connection belongs to its thread. `Emitter` holds finished messages only.
-
-The window. Agents ask in parallel tool calls, a few milliseconds apart, and each
-would be its own banner. Windows merges toasts of one item by their tag but has
-nothing that merges different items, so the waiting has to be done here: the same
-shape as Alertmanager's `group_wait`, a fixed wait counted from the first event,
-after which everything collected goes out as one, and an event taken back before
-the wait ends is never sent. Alertmanager's own notes name the trade: too short
-misses the rest of the group, too long delays the first. The owner's limit is a
-banner within three seconds of the question, and the helper and the presence
-question take up to a few hundred milliseconds after the wait, so the wait is
-2.5 seconds. The value is a choice inside that limit, not a measured optimum.
+The writer prepares each notification on its own connection. After the 2.5-second
+window the emitter rechecks each question in a separate read-only connection: another
+process may already have answered it. Each owner question keeps its own tag and expiry.
+Repeated news about the same request shares one notification. Other item events can
+share a summary.
 
 The thread. `threading.Timer` is the library's one-shot wait, but it can neither
 be extended by a later event nor told to fire early, so this waits on an event
@@ -45,7 +37,10 @@ import sqlite3
 import threading
 import time
 from collections.abc import Iterable
+from contextlib import closing
 from dataclasses import dataclass
+from functools import partial
+from pathlib import Path
 from urllib.parse import urlencode
 
 from ..executions import results as execution_results
@@ -76,6 +71,8 @@ class Show:
     settings: alert_settings.Settings
     #: A question is also shown by the panel of open questions, not only by its card.
     question: bool = False
+    request_id: str | None = None
+    database: str | None = None
 
 
 @dataclass(frozen=True)
@@ -112,11 +109,28 @@ def _category_before(conn: sqlite3.Connection, item: sqlite3.Row, first_move: in
     return None if state is None else str(state["category"])
 
 
-def _deadline(rows: Iterable[sqlite3.Row]) -> str | None:
-    """When an item's toast may leave the action centre: after its last open question."""
+def question_tag(request_id: str) -> str:
+    """One local owner's toast for precisely this request, across writing processes."""
+    return f"owner:{request_id}"
 
-    deadlines = [row["expires_at"] for row in rows]
-    return None if None in deadlines else max(deadlines, default=None)
+
+def _still_waiting(due: Show) -> bool:
+    if not due.database or not due.request_id:
+        return True
+    # Another process can answer during the coalescing window. Read without opening or migrating a store.
+    try:
+        uri = Path(due.database).as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True, timeout=0.15)) as conn:
+            return (
+                conn.execute(
+                    "SELECT 1 FROM work_item_requests WHERE request_id=? AND status='pending'"
+                    " AND (expires_at IS NULL OR julianday(expires_at)>julianday('now'))",
+                    (due.request_id,),
+                ).fetchone()
+                is not None
+            )
+    except OSError, sqlite3.Error, ValueError:
+        return False
 
 
 def _question(
@@ -128,10 +142,16 @@ def _question(
     settings: alert_settings.Settings,
 ) -> Show:
     request = conn.execute(
-        "SELECT kind,prompt FROM work_item_requests WHERE request_id=?", (request_id,)
+        "SELECT kind,prompt,expires_at FROM work_item_requests WHERE request_id=?", (request_id,)
     ).fetchone()
+    database = next(
+        (name for _, alias, name in conn.execute("PRAGMA database_list") if alias == "main"), ""
+    )
+    tag = question_tag(request_id)
     return Show(
-        tag=reference,
+        tag=tag,
+        request_id=request_id,
+        database=database,
         message=messages.build(
             "question",
             reference=reference,
@@ -140,7 +160,8 @@ def _question(
             kind=str(request["kind"]),
             open_questions=len(open_rows),
             prompt=str(request["prompt"]),
-            expires_at=_deadline(open_rows),
+            expires_at=request["expires_at"],
+            tag=tag,
             logo=toast.logo_uri(),
         ),
         work_item_id=str(item["work_item_id"]),
@@ -189,7 +210,13 @@ def _item_dues(
     # Work enters review by a move, which asks its question; a merge into work standing in
     # review asks one without a move, and that question is the same news.
     review_asked = any(request_id in still_open for request_id in reviews)
-    dues: list[Due] = []
+    born = {str(event["detail"]) for event in events if event["action"] == "request_created"}
+    closed = dict.fromkeys(
+        str(event["detail"]) for event in events if event["action"] in _CLOSED_QUESTION
+    )
+    dues: list[Due] = [
+        TakeBack(question_tag(identity)) for identity in closed if identity not in born
+    ]
     closing = (moves and state["is_terminal"]) or any(
         event["action"] in _CLOSED_QUESTION for event in events
     )
@@ -199,7 +226,10 @@ def _item_dues(
         return dues
     if created and open_rows:
         if alert_settings.wants(settings, "question"):
-            dues.append(_question(conn, item, reference, created[-1], open_rows, settings))
+            dues.extend(
+                _question(conn, item, reference, identity, open_rows, settings)
+                for identity in dict.fromkeys(created)
+            )
     elif (
         state["category"] == _REVIEW
         and alert_settings.wants(settings, _REVIEW)
@@ -321,10 +351,12 @@ def after_reap(conn: sqlite3.Connection, ended: list[dict]) -> None:
     send(dues)
 
 
-def listener_sees(work_item_id: str, *, question: bool) -> bool:
+def listener_sees(work_item_id: str, *, question: bool, request_id: str | None = None) -> bool:
     """Whether a page in focus already shows this. No answer is a no: then no page is open."""
 
     query = {"work_item": work_item_id, **({"hub": "1"} if question else {})}
+    if request_id is not None:
+        query["request_id"] = request_id
     connection = http.client.HTTPConnection(
         "127.0.0.1", configuration.listener_port(), timeout=PRESENCE_TIMEOUT
     )
@@ -348,6 +380,7 @@ class Emitter:
         self._wake = threading.Event()
         self._pending: dict[str, Show] = {}
         self._removals: list[str] = []
+        self._sent_requests: dict[str, None] = {}
         self._deadline: float | None = None
         self._flushing = False
         self._thread: threading.Thread | None = None
@@ -359,6 +392,8 @@ class Emitter:
             for due in dues:
                 current = self._pending.pop(due.tag, None)
                 if isinstance(due, TakeBack):
+                    # The worker may already be awaiting this question's native acknowledgement.
+                    toast.cancel_question(due.tag)
                     self._removals.append(due.tag)
                 elif current is not None and current.question and not due.question:
                     # The open question is what the owner still has to act on.
@@ -413,6 +448,7 @@ class Emitter:
         try:
             for tag in removals:
                 toast.remove(tag, messages.GROUP)
+                self._sent_requests.pop(tag, None)
             for due in shows:
                 if due.work_item_id is None:
                     toast.show(due.message)
@@ -420,7 +456,21 @@ class Emitter:
                 due
                 for due in shows
                 if due.work_item_id is not None
-                and not listener_sees(due.work_item_id, question=due.question)
+                and not (
+                    listener_sees(due.work_item_id, question=True, request_id=due.request_id)
+                    if due.request_id is not None
+                    else listener_sees(due.work_item_id, question=due.question)
+                )
+            ]
+            asked_items = {due.work_item_id for due in unseen if due.question}
+            for due in unseen:
+                if due.question and due.tag not in self._sent_requests:
+                    if toast.show_question(due.message, partial(_still_waiting, due)):
+                        self._sent_requests[due.tag] = None
+                        if len(self._sent_requests) > 2048:
+                            self._sent_requests.pop(next(iter(self._sent_requests)))
+            unseen = [
+                due for due in unseen if not due.question and due.work_item_id not in asked_items
             ]
             if len(unseen) == 1:
                 toast.show(unseen[0].message)

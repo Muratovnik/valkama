@@ -51,7 +51,8 @@ const listed = (token: string, references: string[]): CancelList => ({
   dependents: [],
   list_token: token,
 })
-const refusal = (list: CancelList) => new InputRequestError('cancel_list', 409, '', list)
+const refusal = (list: CancelList) =>
+  new InputRequestError('cancel_list', 409, { cancelList: list })
 
 /** The goal the server asks about, made into a question of each kind that cancels. */
 function ofKind(kind: 'cancel' | 'goal' | 'return'): InputRequestEntry {

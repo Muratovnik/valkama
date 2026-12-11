@@ -28,7 +28,7 @@
  * foot's end (`MarkdownFoot`), and a host whose action stands elsewhere leaves the
  * foot out.
  */
-import { computed, ref, useId, watch } from 'vue'
+import { computed, inject, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { markdownEdit } from '@/shared/lib/markdownEdits.ts'
@@ -37,6 +37,7 @@ import { revealFrame } from '@/shared/lib/revealFrame.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
+import { editorSubmitAllowed } from '@/shared/ui/editorSubmit.ts'
 import MarkdownFoot from '@/shared/ui/MarkdownFoot.vue'
 import MarkdownSuggestions from '@/shared/ui/MarkdownSuggestions.vue'
 import MarkdownToolbar from '@/shared/ui/MarkdownToolbar.vue'
@@ -271,9 +272,12 @@ function shortcut(event: KeyboardEvent): MarkdownTool | null {
   return event.code === 'KeyI' ? 'italic' : null
 }
 
+const maySubmit = inject(editorSubmitAllowed, null)
+
 function keydown(event: KeyboardEvent) {
   if (event.isComposing) return
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    if (maySubmit?.value === false) return
     event.preventDefault()
     close()
     emit('submit')

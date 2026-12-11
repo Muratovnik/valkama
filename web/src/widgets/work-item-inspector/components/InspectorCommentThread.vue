@@ -38,6 +38,8 @@ import {
 
 import ResolveForm from '@/features/discussion-thread/components/ResolveForm.vue'
 
+import NoticeDelivery from '@/entities/work-item/components/NoticeDelivery.vue'
+
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { actorName, actorSession } from '@/shared/lib/actor.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
@@ -180,6 +182,7 @@ function pressFold() {
 function sendMark() {
   sendResolve(key.value, root.value.id)
 }
+const authorIdentity = computed(() => (root.value.by_person ? null : root.value.author_session))
 </script>
 
 <template>
@@ -231,6 +234,8 @@ function sendMark() {
           class="thread-meta"
           :when="when(root.at)"
           :session="authorSession"
+          :identity="authorIdentity"
+          :author-label="authorName"
           :after="waiting"
           >{{ authorName }}</MetaLine
         >
@@ -288,6 +293,7 @@ function sendMark() {
         class="thread-text"
         :text="root.body"
       />
+      <NoticeDelivery :receipts="root.delivery" />
       <slot name="list" />
       <InspectorThreadFlags :flags="flags" />
       <p

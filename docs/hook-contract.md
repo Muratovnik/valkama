@@ -71,6 +71,27 @@ An event a client does not have, an unknown client, or input whose
 a line on stderr for a command-line mistake. Input without a `session_id` is
 ignored: an event that names no session is not evidence of one.
 
+### Checking a client after an update
+
+Run `valkama doctor --no-probe` to read the accepted hook timestamps and input
+diagnostics without starting Claude or Codex. A client with no accepted event
+has unknown activity. A missing journal root is reported separately in Connections.
+A disabled registration and a quiet client cannot be distinguished from absence
+of events alone. Check the effective hook registration in the client.
+
+For each supported client, the last rejected lifecycle input during the previous
+14 days names the event, the time and the cause. The marker beside the initialized
+store contains only an allowlisted event and reason. Unknown names become
+`unrecognized`. A malformed input does not create a session or change its status.
+The marker describes what happened at that time, even if a later hook succeeds.
+Hook inputs do not identify the client release, so a rejection cannot identify
+a failing version on its own.
+
+The synthetic examples in `tests/test_client_signals.py` exercise the two hook
+inputs, a Claude assistant journal row, a Codex cumulative usage row and a Claude
+status-line quota sample. They check a renamed field and a truncated final row
+alongside the accepted input. No client login, session or live transcript is needed.
+
 ## What is kept
 
 Only these fields are read from the input. A string is kept after control
@@ -96,7 +117,14 @@ something else.
 Paths lose the Windows extended-length prefix: `\\?\C:\x` is kept as `C:\x`, and
 `\\?\UNC\host\share` as `\\host\share`.
 
-Nothing else is read. That rules out the user's prompt, tool arguments other than
+A separate check receipt may record a complete foreground test command on a shell hook,
+its reported exit code, the item revision and its conditions, project, Git HEAD and a digest
+of the working tree. This requires one confirmed holder in the registered working tree.
+The receipt keeps the names of dirty paths. Shell output, shell compositions and arbitrary
+commands are discarded. An unavailable exit code leaves the result unknown. Codex requires
+an installation that actually sends its shell PostToolUse hook.
+
+The lifecycle event discards the user's prompt, tool arguments other than
 the description of an Agent call, an agent's prompt, the last assistant message,
 notification text, and Codex turn metadata, which lists workspaces and remote
 URLs. None of these reaches the store or the spool.
@@ -2187,15 +2215,18 @@ Under Installation → Store:
 - **Hook spool**: pending files, with the oldest event time. This is a warning
   while any file waits.
 - **Rejected hook events**: the number of `*.rejected` files, when there are any.
-- **Spooled hook events**: rows delivered through the spool in the last 14 days.
-- **Planning write identity**: Planning write calls in the last 14 days, counted
-  by `identity_state` and `identity_source`.
-- **Last hook event**: the latest hook event per client. This is a warning when
-  no hook has written to this store.
+- **Unconfirmed Planning writes** warns when an agent write in the last day
+  supplied no confirmed session. The finding gives the count and the latest time.
+- **Last hook event** gives each client's latest accepted event. A client with no
+  accepted signal has unknown activity. A recorded input rejection names its cause.
 - **Transcript archive**: copies kept and their total size, copies owed with the
   oldest owed end, files no row names, and recorded copies missing from disk.
   This is a warning when a file has no row, a recorded copy is missing, or a
   copy has been owed for more than a day.
+
+The report's **Facts** section gives the number of events delivered through the
+spool over the last 14 days. It also lists Planning writes by identity and
+source, and counts the unclaimed call pairs. These counters have no severity.
 
 Under Capabilities → Quota sources:
 

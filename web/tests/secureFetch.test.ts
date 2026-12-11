@@ -93,6 +93,41 @@ describe('secureFetch', () => {
     )
   })
 
+  it('releases a stalled bootstrap without repeating the write', async () => {
+    const deadline = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+    const get = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(async (_input, init) => {
+        if (!init?.signal) throw new Error('missing bootstrap timeout')
+        return new Promise<Response>((_, reject) => {
+          init.signal?.addEventListener('abort', () => reject(new Error('expired')), { once: true })
+        })
+      })
+      .mockResolvedValueOnce(Response.json({ session_token: TOKEN_A }))
+      .mockResolvedValueOnce(Response.json({}))
+    vi.stubGlobal('fetch', get)
+    try {
+      const write = await loadSecureFetch()
+      const first = write('/api/comment', { method: 'POST' })
+      const second = write('/api/card', { method: 'POST' })
+      deadline.abort()
+      const failures = await Promise.allSettled([first, second])
+      expect(failures.map((item) => item.status)).toEqual(['rejected', 'rejected'])
+      expect(timeout).toHaveBeenCalledExactlyOnceWith(15_000)
+      expect(get.mock.calls.map(([url]) => url)).toEqual(['/api/security/bootstrap'])
+      timeout.mockRestore()
+      await write('/api/retry', { method: 'POST' })
+      expect(get.mock.calls.map(([url]) => url)).toEqual([
+        '/api/security/bootstrap',
+        '/api/security/bootstrap',
+        '/api/retry',
+      ])
+    } finally {
+      timeout.mockRestore()
+    }
+  })
+
   it('rejects unsafe write targets before bootstrap or network access', async () => {
     const fetchMock = vi.fn<typeof fetch>()
     vi.stubGlobal('fetch', fetchMock)

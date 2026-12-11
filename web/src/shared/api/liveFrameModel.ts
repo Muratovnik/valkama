@@ -22,7 +22,7 @@ import {
   z,
 } from '@/shared/api/contract.ts'
 import { executorSchema } from '@/shared/api/executorModel.ts'
-import { TIMELESS_LIVE_STATES } from '@/shared/api/liveWorkModel.ts'
+import { TIMELESS_LIVE_STATES, waitReasonSchema } from '@/shared/api/liveWorkModel.ts'
 import {
   CONTAINER_STATES,
   SPACE_KEY,
@@ -43,6 +43,7 @@ const rowShape = {
   long: z.boolean(),
   /** A waiting row's session stopped mid-turn to ask a person; false on any other row. */
   asks: z.boolean(),
+  wait_reason: waitReasonSchema.optional(),
   /** When the session behind a working or waiting row began what it does now; else null. */
   since: boundedText(ISO, 96).nullable(),
   /** The session the row's state comes from; null with no live work or only an attempt. */
@@ -80,6 +81,7 @@ const liveSessionSchema = strictObject({
   state: enumField(['working', 'waiting'] as const),
   long: z.boolean(),
   asks: z.boolean(),
+  wait_reason: waitReasonSchema.optional(),
   agents: positiveInt(true),
   since: boundedText(ISO, 96),
   executor: executorSchema,

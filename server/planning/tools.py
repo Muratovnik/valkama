@@ -22,6 +22,7 @@ from . import (
     api,
     calls,
     commits,
+    continuation,
     deferral,
     groups,
     images,
@@ -29,7 +30,9 @@ from . import (
     leases,
     mention_records,
     model,
+    option_actions,
     person_events,
+    planned_files,
     read_model,
     request_model,
     requests,
@@ -37,6 +40,7 @@ from . import (
     states,
     triage,
     waiting,
+    watches,
     words,
 )
 
@@ -55,6 +59,10 @@ def _text(limit: int, **rest: object) -> dict:
 
 _INT = {"type": "integer"}
 _BOOL = {"type": "boolean"}
+_CONTINUATION = {
+    "type": "boolean",
+    "description": "Include the latest report, direct blockers, open threads and questions.",
+}
 _LABELS = {"type": "array", "items": _text(model.MAX_LABEL_LENGTH)}
 #: The label a list or a search keeps the items of.
 _LABEL_FILTER = {
@@ -157,6 +165,9 @@ _VERBOSE = {
     "description": "Answer with the item's card instead of the short acknowledgement.",
 }
 #: A step of the item named by its id, or by the start of it a card or a summary quotes.
+#: A signal's name as the watch that waits for it and the signal that fires it take it.
+_SIGNAL_NAME = _text(watches.SIGNAL_LIMIT, pattern=watches.SIGNAL_NAME.pattern)
+_WATCH_ID = _text(watches.TEXT_LIMIT)
 _STEP_ID = _text(
     model.UUID_LENGTH,
     description=f"A step's item_id, or its first {model.SHORT_ID_LEAST} or more characters"
@@ -264,6 +275,42 @@ _WHY = {
     "description": "Markdown: why you recommend it, shown where the owner points at the"
     " recommendation. Give it whenever you recommend; taken only beside recommended.",
 }
+#: The Valkama writes an option of a choice field carries out when the owner chooses it.
+_OPTION_ACTIONS = {
+    "type": "array",
+    "minItems": 1,
+    "maxItems": request_model.MAX_OPTION_ACTIONS,
+    "description": "Only on an option of a choice field in a question to the owner: Valkama"
+    " writes the owner's choice of this option carries out, in order, as the owner's. do is"
+    " transition (state, reason), close (summary, state: a completed or cancelled one,"
+    " completed by default), tick (step: a step's item_id), defer (until, reason), link or"
+    " unlink (other, kind). item is the item, of this space, it acts on: this one when left"
+    " out. Each is checked now as its write would be; the server writes under the option"
+    " what it will do. On the answer each runs under its item's refusals; one whose item"
+    " moved since, or that is refused, is not made, and you hear why. Only the owner"
+    " answers such a question, never declined or changed.",
+    "items": {
+        "type": "object",
+        "properties": {
+            "do": {"type": "string", "enum": list(option_actions.KINDS)},
+            "item": WORK_ITEM_REFERENCE,
+            "state": _STR,
+            "reason": _STR,
+            "summary": {
+                "type": "object",
+                "properties": {
+                    name: _text(model.SUMMARY_LIMIT) for name in ("done", "next", "why", "friction")
+                },
+                "required": ["done", "next"],
+            },
+            "step": _STR,
+            "until": _STR,
+            "other": WORK_ITEM_REFERENCE,
+            "kind": {"type": "string", "enum": sorted(model.LINK_KINDS)},
+        },
+        "required": ["do"],
+    },
+}
 #: One field of a question to the owner or to agent sessions.
 _REQUEST_FIELD = {
     "type": "object",
@@ -326,6 +373,7 @@ _REQUEST_FIELD = {
                         " choice field; any number in a multi_choice field.",
                     },
                     "why": _WHY,
+                    "actions": _OPTION_ACTIONS,
                 },
                 "required": ["id", "label"],
             },
@@ -763,7 +811,9 @@ TOOLS = [
         " or a compaction, your session's Valkama note names the items with one asked of"
         " it in Waiting for your answer. claim: the"
         " lease, with"
-        " expires_at. sections: the description's sections, by heading or, without"
+        " expires_at. description_versions: the last 20 replaced descriptions, newest first,"
+        " each with its revision, replaced_by and replaced_at. sections: the description's"
+        " sections, by heading or, without"
         " headings, by paragraph, each with its key and size; section reads the ones named,"
         " so a long description is refreshed without reading it all. Each comment names its"
         " parent in reply_to or reply_to_request (null on a root), by_person, resolution, a"
@@ -783,6 +833,11 @@ TOOLS = [
         READ_ONLY,
         {
             "id": WORK_ITEM_REFERENCE,
+            "continuation": _CONTINUATION,
+            "session_check": {
+                "type": "boolean",
+                "description": "Proved caller's remaining work here and unattached commits to check.",
+            },
             "parts": {
                 "anyOf": [_PART, {"type": "array", "items": _PART}],
                 "description": "What to read: card, the default, or any other part by"
@@ -1005,7 +1060,9 @@ TOOLS = [
         " released blocked task stays blocked, held by nobody. A transition to any state"
         " but an active or blocked one releases the item already: no release follows it."
         " The answer names the root of each project the task changes in project_roots:"
-        " read each one's instructions before editing it."
+        " read each one's instructions before editing it. A valkama-files block in the task"
+        " description declares repository-relative files; file_overlaps names each shared path,"
+        " the other active task and its holder."
         " The answer carries from_person when"
         " a person acted on the item in the interface since an agent last wrote to it:"
         " their words about this work, to read before the next step, each text whole up to"
@@ -1017,6 +1074,7 @@ TOOLS = [
         WRITES,
         {
             "id": WORK_ITEM_REFERENCE,
+            "continuation": _CONTINUATION,
             "author": _AUTHOR,
             "force": _FORCE,
             "release": _BOOL,
@@ -1067,6 +1125,7 @@ TOOLS = [
                 " registry; a task that names none is kept by no project.",
             },
             "author": _AUTHOR,
+            "continuation": _CONTINUATION,
         },
     ),
     _tool(
@@ -1321,6 +1380,25 @@ TOOLS = [
                                 "item_id": _STEP_ID,
                                 "done": _BOOL,
                                 "force": _FORCE,
+                                "evidence": {
+                                    "description": "Bind a run ID from the card's verification.runs, or explain why this condition has no check.",
+                                    "oneOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "receipt": {"type": "integer", "minimum": 1}
+                                            },
+                                            "required": ["receipt"],
+                                            "additionalProperties": False,
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {"skip": _text(400)},
+                                            "required": ["skip"],
+                                            "additionalProperties": False,
+                                        },
+                                    ],
+                                },
                             },
                             "required": ["item_id"],
                         },
@@ -1473,6 +1551,73 @@ TOOLS = [
                     },
                     "required": ["kind", "prompt", "fields"],
                 },
+            },
+            "watch": {
+                "type": "object",
+                "description": "Wait for a condition and, when it holds, wake this session"
+                " once (wakes all: the item's other holders too). on names the condition:"
+                " state (item reaches state, a state key or category such as review,"
+                " completed, cancelled, started), answer (question answered), silence"
+                " (nothing new on item, or question unanswered, for quiet_days), moment (at a"
+                " day or time with its zone, or quota five_hour or week: that window's"
+                " reset) or signal (a process runs `valkama signal <item> <signal>`). action:"
+                " wake (default), to_triage (this item back to triage) or ask (a question to"
+                " the owner). It expires after expires_days (default 7, at most 30) and you"
+                " hear that too. Refused with watch_impossible when the condition cannot"
+                " come or has come already; at most 10 waiting per session"
+                " (watch_session_limit), 20 per item (watch_item_limit).",
+                "properties": {
+                    "on": {"type": "string", "enum": list(watches.CONDITIONS)},
+                    "item": {
+                        **WORK_ITEM_REFERENCE,
+                        "description": "The item a state or silence waits on; silence"
+                        " defaults to this one.",
+                    },
+                    "state": _text(64),
+                    "question": {
+                        **_text(watches.TEXT_LIMIT),
+                        "description": "The request_id a watch waits on.",
+                    },
+                    "quiet_days": {"type": "integer", "minimum": 1, "maximum": watches.MOST_DAYS},
+                    "at": _text(watches.TEXT_LIMIT),
+                    "quota": {"type": "string", "enum": list(watches.QUOTA_WINDOWS)},
+                    "signal": _SIGNAL_NAME,
+                    "action": {"type": "string", "enum": list(watches.ACTIONS)},
+                    "wakes": {"type": "string", "enum": list(watches.WAKES)},
+                    "expires_days": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": watches.MOST_DAYS,
+                    },
+                },
+                "required": ["on"],
+            },
+            "watch_cancel": {
+                "description": "Cancel a waiting watch this session set, by its watch_id.",
+                "anyOf": [
+                    {
+                        "type": "object",
+                        "properties": {"watch_id": _WATCH_ID},
+                        "required": ["watch_id"],
+                    },
+                    _WATCH_ID,
+                ],
+            },
+            "signal": {
+                "description": "Send a signal: every waiting watch on the item that waits"
+                " for name fires. Refused with signal_unexpected when none waits for it. The"
+                " note reaches the setter as untrusted text.",
+                "anyOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "name": _SIGNAL_NAME,
+                            "note": _text(watches.NOTE_LIMIT),
+                        },
+                        "required": ["name"],
+                    },
+                    _SIGNAL_NAME,
+                ],
             },
             "summary": {
                 "description": "The closing summary: what was done, what comes next, and"
@@ -1657,6 +1802,12 @@ TOOLS.extend(
                 "status": {
                     "type": "string",
                     "enum": ["pending", "answered", "declined", "expired"],
+                },
+                "decision": {
+                    "type": "string",
+                    "maxLength": 160,
+                    "description": "Find previous human decisions within space or id, including"
+                    " superseded answers. Check by_person and history before relying on one.",
                 },
                 "answered_after": {
                     "type": "string",
@@ -1910,6 +2061,8 @@ def _told(
 def _rooted(
     write: Callable[[sqlite3.Connection, Mapping[str, object]], object],
     claims: Callable[[Mapping[str, object]], bool],
+    *,
+    handoff: bool = False,
 ) -> Callable[[sqlite3.Connection, Mapping[str, object]], object]:
     """A write whose claim began or held the item answers with its `project_roots`.
 
@@ -1921,6 +2074,9 @@ def _rooted(
     """
 
     def run(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> object:
+        include = handoff and _is_verbose(arguments, "continuation")
+        if handoff and "continuation" in arguments:
+            arguments = {k: v for k, v in arguments.items() if k != "continuation"}
         answer = write(conn, arguments)
         if not claims(arguments) or not isinstance(answer, dict):
             return answer
@@ -1928,10 +2084,10 @@ def _rooted(
         if not isinstance(item, dict) or not isinstance(item.get("reference"), str):
             return answer
         claimed = read_model.item_row(conn, item["reference"])
-        return {
-            **answer,
-            "project_roots": item_projects.project_roots(conn, str(claimed["work_item_id"])),
-        }
+        extra = planned_files.claim_context(conn, claimed)
+        if include:
+            extra["continuation"] = continuation.read(conn, claimed)
+        return {**answer, **extra}
 
     return run
 
@@ -2023,6 +2179,12 @@ def _work_item(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> dic
     item = answer[1]["work_item"]
     if modes["unresolved"]:
         item["comments"] = [_unresolved_root(root) for root in item["comments"]]
+    if _is_verbose(arguments, "continuation"):
+        item["continuation"] = continuation.read(conn, read_model.item_row(conn, arguments["id"]))
+    if _is_verbose(arguments, "session_check"):
+        item["session_check"] = continuation.session_check(
+            conn, read_model.item_row(conn, arguments["id"])
+        )
     return item
 
 
@@ -2258,7 +2420,7 @@ def _request_list(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> 
 
     parameters = {
         name: [str(arguments[name])]
-        for name in ("space", "id", "status", "answered_after", "limit", "offset")
+        for name in ("space", "id", "status", "answered_after", "decision", "limit", "offset")
         if arguments.get(name) is not None
     }
     if arguments.get("addressed") is not None:
@@ -2332,8 +2494,9 @@ OPS: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], object]] = {
     "claim_work_item": _rooted(
         _acknowledged("/api/planning/work-item/claim", acknowledgements.claimed),
         lambda arguments: arguments.get("release") is not True,
+        handoff=True,
     ),
-    "claim_ready_work_item": _rooted(_claim_ready, lambda _arguments: True),
+    "claim_ready_work_item": _rooted(_claim_ready, lambda _arguments: True, handoff=True),
     "claim_work_item_checklist_item": _acknowledged(
         "/api/planning/work-item/checklist/claim", acknowledgements.step_changed
     ),

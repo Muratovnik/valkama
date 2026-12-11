@@ -23,7 +23,13 @@
         "state": null,
         "open": true,
         "container_state": "in_progress",
-        "claim_ref": ""
+        "claim_ref": "",
+        "match": {
+          "source": "title",
+          "before": "",
+          "hit": "Tree",
+          "after": " goal"
+        }
       }
     },
     {
@@ -45,7 +51,13 @@
         "state": null,
         "open": true,
         "container_state": "not_started",
-        "claim_ref": ""
+        "claim_ref": "",
+        "match": {
+          "source": "title",
+          "before": "",
+          "hit": "Tree",
+          "after": " stage"
+        }
       }
     },
     {
@@ -67,7 +79,13 @@
         "state": null,
         "open": true,
         "container_state": "not_started",
-        "claim_ref": ""
+        "claim_ref": "",
+        "match": {
+          "source": "title",
+          "before": "",
+          "hit": "Tree",
+          "after": " nested stage"
+        }
       }
     },
     {
@@ -93,7 +111,13 @@
         },
         "open": true,
         "container_state": null,
-        "claim_ref": ""
+        "claim_ref": "",
+        "match": {
+          "source": "title",
+          "before": "",
+          "hit": "Tree",
+          "after": " work in the nested stage"
+        }
       }
     },
     {
@@ -119,7 +143,13 @@
         },
         "open": true,
         "container_state": null,
-        "claim_ref": ""
+        "claim_ref": "",
+        "match": {
+          "source": "title",
+          "before": "",
+          "hit": "Tree",
+          "after": " work under the stage"
+        }
       }
     },
     {
@@ -145,7 +175,13 @@
         },
         "open": false,
         "container_state": null,
-        "claim_ref": ""
+        "claim_ref": "",
+        "match": {
+          "source": "title",
+          "before": "",
+          "hit": "Tree",
+          "after": " work finished under the goal"
+        }
       }
     },
     {
@@ -171,7 +207,13 @@
         },
         "open": true,
         "container_state": null,
-        "claim_ref": ""
+        "claim_ref": "",
+        "match": {
+          "source": "title",
+          "before": "",
+          "hit": "Tree",
+          "after": " goal not accepted yet"
+        }
       }
     },
     {
@@ -197,7 +239,13 @@
         },
         "open": true,
         "container_state": null,
-        "claim_ref": ""
+        "claim_ref": "",
+        "match": {
+          "source": "title",
+          "before": "",
+          "hit": "Tree",
+          "after": " stage not accepted yet"
+        }
       }
     },
     {
@@ -223,7 +271,13 @@
         },
         "open": true,
         "container_state": null,
-        "claim_ref": ""
+        "claim_ref": "",
+        "match": {
+          "source": "title",
+          "before": "",
+          "hit": "Tree",
+          "after": " work under the stage not accepted"
+        }
       }
     }
   ],

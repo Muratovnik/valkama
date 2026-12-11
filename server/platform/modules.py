@@ -124,6 +124,7 @@ _MODULES = (
             "status",
             "chain",
             "chain_scope",
+            "history_event",
             "closed",
             "group",
             "branch",

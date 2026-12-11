@@ -28,7 +28,7 @@ from unittest import mock
 from server import mcp_surface, store
 from server.alerts import settings as alert_settings
 from server.hooks import entry, marks, notify
-from server.planning import api, calls, service
+from server.planning import api, calls, requests, service
 
 ROOT = Path(__file__).resolve().parent.parent
 SESSION = "019a3c2e-5b7d-7c11-9e0f-2f4b6d8a1c3e"
@@ -139,6 +139,146 @@ class Harness(unittest.TestCase):
 
 
 class WhoIsToldTests(Harness):
+    def test_codex_receipts_distinguish_excerpt_output_from_no_output(self) -> None:
+        self.agent("claim_work_item", id=self.ref)
+        self.says("Unique beginning " + "long message " * 150)
+        for payload in ({"session_id": SESSION, "agent_id": CHILD}, {"session_id": SESSION}):
+            stdout = io.BytesIO()
+            entry.main(["codex", "post-tool-use"], io.BytesIO(json.dumps(payload).encode()), stdout)
+            comment = service.get_work_item(self.conn, self.ref)["comments"][0]
+            if "agent_id" in payload:
+                self.assertEqual(stdout.getvalue(), b"")
+                self.assertFalse(comment.get("delivery"))
+            else:
+                self.assertIn(b"Unique beginning", stdout.getvalue())
+                self.assertEqual(
+                    [(r["client"], r["state"]) for r in comment["delivery"]],
+                    [("codex", "hook_excerpt")],
+                )
+
+    def test_both_ends_of_a_mention_name_its_hook_recipient(self) -> None:
+        source = service.create_work_item(self.conn, space=self.space["key"], title="Source")
+        self.conn.commit()
+        self.agent("claim_work_item", id=self.ref)
+        self.person(
+            "/api/planning/work-item/comment",
+            id=source["reference"],
+            body="Marker for the holder",
+            mentions=[self.ref],
+        )
+        stdout = io.BytesIO()
+        entry.main(
+            ["claude", "post-tool-use"],
+            io.BytesIO(json.dumps({"session_id": SESSION}).encode()),
+            stdout,
+        )
+        self.assertIn(b"Marker for the holder", stdout.getvalue())
+        [comment] = service.get_work_item(self.conn, source["reference"])["comments"]
+        [mention] = service.get_work_item(self.conn, self.ref)["mentions"]
+        self.assertEqual(comment["delivery"], mention["delivery"])
+        [received] = comment["delivery"]
+        self.assertEqual((received["reference"], received["session"]), (self.ref, SESSION))
+
+    def flushed_notice(self) -> str:
+        destination = io.BytesIO()
+        entry.main(
+            ["claude", "post-tool-use"],
+            io.BytesIO(json.dumps({"session_id": SESSION}).encode()),
+            destination,
+        )
+        return destination.getvalue().decode()
+
+    def test_broken_receipts_cannot_hide_a_good_one_or_stop_the_card_read(self) -> None:
+        self.agent("claim_work_item", id=self.ref)
+        self.says("Full comment")
+        self.assertIn("Full comment", self.flushed_notice())
+        [source] = (Path(marks.directory(self.path)) / "receipts").glob("*/*.json")
+        good = json.loads(source.read_bytes())
+        folder = source.parent
+        (folder / "ignore.txt").write_text("unrelated")
+        (folder / "directory.json").mkdir()
+        (folder / "huge.json").write_bytes(b" " * 4097)
+        (folder / "nested.json").write_bytes(b"[" * 1800 + b"]" * 1800)
+        for i, invalid in enumerate(
+            (
+                {},
+                {"client": "other"},
+                {"state": "invented"},
+                {"state": []},
+                {"session": ""},
+                {"agent": "a" * 129},
+                {"reference": "wrong"},
+                {"at": "2026-13-40T05:00:00Z"},
+            )
+        ):
+            bad = {**good, **invalid} if invalid else {}
+            (folder / f"bad-{i}.json").write_text(json.dumps(bad))
+        [comment] = service.get_work_item(self.conn, self.ref)["comments"]
+        self.assertEqual([good], comment["delivery"])
+
+    def test_a_failed_receipt_write_does_not_prevent_the_notice(self) -> None:
+        self.agent("claim_work_item", id=self.ref)
+        self.says("Deliver this even without a receipt")
+        with mock.patch("server.hooks.receipts._folder", return_value=Path(self.path)):
+            self.assertIn("Deliver this", self.flushed_notice())
+        [comment] = service.get_work_item(self.conn, self.ref)["comments"]
+        self.assertFalse(comment.get("delivery"))
+
+    def test_a_failed_flush_is_not_a_delivery(self) -> None:
+        class BrokenPipe(io.BytesIO):
+            def flush(self) -> None:
+                raise BrokenPipeError
+
+        self.agent("claim_work_item", id=self.ref)
+        self.says("Never confirmed")
+        with mock.patch.object(entry, "note"):
+            entry.main(
+                ["claude", "post-tool-use"],
+                io.BytesIO(json.dumps({"session_id": SESSION}).encode()),
+                BrokenPipe(),
+            )
+        comment = service.get_work_item(self.conn, self.ref)["comments"][0]
+        self.assertEqual(comment["body"], "Never confirmed")
+        self.assertFalse(comment.get("delivery"))
+
+    def test_final_character_limit_cannot_confirm_an_event_line_cut_in_half(self) -> None:
+        row = {
+            "kind": "comment",
+            "via": "interface",
+            "at": "2026-01-01T10:00:00Z",
+            "text": "wide " * 60,
+            "comment_id": 17,
+        }
+        news = [(self.ref, "Task", [row])]
+        small, shown = notify.notice(news, orchestrator=True, wake=False, characters=230)
+        self.assertNotIn(row["text"].strip(), small)
+        self.assertEqual(shown, [])
+        large, shown = notify.notice(news, orchestrator=True, wake=False, characters=1800)
+        self.assertIn(row["text"].strip(), large)
+        self.assertEqual([r[2]["comment_id"] for r in shown], [17])
+
+    def test_receipt_only_for_comments_in_the_flushed_hook_output(self) -> None:
+        self.agent("claim_work_item", id=self.ref)
+        for index in range(notify.MOST_EVENTS + 2):
+            self.says(f"Receipt marker {index:02d}")
+        stdout = io.BytesIO()
+        raw = json.dumps({"session_id": SESSION}).encode()
+        entry.main(["claude", "post-tool-use"], io.BytesIO(raw), stdout)
+        text = json.loads(stdout.getvalue())["hookSpecificOutput"]["additionalContext"]
+        comments = service.get_work_item(self.conn, self.ref)["comments"]
+        self.assertEqual(len(comments), notify.MOST_EVENTS + 2)
+        shown = [c for c in comments if c["body"] in text]
+        omitted = [c for c in comments if c["body"] not in text]
+        self.assertTrue(shown)
+        self.assertTrue(omitted)
+        for comment in shown:
+            self.assertEqual(
+                [(r["state"], r["session"]) for r in comment.get("delivery", [])],
+                [("hook_output", SESSION)],
+            )
+        for comment in omitted:
+            self.assertEqual(comment.get("delivery", []), [])
+
     def test_the_orchestrator_and_the_subagent_holding_the_step_are_each_told_once(self) -> None:
         self.claim_with_a_step_for_the_subagent()
         self.assertIsNone(self.hook(), "nothing a person did yet")
@@ -420,6 +560,65 @@ class AddressedTests(Harness):
         )
         self.assertIsNone(self.hook(CHILD))
         self.assertIsNone(self.hook())
+
+    def test_reused_row_numbers_never_inherit_delivery(self) -> None:
+        at = "2026-01-02T03:04:05Z"
+
+        def write_pair() -> tuple[str, int, int]:
+            self.agent("claim_work_item", id=self.ref)
+            request = self.asked_by(ORCHESTRATOR)
+            self.says("Same words")
+            self.answers(request)
+            self.conn.execute("UPDATE work_item_comments SET created_at=?", (at,))
+            self.conn.execute("UPDATE work_item_events SET created_at=?", (at,))
+            self.conn.commit()
+            [comment] = service.get_work_item(self.conn, self.ref)["comments"]
+            event = self.conn.execute(
+                "SELECT id FROM work_item_events WHERE action='request_answered' AND detail=?",
+                (request,),
+            ).fetchone()[0]
+            return request, comment["id"], event
+
+        request, comment_id, event = write_pair()
+        entry.main(
+            ["claude", "post-tool-use"],
+            io.BytesIO(json.dumps({"session_id": SESSION}).encode()),
+            io.BytesIO(),
+        )
+        [comment] = service.get_work_item(self.conn, self.ref)["comments"]
+        self.assertEqual("hook_output", comment["delivery"][0]["state"])
+        self.assertEqual("hook_output", requests.get(self.conn, request)["delivery"][0]["state"])
+        service.delete_work_item(self.conn, self.ref)
+        self.ref = service.create_work_item(
+            self.conn, space=self.space["key"], title="Another item", author="filer"
+        )["reference"]
+        self.conn.commit()
+        another, reused, second = write_pair()
+        self.assertNotEqual(request, another)
+        self.assertEqual((comment_id, event), (reused, second))
+        [current] = service.get_work_item(self.conn, self.ref)["comments"]
+        self.assertFalse(current.get("delivery"))
+        self.assertFalse(requests.get(self.conn, another).get("delivery"))
+
+    def test_revising_an_answer_waits_for_a_receipt_of_the_new_words(self) -> None:
+        self.agent("claim_work_item", id=self.ref)
+        request = self.asked_by(ORCHESTRATOR)
+        self.answers(request)
+        stdout = io.BytesIO()
+        payload = json.dumps({"session_id": SESSION}).encode()
+        entry.main(["claude", "post-tool-use"], io.BytesIO(payload), stdout)
+        self.assertIn(b"question_answered", stdout.getvalue())
+        [old] = requests.get(self.conn, request)["delivery"]
+        self.assertEqual((old["session"], old["state"]), (SESSION, "hook_output"))
+        self.person(
+            "/api/planning/request/change", id=request, answers={"way": "b"}, expected_revision=1
+        )
+        self.assertFalse(requests.get(self.conn, request).get("delivery"))
+        stdout = io.BytesIO()
+        entry.main(["claude", "post-tool-use"], io.BytesIO(payload), stdout)
+        self.assertIn(b"question_changed", stdout.getvalue())
+        [current] = requests.get(self.conn, request)["delivery"]
+        self.assertEqual((current["session"], current["state"]), (SESSION, "hook_output"))
 
     def test_a_changed_answer_reaches_the_asker_and_the_holder_once_each(self) -> None:
         self.agent("claim_work_item", id=self.ref)
@@ -1041,6 +1240,82 @@ class StateTests(Harness):
         self.assertEqual([], [name for name in names if name.endswith(".marks")])
 
 
+class BranchIsolationTests(Harness):
+    def setUp(self) -> None:
+        super().setUp()
+        self.foreign = Path(self.root) / "another-branch" / "valkama.sqlite3"
+        self.foreign.parent.mkdir()
+        conn = sqlite3.connect(self.foreign)
+        try:
+            conn.execute("CREATE TABLE work_items (work_item_id TEXT)")
+            conn.execute(f"PRAGMA user_version={store.STORE_SCHEMA_VERSION}")
+            conn.commit()
+        finally:
+            conn.close()
+        self.foreign_env = {**self.environ, "VALKAMA_DB": str(self.foreign)}
+        self.foreign_state = Path(marks.directory(str(self.foreign)))
+
+    def test_wrong_declaration_never_receives_or_acknowledges_news(self) -> None:
+        payload = {"session_id": SESSION}
+        self.assertIsNone(notify.connect(str(self.foreign)))
+        with (
+            mock.patch.object(notify, "collect") as collect,
+            mock.patch.object(notify, "_watch") as watcher,
+        ):
+            self.assertIsNone(notify.deliver("claude", "stop", payload, self.foreign_env))
+            self.assertEqual(0, notify.watch(payload, self.foreign_env))
+            self.assertFalse(self.foreign_state.exists())
+            self.foreign_state.mkdir()
+            for suffix in ("idle", "marks"):
+                (self.foreign_state / f"{SESSION}.{suffix}").write_bytes(b"other branch")
+            self.assertIsNone(
+                notify.deliver("claude", "user-prompt-submit", payload, self.foreign_env)
+            )
+            notify.session_ended(payload, self.foreign_env)
+            self.assertEqual(
+                {p.name: p.read_bytes() for p in self.foreign_state.iterdir()},
+                {f"{SESSION}.idle": b"other branch", f"{SESSION}.marks": b"other branch"},
+            )
+            collect.assert_not_called()
+            watcher.assert_not_called()
+        self.claim_with_a_step_for_the_subagent()
+        self.says("The compatible store still delivers.")
+        self.assertIn("The compatible store still delivers.", self.hook() or "")
+
+    def test_codex_does_not_arm_consume_or_send_a_wake_from_the_other_branch(self) -> None:
+        from server.hooks import codex_wake
+
+        target = {"session_id": SESSION, "turn_id": CHILD}
+        self.foreign_state.mkdir()
+        idle = self.foreign_state / f"{SESSION}.codex-idle"
+        spent = self.foreign_state / f"{SESSION}.codex-spent"
+        idle.write_bytes(CHILD.encode("ascii"))
+        spent.write_bytes(b"other branch")
+        with (
+            mock.patch.object(codex_wake, "_is_root", return_value=True),
+            mock.patch.object(codex_wake, "_executable", return_value="fixture"),
+            mock.patch.object(codex_wake, "_transition") as transition,
+            mock.patch.object(
+                codex_wake.time, "sleep", side_effect=AssertionError("waited on foreign store")
+            ),
+            mock.patch("server.processes.start_detached") as launch,
+            mock.patch.object(codex_wake, "_queue") as queue,
+        ):
+            for event, hook, extra in (
+                ("user-prompt-submit", "UserPromptSubmit", {"prompt": "Continue"}),
+                ("stop", "Stop", {"stop_hook_active": False}),
+                ("session-end", "SessionEnd", {}),
+            ):
+                payload = {**target, **extra, "hook_event_name": hook}
+                codex_wake.lifecycle(event, payload, self.foreign_env)
+            codex_wake.watch(SESSION, CHILD, self.foreign_env)
+            transition.assert_not_called()
+            launch.assert_not_called()
+            queue.assert_not_called()
+        self.assertEqual(b"other branch", spent.read_bytes())
+        self.assertEqual(CHILD.encode("ascii"), idle.read_bytes())
+
+
 class StagesTests(Harness):
     """A notice that fails costs neither the lifecycle event nor the end of a watcher."""
 
@@ -1151,8 +1426,7 @@ class WatcherTests(Harness):
         self.assertEqual((0, b""), self.watch())
 
     def test_it_leaves_when_the_client_process_is_gone(self) -> None:
-        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
-        self.addCleanup(child.kill)
+        child = self.client()
         self.later(0.3, lambda _conn: child.kill())
         self.assertEqual((0, b""), self.watch({"CLAUDE_PID": str(child.pid)}))
 

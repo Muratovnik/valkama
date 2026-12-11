@@ -51,6 +51,38 @@ NO_LENGTH_OF_THEIR_OWN = {
     # room left for them depends on the state or the items the detail also names.
     ("apply_work_item_changes", "transition.reason"): "its room depends on the state's key",
     ("apply_work_item_changes", "move_out.reason"): "its room depends on the items' references",
+    (
+        "create_work_item_request",
+        "fields[].options[].actions[].reason",
+    ): "a transition's room depends on the state's key",
+    (
+        "create_work_item_request",
+        "fields[].options[].actions[].state",
+    ): "names a state of the item's workflow",
+    (
+        "create_work_item_request",
+        "fields[].options[].actions[].step",
+    ): "names a step's item_id or the start of one",
+    (
+        "create_work_item_request",
+        "fields[].options[].actions[].until",
+    ): "read as a day, a time, a count of comments or an item",
+    (
+        "apply_work_item_changes",
+        "questions[].fields[].options[].actions[].reason",
+    ): "a transition's room depends on the state's key",
+    (
+        "apply_work_item_changes",
+        "questions[].fields[].options[].actions[].state",
+    ): "names a state of the item's workflow",
+    (
+        "apply_work_item_changes",
+        "questions[].fields[].options[].actions[].step",
+    ): "names a step's item_id or the start of one",
+    (
+        "apply_work_item_changes",
+        "questions[].fields[].options[].actions[].until",
+    ): "read as a day, a time, a count of comments or an item",
 }
 
 #: Bounded fields this test cannot reach through the tool layer cheaply, each with the
@@ -255,6 +287,9 @@ class SchemaLimitTests(unittest.TestCase):
             ("delete_work_item", "id"): plain(lambda v: {"id": v}),
             ("get_work_item_request", "id"): plain(lambda v: {"id": v}),
             ("list_work_item_requests", "space"): plain(lambda v: {"space": v}),
+            ("list_work_item_requests", "decision"): plain(
+                lambda v: {"space": "LIM", "decision": v}
+            ),
             ("list_work_item_requests", "id"): plain(lambda v: {"id": v}),
             ("answer_work_item_request", "id"): plain(
                 lambda v: {"id": v, "answers": {"path": "keep"}, "expected_revision": revision}
@@ -397,6 +432,16 @@ class SchemaLimitTests(unittest.TestCase):
             "transition.following": lambda v: batch(
                 transition={"state": "cancelled", "following": v}
             ),
+            "watch.item": lambda v: batch(watch={"on": "state", "item": v, "state": "review"}),
+            "watch.state": lambda v: batch(watch={"on": "state", "item": two, "state": v}),
+            "watch.question": lambda v: batch(watch={"on": "answer", "question": v}),
+            "watch.at": lambda v: batch(watch={"on": "moment", "at": v}),
+            "watch.signal": lambda v: batch(watch={"on": "signal", "signal": v}),
+            "watch_cancel": lambda v: batch(watch_cancel=v),
+            "watch_cancel.watch_id": lambda v: batch(watch_cancel={"watch_id": v}),
+            "signal": lambda v: batch(signal=v),
+            "signal.name": lambda v: batch(signal={"name": v}),
+            "signal.note": lambda v: batch(signal={"name": "built", "note": v}),
             "defer.until": lambda v: batch(defer={"until": v, "reason": "Later."}),
             "defer.reason": lambda v: batch(defer={"until": "2027-01-01", "reason": v}),
             "author": lambda v: batch(comment={"body": "A note."}, author=v),
@@ -441,6 +486,35 @@ class SchemaLimitTests(unittest.TestCase):
                         {**LIST, "options": [{**OPTION, "recommended": True, "why": v}]}
                     ),
                 }
+            )
+        named: dict[str, Callable[[str], dict]] = {
+            "item": lambda v: {"do": "close", "item": v, "summary": {"done": "D", "next": "N"}},
+            "other": lambda v: {"do": "link", "other": v, "kind": "relates-to"},
+        }
+        for key, act in named.items():
+
+            def naming(v: str, act: Callable[[str], dict] = act) -> list[dict]:
+                return [{**FIELD, "options": [{**OPTION, "actions": [act(v)]}]}]
+
+            found[("create_work_item_request", f"fields[].options[].actions[].{key}")] = plain(
+                lambda v, n=naming: self.question(fields=n(v))
+            )
+            on_the_batch[f"questions[].fields[].options[].actions[].{key}"] = lambda v, n=naming: (
+                ask(fields=n(v))
+            )
+        for part in ("done", "next", "why", "friction"):
+            closing = {"done": "D", "next": "N"}
+
+            def acting(v: str, part: str = part, closing: dict = closing) -> list[dict]:
+                summary = {**closing, part: v}
+                action = {"do": "close", "state": "cancelled", "summary": summary}
+                return [{**FIELD, "options": [{**OPTION, "actions": [action]}]}]
+
+            found[("create_work_item_request", f"fields[].options[].actions[].summary.{part}")] = (
+                plain(lambda v, a=acting: self.question(fields=a(v)))
+            )
+            on_the_batch[f"questions[].fields[].options[].actions[].summary.{part}"] = (
+                lambda v, a=acting: ask(fields=a(v))
             )
         found.update({(apply, path): plain(build) for path, build in on_the_batch.items()})
         found[(apply, "questions[].addressees[]")] = lambda v: (ask(addressees=[v]), proved)

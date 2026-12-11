@@ -5,7 +5,7 @@
  * the claim and the live work.
  */
 
-import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
+import type { LiveWork, WaitReason } from '@/shared/api/liveWorkModel.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { actorName } from '@/shared/lib/actor.ts'
 import { liveSign } from '@/shared/lib/liveSign.ts'
@@ -25,6 +25,7 @@ export interface Executor {
   client: SessionFamily
   session: SessionDoing | null
   stale: boolean
+  waitReason?: WaitReason
 }
 
 /** The part of an item an executor is read from. */
@@ -45,7 +46,14 @@ export function executorOf(item: Claim, live: LiveWork | null | undefined): Exec
   const session = stale || doing === null || doing === 'quiet' ? null : doing
   return item.claim_state !== 'live' && !stale && session === null
     ? null
-    : { client: sessionFamilyOf(actorName(holder)), session, stale }
+    : {
+        client: sessionFamilyOf(actorName(holder)),
+        session,
+        stale,
+        ...(session === 'asks' && live?.state === 'waiting' && live.wait_reason
+          ? { waitReason: live.wait_reason }
+          : {}),
+      }
 }
 
 /** A client's own glyph, where the interface has one; any other client is a client. */
@@ -72,6 +80,8 @@ export function holderGlyph(holder: string, executor: Executor | null): IconName
 /** The words after the holder's name on a tile, by the executor's state. */
 export function executorWords(executor: Executor | null): string {
   if (executor?.stale) return 'workItem.facet.heldStale'
+  if (executor?.session === 'asks' && executor.waitReason)
+    return `workItem.facet.waitReason.${executor.waitReason}`
   if (executor?.session) return EXECUTOR_WORDS[executor.session]
   return 'workItem.facet.heldBy'
 }

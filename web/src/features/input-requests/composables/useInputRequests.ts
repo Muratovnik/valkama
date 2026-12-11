@@ -21,12 +21,19 @@ export type PendingCount = { incomplete: boolean; value: number } | 'unknown'
  * reads again when the other wrote: a count left standing beside an answered question.
  */
 const confirmedWrites = ref(0)
+const QUESTION_WRITE = 'valkama:question-write'
 
 /**
  * What a reader reads: one card's questions, those waiting on what one space's board holds,
  * narrowed to a project or not, those waiting everywhere, or nothing at all.
  */
 export type RequestSource = PlanningTarget | QuestionScope | 'all' | null
+
+function requestFilters(chosen: NonNullable<RequestSource>) {
+  if (chosen === 'all') return { selected: undefined, scope: undefined }
+  if ('space' in chosen) return { selected: undefined, scope: chosen }
+  return { selected: chosen, scope: undefined }
+}
 
 /**
  * What to read, as `RequestSource` names it.
@@ -117,11 +124,10 @@ export function useInputRequests(
   }
 
   async function refresh() {
-    if (loading.value || document.visibilityState === 'hidden') return
     const chosen = source()
+    if (loading.value || (chosen !== 'all' && document.visibilityState === 'hidden')) return
     if (chosen === null) return
-    const selected = chosen === 'all' || 'space' in chosen ? undefined : chosen
-    const scope = chosen !== 'all' && 'space' in chosen ? chosen : undefined
+    const { selected, scope } = requestFilters(chosen)
     const current = ++generation
     controller = new AbortController()
     loading.value = true
@@ -207,6 +213,12 @@ export function useInputRequests(
     resolved.value[requestIdentity(entry)] = entry
     fresh.add(requestIdentity(entry))
     seenWrites = ++confirmedWrites.value
+    // Other same-origin windows reread the committed source. Their drafts and scopes stay local.
+    try {
+      window.localStorage.setItem(QUESTION_WRITE, crypto.randomUUID())
+    } catch {
+      /* The global poll still runs. */
+    }
     readAgain()
   }
 
@@ -234,7 +246,11 @@ export function useInputRequests(
     },
     { immediate: true },
   )
+  function otherWindow(event: StorageEvent) {
+    if (event.key === QUESTION_WRITE) readAgain()
+  }
   onMounted(() => {
+    window.addEventListener('storage', otherWindow)
     timer = setInterval(() => {
       void refresh()
     }, 30_000)
@@ -245,6 +261,7 @@ export function useInputRequests(
     generation++
     controller?.abort()
     clearInterval(timer)
+    window.removeEventListener('storage', otherWindow)
     window.removeEventListener('focus', refresh)
     document.removeEventListener('visibilitychange', refresh)
   })

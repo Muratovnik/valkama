@@ -629,7 +629,7 @@ def _stored(text: str) -> int:
     return item_usage.micro(dt.datetime.fromisoformat(text))
 
 
-def _stamp(micro: int, *, up: bool) -> str:
+def stored_bound(micro: int, *, up: bool) -> str:
     """A moment in the stored form, to the millisecond, rounded the way that widens a range."""
 
     milliseconds = -(-micro // _MILLISECOND) if up else micro // _MILLISECOND
@@ -653,7 +653,10 @@ def scoped_runs(
 
     rows = conn.execute(
         SEGMENTS,
-        (_stamp(round(end * _SECOND), up=True), _stamp(round(start * _SECOND), up=False)),
+        (
+            stored_bound(round(end * _SECOND), up=True),
+            stored_bound(round(start * _SECOND), up=False),
+        ),
     ).fetchall()
     listing = project_registry.read_registry()
     reads = _ProjectReads(conn, rows, listing)
@@ -864,7 +867,10 @@ def track_windows(
     same ledger rows as Usage; where no ledger row records them they are unknown, except for
     the run's ordinary role.
     """
-    bounds = {"start": _stamp(request.start, up=False), "end": _stamp(request.end, up=True)}
+    bounds = {
+        "start": stored_bound(request.start, up=False),
+        "end": stored_bound(request.end, up=True),
+    }
     cursor = conn.cursor()
     cursor.row_factory = None
     places = [
@@ -927,8 +933,8 @@ def _executor_background(conn: sqlite3.Connection, request: UsageQuery) -> dict:
     if unknown:
         return {"seconds": None, "executors": {}, "unavailable_filters": unknown}
 
-    start = _stamp(request.start, up=False)
-    end = _stamp(request.end, up=True)
+    start = stored_bound(request.start, up=False)
+    end = stored_bound(request.end, up=True)
     window = Interval(request.start, request.end)
     parts = conn.execute(
         "SELECT t.run_id, r.session_id, r.agent_id, t.work_item_id, t.started_at, t.ended_at, t.seconds"
@@ -1182,7 +1188,7 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
     # Stored to the millisecond: rounded outward, the range holds every stretch that can
     # spend time inside, and `_parts` decides exactly.
     rows = cursor.execute(
-        SEGMENTS, (_stamp(bounds[-1], up=True), _stamp(bounds[0], up=False))
+        SEGMENTS, (stored_bound(bounds[-1], up=True), stored_bound(bounds[0], up=False))
     ).fetchall()
     needed = {*request.group_by, *request.filters}
     seat_names: dict[str, dict] = {}
@@ -1228,15 +1234,17 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
         if split is None
         else context_parts.Stored(
             conn,
-            _stamp(bounds[-1], up=True),
-            _stamp(bounds[0], up=False),
+            stored_bound(bounds[-1], up=True),
+            stored_bound(bounds[0], up=False),
             listing=request.listing,
         )
     )
     windows = (
         None
         if split is None
-        else skill_windows.stored(conn, _stamp(bounds[-1], up=True), _stamp(bounds[0], up=False))
+        else skill_windows.stored(
+            conn, stored_bound(bounds[-1], up=True), stored_bound(bounds[0], up=False)
+        )
     )
     main, earlier = _Window(), _Window()
     loose, loose_earlier = _Window(), _Window()
@@ -1475,5 +1483,6 @@ __all__ = [
     "query",
     "read",
     "scoped_runs",
+    "stored_bound",
     "tallies",
 ]

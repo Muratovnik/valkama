@@ -20,10 +20,11 @@ from collections.abc import Callable, Mapping
 
 from .. import query_params
 from ..quota import accounts
-from . import context, pauses, quota, timeline, usage, uses, waits
+from . import context, mcp_activity, pauses, quota, timeline, usage, uses, waits
 
 ANALYTICS_API_INTERFACE = "valkama-analytics-api"
 USAGE_PATH = "/api/analytics/usage"
+MCP_ACTIVITY_PATH = "/api/analytics/mcp-activity"
 #: Each account's subscription quota windows as they stand now.
 QUOTA_PATH = "/api/analytics/quota"
 #: One past window of one account: the latest of a kind that reset at or before a moment.
@@ -139,6 +140,27 @@ def _usage(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dic
         listing=_switch(parameters, "listing"),
     )
     return {"interface_version": ANALYTICS_API_INTERFACE, "usage": usage.read(conn, request)}
+
+
+def _mcp_activity(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    known = frozenset({"from", "to", "utc_offset", "space", "none", *mcp_activity.FILTERS})
+    _refuse_unknown(parameters, known)
+    none = _list(parameters, "none")
+    for dimension in none:
+        if dimension not in mcp_activity.FILTERS:
+            raise usage.UsageQueryError(f"none takes no {dimension} for MCP activity")
+    request = usage.query(
+        start=query_params.required(parameters, "from", error=AnalyticsHttpError),
+        end=query_params.required(parameters, "to", error=AnalyticsHttpError),
+        utc_offset=_offset(parameters),
+        filters=_dimension_filters(parameters),
+        none=none,
+        space=_first(parameters, "space"),
+    )
+    return {
+        "interface_version": ANALYTICS_API_INTERFACE,
+        "activity": mcp_activity.read(conn, request),
+    }
 
 
 def _uses(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
@@ -361,6 +383,7 @@ _READS: dict[
     str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict | tuple[int, dict]]
 ] = {
     CONTEXT_PATH: _context,
+    MCP_ACTIVITY_PATH: _mcp_activity,
     PAUSES_PATH: _pauses,
     QUOTA_PATH: _quota,
     QUOTA_WINDOW_PATH: _quota_window,
@@ -422,6 +445,7 @@ def handle_post(
 __all__ = [
     "ANALYTICS_API_INTERFACE",
     "CONTEXT_PATH",
+    "MCP_ACTIVITY_PATH",
     "PAUSES_PATH",
     "QUOTA_PATH",
     "QUOTA_WINDOW_PATH",

@@ -12,9 +12,10 @@
 
 export const doctorReport = {
   checked_at: '2026-08-24T08:30:00Z',
+  facts: [],
   interface_version: 'valkama-doctor',
   status: 'fail',
-  summary: { ok: 1, warn: 1, fail: 1, unknown: 0 },
+  summary: { off: 0, ok: 1, warn: 1, fail: 1, unknown: 0 },
   levels: [
     {
       id: 'installation',
@@ -65,6 +66,44 @@ export const doctorReport = {
           detail: 'the listener serves a different build',
           fix: 'Stop that process and start it again from here.',
           presentation: { code: 'listener-stale', parameters: { port: 8642 } },
+        },
+      ],
+    },
+  ],
+}
+
+/** The localized adapter title and optional sources are wider than a phone card on a single line. */
+export const narrowDoctorReport = {
+  ...doctorReport,
+  summary: { off: 1, ok: 1, warn: 2, fail: 1, unknown: 0 },
+  levels: [
+    ...doctorReport.levels,
+    {
+      id: 'custom',
+      title: 'Дополнительные источники',
+      status: 'warn',
+      checks: [
+        {
+          id: 'long-source',
+          status: 'warn',
+          title: 'Источник',
+          detail: 'Synthetic adapter',
+          fix: 'Synthetic remedy',
+          presentation: {
+            code: 'adapter-unavailable',
+            parameters: { adapter: 'Локальный журнал диагностики длительных сессий разработки' },
+          },
+        },
+        {
+          id: 'optional-journal',
+          status: 'off',
+          title: 'Журнал',
+          detail: 'Synthetic optional journal',
+          fix: 'Synthetic setup',
+          presentation: {
+            code: 'adapter-unconfigured',
+            parameters: { adapter: 'claude-journal-telemetry' },
+          },
         },
       ],
     },

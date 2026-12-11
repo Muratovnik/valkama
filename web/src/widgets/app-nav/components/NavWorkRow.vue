@@ -40,15 +40,17 @@ import { useI18n } from 'vue-i18n'
 import NavWorkLink from '@/widgets/app-nav/components/NavWorkLink.vue'
 import NavWorkOpen from '@/widgets/app-nav/components/NavWorkOpen.vue'
 import NavWorkPin from '@/widgets/app-nav/components/NavWorkPin.vue'
-import { useMinuteClock } from '@/widgets/app-nav/composables/useMinuteClock.ts'
 import { useRowOpen } from '@/widgets/app-nav/composables/useRowOpen.ts'
 import { rowNumber } from '@/widgets/app-nav/utils/liveList.ts'
 import type { ItemEntry, LiveEntry } from '@/widgets/app-nav/utils/liveList.ts'
 import { rowHidden, rowSentence, rowTitle, secondLine } from '@/widgets/app-nav/utils/liveWords.ts'
 
+import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
+
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { liveSign } from '@/shared/lib/liveSign.ts'
+import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import SessionSign from '@/shared/ui/SessionSign.vue'
@@ -221,6 +223,16 @@ function press(event: MouseEvent) {
         </span>
       </span>
     </NavWorkLink>
+    <TranscriptAction
+      v-if="session || opens"
+      class="nav-transcript-action"
+      :class="{ 'reveal reveal-room': !touch }"
+      :session="session?.session || opens?.session || ''"
+      :client="session?.executor.family || opens?.family"
+      :agent="opens?.agent"
+      :label="title"
+      compact
+    />
     <NavWorkOpen
       v-if="row && opens"
       :executor="opens"
@@ -314,6 +326,12 @@ function press(event: MouseEvent) {
   pointer-events: none;
 }
 
+.nav-transcript-action {
+  position: relative;
+  z-index: 1;
+  align-self: start;
+}
+
 /* What the rail keeps where a row has no pin: its column, empty. */
 .nav-row-end {
   inline-size: var(--size-control-inline);
@@ -364,3 +382,5 @@ function press(event: MouseEvent) {
   }
 }
 </style>
+
+<style scoped src="@/shared/ui/reveal.css"></style>

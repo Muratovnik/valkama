@@ -227,9 +227,9 @@ class ConsumerTests(unittest.TestCase):
         Path(self.path).write_text(
             json.dumps(
                 {
-                    "document_roots": "C:/configured/docs",
-                    "claude_session_root": "C:/configured/claude",
-                    "codex_rollout_root": "C:/configured/codex",
+                    "document_roots": str(Path(self._dir.name) / "docs"),
+                    "claude_session_root": str(Path(self._dir.name) / "claude"),
+                    "codex_rollout_root": str(Path(self._dir.name) / "codex"),
                 }
             ),
             encoding="utf-8",
@@ -250,10 +250,10 @@ class ConsumerTests(unittest.TestCase):
                 "VALKAMA_CODEX_ROLLOUT_ROOT",
             ):
                 os.environ.pop(name, None)
-            self.assertEqual(["C:/configured/docs"], documents.doc_roots())
+            self.assertEqual([str(Path(self._dir.name) / "docs")], documents.doc_roots())
             provider = journal.LocalJournalUsageProvider()
             self.assertEqual(
-                [str(Path("C:/configured/claude")), str(Path("C:/configured/codex"))],
+                [str(Path(self._dir.name) / "claude"), str(Path(self._dir.name) / "codex")],
                 [provider.claude_roots[0], provider.codex_roots[0]],
             )
 

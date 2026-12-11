@@ -5,7 +5,7 @@
  * terms do not explicitly permit this use. The server starts or stops the poll when the
  * switch is written, so the screen only reads and writes the setting.
  */
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SettingsGroup from '@/pages/settings/components/SettingsGroup.vue'
@@ -16,10 +16,17 @@ import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 import { fetchQuotaSettings, saveQuotaSettings } from '@/shared/api/quotaApi.ts'
 import type { QuotaSettings } from '@/shared/api/quotaApi.ts'
 import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
+import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import ToggleSwitch from '@/shared/ui/ToggleSwitch.vue'
+import VButton from '@/shared/ui/VButton.vue'
 
+const props = defineProps<{ focused?: boolean }>()
+const emit = defineEmits<{ diagnostics: []; writing: [write: Promise<void>] }>()
 const { t } = useI18n()
+const control = useTemplateRef<InstanceType<typeof ToggleSwitch>>('control')
+const group = useTemplateRef<InstanceType<typeof SettingsGroup>>('group')
+const enteredFrom = typeof document === 'undefined' ? null : document.activeElement
 /** What is shown is what was asked for last; `saved` is what the server last confirmed. */
 const shown = shallowRef<QuotaSettings | null>(null)
 let saved: QuotaSettings | null = null
@@ -59,13 +66,46 @@ function setPoll(poll: boolean) {
       })
     }
   })
+  emit('writing', writes)
 }
+
+// A deep link focuses the control after its value arrives. A reader who moved
+// somewhere else while it loaded keeps that focus. A failed read offers its Retry.
+watch(
+  [() => props.focused, () => shown.value !== null, loadFailed],
+  () => {
+    if (!props.focused) return
+    const root = group.value?.$el as HTMLElement | undefined
+    const active = document.activeElement
+    if (active && active !== document.body && active !== enteredFrom && !root?.contains(active))
+      return
+    const next =
+      control.value?.$el ??
+      (loadFailed.value ? root?.querySelector('.settings-quota-panel button') : null)
+    if (next instanceof HTMLElement) placeFocus(next)
+  },
+  { flush: 'post' },
+)
 
 onMounted(load)
 </script>
 
 <template>
-  <SettingsGroup :title="t('settings.quotaPoll.title')">
+  <SettingsGroup
+    ref="group"
+    :title="t('settings.quotaPoll.title')"
+  >
+    <template
+      v-if="focused"
+      #note
+    >
+      <VButton
+        size="compact"
+        class="quota-return"
+        @click="emit('diagnostics')"
+        >{{ t('settings.diagnostics.returnCheck') }}</VButton
+      >
+    </template>
     <div
       v-if="!shown"
       class="settings-quota-panel"
@@ -83,6 +123,7 @@ onMounted(load)
       :failure="failure"
     >
       <ToggleSwitch
+        ref="control"
         class="settings-quota-switch"
         :model-value="shown.poll"
         :label="t('settings.quotaPoll.label')"
@@ -98,6 +139,10 @@ onMounted(load)
 /* The rows' own inset, as the alerts group gives its panel. */
 .settings-quota-panel {
   padding: var(--space-4);
+}
+
+.quota-return {
+  justify-self: start;
 }
 
 /* Only as wide as what it says: a press beside a switch is not on it. */

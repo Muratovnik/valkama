@@ -112,6 +112,14 @@ KINDS = {
     # A write that waited for the owner, dropped without being carried out: news of the
     # owner's participation, not of where the work stands, which it leaves as it was.
     "action_dropped": "action_dropped",
+    # A watch that fired or lapsed (`planning.watches`): its outcome is what it waited for.
+    # One cancelled is told too: the session that set it learns it will not come.
+    "watch_fired": "watch_fired",
+    "watch_expired": "watch_expired",
+    "watch_cancelled": "watch_cancelled",
+    # What the owner's answer carried out of the actions on the option it chose, and what it
+    # did not, with why: the asker hears it with the answer.
+    "option_action": "option_action",
 }
 #: The kinds that say where the work stands: its state changed, it got its summary, it
 #: was left without a holder or changed holders, it came to wait for the owner or
@@ -131,6 +139,7 @@ WORK_KINDS = frozenset(
 #: `returned`: why put-off work came back, beside the move that brought it, which is told.
 #: `split_from`: a part's origin, which says no more than its creation does.
 #: `triage_seen`: a review's mark on an item it left where it is, which decides nothing.
+#: `watch_set`: a watch set, which its setter knows and the card shows; how it ends is told.
 NOT_TOLD = frozenset(
     {
         "created",
@@ -145,6 +154,7 @@ NOT_TOLD = frozenset(
         "commit_detached",
         "commit_rewritten",
         "triage_seen",
+        "watch_set",
     }
 )
 #: What a goal or stage put off is told with, after the move's own words: the work
@@ -163,11 +173,16 @@ _DEFERRED_CONTAINER = (
 #: act does, and waits on a goal or stage nobody works on for the next session that takes
 #: work there (`waiting`). A goal or stage awaiting its confirmation asks to be confirmed,
 #: which is the point of saying so; a lease that ran out is told at the next tool call.
-SERVER_ASKS: frozenset[str] = frozenset({"awaiting_confirmation"})
+#: A watch that fired or ran out asks for the session that set it (`WATCH_KINDS`).
+SERVER_ASKS: frozenset[str] = frozenset({"awaiting_confirmation", "watch_fired", "watch_expired"})
+#: The kinds of a watch's end that wake. Each wakes within the hourly limit of other
+#: sessions' wakes (`counted`); the hook lifts the limit for the session that set the
+#: watch, and keeps a watch set to wake its setter alone from waking anyone else.
+WATCH_KINDS: frozenset[str] = frozenset({"watch_fired", "watch_expired"})
 
 #: The call that edits an item's fields, and those fields' columns by the name
 #: `calls.call_id` records. The one place a name read back from a row meets SQL.
-_EDIT_TOOL = "/api/planning/work-item/update"
+_EDIT_TOOLS = ("/api/planning/work-item/update", "/api/planning/work-item/reviewed-field")
 _EDITED_COLUMNS = {
     "title": 0,
     "description": 1,
@@ -256,9 +271,13 @@ def since_last_agent_write(
 
 
 def for_write_answer(entry: dict) -> dict:
-    """Keep the internal history address out of the existing write response."""
+    """Keep internal delivery and rendering fields out of the existing write response."""
 
-    return {name: value for name, value in entry.items() if name != "event_id"}
+    return {
+        name: value
+        for name, value in entry.items()
+        if name not in ("event_id", "line_remark_count")
+    }
 
 
 def since_call(
@@ -278,8 +297,8 @@ def since_call(
         conn.execute(
             "SELECT id, identity_source, tool, reason, received_at FROM execution_events"
             " WHERE id > ? AND work_item_id = ? AND kind = ? AND identity_source = ?"
-            " AND tool = ? AND reason <> '' ORDER BY id",
-            (after, work_item_id, KIND, BROWSER, _EDIT_TOOL),
+            " AND tool IN (?, ?) AND reason <> '' ORDER BY id",
+            (after, work_item_id, KIND, BROWSER, *_EDIT_TOOLS),
         ).fetchall()
         if with_edits
         else []
@@ -412,7 +431,7 @@ def valkama_since(
     found = []
     for row in conn.execute(_VALKAMA_EVENTS, (work_item_id, after, VALKAMA)).fetchall():
         if str(row[1]) in KINDS:
-            found.append((int(row[4]), _by_valkama(_event_entry(conn, row, work_item_id))))
+            found.append((int(row[4]), _by_valkama(conn, _event_entry(conn, row, work_item_id))))
     return found
 
 
@@ -437,10 +456,28 @@ def unheard(conn: sqlite3.Connection, work_item_id: str, after: int) -> list[tup
     return sorted([*found, *asking], key=lambda pair: pair[0])
 
 
-def _by_valkama(entry: dict) -> dict:
+def watch_setter(conn: sqlite3.Connection, event_id: int) -> tuple[str, str] | None:
+    """Who set the watch an event ended, and whom it wakes: its session and `wakes`."""
+
+    found = conn.execute(
+        "SELECT session_id, wakes FROM work_item_watches WHERE ended_event = ?", (event_id,)
+    ).fetchone()
+    return None if found is None else (str(found[0]), str(found[1]))
+
+
+def _by_valkama(conn: sqlite3.Connection, entry: dict) -> dict:
+    """Valkama's record as told: `asks` for a kind that asks for a session; a watch's
+    end also `counted`, with the session that set it and whom it wakes, for the hook to
+    lift the limit for that session and keep a watch for its setter alone from others."""
+
     entry["via"] = VALKAMA
     if entry["kind"] in SERVER_ASKS:
         entry["asks"] = True
+    if entry["kind"] in WATCH_KINDS:
+        entry["counted"] = True
+        setter = watch_setter(conn, int(entry["event_id"]))
+        if setter is not None:
+            entry["watch_setter"], entry["watch_wakes"] = setter
     return entry
 
 
@@ -469,7 +506,7 @@ _FEED_LAST_CALL = (
 )
 _FEED_EDITS = (
     "SELECT id, identity_source, tool, reason, received_at, work_item_id FROM execution_events"
-    " WHERE id > ? AND id <= ? AND kind = ? AND identity_source = ? AND tool = ?"
+    " WHERE id > ? AND id <= ? AND kind = ? AND identity_source = ? AND tool IN (?, ?)"
     " AND reason <> '' AND work_item_id IS NOT NULL ORDER BY id"
 )
 #: The tools a person's write comes through, the `LIKE` of `_PERSON_EVENTS` as prefixes.
@@ -513,7 +550,7 @@ def tree_since(
     comments = conn.execute(_FEED_COMMENTS, (ASKS_FOR, after[1], most)).fetchall()
     last = conn.execute(_FEED_LAST_CALL, (after[2], most)).fetchone()[0]
     edits = (
-        conn.execute(_FEED_EDITS, (after[2], last, KIND, BROWSER, _EDIT_TOOL)).fetchall()
+        conn.execute(_FEED_EDITS, (after[2], last, KIND, BROWSER, *_EDIT_TOOLS)).fetchall()
         if last
         else []
     )
@@ -560,7 +597,7 @@ def tree_since(
             continue
         entry = _event_entry(conn, row, item)
         if speaker == VALKAMA:
-            entry = _by_valkama(entry)
+            entry = _by_valkama(conn, entry)
         elif speaker != BROWSER:
             entry = _spoken(entry, row[9], row[10])
         found.append(((int(row[4]), 2, int(row[0])), item, entry))
@@ -786,7 +823,7 @@ def blocker_changes(
             if str(row[8] or "").startswith(("/api/planning/", "/api/modules/planning/")):
                 found.append((int(row[5]), entry))
         elif source == VALKAMA:
-            found.append((int(row[5]), _by_valkama(entry)))
+            found.append((int(row[5]), _by_valkama(conn, entry)))
         elif row[6] == "confirmed" and source != LAUNCH and row[9] is not None:
             found.append((int(row[5]), _spoken(entry, row[9], row[10])))
     return found
@@ -878,7 +915,7 @@ def _boundary_and_edits(
     ).fetchall():
         source = str(row[1])
         if source == BROWSER:
-            if row[2] == _EDIT_TOOL and row[3]:
+            if row[2] in _EDIT_TOOLS and row[3]:
                 edits.append(row)
         elif source not in (VALKAMA, LAUNCH):
             boundary = int(row[0])
@@ -1025,15 +1062,16 @@ def _request_entry(
     """
 
     row = conn.execute(
-        "SELECT prompt, fields_json, answers_json, comment_id, addressee FROM work_item_requests"
+        "SELECT prompt, fields_json, answers_json, comment_id, addressee, purpose FROM work_item_requests"
         " WHERE request_id = ?",
         (request_id,),
     ).fetchone()
     if row is None:
         return _entry(kind, at, request_id=request_id, text="")
-    entry = _entry(
-        kind, at, request_id=request_id, text=_question_text(conn, action, request_id, row)
-    )
+    text, note_count = _question_detail(conn, action, request_id, row)
+    entry = _entry(kind, at, request_id=request_id, text=text)
+    if note_count:
+        entry["line_remark_count"] = note_count
     if row[4] is not None:
         entry["addressee"] = str(row[4])
         fields = _json(str(row[1])) if action == "request_created" else None
@@ -1050,31 +1088,42 @@ def _request_entry(
     return entry
 
 
-def _question_text(conn: sqlite3.Connection, action: str, request_id: str, row: tuple) -> str:
+def _question_detail(
+    conn: sqlite3.Connection, action: str, request_id: str, row: tuple
+) -> tuple[str, int]:
     """What came back when a person answered, and otherwise what was asked.
 
     An answer reads as it stands now, as an edit does: a change says what differs
     between the current answer and the version it replaced, row by row, whichever
     change of a window it is. Two whole answers of a review do not fit in one event.
     The answer of a session asked reads by field and option ids instead.
-    `row` is the request's prompt, fields, answers, comment and addressee.
+    `row` is the request's prompt, fields, answers, comment, addressee and workflow purpose.
     """
 
     if action not in ("request_answered", "request_changed"):
-        return str(row[0])
+        return str(row[0]), 0
     fields = _json(str(row[1]))
     stored = _json(str(row[2]))
     if not isinstance(fields, list) or not isinstance(stored, dict):
-        return ""
+        return "", 0
     from . import request_model
 
     if action == "request_answered" and row[4] is not None:
         # Only the session that asked hears this answer, and it reads it by its own ids.
-        return request_model.session_answer_text(fields, stored)
+        return request_model.session_answer_text(fields, stored), 0
+    note_count = 0
+    if (
+        row[5] == "review"
+        and stored.get(request_model.REVIEW_ANSWER) == request_model.REVIEW_RETURN
+    ):
+        note = stored.get(request_model.NOTE_KEY)
+        if isinstance(note, str):
+            # The renderer may quote the summary. Raw anchors remain solely in the review reply.
+            stored[request_model.NOTE_KEY], note_count = request_model.split_review_note(note)
     listed = row[3] is not None
     answer = request_model.answer_text(fields, stored, listed=listed)
     if action == "request_answered":
-        return answer
+        return answer, note_count
     replaced = conn.execute(
         "SELECT answers_json FROM work_item_request_answers WHERE request_id = ?"
         " ORDER BY version DESC LIMIT 1",
@@ -1082,8 +1131,8 @@ def _question_text(conn: sqlite3.Connection, action: str, request_id: str, row: 
     ).fetchone()
     was = _json(str(replaced[0])) if replaced is not None else None
     if not isinstance(was, dict):
-        return answer
-    return request_model.change_text(fields, was, stored, limit=MAX_TEXT, listed=listed)
+        return answer, note_count
+    return request_model.change_text(fields, was, stored, limit=MAX_TEXT, listed=listed), 0
 
 
 def _cut(text: str, limit: int) -> str:

@@ -1,0 +1,189 @@
+/**
+ * How a watch ended, said in the reader's language from the key and values the service stored
+ * with it: every key of an outcome and of what a fired watch's action did, in English and in
+ * Russian. The English says what the service's own outcome says, in the interface's words: an
+ * item is a card. A refusal is the service's text and stands as written.
+ */
+import { describe, expect, it } from 'vitest'
+
+import { outcomeActSchema, watchOutcomeSchema } from '@/shared/api/composedTextModel.ts'
+import type { WatchOutcome } from '@/shared/api/composedTextModel.ts'
+import { validatePlanningWorkItemPayload } from '@/shared/api/platformPlanningPayload.ts'
+import { watchOutcomeText } from '@/shared/lib/watchOutcomeText.ts'
+
+import { sayIn, state } from './support/composedQuestions.ts'
+import type { Locale } from './support/composedQuestions.ts'
+import { readServerFixture } from './support/serverFixtures.ts'
+
+/** A moment marked, so a test sees that the reader's words for it said it. */
+const said = (value: string) => `<${value}>`
+const outcome = (message: WatchOutcome, locale: Locale) =>
+  watchOutcomeText(message, sayIn(locale), state, said)
+const AT = '2026-12-01T09:00:00Z'
+const QUESTION = '6f1c2a8e-0000-4000-8000-0000000000b1'
+const REFUSAL = '[guard] MAIN-12 is held by another session'
+
+/** Each key of an outcome, its values, and what it says in English and in Russian. */
+const OUTCOMES: [WatchOutcome, string, string][] = [
+  [
+    { key: 'came', values: { reference: 'MAIN-12', state: 'review', did: null } },
+    'MAIN-12 came to Review',
+    'MAIN-12 перешла в «Review»',
+  ],
+  [
+    { key: 'answered', values: { did: { key: 'asked', values: {} } } },
+    'the question was answered; the owner was asked',
+    'на вопрос ответили; владельцу задан вопрос',
+  ],
+  [
+    { key: 'silent', values: { question: null, days: 2, did: null } },
+    'the card stood 2 days with nothing new',
+    'в карточке 2 дня не было ничего нового',
+  ],
+  [
+    { key: 'silent', values: { question: QUESTION, days: 5, did: null } },
+    'the question stood 5 days with nothing new',
+    'вопрос 5 дней оставался без ответа',
+  ],
+  [
+    { key: 'moment', values: { at: AT, quota: false, did: { key: 'to_triage', values: {} } } },
+    `the moment came: <${AT}>; the card went back to triage`,
+    `наступил момент: <${AT}>; карточка вернулась в разбор`,
+  ],
+  [
+    { key: 'moment', values: { at: AT, quota: true, did: { key: 'in_triage', values: {} } } },
+    `the quota window reset: <${AT}>; the card stood in triage already`,
+    `окно квоты сбросилось: <${AT}>; карточка уже была в разборе`,
+  ],
+  [
+    { key: 'signal', values: { signal: 'built', did: { key: 'closed', values: {} } } },
+    'the signal built came; the card is closed and stays so',
+    'пришёл сигнал built; карточка закрыта и остаётся закрытой',
+  ],
+  [
+    { key: 'signal', values: { signal: 'built', did: { key: 'no_triage', values: {} } } },
+    'the signal built came; its workflow leads to no triage from where the card stands; it stays',
+    'пришёл сигнал built; из её состояния процесс не ведёт в разбор; карточка осталась на месте',
+  ],
+  [
+    {
+      key: 'signal',
+      values: { signal: 'built', did: { key: 'refused', values: { refusal: REFUSAL } } },
+    },
+    `the signal built came; the card stays where it stood: ${REFUSAL}`,
+    `пришёл сигнал built; карточка осталась на месте: ${REFUSAL}`,
+  ],
+  [
+    { key: 'ran_out', values: {} },
+    'the time ran out; the condition did not come',
+    'срок вышел, а условие не наступило',
+  ],
+  [
+    { key: 'deleted', values: {} },
+    'the card it waited on was deleted',
+    'карточку, которую он ждал, удалили',
+  ],
+  [
+    { key: 'closed', values: { reference: 'MAIN-12', closed: 'cancelled', state: 'review' } },
+    'MAIN-12 closed as cancelled; Review will not come',
+    'MAIN-12 закрыта в состоянии «cancelled»; «Review» уже не наступит',
+  ],
+  [
+    { key: 'unanswerable', values: { status: 'declined' } },
+    'the question was declined; no answer comes',
+    'вопрос отклонили; ответа не будет',
+  ],
+  [
+    { key: 'unanswerable', values: { status: 'expired' } },
+    'the question expired; no answer comes',
+    'срок вопроса истёк; ответа не будет',
+  ],
+  [
+    { key: 'unanswerable', values: { status: 'deleted' } },
+    'the question was deleted; no answer comes',
+    'вопрос удалили; ответа не будет',
+  ],
+  [
+    { key: 'not_waiting', values: {} },
+    'the question no longer waits for an answer; no silence comes',
+    'вопрос больше не ждёт ответа; тишины не будет',
+  ],
+  [{ key: 'cancelled', values: { by: 'owner' } }, 'cancelled by the owner', 'снят владельцем'],
+  [
+    { key: 'cancelled', values: { by: 'session' } },
+    'cancelled by the session that set it',
+    'снят сессией, которая его поставила',
+  ],
+]
+
+type Union = { options: readonly { shape: { key: { value: string }; values: unknown } }[] }
+const shapeOf = (union: Union) =>
+  Object.fromEntries(
+    union.options.map((option) => {
+      const values = option.shape.values as { out?: { shape: object }; shape?: object }
+      return [
+        option.shape.key.value,
+        Object.keys(values.out?.shape ?? values.shape ?? {}).toSorted(),
+      ]
+    }),
+  )
+const sorted = (keys: Record<string, string[]>) =>
+  Object.fromEntries(Object.entries(keys).map(([key, names]) => [key, names.toSorted()]))
+
+describe('a watch’s outcome', () => {
+  it.each(OUTCOMES)('says %j in both languages', (message, en, ru) => {
+    expect(() => watchOutcomeSchema.parse(message)).not.toThrow()
+    expect(outcome(message, 'en')).toBe(en)
+    expect(outcome(message, 'ru')).toBe(ru)
+  })
+
+  it('has an example of every key of an outcome and of what an action did', () => {
+    expect(new Set(OUTCOMES.map(([message]) => message.key))).toEqual(
+      new Set(Object.keys(shapeOf(watchOutcomeSchema))),
+    )
+    const did = OUTCOMES.flatMap(([message]) =>
+      'did' in message.values && message.values.did ? [message.values.did.key] : [],
+    )
+    expect(new Set(did)).toEqual(new Set(Object.keys(shapeOf(outcomeActSchema))))
+  })
+
+  it('reads the keys and values the service defines, no more and no fewer', () => {
+    const defined = readServerFixture('composed-texts.json') as Record<
+      'outcomes' | 'outcome_acts',
+      Record<string, string[]>
+    >
+    expect(shapeOf(watchOutcomeSchema)).toEqual(sorted(defined.outcomes))
+    expect(shapeOf(outcomeActSchema)).toEqual(sorted(defined.outcome_acts))
+  })
+
+  it('is refused with a key or a value the service does not define', () => {
+    expect(() => watchOutcomeSchema.parse({ key: 'unknown', values: {} })).toThrow()
+    expect(() => watchOutcomeSchema.parse({ key: 'cancelled', values: { by: 'agent' } })).toThrow()
+    expect(() => watchOutcomeSchema.parse({ key: 'signal', values: { signal: 'built' } })).toThrow()
+    expect(() =>
+      watchOutcomeSchema.parse({
+        key: 'came',
+        values: { reference: 'MAIN-12', state: 'review', did: { key: 'woke', values: {} } },
+      }),
+    ).toThrow()
+  })
+})
+
+describe('the server fixture of a watched card', () => {
+  // The line of a watch's end names the watch first, then says its outcome as the service did.
+  it('says each ended watch in English as the service wrote it, and in Russian otherwise', () => {
+    const card = validatePlanningWorkItemPayload(readServerFixture('card-watched.json'))
+    if (card.state.status !== 'ready') throw new Error('the card read is not ready')
+    const ended = card.state.payload.work_item.events.filter(
+      (event) => event.action !== 'watch_set' && event.watch?.outcome,
+    )
+    expect(ended.map((event) => event.action)).toEqual(['watch_cancelled', 'watch_fired'])
+    for (const event of ended) {
+      const { outcome: message } = event.watch ?? {}
+      if (!message) throw new Error('an ended watch without its outcome')
+      const recorded = event.detail.slice(event.detail.indexOf(' ') + 1)
+      expect(recorded.startsWith(outcome(message, 'en'))).toBe(true)
+      expect(recorded.startsWith(outcome(message, 'ru'))).toBe(false)
+    }
+  })
+})

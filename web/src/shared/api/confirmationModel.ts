@@ -5,13 +5,19 @@
  * and completing it is the confirmation.
  */
 
-import { boundedText, positiveInt, strictObject, z } from '@/shared/api/contract.ts'
+import {
+  boundedText,
+  positiveInt,
+  strictObject,
+  WORK_ITEM_REFERENCE,
+  z,
+} from '@/shared/api/contract.ts'
 import { serverText } from '@/shared/api/planningText.ts'
 import { ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 
 /** A child that closed without being done, or that left: null when it gave no reason. */
 const closedChildSchema = strictObject({
-  reference: boundedText(/^[A-Z][A-Z0-9]{1,7}-[1-9]\d{0,8}$/u, 20),
+  reference: boundedText(WORK_ITEM_REFERENCE, 20),
   reason: serverText().nullable(),
 })
 

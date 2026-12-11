@@ -16,7 +16,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
+import { saysAnything, useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 import {
   injectUsageReach,
   usageTarget,
@@ -43,6 +43,11 @@ export function useTaskAllTime(options: {
 
   function rows() {
     const usage = read.usage.value
+    if (usage?.mcp?.writes && !saysAnything({ ...usage, seconds: usage.agent_seconds }))
+      return [
+        { key: 'mcp', name: t('mcpActivity.writes'), text: String(usage.mcp.writes) },
+        { key: 'coverage', name: t('mcpActivity.coverage'), text: t('mcpActivity.noMeter') },
+      ]
     return [
       {
         key: 'agents',

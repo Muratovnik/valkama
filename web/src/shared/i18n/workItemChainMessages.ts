@@ -6,6 +6,12 @@ export const workItemChainMessages = {
   en: {
     chain: {
       title: 'Chain',
+      blockers: {
+        first: 'First step with a dependency or another obstacle',
+        unclaimed: 'No task holder',
+        unknown: 'Current holder not confirmed',
+        change: 'Current scope, last {days} days · created {created}, closed {closed}',
+      },
       scopeLabel: 'What the chain covers',
       scopeTree: 'Contents',
       scopeChain: 'Chain',
@@ -93,6 +99,12 @@ export const workItemChainMessages = {
   ru: {
     chain: {
       title: 'Цепочка',
+      blockers: {
+        first: 'Первый шаг с препятствием',
+        unclaimed: 'Задачу никто не взял',
+        unknown: 'Текущий исполнитель не подтверждён',
+        change: 'Из текущего состава за {days} дн. создано {created}, закрыто {closed}',
+      },
       scopeLabel: 'Что охватывает цепочка',
       scopeTree: 'Состав',
       scopeChain: 'Цепочка',

@@ -11,8 +11,9 @@ therefore compiles its own once and never runs an older one.
 This module builds no text. It takes a finished `alerts.messages.Message`, hands
 it to the helper as base64 JSON -- so no title or question can become an
 argument -- and starts the helper detached for `show` and `remove`, which never
-make the caller wait. `check` waits up to five seconds for Windows' answer on
-whether it would show a toast for Valkama at all.
+make the caller wait. The emitter thread waits for a question's acknowledgement so
+a failed helper cannot suppress a later attempt. `check` waits up to five seconds
+for Windows' answer on whether it would show a toast for Valkama at all.
 
 `VALKAMA_NO_ALERTS` is a switch for the tests and for a machine with no desktop,
 like `VALKAMA_NO_TRAY`, not a setting a user configures; with it set, or off
@@ -26,13 +27,14 @@ from __future__ import annotations
 import base64
 import contextlib
 import hashlib
+import importlib
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypedDict
@@ -263,6 +265,10 @@ def _start(op: str, payload: Mapping[str, object]) -> bool:
     return True
 
 
+def _show_payload(message: Mapping[str, object]) -> dict[str, object]:
+    return {key: message[key] for key in ("aumid", "tag", "group", "xml", "expires_at")}
+
+
 def show(message: Mapping[str, object]) -> bool:
     """Show a toast without waiting for it; whether the helper was started.
 
@@ -272,10 +278,69 @@ def show(message: Mapping[str, object]) -> bool:
 
     if not active():
         return False
-    return _start(
-        "show",
-        {key: message[key] for key in ("aumid", "tag", "group", "xml", "expires_at")},
-    )
+    return _start("show", _show_payload(message))
+
+
+def _cancel_name(tag: str) -> str:
+    return "Local\\Valkama.Question.Cancel." + tag.removeprefix("owner:")
+
+
+def cancel_question(tag: str) -> None:
+    """Wake a registered sender immediately. No wait, helper, store read or disk access."""
+
+    if not tag.startswith("owner:") or not active():
+        return
+    winapi = importlib.import_module("_winapi")
+    # EVENT_MODIFY_STATE is all SetEvent needs. If no sender registered, any later
+    # one must still read the committed answer before dispatching.
+    with contextlib.suppress(OSError):
+        handle = winapi.OpenEventW(0x0002, False, _cancel_name(tag))
+        if handle:
+            try:
+                winapi.SetEvent(handle)
+            finally:
+                winapi.CloseHandle(handle)
+
+
+@contextlib.contextmanager
+def _question_window(tag: str) -> Iterator[int]:
+    """Keep a shared cancellation event alive from the last store read to the helper's reply."""
+
+    winapi = importlib.import_module("_winapi")
+    handle = winapi.CreateEventW(0, True, False, _cancel_name(tag))
+    if not handle:
+        raise OSError("the question cancellation event could not be opened")
+    try:
+        yield handle
+    finally:
+        winapi.CloseHandle(handle)
+
+
+def show_question(message: Mapping[str, object], still_waiting: Callable[[], bool]) -> bool:
+    """From the emitter thread, wait for Windows to accept this particular show."""
+
+    if not active():
+        return False
+    tag = str(message["tag"])
+    try:
+        with _question_window(tag):
+            if not still_waiting():
+                return False
+            args = command(helper(), "show", {**_show_payload(message), "watch_question": True})
+            result = processes.run_text(args, timeout=CHECK_TIMEOUT)
+            reply = json.loads(result.stdout)
+            return (
+                result.returncode == 0
+                and isinstance(reply, dict)
+                and reply.get("op") == "show"
+                and reply.get("aumid") == message["aumid"]
+                and reply.get("group") == message["group"]
+                and reply.get("tag") == tag
+                and reply.get("shown") is True
+            )
+    except (HelperUnavailableError, OSError, subprocess.SubprocessError, ValueError) as error:
+        log(f"show {tag} not confirmed: {error}")
+        return False
 
 
 def remove(tag: str, group: str) -> bool:

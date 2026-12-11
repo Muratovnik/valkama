@@ -2,6 +2,7 @@ import { blankable, boundedText, strictObject, z } from '@/shared/api/contract.t
 import { DECISION_POINTS } from '@/shared/api/planningDecisionPoints.ts'
 import { actor, callField } from '@/shared/api/planningText.ts'
 import { enumField, ISO } from '@/shared/api/platformApiGuards.ts'
+import { watchEventSchema } from '@/shared/api/watchModel.ts'
 
 /**
  * Every action a work item's history event can name, as the store's CHECK constraint
@@ -48,6 +49,11 @@ export const EVENT_ACTIONS = [
   'commit_detached',
   'commit_rewritten',
   'triage_seen',
+  'watch_set',
+  'watch_fired',
+  'watch_expired',
+  'watch_cancelled',
+  'option_action',
 ] as const
 
 /** The longest detail any event but `labels_changed` carries. */
@@ -79,6 +85,8 @@ export const eventSchema = strictObject({
   identity: eventIdentitySchema,
   /** The decision point an agent's own decision marked this event with; absent on any other. */
   point: z.enum(DECISION_POINTS).optional(),
+  /** On a watch's event, the words of the watch its line names; absent on any other. */
+  watch: watchEventSchema.optional(),
 }).refine((event) => event.action === 'labels_changed' || event.detail.length <= EVENT_DETAIL_MAX, {
   message: 'expected a detail of at most 512 characters',
   path: ['detail'],

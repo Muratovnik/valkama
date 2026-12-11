@@ -93,7 +93,16 @@ export const inputRequestMessages = {
       youAnswered: 'You answered',
       answerMovedNothing:
         'This question no longer applies to {reference}: your answer is recorded and changed nothing.',
+      reviewEnded: 'The task is no longer in review.',
+      reviewSuperseded: 'A newer review question was asked for this task.',
       youDeclined: 'You declined',
+      optionActions: {
+        label: 'What choosing it does',
+        carried_out: 'Done',
+        inapplicable: 'Not done: no longer applies',
+        refused: 'Not done: refused',
+        because: '{outcome} — {why}',
+      },
       agentAnswered: 'Answered by agent {actor}',
       answeredBy: 'Answered by {actor}',
       agentDeclined: 'Declined by agent {actor}',
@@ -200,7 +209,16 @@ export const inputRequestMessages = {
       youAnswered: 'Вы ответили',
       answerMovedNothing:
         'Этот вопрос больше не относится к {reference}: ответ записан, но ничего не изменил.',
+      reviewEnded: 'Задача больше не на проверке.',
+      reviewSuperseded: 'У задачи есть более новый вопрос о проверке.',
       youDeclined: 'Вы отклонили',
+      optionActions: {
+        label: 'Что сделает этот выбор',
+        carried_out: 'Сделано',
+        inapplicable: 'Не сделано: уже неприменимо',
+        refused: 'Не сделано: отказ',
+        because: '{outcome} — {why}',
+      },
       agentAnswered: 'Ответил агент {actor}',
       answeredBy: 'Ответил: {actor}',
       agentDeclined: 'Отклонил агент {actor}',

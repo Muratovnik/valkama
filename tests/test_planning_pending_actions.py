@@ -491,6 +491,7 @@ class CarryOutTests(Harness):
         self.assertEqual("pending", self.request(question)["status"])
         record = self.answer(question, "do")
         self.assertEqual("dropped", record["carried_out"])
+        self.assertEqual(["the goal is not accepted"], record["warnings"])
         stored = self.request(question)
         self.assertEqual(
             ("answered", {"answer": "do"}), (stored["status"], json.loads(stored["answers_json"]))
@@ -1531,6 +1532,7 @@ class CancelOutsideTests(SettingHarness):
         self.conn.commit()
         record = self.answer(waits["question"], "cancel")
         self.assertEqual("dropped", record["carried_out"])
+        self.assertEqual(["the item changed since"], record["warnings"])
         stored = self.request(waits["question"])
         self.assertEqual(
             ("answered", "cancel"),

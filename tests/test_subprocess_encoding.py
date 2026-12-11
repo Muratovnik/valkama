@@ -296,6 +296,11 @@ class ChildOutputDecodingTests(unittest.TestCase):
         # The thread hook is replaced rather than left alone because this call
         # deliberately produces the failure, and the traceback it prints is the
         # subject of this file rather than something going wrong in it.
+        if os.name != "nt":
+            # POSIX decodes in communicate() on the calling thread.
+            with self.assertRaises(UnicodeDecodeError):
+                self.child(text=True, encoding="utf-8")
+            return
         failures: list[threading.ExceptHookArgs] = []
         with mock.patch.object(threading, "excepthook", failures.append):
             done = self.child(text=True, encoding="utf-8")

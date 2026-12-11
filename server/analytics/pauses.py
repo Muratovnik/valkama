@@ -560,10 +560,15 @@ def render(report: Mapping) -> str:
                 f"  {'pause':<8} {'requests':>9} {'read':>6} {'write':>6} {'cold':>6}"
                 f" {'bg':>6} {'cost $':>10}"
             )
+        unpriced = row["unpriced_requests"]
+        priced = row["requests"] - unpriced
+        cost = f"{row['estimated_api_cost_usd']:.2f}" if priced else "-"
+        if unpriced:
+            cost += f" ({priced}/{row['requests']} priced)"
         lines.append(
             f"  {row['bucket']:<8} {row['requests']:>9} {_percent(row['read_share']):>6}"
             f" {_percent(row['write_share']):>6} {row['cold_requests']:>6}"
-            f" {_count(row['background_requests']):>6} {row['estimated_api_cost_usd']:>10.2f}"
+            f" {_count(row['background_requests']):>6} {cost:>10}"
         )
     return "\n".join(lines)
 

@@ -1,0 +1,139 @@
+/** Diagnostic messages for the recorded usage, as distinct from subscription quotas. */
+export const doctorUsageMessages = {
+  en: {
+    'usage-prices': {
+      title: 'Model prices — Available',
+      detail: 'Every model that used tokens has a price.',
+    },
+    'usage-prices-missing': {
+      title: 'Model prices — Incomplete',
+      detail: 'The cost estimate excludes tokens from {count} models without prices.',
+      fix: 'Check the models in the details against server/telemetry/usage_prices.py. Increment PRICE_BOOK when updating the table.',
+    },
+    'usage-prices-unreadable': {
+      title: 'Model prices — Check failed',
+      detail: 'Valkama could not read token usage.',
+    },
+    'usage-copies-none': {
+      title: 'Duplicate requests — None',
+      detail: 'No request appears in more than one run.',
+    },
+    'usage-copies-found': {
+      title: 'Duplicate requests — {requests} found',
+      detail:
+        'Several runs contain the same requests. Each request contributes to the total only once.',
+      fix: 'If the copies are unexpected, check which client writes the same request to several logs.',
+    },
+    'usage-copies-unreadable': {
+      title: 'Duplicate requests — Not checked',
+      detail: 'Valkama could not compare requests across runs.',
+    },
+    'usage-organization': {
+      title: 'Organization data — Checked',
+      detail: 'An organization is known for {known} of {segments} usage segments.',
+    },
+    'usage-organization-none': {
+      title: 'Organization data — Missing',
+      detail: 'None of the {segments} usage segments identifies an organization.',
+      fix: 'Check whether recent sessions have been processed. Older transcripts may lack organization data.',
+    },
+    'usage-organization-unreadable': {
+      title: 'Organization data — Not checked',
+      detail: 'Valkama could not read the usage segments.',
+    },
+    'usage-context': {
+      title: 'Context breakdown — Totals match',
+      detail:
+        'The recorded parts agree with their totals. Segments without a breakdown — {missing}.',
+    },
+    'usage-context-uneven': {
+      title: 'Context breakdown — Totals differ',
+      detail: 'The token counts or costs of the parts do not add up to the total.',
+      fix: 'Run valkama usage rebuild --session ID with the affected session ID to recalculate usage.',
+    },
+    'usage-context-unreadable': {
+      title: 'Context breakdown — Not checked',
+      detail: 'Valkama could not read usage for the parts of the context.',
+    },
+    'usage-reading': {
+      title: 'Usage recalculation — Checked',
+      detail: 'Runs waiting to be read again — {waiting}.',
+    },
+    'usage-reading-failed': {
+      title: 'Usage recalculation — Errors',
+      detail: 'Some runs still show the previous calculation.',
+      fix: 'Run valkama usage rebuild --session ID with the affected session ID to see why the calculation failed.',
+    },
+    'usage-reading-unreadable': {
+      title: 'Usage recalculation — Status unknown',
+      detail: 'Valkama could not read the queue of runs to process again.',
+    },
+  },
+  ru: {
+    'usage-prices': {
+      title: 'Тарифы моделей — Известны',
+      detail: 'Для каждой модели в отчёте найден тариф.',
+    },
+    'usage-prices-missing': {
+      title: 'Тарифы моделей — Не хватает данных',
+      detail: 'Для {count} моделей нет цены. В отчёте их токены не входят в стоимость.',
+      fix: 'Сверьте модели в подробностях с таблицей тарифов в server/telemetry/usage_prices.py. При обновлении таблицы увеличьте PRICE_BOOK.',
+    },
+    'usage-prices-unreadable': {
+      title: 'Тарифы моделей — Проверка не удалась',
+      detail: 'Не удалось прочитать данные о расходе токенов.',
+    },
+    'usage-copies-none': {
+      title: 'Повторные запросы — Нет',
+      detail: 'Каждый запрос встречается только в одном запуске.',
+    },
+    'usage-copies-found': {
+      title: 'Повторные запросы — Найдено {requests}',
+      detail: 'Копии есть в других запусках. В итогах каждый запрос учтён один раз.',
+      fix: 'Если вы не копировали транскрипты, проверьте, какой клиент записывает один запрос в разные журналы.',
+    },
+    'usage-copies-unreadable': {
+      title: 'Повторные запросы — Не проверены',
+      detail: 'Не удалось сопоставить запросы из разных запусков.',
+    },
+    'usage-organization': {
+      title: 'Учёт по организациям — Проверен',
+      detail: 'Организация известна для {known} из {segments} отрезков работы.',
+    },
+    'usage-organization-none': {
+      title: 'Учёт по организациям — Нет данных',
+      detail: 'Ни в одном из {segments} отрезков работы не указана организация.',
+      fix: 'Проверьте, обработаны ли новые сессии. В старых транскриптах этих данных может не быть.',
+    },
+    'usage-organization-unreadable': {
+      title: 'Учёт по организациям — Не проверен',
+      detail: 'Не удалось прочитать данные о работе сессий.',
+    },
+    'usage-context': {
+      title: 'Состав контекста — Суммы совпадают',
+      detail: 'В записях с разбивкой суммы совпадают. Отрезков без разбивки — {missing}.',
+    },
+    'usage-context-uneven': {
+      title: 'Состав контекста — Суммы расходятся',
+      detail: 'Сумма по частям контекста отличается от общего числа токенов или стоимости.',
+      fix: 'Для нужной сессии пересчитайте расход командой valkama usage rebuild --session ID. Вместо ID укажите номер сессии.',
+    },
+    'usage-context-unreadable': {
+      title: 'Состав контекста — Не проверен',
+      detail: 'Не удалось прочитать расход по частям контекста.',
+    },
+    'usage-reading': {
+      title: 'Пересчёт расхода — Проверен',
+      detail: 'Ждут повторной обработки — {waiting}.',
+    },
+    'usage-reading-failed': {
+      title: 'Пересчёт расхода — Есть ошибки',
+      detail: 'Для части запусков остались данные предыдущего расчёта.',
+      fix: 'Повторите пересчёт для нужной сессии командой valkama usage rebuild --session ID. В ответе будет причина ошибки.',
+    },
+    'usage-reading-unreadable': {
+      title: 'Пересчёт расхода — Состояние неизвестно',
+      detail: 'Не удалось прочитать очередь повторной обработки.',
+    },
+  },
+}

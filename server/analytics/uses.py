@@ -1,8 +1,8 @@
-"""How often each analytics surface is used: one count per day and kind, written and read.
+"""Analytics surface uses by day, and successful reads from tunnel registrations by minute.
 
 The owner reads these counts to tell the surfaces that are used from the ones nobody
 opens. A use is counted where it happens, on this machine, and nothing about it leaves
-the store: the table (`store`) holds a day, a kind and a count, and nothing else. The
+the store. Each surface-use row holds a day, a kind and a count. The
 day is the caller's, at the offset from UTC it states, checked as the usage read checks
 its own (`planning.usage.caller_zone`).
 """
@@ -17,6 +17,8 @@ import sqlite3
 from .. import store
 from ..hooks import light
 from ..planning import usage
+from ..store_identity import metadata
+from . import tunnel_misses
 from .store import KINDS, OPEN_KINDS
 
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -45,15 +47,62 @@ def add(conn: sqlite3.Connection, kind: str, day: dt.date) -> int:
     return int(count)
 
 
-def count_read(kind: str) -> None:
-    """Count a successful CLI or MCP read on the local day when the store is writable."""
+def count_read(
+    kind: str | None,
+    *,
+    tunnel_store: str | None = None,
+    serving: sqlite3.Connection | None = None,
+) -> None:
+    """Count after a successful tool call without touching its serving transaction.
+
+    The main counters use a fresh autocommit connection. A failure of the
+    optional surface count after the tunnel increment cannot undo that read.
+    """
+
+    minute = None
+    key = None
+    path = ""
     try:
+        now = _now()
+        if tunnel_store is not None:
+            minute = int(now.timestamp() // 60)
+        if serving is not None:
+            path = metadata.database_file(serving)
+            key = tunnel_misses.scope(serving)
+        else:
+            path = store.db_path() if tunnel_store is None else tunnel_store
         with contextlib.closing(
-            light.open_light(store.db_path(), store.STORE_SCHEMA_VERSION, timeout=0.05)
+            light.open_light(path, store.STORE_SCHEMA_VERSION, timeout=0.05)
         ) as conn:
-            add(conn, kind, _now().astimezone().date())
-    except OSError, sqlite3.Error, light.UnwritableError:
-        return
+            if key is not None and tunnel_misses.scope(conn) != key:
+                raise light.UnwritableError("store replaced")
+            if minute is not None:
+                if key is None:
+                    key = tunnel_misses.scope(conn)
+                conn.execute(
+                    "INSERT INTO analytics_tunnel_reads(minute, count) VALUES (?, 1)"
+                    " ON CONFLICT(minute) DO UPDATE SET count = count + 1",
+                    (minute,),
+                )
+                minute = None
+            if kind is not None:
+                add(conn, kind, now.astimezone().date())
+    except OSError, sqlite3.Error, light.UnwritableError, ValueError:
+        if minute is None:
+            return
+        if key is None:
+            tunnel_misses.unavailable()
+            return
+        try:
+            tunnel_misses.record(path, key, minute)
+        except OSError, sqlite3.Error, ValueError:
+            tunnel_misses.unavailable()
+
+
+def tunnel_missed(conn: sqlite3.Connection, first_minute: int, after_minute: int) -> int | None:
+    """Count known skips separately, never inferring the current registration from history."""
+
+    return tunnel_misses.read(conn, first_minute, after_minute)
 
 
 def record(conn: sqlite3.Connection, kind: str, utc_offset: int) -> dict:
@@ -98,4 +147,4 @@ def read(conn: sqlite3.Connection, start: str, end: str) -> dict:
     }
 
 
-__all__ = ["KINDS", "UseError", "add", "count_read", "read", "record"]
+__all__ = ["KINDS", "UseError", "add", "count_read", "read", "record", "tunnel_missed"]

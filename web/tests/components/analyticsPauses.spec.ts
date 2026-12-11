@@ -23,7 +23,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { LOADING_DELAY_MS } from '@/shared/ui/loadingPresence.ts'
+import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 
 import { serveUsage, task, value } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
@@ -167,6 +167,7 @@ describe('the pauses section', () => {
   })
 
   it('says how many runs a first read has parsed, in its one loading panel, while the server is still reading', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW })
     let asks = 0
     const reads = stubAnalyticsReads(usage, undefined, () => {
       asks += 1
@@ -181,13 +182,17 @@ describe('the pauses section', () => {
       return 'hold'
     })
     const page = await mountAnalytics({ routeState: { by: 'pauses' } })
-    await vi.waitFor(() => expect(reads.held).toHaveLength(1))
+    await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS)
+    expect(reads.held).toHaveLength(1)
     const panel = page.get('.pauses-panel .platform-state-panel')
     expect(panel.get('[data-part="wait-detail"]').text()).toBe('Runs read: 640 of 1,839.')
     expect(page.findAll('.pauses-panel .work-dots')).toHaveLength(1)
     expect(page.find('.pauses-panel [data-note]').exists()).toBe(false)
     reads.held[0]?.release(pausesAnswer(PAUSES))
     await flushPromises()
+    // Once the indicator is visible the panel holds it for its minimum (DESIGN.md).
+    expect(environments(page)).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(LOADING_MIN_SHOWN_MS)
     expect(page.find('[data-part="wait-detail"]').exists()).toBe(false)
     expect(environments(page)).toHaveLength(2)
   })
@@ -219,7 +224,21 @@ describe('the pauses section', () => {
     const [requests, read, written, cold, background, cost] = line(page, 'claude', 'total')
     expect([requests, read, written, cold, background]).toEqual(['14', '50%', '50%', '4', '1'])
     expect(cost).toContain('1.75')
+    expect(cost).toContain('14 of 14 priced')
     expect(line(page, 'codex', 'total').slice(0, 5)).toEqual(['3', '75%', '0%', '0', '—'])
+  })
+
+  it('separates a known zero, an unknown price and a subtotal across buckets', async () => {
+    const [first, second] = PAUSES.rows
+    const sample = pausesOf([
+      { ...first, estimated_api_cost_usd: 0 },
+      { ...second, unpriced_requests: second.requests, estimated_api_cost_usd: 0 },
+    ])
+    stubAnalyticsReads(usage, undefined, () => pausesAnswer(sample))
+    const page = await mountAnalytics({ routeState: { by: 'pauses' } })
+    expect(line(page, 'claude', first.bucket).at(-1)).toMatch(/0/)
+    expect(line(page, 'claude', second.bucket).at(-1)).toBe('No price')
+    expect(line(page, 'claude', 'total').at(-1)).toContain('10 of 14 priced')
   })
 
   it('switches to a person’s waits, and says so when no wake ran', async () => {

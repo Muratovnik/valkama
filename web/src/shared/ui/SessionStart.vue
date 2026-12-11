@@ -15,22 +15,37 @@
  */
 import { computed } from 'vue'
 
+import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { sessionStart } from '@/shared/lib/actor.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import type { RichInline } from '@/shared/lib/richText.ts'
+import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 /** The whole id of the session. */
-const props = defineProps<{ session: string }>()
+const props = withDefaults(
+  defineProps<{
+    session: string
+    identity?: TranscriptTarget | null
+    label?: string
+    linked?: boolean
+  }>(),
+  { linked: true },
+)
+const { author, local } = useTranscriptOpening()
 
 const start = computed(() => sessionStart(props.session))
 /** The start as a reference of its own, which the layers above answer for as the whole id. */
+const words = computed(() => (props.label ? `${props.label}\u{A0}${start.value}` : start.value))
 const drawn = computed((): RichInline[] => [
-  { kind: 'reference', reference: { kind: 'session', value: start.value }, code: false },
+  { kind: 'reference', reference: { kind: 'session', value: words.value }, code: false },
 ])
 provideReferenceLinks((reference, parent) => {
-  if (reference.kind !== 'session' || reference.value !== start.value) return parent(reference)
+  if (reference.kind !== 'session' || reference.value !== words.value) return parent(reference)
+  if (!props.linked || !local()) return null
+  const identity = props.identity
+  if (identity && author) return { title: author.label(), open: () => author.open(identity) }
   const link = parent({ kind: 'session', value: props.session })
   return link && { ...link, title: `${link.title}\n${props.session}` }
 })
@@ -40,6 +55,7 @@ provideReferenceLinks((reference, parent) => {
   <span
     v-tooltip.detail="session"
     class="session-start"
+    :class="{ 'session-author': label }"
     ><RichInlines :nodes="drawn"
   /></span>
 </template>
@@ -56,5 +72,10 @@ provideReferenceLinks((reference, parent) => {
   font-family: var(--font-family-mono);
   line-height: var(--line-height-flat);
   white-space: nowrap;
+}
+
+.session-author {
+  font-family: inherit;
+  white-space: normal;
 }
 </style>

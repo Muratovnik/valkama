@@ -70,6 +70,7 @@ export async function savePlatformUiPrefs(prefs: PlatformUiPrefs): Promise<Platf
   return validatePlatformUiPrefsResult(
     await requestUnknown('/api/platform/ui-prefs', {
       method: 'POST',
+      signal: AbortSignal.timeout(15_000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ interface_version: UI_PREFS_INTERFACE, ...validated }),
     }),

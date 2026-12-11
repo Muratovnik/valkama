@@ -1,0 +1,225 @@
+"""A recorded command stays tied to the condition, code and holder that it actually saw."""
+
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from server import store
+from server.hooks import check_runs
+from server.planning import api, calls, check_receipts, model, service
+from tests.registry_fixtures import project_entry, registry_bytes
+
+SESSION = "019a3c2e-5b7d-7c11-9e0f-2f4b6d8a1c3e"
+
+
+class ConditionChecksTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        home = Path(temp.name)
+        self.path = str(home / "store.sqlite3")
+        self.repo = home / "repo"
+        self.repo.mkdir()
+        env = mock.patch.dict(
+            os.environ,
+            {
+                "VALKAMA_DB": self.path,
+                "HOME": str(home),
+                "USERPROFILE": str(home),
+                "LOCALAPPDATA": str(home / "local"),
+            },
+        )
+        env.start()
+        self.addCleanup(env.stop)
+        registry = home / "local" / "Valkama" / "projects.json"
+        self.registry = registry
+        registry.parent.mkdir(parents=True)
+        registry.write_bytes(registry_bytes([project_entry("repo", self.repo)]))
+        check_receipts.git(str(self.repo), "init")
+        check_receipts.git(
+            str(self.repo),
+            "-c",
+            "user.name=Tests",
+            "-c",
+            "user.email=t@example.org",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "baseline",
+        )
+        self.file = self.repo / "норма.txt"
+        self.file.write_text("before")
+        self.conn = store.connect(self.path)
+        self.addCleanup(self.conn.close)
+        service.create_planning_space(self.conn, name="Check", key="CHK")
+        self.ref = service.create_work_item(
+            self.conn, space="CHK", title="First", projects=["repo"]
+        )["reference"]
+        self.step = self.apply(checklist=["Writes the result"])["checklist"][0]["id"]
+        self.apply(claim=True)
+        self.payload = {
+            "session_id": SESSION,
+            "tool_use_id": "call-one",
+            "cwd": str(self.repo),
+            "tool_name": "exec_command",
+            "tool_input": {"cmd": "python3 -m unittest"},
+            "tool_response": {"exit_code": 0, "output": "deliberately discarded"},
+        }
+
+    def apply(self, **groups: object) -> dict:
+        with calls.bind(
+            calls.verify_mcp({"sessionId": SESSION}, None), "/api/planning/work-item/apply"
+        ):
+            answer = api.handle_post(
+                self.conn, "/api/planning/work-item/apply", {"id": self.ref, **groups}
+            )
+            assert answer is not None
+            _, result = answer
+        self.conn.commit()
+        return result
+
+    def observe(self, **fields: object) -> None:
+        with mock.patch("server.hooks.notify.settings", return_value=(self.path, True)):
+            check_runs.record("codex", "post-tool-use", {**self.payload, **fields})
+
+    def check(self) -> dict:
+        return service.get_work_item(self.conn, self.ref)["verification"]
+
+    def bind(self, **evidence: object) -> None:
+        self.apply(checklist_ticks=[{"item_id": self.step, "evidence": evidence}])
+
+    def test_an_unreadable_or_oversize_tree_never_looks_like_a_valid_check(self) -> None:
+        root = check_receipts.repository(str(self.repo))
+        head, fingerprint, paths = check_receipts.snapshot(root)
+        self.assertTrue(head and fingerprint)
+        self.assertEqual([self.file.name], paths)
+        with mock.patch.object(check_receipts, "MAX_BYTES", len(b"before")):
+            self.assertEqual(fingerprint, check_receipts.snapshot(root)[1])
+            self.file.write_bytes(b"before!")
+            self.assertEqual((head, "", paths), check_receipts.snapshot(root))
+        with mock.patch.object(check_receipts, "MAX_FILES", 1):
+            (self.repo / "extra").write_bytes(b"")
+            self.assertEqual((head, "", []), check_receipts.snapshot(root))
+        with mock.patch.object(Path, "open", side_effect=PermissionError):
+            self.assertEqual("", check_receipts.snapshot(root)[1])
+        self.assertEqual(("", "", []), check_receipts.snapshot(str(self.repo.parent)))
+
+    def test_a_deleted_file_and_the_same_bytes_in_the_index_are_different(self) -> None:
+        root = check_receipts.repository(str(self.repo))
+        check_receipts.git(root, "add", "--", self.file.name)
+        head, staged, _ = check_receipts.snapshot(root)
+        self.file.unlink()
+        self.assertTrue(staged)
+        changed, removed, paths = check_receipts.snapshot(root)
+        self.assertEqual(head, changed)
+        self.assertEqual([self.file.name], paths)
+        self.assertTrue(removed)
+        self.assertNotEqual(staged, removed)
+        self.file.write_bytes(b"before")
+        self.assertEqual(staged, check_receipts.snapshot(root)[1])
+
+    def test_a_link_tracks_the_target_name_not_the_contents_outside_the_tree(self) -> None:
+        root = check_receipts.repository(str(self.repo))
+        external = self.repo.parent / "outside"
+        external.write_bytes(b"original")
+        link = self.repo / "shortcut"
+        try:
+            link.symlink_to(external)
+        except OSError as error:
+            self.skipTest(f"this platform refused file symlinks: {error}")
+        fingerprint = check_receipts.snapshot(root)[1]
+        self.assertTrue(fingerprint)
+        external.write_bytes(b"changed")
+        self.assertEqual(fingerprint, check_receipts.snapshot(root)[1])
+        link.unlink()
+        link.symlink_to(self.repo.parent / "different")
+        self.assertNotEqual(fingerprint, check_receipts.snapshot(root)[1])
+        with mock.patch.object(check_receipts, "MAX_BYTES", 1):
+            self.assertEqual("", check_receipts.snapshot(root)[1])
+
+    def test_receipt_is_current_only_for_the_recorded_content_and_condition(self) -> None:
+        self.observe()
+        self.observe()
+        [run] = self.check()["runs"]
+        self.assertEqual(("current", 0), (run["state"], run["exit_code"]))
+        self.bind(receipt=run["id"])
+        self.assertEqual(run, self.check()["conditions"][self.step])
+        self.assertEqual(["норма.txt"], self.check()["unmentioned_paths"])
+        self.apply(summary={"done": "Updated норма.txt", "next": "Review"})
+        self.assertEqual([], self.check()["unmentioned_paths"])
+        self.file.write_text("after!")
+        self.assertEqual("stale", self.check()["conditions"][self.step]["state"])
+        with self.assertRaisesRegex(api.PlanningHttpError, "rerun"):
+            self.apply(transition={"state": "review", "to_check": "Inspect the change"})
+        self.bind(skip="The fixture is available only on the owner's machine.")
+        self.assertEqual("skipped", self.check()["conditions"][self.step]["state"])
+        self.apply(checklist_ticks=[{"item_id": self.step, "done": False}])
+        self.assertEqual({}, self.check()["conditions"])
+        self.apply(checklist=[{"id": self.step, "text": "Writes two results"}])
+        with self.assertRaisesRegex(api.PlanningHttpError, "evidence"):
+            self.bind(receipt=run["id"])
+
+    def test_missing_receipts_do_not_approve_the_condition(self) -> None:
+        self.observe()
+        self.bind(receipt=self.check()["runs"][0]["id"])
+        self.apply(summary={"done": "Updated норма.txt", "next": "Review"})
+        self.conn.execute("DROP TABLE work_item_check_receipts")
+        with self.assertRaisesRegex(api.PlanningHttpError, "rerun"):
+            self.apply(transition={"state": "review", "to_check": "Inspect the change"})
+        self.bind(skip="Run the final check on the reviewer's machine.")
+        self.apply(transition={"state": "review", "to_check": "Inspect the change"})
+
+    def test_remapped_project_never_uses_the_previous_checkout(self) -> None:
+        self.observe()
+        self.bind(receipt=self.check()["runs"][0]["id"])
+        self.apply(summary={"done": "Updated норма.txt", "next": "Review"})
+        other = self.repo.parent / "other"
+        check_receipts.git(str(self.repo), "clone", "--quiet", ".", str(other))
+        self.registry.write_bytes(registry_bytes([project_entry("repo", other)]))
+        with mock.patch.object(check_receipts, "git", wraps=check_receipts.git) as calls_to_git:
+            result = self.check()
+            self.assertNotEqual("current", result["conditions"][self.step]["state"])
+            self.assertTrue(result["incomplete"])
+            with self.assertRaisesRegex(api.PlanningHttpError, "rerun"):
+                self.apply(transition={"state": "review", "to_check": "Inspect the change"})
+        self.assertNotIn(
+            str(self.repo), [command.args[0] for command in calls_to_git.call_args_list]
+        )
+
+    def test_registered_linked_checkout_stays_valid_until_removed(self) -> None:
+        other = str(self.repo.parent / "linked")
+        check_receipts.git(str(self.repo), "worktree", "add", "--detach", other)
+        self.observe(cwd=other)
+        self.assertEqual("current", self.check()["runs"][0]["state"])
+        check_receipts.git(str(self.repo), "worktree", "remove", other)
+        check_receipts.git(str(self.repo), "clone", "--quiet", ".", other)
+        self.assertNotEqual("current", self.check()["runs"][0]["state"])
+
+    def test_missing_exit_failed_newer_check_and_unrelated_holders(self) -> None:
+        self.observe(session_id="unrelated")
+        self.observe(tool_input={"cmd": "pytest || true"})
+        self.assertNotIn("verification", service.get_work_item(self.conn, self.ref))
+        self.observe(tool_response={"output": "Process exited with code 0"})
+        self.assertEqual("unknown", self.check()["runs"][0]["state"])
+        self.observe(tool_use_id="two")
+        self.bind(receipt=self.check()["runs"][0]["id"])
+        self.observe(tool_use_id="three", tool_response={"exit_code": 1})
+        self.assertEqual("failed", self.check()["runs"][0]["state"])
+        self.assertEqual("stale", self.check()["conditions"][self.step]["state"])
+        other = service.create_work_item(self.conn, space="CHK", title="Other", projects=["repo"])
+        self.ref = other["reference"]
+        self.step = self.apply(checklist=["Other condition"], claim=True)["checklist"][0]["id"]
+        with self.assertRaisesRegex(api.PlanningHttpError, "evidence"):
+            self.bind(receipt=1)
+        self.observe(tool_use_id="ambiguous")
+        self.assertEqual(
+            3, self.conn.execute(f"SELECT count(*) FROM {check_receipts.TABLE}").fetchone()[0]
+        )
+        with self.assertRaises(model.PlanningError):
+            service.set_checklist(
+                self.conn, self.ref, [{"text": "Injected", "proof": {"receipt": 1}}]
+            )

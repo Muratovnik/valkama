@@ -230,6 +230,7 @@ def build(
     settings: Mapping[str, object],
     kind: str | None = "question",
     open_questions: int = 1,
+    tag: str | None = None,
     prompt: str = "",
     expires_at: str | None = None,
     logo: str | None = None,
@@ -265,7 +266,7 @@ def build(
         raise ValueError(f"no alert content {content!r}")
     return {
         "aumid": AUMID,
-        "tag": reference,
+        "tag": tag or reference,
         "group": GROUP,
         "xml": _toast(launch_uri(reference, reveal_question=event == "question"), lines, logo),
         "expires_at": _expiry(expires_at),

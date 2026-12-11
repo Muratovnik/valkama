@@ -31,6 +31,8 @@ from __future__ import annotations
 import os
 import sys
 
+from ..store_shape import SCHEMA_VERSION as SCHEMA_VERSION
+
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     import datetime as dt
@@ -39,10 +41,6 @@ if TYPE_CHECKING:
     from typing import BinaryIO
 
     from ..quota.samples import Reading, Window
-
-#: `store.STORE_SCHEMA_VERSION`, held equal by a test: importing the store module costs
-#: this command more than everything else it does.
-SCHEMA_VERSION = 30
 
 #: The most stdin read as a reading; a status line input is a few kilobytes.
 MAX_INPUT_BYTES = 1024 * 1024
@@ -529,6 +527,20 @@ def _finish(child: subprocess.Popen[bytes], raw: bytes) -> bytes:
 
         # The whole tree on Windows; on POSIX the child alone, its group being ours.
         processes.stop_process_tree(child)
+        if sys.platform == "win32":
+            # Popen's reader thread owns stdout and closes it at EOF. Never block
+            # closing its stream if a surviving descendant still holds the write end.
+            try:
+                child.communicate(timeout=1)
+            except subprocess.TimeoutExpired:
+                pass
+        else:
+            # communicate may leave these open on timeout. A descendant in the
+            # caller's process group may still hold stdout, so do not wait for EOF.
+            if child.stdout is not None:
+                child.stdout.close()
+            if child.stdin is not None:
+                child.stdin.close()
         _note(f"the previous command ran past {PREVIOUS_SECONDS:g} seconds and was stopped")
         return b""
     if child.returncode != 0:

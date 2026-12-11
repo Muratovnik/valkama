@@ -1,25 +1,33 @@
 /**
  * `composedText` bound to the interface's language and the owner's naming of states: a
- * question's prompt and a decision's line as the reader sees them, redrawn when either changes.
+ * question's prompt, a decision's line, a watch's condition and an option's action as the reader
+ * sees them, redrawn when either changes. A moment is said as the reader reads one put off until
+ * (`usePutOffDay`).
  */
 import { useI18n } from 'vue-i18n'
 
-import type { PromptMessage, WhatMessage } from '@/shared/api/composedTextModel.ts'
-import { promptShown, whatShown } from '@/shared/lib/composedText.ts'
+import type { PromptMessage, WatchCondition, WhatMessage } from '@/shared/api/composedTextModel.ts'
+import type { OptionActionLine } from '@/shared/api/optionActionModel.ts'
+import { promptShown, watchConditionText, whatShown } from '@/shared/lib/composedText.ts'
 import type { Say } from '@/shared/lib/composedText.ts'
+import { actionLine } from '@/shared/lib/optionActionText.ts'
 import { standardState } from '@/shared/lib/stateNames.ts'
+import { usePutOffDay } from '@/shared/lib/usePutOffDay.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 
 export function useComposedText() {
   const { t } = useI18n()
   const stateName = useStateName()
+  const moment = usePutOffDay()
   const say: Say = (key, values = {}, count) =>
     count === undefined ? t(key, values) : t(key, values, count)
   const state = (key: string) => stateName(standardState(key) ?? { key, name: key })
   return {
     prompt: (request: { prompt: string; prompt_message?: PromptMessage | null }) =>
-      promptShown(request, say, state),
+      promptShown(request, say, state, moment),
     what: (decision: { what: string; what_message?: WhatMessage | null }) =>
       whatShown(decision, say),
+    watch: (condition: WatchCondition) => watchConditionText(condition, say, state, moment),
+    action: (line: OptionActionLine) => actionLine(line, say, state),
   }
 }

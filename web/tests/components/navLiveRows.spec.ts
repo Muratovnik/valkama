@@ -10,8 +10,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { MINUTE_MS } from '@/widgets/app-nav/composables/useMinuteClock.ts'
-
+import { MINUTE_MS } from '@/shared/lib/useMinuteClock.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
 import { liveFrame, liveRow, liveSession, liveSpace } from '../support/liveFrame.ts'

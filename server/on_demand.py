@@ -51,13 +51,25 @@ _MOST_REQUEST_BYTES = 8192
 _LAUNCHER_ENV = "VALKAMA_LAUNCHER_DIR"
 _MANIFEST_NAME = "valkama-launcher.json"
 _OWN_ENTRY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "valkama.py")
-#: Where `log_path` is, as a person looks for it: the answer to a failed load names no
-#: path of this machine, for the reason it names no failure.
-_LOG_HINT = (
-    "%LOCALAPPDATA%\\Valkama\\on-demand.log"
-    if os.name == "nt"
-    else "~/.local/share/valkama/on-demand.log"
-)
+
+
+def _log_location(*, hint: bool) -> str:
+    """Use the same location for logging and the public, unexpanded hint."""
+
+    local = os.environ.get("LOCALAPPDATA") if os.name == "nt" else None
+    if local:
+        return os.path.join("%LOCALAPPDATA%" if hint else local, "Valkama", "on-demand.log")
+    data = os.environ.get("XDG_DATA_HOME")
+    if data:
+        if hint:
+            data = "%XDG_DATA_HOME%" if os.name == "nt" else "$XDG_DATA_HOME"
+    else:
+        home = "~" if hint else os.path.expanduser("~")
+        data = os.path.join(home, ".local", "share")
+    return os.path.join(data, "valkama", "on-demand.log")
+
+
+_LOG_HINT = _log_location(hint=True)
 
 #: The answer to a connection the server could not be loaded for. It names no reason:
 #: this socket has no `Host` check yet, and the reason can hold a path. The log has it.
@@ -110,13 +122,7 @@ def log_path() -> str:
     the same folder; `test_on_demand` holds the two to one place.
     """
 
-    local = os.environ.get("LOCALAPPDATA") if os.name == "nt" else None
-    if local:
-        return os.path.join(local, "Valkama", "on-demand.log")
-    data = os.environ.get("XDG_DATA_HOME") or os.path.join(
-        os.path.expanduser("~"), ".local", "share"
-    )
-    return os.path.join(data, "valkama", "on-demand.log")
+    return _log_location(hint=False)
 
 
 def _rotate(path: str) -> None:
@@ -245,13 +251,6 @@ def _refuse(connection: socket.socket) -> None:
             pass
 
 
-def _refuse_waiting(listener: socket.socket) -> None:
-    """Answer every connection in the queue, so none of them ends in a dropped socket."""
-
-    while select.select([listener], [], [], 0)[0]:
-        _refuse(listener.accept()[0])
-
-
 def _peek_request(connection: socket.socket) -> bytes:
     """What a connection has sent so far, left in the socket for whoever reads it next."""
 
@@ -289,10 +288,14 @@ def _asks_presence(request: bytes, port: int) -> bool:
     if len(parts) != 3 or parts[0] != b"GET" or parts[2] != b"HTTP/1.1":
         return False
     path, _mark, query = parts[1].partition(b"?")
-    if path != _PRESENCE_PATH or not any(
-        pair.startswith(b"work_item=") and len(pair) > len(b"work_item=")
-        for pair in query.split(b"&")
-    ):
+    if path != _PRESENCE_PATH or b"#" in query:
+        return False
+    # Match http_surface._first_value even for repeated or percent-encoded
+    # keys. Delay importing the parser until the first presence request.
+    from urllib.parse import parse_qs
+
+    items = parse_qs(query.decode("iso-8859-1"), keep_blank_values=True).get("work_item")
+    if not items or not items[0]:
         return False
     hosts = [
         value.strip()
@@ -371,7 +374,13 @@ def run(
         if not select.select([listener], [], [], _WAKE_SECONDS)[0]:
             continue
         if failed_at is not None and time.monotonic() - failed_at < RELOAD_AFTER_SECONDS:
-            _refuse_waiting(listener)
+            # Check the deadline for each client. Draining a moving queue
+            # can keep refusing new arrivals long after the pause expired.
+            try:
+                connection, _address = listener.accept()
+            except OSError:
+                continue
+            _refuse(connection)
             continue
         waiting = _take_connection(listener, port)
         if waiting is None:
@@ -393,7 +402,6 @@ def run(
                 return 1
             failed_at = time.monotonic()
             _refuse(waiting[0])
-            _refuse_waiting(listener)
 
 
 def main(arguments: Sequence[str]) -> int | None:

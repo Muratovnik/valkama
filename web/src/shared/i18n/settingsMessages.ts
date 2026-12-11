@@ -47,6 +47,8 @@ export const settingsMessages = {
       noOptions: 'No matching options',
       diagnostics: {
         needsAttention: 'Needs attention',
+        openQuota: 'Open quota poll settings',
+        returnCheck: 'Return to diagnostics and check again',
         passed: 'Passed checks',
       },
     },
@@ -92,6 +94,8 @@ export const settingsMessages = {
       noOptions: 'Подходящих вариантов нет',
       diagnostics: {
         needsAttention: 'Требует внимания',
+        openQuota: 'Открыть настройку опроса квоты',
+        returnCheck: 'Вернуться в диагностику и проверить снова',
         passed: 'Успешные проверки',
       },
     },

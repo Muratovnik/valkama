@@ -8,6 +8,31 @@
  */
 export const viewMenuMessages = {
   en: {
+    bulk: {
+      title: 'Edit selected tasks',
+      field: 'Change',
+      add_label: 'Add label',
+      remove_label: 'Remove label',
+      priority: 'Set priority',
+      label: 'Label',
+      filter: 'Find tasks in this view',
+      selectShown: 'Select shown ({count})',
+      clear: 'Clear selection',
+      more: 'Show more',
+      noLabels: 'No labels',
+      preview: 'Preview ({count})',
+      apply: 'Apply ({count})',
+      back: 'Edit selection',
+      saved: 'Saved',
+      ready: 'Ready to apply',
+      unchanged: 'Already set',
+      failed: 'Could not confirm the change.',
+      conflict: 'The task changed since the preview.',
+      rule: 'This label would accept the task. Its fields were left unchanged.',
+      unavailable: 'This task is no longer available here.',
+      reread: 'Read current version',
+      retry: 'Apply to this task',
+    },
     viewMenu: {
       label: 'View',
       grouping: 'Grouping',
@@ -18,6 +43,7 @@ export const viewMenuMessages = {
       sorting: 'Sort',
       sortBy: {
         queue: 'Queue order',
+        waiting: 'Time in state',
         updated: 'Updated',
         created: 'Created',
         priority: 'Priority',
@@ -25,6 +51,7 @@ export const viewMenuMessages = {
       direction: 'Direction',
       ascending: {
         queue: 'First in the queue first',
+        waiting: 'Longest first',
         updated: 'Oldest first',
         created: 'Oldest first',
         priority: 'Lowest first',
@@ -32,6 +59,7 @@ export const viewMenuMessages = {
       },
       descending: {
         queue: 'Last in the queue first',
+        waiting: 'Shortest first',
         updated: 'Newest first',
         created: 'Newest first',
         priority: 'Highest first',
@@ -62,6 +90,31 @@ export const viewMenuMessages = {
     },
   },
   ru: {
+    bulk: {
+      title: 'Изменить выбранные задачи',
+      field: 'Изменение',
+      add_label: 'Добавить метку',
+      remove_label: 'Снять метку',
+      priority: 'Задать приоритет',
+      label: 'Метка',
+      filter: 'Найти задачу в этом виде',
+      selectShown: 'Выбрать показанные ({count})',
+      clear: 'Снять выбор',
+      more: 'Показать ещё',
+      noLabels: 'Без меток',
+      preview: 'Предпросмотр ({count})',
+      apply: 'Применить ({count})',
+      back: 'Изменить выбор',
+      saved: 'Сохранено',
+      ready: 'Готово к записи',
+      unchanged: 'Уже установлено',
+      failed: 'Не удалось подтвердить запись.',
+      conflict: 'После предпросмотра задачу изменили.',
+      rule: 'Эта метка приняла бы задачу в работу. Поля оставлены без изменений.',
+      unavailable: 'Эта задача здесь больше недоступна.',
+      reread: 'Перечитать карточку',
+      retry: 'Применить к этой задаче',
+    },
     viewMenu: {
       label: 'Вид',
       grouping: 'Группировка',
@@ -72,6 +125,7 @@ export const viewMenuMessages = {
       sorting: 'Сортировка',
       sortBy: {
         queue: 'Порядок очереди',
+        waiting: 'Время в состоянии',
         updated: 'Обновлено',
         created: 'Создано',
         priority: 'Приоритет',
@@ -79,6 +133,7 @@ export const viewMenuMessages = {
       direction: 'Направление',
       ascending: {
         queue: 'Сначала первые в очереди',
+        waiting: 'Сначала самые долгие',
         updated: 'Сначала старые',
         created: 'Сначала старые',
         priority: 'Сначала низкий',
@@ -86,6 +141,7 @@ export const viewMenuMessages = {
       },
       descending: {
         queue: 'Сначала последние в очереди',
+        waiting: 'Сначала самые короткие',
         updated: 'Сначала новые',
         created: 'Сначала новые',
         priority: 'Сначала высокий',

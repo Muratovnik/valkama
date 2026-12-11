@@ -10,6 +10,9 @@ import { planningCoverageSchema, planningTargetSchema } from '@/shared/api/plann
 import { enumField } from '@/shared/api/platformApiGuards.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
 
+// The server bounds a preview in Unicode code points; astral characters occupy two JS units.
+const previewPart = z.string().max(240)
+
 const resultSchema = strictObject({
   target: planningTargetSchema,
   item: strictObject({
@@ -17,6 +20,27 @@ const resultSchema = strictObject({
     planning_space_id: z.uuid(),
     reference: boundedText(WORK_ITEM_REFERENCE, 18),
     title: z.string().min(1).max(200),
+    match: strictObject({
+      source: enumField([
+        'reference',
+        'title',
+        'description',
+        'comment',
+        'report',
+        'decision',
+        'question',
+        'answer',
+        'summary',
+        'label',
+        'source',
+        'project',
+      ] as const),
+      before: previewPart,
+      hit: previewPart.min(1),
+      after: previewPart,
+    })
+      .refine(({ before, hit, after }) => Array.from(before + hit + after).length <= 120)
+      .optional(),
     // The marks a result row draws; a server that predates them sends none.
     kind: enumField(WORK_ITEM_KINDS).optional(),
     priority: enumField(PRIORITIES).optional(),

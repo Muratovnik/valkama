@@ -54,6 +54,7 @@ import RequestListNotes from '@/features/input-requests/components/RequestListNo
 import RequestRecommendedAll from '@/features/input-requests/components/RequestRecommendedAll.vue'
 import RequestTriageDue from '@/features/input-requests/components/RequestTriageDue.vue'
 import { useKindTabs } from '@/features/input-requests/composables/useKindTabs.ts'
+import { useQuestionSequence } from '@/features/input-requests/composables/useQuestionSequence.ts'
 import type { Outcome } from '@/features/input-requests/composables/useRequestWrites.ts'
 import { useUnderReader } from '@/features/input-requests/composables/useUnderReader.ts'
 import { holdsDraft } from '@/features/input-requests/utils/answerChange.ts'
@@ -63,7 +64,11 @@ import type {
   QuestionRecord,
   RecommendedAnswer,
 } from '@/features/input-requests/utils/questionRecord.ts'
-import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
+import {
+  isCommentList,
+  requestIdentity,
+  targetIdentity,
+} from '@/features/input-requests/utils/requestIdentity.ts'
 import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
@@ -96,17 +101,18 @@ const props = withDefaults(
     result: InputRequestList | null
     /** The identities of the questions still waiting. */
     waiting: ReadonlySet<string>
-    /** It offers to accept what is recommended in all the blocks that wait. */
     recommendAll?: boolean
+    /** It offers to accept what is recommended in all the blocks that wait. */
+    sequence?: boolean
   }>(),
-  { recommendAll: false },
+  { recommendAll: false, sequence: false },
 )
 const emit = defineEmits<{
   dismiss: [entry: InputRequestEntry]
   draft: [key: string, value: RequestDraft]
   open: [route: PlatformRoute]
   refresh: []
-  select: [target: PlanningTarget]
+  select: [target: PlanningTarget & { step?: string }]
   updated: [entry: InputRequestEntry]
 }>()
 const { t } = useI18n()
@@ -175,6 +181,16 @@ const inTab = (entry: InputRequestEntry) => kinds.shows(recordOf(entry).kind)
 const shown = computed(() => props.entries.filter((entry) => inTab(entry)))
 const shownAnswered = computed(() => props.answered.filter((entry) => inTab(entry)))
 const shownAll = computed(() => [...shown.value, ...shownAnswered.value])
+const { pinned, queue, index, visible } = useQuestionSequence(shown, props, (id, value) =>
+  emit('draft', id, value),
+)
+async function step(by: number) {
+  const next = queue.value[index.value + by]
+  if (!next) return
+  pinned.value = requestIdentity(next)
+  await nextTick()
+  cards[pinned.value]?.takeFocus()
+}
 /** The spaces whose triage is due, over «All» and the triage tab only. */
 const dueLines = computed(() => (kinds.shows('triage') ? (props.result?.triage_due ?? []) : []))
 const answeredLabel = computed(() =>
@@ -188,6 +204,20 @@ type CardHandle = {
   takeFocus: () => void
 }
 const cards: Record<string, CardHandle | null> = {}
+const otherPending = (current: InputRequestEntry) =>
+  props.entries.filter(
+    (entry) =>
+      entry.request.status === 'pending' &&
+      !isCommentList(entry) &&
+      targetIdentity(entry.target) === targetIdentity(current.target) &&
+      entry.request.request_id !== current.request.request_id,
+  )
+async function showRelated(entry: InputRequestEntry) {
+  if (!inTab(entry)) kinds.chosen.value = 'all'
+  if (props.sequence) pinned.value = requestIdentity(entry)
+  await nextTick()
+  cards[requestIdentity(entry)]?.takeFocus()
+}
 const errorLine = ref<HTMLElement | null>(null)
 const emptyRefresh = ref<InstanceType<typeof VButton> | null>(null)
 /** A refresh the reader pressed is still running; its failure is theirs to hear about. */
@@ -270,7 +300,8 @@ async function updated(entry: InputRequestEntry, right: FocusRight) {
   emit('updated', entry)
   const key = requestIdentity(entry)
   // A form still open keeps the keyboard, and a changed answer is still this question's.
-  if (entry.request.status === 'pending' || props.drafts[key]?.changing != null) return
+  if (props.sequence || entry.request.status === 'pending' || props.drafts[key]?.changing != null)
+    return
   if (!cards[key]?.holdsFocus()) return
   await nextTick()
   if (entry.request.answer_version > 1) {
@@ -287,6 +318,10 @@ async function updated(entry: InputRequestEntry, right: FocusRight) {
     else cards[key]?.focusOutcome()
   })
 }
+const firstQuestion = computed(() => index.value === 0)
+const lastQuestion = computed(() => index.value + 1 >= queue.value.length)
+const relatedQuestions = (entry: InputRequestEntry) =>
+  recordOf(entry).kind === 'review' ? otherPending(entry) : undefined
 defineExpose({ holdsFocus, holdsReader })
 </script>
 
@@ -365,16 +400,37 @@ defineExpose({ holdsFocus, holdsReader })
           :lines="dueLines"
           @open="emit('open', $event)"
         />
+        <div
+          v-if="sequence && queue.length"
+          class="sequence-nav"
+        >
+          <VButton
+            size="compact"
+            :disabled="firstQuestion"
+            @click="step(-1)"
+            >{{ t('requests.hub.previous') }}</VButton
+          >
+          <span role="status">{{
+            t('requests.hub.place', { n: index + 1, m: queue.length })
+          }}</span>
+          <VButton
+            size="compact"
+            :disabled="lastQuestion"
+            @click="step(1)"
+            >{{ t('requests.hub.next') }}</VButton
+          >
+        </div>
         <RequestRecommendedAll
-          v-if="recommendAll"
+          v-if="recommendAll && !sequence"
           :draft-of="recordDraft"
           :records="waitingRecords"
           :send="sendFilled"
         />
         <RequestCard
-          v-for="entry in shown"
-          :key="requestIdentity(entry)"
+          v-for="entry in visible"
+          :key="`${sequence}:${requestIdentity(entry)}`"
           :ref="(card) => (cards[requestIdentity(entry)] = card as CardHandle | null)"
+          :sequence="sequence"
           :entry="entry"
           :draft="draftFor(entry)"
           :kind="recordOf(entry).kind"
@@ -390,14 +446,18 @@ defineExpose({ holdsFocus, holdsReader })
             <RequestKindSubject
               :entry="entry"
               :kind="recordOf(entry).kind"
+              :related="relatedQuestions(entry)"
+              :partial="incomplete || failed"
               :disabled="disabled"
               :draft="draftFor(entry)"
+              @condition="emit('select', { ...entry.target, step: $event })"
+              @question="showRelated"
               @update:draft="emit('draft', requestIdentity(entry), $event)"
             />
           </template>
         </RequestCard>
         <VDisclosure
-          v-if="shownAnswered.length"
+          v-if="!sequence && shownAnswered.length"
           v-model:open="answeredOpen"
         >
           <template #summary>{{ answeredLabel }}</template>
@@ -422,6 +482,13 @@ defineExpose({ holdsFocus, holdsReader })
 </template>
 
 <style scoped>
+.sequence-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
 /* The column is the list's width, whatever a card holds that will not break. */
 .request-list {
   display: grid;

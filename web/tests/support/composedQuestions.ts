@@ -232,4 +232,12 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
     'Group of 1 item',
     'Группа находок (1)',
   ],
+  [
+    {
+      key: 'watch_fired',
+      values: { reference: 'MAIN-12', condition: { key: 'signal', values: { signal: 'built' } } },
+    },
+    'A watch on this fired: on the signal built. What should happen next?',
+    'Сработал наблюдатель на этой карточке: по сигналу built. Что делать дальше?',
+  ],
 ]

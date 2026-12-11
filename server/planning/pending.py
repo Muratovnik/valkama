@@ -13,7 +13,7 @@ the action is what was asked of it.
   again while it waits answers the same `Waiting` and writes nothing; another one of
   that point is refused with `[participation]`. The action is written with the call
   that asked (`asked_call`), and its question names it (`action_id`). The top-level
-  session of an agent that asked follows the item (`subscriptions.follow`) unless it
+  session of an agent that asked follows the item (`follow_asker`) unless it
   holds it, so a coordinator whose subagent asked hears the answer; Valkama's own
   asking subscribes nobody.
 - **What is stored.** The action is the write as its gate checked it (`Proposal`): the
@@ -232,7 +232,7 @@ def hold(
         "created_at) VALUES(?,?,?,?,?,?)",
         (identity, work_item_id, point, model.dumps(stored), asked, request_model.now()),
     )
-    _follow(conn, work_item_id)
+    follow_asker(conn, work_item_id)
     return get(conn, identity), True
 
 
@@ -384,9 +384,10 @@ def round_of(conn: sqlite3.Connection, action: Action) -> Round:
     return Round(action.id, action.point, [session_label(row) for row in rows], until)
 
 
-def _follow(conn: sqlite3.Connection, work_item_id: str) -> None:
+def follow_asker(conn: sqlite3.Connection, work_item_id: str) -> None:
     """The asking agent's session follows the item, unless it holds it; Valkama's
-    asking, or a person's, makes no follower."""
+    asking, or a person's, makes no follower. So does an agent's that asks a question
+    whose options carry actions (`option_actions`): it hears what the answer did."""
 
     session = subscriptions.agent_session(calls.current())
     if session is None:

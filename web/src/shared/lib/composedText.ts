@@ -1,20 +1,23 @@
 /**
  * A text the service composed, said in the reader's language from its key and values: the
- * prompt of a question it asked (markdown, as the prompt is) and what the summary of agent
- * decisions says. The words are `composed.*` (`composedTextMessages.ts`); a title, a reason, a
+ * prompt of a question it asked (markdown, as the prompt is), what the summary of agent
+ * decisions says, and the condition a watch waits for. The words are `composed.*` (`composedTextMessages.ts`); a title, a reason, a
  * summary and a step are the agent's own words and stand as written. A text with no key, which
  * an agent wrote or the service stored before keys, is shown as its stored text: this never
  * reads the English.
  */
-import type { PromptMessage, WhatMessage } from '@/shared/api/composedTextModel.ts'
+import type { PromptMessage, WatchCondition, WhatMessage } from '@/shared/api/composedTextModel.ts'
 
 /** The catalogue's words: a message by its key, its values, and a count that picks its form. */
 export type Say = (key: string, values?: Record<string, unknown>, count?: number) => string
 /** A state's name, by its key, in the reader's words. */
 export type StateWords = (key: string) => string
+/** A stored moment, as the reader reads it. */
+export type MomentWords = (value: string) => string
 
 const Q = 'composed.question'
 const D = 'composed.decision'
+const W = 'composed.watch'
 const REMOVED = `${Q}.steps_asked.removed`
 const STEPS_ASK = `${Q}.steps_asked.ask`
 /** The end of a sentence an agent wrote: a stop, a question or exclamation mark or an ellipsis. */
@@ -97,10 +100,56 @@ function cancelAsked(say: Say, values: Extract<PromptMessage, { key: 'cancel_ask
 }
 
 /**
+ * The condition a watch waits for, from its key and values: a state by its name in the reader's
+ * words, a moment as the reader reads it, a count of days in its plural form.
+ */
+export function watchConditionText(
+  message: WatchCondition,
+  say: Say,
+  state: StateWords,
+  moment: MomentWords,
+): string {
+  switch (message.key) {
+    case 'state': {
+      const { reference, state: key } = message.values
+      return reference === null
+        ? say(`${W}.stateGone`, { state: state(key) })
+        : say(`${W}.state`, { reference, state: state(key) })
+    }
+    case 'answer': {
+      return say(`${W}.answer`, message.values)
+    }
+    case 'silence': {
+      const { reference, question, days } = message.values
+      if (question !== null) return say(`${W}.silence.question`, { question, n: days }, days)
+      return reference === null
+        ? say(`${W}.silence.gone`, { n: days }, days)
+        : say(`${W}.silence.card`, { reference, n: days }, days)
+    }
+    case 'moment': {
+      const { at, quota } = message.values
+      return say(`${W}.${quota ? 'quota' : 'moment'}`, { at: moment(at) })
+    }
+    case 'signal': {
+      return say(`${W}.signal`, message.values)
+    }
+    default: {
+      message satisfies never
+      throw new TypeError('a watch condition with a key the web does not read')
+    }
+  }
+}
+
+/**
  * A question's prompt, in markdown, from its key and values. Its own card's number and title stand
  * in the head over it, so the words call that card «this» and leave both values unsaid.
  */
-function promptText(message: PromptMessage, say: Say, state: StateWords): string {
+function promptText(
+  message: PromptMessage,
+  say: Say,
+  state: StateWords,
+  moment: MomentWords,
+): string {
   switch (message.key) {
     case 'task_filed':
     case 'task_moved_in': {
@@ -163,6 +212,10 @@ function promptText(message: PromptMessage, say: Say, state: StateWords): string
     }
     case 'group_asked': {
       return say(`${Q}.group_asked`, message.values, message.values.count)
+    }
+    case 'watch_fired': {
+      const condition = watchConditionText(message.values.condition, say, state, moment)
+      return say(`${Q}.watch_fired`, { condition })
     }
     default: {
       // The strict schema reads no other key; `satisfies never` stops compiling the day
@@ -231,13 +284,19 @@ function whatText(message: WhatMessage, say: Say): string {
   }
 }
 
-/** A question's prompt as the reader sees it: said from its key, or as stored without one. */
+/**
+ * A question's prompt as the reader sees it: said from its key, or as stored without one. A
+ * moment it names is said by `moment`, as stored when none is given.
+ */
 export function promptShown(
   request: { prompt: string; prompt_message?: PromptMessage | null },
   say: Say,
   state: StateWords,
+  moment: MomentWords = (value) => value,
 ): string {
-  return request.prompt_message ? promptText(request.prompt_message, say, state) : request.prompt
+  return request.prompt_message
+    ? promptText(request.prompt_message, say, state, moment)
+    : request.prompt
 }
 
 /** What a decision says as the reader sees it: said from its key, or as stored without one. */

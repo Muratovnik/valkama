@@ -5,6 +5,8 @@
  * known, and refuses what no answer holds — a field nobody declared, another interface, a share
  * past the whole, a wait or a role the contract does not name, and a refusal of the read itself.
  */
+import { getEventListeners } from 'node:events'
+
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { fetchPauses, validatePausesAnswer } from '@/shared/api/analyticsPausesApi.ts'
@@ -17,6 +19,23 @@ function answer(payload: unknown, status = 200) {
     .fn<typeof fetch>()
     .mockImplementation(
       withSecurityBootstrap(async () => new Response(JSON.stringify(payload), { status })),
+    )
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+function pendingThenReady() {
+  const reading = {
+    interface_version: 'valkama-analytics-api',
+    reading: { runs_read: 3, runs_left: 9 },
+  }
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockImplementationOnce(
+      withSecurityBootstrap(async () => new Response(JSON.stringify(reading), { status: 202 })),
+    )
+    .mockImplementation(
+      withSecurityBootstrap(async () => new Response(JSON.stringify(pausesAnswer(PAUSES)))),
     )
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
@@ -75,25 +94,27 @@ describe('the pauses read', () => {
   })
 
   it('asks again while the server says it is still reading, and tells how far it got', async () => {
-    const reading = {
-      interface_version: 'valkama-analytics-api',
-      reading: { runs_read: 3, runs_left: 9 },
-    }
-    const fetchMock = vi
-      .fn<typeof fetch>()
-      .mockImplementationOnce(
-        withSecurityBootstrap(async () => new Response(JSON.stringify(reading), { status: 202 })),
-      )
-      .mockImplementation(
-        withSecurityBootstrap(async () => new Response(JSON.stringify(pausesAnswer(PAUSES)))),
-      )
-    vi.stubGlobal('fetch', fetchMock)
+    const fetchMock = pendingThenReady()
     const told: unknown[] = []
-    const pauses = await fetchPauses(QUERY, undefined, (progress) => told.push(progress))
+    const { signal } = new AbortController()
+    const pauses = await fetchPauses(QUERY, signal, (progress) => told.push(progress))
+    expect(getEventListeners(signal, 'abort')).toHaveLength(0)
     expect(told).toEqual([{ runs_read: 3, runs_left: 9 }])
     expect(pauses.rows).toHaveLength(4)
     const asked = fetchMock.mock.calls.map((call) => requestUrl(call[0]))
     expect(asked.filter((url) => url.includes('/api/analytics/pauses'))).toHaveLength(2)
+  })
+
+  it('stops before asking again when the progress callback cancels the read', async () => {
+    const fetchMock = pendingThenReady()
+    const controller = new AbortController()
+    const reason = new Error('left the section')
+    await expect(
+      fetchPauses(QUERY, controller.signal, () => controller.abort(reason)),
+    ).rejects.toBe(reason)
+    const asked = fetchMock.mock.calls.map((call) => requestUrl(call[0]))
+    expect(asked.filter((url) => url.includes('/api/analytics/pauses'))).toHaveLength(1)
+    expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0)
   })
 
   it('refuses a still-reading answer the contract does not hold', async () => {

@@ -89,9 +89,8 @@ exports that an earlier build registered under the same id.
 
 `decisions` (Agent decisions) is the destination for the decisions agents took.
 It reads the `planning.decisions` model, served as `GET /api/planning/decisions`,
-at both operating levels: every space at Global, the exact space at Space. It
-has no screen yet, so the shell shows it as an unavailable view until that screen
-arrives.
+at both operating levels: every space at Global, the exact space at Space. The shell opens `DecisionsView` for the decisions route and passes the
+selected space and project along with the route state.
 
 `volumes` (Volumes) is the destination for how much work stands in each state, what
 it took and what is left. It reads the `planning.volumes` model, served as
@@ -100,8 +99,8 @@ exact space or one of its projects at Space. Its one action,
 `module.volumes.attach-commit`, attaches a commit with no item from the list the
 page counts. Planning declares `planning.goal-volumes` beside it, served as
 `GET /api/planning/goal-volumes`: what each goal or stage took, which its list and
-its card read. Both reads are described in `connection-contract.md`. Volumes has no
-screen yet either, and the shell shows it as an unavailable view until it has one.
+its card read. Both reads are described in `connection-contract.md`. The volumes route opens
+`VolumesView` with the current space and project selection.
 
 A store does not record the list. Store schema 9 dropped the
 `platform_modules` rows an earlier build wrote, their audit in

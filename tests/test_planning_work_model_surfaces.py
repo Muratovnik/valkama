@@ -270,6 +270,11 @@ HTTP_READS: dict[str, list[Args]] = {
         _q(lambda _case: {"project": PROJECT}),
         _none,
     ],
+    "/api/planning/turn-results": [_none, _q(lambda case: _exact(case))],
+    "/api/planning/space-changes": [
+        _q(lambda case: _exact(case)),
+        _q(lambda case: _exact(case, anchored="1", after="0")),
+    ],
     "/api/planning/volumes": [
         _q(lambda _case: {"scope_kind": "global", **VOLUMES_PERIOD}),
         lambda case: _exact_read(case, **VOLUMES_PERIOD),
@@ -304,6 +309,12 @@ HTTP_WRITES: dict[str, list[Args]] = {
             lambda _case: {"space": KEY, "title": "The owner's goal", "kind": "goal"},
             new="not_started",
         ),
+    ],
+    "/api/planning/turn-results/opened": [
+        lambda case: {"event_id": case.turn_end, "session": "result-session"}
+    ],
+    "/api/planning/work-item/reviewed-field": [
+        lambda case: {"id": case.refs["G"], "priority": "high", "expected_revision": case.revision}
     ],
     "/api/planning/work-item/update": [
         _with(_ids(id="G"), title="The goal, renamed"),
@@ -361,6 +372,7 @@ HTTP_WRITES: dict[str, list[Args]] = {
         lambda case: {"id": case.refs["y"], "items": [case.refs["u"]]}
     ],
     "/api/planning/work-item/pin": [_with(_ids(id="G"), pinned=True)],
+    "/api/planning/work-item/watch/cancel": [_with(_ids(id="b"), watch_id=lambda case: case.watch)],
     "/api/planning/work-item/summary": [_with(_ids(id="K"), summary=SUMMARY)],
     "/api/planning/work-item/comment": [_with(_ids(id="S"), body="A note on the stage")],
     "/api/planning/work-item/comment/resolve": [
@@ -541,9 +553,11 @@ class Surfaces(unittest.TestCase):
     pending: str
     answered: str
     step: str
+    watch: str
     comment: int
     report: int
     revision: int
+    turn_end: int
     data_scope_id: str
     commits: dict[str, str]
 
@@ -581,6 +595,15 @@ class Surfaces(unittest.TestCase):
         cls.accepted = {tree.refs[name]: state for name, state in ORACLE_DERIVED.items()}
         checklist = service.set_checklist(conn, tree.refs["b"], [{"text": "Read the parser"}])
         cls.step = str(checklist["checklist"][0]["id"])
+        # A watch an agent set on b, which the owner's cancel route takes off.
+        agent = calls.Identity(
+            state=calls.CONFIRMED,
+            source=calls.MCP,
+            session_id="0a000000-0000-4000-8000-00000000000a",
+        )
+        with calls.bind(agent, "apply_work_item_changes"):
+            set_ = service.set_watch(conn, tree.refs["b"], {"on": "signal", "signal": "go"})
+        cls.watch = str(set_["watch_id"])
         cls.comment = int(service.comment_work_item(conn, tree.refs["G"], "A word")["comment_id"])
         reported = service.report_work_item(conn, tree.refs["G"], SUMMARY)
         cls.report = int(reported["comments"][-1]["id"])
@@ -622,6 +645,15 @@ class Surfaces(unittest.TestCase):
         for name in ("G", "S", "S2"):
             service.pin_work_item(conn, tree.refs[name], True)
         cls._told(conn, tree.ids)
+        conn.execute("INSERT INTO sessions(id, client) VALUES('result-session', 'codex')")
+        cls.turn_end = int(
+            conn.execute(
+                "INSERT INTO execution_events(event_uid,kind,identity_state,identity_source,session_id)"
+                " VALUES(?, 'turn_end','confirmed','codex-meta','result-session')",
+                (str(uuid.uuid4()),),
+            ).lastrowid
+            or 0
+        )
         # Its name is in no answer: it is the one text an answer cannot hold by chance.
         conn.execute(
             "UPDATE workflow_states SET name = ? WHERE category = ?",

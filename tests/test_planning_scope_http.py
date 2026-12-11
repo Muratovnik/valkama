@@ -20,7 +20,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import urlencode
 
-from server import http_surface, store
+from server import http_surface, mcp_surface, store
 from server.hooks import ingest, normalize
 from server.planning import calls, requests, service, tools
 from server.planning.routing import PlanningRouting
@@ -111,6 +111,77 @@ class PlanningScopeHttpTests(unittest.TestCase):
             return response.status, json.loads(response.read())
         finally:
             client.close()
+
+    def test_inbox_and_changes_keep_the_exact_primary_space_over_http(self) -> None:
+        scope = urlencode(self.refs["primary"])
+        for route in ("turn-results", "space-changes"):
+            path = f"/api/planning/{route}?"
+            with self.subTest(route=route):
+                status, body = self.request(path + scope)
+                self.assertEqual(200, status, body)
+                self.assertEqual([], body["items"])
+                for wrong in (
+                    "space_key=SAME",
+                    "data_scope_id=unknown",
+                    scope + "&space_key=OTHER",
+                    "data_scope_id=&space_key=",
+                ):
+                    self.assertEqual(400, self.request(path + wrong)[0], wrong)
+                status, foreign = self.request(path + urlencode(self.refs["attached"]))
+                if route == "turn-results":
+                    self.assertEqual(200, status)
+                    self.assertEqual([], foreign["items"])
+                else:
+                    self.assertEqual(400, status)
+
+    def test_only_local_discussion_links_to_a_session_even_with_colliding_ids(self) -> None:
+        for name, path in (("primary", self.primary), ("attached", self.attached)):
+            with mock.patch.dict(os.environ, {"VALKAMA_DB": str(path)}):
+                with contextlib.closing(store.connect()) as conn:
+                    mcp_surface.call_tool(
+                        conn,
+                        "apply_work_item_changes",
+                        {"id": "SAME-1", "comment": {"body": name}, "author": "same label"},
+                        meta={"sessionId": "same-session"},
+                    )
+                    mcp_surface.call_tool(
+                        conn,
+                        "create_work_item_request",
+                        {
+                            "id": "SAME-1",
+                            "kind": "question",
+                            "prompt": name,
+                            "fields": [
+                                {
+                                    "id": "reply",
+                                    "label": "Reply",
+                                    "type": "text",
+                                    "required": True,
+                                    "options": [],
+                                }
+                            ],
+                            "author": "same label",
+                        },
+                        meta={"sessionId": "same-session"},
+                    )
+                    conn.commit()
+        for name in ("primary", "attached"):
+            self.bind(name)
+            params = {"scope_kind": "space", **self.refs[name], "reference": "SAME-1"}
+            prefix = "/api/modules/planning/"
+            status, result = self.request(prefix + "work-item?" + urlencode(params))
+            self.assertEqual(200, status, result)
+            [comment] = result["state"]["payload"]["work_item"]["comments"]
+            self.assertEqual(name, comment["body"])
+            status, listed = self.request(prefix + "requests?" + urlencode(params))
+            self.assertEqual(200, status, listed)
+            [item] = listed["items"]
+            self.assertEqual(name, item["request"]["prompt"])
+            for record in (comment, item["request"]):
+                if name == "primary":
+                    self.assertEqual("same-session", record["author_session"]["session_id"])
+                else:
+                    self.assertNotIn("author_session", record)
 
     def test_the_usage_reads_answer_a_real_listener_where_the_interface_reads_them(self) -> None:
         """`web/src/shared/api/planningUsageApi.ts` reads these paths with no data scope."""
@@ -523,6 +594,59 @@ class PlanningScopeHttpTests(unittest.TestCase):
             },
         )
         self.assertEqual(400, status, refused)
+
+    def test_finder_quotes_the_comment_and_answer_that_matched_in_the_right_store(self) -> None:
+        conn = store.connect()
+        self.addCleanup(conn.close)
+        body = "Historical prelude. " * 25 + "Ёлками <panel> SAME-999" + " remains." * 25
+        service.comment_work_item(conn, "SAME-1", body)
+        question = requests.create(
+            conn,
+            "SAME-1",
+            kind="question",
+            prompt="Which direction?",
+            fields=[
+                {"id": "path", "label": "Path", "type": "text", "required": True, "options": []}
+            ],
+        )
+        conn.commit()
+        status, response = self.request(
+            "/api/modules/planning/request/answer",
+            {
+                **self.refs["primary"],
+                "id": question["request_id"],
+                "expected_revision": 0,
+                "answers": {"path": "Use the edgewise branch"},
+            },
+        )
+        self.assertEqual(status, 200, response)
+        for query, source, hit in (
+            ("елками", "comment", "Ёлками"),
+            ("edgewise", "answer", "edgewise"),
+            ("SAME-999", "comment", "SAME-999"),
+        ):
+            with self.subTest(query=query):
+                status, page = self.request(
+                    "/api/modules/planning/search?" + urlencode({"q": query})
+                )
+                self.assertEqual(status, 200, page)
+                [result] = page["items"]
+                self.assertEqual(self.where(result["target"]["space_ref"]), "primary:SAME")
+                match = result["item"].get("match")
+                self.assertIsNotNone(match)
+                self.assertEqual((match["source"], match["hit"]), (source, hit))
+                excerpt = match["before"] + match["hit"] + match["after"]
+                self.assertLessEqual(len(excerpt), 120)
+                if source == "comment":
+                    self.assertTrue(excerpt.startswith("…") and excerpt.endswith("…"))
+                    self.assertIn("<panel>", excerpt)
+        status, exact = self.request("/api/modules/planning/search?q=SAME-1&limit=1")
+        self.assertEqual(status, 200, exact)
+        [first] = exact["items"]
+        self.assertEqual(
+            first["item"]["match"],
+            {"source": "reference", "before": "", "hit": "SAME-1", "after": ""},
+        )
 
     def test_global_search_reports_unavailable_and_extra_matches_honestly(self) -> None:
         conn = store.connect()

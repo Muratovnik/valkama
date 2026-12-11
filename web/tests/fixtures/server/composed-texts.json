@@ -86,6 +86,10 @@
     "group_asked": [
       "count",
       "title"
+    ],
+    "watch_fired": [
+      "reference",
+      "condition"
     ]
   },
   "decisions": {
@@ -122,6 +126,112 @@
       "title",
       "answer",
       "count"
+    ]
+  },
+  "watches": {
+    "state": [
+      "reference",
+      "state"
+    ],
+    "answer": [
+      "question"
+    ],
+    "silence": [
+      "reference",
+      "question",
+      "days"
+    ],
+    "moment": [
+      "at",
+      "quota"
+    ],
+    "signal": [
+      "signal"
+    ]
+  },
+  "outcomes": {
+    "came": [
+      "reference",
+      "state",
+      "did"
+    ],
+    "answered": [
+      "did"
+    ],
+    "silent": [
+      "question",
+      "days",
+      "did"
+    ],
+    "moment": [
+      "at",
+      "quota",
+      "did"
+    ],
+    "signal": [
+      "signal",
+      "did"
+    ],
+    "ran_out": [],
+    "deleted": [],
+    "closed": [
+      "reference",
+      "closed",
+      "state"
+    ],
+    "unanswerable": [
+      "status"
+    ],
+    "not_waiting": [],
+    "cancelled": [
+      "by"
+    ]
+  },
+  "outcome_acts": {
+    "asked": [],
+    "to_triage": [],
+    "in_triage": [],
+    "closed": [],
+    "no_triage": [],
+    "refused": [
+      "refusal"
+    ]
+  },
+  "actions": {
+    "transition": [
+      "reference",
+      "title",
+      "state",
+      "reason"
+    ],
+    "close": [
+      "reference",
+      "title",
+      "state",
+      "summary"
+    ],
+    "tick": [
+      "reference",
+      "title",
+      "step"
+    ],
+    "defer": [
+      "reference",
+      "title",
+      "until",
+      "reason"
+    ],
+    "link": [
+      "reference",
+      "title",
+      "kind",
+      "other"
+    ],
+    "unlink": [
+      "reference",
+      "title",
+      "kind",
+      "other"
     ]
   }
 }

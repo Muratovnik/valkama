@@ -12,38 +12,73 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import FacetMarks from '@/entities/work-item/components/FacetMarks.vue'
+import { useWorkItemCopy } from '@/entities/work-item/composables/useWorkItemCopy.ts'
 import type { FacetSubject } from '@/entities/work-item/utils/facets.ts'
+import { WORK_COMMANDS } from '@/entities/work-item/utils/workCommands.ts'
 
 import { searchGlobalPlanningWorkItems } from '@/shared/api/planningGlobalSearchApi.ts'
 import type { GlobalPlanningSearch } from '@/shared/api/planningGlobalSearchApi.ts'
 import { WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
 import { skippedSourceReason } from '@/shared/api/planningTarget.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
+import type { ModuleId, ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import { typedFailure } from '@/shared/api/typedFailure.ts'
-import { spaceName } from '@/shared/lib/spaceNames.ts'
+import { distinguishedSpaceName, spaceName } from '@/shared/lib/spaceNames.ts'
 import type { SpaceName } from '@/shared/lib/spaceNames.ts'
 import { titleRuns } from '@/shared/lib/titleRuns.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
 import CommandList from '@/shared/ui/CommandList.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
+import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = withDefaults(
   defineProps<{
     open: boolean
+    createPlace?: string
+    current?: PlanningTarget | null
+    modules?: readonly Pick<ModuleManifest, 'module_id' | 'title_key'>[]
     /** The spaces the app already lists, so a result can name its space. */
     spaces?: readonly SpaceName[]
     /** Text to search for as it opens, handed over by another search; blank keeps the last one. */
     text?: string
   }>(),
-  { spaces: () => [], text: '' },
+  { spaces: () => [], text: '', current: null, createPlace: '', modules: () => [] },
 )
-const emit = defineEmits<{ close: []; select: [target: PlanningTarget] }>()
-const { t } = useI18n()
+const emit = defineEmits<{
+  close: []
+  create: []
+  navigate: [module: ModuleId]
+  select: [target: PlanningTarget]
+}>()
+const { t, te } = useI18n()
 const stateName = useStandingName()
 const query = ref('')
+const actions = computed(() => query.value.trimStart().startsWith('>'))
+const lastSearch = ref('')
+const highlighted = ref('')
+const picked = ref<PlanningTarget | null>(null)
+const target = computed(() => (lastSearch.value.trim() ? picked.value : props.current))
+const { copyLink, note } = useWorkItemCopy(
+  () => target.value?.reference ?? '',
+  () => target.value,
+)
+const finderMode = computed(() => ({
+  mode: actions.value ? 'actions' : 'tasks',
+  label: t(actions.value ? 'finder.actionLabel' : 'finder.searchLabel'),
+  placeholder: t(actions.value ? 'finder.actionPlaceholder' : 'finder.placeholder'),
+  results: t(actions.value ? 'finder.actions' : 'finder.results'),
+  keyboard: t(actions.value ? 'finder.actionKeys' : 'finder.keyboard'),
+}))
+const modes = computed(
+  () =>
+    [
+      { value: 'tasks', label: t('finder.tasks') },
+      { value: 'actions', label: t('finder.actions') },
+    ] as const,
+)
 const retry = ref(0)
 const loading = ref(false)
 /** Why the whole search failed, as a code; null while it has not. */
@@ -126,6 +161,7 @@ function waitFeedback() {
 }
 /** The one sentence that says where the search stands, or nothing once rows speak for it. */
 const feedback = computed(() => {
+  if (actions.value) return note.value || (commands.value.length ? '' : t('finder.noActions'))
   if (waitHeld.value) return waitFeedback()
   if (failure.value !== null) {
     const known = FAILURES.has(failure.value) ? failure.value : 'request_failed'
@@ -156,16 +192,18 @@ function subjectOf({ item }: Found): FacetSubject | null {
     : null
 }
 
-const choices = computed(() =>
+const foundRows = computed(() =>
   (waitHeld.value ? [] : (result.value?.items ?? [])).map((entry) => {
     const subject = subjectOf(entry)
-    const space = spaceName(props.spaces, entry.target.space_ref)
+    const space = distinguishedSpaceName(props.spaces, entry.target.space_ref)
     const readonly = entry.target.writable ? [] : [t('finder.readonly')]
     return {
       key: `${entry.target.space_ref.data_scope_id}:${entry.item.work_item_id}`,
+      target: entry.target,
       title: entry.item.title,
       runs: titleRuns(entry.item.title),
       reference: entry.item.reference,
+      match: entry.item.match,
       subject,
       // With its marks the state is drawn, so the words after it are the rest.
       place: [space, ...readonly].join(' · '),
@@ -179,14 +217,111 @@ const choices = computed(() =>
   }),
 )
 
+/** Capture the row before changing mode clears the search response. A miss or pending
+ * query cannot hand commands an unrelated card, even when another card is open behind it. */
+function updateQuery(value: string) {
+  if (!actions.value && value.trimStart().startsWith('>')) {
+    lastSearch.value = query.value
+    picked.value =
+      foundRows.value.find((row) => row.key === highlighted.value)?.target ??
+      (waitHeld.value ? null : (opensOnEnter(result.value)?.target ?? null))
+  }
+  highlighted.value = ''
+  query.value = value
+}
+
+const setMode = (mode: string) => updateQuery(mode === 'actions' ? '>' : lastSearch.value)
+
+type Action = {
+  detail: string
+  disabled: boolean
+  key: string
+  title: string
+  run: () => void
+}
+
+const commands = computed(() => {
+  const card = target.value
+  const destination = card
+    ? [card.reference, distinguishedSpaceName(props.spaces, card.space_ref)].join(' · ')
+    : t('finder.needTask')
+  const rows: Action[] = [
+    {
+      key: 'open',
+      title: t(WORK_COMMANDS.open.label),
+      detail: destination,
+      disabled: !card,
+      run: () => {
+        if (card) select(card)
+      },
+    },
+    {
+      key: 'copyLink',
+      title: t(WORK_COMMANDS.copyLink.label),
+      detail: destination,
+      disabled: !card,
+      run: () => {
+        if (card) void copyLink()
+      },
+    },
+    {
+      key: 'create',
+      title: t(WORK_COMMANDS.create.label),
+      detail: props.createPlace || t('finder.needBoard'),
+      disabled: !props.createPlace,
+      run: () => emit('create'),
+    },
+    ...props.modules.map((module) => ({
+      key: `module:${module.module_id}`,
+      title: t('finder.goTo', {
+        place: te(module.title_key) ? t(module.title_key) : module.module_id,
+      }),
+      detail: '',
+      disabled: false,
+      run: () => emit('navigate', module.module_id),
+    })),
+  ]
+  const filter = query.value.trimStart().slice(1).trim().toLocaleLowerCase()
+  return rows.filter((row) =>
+    [row.title, ...(row.key === 'create' ? [t('finder.createTerms')] : [])].some((words) =>
+      words.toLocaleLowerCase().includes(filter),
+    ),
+  )
+})
+
+type FinderRow = Pick<
+  (typeof foundRows.value)[number],
+  'key' | 'title' | 'detail' | 'subject' | 'place' | 'match'
+> & {
+  disabled?: boolean
+  reference?: string
+  runs?: ReturnType<typeof titleRuns>
+}
+
+const choices = computed<readonly FinderRow[]>(() =>
+  actions.value
+    ? commands.value.map((row) => ({ ...row, subject: null, match: undefined, place: '' }))
+    : foundRows.value,
+)
+
 function selectKey(key: string) {
-  const index = choices.value.findIndex((entry) => entry.key === key)
-  const entry = result.value?.items[index]
-  if (entry) select(entry.target)
+  if (!props.open) return
+  if (actions.value) {
+    const action = commands.value.find((row) => row.key === key)
+    if (action && !action.disabled) action.run()
+    return
+  }
+  const row = foundRows.value.find((entry) => entry.key === key)
+  if (row) select(row.target)
 }
 
 /** Enter with no row highlighted opens the first one, now or once it arrives. */
 function submit() {
+  if (actions.value) {
+    const first = commands.value.find((row) => !row.disabled)
+    if (first) selectKey(first.key)
+    return
+  }
   if (loading.value) {
     pendingOpen.value = true
     return
@@ -199,7 +334,11 @@ function submit() {
 watch(
   [() => props.open, () => props.text],
   ([open, text]) => {
-    if (open && text) query.value = text
+    if (open && text) updateQuery(text)
+    if (!open && actions.value) {
+      query.value = lastSearch.value
+      picked.value = null
+    }
   },
   { immediate: true, flush: 'sync' },
 )
@@ -211,7 +350,7 @@ watch(
     failure.value = null
     loading.value = false
     pendingOpen.value = false
-    if (!open || !text.trim()) return
+    if (!open || !text.trim() || actions.value) return
     const controller = new AbortController()
     let current = true
     loading.value = true
@@ -259,16 +398,27 @@ function select(target: PlanningTarget) {
   >
     <CommandList
       v-if="open"
-      v-model:query="query"
-      :label="t('finder.searchLabel')"
-      :placeholder="t('finder.placeholder')"
-      :results-label="t('finder.results')"
+      :query="query"
+      :label="finderMode.label"
+      :placeholder="finderMode.placeholder"
+      :results-label="finderMode.results"
       :items="choices"
       :loading="loading"
       :highlight-first="!missingReference"
+      @update:query="updateQuery"
+      @highlight="(key) => (highlighted = key)"
       @select="selectKey"
       @submit="submit"
     >
+      <template #mode>
+        <SegmentedControl
+          size="compact"
+          :label="t('finder.mode')"
+          :options="modes"
+          :model-value="finderMode.mode"
+          @update:model-value="setMode"
+        />
+      </template>
       <template #lead="{ item }">
         <template v-if="item.subject">
           <FacetMarks
@@ -299,6 +449,16 @@ function select(target: PlanningTarget) {
           ></template
         >
         <template v-else>{{ item.detail }}</template>
+      </template>
+      <template #context="{ item }">
+        <span
+          v-if="item.match"
+          class="finder-context"
+        >
+          <span class="finder-source">{{ t(`finder.sources.${item.match.source}`) }}</span>
+          · {{ item.match.before }}<mark class="finder-match">{{ item.match.hit }}</mark
+          >{{ item.match.after }}
+        </span>
       </template>
       <template #feedback>
         <div
@@ -343,7 +503,7 @@ function select(target: PlanningTarget) {
         >
       </template>
     </CommandList>
-    <p class="finder-keyboard">{{ t('finder.keyboard') }}</p>
+    <p class="finder-keyboard">{{ finderMode.keyboard }}</p>
   </DialogFrame>
 </template>
 
@@ -431,6 +591,20 @@ function select(target: PlanningTarget) {
 .finder-slot {
   justify-content: center;
   inline-size: var(--space-4);
+}
+
+.finder-context {
+  grid-column: 2 / -1;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+  overflow-wrap: anywhere;
+}
+
+.finder-match {
+  color: var(--color-text);
+  font: var(--font-strong);
+  background: transparent;
 }
 
 .finder-keyboard {

@@ -39,6 +39,7 @@ import { useSessionUsage } from '@/widgets/work-item-inspector/utils/useSessionU
 import { isEstimated, useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
+import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 
 import type { WorkItemAgent } from '@/shared/api/planningModel.ts'
 import { spanWordsOf } from '@/shared/lib/timeSpan.ts'
@@ -169,7 +170,7 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
       :class="{ 'has-usage': hasUsage(group) }"
     >
       <div
-        v-if="group.executor?.session || groups.length > 1"
+        v-if="group.session"
         class="agent-group-head"
       >
         <OpenAction
@@ -177,7 +178,12 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
           :session="group.executor.session"
           :executor="group.executor"
           :action="t('open.action.parent')"
+          :transcript="false"
           :detail="t('open.hint.parent')"
+        />
+        <TranscriptAction
+          :session="group.session"
+          :client="group.executor?.family"
         />
         <span
           v-if="groups.length > 1"
@@ -213,27 +219,34 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
           :aria-description="hint"
         >
           <!-- The name carries the hint, not the row: the row holds links of its own. -->
-          <RichText
-            v-if="agent?.label"
-            v-tooltip.detail="hint"
-            class="agent-name"
-            :source="agent.label"
-            inline
-          />
-          <span
-            v-else-if="agent"
-            v-tooltip.detail="hint"
-            class="agent-name"
-            :class="{ 'agent-id': !agent.agent_type }"
-            >{{ agent.agent_type || facts?.shortId }}</span
-          >
-          <span
-            v-else
-            v-tooltip.detail="hint"
-            class="agent-name"
-            :class="{ 'agent-id': runId }"
-            >{{ runId || t('workItem.usage.ownRun') }}</span
-          >
+          <div class="agent-name">
+            <RichText
+              v-if="agent?.label"
+              v-tooltip.detail="hint"
+              :source="agent.label"
+              inline
+            />
+            <span
+              v-else-if="agent"
+              v-tooltip.detail="hint"
+              :class="{ 'agent-id': !agent.agent_type }"
+              >{{ agent.agent_type || facts?.shortId }}</span
+            >
+            <span
+              v-else
+              v-tooltip.detail="hint"
+              :class="{ 'agent-id': runId }"
+              >{{ runId || t('workItem.usage.ownRun') }}</span
+            >
+            <TranscriptAction
+              v-if="agent"
+              :session="agent.session_id"
+              :client="agent.executor?.family"
+              :agent="agent.agent_id"
+              :label="agent.label || agent.agent_type || agent.agent_id"
+              compact
+            />
+          </div>
           <UsageFacts
             v-if="spentFigures.length"
             class="agent-spent"
@@ -392,6 +405,10 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
 }
 
 .agent-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: baseline;
   color: var(--color-text);
   font: var(--font-field-label);
   overflow-wrap: anywhere;

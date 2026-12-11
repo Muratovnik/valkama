@@ -21,7 +21,7 @@ import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import type { StandingItem } from '@/shared/lib/standing.ts'
 
 /** What the views can be ordered by. */
-export type ViewSortKey = SortKey | 'created' | 'queue'
+export type ViewSortKey = SortKey | 'created' | 'queue' | 'waiting'
 
 export interface ViewSort {
   descending: boolean
@@ -36,6 +36,7 @@ export const VIEW_SORT_KEYS: readonly ViewSortKey[] = [
   'queue',
   'updated',
   'created',
+  'waiting',
   'priority',
   'reference',
   'title',
@@ -135,6 +136,15 @@ export function orderedWork(
   { scope = items, space = scope }: OrderedWithin = {},
 ): WorkItemBrief[] {
   if (sort.key === 'queue') return byQueue(items, scope, sort.descending)
+  if (sort.key === 'waiting') {
+    return [...items].sort((left, right) => {
+      const a = left.timing?.state_since
+      const b = right.timing?.state_since
+      if (!a || !b) return Number(!a) - Number(!b) || left.number - right.number
+      const order = Date.parse(a) - Date.parse(b)
+      return (sort.descending ? -order : order) || left.number - right.number
+    })
+  }
   if (sort.key !== 'created') return sortedRows(items, { ...sort, key: sort.key }, stateName, space)
   const direction = sort.descending ? -1 : 1
   return [...items].sort((left, right) => byCreated(left, right) * direction)

@@ -43,16 +43,19 @@ import InspectorExecution from '@/widgets/work-item-inspector/components/Inspect
 import InspectorFacts from '@/widgets/work-item-inspector/components/InspectorFacts.vue'
 import InspectorIdentity from '@/widgets/work-item-inspector/components/InspectorIdentity.vue'
 import InspectorMemory from '@/widgets/work-item-inspector/components/InspectorMemory.vue'
+import InspectorNeighbours from '@/widgets/work-item-inspector/components/InspectorNeighbours.vue'
 import InspectorNotices from '@/widgets/work-item-inspector/components/InspectorNotices.vue'
 import InspectorOverview from '@/widgets/work-item-inspector/components/InspectorOverview.vue'
 import InspectorReadRecovery from '@/widgets/work-item-inspector/components/InspectorReadRecovery.vue'
 import InspectorReferenceScope from '@/widgets/work-item-inspector/components/InspectorReferenceScope.vue'
 import InspectorRelations from '@/widgets/work-item-inspector/components/InspectorRelations.vue'
+import InspectorTriageDecision from '@/widgets/work-item-inspector/components/InspectorTriageDecision.vue'
 import InspectorWriteActions from '@/widgets/work-item-inspector/components/InspectorWriteActions.vue'
 import { agentCount } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
 import { followGuard } from '@/widgets/work-item-inspector/utils/guardStep.ts'
 import type { InspectorReturn } from '@/widgets/work-item-inspector/utils/inspectorReturn.ts'
 import { inspectorTarget } from '@/widgets/work-item-inspector/utils/inspectorTarget.ts'
+import { provideDraftSpace } from '@/widgets/work-item-inspector/utils/tabDraft.ts'
 import { provideDraftGuard } from '@/widgets/work-item-inspector/utils/useDraftGuard.ts'
 import { useFailureText } from '@/widgets/work-item-inspector/utils/useFailureText.ts'
 import { useInspectorExecution } from '@/widgets/work-item-inspector/utils/useInspectorExecution.ts'
@@ -68,7 +71,9 @@ import { useWorkItemChain } from '@/widgets/work-item-inspector/utils/useWorkIte
 import { provideMissingPlaces } from '@/features/session-open/missingPlaces.ts'
 import LaunchDialog from '@/features/work-item-launch/LaunchDialog.vue'
 
+import WorkItemTiming from '@/entities/work-item/components/WorkItemTiming.vue'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
+import { reviewStep } from '@/entities/work-item/composables/reviewStep.ts'
 import type { WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
@@ -76,6 +81,7 @@ import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { ChainScope, WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { PlanningWorkflow, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { typedFailure } from '@/shared/api/typedFailure.ts'
+import { provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import type { PlanningSpaceEntityRef } from '@/shared/types/reference.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
@@ -97,7 +103,15 @@ const props = defineProps<{
   /** Moves when an agent changed; only the record is read again, not the chain. */
   agentsToken?: number
   /** The item's kind as the host's model has it, so its usage can be read with its record. */
+  historyEvent?: number
   kind?: string
+  neighbours?: {
+    changed: boolean
+    next: string | null
+    position: number | null
+    previous: string | null
+    total: number
+  } | null
   /** The section the page it was opened from shows it on first; Back's place wins over it. */
   opensOn?: InspectorSection | null
   /**
@@ -116,6 +130,9 @@ const props = defineProps<{
    * parent, comes in afterwards into places the facts already hold for it.
    */
   spaceReading?: boolean
+  timing?: WorkItemBrief['timing']
+  triageFocus?: boolean
+  triageQueue?: readonly string[] | null
 }>()
 
 const emit = defineEmits<{
@@ -129,7 +146,10 @@ const emit = defineEmits<{
   'open': [reference: string, from: InspectorReturn]
   /** The address's order has reached this card and is spent, whatever it finds. */
   'question-taken': []
+  'triage-next': [reference: string | null]
 }>()
+
+provideTranscriptScope(() => props.writable)
 
 const { t } = useI18n()
 
@@ -145,7 +165,17 @@ const overview = ref<InstanceType<typeof InspectorOverview> | null>(null)
 /** Whether a question on the card waits for its answer, and what they are; the discussion knows. */
 const questionWaits = ref(false)
 const questions = ref<readonly InputRequestEntry[]>([])
-const { asking, discard, keep: keepEditing, leave, unsaved } = provideDraftGuard()
+provideDraftSpace(() => (props.writable ? props.resourceRef.resource_id : ''))
+const {
+  asking,
+  discard,
+  keep: keepEditing,
+  leave,
+  unsaved,
+  stash,
+  recoverable,
+  storageError,
+} = provideDraftGuard()
 // A program this computer lacks is said once for the card, under its facts.
 provideMissingPlaces()
 
@@ -192,6 +222,7 @@ const reloaded = () => load().then(() => emit('changed'))
 
 const {
   attachMemory,
+  cancelWatch,
   claim,
   closing,
   dismiss: dismissNotice,
@@ -202,6 +233,9 @@ const {
   release,
   takeOver,
   tick,
+  undoLabel,
+  undoFact,
+  forgetUndo,
 } = useInspectorWrites({
   busy,
   item,
@@ -255,11 +289,35 @@ const openFrom = (to: string) => void leave(() => emit('open', to, capture(to)))
 
 const title = computed(() => item.value?.title || props.reference)
 const target = computed(() => inspectorTarget(props))
+watch(
+  () => {
+    const request = reviewStep.value
+    const here = target.value
+    return request &&
+      here &&
+      item.value?.reference === here.reference &&
+      overview.value &&
+      request.target.reference === here.reference &&
+      request.target.space_ref.data_scope_id === here.space_ref.data_scope_id &&
+      request.target.space_ref.space_key === here.space_ref.space_key
+      ? request
+      : null
+  },
+  (request) => {
+    if (!request) return
+    reviewStep.value = null
+    section.value = 'overview'
+    void overview.value?.revealStep(request.id)
+  },
+  { immediate: true, flush: 'post' },
+)
 const takeover = useTakeoverQuestion(() => item.value?.claim_ref ?? '', takeOver)
 
 /** The band under the bar holds what has to be answered or read, and only while it does. */
 const notices = computed(() =>
-  [notice, writeError, takeover.question, asking, closing.inPlace].some((part) => part.value),
+  [notice, writeError, undoLabel, takeover.question, asking, closing.inPlace].some(
+    (part) => part.value,
+  ),
 )
 
 /** The next step a guard asks for, taken where the inspector can take it. */
@@ -272,6 +330,13 @@ const onGuard = (guard: string) =>
     section,
   })
 
+watch(
+  () => props.historyEvent,
+  (id) => {
+    if (id) section.value = 'activity'
+  },
+  { immediate: true },
+)
 const { revealQuestion } = useQuestionReveal({
   asked: () => Boolean(props.questionAsked),
   overview,
@@ -307,6 +372,11 @@ defineExpose({ close, openFrom })
     </template>
 
     <template #controls>
+      <InspectorNeighbours
+        v-if="neighbours"
+        :place="neighbours"
+        @open="openFrom"
+      />
       <InspectorControls
         :back="canGoBack"
         :menu="writable && !missing && !pending"
@@ -320,6 +390,7 @@ defineExpose({ close, openFrom })
       #identity
     >
       <InspectorIdentity
+        :target="target"
         :item="item"
         :reference="reference"
         :resource-ref="resourceRef"
@@ -344,6 +415,19 @@ defineExpose({ close, openFrom })
       v-if="item && !missing"
       #facts
     >
+      <WorkItemTiming
+        v-if="timing"
+        :timing="timing"
+      />
+      <InspectorTriageDecision
+        v-if="writable && triageQueue"
+        :item="item"
+        :queue="triageQueue"
+        :take-focus="triageFocus"
+        :busy="busy"
+        @next="(reference) => void leave(() => emit('triage-next', reference))"
+        @changed="emit('changed')"
+      />
       <InspectorFacts
         ref="facts"
         :item="item"
@@ -375,6 +459,12 @@ defineExpose({ close, openFrom })
         :notice="notice"
         :takeover="takeover.question.value"
         :unsaved="unsaved"
+        :undo-label="undoLabel"
+        :recoverable="recoverable"
+        :storage-error="storageError"
+        @undo="undoFact"
+        @forget-undo="forgetUndo"
+        @stash="stash"
         @discard="discard"
         @dismiss="dismissNotice"
         @force="force"
@@ -402,6 +492,7 @@ defineExpose({ close, openFrom })
       :key="reference"
       :item="item"
       :space="resourceRef.resource_id"
+      :writable="writable"
       @open="openFrom"
     >
       <DataEmptyState
@@ -433,6 +524,7 @@ defineExpose({ close, openFrom })
               :reread="reloaded"
               :target="target"
               :writable="writable && !busy"
+              @cancel-watch="cancelWatch"
               @hold-focus="frame?.holdFocus"
               @refresh="load"
               @resume="(state) => changeFacts({ state })"
@@ -455,6 +547,7 @@ defineExpose({ close, openFrom })
             <InspectorRelations
               v-else-if="section === 'relations'"
               v-model:opened="relationsOpened"
+              :space="resourceRef.resource_id"
               :item="payload"
               :reread="reloaded"
               :writable="writable && !busy"
@@ -486,6 +579,8 @@ defineExpose({ close, openFrom })
             <InspectorActivity
               v-else-if="section === 'activity'"
               :item="payload"
+              :event-id="historyEvent"
+              :exact-readable="writable"
               :questions="questions"
               :workflow="workflow"
             />

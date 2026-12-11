@@ -19,6 +19,8 @@ import { useI18n } from 'vue-i18n'
 import { mentionWhere } from '@/widgets/work-item-inspector/utils/mentionLines.ts'
 import type { MentionLine } from '@/widgets/work-item-inspector/utils/mentionLines.ts'
 
+import NoticeDelivery from '@/entities/work-item/components/NoticeDelivery.vue'
+
 import { actorName, actorSession } from '@/shared/lib/actor.ts'
 import MetaLine from '@/shared/ui/MetaLine.vue'
 import RichText from '@/shared/ui/RichText.vue'
@@ -53,6 +55,7 @@ const authorSession = computed(() => (props.line.byPerson ? '' : actorSession(pr
       :session="authorSession"
       >{{ authorName }}</MetaLine
     >
+    <NoticeDelivery :receipts="line.delivery" />
     <p
       v-if="line.quote"
       v-tooltip.clipped="line.quote"

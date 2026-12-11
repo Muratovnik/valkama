@@ -40,6 +40,7 @@ import type { WorkFilter, WorkFilterToken } from '@/entities/work-item/utils/wor
 import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
 import type { WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
+import { NAVIGATION_KEYS } from '@/shared/lib/navigationKeys.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 
 /** Where a move left the tile, for the sentence that announces it. */
@@ -225,16 +226,23 @@ function across(step: -1 | 1, index: number): HTMLElement | undefined {
   return undefined
 }
 
-const WALKS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'])
+const WALKS = new Set<string>([
+  NAVIGATION_KEYS.previous,
+  NAVIGATION_KEYS.next,
+  NAVIGATION_KEYS.left,
+  NAVIGATION_KEYS.right,
+  NAVIGATION_KEYS.first,
+  NAVIGATION_KEYS.last,
+])
 
 /** Where a bare arrow, Home or End sends focus from the tile at `index`. */
 function target(key: string, index: number): HTMLElement | undefined {
   const own = list.value === null ? [] : walkOf(list.value)
-  if (key === 'ArrowUp') return own[index - 1]
-  if (key === 'ArrowDown') return own[index + 1]
-  if (key === 'Home') return own[0]
-  if (key === 'End') return own.at(-1)
-  return across(key === 'ArrowLeft' ? -1 : 1, index)
+  if (key === NAVIGATION_KEYS.previous) return own[index - 1]
+  if (key === NAVIGATION_KEYS.next) return own[index + 1]
+  if (key === NAVIGATION_KEYS.first) return own[0]
+  if (key === NAVIGATION_KEYS.last) return own.at(-1)
+  return across(key === NAVIGATION_KEYS.left ? -1 : 1, index)
 }
 
 /**

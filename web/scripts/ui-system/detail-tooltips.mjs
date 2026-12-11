@@ -19,6 +19,10 @@
 /** `file <tag> v-tooltip.detail="…"` or `file script [vTooltip, …]` → what it says that the screen does not. */
 export const DETAIL_TOOLTIPS = new Map([
   [
+    'pages/planning/PlanningWorkspaceBar.vue <VButton> v-tooltip.detail="createHint"',
+    'the key that opens the composer while a task has focus',
+  ],
+  [
     `entities/work-item/components/WorkItemCopyButtons.vue <button> v-tooltip.detail="t('workItem.head.copyReferenceHint')"`,
     'that a press copies the number, which reads as a number and not as a control',
   ],
@@ -254,6 +258,10 @@ export const DETAIL_TOOLTIPS = new Map([
   [
     'widgets/work-item-inspector/components/InspectorAgents.vue <span> v-tooltip.detail="agent.agent_id"',
     'the whole agent id, of which the row prints the start',
+  ],
+  [
+    'widgets/work-item-inspector/components/InspectorWatches.vue <span> v-tooltip.detail="row.agent"',
+    'the whole id of the subagent that set a watch, of which the row prints the start',
   ],
   [
     'widgets/work-item-inspector/components/InspectorHolderRows.vue <span> v-tooltip.detail="holderHint"',

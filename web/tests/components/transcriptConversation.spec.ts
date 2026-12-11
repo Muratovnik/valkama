@@ -1,0 +1,273 @@
+import { defineComponent, h } from 'vue'
+
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, expect, it, vi } from 'vitest'
+
+import TranscriptConversation from '@/features/session-open/TranscriptConversation.vue'
+
+import { i18n } from '@/shared/i18n/index.ts'
+import { provideTranscriptOpening, provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
+import MetaLine from '@/shared/ui/MetaLine.vue'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+const reviewAgent = () => 'Review agent'
+const openLabel = () => 'Open session'
+const identity = { client: 'claude', session_id: 'fiction-session', agent_id: 'fiction-review' }
+const page = (entries: object[], before: string | null, after: string, live = true) => ({
+  state: 'ready',
+  skipped: 0,
+  entries,
+  before,
+  after,
+  live,
+})
+const message = (id: string) => ({ id, kind: 'assistant', text: id })
+
+it('preserves the reader position across earlier pages and new entries and clears replaced data', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  let replaced = false
+  const get = vi.fn(async (url: string) => {
+    const params = new URL(url, 'http://localhost').searchParams
+    if (replaced) return Response.json({ ...page([], null, ''), state: 'reset' })
+    if (params.has('before')) return Response.json(page([message('earlier')], null, 'old-after'))
+    if (params.has('after'))
+      return Response.json(page([message('recent'), message('new')], null, 'next'))
+    return Response.json(page([message('recent')], 'older', 'head'))
+  })
+  vi.stubGlobal('fetch', get)
+  const wrapper = mount(TranscriptConversation, {
+    props: { target: identity, active: true },
+    global: { plugins: [i18n] },
+  })
+  try {
+    await flushPromises()
+    expect(wrapper.get('li').text()).toContain('recent')
+    const feed = wrapper.get('[role="region"]').element as HTMLElement
+    Object.defineProperties(feed, {
+      clientHeight: { value: 100 },
+      scrollHeight: { get: () => 200 * wrapper.findAll('li').length },
+    })
+    feed.scrollTop = 6
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('li')).toHaveLength(2)
+    expect(feed.scrollTop).toBe(206)
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(wrapper.findAll('li')).toHaveLength(3)
+    expect(feed.scrollTop).toBe(206)
+    expect(
+      get.mock.calls.map(([url]) => new URL(url, 'http://localhost').searchParams.get('after')),
+    ).toEqual([null, null, 'head'])
+    await wrapper.get('button').trigger('click')
+    expect(feed.scrollTop).toBe(600)
+    replaced = true
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(wrapper.get('[role="status"]').text()).toBe(i18n.global.t('transcript.reset'))
+    expect(wrapper.findAll('li')).toHaveLength(0)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('offers the confirmed author in the primary store and leaves other authors plain', async () => {
+  const select = vi.fn()
+  const wrap = (local: boolean, confirmed: boolean) =>
+    mount(
+      defineComponent({
+        setup() {
+          provideTranscriptOpening(select, openLabel)
+          provideTranscriptScope(() => local)
+          const author = confirmed ? identity : null
+          return () =>
+            h(
+              MetaLine,
+              {
+                when: 'now',
+                authorLabel: 'Review agent',
+                identity: author,
+                session: 'signed-text',
+              },
+              { default: reviewAgent },
+            )
+        },
+      }),
+      { global: { plugins: [i18n] } },
+    )
+  const known = wrap(true, true)
+  await known.get('[role="button"]').trigger('click')
+  expect(select).toHaveBeenCalledWith(identity)
+  known.unmount()
+  for (const [local, confirmed] of [
+    [false, true],
+    [true, false],
+  ] as const) {
+    const entry = wrap(local, confirmed)
+    expect(entry.text()).toContain('Review agent')
+    expect(entry.find('[role="button"]').exists()).toBe(false)
+    entry.unmount()
+  }
+})
+
+it('explains why an older fork can show only part of its conversation even on an empty page', async () => {
+  for (const entries of [[], [message('verified child text')]]) {
+    vi.stubGlobal('fetch', async () =>
+      Response.json({
+        ...page(entries, null, 'end', false),
+        visibility: 'verified_thread_only',
+      }),
+    )
+    const wrapper = mount(TranscriptConversation, {
+      props: { target: identity, active: true },
+      global: { plugins: [i18n] },
+    })
+    try {
+      await flushPromises()
+      expect(wrapper.get('[role="status"]').text()).toBe(i18n.global.t('transcript.verifiedOnly'))
+      expect(wrapper.findAll('li')).toHaveLength(entries.length)
+    } finally {
+      wrapper.unmount()
+    }
+  }
+})
+
+it('bounds a long live tail and keeps the backward cursor of its replacement page', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  let first = 0
+  let next = 0
+  let before: string | null = null
+  vi.stubGlobal('fetch', async (url: string) => {
+    const params = new URL(url, 'http://localhost').searchParams
+    if (params.has('before')) {
+      before = params.get('before')
+      return Response.json(page([message('read-back')], null, 'old'))
+    }
+    const ids = Array.from({ length: 30 }, () => message(String(++next)))
+    if (params.has('after')) return Response.json(page(ids, null, String(next)))
+    first++
+    return Response.json(page(ids, `start-${String(first)}`, String(next)))
+  })
+  const wrapper = mount(TranscriptConversation, {
+    props: { target: identity, active: true },
+    global: { plugins: [i18n] },
+  })
+  try {
+    await flushPromises()
+    for (let count = 0; count < 8; count++) {
+      await vi.advanceTimersByTimeAsync(3000)
+      await flushPromises()
+    }
+    expect(first).toBe(2)
+    expect(wrapper.findAll('li')).toHaveLength(30)
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(before).toBe('start-2')
+    expect(wrapper.get('li').text()).toContain('read-back')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it.each([30, 31, 68])(
+  'reads all %i remaining entries when a live session closes',
+  async (count) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const calls: Array<string | null> = []
+    const ids = Array.from({ length: count + 1 }, (_, id) => `line-${String(id)}`)
+    vi.stubGlobal('fetch', async (url: string) => {
+      const after = new URL(url, 'http://localhost').searchParams.get('after')
+      calls.push(after)
+      if (!after) return Response.json(page([message('line-0')], null, '1'))
+      const start = Number(after)
+      const next = Math.min(start + 30, ids.length)
+      return Response.json({
+        ...page(
+          ids.slice(start, next).map((id) => message(id)),
+          null,
+          String(next),
+          false,
+        ),
+        has_newer: next < ids.length,
+      })
+    })
+    const wrapper = mount(TranscriptConversation, {
+      props: { target: identity, active: true },
+      global: { plugins: [i18n] },
+    })
+    try {
+      await flushPromises()
+      expect(wrapper.get('li').text()).toContain('line-0')
+      await vi.advanceTimersByTimeAsync(3000)
+      for (let i = 0; i < 3; i++) {
+        await flushPromises()
+        await vi.advanceTimersByTimeAsync(1)
+      }
+      expect(wrapper.findAll('li p').map((row) => row.text())).toEqual(ids)
+      await vi.advanceTimersByTimeAsync(6000)
+      expect(calls).toEqual([
+        null,
+        ...Array.from({ length: Math.ceil(count / 30) }, (_, i) => String(1 + 30 * i)),
+      ])
+    } finally {
+      wrapper.unmount()
+    }
+  },
+)
+
+it('matches reversed results to calls on an earlier page by identity', async () => {
+  const first = 'a'.repeat(24)
+  const second = 'b'.repeat(24)
+  vi.stubGlobal('fetch', async (url: string) => {
+    const earlier = new URL(url, 'http://localhost').searchParams.has('before')
+    return Response.json(
+      earlier
+        ? page(
+            [
+              { id: 'call1', kind: 'tool', name: 'Read', pair_id: first },
+              { id: 'call2', kind: 'tool', name: 'Search', pair_id: second },
+            ],
+            null,
+            'mid',
+            false,
+          )
+        : page(
+            [
+              { id: 'result2', kind: 'result', status: 'error', pair_id: second },
+              { id: 'result1', kind: 'result', status: 'ok', pair_id: first },
+            ],
+            'mid',
+            'end',
+            false,
+          ),
+    )
+  })
+  const wrapper = mount(TranscriptConversation, {
+    props: { target: identity, active: true },
+    global: { plugins: [i18n] },
+  })
+  try {
+    await flushPromises()
+    expect(wrapper.findAll('li')).toHaveLength(2)
+    expect(wrapper.get('li').text()).toContain('#bbbbbbbb')
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    const rows = wrapper.findAll('li').map((row) => row.text())
+    expect(rows).toHaveLength(4)
+    expect(rows[2]).toContain(i18n.global.t('transcript.error'))
+    for (const [index, name, pair] of [
+      [0, 'Read', '#aaaaaaaa'],
+      [1, 'Search', '#bbbbbbbb'],
+      [2, 'Search', '#bbbbbbbb'],
+      [3, 'Read', '#aaaaaaaa'],
+    ] as const) {
+      expect(rows[index]).toContain(name)
+      expect(rows[index]).toContain(pair)
+    }
+  } finally {
+    wrapper.unmount()
+  }
+})

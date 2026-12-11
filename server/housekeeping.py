@@ -64,7 +64,7 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
-from . import store, transcripts
+from . import daily_backups, store, transcripts
 from .alerts import quota as quota_alerts
 from .hooks import ingest, spool
 from .planning import sweep as planning_sweep
@@ -277,6 +277,30 @@ class Background:
     def stop(self) -> None:
         self.event.set()
         self.thread.join(STOP_SECONDS)
+
+
+def start_backups(report: Callable[[str], None]) -> Background | None:
+    """Only the main listener starts a worker, and only after explicit opt-in."""
+
+    if not daily_backups.enabled():
+        return None
+    stop = threading.Event()
+    path = store.db_path()
+
+    def loop() -> None:
+        said: dict[str, str] = {}
+        while not stop.is_set():
+            try:
+                daily_backups.run(path)
+                said.clear()
+            except (OSError, RuntimeError, sqlite3.Error, ValueError) as error:
+                _say_once(said, "", f"daily backup failed: {_describe(error)}", report)
+            if stop.wait(PLANNING_SWEEP_SECONDS):
+                return
+
+    thread = threading.Thread(target=loop, name="daily-backups", daemon=True)
+    thread.start()
+    return Background(stop, thread)
 
 
 def start_pulse(report: Callable[[str], None]) -> Background:

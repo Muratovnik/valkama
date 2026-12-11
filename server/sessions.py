@@ -6,6 +6,7 @@ Historical session events remain stored; current ingestion admits lifecycle only
 from __future__ import annotations
 
 import json
+import ntpath
 import os
 import re
 import sqlite3
@@ -431,15 +432,19 @@ def transcript_folder(transcript_path: str, *folders: str) -> str:
     session's own record says of its folder.
     """
 
-    directory = os.path.basename(os.path.dirname(transcript_path))
+    # The stored paths may come from a Windows client even when the reader
+    # uses POSIX. Interpret each recorded path in its own syntax.
+    paths = ntpath if ntpath.splitdrive(transcript_path)[0] else os.path
+    directory = paths.basename(paths.dirname(transcript_path))
     if not directory:
         return ""
     for start in folders:
+        paths = ntpath if ntpath.splitdrive(start)[0] else os.path
         folder = start
         while folder:
             if _names_folder(directory, folder):
                 return folder
-            parent = os.path.dirname(folder)
+            parent = paths.dirname(folder)
             folder = parent if parent != folder else ""
     return ""
 

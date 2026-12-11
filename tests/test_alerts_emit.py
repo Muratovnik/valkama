@@ -61,12 +61,19 @@ class EmitHarness(unittest.TestCase):
         self.shown: list[dict] = []
         self.removed: list[tuple[str, str]] = []
         self.asked: list[tuple[str, bool]] = []
+        self.checked_requests: list[str] = []
         self.visible: set[str] = set()
         for patch in (
             mock.patch.object(toast, "active", return_value=True),
             mock.patch.object(toast, "log_path", return_value=self.log),
             mock.patch.object(toast, "logo_uri", return_value=None),
             mock.patch.object(toast, "show", side_effect=self._show),
+            mock.patch.object(toast, "cancel_question"),
+            mock.patch.object(
+                toast,
+                "show_question",
+                side_effect=lambda msg, waiting: waiting() and toast.show(msg),
+            ),
             mock.patch.object(toast, "remove", side_effect=self._remove),
             mock.patch.object(emit, "listener_sees", side_effect=self._sees),
         ):
@@ -88,8 +95,10 @@ class EmitHarness(unittest.TestCase):
         self.removed.append((tag, group))
         return True
 
-    def _sees(self, work_item_id: str, *, question: bool) -> bool:
+    def _sees(self, work_item_id: str, *, question: bool, request_id: str | None = None) -> bool:
         self.asked.append((work_item_id, question))
+        if request_id is not None:
+            self.checked_requests.append(request_id)
         return work_item_id in self.visible
 
     def item(self, title: str, state: str = "dev") -> str:
@@ -133,6 +142,10 @@ class EmitHarness(unittest.TestCase):
             **groups,
         )
 
+    def request_tags(self) -> list[str]:
+        rows = self.conn.execute("SELECT request_id FROM work_item_requests ORDER BY rowid")
+        return [emit.question_tag(row[0]) for row in rows]
+
     def settle(self) -> None:
         """Let the window end and what it held be delivered."""
 
@@ -145,7 +158,7 @@ class OneQuestionTests(EmitHarness):
         self.settle()
 
         (message,) = self.shown
-        self.assertEqual(self.ref, message["tag"])
+        self.assertEqual(self.request_tags(), [message["tag"]])
         self.assertEqual(messages.GROUP, message["group"])
         self.assertEqual("2099-01-01T09:30:00Z", message["expires_at"])
         self.assertIn(f'"valkama://open/{self.ref}?reveal=question"', message["xml"])
@@ -219,16 +232,17 @@ class BatchQuestionTests(EmitHarness):
         self.settle()
 
         alone, batched = self.shown
-        self.assertEqual((twin, self.ref), (alone["tag"], batched["tag"]))
+        self.assertEqual(self.request_tags(), [alone["tag"], batched["tag"]])
         self.assertEqual(alone["expires_at"], batched["expires_at"])
         self.assertEqual(alone["xml"].replace(twin, self.ref), batched["xml"])
         self.assertEqual([(self.work_item_id(self.ref), True)], self.asked[1:])
 
-    def test_two_questions_in_one_batch_are_its_one_toast_counting_both(self) -> None:
+    def test_each_question_in_one_batch_has_its_own_toast(self) -> None:
         self.agent("apply_work_item_changes", id=self.ref, questions=[self.QUESTION] * 2)
         self.settle()
-        (message,) = self.shown
-        self.assertIn(": 2<", message["xml"])
+        self.assertEqual(self.request_tags(), [emit.question_tag(r) for r in self.checked_requests])
+        self.assertEqual(self.request_tags(), [message["tag"] for message in self.shown])
+        self.assertEqual(2, len(self.shown))
 
     def test_a_refused_batch_asks_nothing(self) -> None:
         with self.assertRaises(api.PlanningHttpError):
@@ -412,34 +426,49 @@ class WhoWroteTests(EmitHarness):
 
 
 class CoalescingTests(EmitHarness):
-    def test_questions_on_three_items_in_one_window_are_one_summary(self) -> None:
+    def test_questions_on_three_items_keep_their_own_identity(self) -> None:
         references = [self.ref, self.item("Second"), self.item("Third")]
         for reference in references:
             self.ask(reference)
         self.settle()
 
-        (message,) = self.shown
-        self.assertEqual(messages.SUMMARY_TAG, message["tag"])
-        for reference in references:
-            self.assertIn(reference, message["xml"])
-        self.assertIn("valkama://open/questions", message["xml"], "a click opens the panel")
-        self.assertIn(": 3<", message["xml"], "the heading counts them")
+        self.assertEqual(self.request_tags(), [message["tag"] for message in self.shown])
+        for reference, message in zip(references, self.shown, strict=True):
+            self.assertIn(f"valkama://open/{reference}?reveal=question", message["xml"])
 
-    def test_two_questions_on_one_item_are_its_one_toast_counting_both(self) -> None:
+    def test_two_questions_on_one_item_have_distinct_tags(self) -> None:
         self.ask()
         self.ask()
         self.settle()
 
-        (message,) = self.shown
-        self.assertEqual(self.ref, message["tag"])
-        self.assertIn(": 2<", message["xml"])
+        self.assertEqual(self.request_tags(), [message["tag"] for message in self.shown])
+        self.assertEqual(2, len(set(self.request_tags())))
+
+    def test_replaying_one_request_does_not_hide_a_second_or_resurrect_a_closed_one(self) -> None:
+        with mock.patch.object(emit, "send") as held:
+            first = self.ask()
+            original = list(held.call_args.args[0])
+        emit.send(original + original)
+        self.settle()
+        emit.send(original)
+        self.ask()
+        self.settle()
+        self.assertEqual(self.request_tags(), [message["tag"] for message in self.shown])
+        self.agent(
+            "expire_work_item_request", id=first["request_id"], expected_revision=first["revision"]
+        )
+        self.settle()
+        other_process = emit.Emitter(window=LONG)
+        other_process.submit(original)
+        other_process.flush(5)
+        self.assertEqual(2, len(self.shown))
 
     def test_a_later_window_is_its_own_toast(self) -> None:
         self.ask()
         self.settle()
         self.ask()
         self.settle()
-        self.assertEqual([self.ref, self.ref], [message["tag"] for message in self.shown])
+        self.assertEqual(self.request_tags(), [message["tag"] for message in self.shown])
 
     def test_the_open_question_outranks_a_move_into_review_on_the_same_item(self) -> None:
         alert_settings.write(self.conn, {"locale": "en"})
@@ -450,17 +479,21 @@ class CoalescingTests(EmitHarness):
         (message,) = self.shown
         self.assertIn("your answer is needed", message["xml"])
 
-    def test_a_toast_with_a_deadline_stays_until_the_last_open_question_lapses(self) -> None:
+    def test_each_toast_keeps_its_own_deadline(self) -> None:
         self.ask(expires_at="2099-01-01T00:00:00Z")
         self.ask(expires_at="2098-01-01T00:00:00Z")
         self.settle()
-        self.assertEqual("2099-01-01T00:00:00Z", self.shown[-1]["expires_at"])
+        self.assertEqual(
+            ["2099-01-01T00:00:00Z", "2098-01-01T00:00:00Z"],
+            [message["expires_at"] for message in self.shown],
+        )
 
         other = self.item("No deadline on one")
         self.ask(other)
         self.ask(other, expires_at="2098-01-01T00:00:00Z")
         self.settle()
-        self.assertIsNone(self.shown[-1]["expires_at"], "one open question has no deadline")
+        self.assertIsNone(self.shown[-2]["expires_at"])
+        self.assertEqual("2098-01-01T00:00:00Z", self.shown[-1]["expires_at"])
 
 
 class SettingsTests(EmitHarness):
@@ -515,17 +548,17 @@ class PresenceTests(EmitHarness):
         self.assertEqual([(self.work_item_id(self.ref), False)], self.asked)
         self.assertEqual(1, len(self.shown))
 
-    def test_of_three_items_the_one_on_screen_leaves_the_summary(self) -> None:
+    def test_the_two_unseen_questions_keep_separate_toasts(self) -> None:
         second, third = self.item("Second"), self.item("Third")
         self.visible.add(self.work_item_id(second))
         for reference in (self.ref, second, third):
             self.ask(reference)
         self.settle()
 
-        (message,) = self.shown
-        self.assertIn(self.ref, message["xml"])
-        self.assertIn(third, message["xml"])
-        self.assertNotIn(second, message["xml"])
+        first_message, third_message = self.shown
+        self.assertIn(self.ref, first_message["xml"])
+        self.assertIn(third, third_message["xml"])
+        self.assertNotIn(second, first_message["xml"] + third_message["xml"])
 
     def test_of_two_items_the_one_on_screen_leaves_a_plain_toast(self) -> None:
         second = self.item("Second")
@@ -533,7 +566,7 @@ class PresenceTests(EmitHarness):
         self.ask()
         self.ask(second)
         self.settle()
-        self.assertEqual([self.ref], [message["tag"] for message in self.shown])
+        self.assertEqual(self.request_tags()[:1], [message["tag"] for message in self.shown])
 
 
 class NoListenerTests(unittest.TestCase):
@@ -654,10 +687,15 @@ class TakingBackTests(EmitHarness):
         )
         self.settle()
         self.assertEqual(
-            [(self.ref, messages.GROUP), (messages.SUMMARY_TAG, messages.GROUP)], self.removed
+            [
+                (emit.question_tag(answer["request_id"]), messages.GROUP),
+                (self.ref, messages.GROUP),
+                (messages.SUMMARY_TAG, messages.GROUP),
+            ],
+            self.removed,
         )
 
-    def test_withdrawing_one_of_two_keeps_the_toast(self) -> None:
+    def test_withdrawing_one_of_two_only_removes_that_questions_toast(self) -> None:
         answer = self.ask()
         self.ask()
         self.settle()
@@ -667,7 +705,7 @@ class TakingBackTests(EmitHarness):
             expected_revision=answer["revision"],
         )
         self.settle()
-        self.assertEqual([], self.removed)
+        self.assertEqual([(emit.question_tag(answer["request_id"]), messages.GROUP)], self.removed)
 
     def test_the_summary_stays_while_another_item_has_an_open_question(self) -> None:
         other = self.item("Other")
@@ -680,7 +718,10 @@ class TakingBackTests(EmitHarness):
             expected_revision=answer["revision"],
         )
         self.settle()
-        self.assertEqual([(self.ref, messages.GROUP)], self.removed)
+        self.assertEqual(
+            [(emit.question_tag(answer["request_id"]), messages.GROUP), (self.ref, messages.GROUP)],
+            self.removed,
+        )
 
     def test_a_question_withdrawn_inside_its_window_never_shows(self) -> None:
         answer = self.ask()
@@ -703,13 +744,57 @@ class TakingBackTests(EmitHarness):
             expected_revision=answer["revision"],
         )
         deadline = time.monotonic() + 5
-        while not self.removed and time.monotonic() < deadline:
+        while len(self.removed) < 2 and time.monotonic() < deadline:
             time.sleep(0.01)
-        self.assertEqual([(self.ref, messages.GROUP)], self.removed)
+        self.assertEqual(
+            [(emit.question_tag(answer["request_id"]), messages.GROUP), (self.ref, messages.GROUP)],
+            self.removed,
+        )
         self.assertEqual([], self.shown, "the other item's window is still open")
 
 
 class FailuresTests(EmitHarness):
+    def test_only_a_confirmed_show_suppresses_another_delivery_of_the_same_question(self) -> None:
+        with mock.patch.object(emit, "send") as prepared:
+            self.ask()
+        dues = prepared.call_args.args[0]
+        with mock.patch.object(toast, "show_question", side_effect=(False, True)) as deliver:
+            for _ in range(3):
+                emit.send(dues)
+                self.settle()
+        self.assertEqual(2, deliver.call_count)
+
+    def test_the_writer_can_answer_while_the_helper_is_waiting(self) -> None:
+        self.use_window(0)
+        started = threading.Event()
+        resolved = threading.Event()
+        cancelled: set[str] = set()
+        accepted = []
+
+        def helper(message, still_waiting):
+            self.assertTrue(still_waiting())
+            started.set()
+            # This writer commits the answer after our last read, while dispatch is in flight.
+            accepted.append(resolved.wait(3) and message["tag"] not in cancelled)
+            return accepted[-1]
+
+        with (
+            mock.patch.object(toast, "show_question", side_effect=helper),
+            mock.patch.object(toast, "cancel_question", side_effect=cancelled.add),
+        ):
+            answer = self.ask()
+            try:
+                self.assertTrue(started.wait(3))
+                self.agent(
+                    "expire_work_item_request",
+                    id=answer["request_id"],
+                    expected_revision=answer["revision"],
+                )
+            finally:
+                resolved.set()
+            self.settle()
+        self.assertEqual([False], accepted)
+
     def test_a_failed_decision_leaves_the_write_committed_and_a_log_line(self) -> None:
         with mock.patch.object(emit, "_write_dues", side_effect=sqlite_failure()):
             answer = self.ask()
@@ -766,6 +851,8 @@ def record(kind):
 
 toast.active = lambda: True
 toast.show = record("show")
+toast.cancel_question = lambda tag: None
+toast.show_question = lambda message, waiting: waiting() and toast.show(message)
 toast.remove = record("remove")
 emit.EMITTER = emit.Emitter(window=float(sys.argv[2]))
 mcp_surface.mcp_main()
@@ -828,7 +915,9 @@ class SessionEndTests(unittest.TestCase):
         self,
     ) -> None:
         seen, elapsed = self.session(LONG, self.frames())
-        self.assertEqual([["show", "MAIN-1"]], seen)
+        self.assertEqual(1, len(seen))
+        self.assertEqual("show", seen[0][0])
+        self.assertRegex(seen[0][1], r"^owner:[0-9a-f-]{36}$")
         self.assertLess(elapsed, LONG / 2, "the window ended with the session, not by its clock")
 
 

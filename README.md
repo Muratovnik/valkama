@@ -69,7 +69,13 @@ one, or the archive's), so uncommitted work never reaches a client session. Run
 publish newer commits. [Installation and setup](docs/guides/installation.md#what-the-launcher-pins)
 explains releases, going back to one and moving the clone.
 
-This release opens only a store at schema 25. It refuses the store Valkama 2.9 left,
+This build opens stores at schema 34. For a Valkama 3.1 store (schema 30) or a
+schema-33 development store, rehearse the upgrade with `valkama migrate 3.2 --dry-run`.
+For a Valkama 3.0 store (schema 25), use `valkama migrate 3.1 --dry-run`.
+The [upgrade guide](docs/guides/store-upgrades.md) explains how to stop the clients,
+run the migration and restore the verified snapshot.
+
+This build also refuses the store Valkama 2.9 left,
 at schema 18, or 17 from a 2.9 build before 2.9.0, until you carry it over once with
 `valkama migrate work-model`, every session stopped at least three minutes
 before, since the migration refuses while a server may still hold the store. The
@@ -262,6 +268,26 @@ Worth knowing before you adopt it:
   ([Pinned releases](SERVICE.md#pinned-releases)), and
   [`docs/connection-contract.md`](docs/connection-contract.md) says how version
   skew is made visible instead of silent.
+
+## Try a review without connecting a client
+
+Run `python -m tests.review_demo` from a checkout with the server prerequisites.
+The exercise creates a temporary database and prints the same four museum tasks
+on every run. It starts no listener and deletes its database on exit. Follow the
+[review exercise](docs/guides/planning.md#review-exercise) to trace a blocker,
+a question and a returned proof.
+
+## Local data and connections
+
+The [configuration guide](docs/guides/configuration.md) lists the store and paths.
+Planning text, answers, previous descriptions and attached files may contain
+private information. A local export or a backup can include that information.
+Use the exercise above for public examples. Connected clients can send tool
+results to their providers. Client hooks can collect session and usage records.
+Optional Claude quota polling uses the local Claude Code sign-in to contact
+the provider. See [client hooks](docs/guides/client-hooks.md) for registrations
+and [installation](docs/guides/installation.md) for removal. Keep database
+recovery and removal of client registrations separate.
 
 ## Documentation
 

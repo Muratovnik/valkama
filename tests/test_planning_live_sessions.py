@@ -120,6 +120,33 @@ class ListedTests(SessionsCase):
             ("waiting", True, second(minutes=4)), (row["state"], row["asks"], row["since"])
         )
 
+    def test_only_a_standing_notice_explains_the_wait_in_the_live_frame(self) -> None:
+        session = self.opened()
+        self.hook(session, "user-prompt-submit", ago(minutes=10))
+        for index, (fields, reason) in enumerate(
+            (
+                ({"notification_type": "permission_prompt"}, "permission"),
+                ({"notification_type": "elicitation_dialog"}, "question"),
+                ({"notification_type": "elicitation_url_dialog"}, "question"),
+                ({"notification_type": "quota_auto_resume_stale"}, "quota"),
+                ({}, "unknown"),
+            )
+        ):
+            with self.subTest(reason=reason, fields=fields):
+                minutes = 8 - index
+                self.hook(session, "notification", ago(minutes=minutes), **fields)
+                (row,) = self.listed()
+                self.assertEqual(
+                    (session, reason, second(minutes=minutes)),
+                    (row["session"], row.get("wait_reason"), row["since"]),
+                )
+        self.hook(session, "user-prompt-submit", ago(minutes=2))
+        self.hook(session, "notification", ago(minutes=1), notification_type="idle_prompt")
+        (row,) = self.listed()
+        self.assertEqual(
+            ("working", False, None), (row["state"], row["asks"], row.get("wait_reason"))
+        )
+
     def test_a_subagents_event_does_not_move_since(self) -> None:
         session = self.opened()
         self.hook(session, "user-prompt-submit", ago(minutes=10))

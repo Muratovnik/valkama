@@ -251,6 +251,21 @@ def findings(
                 f"{reference} enters {target['name']} with no session ref or attached commit"
             )
     if target["category"] in ("review", "completed") and entering:
+        if any("proof" in step for step in checklist):
+            from . import check_receipts
+
+            checked = check_receipts.review(conn, item, checklist)
+            if checked and any(
+                result["state"] not in ("current", "skipped")
+                for result in checked["conditions"].values()
+            ):
+                refusals.append(
+                    (
+                        "checklist",
+                        f"{reference}: rerun the recorded condition checks"
+                        " or attach a reason for skipping them",
+                    )
+                )
         unconfirmed = previous_holder(reference, checklist)
         if unconfirmed:
             refusals.append(("previous_holder", unconfirmed))

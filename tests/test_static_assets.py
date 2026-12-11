@@ -57,7 +57,7 @@ class StaticAssetTests(unittest.TestCase):
             os.makedirs(os.path.join(dist, "assets"))
             index = os.path.join(dist, "index.html")
             with open(index, "wb") as handle:
-                handle.write(b"<html>old</html>")
+                handle.write(b"<html>old __VALKAMA_STATIC_SHA256__</html>")
             with open(os.path.join(dist, "assets", "app.js"), "wb") as handle:
                 handle.write(b"old-js")
 
@@ -84,7 +84,11 @@ class StaticAssetTests(unittest.TestCase):
                 handler.do_GET()
 
             self.assertEqual(200, captured["code"])
-            self.assertEqual(b"<html>old</html>", handler.wfile.getvalue())
+            digest = snapshot.identity["static"]["sha256"]
+            self.assertEqual(f"<html>old {digest}</html>".encode(), handler.wfile.getvalue())
+            self.assertEqual(
+                str(len(handler.wfile.getvalue())), captured["headers"]["Content-Length"]
+            )
 
     def test_runtime_snapshot_keeps_hashed_asset_etag_after_rebuild(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

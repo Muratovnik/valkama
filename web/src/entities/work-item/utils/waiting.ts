@@ -31,17 +31,24 @@ export function waitingOn(
   links: readonly WaitingLink[],
   items: readonly WaitingItem[],
 ): Map<string, string> {
-  const byId = new Map(items.map((item) => [item.work_item_id, item]))
   const waiting = new Map<string, string>()
+  for (const { to, reference } of openBlocks(links, items)) {
+    if (!waiting.has(to)) waiting.set(to, reference)
+  }
+  return waiting
+}
+
+/** All confirmed open dependencies, in the order the source returned them. */
+export function* openBlocks(links: readonly WaitingLink[], items: readonly WaitingItem[]) {
+  const byId = new Map(items.map((item) => [item.work_item_id, item]))
   for (const link of links) {
-    if (link.kind !== 'blocks' || waiting.has(link.to)) continue
+    if (link.kind !== 'blocks') continue
     const source = byId.get(link.from)
     const open =
       link.is_terminal === undefined
         ? source !== undefined && source.open
         : link.is_terminal === false
     const reference = link.reference ?? source?.reference
-    if (open && reference) waiting.set(link.to, reference)
+    if (open && reference) yield { from: link.from, to: link.to, reference }
   }
-  return waiting
 }

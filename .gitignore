@@ -6,7 +6,10 @@ __pycache__/
 *.sqlite3-shm
 .venv/
 .venv-semgrep/
-node_modules/
+node_modules
+*.sqlite3.tunnel-misses-*
+/.venv
+/.venv-semgrep
 *.tsbuildinfo
 test-results/
 playwright-report/

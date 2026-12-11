@@ -1,0 +1,40 @@
+/**
+ * The line under an option that carries a Valkama write, said in the reader's language from
+ * the key and values the server composed it of (`optionActionModel.ts`): what choosing the
+ * option does, and to which card. The words are `composed.action.*`; a card's title, a reason,
+ * a summary and a condition are the agent's own words and stand as written.
+ */
+import type { OptionActionLine } from '@/shared/api/optionActionModel.ts'
+import type { Say, StateWords } from '@/shared/lib/composedText.ts'
+
+const A = 'composed.action'
+
+export function actionLine(line: OptionActionLine, say: Say, state: StateWords): string {
+  const named = say(`${A}.named`, { reference: line.values.reference, title: line.values.title })
+  switch (line.key) {
+    case 'transition': {
+      const { reason } = line.values
+      const said = say(`${A}.transition`, { named, state: state(line.values.state) })
+      return reason ? `${said}: ${reason}` : said
+    }
+    case 'close': {
+      const { state: key, summary } = line.values
+      return say(`${A}.close`, { named, state: state(key), done: summary.done })
+    }
+    case 'tick': {
+      return say(`${A}.tick`, { named, step: line.values.step })
+    }
+    case 'defer': {
+      return say(`${A}.defer`, { named, until: line.values.until, reason: line.values.reason })
+    }
+    case 'link':
+    case 'unlink': {
+      const { kind, other } = line.values
+      return say(`${A}.${line.key}`, { named, kind: say(`${A}.kinds.${kind}`), other })
+    }
+    default: {
+      line satisfies never
+      throw new TypeError('an action with a key the web does not read')
+    }
+  }
+}

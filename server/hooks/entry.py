@@ -149,6 +149,10 @@ def _run(arguments: list[str], stdin: BinaryIO, stdout: BinaryIO) -> int:
     lines = None
     if event in COMMIT_EVENTS.get(client, frozenset()) and payload is not None:
         lines = _stage(_commits, client, payload)
+        if payload.get("tool_name") in ("Bash", "exec_command", "functions.exec_command"):
+            from . import check_runs
+
+            _stage(check_runs.record, client, event, payload)
     if event in RESUME_EVENTS and client == "claude" and payload is not None:
         _stage(_resume, event, payload)
     if event == FAILURE_EVENT:
@@ -158,7 +162,8 @@ def _run(arguments: list[str], stdin: BinaryIO, stdout: BinaryIO) -> int:
         return 0  # a failed tool call is no lifecycle event of its own
     delivery = notify.DELIVERY_EVENTS.get(client, {}).get(event)
     if delivery is not None and payload is not None:
-        shown: list[tuple[str, str, dict]] | None = [] if client == "codex" else None
+        shown: list[tuple[str, str, dict]] = []
+        delivered_to: list[tuple[str, str, str | None]] = []
         wake = None
         if client == "codex" and event == "user-prompt-submit":
             from . import codex_wake
@@ -183,11 +188,17 @@ def _run(arguments: list[str], stdin: BinaryIO, stdout: BinaryIO) -> int:
             lines or "",
             shown,
             wake.address if wake else None,
+            delivered_to,
         )
         if answer is None and lines:
             answer = notify.output(delivery, lines)  # the notice failed; the lines still go
         _write(stdout, answer)
-        if answer is not None and shown:
+        if delivered_to:
+            from . import receipts
+
+            store, session, agent = delivered_to[0]
+            _stage(receipts.record, store, client, session, agent, shown, "hook_output")
+        if client == "codex" and answer is not None and shown:
             from . import codex_wake
 
             _stage(codex_wake.delivered, event, payload, shown, wake)
@@ -338,22 +349,29 @@ def _lifecycle(client: str, event: str, payload: dict | None) -> None:
 
     from . import normalize
 
-    if event not in normalize.CLIENT_EVENTS.get(client, frozenset()):
+    supported = event in normalize.CLIENT_EVENTS.get(client, frozenset())
+    if not supported:
         note(f"no {event!r} event for {client!r}; {USAGE}")
+    if client not in normalize.CLIENT_EVENTS:
         return
-    if payload is None:
-        return
-    occurred_ns = time.time_ns()
-    record = normalize.lifecycle_event(
-        client,
-        event,
-        payload,
-        event_uid=str(uuid.uuid4()),
-        occurred_at=normalize.timestamp(occurred_ns),
-        place=_place(client) if event == SESSION_START else None,
-    )
-    if record is not None:
-        _deliver(record, occurred_ns)
+    if supported and payload is not None:
+        occurred_ns = time.time_ns()
+        record = normalize.lifecycle_event(
+            client,
+            event,
+            payload,
+            event_uid=str(uuid.uuid4()),
+            occurred_at=normalize.timestamp(occurred_ns),
+            place=_place(client) if event == SESSION_START else None,
+        )
+        if record is not None:
+            _deliver(record, occurred_ns)
+            return
+    from . import input_diagnostics
+
+    reason = input_diagnostics.issue(client, event, payload)
+    if reason is not None:
+        _stage(input_diagnostics.remember, client, event, reason)
 
 
 def _resume(event: str, payload: dict) -> None:

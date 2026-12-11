@@ -1,4 +1,4 @@
-"""The installation as one file somebody can keep, minus everything secret.
+"""The installation as one file somebody can keep, without installation credentials.
 
 OPS-006. What leaves is the record a person would be sorry to lose and could
 not reconstruct: the planning trail. What does not leave is anything a store
@@ -14,8 +14,8 @@ installation had nothing there rather than that the product no longer keeps it.
 The secret rule is absolute and cheap to state: no connection configuration
 crosses this boundary. Not redacted, not starred out — absent. A redacted secret
 in an export is still a claim that the export contains secrets, and the first
-person to see one treats the whole file as sensitive; a file that never carries
-them can be attached to an issue.
+person to see one treats the whole file as sensitive; planning text can itself contain private
+information, so inspect even an export without configuration before sharing it.
 
 Session transcripts never leave either. The archive beside the store holds
 whatever a session saw, secrets and personal data included, so this module never

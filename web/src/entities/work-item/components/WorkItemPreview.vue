@@ -74,7 +74,10 @@ const note = computed(() => {
   if (props.failure) return preview.note(props)
   return presence.shown.value ? preview.note(props) : ''
 })
-const copied = useWorkItemCopy(() => props.reference)
+const copied = useWorkItemCopy(
+  () => props.reference,
+  () => props.target,
+)
 </script>
 
 <template>

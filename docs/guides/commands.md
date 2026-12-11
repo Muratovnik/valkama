@@ -12,6 +12,8 @@ python valkama.py <command> [options]
 | Command | What it does |
 | --- | --- |
 | `mcp` | speak MCP over stdio — what the installed launcher runs for agent clients |
+| `mcp --via-tunnel` | count successful reads and label committed Planning writes from this tunnel registration |
+| `mcp --read-space KEY` | optional read-only process for a single space. The client can request a title by full reference or search titles. See [read scope](#read-scope). |
 | `serve [--port 8642] [--on-demand] [--development-origin http://127.0.0.1:5173]` | serve the JSON API and Valkama UI; with `--on-demand`, hold the port and load the server on the first connection that needs it; `--development-origin` allows the fixed Vite origin, see [Building the web UI](development.md#building-the-web-ui) |
 | `capabilities` | report public interfaces, MCP revisions and tool count as JSON without reading user data |
 | `status [--launcher-directory DIR]` | report source, database, runtime and launcher state without opening the database |
@@ -46,6 +48,7 @@ python valkama.py <command> [options]
 | `quota import --source FILE` | import subscription quota samples from a JSON-lines file, one window a line; importing again keeps nothing twice. The format is in [the connection contract](../connection-contract.md#subscription-quota-samples-and-accounts) |
 | `migrate work-model [--item-projects FILE] [--dry-run [--into DIR]]` | carry a store Valkama 2.9 left to the work model, once, with every session stopped; see [Migrating a 2.9 store](store-upgrades.md#migrating-a-29-store) |
 | `migrate 3.1 [--dry-run [--into DIR]]` | carry a store Valkama 3.0 left to this build, once, with every session stopped, then read every usage run again before letting the store go, with progress on stderr; see [Migrating a 3.0 store](store-upgrades.md#migrating-a-30-store) |
+| `migrate 3.2 [--dry-run [--into DIR]]` | carry a 3.1 store (schema 30) or a 3.2 preview store (schema 33) to schema 34. Stop all sessions first. See [Migrating a 3.1 store](store-upgrades.md#migrating-a-31-store) |
 | `attach NAME PATH [--label TEXT]` | attach another database file as a scope. A copy carries the identity of the store it was taken from, so a file that carries the identity of the main store, of an entry that recorded it or of a readable listed file is refused, since one store is read from one file. The refusal names that entry without calling either file a copy and, for an attached entry, says to detach it if it is the copy. The file's store is recorded unless the main store, or a listed file without a record of its store, cannot be read at that moment, since that file might be the store it was copied from; then it is listed without a record. A file that cannot be read when it is attached is recorded as unread instead, and holds back no later attach. Each attach also records the store of each listed file without a record once the main store and every such file, unread ones aside, can be read, when no other listed file carries the same store; two files that carry one store keep no record, and the order of the list decides between them. An attach reads these files within about a second in all, so locked files do not hold the list for long; a file it has not read by then counts as one that cannot be read. A refusal is printed as a message and the command exits non-zero. One attach or detach changes the list at a time: one that finds another under way waits for it, up to five seconds, and then refuses with "try again" and changes nothing |
 | `detach NAME` | drop a scope from every view; the file is untouched. Waits for another attach or detach, and prints a refusal as a message, as `attach` does |
 | `scopes [--json]` | list attached scopes and their Planning spaces. One store is read from one file, X: the main store, else the entry that recorded the store when attached, else the first readable file on the list that carries it. Every other file that carries the store is set aside: it shows `SET ASIDE: carries the same store as 'X', which is read instead; if 'X' is the copy, detach it` in place of `ok` (`SET ASIDE: carries the same store as the main store 'personal', which is read instead` when X is the main store), and none of its spaces are listed. The set-aside file is usually a copy, but not always: a store attached while its file could not be read records none, so a copy attached before that file is back is recorded and read, and the store's own file is set aside; detaching the copy makes the store's own file the one read again. A file is not read in place of a recorded entry even while that entry's file cannot be read. The main store is X only while it can be opened: with the main store unreadable, a file that carries its store is listed as read. A file that now holds another store than the one it recorded shows `SET ASIDE: the file holds another store than the one attached as 'NAME', not read`. With `--json` each scope carries `available`, `reason` (`null`, `store_unreadable`, `store_ambiguous` for a set-aside file or `store_replaced` for a replaced file) and `detail`, the text after `SET ASIDE: ` |
@@ -164,7 +167,7 @@ Each row:
 | `input_tokens`, `cached_read_tokens`, `cache_write_5m_tokens`, `cache_write_1h_tokens` | what they sent by kind; Codex reports one write kind, kept as `cache_write_5m_tokens` |
 | `read_share`, `write_share` | cache reads, and cache writes, over `context_tokens`; `null` with no tokens |
 | `cold_requests` | requests that read less than `cold_share` of their own context from the cache |
-| `estimated_api_cost_usd`, `unpriced_requests` | the estimate at public API prices of the requests with a price, and how many had none; on a `wake` row, what the wakes cost |
+| `estimated_api_cost_usd`, `unpriced_requests` | the subtotal at public API prices for the requests with a price, and how many lacked one. If every request lacked a price, the numeric subtotal is zero and the text report shows a dash. Partial prices give the number of priced requests out of the total |
 | `background_known` | whether the client's transcript shows background work: true for Claude, false for Codex |
 | `background_requests`, `background_cold_requests` | requests sent while a background command or subagent the run started was still running, and how many of them were cold; `null` where `background_known` is false |
 
@@ -308,3 +311,52 @@ is refused as `stranded` while a run that left that request to it can no longer
 be read, so the request stays counted once. The background reader reads stale
 runs again by itself under the same rules, so this command is for one run now or
 for a report. Exits non-zero when anything was refused.
+
+## Local backups
+
+`python valkama.py backup` shows the last verification. Use `--now` for an
+immediate check or `--if-due` for a scheduled pass. See
+[daily recovery points](store-upgrades.md#daily-recovery-points) for automatic
+checks, retention and restoring a task with its images.
+
+## Tunnel registration
+
+For a ChatGPT tunnel profile whose launcher arguments are currently just `mcp`,
+append `--via-tunnel`. For example, `valkama mcp` becomes
+`valkama mcp --via-tunnel`. Keep the launcher path and its quoting.
+
+If the profile already uses `mcp --read-space KEY`, keep those arguments to
+preserve access to that space alone. The combined command
+`valkama mcp --read-space KEY --via-tunnel` also keeps the same read scope
+and skips the counter. See [Read scope](#read-scope) for the available tools.
+
+New Planning write records from the unrestricted tunnel registration carry the tunnel label. Successful Planning and Analytics
+reads increment a local counter for the UTC minute when the call finished. That
+counter stores only the minute and total. If the database is busy, the process
+tries to record the missed increment separately in a `.tunnel-misses-…` file
+beside the database. It holds UTC minutes and counts for that store. The file
+is local diagnostic history and is not part of a database restore. Missing
+reads are a lower bound. A zero count cannot confirm that the tunnel was idle.
+Static module discovery and the restricted `--read-space` process leave
+the counter untouched.
+
+Use a dedicated registration to measure ChatGPT work separately. Calls from any
+client sharing it contribute to the same figures. The flag grants no permissions
+and supplies no token count or model runtime. When a running front follows a
+release that reports the option as unknown, it warns on stderr and serves that
+release without labeling its writes. To start an older launcher directly, use
+its original `mcp` command.
+
+## Read scope
+
+Start `python valkama.py mcp --read-space DEMO` only for an existing space
+whose titles can be shared. Configure the command outside the client session.
+The process opens the primary store read-only, binds to the space identity at
+startup, and checks the identity on every lookup. It offers only
+`get_work_item` with `id` and `search_work_items` with `q`. Results contain
+reference, title, state key, priority and revision. Titles are user text.
+No descriptions, links, session data or paths are fetched by these calls.
+
+This restricts that stdio process. It cannot protect the database from a
+client with its own access to the filesystem, local HTTP service or unrestricted
+launcher. Run the regular launcher for clients that need a full board.

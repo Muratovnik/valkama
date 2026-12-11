@@ -84,6 +84,7 @@ export const PAUSES_SECTION = 'pauses'
 export const CONTEXT_SECTION = 'context_composition'
 export const TIMELINE_SECTION = 'timeline'
 export const WAITS_SECTION = 'waits'
+export const MCP_ACTIVITY_SECTION = 'mcp_activity'
 export const TIMELINE_SCOPES = ['session', 'item', 'items', 'goal'] as const
 export type TimelineScope = (typeof TIMELINE_SCOPES)[number]
 
@@ -105,6 +106,7 @@ export type AnalyticsSection =
   | typeof CONTEXT_SECTION
   | typeof TIMELINE_SECTION
   | typeof WAITS_SECTION
+  | typeof MCP_ACTIVITY_SECTION
 
 /**
  * What the side panel over the page shows, while it is open: one value of a dimension, its id or
@@ -171,6 +173,7 @@ const isSection = (value: unknown): value is AnalyticsSection =>
   value === CONTEXT_SECTION ||
   value === TIMELINE_SECTION ||
   value === WAITS_SECTION ||
+  value === MCP_ACTIVITY_SECTION ||
   isQuotaSection(value) ||
   isUsageDimension(value)
 
@@ -398,6 +401,25 @@ export function analyticsPageAddress(view: AnalyticsView): string {
     scope: { kind: 'global' },
     state: writeAddress(view),
   })
+}
+
+/** A card or session opens the same write records over the days its counts cover. */
+export function mcpActivityAddress(
+  dimension: 'work_item' | 'executor',
+  value: string,
+  first: string | null,
+  last: string | null,
+): string | null {
+  const period = timelineDays(first, last)
+  if (!period || value.includes(',')) return null
+  const view = {
+    ...DEFAULT_VIEW,
+    ...period,
+    by: MCP_ACTIVITY_SECTION,
+    open: true,
+    filters: { [dimension]: [value] },
+  } as const
+  return addressFits(view) ? analyticsPageAddress(view) : null
 }
 
 /** The same Analytics section is reached from links on cards, sessions and goals. */

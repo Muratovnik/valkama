@@ -169,6 +169,7 @@ function wordOf(field: InputRequestField) {
             :field="field"
             :note="notes[field.id]"
             :own="own[field.id]"
+            :results="request.option_results?.[field.id]"
             :value="answers[field.id]"
           />
           <RequestFieldAnswer
@@ -179,6 +180,7 @@ function wordOf(field: InputRequestField) {
             :field="child"
             :note="notes[child.id]"
             :own="own[child.id]"
+            :results="request.option_results?.[child.id]"
             :value="answers[child.id]"
           />
         </div>

@@ -23,6 +23,7 @@ from . import (
     participation,
     read_model,
     service,
+    standing,
     states,
 )
 
@@ -64,7 +65,15 @@ def planning_payload(
     # Each row names its parent by reference, one statement for them all: another
     # space's card stands under a parent this read does not hold.
     parents = read_model.parent_references(conn, (item["parent_id"] for item in items))
+    timings = standing.work_times(conn, [item["work_item_id"] for item in items if item["open"]])
     for item in items:
+        if item["open"]:
+            entered, activity = timings[item["work_item_id"]]
+            # An accepted open container derives its standing from its children.
+            item["timing"] = {
+                "state_since": entered if item["state"] else None,
+                "last_activity_at": activity,
+            }
         item["parent"] = parents.get(str(item["parent_id"])) if item["parent_id"] else None
     links, ends = _links(conn, items)
     workflow = chosen.pop("workflow")

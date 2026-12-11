@@ -25,7 +25,7 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
-from server import launcher, mcp_front
+from server import launcher, mcp_front, processes
 from server.mcp_front import Front, ManifestPins, Pin
 
 FAKE = Path(__file__).resolve().parent / "fixtures" / "fake_mcp_release.py"
@@ -48,11 +48,7 @@ def alive(pid: int) -> bool:
             return _winapi.GetExitCodeProcess(handle) == 259  # STILL_ACTIVE
         finally:
             _winapi.CloseHandle(handle)
-    try:
-        os.kill(pid, 0)
-    except OSError:
-        return False
-    return True
+    return processes.posix_running(pid)
 
 
 def wait_until(condition, *, seconds: float = 10.0) -> bool:
@@ -92,11 +88,13 @@ class FrontTestCase(unittest.TestCase):
         *,
         busy_retry_seconds: float = mcp_front.BUSY_RETRY_SECONDS,
         read_pin: Callable[[], Pin | None] | None = None,
+        via_tunnel: bool = False,
     ) -> Front:
         self.pin = pin
         front = Front(
             self.out,
             read_pin=read_pin or (lambda: self.pin),
+            via_tunnel=via_tunnel,
             start_timeout=20.0,
             stop_timeout=1.0,
             busy_retry_seconds=busy_retry_seconds,
@@ -160,6 +158,17 @@ class FrontTestCase(unittest.TestCase):
 
 
 class SwitchTests(FrontTestCase):
+    def test_tunnel_registration_follows_the_pin_and_warns_for_an_older_release(self) -> None:
+        front = self.front(self.release("current"), via_tunnel=True)
+        for release in (self.release("legacy", predates_tunnel=True), self.release("next")):
+            self.switch(front, release)
+            self.assertEqual(release.label, self.payload(self.call(front))["release"])
+        self.assertEqual(
+            [["mcp", "--via-tunnel"], ["mcp"], ["mcp", "--via-tunnel"]],
+            [record["argv"] for record in self.events("start")],
+        )
+        self.assertTrue(any("cannot mark tunnel writes" in report for report in self.reports))
+
     def test_a_switch_happens_between_requests_and_the_old_release_is_gone(self) -> None:
         old, new = self.release("old"), self.release("new")
         front = self.front(old)
