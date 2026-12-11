@@ -350,12 +350,21 @@ test('a chain’s section reaches its list with no chart in the way', async ({ p
   await showChain(page)
   const section = page.locator('.drawer section.chain')
   await expect(section).toBeVisible()
-  // Between the map and the list: the figures, a verdict, one action and a heading.
+  // The blockers stand between the map and the list. The remaining figures, verdict,
+  // action and heading still fit in the compact gap without the chart.
   const mapEnd = await section
     .locator('.branch-map')
     .evaluate((map) => map.getBoundingClientRect().bottom)
   const firstRow = await topOf(section.locator('.chain-row').first())
-  expect(firstRow - mapEnd).toBeLessThanOrEqual(140)
+  const blockers = section.locator('.chain-blockers')
+  await expect(blockers).toBeVisible()
+  const bounds = await blockers.evaluate((node) => {
+    const { top, bottom, height } = node.getBoundingClientRect()
+    return { top, bottom, height }
+  })
+  expect(bounds.top).toBeGreaterThanOrEqual(mapEnd)
+  expect(bounds.bottom).toBeLessThanOrEqual(firstRow)
+  expect(firstRow - mapEnd - bounds.height).toBeLessThanOrEqual(140)
   await expect(section.locator('.chain-chart')).toHaveCount(0)
   // The scope and the way to the graph ride one row, the tab's first, above the map.
   const scope = await section.locator('.chain-scope').boundingBox()
