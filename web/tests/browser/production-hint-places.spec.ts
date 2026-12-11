@@ -191,7 +191,7 @@ for (const width of [1440, 1024]) {
       await page.getByRole('radio', { name: 'List', exact: true }).click()
       await expect(page.locator('main table')).toBeVisible()
       // A mark's name stood under it, over the row after its own.
-      const list = await sweep(page, page.locator('main'), LIST_ROWS)
+      const list = await sweep(page, page.locator(LIST_ROWS.holder), LIST_ROWS)
       expect(list.placed.length).toBeGreaterThan(0)
       expect(list.covered).toEqual([])
     })

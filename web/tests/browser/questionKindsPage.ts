@@ -196,7 +196,10 @@ export async function openKinds(
   await expect(opened.drawer).toHaveCount(0)
   await press(page.getByRole('button', { name: /^(?:Needs my answer|Ждут моего ответа)/u }))
   const dialog = page.getByRole('dialog', { name: /^(?:Needs my answer|Ждут моего ответа)$/u })
-  const record = (prompt: string) => dialog.locator('.request-card').filter({ hasText: prompt })
+  const record = (prompt: string) =>
+    dialog.locator('.request-card').filter({
+      has: page.locator('.request-prompt').getByText(prompt, { exact: true }),
+    })
   return { ...opened, dialog, record }
 }
 

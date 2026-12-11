@@ -152,19 +152,25 @@ for (const width of WIDTHS) {
   }) => {
     const { foot, head, scroller } = await openReview(page, width)
     const panel = await box(scroller)
-    for (const share of [0.3, 0.6]) {
-      await scroller.evaluate((node, part) => {
+    const scrollTo = async (share: number) => {
+      const scrollTop = await scroller.evaluate((node, part) => {
         node.scrollTop = node.scrollHeight * part
+        return node.scrollTop
       }, share)
       await expect(head).toBeInViewport()
       await expect(foot).toBeInViewport()
       const top = await box(head)
       const bottom = await box(foot)
       expect(top.y).toBeGreaterThanOrEqual(panel.y)
-      expect(top.y).toBeLessThan(panel.y + panel.height / 3)
+      expect(top.y + top.height).toBeLessThan(bottom.y)
       expect(bottom.y + bottom.height).toBeCloseTo(panel.y + panel.height, -1)
       await expect(foot.getByRole('button', { name: 'Send', exact: true })).toBeInViewport()
+      return { headTop: top.y, scrollTop }
     }
+    const first = await scrollTo(0.3)
+    const second = await scrollTo(0.6)
+    expect(second.scrollTop).toBeGreaterThan(first.scrollTop)
+    expect(second.headTop).toBeCloseTo(first.headTop, 0)
   })
 
   test(`what has focus is never under the head or the foot, at ${width}`, async ({ page }) => {

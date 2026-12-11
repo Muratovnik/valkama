@@ -161,8 +161,7 @@ test('on finished work whoever last held it is the way back to the session', asy
   await openCard(page, { closed: true })
   const past = page.locator('.drawer .card-holder')
   await expect(past).toContainText('Previously responsible')
-  await expect(past.getByRole('button')).toHaveAttribute(
-    'aria-label',
+  await expect(past.locator('button.open-action')).toHaveAccessibleName(
     new RegExp(IN_VSCODE.slice(0, 8), 'u'),
   )
 })

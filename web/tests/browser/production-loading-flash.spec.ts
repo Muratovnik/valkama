@@ -92,7 +92,7 @@ async function switchBoard(page: Page, read: Read): Promise<LoadingWatch> {
   await expect(
     page.locator('.workspace-stage .platform-state-panel[aria-busy="true"]'),
   ).toHaveCount(0)
-  await expect(page.locator('.work-item-board')).toBeVisible()
+  await expect(page.getByText('No tasks in this space yet.', { exact: true })).toBeVisible()
   await read.stood?.()
   return watched()
 }

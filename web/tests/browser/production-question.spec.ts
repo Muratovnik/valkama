@@ -269,7 +269,7 @@ test('a held selection or note is a draft the guard asks about', async ({ page }
   await close.click()
   const band = drawer.getByText(/answer/iu).first()
   await expect(band).toBeVisible()
-  await drawer.getByRole('button', { name: /keep/iu }).click()
+  await drawer.getByRole('button', { name: 'Keep editing', exact: true }).click()
   await expect(card.getByRole('radio', { name: 'Move them', exact: true })).toBeChecked()
   await close.click()
   await drawer.getByRole('button', { name: /discard/iu }).click()

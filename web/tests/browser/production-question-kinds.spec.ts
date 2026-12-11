@@ -313,7 +313,9 @@ for (const locale of ['ru', 'en'] as const)
       }
       // The last answer asks first, and the row keeps its boxes while it asks.
       const moved = records.filter({
-        hasText: /(?:moves this task into|переносит эту задачу в) MAIN-3/u,
+        has: page
+          .locator('.request-prompt')
+          .getByText(/(?:moves this task into|переносит эту задачу в) MAIN-3\b/u),
       })
       await moved.getByRole('button', { name: /^(?:Не делать|Don’t do)$/u }).click()
       await expect(moved.getByRole('alert')).toBeVisible()

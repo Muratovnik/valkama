@@ -32,6 +32,7 @@ const RAIL = [
 ] as const
 /** The board's action, whose label the narrow window hides behind its sign. */
 const ACTION = { control: 'button.workspace-action', label: '.workspace-action-text' } as const
+const CREATE_HINT = 'Create a task · N while a task has focus'
 
 const boxOf = (locator: Locator): Promise<Box> =>
   locator.evaluate((node) => {
@@ -96,15 +97,19 @@ const laidFrom = (anchor: Locator) =>
   })
 
 /** Shows the hint of `control` and reads where it stands, after checking no words were laid. */
-async function hiddenHint(page: Page, { control, label }: { control: string; label: string }) {
+async function hiddenHint(
+  page: Page,
+  { control, label }: { control: string; label: string },
+  hintText?: string,
+) {
   const element = page.locator(control).first()
   const words = await element.locator(label).textContent()
   await rest(page, element)
   await expect(page.locator('.whole-text'), `${control}: no words laid over it`).toHaveCount(0)
   const hint = page.locator('.tooltip-hint')
-  // The hint is its own tooltip and says the hidden words once.
+  // The hint either supplies the hidden name or explains how to use the action.
   await expect(hint, control).toHaveAttribute('role', 'tooltip')
-  await expect(hint, control).toHaveText(words?.trim() ?? '')
+  await expect(hint, control).toHaveText(hintText ?? words?.trim() ?? '')
   const [own, shown] = await Promise.all([boxOf(element), boxOf(hint)])
   expect(overlaps(own, shown), `${control}: over its own element`).toBe(false)
   return { own, shown }
@@ -178,7 +183,7 @@ test.describe('at 360px, where the rail is its icons and the action its sign', (
       )
     }
     // A name stands under its icon.
-    const { own, shown } = await hiddenHint(page, ACTION)
+    const { own, shown } = await hiddenHint(page, ACTION, CREATE_HINT)
     expect(shown.top, `${ACTION.control}: under it`).toBeGreaterThanOrEqual(own.bottom)
   })
 
@@ -198,12 +203,15 @@ test.describe('at 1280px, where every label stands whole', () => {
 
   // Both selectors are shown present in this file: the hint where a label is hidden at 360px,
   // the whole words where the sweep below lays them over a cut title.
-  test('a control whose label stands whole shows no hint', async ({ page }) => {
-    for (const { control } of [...RAIL, ACTION]) {
+  test('visible rail labels need no hint and Create explains its shortcut', async ({ page }) => {
+    for (const { control } of RAIL) {
       await rest(page, page.locator(control).first())
       await expect(page.locator('.whole-text'), control).toHaveCount(0)
       await expect(page.locator('.tooltip-hint'), control).toHaveCount(0)
     }
+    await rest(page, page.locator(ACTION.control))
+    await expect(page.locator('.whole-text')).toHaveCount(0)
+    await expect(page.getByRole('tooltip')).toHaveText(CREATE_HINT)
   })
 
   test('the whole words of a cut text start on a letter of its words a reader sees', async ({
