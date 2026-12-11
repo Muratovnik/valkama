@@ -18,12 +18,17 @@ const { t } = useI18n()
 const draftScope = ref<TimelineScope | 'all'>(props.allowAll ? 'all' : 'session')
 const draftReferences = ref('')
 const refused = ref(false)
-const inputLabel = computed(() =>
-  t(
-    draftScope.value === 'session'
-      ? 'analytics.timeline.sessionId'
-      : 'analytics.timeline.references',
-  ),
+const inputLabel = computed(() => {
+  if (draftScope.value === 'session') return t('analytics.timeline.sessionId')
+  if (draftScope.value === 'goal') return t('analytics.timeline.goal')
+  if (draftScope.value === 'item') return t('analytics.timeline.reference')
+  return t('analytics.timeline.references')
+})
+const inputHint = computed(() =>
+  draftScope.value === 'items' ? t('analytics.timeline.list') : inputLabel.value,
+)
+const shortHint = computed(() =>
+  draftScope.value === 'session' ? t('analytics.timeline.shortId') : inputLabel.value,
 )
 const inputError = computed(() =>
   refused.value ? t('analytics.timeline.invalidScope') : undefined,
@@ -82,10 +87,18 @@ function show() {
       v-model="draftReferences"
       class="timeline-references"
       :label="inputLabel"
+      :placeholder="inputHint"
+      :short-placeholder="shortHint"
       :error="inputError"
+      hide-label
       @update:model-value="refused = false"
     />
-    <VButton type="submit">{{ applyLabel }}</VButton>
+    <VButton
+      class="timeline-submit"
+      type="submit"
+      variant="primary"
+      >{{ applyLabel }}</VButton
+    >
   </form>
 </template>
 
@@ -93,17 +106,25 @@ function show() {
 .timeline-selection {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
-  align-items: end;
+  gap: var(--space-2);
+  align-items: start;
   min-width: 0;
-  padding: var(--space-3);
-  background: var(--color-surface);
-  border-radius: var(--radius-card);
+  container: timeline-form / inline-size;
 }
 
 .timeline-references {
   flex: 1 1 14rem;
   min-width: 0;
-  max-width: 32rem;
+}
+
+/* Keep the choice and reference on one line on phones. Submit uses the next full line. */
+@container timeline-form (width < 32rem) {
+  .timeline-references {
+    flex-basis: 7rem;
+
+    & + .timeline-submit {
+      flex-basis: 100%;
+    }
+  }
 }
 </style>

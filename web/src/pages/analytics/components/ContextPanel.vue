@@ -18,7 +18,7 @@
  * A skill's row says under its name, on a line apart from the row's own calls, what requests cost
  * while it ran, outside every sum; under the
  * skill listing, a third level gives each skill's share of the list, computed when it is read.
- * The rows a turn still running wrote say «running», and a note over the figures says the session
+ * The rows a turn still running wrote say «running», and the section help explains why the session
  * is still open; while reading the runs again has not come to the end, a note says how far it
  * has come and «Not attributed» says why it holds the rest.
  *
@@ -34,7 +34,7 @@
  * `source`, `listing`, `share`, `rest`, `unattributed`) with `data-klass`, its class; a figure is
  * `data-figure`, its column; what a row says of itself under its name is `data-part="detail"`, and
  * a skill's window `data-part="window"`; the notes are
- * `data-note` (`partial`, `provisional`).
+ * `data-note` (`partial`). Open-session details belong in the section help.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -113,11 +113,12 @@ const cost = (figures: ContextFigures) => usageWords.cost(dollars(figures))
    there. A caveat fills nothing in (`analyticsWords.test.ts`), so the «ⓘ» names it as written. */
 const unattributedName = computed(() => className('unattributed'))
 
-const about = computed(() =>
-  ['basis', 'share', 'window', 'listing', 'unattributed', 'cost'].map((key) =>
+const about = computed(() => [
+  ...['basis', 'share', 'window', 'listing', 'unattributed', 'cost'].map((key) =>
     t(`analytics.context.about.${key}`),
   ),
-)
+  ...(composition.value?.running ? [t('analytics.context.provisional')] : []),
+])
 
 /** How far reading the runs again has come, while some still wait. */
 const partialNote = computed(() => {
@@ -371,13 +372,6 @@ const showTable = () => table.value?.reveal()
               data-note="partial"
             >
               {{ partialNote }}
-            </p>
-            <p
-              v-if="composition.running"
-              class="context-note"
-              data-note="provisional"
-            >
-              {{ t('analytics.context.provisional') }}
             </p>
             <p class="context-figures">
               <span class="context-figure">

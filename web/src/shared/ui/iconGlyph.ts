@@ -53,6 +53,7 @@ import {
   FileText,
   Filter,
   Flag,
+  GripVertical,
   Hand,
   Info,
   Italic,
@@ -222,6 +223,8 @@ const ICONS: Record<string, Component> = {
   'settings-2': Settings,
   'language': Languages,
   'menu': Menu,
+  // A drag handle that also opens the move commands.
+  'grip-vertical': GripVertical,
   'message-square': MessageSquare,
   // Zooming the timeline's tracks out, beside its «+».
   'minus': Minus,

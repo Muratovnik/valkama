@@ -19,7 +19,7 @@
  *   (`ValueFigures`'s `room`);
  * - for a task, its figures of all time, the agents' time and the cost, as its card reads and
  *   says them and by the card's names for them (`useTaskAllTime`): a goal's or a stage's of its whole tree,
- *   the agents' time the card's «Agent time», never its «Work on the clock»; for an executor, its
+ *   the agents' time the card's «Agent time», never its «Time spent»; for an executor, its
  *   session's, as the card's Agents tab reads them, with the time its agents waited for their own
  *   background work beside the agents' time under its own word, «Background», in none of the
  *   figures and with what it is in the block's «ⓘ» (`useSessionAllTime`);

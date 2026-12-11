@@ -21,6 +21,7 @@ const iconMap: Record<ControlIconName, IconName> = {
   'codex': 'codex',
   'claude': 'claude',
   'client': 'sessions',
+  'filters': 'filters',
   // Back to where a thing last was, and a choice that does nothing.
   'last-place': 'refresh',
   'off': 'waiting',

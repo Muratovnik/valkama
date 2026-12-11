@@ -4,7 +4,7 @@
  * of the page as the page names a period, and another period chosen is named instead; under them
  * the task's figures of all time, its agents' time and its cost, are the very figures the task's
  * card says in its line, by the same names, since both are one read said one way: the agents'
- * time is the card's «Agent time», never its «Work on the clock». A session's panel says its
+ * time is the card's «Agent time», never its «Time spent». A session's panel says its
  * figures of all time as the card's Agents tab reads them, with how long its agents waited for
  * their own background work beside the agents' time under its own word, and neither those nor the
  * period's figures and share count that wait as work.

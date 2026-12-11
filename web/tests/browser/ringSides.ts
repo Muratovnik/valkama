@@ -26,31 +26,48 @@ async function ringSides(page: Page, ringed: Locator) {
   }
   const picture = await page.screenshot({ clip: area })
   const shot = picture.toString('base64')
+  // Chromium can expose Highlight as a translucent colour. A PNG contains that ink
+  // composited over each mark or the canvas. Measure the actual backdrop at each pixel.
+  const background = await page.screenshot({
+    clip: area,
+    style: '[data-mark="ring"] { visibility: hidden !important; }',
+  })
   return page.evaluate(
-    async ({ at, color, mark, source }) => {
+    async ({ at, color, mark, source, under }) => {
       const image = new Image()
       image.src = `data:image/png;base64,${source}`
       await image.decode()
+      const base = new Image()
+      base.src = `data:image/png;base64,${under}`
+      await base.decode()
       const canvas = document.createElement('canvas')
       canvas.width = image.width
       canvas.height = image.height
       const brush = canvas.getContext('2d', { willReadFrequently: true })
       if (!brush) return null
-      // The ring's colour as the screen paints it, whatever form it computes to.
+      // Paint the system ink over the sampled backdrop, using the browser's own
+      // alpha blending. A covered or missing ring must never count as a matching side.
+      brush.drawImage(base, 0, 0)
+      const behind = brush.getImageData(0, 0, image.width, image.height).data
       brush.fillStyle = color
-      brush.fillRect(0, 0, 1, 1)
-      const ring = [...brush.getImageData(0, 0, 1, 1).data]
+      brush.fillRect(0, 0, image.width, image.height)
+      const expected = brush.getImageData(0, 0, image.width, image.height).data
       brush.drawImage(image, 0, 0)
       const { data } = brush.getImageData(0, 0, image.width, image.height)
+      function isRing(index: number) {
+        let off = 0
+        let difference = 0
+        for (let channel = index; channel < index + 3; channel += 1) {
+          off += Math.abs(data[channel] - expected[channel])
+          difference += Math.abs(data[channel] - behind[channel])
+        }
+        return off < 60 && difference >= 20
+      }
       const sides = { bottom: 0, left: 0, right: 0, top: 0 }
       for (let y = 0; y < image.height; y += 1)
         for (let x = 0; x < image.width; x += 1) {
           const index = (y * image.width + x) * 4
-          const off = [0, 1, 2].reduce(
-            (sum, channel) => sum + Math.abs((data[index + channel] ?? 0) - (ring[channel] ?? 0)),
-            0,
-          )
-          if (off >= 60) continue
+          if (!isRing(index)) continue
           const middle = { x: at.x + x + 0.5, y: at.y + y + 0.5 }
           if (middle.y < mark.top) sides.top += 1
           else if (middle.y > mark.bottom) sides.bottom += 1
@@ -59,7 +76,7 @@ async function ringSides(page: Page, ringed: Locator) {
         }
       return sides
     },
-    { at: area, color, mark: box, source: shot },
+    { at: area, color, mark: box, source: shot, under: background.toString('base64') },
   )
 }
 

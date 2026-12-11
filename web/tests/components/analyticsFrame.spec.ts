@@ -331,7 +331,9 @@ describe('the bar', () => {
     })
     const page = await mountAnalytics({}, 'ru')
     expect(page.get('.analytics-bar-fresh').text()).toBe('Записей нет')
-    expect(page.get('.analytics-refresh').text()).toBe('Обновить')
+    const refresh = page.get('.analytics-refresh')
+    expect(refresh.attributes('aria-label')).toBe('Обновить')
+    expect(refresh.text()).toBe('')
     expect(page.get('.analytics-filter-add input').attributes('placeholder')).toBe(
       'Добавить фильтр',
     )

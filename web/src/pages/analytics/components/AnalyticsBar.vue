@@ -21,7 +21,7 @@
  * kept. A read again that failed says so in words before the age (`RefreshFailed`).
  *
  * A line with no room for all of that gives up what matters least first, and never runs past its
- * end: the words of its buttons go first, the read again then said by its icon, then the room
+ * end: the filter shortens its placeholder, then the room
  * between its parts narrows, then the age is said by its span, «● 15 s», in the room of the widest
  * span, and then a failure's retry gives up its own word, the failure's words then being the retry
  * (`RefreshFailed`). Past all of that a span's name is cut at its end, its hint saying it whole.
@@ -209,7 +209,7 @@ const freshHint = computed(() =>
         :short="short"
       />
     </template>
-    <template #end="{ cell, held, short }">
+    <template #end="{ cell, held }">
       <RefreshFailed
         class="analytics-bar-failed"
         :brief="brief"
@@ -248,17 +248,17 @@ const freshHint = computed(() =>
         </span>
       </p>
       <VButton
-        v-tooltip.clipped="t('analytics.frame.refresh')"
+        v-tooltip.name="t('analytics.frame.refresh')"
         class="analytics-refresh"
         size="compact"
-        :class="{ 'analytics-refresh-short': short }"
+        :aria-label="t('analytics.frame.refresh')"
+        icon
         @click="emit('refresh')"
       >
         <VIcon
           name="refresh"
           :size="16"
         />
-        <span class="analytics-refresh-words">{{ t('analytics.frame.refresh') }}</span>
       </VButton>
     </template>
     <template #under>
@@ -407,19 +407,6 @@ const freshHint = computed(() =>
   .analytics-bar-fresh-cell.analytics-bar-fresh-live::before {
     padding-inline-start: calc(1em + var(--space-2) + 2 * var(--space-1));
   }
-}
-
-/* A short bar (`short`) says the read again by its icon. Its words stay in the button for
-   assistive technology, hidden from sight, and its hint names it. They are hidden by this rule
-   rather than the shared `.visually-hidden`, which a hint never counts as cut (`textIsClipped`):
-   under that class the short bar's button lost its hint. */
-.analytics-refresh-short .analytics-refresh-words {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  white-space: nowrap;
-  overflow: hidden;
-  clip-path: inset(50%);
 }
 
 /* That the period reads itself again: the sign of the hint's words, not their meaning, a disc

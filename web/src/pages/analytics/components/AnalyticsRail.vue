@@ -20,11 +20,11 @@
  * On a screen too narrow for the rail beside the panel the rail is the whole screen, a list whose
  * entries each lead on to their section, which their chevron says.
  */
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useStorage } from '@vueuse/core'
-import { useSortable } from '@vueuse/integrations/useSortable'
+import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable'
 
 import RailTile from '@/pages/analytics/components/RailTile.vue'
 import type { RailTileModel } from '@/pages/analytics/composables/useRailTiles.ts'
@@ -32,8 +32,11 @@ import type { RailTileModel } from '@/pages/analytics/composables/useRailTiles.t
 import { isQuotaSection, OVERVIEW } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsSection } from '@/shared/api/analyticsAddress.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
+import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = defineProps<{
   /** The rail's name to a reader. */
@@ -74,12 +77,6 @@ function chartOf(section: AnalyticsSection) {
   return isQuotaSection(section) ? ('window' as const) : ('shares' as const)
 }
 
-const editing = ref(false)
-const editLabel = computed(() =>
-  t(editing.value ? 'analytics.rail.done' : 'analytics.rail.reorder'),
-)
-const isFirst = (index: number) => index === 0
-const isLast = (index: number) => index === sectionOrder.value.length - 1
 const stored = useStorage<string[]>('valkama-analytics-section-order', [])
 const sectionById = computed(() => new Map(props.sections.map((entry) => [entry.value, entry])))
 const fullOrder = computed(() => {
@@ -117,8 +114,8 @@ function announce(index: number) {
     })
 }
 
-const sortable = useSortable(listElement, sectionOrder, {
-  disabled: true,
+useSortable(listElement, sectionOrder, {
+  direction: 'vertical',
   handle: '.rail-order-grip',
   onEnd(event) {
     const index = event.newIndex
@@ -127,21 +124,44 @@ const sortable = useSortable(listElement, sectionOrder, {
     }
   },
 })
-watch(editing, (value) => sortable.option('disabled', !value))
+function actionsAt(index: number): MenuEntry[] {
+  return [
+    {
+      key: 'up',
+      kind: 'action',
+      label: t('analytics.rail.earlier'),
+      icon: 'arrow-up',
+      disabled: index === 0,
+      select: () => move(index, index - 1),
+    },
+    {
+      key: 'down',
+      kind: 'action',
+      label: t('analytics.rail.later'),
+      icon: 'arrow-down',
+      disabled: index === sectionOrder.value.length - 1,
+      select: () => move(index, index + 1),
+    },
+    {
+      key: 'reset',
+      kind: 'action',
+      label: t('analytics.rail.reset'),
+      icon: 'reopen',
+      disabled: fullOrder.value.every((value, at) => props.sections[at]?.value === value),
+      select: () => {
+        const moved = sectionOrder.value[index]
+        stored.value = []
+        announce(sectionOrder.value.indexOf(moved))
+      },
+    },
+  ]
+}
 
-function move(index: number, by: -1 | 1, event: MouseEvent) {
-  const to = index + by
+/** The handle menu and the drag write the same visible order, without opening a section. */
+function move(index: number, to: number) {
   if (to < 0 || to >= sectionOrder.value.length) return
-  const ordered = [...sectionOrder.value]
-  const [picked] = ordered.splice(index, 1)
-  ordered.splice(to, 0, picked)
-  sectionOrder.value = ordered
-  const button = event.currentTarget
-  const focused = button instanceof HTMLElement && document.activeElement === button
-  void nextTick(() => {
-    announce(to)
-    if (focused && document.activeElement !== button) placeFocus(button)
-  })
+  moveArrayElement(sectionOrder, index, to)
+  void nextTick(() => announce(to))
 }
 
 /**
@@ -181,22 +201,6 @@ defineExpose({ focusSelected })
     :aria-label="label"
     data-analytics-rail
   >
-    <div class="rail-tools">
-      <VButton
-        class="rail-order-toggle"
-        variant="text"
-        size="compact"
-        @click="editing = !editing"
-      >
-        {{ editLabel }}
-      </VButton>
-    </div>
-    <p
-      v-if="editing"
-      class="rail-order-help"
-    >
-      {{ t('analytics.rail.instructions') }}
-    </p>
     <span
       class="visually-hidden"
       role="status"
@@ -212,46 +216,9 @@ defineExpose({ focusSelected })
       <li
         v-for="(section, index) in entries"
         :key="section.value"
+        class="rail-order-row reveal-row"
       >
-        <div
-          v-if="editing"
-          class="rail-order-row"
-        >
-          <span
-            class="rail-order-grip"
-            aria-hidden="true"
-          >
-            <VIcon
-              name="menu"
-              :size="16"
-            />
-          </span>
-          <span class="rail-order-name">{{ section.label }}</span>
-          <VButton
-            variant="ghost"
-            size="compact"
-            :aria-label="t('analytics.rail.earlier', { name: section.label })"
-            :aria-disabled="isFirst(index)"
-            icon
-            @click="move(index, -1, $event)"
-            ><VIcon
-              name="arrow-up"
-              :size="16"
-          /></VButton>
-          <VButton
-            variant="ghost"
-            size="compact"
-            :aria-label="t('analytics.rail.later', { name: section.label })"
-            :aria-disabled="isLast(index)"
-            icon
-            @click="move(index, 1, $event)"
-            ><VIcon
-              name="arrow-down"
-              :size="16"
-          /></VButton>
-        </div>
         <button
-          v-else
           type="button"
           class="analytics-rail-entry row-state boxed"
           :data-section="section.value"
@@ -295,11 +262,34 @@ defineExpose({ focusSelected })
             :tile="section.tile"
           />
         </button>
+        <div class="rail-order-tools reveal">
+          <VMenu
+            :entries="actionsAt(index)"
+            :label="t('analytics.rail.move', { name: section.label })"
+          >
+            <template #trigger>
+              <VButton
+                v-tooltip.name="t('analytics.rail.move', { name: section.label })"
+                class="rail-order-grip"
+                variant="ghost"
+                size="compact"
+                :aria-label="t('analytics.rail.move', { name: section.label })"
+                icon
+              >
+                <VIcon
+                  name="grip-vertical"
+                  :size="16"
+                />
+              </VButton>
+            </template>
+          </VMenu>
+        </div>
       </li>
     </ul>
   </nav>
 </template>
 
+<style scoped src="@/shared/ui/reveal.css"></style>
 <style scoped src="@/shared/ui/rowStates.css"></style>
 
 <style scoped>
@@ -338,45 +328,21 @@ defineExpose({ focusSelected })
   }
 }
 
-.rail-tools {
-  display: flex;
-  justify-content: flex-start;
-  margin-block-end: var(--space-2);
-}
-
-.rail-order-help {
-  max-inline-size: 24ch;
-  margin: 0 0 var(--space-3);
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-}
-
 .rail-order-row {
-  display: flex;
-  gap: var(--space-1);
-  align-items: center;
-  padding: var(--space-1) var(--space-2);
-  background: var(--color-surface-muted);
-  border-radius: var(--radius-card);
-}
-
-.rail-order-name {
-  flex: 1;
+  position: relative;
   min-inline-size: 0;
-  padding-block: var(--space-2);
-  font: var(--font-name);
-  overflow-wrap: anywhere;
 }
 
-.rail-order-grip {
-  display: grid;
-  flex: none;
-  place-items: center;
-  inline-size: var(--size-control-height);
-  min-block-size: var(--size-control-height);
-  color: var(--color-text-muted);
-  touch-action: none;
-  cursor: grab;
+.rail-order-tools {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: flex;
+
+  & .rail-order-grip {
+    touch-action: none;
+    cursor: grab;
+  }
 }
 
 .analytics-rail-list {
@@ -418,6 +384,7 @@ defineExpose({ focusSelected })
   gap: var(--space-1);
   align-items: center;
   min-width: 0;
+  padding-inline-end: var(--space-8);
 }
 
 /* The name keeps the room of its chosen weight, held by a copy no one sees or reads, so the

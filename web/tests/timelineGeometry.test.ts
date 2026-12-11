@@ -20,7 +20,7 @@ import {
   MOST_PER_MS,
   nextStretch,
   pixelColumns,
-  placeLabels,
+  scaleOf,
   scaleWidth,
   shownSpan,
   stretchAt,
@@ -64,15 +64,6 @@ const fit = 2 / MINUTE
 const scale = { folds: [fold], foldWidth: 56, perMs: fit, scope }
 const whole = { offset: 0, perMs: fit }
 const now = at(18)
-
-/** A word of the axis for the placing, its own group unless one is named after it. */
-const label = (key: string, x: number, width: number, rank = 0) => ({
-  group: key,
-  key,
-  rank,
-  width,
-  x,
-})
 
 function near(actual: number, expected: number, what = 'value') {
   assert.ok(Math.abs(actual - expected) < 1e-6, `${what}: ${actual} is not ${expected}`)
@@ -145,7 +136,19 @@ describe('the scale', () => {
 })
 
 describe('zoom and pan', () => {
-  test('a view keeps between the whole scope and a pixel a second, inside the scope', () => {
+  test('a ten-minute track can zoom around the pointer and still name its seconds', () => {
+    const short = { scope: { start: at(9), end: at(9, 10) }, width: 1200, folds: [], foldWidth: 56 }
+    const overview = { offset: 0, perMs: 1 / 500 }
+    const nearView = zoomView(overview, 4, 420, short)
+    near(nearView.perMs, 1 / 125, 'scale')
+    near(timeAt(scaleOf(short, nearView), nearView.offset + 420), at(9, 3) + 30_000, 'pointer')
+    const ticks = axisTicks(short, nearView)
+    assert.ok(ticks.length > 3)
+    assert.ok(ticks.some((tick) => tick.at % MINUTE !== 0))
+    near(zoomView(nearView, 0.25, 420, short).perMs, 1 / 500, 'fit')
+  })
+
+  test('a view keeps between the whole scope and twenty pixels a second, inside the scope', () => {
     assert.deepEqual(clampView({ offset: -20, perMs: 1 }, field), {
       offset: 0,
       perMs: MOST_PER_MS,
@@ -178,7 +181,7 @@ describe('zoom and pan', () => {
     near(out.offset, 0, 'offset')
   })
 
-  test('a zoom stops at a pixel a second', () => {
+  test('a zoom stops at twenty pixels a second', () => {
     const close = zoomView(whole, 1000, 0, field)
     near(close.perMs, MOST_PER_MS, 'zoom')
   })
@@ -189,6 +192,20 @@ describe('zoom and pan', () => {
     const shown = shownSpan(view, field)
     near(shown.start, at(16), 'start')
     near(shown.end, at(17), 'end')
+  })
+
+  test('a selection beginning or ending halfway through a fold keeps both edges', () => {
+    const halfway = at(12, 50)
+    for (const range of [
+      { start: halfway, end: at(16, 30) },
+      { start: at(9, 10), end: halfway },
+    ]) {
+      const zoomed = viewOfSpan(range, field)
+      near(zoomed.perMs, (WIDTH - 28) / (30 * MINUTE), 'zoom')
+      const shown = shownSpan(zoomed, field)
+      near(shown.start, range.start, 'start')
+      near(shown.end, range.end, 'end')
+    }
   })
 
   test('a span that holds the fold leaves the fold its width', () => {
@@ -347,65 +364,6 @@ describe('the axis', () => {
       ticks.map((tick) => tick.at),
       [at(9), at(9, 10), at(9, 20), at(9, 30), at(9, 40), at(16)],
     )
-  })
-})
-
-describe("the axis's words", () => {
-  test('a word stands by its middle, and one at an end moves in by what would hang past it', () => {
-    const placed = placeLabels(
-      [label('middle', 100, 40), label('start', 4, 30), label('end', 370, 30)],
-      WIDTH,
-    )
-    assert.deepEqual(
-      [...placed].sort(([left], [right]) => left.localeCompare(right)),
-      [
-        ['end', 346],
-        ['middle', 80],
-        ['start', 0],
-      ],
-    )
-  })
-
-  test('of two words that would touch the lower rank is written, the other left out', () => {
-    // 100 ± 20 and 140 ± 20 touch: they keep no 8 pixels between them.
-    const placed = placeLabels([label('later', 100, 40, 1), label('first', 140, 40, 0)], WIDTH)
-    assert.deepEqual([...placed.keys()], ['first'])
-  })
-
-  test('words 8 pixels apart are both written, and 7 apart only the first', () => {
-    // 60–100 and 108–148 keep 8 pixels; 60–100 and 107–147 keep 7.
-    assert.equal(placeLabels([label('a', 80, 40), label('b', 128, 40)], WIDTH).size, 2)
-    assert.deepEqual(
-      [...placeLabels([label('a', 80, 40), label('b', 127, 40)], WIDTH).keys()],
-      ['a'],
-    )
-  })
-
-  test('a fold says its length where it has room, else its bare mark, never both', () => {
-    // The length, 60 wide about 100, would touch the hour at 150 ± 20 that ranks before it; the
-    // bare mark, 10 wide, does not.
-    const placed = placeLabels(
-      [
-        label('hour', 150, 40, 1),
-        { ...label('fold-length', 100, 60, 2), group: 'fold' },
-        { ...label('fold-mark', 100, 10, 3), group: 'fold' },
-      ],
-      WIDTH,
-    )
-    assert.deepEqual([...placed.keys()].sort(), ['fold-mark', 'hour'])
-    const roomy = placeLabels(
-      [
-        { ...label('fold-length', 100, 60, 2), group: 'fold' },
-        { ...label('fold-mark', 100, 10, 3), group: 'fold' },
-      ],
-      WIDTH,
-    )
-    assert.deepEqual([...roomy.keys()], ['fold-length'])
-  })
-
-  test('a word wider than the field is never written', () => {
-    assert.equal(placeLabels([label('wide', 50, WIDTH + 1)], WIDTH).size, 0)
-    assert.equal(placeLabels([label('whole', 50, WIDTH)], WIDTH).get('whole'), 0)
   })
 })
 

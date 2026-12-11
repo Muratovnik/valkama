@@ -98,6 +98,14 @@ const state = computed(() => {
     return uiDegraded(true, updated.value, failed.value ? 'mcpActivity.stale' : undefined)
   return uiReady(true)
 })
+// Shared zero and scale across tools. The number beside each bar stays the primary value.
+const peakWrites = computed(() => {
+  let peak = 1
+  for (const tool of data.value?.tools ?? []) peak = Math.max(peak, tool.writes)
+  return peak
+})
+const toolWidth = (count: number) => `${(count / peakWrites.value) * 100}%`
+
 const measures = [
   ['writes', 'writes'],
   ['tunnel_writes', 'tunnel'],
@@ -264,7 +272,19 @@ defineExpose({ choices: computed(() => data.value?.choices) })
                     class="chart-cell"
                     data-numeric="true"
                   >
-                    {{ n(tool.writes) }}
+                    <span class="mcp-tool-count">
+                      <span
+                        class="mcp-tool-scale"
+                        aria-hidden="true"
+                      >
+                        <span
+                          class="mcp-tool-bar"
+                          data-part="tool-writes"
+                          :style="{ inlineSize: toolWidth(tool.writes) }"
+                        />
+                      </span>
+                      {{ n(tool.writes) }}
+                    </span>
                   </td>
                 </tr>
               </tbody>
@@ -423,5 +443,26 @@ defineExpose({ choices: computed(() => data.value?.choices) })
 
 .mcp-tool {
   overflow-wrap: anywhere;
+}
+
+.mcp-tool-count {
+  display: grid;
+  grid-template-columns: max-content minmax(4ch, 1fr);
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.mcp-tool-scale {
+  display: block;
+  inline-size: clamp(4rem, 18vw, 14rem);
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-control);
+}
+
+.mcp-tool-bar {
+  display: block;
+  block-size: var(--space-2);
+  background: var(--color-series-1);
+  border-radius: var(--radius-control);
 }
 </style>

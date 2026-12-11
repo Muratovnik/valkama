@@ -18,6 +18,15 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
+async function chooseMove(page: Awaited<ReturnType<typeof mountAnalytics>>, action: string) {
+  await page.get('button[aria-label="Move Overview"]').trigger('click')
+  await flushPromises()
+  const entries = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+  expect(entries.map((entry) => entry.textContent?.trim())).toContain(action)
+  entries.find((entry) => entry.textContent?.trim() === action)?.click()
+  await flushPromises()
+}
+
 describe('section order', () => {
   it('keeps the hidden project dimension in place when first reordering inside a project', async () => {
     const page = await mountAnalytics()
@@ -28,9 +37,7 @@ describe('section order', () => {
       expect(original).toContain('project')
       await page.setProps({ projectId: 'rover' })
       expect(order()).not.toContain('project')
-      await page.get('.rail-order-toggle').trigger('click')
-      await page.get('button[aria-label="Move Overview down"]').trigger('click')
-      await page.get('.rail-order-toggle').trigger('click')
+      await chooseMove(page, 'Move down')
       await page.setProps({ projectId: null })
       expect(order()).toEqual(['token_kind', 'overview', ...original.slice(2)])
     } finally {
@@ -41,11 +48,9 @@ describe('section order', () => {
   it('moves a section without navigating and restores the order when reopened', async () => {
     const page = await mountAnalytics()
     try {
-      await page.get('.rail-order-toggle').trigger('click')
-      await page.get('button[aria-label="Move Overview down"]').trigger('click')
+      await chooseMove(page, 'Move down')
       await flushPromises()
       expect(page.get('.analytics-rail [role="status"]').text()).toMatch(/Overview, position 2 of/u)
-      await page.get('.rail-order-toggle').trigger('click')
       const first = page.findAll('[data-section]').slice(0, 2)
       expect(first.map((entry) => entry.attributes('data-section'))).toEqual([
         'token_kind',
@@ -58,6 +63,8 @@ describe('section order', () => {
     const reopened = await mountAnalytics()
     try {
       expect(reopened.findAll('[data-section]')[0].attributes('data-section')).toBe('token_kind')
+      await chooseMove(reopened, 'Restore default order')
+      expect(reopened.get('[data-section]').attributes('data-section')).toBe('overview')
     } finally {
       reopened.unmount()
     }

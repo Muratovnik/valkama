@@ -358,7 +358,7 @@ watch(
   () => liveRefresh.restart(),
 )
 
-/** What an empty answer suggests: a longer period, and a filter taken out only when one is set. */
+/** Only a filtered result can suggest removing a filter. */
 const emptyDescription = computed(() => {
   if (!read.bounds.value) return t('analytics.period.incomplete')
   const filtered = Object.values(view.value.filters).some((values) => values?.length)
