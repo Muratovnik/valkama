@@ -10,7 +10,8 @@
 
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
 import { cancelListSchema } from '@/shared/api/inputRequestAction.ts'
-import { request, write } from '@/shared/api/planningApi.ts'
+import { request } from '@/shared/api/planningApi.ts'
+import { writeAcknowledged } from '@/shared/api/planningWriteAcknowledged.ts'
 
 /** What would close or be unblocked, even when the goal or stage has nothing open under it. */
 export async function fetchCancelPreview(id: string): Promise<CancelList> {
@@ -33,7 +34,7 @@ export async function deferWorkItem(input: {
   reason: string
   until: string
 }): Promise<void> {
-  await write('/api/planning/work-item/defer', { ...input })
+  await writeAcknowledged('/api/planning/work-item/defer', { ...input })
 }
 
 /** What a closing write leaves as the item's report: what was done, why, and what comes next. */
@@ -57,7 +58,7 @@ export async function cancelWorkItem(input: {
   reason?: string
 }): Promise<void> {
   const { id, summary, expectedRevision, ...transition } = input
-  await write('/api/planning/work-item/apply', {
+  await writeAcknowledged('/api/planning/work-item/apply', {
     id,
     summary,
     expected_revision: expectedRevision,
@@ -77,7 +78,7 @@ export async function confirmWorkItemClose(input: {
   ticks: readonly string[]
   summary?: ClosingSummary
 }): Promise<void> {
-  await write('/api/planning/work-item/apply', {
+  await writeAcknowledged('/api/planning/work-item/apply', {
     id: input.id,
     ...(input.ticks.length
       ? { checklist_ticks: input.ticks.map((item_id) => ({ item_id, done: true })) }

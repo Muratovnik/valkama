@@ -17,6 +17,7 @@ import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import { splitWorkItem } from '@/shared/api/planningDividingApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { useDialogWrite } from '@/shared/lib/useDialogWrite.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -27,7 +28,9 @@ const { t } = useI18n()
 
 const title = ref('')
 const chosen = ref<ReadonlySet<string>>(new Set())
-const busy = ref(false)
+const { acknowledge, busy, run, unconfirmed } = useDialogWrite(
+  () => props.open && props.item.work_item_id,
+)
 const error = ref('')
 const hintId = useId()
 
@@ -36,8 +39,8 @@ const takeable = computed(() => props.item.checklist.filter((step) => !step.done
 
 // Each open starts from nothing named and nothing chosen: the part is named for what it takes.
 watch(
-  () => props.open,
-  (opened) => {
+  [() => props.open, () => props.item.work_item_id],
+  ([opened]) => {
     if (!opened) return
     title.value = ''
     chosen.value = new Set()
@@ -55,21 +58,20 @@ const blocked = computed(() => {
 const describedBy = computed(() => (blocked.value ? hintId : undefined))
 
 async function submit() {
-  if (busy.value || blocked.value) return
-  busy.value = true
+  if (busy.value || unconfirmed.value || blocked.value) return
   error.value = ''
-  try {
-    await splitWorkItem({
-      from: props.item.reference,
-      title: title.value.trim(),
-      steps: takeable.value.filter((step) => chosen.value.has(step.id)).map((step) => step.id),
-    })
-    emit('done')
-  } catch (error_) {
-    error.value = writeFailure(error_, t)
-  } finally {
-    busy.value = false
-  }
+  await run(
+    () =>
+      splitWorkItem({
+        from: props.item.reference,
+        title: title.value.trim(),
+        steps: takeable.value.filter((step) => chosen.value.has(step.id)).map((step) => step.id),
+      }),
+    () => emit('done'),
+    (failure) => {
+      error.value = writeFailure(failure, t)
+    },
+  )
 }
 </script>
 
@@ -80,7 +82,10 @@ async function submit() {
     :context="`${item.reference} · ${item.title}`"
     :close-label="t('workItem.dividing.split.keep')"
     :busy="busy"
+    :writing="busy"
+    :write-unconfirmed="unconfirmed"
     :error="error"
+    @acknowledge-write="acknowledge"
     @close="emit('close')"
     @submit="submit"
   >
@@ -113,11 +118,15 @@ async function submit() {
       </p>
     </div>
     <template #footer>
-      <VButton @click="emit('close')">{{ t('workItem.dividing.split.keep') }}</VButton>
+      <VButton
+        :disabled="busy"
+        @click="emit('close')"
+        >{{ t('workItem.dividing.split.keep') }}</VButton
+      >
       <VButton
         variant="primary"
         type="submit"
-        :disabled="Boolean(blocked)"
+        :disabled="busy || unconfirmed || Boolean(blocked)"
         :aria-describedby="describedBy"
         >{{ t('workItem.dividing.split.submit') }}</VButton
       >

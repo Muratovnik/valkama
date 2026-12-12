@@ -25,7 +25,7 @@ import { workItemFixture } from '../fixtures/workItem.ts'
 import { requestBody, requestUrl, withSecurityBootstrap } from '../support/request.ts'
 
 const dialogStub = {
-  props: ['closeLabel', 'error', 'open', 'title'],
+  props: ['closeLabel', 'error', 'open', 'title', 'writeUnconfirmed'],
   emits: ['submit', 'close'],
   template:
     '<form v-if="open" @submit.prevent="$emit(\'submit\')"><h2>{{ title }}</h2><button class="frame-close" type="button" @click="$emit(\'close\')">{{ closeLabel }}</button><slot/><p role="alert">{{ error }}</p><slot name="footer"/></form>',
@@ -233,27 +233,32 @@ describe("a goal's cancel whose list could not be read", () => {
     expect(wrapper.text()).not.toMatch(/HTTP|409/u)
   })
 
-  it('says a cancel the connection lost in the catalogue’s words, under the list', async () => {
-    const sent = serve({
-      [PREVIEW]: () => json(cancelPreview),
-      [APPLY]: () => {
-        throw new TypeError('Failed to fetch')
-      },
-    })
-    const wrapper = mountOf(CancelGoalDialog, {
-      item: goal({ reference: 'MAIN-31', container_state: 'in_progress' }),
-      state: 'cancelled',
-      given: 'The plan changed',
-    })
-    await flushPromises()
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(sent.map(({ path }) => path)).toEqual([PREVIEW, APPLY])
-    expect(wrapper.get('[role="alert"]').text()).toBe(
-      'The local service did not complete the request.',
-    )
-    expect(wrapper.findAll('[data-reference]')).toHaveLength(2)
-  })
+  it.each(['dropped', 'unreadable'])(
+    'keeps the cancellation list and reason when the answer is %s',
+    async (outcome) => {
+      const sent = serve({
+        [PREVIEW]: () => json(cancelPreview),
+        [APPLY]: () => {
+          if (outcome === 'unreadable') return new Response('<html>')
+          throw new TypeError('Failed to fetch')
+        },
+      })
+      const wrapper = mountOf(CancelGoalDialog, {
+        item: goal({ reference: 'MAIN-31', container_state: 'in_progress' }),
+        state: 'cancelled',
+        given: 'The plan changed',
+      })
+      await flushPromises()
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(sent.map(({ path }) => path)).toEqual([PREVIEW, APPLY])
+      expect(wrapper.getComponent(dialogStub).props('writeUnconfirmed')).toBe(true)
+      expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('The plan changed')
+      expect(wrapper.findAll('[data-reference]')).toHaveLength(2)
+      await wrapper.get('form').trigger('submit')
+      expect(sent.map(({ path }) => path)).toEqual([PREVIEW, APPLY])
+    },
+  )
 })
 
 describe("a goal's cancel as the real server refuses it", () => {

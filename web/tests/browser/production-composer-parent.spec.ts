@@ -6,7 +6,7 @@
  * levels down is found by its title, with the path above it in its note, and is sent as the
  * parent; another space's goal is not offered. A space with no goal or stage offers «Без
  * цели» alone. A write the server did not answer keeps everything typed and says, below the
- * fields and in the window's own words, that the work was not created, never `HTTP 503`.
+ * fields and in the window's own words, that the outcome is unknown, never `HTTP 503`.
  * In a window too short for the form, no control the keyboard reaches then stands under that
  * reason, which stays over the buttons (DESIGN.md, «Dialogs and drawers»).
  *
@@ -24,6 +24,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { bodyOverflows, walkFocus } from './dialogFocus.ts'
+import { heldWrites, REASON, refuse } from './heldWrite.ts'
 import { spaceScope, workItem } from './planningFixtures.ts'
 import { ITEMS, spaceFramesRead } from './served/graphSpaceFrames.ts'
 import { spaceAnswer } from './servedAnswers.ts'
@@ -49,7 +50,8 @@ const WORDS = {
     noGoal: 'Без цели',
     noMatch: 'Такого родителя нет',
     progress: 'В работе',
-    noAnswer: 'Работа не создана: сервер не ответил. Введённое сохранено — попробуйте ещё раз.',
+    noAnswer:
+      'Результат неизвестен. Введённое сохранено. Проверьте, вступило ли изменение в силу, прежде чем отправлять снова.',
   },
   'en-US': {
     open: 'New work item',
@@ -66,7 +68,7 @@ const WORDS = {
     noMatch: 'No parent matches',
     progress: 'In progress',
     noAnswer:
-      'The work was not created: the server did not answer. What you typed is kept; try again.',
+      'The result is unknown. Your entries are still here. Check whether the change took effect before trying again.',
   },
 } as const
 
@@ -246,7 +248,7 @@ for (const { width, locale } of [
       await dialog.locator('textarea').fill('Steps in the runbook.')
       await dialog.getByRole('button', { name: words.open, exact: true }).click()
 
-      const reason = dialog.locator('.dialog-frame-error')
+      const reason = dialog.getByRole('alert')
       await expect(reason).toHaveText(words.noAnswer)
       await expect(reason).not.toContainText('HTTP')
       expect(sent).toHaveLength(1)
@@ -280,3 +282,74 @@ for (const { width, locale } of [
     })
   })
 }
+
+test('a pending create keeps the same draft through every way of dismissing the dialog', async ({
+  page,
+}) => {
+  const { dialog, words } = await openWindow(page, 1280, 'en-US')
+  const write = await heldWrites(page, '/api/planning/work-items', (route) =>
+    route.fulfill({ json: workItem }),
+  )
+  const title = dialog.getByRole('textbox', { name: words.title, exact: true })
+  const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true })
+  const create = dialog.getByRole('button', { name: words.open, exact: true })
+  await expect(title).toBeFocused()
+  await expect(cancel).toHaveCount(2)
+  await expect(cancel.first()).toBeEnabled()
+  await expect(cancel.last()).toBeEnabled()
+  await title.fill('First draft')
+  await create.click()
+
+  await expect(
+    dialog.getByRole('status').filter({ hasText: 'Waiting for confirmation…' }),
+  ).toBeVisible()
+  await expect(create).toBeDisabled()
+  await expect(cancel.first()).toBeDisabled()
+  await expect(cancel.last()).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeVisible()
+  await page.locator('[data-overlay-scrim]').click({ position: { x: 4, y: 4 } })
+  await expect(title).toHaveValue('First draft')
+  await expect.poll(() => write.sent.length).toBe(1)
+
+  write.release()
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('button', { name: words.open, exact: true }).first().click()
+  await expect(title).toBeFocused()
+  await expect(title).toHaveValue('')
+  expect(write.sent).toHaveLength(1)
+})
+
+test('a dropped answer keeps the draft and asks for a check before another write', async ({
+  page,
+}) => {
+  const { dialog, words } = await openWindow(page, 720, 'en-US')
+  const write = await heldWrites(page, '/api/planning/work-items', (route) => route.abort())
+  const title = dialog.getByRole('textbox', { name: words.title, exact: true })
+  const create = dialog.getByRole('button', { name: words.open, exact: true })
+  const description = dialog.getByRole('textbox', { name: 'Description', exact: true })
+  await title.fill('Check whether this was filed')
+  await description.fill('Keep this draft.')
+  await create.click()
+  await expect.poll(() => write.sent.length).toBe(1)
+  write.release()
+
+  await expect(dialog.getByRole('alert')).toHaveText(words.noAnswer)
+  await expect(create).toBeDisabled()
+  await expect(title).toHaveValue('Check whether this was filed')
+  await expect(description).toHaveValue('Keep this draft.')
+  await description.press('Control+Enter')
+  expect(write.sent).toHaveLength(1)
+
+  await dialog.getByRole('button', { name: 'I checked, allow retry' }).click()
+  await expect(create).toBeEnabled()
+  expect(write.sent).toHaveLength(1)
+
+  const retry = await heldWrites(page, '/api/planning/work-items', refuse)
+  retry.release()
+  await create.click()
+  await expect(dialog.getByRole('alert')).toHaveText(`The work was not created: ${REASON}`)
+  expect(retry.sent).toHaveLength(1)
+  await expect(create).toBeEnabled()
+  await expect(title).toHaveValue('Check whether this was filed')
+})

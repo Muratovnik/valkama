@@ -56,7 +56,8 @@ const WORDS = {
     dialog: 'Новая работа',
     title: 'Название',
     description: 'Описание',
-    noAnswer: 'Работа не создана: сервер не ответил. Введённое сохранено — попробуйте ещё раз.',
+    noAnswer:
+      'Результат неизвестен. Введённое сохранено. Проверьте, вступило ли изменение в силу, прежде чем отправлять снова.',
   },
   'en-US': {
     open: 'New work item',
@@ -64,7 +65,7 @@ const WORDS = {
     title: 'Title',
     description: 'Description',
     noAnswer:
-      'The work was not created: the server did not answer. What you typed is kept; try again.',
+      'The result is unknown. Your entries are still here. Check whether the change took effect before trying again.',
   },
 } as const
 type Locale = keyof typeof WORDS

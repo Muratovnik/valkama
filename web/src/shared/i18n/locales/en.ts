@@ -57,6 +57,12 @@ import { workItemUsageMessages } from '@/shared/i18n/workItemUsageMessages.ts'
 import { workItemWatchMessages } from '@/shared/i18n/workItemWatchMessages.ts'
 
 export const en = {
+  dialogWrite: {
+    waiting: 'Waiting for confirmation…',
+    unconfirmed:
+      'The result is unknown. Your entries are still here. Check whether the change took effect before trying again.',
+    acknowledge: 'I checked, allow retry',
+  },
   buildNotice: {
     available: 'A new version is available. This window: {loaded}. Server: {available}.',
     reload: 'Reload window…',

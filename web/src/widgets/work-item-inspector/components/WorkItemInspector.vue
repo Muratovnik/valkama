@@ -644,10 +644,13 @@ defineExpose({ close, openFrom })
     :open="running.launchOpen.value"
     :busy="busy"
     :error="running.launchError.value"
+    :writing="running.launchWriting.value"
+    :write-unconfirmed="running.launchUnknown.value"
     :capabilities="running.capabilities.value"
     :reference="reference"
     :repo="running.capabilities.value?.repository ?? ''"
     :title="title"
+    @acknowledge-write="running.acknowledgeLaunchUnknown"
     @close="running.launchOpen.value = false"
     @submit="submitLaunch"
   />

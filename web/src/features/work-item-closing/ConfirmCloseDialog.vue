@@ -28,6 +28,7 @@ import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import { confirmWorkItemClose } from '@/shared/api/planningClosingApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { useDialogWrite } from '@/shared/lib/useDialogWrite.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -48,15 +49,17 @@ const CONFIRMED = {
 }
 
 const ticked = ref<ReadonlySet<string>>(new Set())
-const busy = ref(false)
+const { acknowledge, busy, run, unconfirmed } = useDialogWrite(
+  () => props.open && props.item.work_item_id,
+)
 const error = ref('')
 /** The work that opened under it, once the server refused the close for it; null before. */
 const reopened = ref<string[] | null>(null)
 const hintId = useId()
 
 watch(
-  () => props.open,
-  (open) => {
+  [() => props.open, () => props.item.work_item_id],
+  ([open]) => {
     if (!open) return
     ticked.value = new Set(props.item.checklist.filter((step) => step.done).map((step) => step.id))
     error.value = ''
@@ -117,25 +120,24 @@ async function submit() {
     emit('done')
     return
   }
-  if (busy.value || unticked.value) return
-  busy.value = true
+  if (busy.value || unconfirmed.value || unticked.value) return
   error.value = ''
-  try {
-    await confirmWorkItemClose({
-      id: props.item.reference,
-      state: props.state,
-      ticks: props.item.checklist
-        .filter((step) => !step.done || step.by_previous_holder)
-        .map((step) => step.id),
-      summary: props.item.summary ? undefined : CONFIRMED,
-    })
-    emit('done')
-  } catch (error_) {
-    reopened.value = openedUnder(error_, props.item.reference)
-    if (!reopened.value) error.value = writeFailure(error_, t)
-  } finally {
-    busy.value = false
-  }
+  await run(
+    () =>
+      confirmWorkItemClose({
+        id: props.item.reference,
+        state: props.state,
+        ticks: props.item.checklist
+          .filter((step) => !step.done || step.by_previous_holder)
+          .map((step) => step.id),
+        summary: props.item.summary ? undefined : CONFIRMED,
+      }),
+    () => emit('done'),
+    (failure) => {
+      reopened.value = openedUnder(failure, props.item.reference)
+      if (!reopened.value) error.value = writeFailure(failure, t)
+    },
+  )
 }
 </script>
 
@@ -146,7 +148,10 @@ async function submit() {
     :context="`${item.reference} · ${item.title}`"
     :close-label="closeLabel"
     :busy="busy"
+    :writing="busy"
+    :write-unconfirmed="unconfirmed"
     :error="error"
+    @acknowledge-write="acknowledge"
     @close="leave"
     @submit="submit"
   >
@@ -234,11 +239,15 @@ async function submit() {
       v-else
       #footer
     >
-      <VButton @click="emit('close')">{{ t('workItem.closeActions.confirm.keep') }}</VButton>
+      <VButton
+        :disabled="busy"
+        @click="emit('close')"
+        >{{ t('workItem.closeActions.confirm.keep') }}</VButton
+      >
       <VButton
         variant="primary"
         type="submit"
-        :disabled="unticked"
+        :disabled="busy || unconfirmed || unticked"
         :aria-describedby="describedBy"
         >{{ t('workItem.closeActions.confirm.submit') }}</VButton
       >

@@ -104,7 +104,8 @@ const COMPOSER = {
     dialog: 'Новая работа',
     title: 'Название',
     description: 'Описание',
-    noAnswer: 'Работа не создана: сервер не ответил. Введённое сохранено — попробуйте ещё раз.',
+    noAnswer:
+      'Результат неизвестен. Введённое сохранено. Проверьте, вступило ли изменение в силу, прежде чем отправлять снова.',
   },
   'en-US': {
     open: 'New work item',
@@ -112,7 +113,7 @@ const COMPOSER = {
     title: 'Title',
     description: 'Description',
     noAnswer:
-      'The work was not created: the server did not answer. What you typed is kept; try again.',
+      'The result is unknown. Your entries are still here. Check whether the change took effect before trying again.',
   },
 } as const
 
@@ -121,7 +122,7 @@ for (const width of [1280, 620] as const)
     test.describe(`«New work» at ${String(width)} in ${locale}`, () => {
       test.use({ locale })
 
-      test('a description sent with Ctrl+Enter has the focus and its caret back once refused', async ({
+      test('a description sent with Ctrl+Enter has the focus and its caret back when the write outcome is unknown', async ({
         page,
       }) => {
         const words = COMPOSER[locale]

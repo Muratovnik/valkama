@@ -56,12 +56,11 @@ export function triageState(states: readonly WorkflowState[]): WorkflowState | n
   return triage.length === 1 ? (triage[0] ?? null) : null
 }
 
-/** The order of the parents that share one: open work before closed, the newest first. */
-const parentOrder = (left: WorkItemBrief, right: WorkItemBrief) =>
-  Number(!left.open) - Number(!right.open) || right.number - left.number
+/** The newest of the parents that share one first. */
+const parentOrder = (left: WorkItemBrief, right: WorkItemBrief) => right.number - left.number
 
 /**
- * The items a new one may stand under: every goal and stage of this space, at any depth, laid
+ * The items a new one may stand under: every open goal and stage of this space, at any depth, laid
  * out by the tree's model (`treeRows`) as the list draws them, each under the one it stands in.
  * «No goal» leads. An option is found by its number, its title and its path, the references
  * of the goals and stages above it, so typing a goal's number finds every stage inside it, and
@@ -74,7 +73,9 @@ export function parentChoices(
   noGoal: string,
   stateName: (item: StandingItem) => string,
 ): ChoiceOption[] {
-  const containers = items.filter((item) => !item.other_space && WORK_ITEM_TREE.isContainer(item))
+  const containers = items.filter(
+    (item) => item.open && !item.other_space && WORK_ITEM_TREE.isContainer(item),
+  )
   const { rows } = treeRows(WORK_ITEM_TREE, {
     items: containers,
     matches: null,

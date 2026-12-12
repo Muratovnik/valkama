@@ -9,6 +9,7 @@ import {
 } from '@/shared/api/executionApi.ts'
 import { isLiveAttempt } from '@/shared/api/executionModel.ts'
 import type { Execution, ExecutionCapabilities } from '@/shared/api/executionModel.ts'
+import { useDialogWrite } from '@/shared/lib/useDialogWrite.ts'
 import type { LaunchPacket } from '@/shared/types/launch.ts'
 
 /** How a stop that did not end the launch is worded; the catalog is the caller's. */
@@ -48,6 +49,21 @@ export function useWorkItemExecutions(
   const capabilities = ref<ExecutionCapabilities | null>(null)
   const launchOpen = ref(false)
   const launchError = ref('')
+  const {
+    acknowledge: acknowledgeLaunchUnknown,
+    busy: launchWriting,
+    run: sendLaunch,
+    unconfirmed: launchUnknown,
+  } = useDialogWrite(() => launchOpen.value && reference())
+  // Only the visible draft holds the inspector's write lock. Its old request can
+  // finish after navigation without unlocking a different write on the card.
+  watch(
+    launchWriting,
+    (writing) => {
+      busy.value = writing
+    },
+    { flush: 'sync' },
+  )
   /**
    * What the last stop said when it did not end the launch: refused, or not
    * confirmed. Empty once a stop ends it, another item is shown, or no attempt is
@@ -106,24 +122,23 @@ export function useWorkItemExecutions(
   }
 
   async function start(packet: LaunchPacket, refused: (message: string) => string) {
-    if (busy.value) return
-    busy.value = true
+    if (busy.value || launchUnknown.value || !launchOpen.value || packet.work_item !== reference())
+      return
     launchError.value = ''
-    try {
-      const answer = await launchWorkItem(packet)
-      if ('error' in answer) {
-        // A refusal is an answer: the packet was not startable and the item is
-        // exactly as it was, so the dialog stays open with the reason in it.
-        launchError.value = refused(answer.message)
-        return
-      }
-      launchOpen.value = false
-      await Promise.all([load(), onChanged()])
-    } catch (error_) {
-      launchError.value = error_ instanceof Error ? error_.message : String(error_)
-    } finally {
-      busy.value = false
-    }
+    await sendLaunch(
+      () => launchWorkItem(packet),
+      (answer) => {
+        if ('error' in answer) {
+          launchError.value = refused(answer.message)
+          return
+        }
+        launchOpen.value = false
+        void Promise.allSettled([load(), onChanged()])
+      },
+      (error) => {
+        launchError.value = refused(String(error))
+      },
+    )
   }
 
   /**
@@ -160,11 +175,14 @@ export function useWorkItemExecutions(
   )
 
   return {
+    acknowledgeLaunchUnknown,
     capabilities,
     error,
     executions,
     launchError,
     launchOpen,
+    launchUnknown,
+    launchWriting,
     loading,
     openLaunch,
     start,

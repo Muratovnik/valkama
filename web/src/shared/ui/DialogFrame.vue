@@ -22,6 +22,7 @@ import { useResizeObserver } from '@vueuse/core'
 import { caretLine } from '@/shared/lib/caretLine.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
+import DialogWriteNotice from '@/shared/ui/DialogWriteNotice.vue'
 import OverlayHeader from '@/shared/ui/OverlayHeader.vue'
 import OverlayHost from '@/shared/ui/OverlayHost.vue'
 import type { OverlayPaneNames, PaneFit } from '@/shared/ui/overlayPanes.ts'
@@ -52,6 +53,10 @@ const props = withDefaults(
     steadyScroll?: boolean
     subtitle?: string
     surfaceClass?: string
+    /** No confirmation came back. A retry requires the user to check the outcome. */
+    writeUnconfirmed?: boolean
+    /** A write is on its way. Dismissal and submission wait for its outcome. */
+    writing?: boolean
   }>(),
   {
     subtitle: '',
@@ -66,6 +71,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
+  'acknowledge-write': []
   'close': []
   'pane-close': []
   'pane-fit': [fit: PaneFit | null]
@@ -73,8 +79,16 @@ const emit = defineEmits<{
 }>()
 
 /** Absent rather than false, because `aria-busy="false"` is a claim and not a default. */
-const busyMark = computed(() => props.busy || undefined)
+const busyMark = computed(() => props.busy || props.writing || undefined)
 const form = ref<HTMLFormElement | null>(null)
+
+function requestClose() {
+  if (!props.writing) emit('close')
+}
+
+function requestSubmit() {
+  if (!props.writing && !props.writeUnconfirmed) emit('submit')
+}
 
 /**
  * The control in the form that had focus as the dialog began to wait takes it back once the
@@ -84,7 +98,7 @@ const form = ref<HTMLFormElement | null>(null)
  */
 useFocusThroughWait(
   () => form.value,
-  () => props.busy,
+  () => Boolean(busyMark.value),
   (held) => {
     if (props.open && held.isConnected) moveFocus(held, { preventScroll: true })
   },
@@ -110,7 +124,7 @@ useResizeObserver(said, ([entry]) => {
 useResizeObserver(body, () => {
   keepClear()
 })
-const saying = computed(() => Boolean(props.error || props.note))
+const saying = computed(() => Boolean(props.error || props.note || props.writeUnconfirmed))
 const saidRoom = computed(() => (saying.value ? saidHeight.value : 0))
 const bodyRoom = computed(() =>
   saidRoom.value ? { '--size-said-room': `${String(saidRoom.value)}px` } : undefined,
@@ -179,7 +193,7 @@ function keepClear() {
     :placement="placement"
     :pane="pane"
     :pane-room="paneRoom"
-    @close="emit('close')"
+    @close="requestClose"
     @pane-close="emit('pane-close')"
     @pane-fit="(fit) => emit('pane-fit', fit)"
   >
@@ -188,7 +202,7 @@ function keepClear() {
       class="dialog-frame"
       :class="{ 'is-paired': pane, 'is-reader': reader }"
       :aria-busy="busyMark"
-      @submit.prevent="emit('submit')"
+      @submit.prevent="requestSubmit"
     >
       <OverlayHeader
         class="dialog-frame-head"
@@ -196,8 +210,9 @@ function keepClear() {
         :subtitle="subtitle"
         :context="context"
         :close-label="closeLabel"
+        :close-disabled="writing"
         :focusable-title="Boolean(pane)"
-        @close="emit('close')"
+        @close="requestClose"
       >
         <template
           v-if="$slots.actions"
@@ -234,8 +249,13 @@ function keepClear() {
             class="dialog-frame-note"
             >{{ note }}</small
           >
+          <DialogWriteNotice
+            v-if="writeUnconfirmed"
+            :writing="false"
+            @acknowledge="emit('acknowledge-write')"
+          />
           <p
-            v-if="error"
+            v-else-if="error"
             class="dialog-frame-error"
             role="alert"
           >
@@ -247,6 +267,11 @@ function keepClear() {
         v-if="$slots.footer"
         class="dialog-frame-footer"
       >
+        <DialogWriteNotice
+          v-if="writing"
+          class="dialog-frame-writing"
+          writing
+        />
         <slot name="footer" />
       </footer>
     </form>
@@ -355,6 +380,12 @@ function keepClear() {
   margin: 0;
   color: var(--color-danger);
   font-size: var(--font-size-dense);
+}
+
+.dialog-frame-writing {
+  margin-inline-end: auto;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 .dialog-frame-footer {

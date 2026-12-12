@@ -11,6 +11,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { enableExecutionTab, launchedSessionId } from './executionFixtures.ts'
+import { heldWrites } from './heldWrite.ts'
 import { globalScope, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -148,4 +149,59 @@ test('an unlinked exact session is attached by a person naming the item', async 
   await confirm.click()
   await expect.poll(() => attachCommands.length).toBe(1)
   expect(attachCommands[0]).toEqual({ work_item: workItemRef.reference, session_id: id })
+})
+
+test('a launch waits for confirmation and keeps the packet after an unreadable answer', async ({
+  page,
+}) => {
+  await installBackend(page)
+  const write = await heldWrites(page, '/api/execution/launch', (route) =>
+    route.fulfill({ json: {} }),
+  )
+  await page.goto(
+    serializePlatformRoute({
+      module_id: 'planning',
+      scope: spaceScope,
+      state: { view: 'list' },
+    }),
+  )
+  await page.locator('.work-item-list .list-open').first().click()
+  const drawer = page.getByRole('dialog')
+  await drawer.getByRole('tab', { name: 'Execution', exact: true }).click()
+  await drawer.getByRole('button', { name: 'Start an attempt', exact: true }).click()
+
+  const dialog = page.getByRole('dialog', { name: 'Start an attempt', exact: true })
+  const title = dialog.getByRole('textbox', { name: 'Task', exact: true })
+  const start = dialog.getByRole('button', { name: 'Start', exact: true })
+  const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true })
+  await title.fill('Draft an isolated fixture')
+  await start.click()
+
+  await expect(cancel).toHaveCount(2)
+  await expect(cancel.first()).toBeDisabled()
+  await expect(cancel.last()).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeVisible()
+  await expect.poll(() => write.sent.length).toBe(1)
+  write.release()
+
+  await expect(dialog.getByRole('alert')).toContainText('The result is unknown.')
+  await expect(start).toBeDisabled()
+  await expect(title).toHaveValue('Draft an isolated fixture')
+  expect(write.sent).toHaveLength(1)
+
+  const retry = await heldWrites(page, '/api/execution/launch', (route) =>
+    route.fulfill({
+      status: 422,
+      json: { error: 'launch_refused', message: 'Client is unavailable.' },
+    }),
+  )
+  retry.release()
+  await dialog.getByRole('button', { name: 'I checked, allow retry' }).click()
+  await start.click()
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'The launch was refused: Client is unavailable.',
+  )
+  expect(retry.sent).toHaveLength(1)
+  await expect(start).toBeEnabled()
 })

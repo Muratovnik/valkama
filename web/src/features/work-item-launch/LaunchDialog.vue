@@ -34,9 +34,15 @@ const props = defineProps<{
   reference: string
   repo: string
   title: string
+  writeUnconfirmed?: boolean
+  writing?: boolean
 }>()
 
-const emit = defineEmits<{ close: []; submit: [packet: LaunchPacket] }>()
+const emit = defineEmits<{
+  'acknowledge-write': []
+  'close': []
+  'submit': [packet: LaunchPacket]
+}>()
 
 const { t } = useI18n()
 const modelListId = `launch-models-${useId()}`
@@ -153,7 +159,8 @@ const verdicts = computed(() =>
 )
 
 const submittable = computed(
-  () => !props.busy && Boolean(client.value) && repo.value.trim().length > 0,
+  () =>
+    !props.busy && !props.writeUnconfirmed && Boolean(client.value) && repo.value.trim().length > 0,
 )
 
 function submit() {
@@ -179,11 +186,14 @@ function submit() {
   <DialogFrame
     :open="open"
     :busy="busy"
+    :writing="writing"
+    :write-unconfirmed="writeUnconfirmed"
     :error="error"
     :title="t('launch.title')"
     :subtitle="t('launch.subtitle')"
     :context="referencedTitleRuns(reference, title)"
     :close-label="t('workItem.cancel')"
+    @acknowledge-write="emit('acknowledge-write')"
     @close="emit('close')"
     @submit="submit"
   >
@@ -324,7 +334,11 @@ function submit() {
     </ul>
 
     <template #footer>
-      <VButton @click="emit('close')">{{ t('workItem.cancel') }}</VButton>
+      <VButton
+        :disabled="writing"
+        @click="emit('close')"
+        >{{ t('workItem.cancel') }}</VButton
+      >
       <VButton
         variant="primary"
         type="submit"

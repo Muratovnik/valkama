@@ -22,6 +22,7 @@ import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 import { localDay } from '@/shared/api/analyticsAddress.ts'
 import { deferWorkItem } from '@/shared/api/planningClosingApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { useDialogWrite } from '@/shared/lib/useDialogWrite.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -37,15 +38,17 @@ const { t } = useI18n()
 
 const until = ref('')
 const reason = ref('')
-const busy = ref(false)
+const { acknowledge, busy, run, unconfirmed } = useDialogWrite(
+  () => props.open && props.item.work_item_id,
+)
 const error = ref('')
 const today = ref(localDay(new Date()))
 const hintId = useId()
 
 // Each open starts from nothing chosen.
 watch(
-  () => props.open,
-  (open) => {
+  [() => props.open, () => props.item.work_item_id],
+  ([open]) => {
     if (!open) return
     until.value = ''
     reason.value = ''
@@ -67,21 +70,20 @@ const describedBy = computed(() => (blocked.value ? hintId : undefined))
 const ownReasons = computed(() => [t('workItem.closeActions.defer.reasonMissing')])
 
 async function submit() {
-  if (busy.value || blocked.value) return
-  busy.value = true
+  if (busy.value || unconfirmed.value || blocked.value) return
   error.value = ''
-  try {
-    await deferWorkItem({
-      id: props.item.reference,
-      until: until.value,
-      reason: reason.value.trim(),
-    })
-    emit('done')
-  } catch (error_) {
-    error.value = writeFailure(error_, t)
-  } finally {
-    busy.value = false
-  }
+  await run(
+    () =>
+      deferWorkItem({
+        id: props.item.reference,
+        until: until.value,
+        reason: reason.value.trim(),
+      }),
+    () => emit('done'),
+    (failure) => {
+      error.value = writeFailure(failure, t)
+    },
+  )
 }
 </script>
 
@@ -92,6 +94,9 @@ async function submit() {
     :context="`${item.reference} · ${item.title}`"
     :close-label="t('workItem.closeActions.defer.keep')"
     :busy="busy"
+    :writing="busy"
+    :write-unconfirmed="unconfirmed"
+    @acknowledge-write="acknowledge"
     @close="emit('close')"
     @submit="submit"
   >
@@ -118,11 +123,15 @@ async function submit() {
       />
     </div>
     <template #footer>
-      <VButton @click="emit('close')">{{ t('workItem.closeActions.defer.keep') }}</VButton>
+      <VButton
+        :disabled="busy"
+        @click="emit('close')"
+        >{{ t('workItem.closeActions.defer.keep') }}</VButton
+      >
       <VButton
         variant="primary"
         type="submit"
-        :disabled="Boolean(blocked)"
+        :disabled="busy || unconfirmed || Boolean(blocked)"
         :aria-describedby="describedBy"
         >{{ t('workItem.closeActions.defer.submit') }}</VButton
       >
