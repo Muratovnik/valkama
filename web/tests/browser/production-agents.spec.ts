@@ -58,6 +58,20 @@ for (const width of [1440, 390]) {
     // Every row at once, in the order the read gives them, with no fold and no toggle.
     await expect(section.locator('.agent')).toHaveCount(94)
     await expect(section.locator('.agent').first()).toContainText(LONG_LABEL)
+    const firstName = section.locator('.agent-name').first()
+    const open = firstName.getByRole('button')
+    await expect(open).toBeVisible()
+    const staysWithName = await open.evaluate((button) => {
+      const name = button.previousElementSibling
+      if (!name) return false
+      const title = name.getBoundingClientRect()
+      const action = button.getBoundingClientRect()
+      return (
+        action.top < title.top + Number.parseFloat(getComputedStyle(name).lineHeight) &&
+        action.left >= title.right
+      )
+    })
+    expect(staysWithName, 'the transcript opens beside the first line of the name').toBe(true)
     // Said once for the group, not in each of its 94 rows.
     await expect(section.locator('.agent-group-link')).toHaveText([
       'ambiguous: the coordinator held 19 items',

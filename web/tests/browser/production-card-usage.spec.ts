@@ -214,11 +214,13 @@ for (const width of [390, 1280]) {
           estimated_api_cost_usd: 13_000.55,
           tokens: { ...richUsage().tokens, input: 9_000_000_000 },
           unpriced_models: ['model-with-no-price'],
+          unpriced_tokens: 400,
         }),
       ),
     )
     await page.goto(CARD)
-    await expect(line(page)).toContainText('$13,000.55+')
+    await expect(line(page)).toContainText('$13,000.55 (partial)')
+    await expect(line(page).locator('.usage-price-note')).toHaveText('Without a price · 400 tokens')
     await expectNoSilentClipping(page, `usage line at ${width}px`)
     const box = await line(page).boundingBox()
     const drawer = await page.locator('.drawer').boundingBox()

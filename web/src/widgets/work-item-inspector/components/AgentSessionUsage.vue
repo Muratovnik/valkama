@@ -128,6 +128,7 @@ const busyMark = computed(() => props.waiting || undefined)
         class="session-usage-facts"
         :facts="row.facts"
         columns
+        headings
       />
     </p>
     <ScreenLink
