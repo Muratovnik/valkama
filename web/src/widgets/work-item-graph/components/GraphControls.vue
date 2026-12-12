@@ -118,16 +118,16 @@ const fitDescriptionId = computed(() => (fitDescription.value ? descriptionId : 
 .graph-camera-strip {
   display: flex;
   flex-wrap: wrap-reverse;
-  align-items: center;
   column-gap: var(--space-2);
+  align-items: center;
   padding: var(--space-2) var(--space-3) var(--space-3);
 }
 
 .graph-camera-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   column-gap: var(--space-2);
+  align-items: center;
   max-width: 100%;
 }
 
