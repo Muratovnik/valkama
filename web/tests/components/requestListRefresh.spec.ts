@@ -141,7 +141,7 @@ describe('answering while the list is read again', () => {
       .mockReturnValueOnce(present(writes[1], 'second write').promise)
     const wrapper = hub()
     await flushPromises()
-    await press(wrapper, 'Accept recommended in all')
+    await press(wrapper, 'Review recommendations')
     await press(wrapper, 'Accept 2')
     expect(answerInputRequest).toHaveBeenCalledTimes(2)
 

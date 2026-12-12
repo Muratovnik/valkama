@@ -9,6 +9,7 @@ export const questionKindMessages = {
   en: {
     kinds: {
       sequence: 'One question at a time',
+      reviewSpaces: 'Spaces with findings to review ({count})',
       choose: 'Choose an answer',
       effects: {
         record: 'Sending records the chosen fields and comments for the requester.',
@@ -127,6 +128,7 @@ export const questionKindMessages = {
   ru: {
     kinds: {
       sequence: 'По одному вопросу',
+      reviewSpaces: 'Пространства с находками для разбора ({count})',
       choose: 'Выбрать ответ',
       effects: {
         record: 'После отправки автор вопроса получит выбранные ответы и комментарии.',

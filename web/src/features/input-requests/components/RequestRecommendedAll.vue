@@ -45,7 +45,10 @@ const result = ref<{ sent: number; total: number } | null>(null)
 const resultLine = ref<HTMLElement | null>(null)
 const split = computed(() => recommendedAnswers(props.records, props.draftOf))
 const listed = computed(() => sending.value ?? split.value.ready)
-const shown = computed(() => listed.value.length > 0 || open.value || result.value !== null)
+const shown = computed(
+  () =>
+    (props.records.length > 1 && listed.value.length > 0) || open.value || result.value !== null,
+)
 const controls = computed(() => (open.value ? listId : undefined))
 const busyMark = computed(() => (sending.value ? true : undefined))
 const resultText = computed(() => {
@@ -89,6 +92,7 @@ async function accept() {
   >
     <div class="request-recommended-line">
       <VButton
+        size="compact"
         :aria-controls="controls"
         :aria-disabled="busyMark"
         :aria-expanded="open"

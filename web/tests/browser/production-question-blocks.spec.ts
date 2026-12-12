@@ -2,7 +2,7 @@
  * Answering several blocks of questions in «Needs my answer», at the widths its layout changes at
  * and at a phone's width in both languages.
  *
- * «Accept recommended in all» chooses nothing until it is pressed and sends nothing until «Accept
+ * «Review recommendations» chooses nothing until it is pressed and sends nothing until «Accept
  * N» is: its press lists, a line a block, the task, the block and the option that would be chosen,
  * says how many blocks no recommendation answers, and «Accept N» stands under the list. Each
  * block is written on its own, so one the server refuses keeps the option filled with the reason
@@ -24,7 +24,7 @@ const readAgain = (page: Page) => page.evaluate(() => window.dispatchEvent(new E
 
 const WORDS = {
   en: {
-    acceptAll: 'Accept recommended in all',
+    acceptAll: 'Review recommendations',
     acceptN: (n: number) => `Accept ${n}`,
     left: 'Not in the list: 1, with no recommendation that answers them.',
     sentPart: 'Sent: 2 of 3. Not sent: 1; the reason is in each question.',
@@ -34,7 +34,7 @@ const WORDS = {
     count: (n: number) => `Waiting for an answer: ${n}`,
   },
   ru: {
-    acceptAll: 'Принять рекомендованное во всех',
+    acceptAll: 'Посмотреть рекомендации',
     acceptN: (n: number) => `Принять ${n}`,
     left: 'Не вошли: 1 — нет рекомендации, которая на них отвечает.',
     sentPart: 'Отправлено: 2 из 3. Не ушло: 1; причина — в каждом вопросе.',
@@ -83,7 +83,7 @@ const chosenIn = (record: Locator) => record.getByRole('radio', { name: RECOMMEN
 for (const { width, locale } of CASES) {
   const words = WORDS[locale]
 
-  test(`at ${width}px in ${locale} «Accept recommended in all» lists what would go and sends only on «Accept N»; what did not go stays filled with its reason`, async ({
+  test(`at ${width}px in ${locale} «Review recommendations» lists what would go and sends only on «Accept N»; what did not go stays filled with its reason`, async ({
     page,
   }) => {
     const { dialog, record, requests, ids } = await openBlocks(page, locale, width)

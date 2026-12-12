@@ -112,6 +112,8 @@ describe('the line «time to triage»', () => {
     await flushPromises()
     // The question the read holds is drawn, so the line's absence is not an empty window's.
     expect(wrapper.findAll('[data-request-waiting]')).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('One question at a time')
+    expect(wrapper.find('.request-recommended').exists()).toBe(false)
     expect(lines(wrapper)).toEqual([])
   })
 

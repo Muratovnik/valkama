@@ -3448,7 +3448,7 @@ would move from under them. Selecting does nothing but select, and nothing is ch
 the person but at their own press: Send is what sends. Accepting what the agent recommends is
 that press, in one block of a review or in all the blocks of a choice that wait, and it fills
 only what the person has not chosen and sends nothing by itself. Across blocks, «Needs my answer»
-offers «Accept recommended in all» over the blocks of a choice that wait in the tab shown, the
+offers «Review recommendations» when several blocks of a choice wait in the tab shown, the
 one press that chooses for the person in several blocks, and still only on that press: it opens
 in place the list of what would go, a line per block with its task's number, its title and what
 would be chosen in it, says how many blocks it leaves out because their recommendation does not
@@ -3565,7 +3565,9 @@ how many of it wait; a kind it holds none of has no tab, and All alone would onl
 kind, so a list of one kind has none. A tab shows only its kind's questions, the answered ones
 put aside among them, and «Question N of M» counts what it shows. When the kind shown empties, as
 its last question is answered elsewhere, the tab goes and the list falls back to All.
-Over All and the triage tab stands the line «time to triage», one for each space whose stack of
+The mode switch shares the queue toolbar and only appears with several waiting questions.
+All and the triage tab hold the reminders in one initially folded group. Opening it shows
+the line «time to triage» for each space whose stack of
 work waiting for a triage review has grown past the owner's thresholds: «Пора разобрать · Main:
 ждут разбора 120, старшая — 3 дн. 4 ч», how many of the stack's cards no review has marked and
 how long the oldest has waited, counted from when it entered, since the read carries no clock of

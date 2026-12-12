@@ -123,14 +123,14 @@ afterEach(() => {
 
 describe('accepting what is recommended in all the blocks', () => {
   it('is not offered where the list is not told to offer it', () => {
-    expect(list(false).text()).not.toContain('Accept recommended in all')
+    expect(list(false).text()).not.toContain('Review recommendations')
   })
 
   it('lists what would go and how many are left out, choosing and sending nothing', async () => {
     const wrapper = list()
-    const toggle = button(wrapper, 'Accept recommended in all')
+    const toggle = button(wrapper, 'Review recommendations')
     expect(toggle.attributes('aria-expanded')).toBe('false')
-    await press(wrapper, 'Accept recommended in all')
+    await press(wrapper, 'Review recommendations')
     expect(toggle.attributes('aria-expanded')).toBe('true')
     const items = wrapper.findAll('.request-recommended-item').map((item) => item.text())
     expect(items).toEqual([
@@ -152,7 +152,7 @@ describe('accepting what is recommended in all the blocks', () => {
       return answered(entry)
     })
     const wrapper = list()
-    await press(wrapper, 'Accept recommended in all')
+    await press(wrapper, 'Review recommendations')
     const accept = button(wrapper, 'Accept 2')
     ;(accept.element as HTMLElement).focus()
     await press(wrapper, 'Accept 2')
@@ -182,7 +182,7 @@ describe('accepting what is recommended in all the blocks', () => {
   it('says all went when they did', async () => {
     vi.mocked(answerInputRequest).mockImplementation(async (entry) => answered(entry))
     const wrapper = list()
-    await press(wrapper, 'Accept recommended in all')
+    await press(wrapper, 'Review recommendations')
     await press(wrapper, 'Accept 2')
     expect(wrapper.get('.request-recommended-result').text()).toBe('Sent: 2 of 2.')
   })
@@ -190,7 +190,7 @@ describe('accepting what is recommended in all the blocks', () => {
   it('takes no second press while its writes are out', async () => {
     vi.mocked(answerInputRequest).mockReturnValue(new Promise(() => {}))
     const wrapper = list()
-    await press(wrapper, 'Accept recommended in all')
+    await press(wrapper, 'Review recommendations')
     const accept = button(wrapper, 'Accept 2')
     ;(accept.element as HTMLElement).focus()
     await press(wrapper, 'Accept 2')
