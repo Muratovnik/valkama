@@ -1,0 +1,168 @@
+import { expect } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+import { installBackend } from './backend.ts'
+import { openBoard, openList } from './boardPage.ts'
+import { contrastOf, painted } from './kindColorsPage.ts'
+import { brief, serveSpace, stateOf } from './longSpace.ts'
+import { expectNoSilentClipping } from './overflow.ts'
+import { workItem } from './planningFixtures.ts'
+import { test } from './test.ts'
+
+const CASES = [
+  {
+    apply: 'Apply (51)',
+    bulk: 'Bulk edit tasks…',
+    commands: 'Work commands',
+    dialog: 'Bulk edit tasks',
+    find: 'Find in the list',
+    guide: 'Keyboard shortcuts',
+    label: 'Label',
+    locale: 'en',
+    more: 'Show more (1)',
+    next: 'Next match',
+    previous: 'Previous match',
+    preview: 'Preview (51)',
+    saved: 'Saved',
+    search: 'Find a command or shortcut',
+    select: 'Select all matches (51)',
+    selected: 'Selected: 51',
+    showing: 'Showing 50 of 51',
+    width: 1440,
+  },
+  {
+    apply: 'Применить (51)',
+    bulk: 'Массовое редактирование…',
+    commands: 'Команды',
+    dialog: 'Массовое редактирование задач',
+    find: 'Поиск по списку',
+    guide: 'Клавиши задач',
+    label: 'Метка',
+    locale: 'ru',
+    more: 'Показать ещё (1)',
+    next: 'Следующее совпадение',
+    previous: 'Предыдущее совпадение',
+    preview: 'Предпросмотр (51)',
+    saved: 'Сохранено',
+    search: 'Найти команду или сочетание клавиш',
+    select: 'Выбрать все совпадения (51)',
+    selected: 'Выбрано: 51',
+    showing: 'Показано 50 из 51',
+    width: 390,
+  },
+] as const
+
+const EDIT_ROUTE = '**/api/planning/work-item/reviewed-field'
+const LABEL = 'fixture-review'
+const LAST = 'MAIN-151'
+
+type Edit = { add_label: string; expected_revision: number; id: string }
+
+const commands = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+
+async function openCommand(page: Page, name: string, entry: string) {
+  await commands(page, name).press('Enter')
+  await page.getByRole('menuitem', { name: entry, exact: true }).press('Enter')
+}
+
+for (const words of CASES)
+  test(`Work commands at ${words.width}px in ${words.locale}: local keys and all 51 matches`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: words.width, height: 720 })
+    await page.addInitScript(
+      (locale) => localStorage.setItem('valkama-locale', locale),
+      words.locale,
+    )
+    await installBackend(page)
+    const items = Array.from({ length: 51 }, (_, index) =>
+      brief(101 + index, stateOf(1), { title: `Fixture task ${101 + index}`, revision: index + 1 }),
+    )
+    await serveSpace(page, items)
+    const writes: Edit[] = []
+    await page.route(EDIT_ROUTE, async (route) => {
+      const { add_label, expected_revision, id } = route.request().postDataJSON() as Edit
+      writes.push({ add_label, expected_revision, id })
+      const item = items.find((one) => one.work_item_id === id)
+      if (!item) {
+        await route.fulfill({ status: 404 })
+        return
+      }
+      await route.fulfill({
+        json: {
+          ...workItem,
+          work_item_id: item.work_item_id,
+          reference: item.reference,
+          number: item.number,
+          title: item.title,
+          labels: [add_label],
+          revision: item.revision + 1,
+        },
+      })
+    })
+
+    await openList(page, { sort: 'reference' })
+    await openCommand(page, words.commands, `${words.guide} · ?`)
+    const guide = page.getByRole('dialog', { name: words.guide, exact: true })
+    const search = guide.getByRole('textbox', { name: words.search })
+    await search.fill('Ctrl + F')
+    await expect(guide.locator('dt')).toHaveText([words.find])
+    await expect(guide.locator('dd')).toHaveText('Ctrl+F / ⌘F')
+    await search.fill('F3')
+    await expect(guide.locator('dt')).toHaveText([words.next, words.previous])
+    await expect(guide.locator('dd')).toHaveText(['F3', 'Shift+F3'])
+    await expectNoSilentClipping(page, 'list shortcut help', '[role="dialog"]')
+    await search.press('Escape')
+    await expect(guide).toBeHidden()
+    await expect(commands(page, words.commands)).toBeFocused()
+
+    await openBoard(page)
+    await openCommand(page, words.commands, `${words.guide} · ?`)
+    await search.fill('F3')
+    await expect(guide.getByRole('status')).toBeVisible()
+    await expect(guide.locator('dt')).toHaveCount(0)
+    await search.fill('Ctrl+F')
+    await expect(guide.locator('dt')).toHaveCount(0)
+    await search.press('Escape')
+    await expect(guide).toBeHidden()
+
+    await openList(page, { sort: 'reference' })
+    await openCommand(page, words.commands, words.bulk)
+    const bulk = page.getByRole('dialog', { name: words.dialog, exact: true })
+    const count = bulk.getByRole('status')
+    const more = bulk.getByRole('button', { name: words.more, exact: true })
+    await expect(count).toContainText(words.showing)
+    const visibleTasks = bulk.getByRole('checkbox')
+    await expect(visibleTasks).toHaveCount(50)
+    const shown = await visibleTasks.count()
+    await expect(bulk.getByRole('checkbox', { name: new RegExp(LAST, 'u') })).toHaveCount(0)
+    await expect(more).toBeInViewport()
+    const countContrast = contrastOf(await painted(count))
+    expect(countContrast).toBeGreaterThanOrEqual(4.5)
+    await expectNoSilentClipping(page, 'bulk edit selection', '[role="dialog"]')
+
+    await bulk.getByRole('textbox', { name: words.label, exact: true }).fill(LABEL)
+    await bulk.getByRole('button', { name: words.select, exact: true }).click()
+    await expect(count).toContainText(words.selected)
+    expect(writes).toEqual([])
+    await bulk.getByRole('button', { name: words.preview, exact: true }).click()
+    const review = bulk.getByRole('listitem')
+    await expect(review).toHaveCount(51)
+    await expect(review.filter({ hasText: LAST })).toContainText(LABEL)
+    expect(writes).toEqual([])
+    await expectNoSilentClipping(page, 'bulk edit preview', '[role="dialog"]')
+
+    await bulk.getByRole('button', { name: words.apply, exact: true }).click()
+    await expect(bulk.getByRole('status').filter({ hasText: words.saved })).toHaveCount(51)
+    expect(writes).toEqual(
+      items.map((item) => ({
+        add_label: LABEL,
+        expected_revision: item.revision,
+        id: item.work_item_id,
+      })),
+    )
+    await test.info().attach('bulk selection evidence', {
+      body: JSON.stringify({ countContrast, shown, writes: writes.length }),
+      contentType: 'application/json',
+    })
+  })
