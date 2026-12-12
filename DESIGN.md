@@ -79,7 +79,7 @@ spacing:
   control-target: "44px"
   nav-expanded: "260px"
   nav-collapsed: "64px"
-  inspector-default: "440px"
+  inspector-default: "620px"
 ---
 
 # Design System: Valkama
@@ -178,11 +178,11 @@ and only fades the end of a strip that scrolls on past it.
   tried to solve the same problem and tinted every panel in the shell instead,
   which is a color the product does not mean, so the panel's neutrality remains
   essential.
-- `designTokens.test.ts` owns both statements as one oracle with two ways to
-  pass, because there are two ways to be right. The current graphite uses the
-  neutral branch: its channel spread is at most 2, and it owes a ratio of 1.6.
-  The oracle also permits a distinctly tinted chrome, which carries a second
-  signal and may sit at 1.35 when its cast falls between 6 and 14 — below that
+- `designTokens.test.ts` checks two distinct measures at this seam. The
+  minimum contrast ratio is 1.15:1. The separate comparison of weighted RGB
+  channels requires 1.6 for neutral graphite with at most two points of
+  channel spread. For a visibly tinted chrome the weighted comparison
+  allows 1.35 when the cast falls between 6 and 14. Below that
   there is nothing to see, above it the shell is painted rather than lit. The
   workspace must be neutral in either case. The floor is the part that has
   been wrong before: at 1.2 the test passed both merged pairings above, and so
@@ -464,8 +464,9 @@ and only fades the end of a strip that scrolls on past it.
   project only where another than the default is chosen, and the server reads the default
   otherwise. A goal or stage holds the work of any project and names none, which the server
   enforces, so for one the field says «Любой проект», takes no choice and says why in its
-  accessible description. A space with no project, or whose projects were not read, draws
-  no field. A switch under the description, «В „Не разобрано“», named by the workflow's
+  accessible description. Keep a selected external project visible even when the local
+  project list is empty. Omit the field only if there are no choices or selection to show.
+  A switch under the description, «В „Не разобрано“», named by the workflow's
   one triage state as the interface names it, leaves the new card there, for work raised
   before it is sorted: the owner's own write otherwise lands where the workflow puts it. A
   workflow with no such state, or two, draws no switch (`triageState`). Every field starts
@@ -590,10 +591,9 @@ and only fades the end of a strip that scrolls on past it.
   character by character. A timestamp is read rather than compared and stays in
   the interface font; six of them set in mono is what made the session ledger
   look like a log file.
-- Seven steps, and 12px is the floor. Hierarchy is carried by weight and by the
-  three text tones, not by inventing an eighth size; a screen that needs 11px to
-  fit is a screen with too much on it, which is the disclosure problem wearing a
-  typography costume.
+- Use the six named type sizes. The smallest is 12px. Establish hierarchy
+  through weight and the three text tones. When the content will not fit,
+  reconsider what must be visible together before shrinking the type.
 - 12px is chrome, 13px is the reading floor. Text a person reads to decide —
   titles, labels, tags, states, counts they act on — is 13px or larger; 12px is
   reserved for chrome minutiae such as a column count or an axis label. The
@@ -614,13 +614,9 @@ and only fades the end of a strip that scrolls on past it.
   everything was shown at once at one weight. A second question a screen can
   answer goes behind one action rather than beside the first.
   `production-density.spec.ts` holds this where it is drawn.
-- A KPI figure is the one step above the scale, at 28px, and every figure in a
-  strip is the same size. Which one leads is said by order and column width; a
-  second larger figure only adds a third size to a row of four numbers. Every
-  figure of a row of tiles stands at one height, in both languages and at every
-  width: where a tile's name may take more lines than another's, the figure
-  stands over the name, at the tile's top. Under names of one, two and three
-  lines, Volumes' figures stood up to 34px apart in one row.
+- Use one figure style within a row. A label that wraps should not push
+  its figure out of alignment with its peers. Volumes puts the number above
+  the label. Metric groups align the figures below their labels.
 - The module is named once, by the context bar. A page does not repeat that
   name in a display heading, and a section heading inside a page is a section
   size, not a page size.
@@ -818,10 +814,9 @@ and only fades the end of a strip that scrolls on past it.
   instead of spacing both with one gap: a quota window laid its heading, its
   bar, its facts and its caption 8px apart in one column, and nothing in it said
   what belonged to what.
-- A control that displays its own value carries no caption beside it. The word
-  survives as the accessible name, which is where a control with a visible
-  value needs it; printed as well, it is the same word twice and it takes the
-  space from the value that has to ellipsize.
+- Omit a caption only when the value and context identify the field
+  unambiguously. Keep the accessible name in either case. A project and a
+  label can share a name, so show the field names in the composer.
 
 ## Shell and navigation
 
@@ -984,7 +979,7 @@ first, an item by when it last changed (the live frame's `updated_at`) and a ses
 it began what it does now (`since`), and two of one second stand items first, by number, then
 sessions as the frame sent them. Under them up to three rows fold the rest, each drawn only
 when it holds something and named by what it holds, in this order: «ещё N у работающих
-сессий», the items held by a session at work on another item; «ещё N давно ждут», the items
+сессий», items held by active sessions with no detected work on those items. «ещё N давно ждут» covers items
 and sessions that have waited for over four hours; and «ещё N молчат больше суток», the items
 silent for over a day. Inside a fold the rows stand freshest first, and in «давно ждут», as in
 the run above, a row that asks a person stands first. Each starts folded, opens in place under
@@ -1016,10 +1011,11 @@ pinned row keep to one line: the sign, the number, the goal's title, muted, befo
 item's own, which gives way first, down to three letters and never more than two fifths of
 the row, and a closed item's state at the row's end, never more than half of it, cut with an
 ellipsis. The row's accessible name says the whole row in a sentence: what it
-is, its goal or folder, the state with what it means (asking: the session stopped in the
-middle of a turn for a permission or an answer; waiting: its turn is over; held: its session
-is at work on another item; silent: since which day), how long as a sentence says it
-(«ждёт уже 2 ч», "waiting for 2 h", where the status line says «ждёт 2 ч»), and the agents on
+is, its goal or folder and the state. An explicit request can name an answer,
+permission or quota confirmation. Leave an unknown reason unknown. Waiting means
+no current work or request was detected. Held means the session is active without
+detected work on this item. For silence, give the date of the last signal.
+Include the duration («ждёт уже 2 ч», "waiting for 2 h") and the agents on
 it. The row has no hint of its own: on a one-line row the lead, the mark of its state, stands
 first in the row's link and says what the row does not draw, the state with how long and a
 session's folder, beside the rail under the pointer, and focus on the link shows it under the
@@ -1040,10 +1036,10 @@ opens.
 
 A row's lead holds the sign of its session (`SessionSign`): one ring of one size and one
 stroke, 14px in the lead's column, whose inside says the state — a turning ring in the
-accent while it works on the item, a question in the warning tone while it asks a person in
-the middle of a turn, a check in the text's colour while it waits with its turn over, a
-paused ring, muted, while it holds the item and works on others, and a dashed ring, fainter
-still, for an item silent over a day. A session's own row draws the same signs. A pinned
+accent for work on the item, a question in the warning tone for a request,
+a check in the text colour for waiting, a muted paused ring for a held item
+and a faint dashed ring after a day of silence. A session's own row draws
+the same signs. A pinned
 item with no work and a row gone from the frame draw none. Every sign stands at one x on
 rows of one line and of two and inside the folds. The shape says the state wherever colour
 is lost, the second line and the hint say it in words, and the ring stops turning under
@@ -1140,7 +1136,7 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   second press starts nothing: dropped to the page, the focus of a refused save
   sent the next Tab to Cancel.
 - **Inspectors:** persistent right-side detail uses the shared resizable
-  inspector. Width is bounded by the actual workspace, not the viewport. The
+  inspector. A drawer overlays the workspace. Its width follows the window and its host's limits. The
   panel lives while any item is open and only its content changes with the item:
   a link and Back stay in the same panel, so the slide belongs to the first open
   and to the close, and focus moves to the new content's first control as it
@@ -1374,8 +1370,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   (`<1 min` in English and `<1 мин` in Russian).
   `PeriodColumns` stands a column per day or hour, stacked by a few series. `SmallMultiples`
   draws one small chart of the span per leading value, all on one scale whose top is written
-  once over them, each with its name on one line and its figure; the folded tail shares the
-  scale, while «no task» and «unknown» close the charts by name and figure and set nothing. The
+  once over them, each with its name and figure. In Spending the values for
+  unassigned and unknown work rank with their peers. The folded tail follows on the same scale. The
   ranked rows, the small charts and a legend's entries are each one Tab stop, a mark that acts
   and one that only shows alike, walked with the arrows, Home and End and stopping at the ends
   (`useMarkWalk`), as a ring's sectors are walked round: → and ← go from mark to mark in reading
@@ -1403,24 +1399,21 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   no word cut but by a designed ellipsis. A panel under 560 px once opened every chart as its
   table, though none needed it. They are boxes of HTML on the tokens, not a chart library, which the
   product removed for its weight. A value axis starts at zero and names a few round steps; a
-  time axis names what it has room for, counted back from the last period. A series takes
-  its hue from `seriesSlots()`, which pins a slot to the name — the whole domain in code-point
-  order, never by rank, so a filter repaints nothing — out of six `--color-series-*` hues
-  ordered so that neighbours in a stack stay apart under protanopia and deuteranopia. A
-  seventh series folds into `--color-series-other`, the darker of two neutrals, which draws
-  the folded tail; the rows that are not categories, «no task» and «unknown», are the lighter
-  `--color-series-apart`. Two greys and no hue: in a stack the two can stand on each other and
+  time axis names what it has room for, counted back from the last period.
+  The palette offers six hues. For a fixed name domain, `seriesSlots()`
+  assigns slots by code-point order. Spending shares the first five category
+  colours across views by unfiltered rank for the period and measure. A
+  change of measure can change those colours. The folded tail uses
+  `--color-series-other`. Unassigned and unknown work use the lighter
+  `--color-series-apart`. These two neutral parts can be adjacent and
   are often a period's two largest parts, so they differ in lightness for every reader, and the
   legend names them in the stack's order. The folded tail takes the darker grey because it is
   often most of a period and says least; no grey can sit darker still, since a middle grey is
   what several hues become under deuteranopia and protanopia and a darker one falls below 3:1 on
-  the sheet a chart can lie on. In a section's
-  ranked chart named by identifiers and its small charts «no task» and «unknown» stand where
-  their figures put them,
-  drawn on the same scale in their neutral with their names in the quiet ink, since the largest
-  share of a period can be work on no task; only the folded tail closes the chart, apart and
-  unranked, and sets no scale. Elsewhere, as in a card of first values, all three close the
-  chart in a list of their own, set apart by air, draw no bar and are read by their figures.
+  the sheet a chart can lie on. In ranked spending bars, unassigned and
+  unknown values take their positions by amount and contribute to the scale.
+  The folded tail stays outside that ranking. In the small charts it shares
+  the scale. In a summary card, separate rows without bars give the amounts.
   Hatching means one thing on every chart: a figure that is not final yet — a period still
   running, the forecast to a window's reset, the minutes no record has reached yet. Where a
   chart hatches, its legend or its words name what the hatch is. The hatch is one drawing
@@ -1436,7 +1429,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   accessible name say each series by name. The legend's lines step 24px with no gap between
   them, every line one height, and every key fills its line: one that acts, a link, a button
   or a layer's toggle alike, is the 24px target WCAG 2.5.8 asks and reaches no key of the next
-  line, and one that only shows takes no focus, no pointer's hand and no press. A series' key
+  line. A read-only series takes arrow focus for its hint, with no press action or hand
+  cursor. Skip unseen keys and the static hatch label. A series' key
   acts where its series does; a mark's key acts only where the mark is a layer. The marks a chart
   draws beside its data are its layers — the tick of the period compared with, the line of an
   account change, and on a step line the pace and the forecast — and a layer's key is a toggle:
@@ -1496,7 +1490,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   Escape closes the hint; resting on what was pressed brings none back, and another part of the
   same period asks for it again. Crossing a period keeps its one hint, its words and its place; the next period's stands
   beside its own column at the same height, so moving along the plot moves the hint sideways
-  only, and no hint covers the period it speaks for. Segments still lift under the pointer and
+  only. Keep the period clear except for the narrow-window fallback under Hints.
+  Segments still lift under the pointer and
   act when pressed. Every series mark lifts one way under the pointer or the keyboard — a ring's
   sector, a ranked row's bar, a small chart's column, a period's stack and a segment of it: its
   hue a fixed step of lightness higher (`--series-lifted`, `seriesFill.css`), the forced
@@ -1747,8 +1742,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   a track's lane that a state thinner than a pixel stands in shows one look: the one that took the
   most of the pixel's time, a part wider than a pixel counting by its share of it, at that look's
   height, and on a tie the look met first; a gap can win it, drawn as the line its outline makes.
-  So the same short states read alike wherever they fall on a pixel, and no state shows longer
-  than it was. The pixel takes the pointer and its hint lists the stretches in it; the keys still
+  A short interval can disappear or occupy more than its duration suggests.
+  The pixel takes the pointer and its hint lists the exact stretches in it. The keys still
   stop on each, its ring drawn round it over every mark and pixel of the lane, a stop's at the
   field's ends a ring's room inside them, whole, since the lane clips what it draws there (a
   choice that can be reversed), and in a forced palette in its colour of a selection. A part wider than a pixel draws as before; the calls and
@@ -2252,8 +2247,8 @@ address records the order in `sort` and `desc`, omitting both for the default.
 Pressing `?` while a task has focus opens the same guide.
 «Save view…» keeps the address's state —
 the view, its grouping, its order and the filter — under a name, per space, in the interface's
-own settings, and a kept view is a choice the menu marks while the address holds it
-exactly; choosing it puts its state back, and the marked one can be deleted. A
+own settings. Choosing a view restores its state. Keep the chosen name when two
+views share that state. Deletion must target the named view the person selected. A
 space never lists another space's views. Nothing in the row is a pressed filter of
 its own any more: everything to the right of the field narrows it, and the two
 conditions that once stood beside it as presets, «Workable» and «Has an
@@ -2307,10 +2302,9 @@ by the holder named. Linear asks for the operator the same way, on the chip, rat
 on every pick as GitLab's three steps do. The menu marks a value negated with the chip's
 cross in its check's place, and a press there takes it out whichever way it was in. In the
 address a negated value rides its facet's own key behind `%-`, which no older link holds. On a phone the counts' line is as tall as the reset that joins it while a filter
-is on, so the work does not move as a filter turns on. Every number in the bar counts one population — the space, or a chain
-with its root — and a view that draws fewer items says what it leaves out: the
-grouped board says how many parents it draws as rows where the line has room, and
-a filter names the closed items it let through only when no open one matched.
+is on, so the work does not move as a filter turns on. Identify the population behind
+each count. Distinguish matches from displayed rows and from work available to take.
+If closed matches are hidden, account for them even when open items also match.
 A goal's progress, lane state, and active work share the same semantic palette.
 Aggregate activity under a goal belongs to its lane's head, including its compact state,
 and to its frame on the graph, where it is the one sign of work moving
@@ -2355,18 +2349,18 @@ steps when there are any, the steps only while the item is open. The holder is
 its executor: the glyph of the client whose session holds the item — Claude's,
 Codex's, a client's for any other — and after it what that session is doing, as the
 session's sign (`SessionSign`) the side panel draws, at the client glyph's 14px and on its
-middle: the turning ring while it works on the item, the paused ring while it works on
-others, the question while it asks a person in the middle of a turn and the check while it
-waits with its turn over. A session silent over a day draws none there. A stale claim keeps
+middle. Use the same meanings as in the side panel. Only detected work on
+this item gets the turning ring. The paused ring means held, the question
+means a request and the check means waiting. A silent session draws no sign
+here after a day. A stale claim keeps
 its client in the warning tone and draws no session. A claim no session proved, with
 no session at work on the item, draws nothing: a person's glyph there said only
 that a claim existed, on items nobody was working. The client is the holder's name,
 the channel the server says the session proved itself on, and the session's doing
 is the read model's `live_work`, so the tile reads nothing the board does not
-already carry. Its words, «Держит claude · 5937aa01-1234 — работает над ней», «… —
-спрашивает человека: ждёт разрешения или ответа», «… — ждёт человека» and «… — захват
-устарел», are its hover text and what a screen reader
-hears, and the hover card and the card say the name and the stale claim in full.
+already carry. Hover text and accessible names give the holder, the detected
+state and any known request or stale claim. Waiting alone neither confirms a
+finished turn nor asks a person to act.
 Printed as a name and a «Захват устарел» beside it, the holder was the loudest line
 of a tile after the title and stood it 28px taller. Only the title takes the full ink and the row-title weight; a finished
 item's takes the muted ink, so a column of a thousand closed items does not stand
@@ -2738,12 +2732,11 @@ text stands at the ramp's floor: 12px over that text's 13, both read from the to
 (`graphZoomFloor.ts`). At 390px the whole space fitted only where a card's words were specks.
 The floor is not the 13px reading floor, the card's own size: a card and the air the keyboard
 keeps clear round it would then be wider than a 390px window's field, and every step into the
-field would move the camera the operator had placed. There «Fit whole graph» shows the
-drawing from its beginning at that zoom, as it is read, and the rest is a pan away;
-«Zoom out», the wheel and a pinch stop there, the button
-turning off as at any limit; and «Fit whole graph», which stays pressable, says why in its
-hint, which is also its accessible description, since a button turned off takes neither the
-pointer nor the focus. A drawing that fits at that zoom is fitted whole, as anywhere, and a
+field would move the camera the operator had placed. Where fitting the whole graph
+would require going below the reading limit, show its beginning at that limit.
+Name the partial view visibly and in the accessible description. The rest is a pan
+away. Zoom out, the wheel and pinch stop at the limit. The framing action stays
+available. A drawing that fits at that zoom is fitted whole, as anywhere, and a
 wider workspace keeps the rule above unchanged. The
 2.1.0 rule that framed the field afresh on every new queue or search was
 withdrawn by the owner after use: each narrowing cost the operator their place
@@ -3042,7 +3035,7 @@ panel opened from elsewhere gives it back there and its card's labels go with it
 Live work is what the read model's `live_work` says an agent's session is doing on
 an item now. A card says it at its foot as the session's sign (`SessionSign`), the one
 the side panel and a tile draw, in one 14px box for every state, and a word: «работает»
-(`working`), «спрашивает» (waiting with a question to a person in the middle of a turn),
+(`working`), «спрашивает» (an explicit request),
 «ждёт» (`waiting`, no current work detected), «у сессии» (`held`) or «молчит с <date>» (`quiet`).
 The sign and the word stand as one line of text, the sign on the middle of the word's
 capitals. The word is the one mark of the state that is not a colour, so it never
@@ -3050,23 +3043,15 @@ gives way: the holder's name beside it is cut first, and the card's accessible n
 says that name whole. Beside live work the foot drops «Закреплено за», which the
 word already implies, so the word, the name and a priority share the line and some
 of the name always stays. «молчит с» names the day alone: a session is called
-silent only after a day without a sign, so the hour tells a reader nothing. Only `working` is work going on: an item a session at work (its turn running, or a
-subagent of it) wrote to since the last message a person sent it — a claim, a step,
-a comment, a link from it — whether or not it holds the item, by itself or through
-a subagent; an item one of its subagents holds a step of; and an item Valkama runs
-an attempt on. Its card draws the working sign, and every line that stands for one
-of its links is a live line: it keeps its stroke as it is drawn, solid or dashed, held
-wider and in the hue of work under way, its arrowhead in that hue with it, lit or not. An item the session holds while it works on
-others says «у сессии» beside its own sign, so a coordinator holding many items does
-not mark them all as worked on at every turn, and the items of a session whose turn
-ended or whose signals stopped say «ждёт», and those of one that asks a person in
-the middle of a turn «спрашивает»: a sign that also meant holding or waiting would no
-longer tell work from rest. The words say what the session's events show, as a card's
-«Agents» tab does, and never that a process was seen alive. A frame counts the items
-under it being worked on, so a folded one still shows the work going on inside it. The
-key names the live line only while something on the field is worked on: a drawn card
-being worked on, or a frame, folded or open, that counts work going on under it. Work
-the filter or the chain leaves off the field draws nothing there.
+silent only after a day without a sign. Only `working` marks current work.
+Use the server's item-level signal. A claim, the latest write or a running
+client alone cannot establish that the session is working on this item.
+A held item can have no work attributed to it. A waiting session can be
+between turns or silent within one. A frame counts the items with detected
+work under it, even when folded. A link touching an active item keeps its
+solid or dashed stroke, drawn wider in the active colour with a matching
+arrowhead. Include the line in the key only when such a link is represented.
+Work outside the visible chain or filter contributes no mark.
 
 An active column on the board counts all matching cards at that stage, including
 those beyond the first page. Beside that total it shows how many carry a current
@@ -3107,9 +3092,9 @@ scale for its marks, and of the rest only a held block, and the key, read the on
 where the fill changes, so the camera moving changes no other card. The ring and the sign are the card's own, not its
 lines', so a task with no links is marked as one with links is.
 The key explains each session's sign a card on the field shows, and only those, with the
-card's own glyph at the card's size: «сессия работает над ней»,
-«спрашивает человека посреди хода», «ждёт: ход закончен», «у сессии, сейчас не в работе»
-and «молчит больше суток». A sign is a stroke, so a forced palette draws it in its host's
+card's own glyph at the card's size. Explain work on this item, a request,
+waiting without detected work, a held item and prolonged silence separately.
+A sign is a stroke, so a forced palette draws it in its host's
 ink. The loading panel's three dots, the one indicator still drawn as dots, keep their
 fill in the palette's text colour: a palette clears every fill to its ground, and dots
 made of a fill would vanish with it. A forced palette clears the hues and does not reach a
@@ -3123,9 +3108,10 @@ ring takes `Highlight` too, told from the card's own edge. A frame, its ground c
 outlined; and its edge fills what is finished, dashes what
 has begun (review and work under way) and leaves the rest an empty outlined track.
 
-On the field only work going on moves: dots run along each live line from its source to
-its target, the way its arrow points, so the line says both that work goes on along the
-link and which way the dependence runs. A dot is 6px across, in the hue of work under way
+Dots identify lines touching an item with detected work. They move from source
+to target in the direction of the relationship. Neither endpoint has to be
+working on the other, and the motion implies no transfer of work.
+A dot is 6px across, in the hue of work under way
 ringed in the field's ground so it reads apart from the live line under it, and it keeps
 that size, a speed of 40px a second and a spacing of 80px or more on the screen as the
 camera goes out, following the zoom in quarters of a halving as the ring does: a speed set
@@ -3186,8 +3172,8 @@ hand, keeps every chevron, and another line's chevron gives way to them whatever
 and no other changes: a card taken in hand gives no chevron back to the lines beyond those
 beside its own. The rest of the chain it lights keeps to both rules, since a lineage can light
 nearly the whole field and fill every bundle with chevrons again. The key names
-both marks, each with a sample of it: the dots, «по связи идёт работа», after the live
-line's word while it names that line, and the chevron, «направление связи», after the
+both marks, each with a sample. The dots identify a link to an active item.
+The chevron gives the direction of the relationship and follows the
 lines while lines are drawn. Out past the eighth both keep their place unseen, as the muted
 fill's word does nearer in, so crossing it moves no word of the key.
 
@@ -3360,8 +3346,10 @@ A section of a card that holds nothing and offers nothing is absent, rather than
 heading and a sentence saying so on the first screen: the «Agents» tab and «Conditions»
 stand only while they have something in them, and a step arriving with the live stream's next
 frame brings its section back with no reload.
-What work on a card took stands as one quiet line under its facts: the time, the estimated cost
-and the tokens processed anew, the whole tree's on a goal or a stage. A goal's or a stage's card
+Show time spent, estimated cost and newly processed tokens below the card's
+facts. Keep each label with its figure and wrap complete pairs. Time spent
+counts overlapping intervals once. Show Agent time separately when parallel
+work makes the sum differ. A goal or stage covers its tree. Its card
 adds a line under it with both numbers of its row on the Volumes page, «Spent», without the
 cancelled work, and «With cancelled», read for the card alone and said in that page's words, so a
 goal reads the same on its card, in the list and on the page. The «Agents» tab's head adds the
@@ -3460,9 +3448,9 @@ more bars than the list said were waiting. A block answered while the list is op
 stands; it goes under «Answered (N)», after those waiting and opening in place, at a later read than
 the one its own answer started, and only once it holds no typed or chosen words, no open change and
 no focus, and neither the pointer nor focus stands in it or after it in the list, which its leaving
-would move from under them. Selecting does nothing but select, and nothing is chosen for
-the person but at their own press: Send is what sends. Accepting what the agent recommends is
-that press, in one block of a review or in all the blocks of a choice that wait, and it fills
+would move from under them. In ordinary choice forms selecting an option
+changes the draft. Send submits it. Accepting a recommendation is an explicit
+choice in one review block or across outstanding choice blocks. It fills
 only what the person has not chosen and sends nothing by itself. Across blocks, «Needs my answer»
 offers «Review recommendations» when several blocks of a choice wait in the tab shown, the
 one press that chooses for the person in several blocks, and still only on that press: it opens
@@ -3581,7 +3569,8 @@ how many of it wait; a kind it holds none of has no tab, and All alone would onl
 kind, so a list of one kind has none. A tab shows only its kind's questions, the answered ones
 put aside among them, and «Question N of M» counts what it shows. When the kind shown empties, as
 its last question is answered elsewhere, the tab goes and the list falls back to All.
-The mode switch shares the queue toolbar and only appears with several waiting questions.
+Offer sequence mode in the queue toolbar for several waiting questions.
+Keep the exit available while the sequence is active, even for the final question.
 All and the triage tab hold the reminders in one initially folded group. Opening it shows
 the line «time to triage» for each space whose stack of
 work waiting for a triage review has grown past the owner's thresholds: «Пора разобрать · Main:
@@ -3615,8 +3604,9 @@ and its label says it is chosen after «Accept», in a box as tall as the plain 
 Accept turns the dots into controls and moves nothing. Accept fills the way with the agent's
 choice as it always did, which a closed point shows in its line. A send refused at a field that
 hangs from a point opens the point and takes focus to the field.
-No press on a question nobody has put anything into writes, whatever came to stand under
-the pointer. Controls can rise under a pointer at rest, as when an agent answers the question
+In a choice form an untouched answer cannot be submitted by an accidental
+press. Direct answers and irreversible actions follow their own rules above.
+Controls can rise under a pointer at rest, as when an agent answers the question
 above or asks a new one, and no watch on the pointer catches every way that happens, so the
 form is built for it. Don't answer alone could write at one press and cannot be taken back,
 so it takes two steps: the first writes nothing and asks on the spot what going on means. The
@@ -3734,13 +3724,11 @@ stands in the room each fact's margin takes from the line, which the line clips.
 A holder with a session behind them is the way to it, in the card's head and on its
 steps, as a parent is at the head of its rows in «Agents», and in an attempt, a link and the session dialog the same button does
 it: the holder's name, in the weight of the line it stands on, and where the session
-opens, which does not give way. The place, a running session and the owner's "always
-open in" deciding are glyphs after the name, each named for a screen reader and in its
-hover hint: the place by the glyph Settings gives that client, a running session by the
-activity glyph in the success ink, and the setting by the settings glyph, because a
-setting that overrides the rule must not hide it. A place with no glyph stays a word. In
-words the whole run, «VS Code · идёт», read as a second, louder value beside a name of
-the same size.
+opens, which does not give way. Identify the client with its glyph and name
+the destination in the action and its accessible description. A neutral
+registration mark says that a session is registered. It cannot establish
+activity on an item. Explain any setting overriding the opening destination.
+A place with no glyph stays a word.
 A name too long for the line ends in an ellipsis at twelve characters or takes a line of
 its own, and an action's own words are never cut. What the button says is the server's
 plan, read before any press and run by none, once for all the buttons of one session,
@@ -3758,8 +3746,8 @@ seen: the time stands while the pointer or the focus is on it and while another 
 front, as it is the moment a session opens. A refusal stays until it is put away.
 A session in a terminal that has said
 nothing for more than a day, and whose process nobody saw alive, may have crashed with its
-row still saying it runs. Silence proves nothing, so it still says it runs; its panel says
-since when, warns about two processes on one transcript, and offers to resume apart from
+row still registered. Show when it was last observed. Leave current activity
+unknown. Warn about two processes on one transcript and offer to resume apart from
 the actions, with no focus and on no press but its own. The graph reads any session silent
 for more than a day the same way: its items draw the dashed ring, stand still and say
 «молчит с <date>», the day of its last sign of life, and no frame counts them as worked on. The graph does
@@ -3776,13 +3764,17 @@ Analytics is a monitor of what agent work spent, and it fills the window: a bar 
 and a panel. Nothing in it moves under the pointer or when an answer arrives; a hint lies over
 the page and shifts nothing, and a part that has nothing to say yet keeps the room it will need.
 
-The page reads within the scope the context bar chose. In a space every figure is the work on
-the items the space's board holds, its own and the items of other spaces that name its projects,
+Usage figures follow the scope selected in the context bar. In a space they include
+work on items the board holds, its own and items of other spaces that name its projects,
 and the work on no item whose session stands in one of its projects; a project chosen there
 narrows it as it narrows the board, and «All spaces» reads every space of the store this
 service writes, the one store usage is counted in. The quota is each
 account's and no space's: no scope narrows it.
 
+Show the scope of each section beside its results when it differs from the
+page selection. Timeline uses period, space and the selected references.
+Project and spending filters do not narrow it. Waits also receives the project.
+Anonymous MCP reads belong only to the unfiltered global view.
 The Timeline draws recorded state and call tracks for sessions, work items and
 goals. Subagents keep their own tracks. The work-item strip shows workflow states
 and time held without activity by the holder. Coverage shows when some runs have
@@ -3809,7 +3801,7 @@ keeps its scrollbar's room too, out of its end inset, so what it holds ends on t
 whether it scrolls or not; with the room taken only while it scrolled, a section ended 10px
 short of the bar.
 
-The bar holds what every part reads by: the period, the filters, how fresh the data is and the
+The bar holds the period, filters, data freshness and the
 refresh icon. The context bar identifies the space and optional project. Each section
 retains its scope for screen readers. Section help explains provisional figures for
 running sessions. Quotas belong to the account regardless of the project filter.
@@ -3947,9 +3939,8 @@ that, so the line's give-ups and its two rows come where they came before. The r
 comes with the first filter set and goes with the last, and it is the one thing the filters
 change in the bar's height: a row of 28px and the bar's 8px gap, 36px at 1440 and at 1024px,
 and on a phone, where a chip grows to a finger's reach, 52px for one row and 180px for five
-chips over three rows with «Clear filters» under them. On a phone the row stands right under
-the field's, and the room of the reader's own days, which every period keeps there, moves under
-it: under that room, the chips stood 44px away from the field with no span of days chosen.
+chips over three rows with «Clear filters» under them. On phones the chips
+follow the field. The date row follows the chips only for a custom period.
 At 1440px the field is 487px wide beside a week and the Work field 673px beside its views. It
 used to be as wide as its words, 176px, with the chips beside it on the line in the room left
 and those without room counted in «Filters: N», whose list held every chip and «Clear filters»:
@@ -4002,8 +3993,8 @@ line, and on a narrow screen the way back over the section names nothing a secon
 `production-analytics-words.spec.ts` holds it in both languages: with data, no block shows a
 sentence longer than 90 characters, and each caveat stands in its section's «ⓘ» alone.
 
-The rail holds a tile for the overview, one for the token kinds, two for the subscription
-quota — «Five hours» and «Week» —, an entry for «Pauses», a tile for «Context composition» and
+The rail includes the overview, token kinds, «Five hours», «Week», «Pauses»,
+Timeline, Waits, MCP activity, «Context composition» and
 one tile for each dimension of the read: account, organization, project, task, executor, role, launch class, model, effort and
 environment. The handle appears on hover or focus and stays visible on touch devices.
 Drag it to reposition a section, or activate it to move one place up or down
@@ -4105,7 +4096,7 @@ The overview answers «how much, and is that more than before»: three cells —
 tokens and the cost estimate at API prices — each with its change against the period
 before and, beside its figure, its own measure as a small trend over the steps of the
 period chart (`MiniTrend`, words as the rail's tile says them), and the chosen cell sets the
-measure of everything else on the page. Under its change the tokens cell and the cost cell say
+measure of the spending views. Under its change the tokens cell and the cost cell say
 what an hour of agent time took of them beside the period before's, «$17.9/h, was 8.1»; a
 period with no agent time has no such line
 and a period before with none gives no «was», the line's place kept either way, and the chart
@@ -4128,13 +4119,18 @@ The first shows the tasks with the largest changes. When the cards wrap into pai
 a task name can use a second line. Longer titles are available on hover or keyboard focus.
 Each change includes the amount and, when
 one period has no work, «Nothing before» or «Nothing now». The other cards rank tasks, models and
-projects. Their headings open the corresponding sections. The
-roles have no card: there are two, and their rail tile says both. A cell not chosen takes the
+projects. Their headings open the corresponding sections. Open Roles from
+the rail for the full breakdown. A cell not chosen takes the
 hovered ground under the pointer, and nothing moves. The overview may scroll: the chart's
 drawing field, where its columns stand without the scale and the steps' names, is never lower
 than 200 pixels, however many account changes it marks; where the panel lacks the room the
 panel scrolls rather than the chart shrinking, and a tall window's room under the cards goes
 to the chart.
+
+Name recorded environments by client and surface wherever known. Distinguish
+clients sharing a surface, an unknown client and a missing surface in the rail,
+chart, table, filter and details. A raw surface code alone cannot identify the
+client. Preserve an unknown value instead of inferring it from a neighbouring row.
 
 A dimension's section answers «of what»: the same cells, then its values three ways. The
 form follows how the values are named (`splitView.ts`). Named by identifiers — accounts,
@@ -4477,14 +4473,10 @@ answers; when they could not be read the days draw no mark and the panel says so
 as a read again that failed: said in a note under the days, it moved the lists under them 25px down;
 under them dense ranked bars say the
 models and the accounts it ran on, each in its colour on the page. Its reads are the page's with
-the value's filter added, and wait and fail as the page's do: a read again that fails keeps what
-the panel shows and says «Could not refresh · Retry» beside its actions, in room their row keeps
-for it while nothing failed, where the row holds both on one line; where it does not, as on a
-phone, the words stand in the actions' place while the failure lasts, and the actions are out of
-reach until the retry's answer or the next one takes the words away. Either way nothing under
-them moves when it is said or taken away, and the row keeps no empty line at rest: said in room
-of its own on a phone, it took a line and moved the panel's figures 36px down, and held there,
-that line stood empty under the actions. «Add to filter» adds the value to
+the value's filter added. On a failed refresh, keep the last matching result
+and identify it as stale. Keep Retry and actions that still apply to this
+value reachable together. Wrap the row when needed. Never apply an action to
+a different value from an earlier request. «Add to filter» adds the value to
 its dimension's filter beside the values already there, as choosing it in the filter's menu
 does, so A and B and then C is A, B and C: the page stays on its section and the panel closes, a
 step of the history too. A value the filter holds already offers it disabled, «Already in
@@ -4544,9 +4536,9 @@ the point on its first line, the point breaking between its words beside the mom
 under them, then the session and what was decided, with the headings a line of sort buttons over
 the blocks (Rows and tables).
 
-The date belongs to the same hover and focus surface as the rest of the row, including when
-the date stays in view during horizontal scrolling. Dots connect the events in either date
-order. Sorting by any other column hides the line and its dots.
+Keep the date on the row's hover and focus surface in both column and stacked
+layouts. Connect events with dots in either chronological order. Sorting by
+another column hides the line and its dots.
 
 Its states are the shared panel's. The first read waits in it and, failing, is its error with
 «Retry»; a period with no decision says «The agents decided nothing on their own in this
@@ -4708,8 +4700,8 @@ its answer lands; a refresh that fails keeps what is shown and says «Could not 
 ### Settings
 
 Settings uses one section anatomy and one type scale, and its groups read as
-label left, control right. Module rows state what a module is and whether it is
-on; interface versions are wire facts and do not appear as interface copy.
+label left, control right. The build defines the available modules. Settings
+shows no module toggles or wire versions.
 Installation health reports observed checks with their fixes. A switch is shown
 only when the Kernel actually owns that setting. Opening sessions and files states
 the rule first — a session opens where it was last open — then, per client family,
@@ -4867,14 +4859,13 @@ Three machines enforce this document and they do not overlap. stylelint owns
 what a single declaration may say — the values a property is allowed to carry.
 `check:ui-system` owns everything a per-declaration linter cannot see:
 composition, which file may author which primitive, which tier a token belongs
-to, the drawn-line ledger, and invariants that span files. `check:tokens` owns
-equality between the palette and its mirrors, and owns it by writing them
-rather than by comparing them.
+to, the drawn-line ledger, and invariants that span files. `check:tokens`
+compares generated output with tracked copies. `tokens:sync` writes updates.
 
 When a rule is expressible as a value list it belongs to stylelint, so that a
 violation has one owner and one message; the four-stop weight scale stays with
 the guard because it is a numeric range with an `@font-face` exception that no
-value list can state. `tests/styleRules.test.mjs` asks the real linter with the
+value list can state. `tests/styleRules.test.ts` asks the real linter with the
 real config, because a configured rule that never runs reports the invariant as
 held. What the tests keep is what none of the three can decide: whether two
 zones are far enough apart to be two zones, whether a card still reads on its
