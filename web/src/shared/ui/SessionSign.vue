@@ -3,8 +3,8 @@
  * What a session is doing, as one sign wherever it is drawn: one ring of one size and one
  * stroke, its inside saying the state (`liveSign`). At work it turns, in the accent; asking a
  * person in the middle of a turn it is a question in the warning tone, which `uiSystem.ts`
- * gives it as every meaning colour is given. Waiting without a request is a check in the
- * text's colour. Holding this item without detected work on it is a muted pause. Silence
+ * gives it as every meaning colour is given. Waiting is a clock unless a turn end is
+ * confirmed by the session itself. Holding an item without detected work is a muted pause. Silence
  * for over a day is dashed, fainter still. Each sign has its own shape and colour.
  *
  * It says nothing to assistive technology: its host says the state in words. It turns only
@@ -20,18 +20,19 @@ import { iconGlyph } from '@/shared/ui/iconGlyph.ts'
 const props = withDefaults(
   defineProps<{
     sign: LiveSign
-    /** A waiting row without a confirmed turn end. */
-    idle?: boolean
     /** The glyph's box, as `VIcon` takes it. */
     size?: number
     /** The working sign holds still: its host draws nothing that moves. */
     still?: boolean
+    /** Only the session's own turn record can confirm completion. */
+    turnComplete?: boolean
   }>(),
   { size: 14, still: false },
 )
 
+const idle = computed(() => props.sign === 'waiting' && !props.turnComplete)
 const glyph = computed(() =>
-  iconGlyph(props.idle ? 'session-idle' : `session-${props.sign}`, {
+  iconGlyph(idle.value ? 'session-idle' : `session-${props.sign}`, {
     size: props.size,
     strokeWidth: 2,
   }),

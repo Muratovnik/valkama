@@ -9,7 +9,7 @@ import type { Component } from 'vue'
  * from assistive technology, turning only while motion is allowed and drawn in its host's
  * ink in a forced palette.
  */
-import { CircleCheck, CircleDashed, CirclePause, CircleQuestionMark } from '@lucide/vue'
+import { CircleCheck, CircleDashed, CirclePause, CircleQuestionMark, Clock } from '@lucide/vue'
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
@@ -63,13 +63,19 @@ describe('a session’s sign', () => {
 
   it.each<[LiveSign, Component]>([
     ['asks', CircleQuestionMark],
-    ['waiting', CircleCheck],
+    ['waiting', Clock],
     ['held', CirclePause],
     ['quiet', CircleDashed],
   ])('draws %s with its own glyph', (sign, icon) => {
     const svg = mount(SessionSign, { props: { sign } }).get('svg')
     expect(strokes(svg.html())).toBe(drawnBy(icon))
     expect(svg.classes()).toEqual(expect.arrayContaining(['session-sign', `session-sign-${sign}`]))
+  })
+
+  it('reserves the check for a confirmed turn end, never just inactivity', () => {
+    const waiting = mount(SessionSign, { props: { sign: 'waiting', turnComplete: true } })
+    expect(strokes(waiting.get('svg').html())).toBe(drawnBy(CircleCheck))
+    expect(waiting.get('svg').classes()).not.toContain('session-sign-idle')
   })
 
   it('draws five different shapes', () => {

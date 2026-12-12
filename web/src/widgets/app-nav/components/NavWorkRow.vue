@@ -115,8 +115,8 @@ const muted = computed(() => {
 const status = computed(() =>
   store.stale || row.value?.fading ? null : rowStatus(props.entry, turns.value),
 )
+const turnComplete = computed(() => status.value === 'turnComplete')
 const sign = computed(() => (status.value === 'turnComplete' ? 'waiting' : status.value))
-const idleSign = computed(() => status.value === 'waiting')
 
 const title = computed(() => rowTitle(t, props.entry))
 const goal = computed(() =>
@@ -258,7 +258,7 @@ function press(event: MouseEvent) {
         >
           <SessionSign
             :sign="sign"
-            :idle="idleSign"
+            :turn-complete="turnComplete"
           />
         </span>
       </span>

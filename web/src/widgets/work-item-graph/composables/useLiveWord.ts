@@ -1,7 +1,7 @@
 /**
  * The word a card says for its live work, one for each sign it draws (`signOf`):
  * «working», «asking» for a session stopped in the middle of a turn for a person, «held»,
- * «waiting» for one whose turn is over, or «silent since» the session's last sign of life.
+ * «waiting» when no work is detected, or «silent since» the session's last sign of life.
  * Silence proves nothing, so a silent session is not called ended; the graph says what the
  * session's panel says.
  */

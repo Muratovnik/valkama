@@ -18,6 +18,7 @@ const props = defineProps<{
 const { t } = useI18n()
 const reason = computed(() => (props.turn.state === 'waiting' ? props.turn.wait_reason : undefined))
 const sign = computed(() => liveSign(props.turn.state, Boolean(reason.value)))
+const turnComplete = computed(() => props.turn.state === 'waiting' && !reason.value)
 
 function category(name: string) {
   switch (name) {
@@ -65,6 +66,7 @@ const words = computed(() => {
     <SessionSign
       v-if="sign"
       :sign="sign"
+      :turn-complete="turnComplete"
       :size="16"
     />
     <span class="turn-words">
