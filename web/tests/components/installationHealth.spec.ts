@@ -249,7 +249,8 @@ describe('InstallationHealth resource state', () => {
       expect(wrapper.get('.health-result [data-tone]').attributes('data-tone')).toBe('success')
       expect(wrapper.find('.health-attention').exists()).toBe(false)
       const optional = wrapper.get('.health-optional')
-      const quotaOff = locale === 'en' ? 'Quota poll is off' : 'Опрос квоты выключен'
+      const quotaOff =
+        locale === 'en' ? 'Automatic quota checks are off' : 'Автопроверка квоты выключена'
       expect(optional.get('button').attributes('aria-expanded')).toBe('false')
       expect(optional.get('button').text()).toContain(quotaOff)
       expect(wrapper.get('.health-passed').text()).not.toContain(quotaOff)
@@ -291,6 +292,10 @@ describe('InstallationHealth resource state', () => {
       await flushPromises()
       expect(wrapper.find('.doctor-command').exists()).toBe(false)
       expect(wrapper.get('.health-optional button').attributes('aria-expanded')).toBe('false')
+      await wrapper.get('.health-optional button').trigger('click')
+      const details = wrapper.get('.health-optional').text()
+      expect(details).toContain('Claude Code')
+      expect(details).toContain(locale === 'en' ? 'Subscription quota' : 'Квота подписки')
       wrapper.unmount()
     },
   )
