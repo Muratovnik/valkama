@@ -5,10 +5,10 @@
  *
  * A card's strip stays pinned at every position, so it holds to one row: two rows of sections
  * were a third of what a phone kept pinned. Where one row cannot hold them it scrolls inside
- * itself, over the thin bar every scroller here has, because a cut that fell between
- * two sections read as the whole strip. The strip is a `ChoiceStrip`: it fades the end a
- * section is cut at, and brings the one shown into the row whenever it changes, each one
- * the keyboard reaches, and the one a press focused once the press is over.
+ * itself. A `ChoiceStrip` fades the cut ends and shows scroll buttons there, since a cut
+ * between sections looks like the whole strip when the scrollbar is hidden. It brings the
+ * section shown into the row whenever it changes, each one the keyboard reaches, and the
+ * one a press focused once the press is over.
  *
  * They are tabs over a panel, and every one shows the moment it is chosen — what a card's
  * section reads is read with the card, and a kind's questions are already in the list — so the
@@ -33,10 +33,7 @@ const chosen = computed(() => props.sections.findIndex((section) => section.valu
 </script>
 
 <template>
-  <ChoiceStrip
-    class="tab-strip"
-    :chosen="chosen"
-  >
+  <ChoiceStrip :chosen="chosen">
     <SegmentedControl
       v-model="shown"
       size="compact"
@@ -46,9 +43,3 @@ const chosen = computed(() => props.sections.findIndex((section) => section.valu
     />
   </ChoiceStrip>
 </template>
-
-<style scoped>
-.tab-strip {
-  width: 100%;
-}
-</style>

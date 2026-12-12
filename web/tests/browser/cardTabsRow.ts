@@ -23,7 +23,7 @@ export async function openCard(page: Page, width: number, locale: 'en' | 'ru' = 
   await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
   const drawer = page.locator('.drawer')
   await expect(drawer).toHaveCSS('transform', 'none')
-  const strip = drawer.locator('.inspector-tabs')
+  const strip = drawer.locator('[data-choice-strip]')
   await expect(strip.getByRole('tab')).toHaveCount(5)
   return strip
 }

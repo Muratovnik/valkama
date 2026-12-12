@@ -58,6 +58,7 @@ import { workItemUsageMessages } from '@/shared/i18n/workItemUsageMessages.ts'
 import { workItemWatchMessages } from '@/shared/i18n/workItemWatchMessages.ts'
 
 export const en = {
+  choiceStrip: { before: 'Show tabs to the left', after: 'Show tabs to the right' },
   dialogWrite: {
     waiting: 'Waiting for confirmation…',
     unconfirmed:
