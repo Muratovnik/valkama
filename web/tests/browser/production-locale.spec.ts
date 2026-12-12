@@ -63,7 +63,15 @@ test('Russian Settings names the task type colours and each colour field by its 
   await expect(page.getByRole('heading', { name: 'Цвета типов задач', exact: true })).toBeVisible()
   for (const word of ['Дефект', 'Цель и этап', 'Улучшение', 'Задача'])
     await expect(page.getByLabel(`Цвет типа «${word}»`, { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Сбросить все цвета', exact: true })).toBeDisabled()
+  const reset = page.getByRole('button', { name: 'Сбросить все цвета', exact: true })
+  await expect(reset).toHaveCount(0)
+  const task = page.getByLabel('Цвет типа «Задача»', { exact: true })
+  const initial = await task.inputValue()
+  await task.fill('#102030')
+  await expect(reset).toBeEnabled()
+  await reset.click()
+  await expect(task).toHaveValue(initial)
+  await expect(reset).toHaveCount(0)
 })
 
 test('Russian «All spaces» names an empty space with no projects in Russian', async ({ page }) => {

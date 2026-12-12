@@ -37,23 +37,23 @@ const SHORT_KEY = 'MAIN'
 const WIDE = [1440, 1024, 620, 390] as const
 
 /**
- * Whether the longest key's words fit their segment at each width: the rule's answer where the
- * room is the window's to give, and the room's own at 390px, where a drawn scrollbar decides.
+ * The top bar leaves the section all of the window's width. At 320px the
+ * English caption fits; its longer Russian counterpart still needs a hint.
  */
 const LONG_FITS: Record<number, boolean | 'by the room'> = {
   1440: true,
   1024: true,
   620: true,
   390: 'by the room',
-  320: false,
+  256: false,
 }
 
 /**
  * Whether the longest key's words fit at `width`: where the rule says, the segment's room is held
  * to it, and at 390px the room's own answer stands.
  */
-function fitsAt(width: number, roomHolds: boolean) {
-  const pinned = LONG_FITS[width] ?? 'by the room'
+function fitsAt(width: number, roomHolds: boolean, locale: 'en' | 'ru') {
+  const pinned = width === 320 ? locale === 'en' : (LONG_FITS[width] ?? 'by the room')
   if (pinned === 'by the room') return roomHolds
   expect(roomHolds, `${width}px: the segment's room holds the words whole`).toBe(pinned)
   return pinned
@@ -204,14 +204,14 @@ for (const locale of ['en', 'ru'] as const) {
     page,
   }) => {
     const { words, segment } = await openIn(page, locale, LONG_KEY, 1440)
-    for (const width of [...WIDE, 320]) {
+    for (const width of [...WIDE, 320, 256]) {
       await page.setViewportSize({ width, height: 1000 })
       await drawn(page)
       await expect
         .poll(() => wordMisses(page), { message: `${width}px`, timeout: 10_000 })
         .toEqual([])
       const { cut, fits: roomHolds } = await segmentOf(page, words)
-      const fits = fitsAt(width, roomHolds)
+      const fits = fitsAt(width, roomHolds, locale)
       // Cut where the segment's room is narrower than the words, and only there.
       expect(cut, `${width}px: cut, the words fitting their room: ${fits}`).toBe(!fits)
       await expect(segment, `${width}px`).toHaveAccessibleName(words, { timeout: 10_000 })

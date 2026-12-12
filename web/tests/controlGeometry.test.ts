@@ -68,8 +68,21 @@ test('a track owns the row and derives its segments, so it matches the button be
   declares(segmented, '.segmented-option', 'font:var(--font-control)')
 })
 
-test('every labelled control in the family names the row, never the pointer target', () => {
-  declares(button, '.button', 'min-height:var(--size-control-height)')
+test('labelled controls use their row height unless the host requires a larger target', () => {
+  declares(button, '.button', '--size-button-row:var(--size-control-height)')
+  declares(button, '.button.size-compact', '--size-button-row:var(--size-control-height-compact)')
+  declares(button, '.button.size-inline', '--size-button-row:var(--size-control-inline)')
+  declares(
+    button,
+    '.button',
+    'min-height:max(var(--size-button-row),var(--size-button-target,0px))',
+  )
+  declares(button, '.button', 'min-width:var(--size-button-target,auto)')
+  declares(
+    sourceCode('pages/planning/PlanningWorkspaceBar.vue'),
+    '.workspace-command',
+    '--size-button-target:var(--size-control-target)',
+  )
   declares(button, '.button', 'font:var(--font-control)')
   declares(choice, '.choice-trigger', 'min-height:var(--size-control-height)')
   // The bar gives its choice control the same height inside its own scope.

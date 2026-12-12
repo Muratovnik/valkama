@@ -241,7 +241,7 @@ for (const width of [1280, 390]) {
     await drawer.getByRole('tab', { name: /Execution/u }).click()
     const attempt = drawer.locator('.attempt').first()
     const [fact] = await wordsLeft(attempt.locator('.fact-name').first())
-    const detail = attempt.locator('.attempt-context').getByRole('button')
+    const detail = attempt.locator('.attempt-context .disclosure-toggle')
     await expectFoldOnEdge(detail, fact ?? Number.NaN, 'attempt')
 
     // Memory's technical details under the field's hint, which names the folder searched.
@@ -249,7 +249,7 @@ for (const width of [1280, 390]) {
     const form = drawer.locator('.memory-form')
     await form.getByRole('textbox').fill('store')
     await form.getByRole('button').click()
-    const technical = drawer.locator('.memory .disclosure').getByRole('button')
+    const technical = drawer.locator('.memory .disclosure-toggle')
     await expect(technical).toBeVisible()
     const [source] = await wordsLeft(drawer.locator('.memory-hint'))
     await expectFoldOnEdge(technical, source ?? Number.NaN, 'memory')

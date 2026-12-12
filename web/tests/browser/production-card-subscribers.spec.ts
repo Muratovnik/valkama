@@ -231,7 +231,13 @@ const nameLayout = (name: Locator) =>
       previous = at
     }
     const drawn = chars.filter((char) => !char.blank)
-    const tops = [...new Set(drawn.map((char) => Math.round(char.top)))]
+    // The monospaced link and the name share a baseline, but their glyph
+    // boxes may start a pixel apart. Count line changes as for word breaks.
+    const tops: number[] = []
+    for (const char of drawn) {
+      const lastTop = tops.at(-1)
+      if (lastTop === undefined || Math.abs(lastTop - char.top) > 2) tops.push(char.top)
+    }
     const words = (node.textContent ?? '').split(' ')
     const probe = document.createElement('span')
     probe.style.cssText = 'position: absolute; visibility: hidden; white-space: pre'
@@ -240,8 +246,15 @@ const nameLayout = (name: Locator) =>
       probe.textContent = text
       return probe.getBoundingClientRect().width
     }
+    // Keep the link's own font in the measurement of the full name.
+    const copy = node.cloneNode(true) as HTMLElement
+    copy.style.cssText =
+      'position: absolute; visibility: hidden; white-space: pre; width: max-content'
+    node.append(copy)
+    const oneLine = copy.getBoundingClientRect().width
+    copy.remove()
     const measured = {
-      oneLine: width(node.textContent ?? ''),
+      oneLine,
       firstWord: width(words[0]),
       widestWord: Math.max(...words.map((word) => width(word))),
     }
@@ -253,7 +266,7 @@ const nameLayout = (name: Locator) =>
       breaksAtSpaces,
       lines: tops.length,
       lineStarts: tops.map((top) =>
-        Math.min(...drawn.filter((char) => Math.round(char.top) === top).map((char) => char.left)),
+        Math.min(...drawn.filter((char) => Math.abs(char.top - top) <= 2).map((char) => char.left)),
       ),
       right: Math.max(...drawn.map((char) => char.right)),
       firstTop: first.top,
