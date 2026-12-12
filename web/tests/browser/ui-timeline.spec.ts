@@ -133,11 +133,17 @@ test.describe('a day of one session', () => {
     await expect(hint).toContainText('13 мин')
     await expect(hint).toContainText('Карточка MAIN-41')
     const { lane: calls } = await laneOf(page, 'main:calls')
-    await calls.locator('rect[data-stretch="3"]').hover()
+    const pytest = stretch(calls, 3)
+    await expect(pytest).toHaveAccessibleName(/Держал 34\s+мин, Шёл 34\s+мин$/u)
+    await pytest.hover()
     await expect(hint).toContainText('Bash · test')
     await expect(hint).toContainText('pytest')
     await expect(hint).toContainText('Держал')
     await expect(hint).toContainText('34 мин')
+    const background = calls.getByRole('img', { name: /Bash · process, node,/u })
+    await expect(background).toHaveAccessibleName(
+      /Держал 0\s+с, Фоновое время 30\s+мин, Шёл 30\s+мин$/u,
+    )
     await page.locator('[data-region="axis"] [data-fold]').hover()
     await expect(hint).toContainText('Ни одна дорожка не работала 7 ч 10 мин')
   })
@@ -423,7 +429,9 @@ test.describe('states', () => {
     expect(await markEnd(running)).toBeCloseTo(width, 0)
     await expect(lane.locator('[data-mark="provisional"]')).toHaveCount(2)
     const { lane: calls } = await laneOf(page, 'main:calls')
-    await expect(calls.locator('rect[data-open]')).toHaveCount(1)
+    const openCall = calls.locator('rect[data-open]')
+    await expect(openCall).toHaveCount(1)
+    await expect(openCall).toHaveAccessibleName(/Держал 10\s+мин, Шёл идёт$/u)
     await expect(page.locator('.timeline-legend [data-mark="hatch"]')).toHaveText('идёт')
     await expect(page.locator('.timeline-legend [data-mark="underline"]')).toHaveText(
       'карточка может смениться',

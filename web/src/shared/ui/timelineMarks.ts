@@ -124,11 +124,14 @@ export function callMarks(track: TimelineTrack, now: number, words: MarkWords): 
     const title = callName(call, words)
     const program = call.matcher ?? call.program ?? words.calls.unnamed
     const span = words.span(call.start, call.end)
-    const held = duration(call.held)
-    const ran = call.ran === null || call.ran === undefined ? words.running : duration(call.ran)
+    const held = duration(call.heldSeconds)
+    const ran =
+      call.ranSeconds === null || call.ranSeconds === undefined
+        ? words.running
+        : duration(call.ranSeconds)
     const background =
-      call.heldBackground && words.calls.background
-        ? [{ name: words.calls.background, figure: duration(call.heldBackground) }]
+      call.heldBackgroundSeconds && words.calls.background
+        ? [{ name: words.calls.background, figure: duration(call.heldBackgroundSeconds) }]
         : []
     const rows = [
       { name: words.calls.held, figure: held },

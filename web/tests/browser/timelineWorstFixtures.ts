@@ -139,9 +139,20 @@ function subtree(names: Names, place: SubagentPlace): TimelineTrack[] {
   const share = (part: number) => from + Math.round((to - from) * part)
   const [a, b, c, d] = [share(0.15), share(0.3), share(0.7), share(0.85)]
   const nested = depth > 1
+  const spanSeconds = (c - b) / 1000
   const calls: TimelineCall[] = nested
     ? []
-    : [{ end: c, held: c - b, id: `${id}c`, kind: 'call', ran: c - b, start: b, tool: 'Grep' }]
+    : [
+        {
+          end: c,
+          heldSeconds: spanSeconds,
+          id: `${id}c`,
+          kind: 'call',
+          ranSeconds: spanSeconds,
+          start: b,
+          tool: 'Grep',
+        },
+      ]
   const track: TimelineTrack = {
     calls,
     id,
@@ -185,12 +196,13 @@ function lengthOf(state: TimelineState, next: () => number) {
 function callOf(state: 'hook' | 'tool', [start, end]: readonly [number, number], count: number) {
   const [tool, commandClass, program] = TOOLS[count % TOOLS.length] ?? ['Read', null, null]
   const hook = state === 'hook'
+  const spanSeconds = (end - start) / 1000
   return {
     end,
-    held: end - start,
+    heldSeconds: spanSeconds,
     id: `c${count + 1}`,
     kind: hook ? 'hook' : 'call',
-    ran: end - start,
+    ranSeconds: spanSeconds,
     start,
     tool: hook ? 'PreToolUse' : tool,
     ...(hook ? { matcher: 'Bash' } : {}),

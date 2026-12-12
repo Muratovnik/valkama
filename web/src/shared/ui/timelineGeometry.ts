@@ -127,7 +127,7 @@ export interface TimelineCall {
   /** Null while it runs. */
   end: number | null
   /** How long it held its agent, on the critical path. */
-  held: number
+  heldSeconds: number
   id: string
   kind: 'call' | 'hook'
   start: number
@@ -136,13 +136,13 @@ export interface TimelineCall {
   /** A shell command's class, from the closed dictionary. */
   commandClass?: string
   /** Agent time held by this call after it moved to the background. */
-  heldBackground?: number
+  heldBackgroundSeconds?: number
   /** What a hook matched, as the tool it ran for. */
   matcher?: string
   /** The program a command or a hook ran; null where no name passed. */
   program?: string | null
   /** How long it ran itself, beside other calls; null while it runs. */
-  ran?: number | null
+  ranSeconds?: number | null
   selected?: boolean
 }
 

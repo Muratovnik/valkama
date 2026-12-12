@@ -94,7 +94,9 @@ const clock = (at: number) =>
   view.value.perMs * MINUTE >= 144 ? d(at, { key: 'clock', second: '2-digit' }) : d(at, 'clock')
 const length = (milliseconds: number) =>
   milliseconds < MINUTE
-    ? t('analytics.time.seconds', { count: Math.max(1, Math.round(milliseconds / 1000)) })
+    ? t('analytics.time.seconds', {
+        count: Math.max(Number(milliseconds > 0), Math.round(milliseconds / 1000)),
+      })
     : spanWords(milliseconds, spanWordsOf(t))
 /** A fold's length on its mark: its largest unit alone, which the mark's width holds. */
 const foldLength = (milliseconds: number) => spanWords(milliseconds, spanWordsOf(t), 1)

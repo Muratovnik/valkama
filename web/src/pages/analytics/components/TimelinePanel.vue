@@ -129,10 +129,10 @@ const tracks = computed<TimelineTrack[]>(() => {
       commandClass: one.command_class ?? undefined,
       matcher: one.matcher ?? undefined,
       program: one.program,
-      held: one.held,
-      heldBackground: one.held_background,
+      heldSeconds: one.held,
+      heldBackgroundSeconds: one.held_background,
       selected: one.id === props.view.timeline?.focus?.callId,
-      ran: one.ran,
+      ranSeconds: one.ran,
     })),
   }))
 })
