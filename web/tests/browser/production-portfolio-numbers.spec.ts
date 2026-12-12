@@ -33,12 +33,14 @@ const SIZES = [
 
 const WORDS = {
   en: {
-    labels: ['Triage', 'Ready', 'In progress', 'Waiting for me'],
+    labels: ['Triage', 'Ready', 'In progress'],
+    waiting: 'Waiting for your answer: 12',
     oldStore: 'No data: an earlier build wrote this space’s store.',
     unreadable: 'The space could not be read.',
   },
   ru: {
-    labels: ['Не разобрано', 'Готово к работе', 'В работе', 'Ждут меня'],
+    labels: ['Не разобрано', 'Готово к работе', 'В работе'],
+    waiting: 'Ждут вашего ответа: 12',
     oldStore: 'Нет данных: хранилище пространства записано прежней сборкой.',
     unreadable: 'Пространство не прочитано.',
   },
@@ -73,9 +75,7 @@ for (const size of SIZES) {
   test.describe(`«All spaces», ${size.lang} at ${size.width}px`, () => {
     test.use({ locale: size.lang === 'ru' ? 'ru-RU' : 'en-US' })
 
-    test('each space’s card shows its four numbers, «—» where it has none', async ({
-      page,
-    }, info) => {
+    test('each space separates pending questions from its state counts', async ({ page }, info) => {
       await installBackend(page)
       // Routed after the backend's own, so this answers the directory.
       await page.route('**/api/platform/planning?*', (route) => {
@@ -109,7 +109,7 @@ for (const size of SIZES) {
             ]),
           )
       expect(await read(0)).toEqual(
-        words.labels.map((label, index) => [label, ['41', '20', '5', '12'][index]]),
+        words.labels.map((label, index) => [label, ['41', '20', '5'][index]]),
       )
       expect(await read(1)).toEqual(words.labels.map((label) => [label, '—']))
       expect(await read(2)).toEqual(words.labels.map((label) => [label, '—']))
@@ -118,14 +118,16 @@ for (const size of SIZES) {
         .locator('[data-part="figure"]')
         .evaluateAll((figures) => figures.map((figure) => figure.getBoundingClientRect().top))
       expect(tops[0]).toBe(tops[1])
-      expect(tops[2]).toBe(tops[3])
+      expect(tops[1]).toBe(tops[2])
+      await expect(cards.nth(0).locator('[data-part="waiting"]')).toHaveText(words.waiting)
+      await expect(cards.nth(1).locator('[data-part="waiting"]')).toHaveCount(0)
       await expect(cards.nth(0).locator('[data-part="absent"]')).toHaveCount(0)
       await expect(cards.nth(1).locator('[data-part="absent"]')).toHaveText(words.oldStore)
       await expect(cards.nth(2).locator('[data-part="absent"]')).toHaveText(words.unreadable)
 
       // No word of a number is cut, and nothing runs past the page's width.
       const parts = await shortfalls(page, '.portfolio-space [data-number] [data-part]')
-      expect(parts).toHaveLength(24)
+      expect(parts).toHaveLength(18)
       expect(parts.filter((part) => part.short > 0.5)).toEqual([])
       const sideways = await page.evaluate(() => {
         const frame = document.querySelector('[data-scroll-owner="planning-portfolio"]')

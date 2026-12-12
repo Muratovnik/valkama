@@ -102,7 +102,7 @@ describe('«All spaces»', () => {
     expect(card?.text()).not.toContain('null')
   })
 
-  it('shows the four numbers of each space, named as the categories and the questions', () => {
+  it('shows questions separately from the work states they can overlap', () => {
     const numbers = portfolio()
       .findAll('.portfolio-space')
       .map((card) =>
@@ -119,26 +119,29 @@ describe('«All spaces»', () => {
         ['triage', 'Triage', '4'],
         ['ready', 'Ready', '3'],
         ['active', 'In progress', '2'],
-        ['waiting_owner', 'Waiting for me', '1'],
       ],
       [
         ['triage', 'Triage', '0'],
         ['ready', 'Ready', '0'],
         ['active', 'In progress', '0'],
-        ['waiting_owner', 'Waiting for me', '0'],
       ],
     ])
+    expect(
+      portfolio()
+        .findAll('[data-part="waiting"]')
+        .map((row) => row.text()),
+    ).toEqual(['Waiting for your answer: 1', 'Waiting for your answer: 0'])
     expect(portfolio().find('[data-part="absent"]').exists()).toBe(false)
   })
 
-  it('names the four numbers in Russian', () => {
+  it('names the states and pending questions in Russian', () => {
     const [card] = portfolio('ru').findAll('.portfolio-space')
     expect(card?.findAll('[data-part="label"]').map((label) => label.text())).toEqual([
       'Не разобрано',
       'Готово к работе',
       'В работе',
-      'Ждут меня',
     ])
+    expect(card?.get('[data-part="waiting"]').text()).toBe('Ждут вашего ответа: 1')
   })
 
   it('shows «—» for each number a space has none for, and says why', () => {
@@ -150,8 +153,8 @@ describe('«All spaces»', () => {
     expect(
       cards.map((card) => card.findAll('[data-part="figure"]').map((figure) => figure.text())),
     ).toEqual([
-      ['—', '—', '—', '—'],
-      ['—', '—', '—', '—'],
+      ['—', '—', '—'],
+      ['—', '—', '—'],
     ])
     expect(cards.map((card) => card.get('[data-part="absent"]').text())).toEqual([
       'No data: an earlier build wrote this space’s store.',

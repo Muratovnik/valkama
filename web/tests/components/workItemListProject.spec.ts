@@ -207,18 +207,18 @@ describe('when the workspace names the projects', () => {
   it('draws «Project» in a space of several projects with «All projects» chosen', async () => {
     await workspace(2)
     expect(heads()).toContain('Project')
-    expect(goalSpent()).toBe('Spent 2\u{A0}h · 30K')
+    expect(goalSpent()).toBe('Spent 2\u{A0}h · 30K tokens')
   })
 
   it('draws none once a project is chosen', async () => {
     await workspace(2, 'alpha')
     expect(heads()).not.toContain('Project')
-    expect(goalSpent()).toBe('Spent 2\u{A0}h · 30K')
+    expect(goalSpent()).toBe('Spent 2\u{A0}h · 30K tokens')
   })
 
   it('draws none in a space of one project', async () => {
     await workspace(1)
     expect(heads()).not.toContain('Project')
-    expect(goalSpent()).toBe('Spent 2\u{A0}h · 30K')
+    expect(goalSpent()).toBe('Spent 2\u{A0}h · 30K tokens')
   })
 })

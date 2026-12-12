@@ -46,6 +46,8 @@ const props = defineProps<{
   open: NavOpen
   shown: NavShown | null
   target: NavTarget
+  /** The top bar opens the queue in its own labelled panel. */
+  compact?: boolean
 }>()
 
 const emit = defineEmits<{ go: [route: PlatformRoute] }>()
@@ -127,11 +129,14 @@ const countWords = computed(() => t('liveWork.open', { count: store.count }))
 </script>
 
 <template>
-  <div class="nav-work">
+  <div
+    class="nav-work"
+    :class="{ 'nav-work-compact': compact }"
+  >
     <!-- The keys land here on their way up from the controls inside the list. -->
     <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
     <div
-      v-if="store.frame !== null"
+      v-if="!compact && store.frame !== null"
       v-show="listShown"
       :id="listId"
       ref="list"
@@ -163,6 +168,7 @@ const countWords = computed(() => t('liveWork.open', { count: store.count }))
         name="live-work"
         :size="20"
       />
+      <span class="nav-work-rail-label">{{ t('liveWork.list') }}</span>
       <CountBadge
         v-if="store.count > 0"
         class="nav-work-rail-count"
@@ -256,5 +262,23 @@ const countWords = computed(() => t('liveWork.open', { count: store.count }))
   .nav-work-rail {
     display: grid;
   }
+}
+
+.nav-work-compact .nav-work-rail {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-block-size: var(--size-control-target);
+  padding-inline: var(--space-2);
+}
+
+.nav-work-rail-label {
+  display: none;
+}
+
+.nav-work-compact .nav-work-rail-label {
+  display: inline;
 }
 </style>

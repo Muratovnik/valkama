@@ -27,7 +27,10 @@ interface FindList {
   /** What a goal's row spent, under its title. */
   spend: Pick<ReturnType<typeof useListGoalSpend>, 'wordsOf'>
   tree: Pick<ReturnType<typeof useListTreeRows>, 'isGroup' | 'matchingOf' | 'underOf'>
-  words: Pick<ListWords, 'goalCellOf' | 'goalOf' | 'projectCellOf' | 'projectOf' | 'updatedOf'>
+  words: Pick<
+    ListWords,
+    'goalCellOf' | 'goalOf' | 'projectCellOf' | 'projectOf' | 'updatedFactOf' | 'updatedOf'
+  >
 }
 
 /** Says a row's words for the find of a list drawn as these say. */
@@ -53,6 +56,7 @@ export function listFindWords({
           spend: spend.wordsOf(item),
           tree: [tree.matchingOf(item), tree.underOf(item)].filter(Boolean),
           updated: words.updatedOf(item),
+          updatedFact: words.updatedFactOf(item),
           words: runs.words,
         })
 }

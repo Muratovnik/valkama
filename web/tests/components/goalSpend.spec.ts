@@ -121,13 +121,10 @@ describe('a goal’s row of the Work list', () => {
     await list()
     expect(spendOfRows()).toEqual({
       'MAIN-1': [
-        ['spent', `Spent ${onPage.spent}`],
-        ['spent-all', `With cancelled ${onPage.all}`],
+        ['spent', `Spent ${onPage.spent} tokens`],
+        ['spent-all', `With cancelled ${onPage.all} tokens`],
       ],
-      'MAIN-2': [
-        ['spent', 'Spent —'],
-        ['spent-all', 'With cancelled —'],
-      ],
+      'MAIN-2': [['spent', 'Spent —']],
       'MAIN-3': [],
       'MAIN-4': [],
     })
@@ -157,8 +154,8 @@ describe('a goal’s row of the Work list', () => {
     serveGoalVolumes(ROWS)
     await list('ru')
     expect(spendOfRows()['MAIN-1']).toEqual([
-      ['spent', 'Потрачено 2\u{A0}ч · 30\u{A0}тыс.'],
-      ['spent-all', 'С отменёнными 4\u{A0}ч · 50\u{A0}тыс.'],
+      ['spent', 'Потрачено 2\u{A0}ч · 30\u{A0}тыс. токенов'],
+      ['spent-all', 'С отменёнными 4\u{A0}ч · 50\u{A0}тыс. токенов'],
     ])
   })
 })

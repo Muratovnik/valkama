@@ -94,8 +94,9 @@ function refusal(response: Response, payload: unknown): Error {
 export async function searchGlobalPlanningWorkItems(
   query: string,
   signal: AbortSignal,
+  limit = 50,
 ): Promise<GlobalPlanningSearch> {
-  const parameters = new URLSearchParams({ q: query, limit: '50' })
+  const parameters = new URLSearchParams({ q: query, limit: String(limit) })
   const { response, payload } = await readJsonResponse(
     `/api/modules/planning/search?${parameters}`,
     {
@@ -105,6 +106,6 @@ export async function searchGlobalPlanningWorkItems(
   signal.throwIfAborted()
   if (!response.ok) throw refusal(response, payload)
   const result = validateGlobalPlanningSearch(payload)
-  if (result.query !== query || result.limit !== 50) throw new Error('Search response mismatch')
+  if (result.query !== query || result.limit !== limit) throw new Error('Search response mismatch')
   return result
 }

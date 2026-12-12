@@ -42,11 +42,13 @@ import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import FacetFilter from '@/shared/ui/FacetFilter.vue'
 import FacetFilterChips from '@/shared/ui/FacetFilterChips.vue'
+import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import ScopeChip from '@/shared/ui/ScopeChip.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
+import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = defineProps<{
   /** A refresh is in flight. */
@@ -81,6 +83,7 @@ const props = defineProps<{
   viewPlace: string
   writable: boolean
   bulk?: boolean
+  columns?: readonly { key: string; label: string }[]
   /** The groupings the view on the stage offers: the board's unless it says. */
   groupings?: readonly ViewGrouping[]
   /** The space is being read, so the bar has nothing to count yet and says no number. */
@@ -91,6 +94,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'bulk': []
+  'column': [state: string]
   'create': []
   'exit-chain': []
   /** Search every project for the filter's text, from the last row of its menu. */
@@ -109,6 +113,34 @@ const { t } = useI18n()
 
 const createHint = computed(() =>
   t('workCommands.createHint', { key: WORK_COMMANDS.create.keys[0] }),
+)
+const commands = computed<MenuEntry[]>(() => [
+  ...(props.bulk
+    ? [
+        {
+          kind: 'action' as const,
+          key: 'bulk',
+          label: t('workItem.bulk.title'),
+          opens: true,
+          select: () => emit('bulk'),
+        },
+      ]
+    : []),
+  {
+    kind: 'action',
+    key: 'help',
+    label: `${t(WORK_COMMANDS.help.label)} · ${WORK_COMMANDS.help.keys[0]}`,
+    opens: true,
+    select: () => emit('help'),
+  },
+])
+const columnEntries = computed<MenuEntry[]>(() =>
+  (props.columns ?? []).map(({ key, label }) => ({
+    kind: 'action',
+    key,
+    label,
+    select: () => emit('column', key),
+  })),
 )
 
 const VIEW_MODES: readonly PlanningViewMode[] = ['kanban', 'list', 'graph']
@@ -189,14 +221,11 @@ defineExpose({ focusField })
         @update:model-value="pickView"
       />
       <PlanningViewMenu
-        :bulk="bulk"
         :grouping="grouping"
         :groupings="groupings"
         :place="viewPlace"
         :sort="sort ?? null"
         :state="routeState"
-        @bulk="emit('bulk')"
-        @help="emit('help')"
         @group="(value) => emit('group', value)"
         @sort="(value) => emit('sort', value)"
         @state="(state) => emit('state', state)"
@@ -288,6 +317,22 @@ defineExpose({ focusField })
           ></template
         >
       </p>
+      <VMenu
+        v-if="columnEntries.length"
+        size="compact"
+        icon="layout-dashboard"
+        :label="t('workItem.viewMenu.columns')"
+        :entries="columnEntries"
+        words
+      />
+      <VMenu
+        class="workspace-commands"
+        size="compact"
+        icon="more"
+        :label="t('workItem.viewMenu.commands')"
+        :entries="commands"
+        words
+      />
       <p
         v-if="!stored"
         class="workspace-left-out"
@@ -358,6 +403,10 @@ defineExpose({ focusField })
 
 .workspace-chip {
   max-width: 100%;
+}
+
+.workspace-commands {
+  margin-inline-start: auto;
 }
 
 /* The picked facets, first on the line they explain, and the days of «Closed in a period» of the

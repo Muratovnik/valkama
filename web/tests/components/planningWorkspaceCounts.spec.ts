@@ -235,7 +235,7 @@ describe('one population above the stage', () => {
     expect(countsLine(workspace({ view: 'kanban' }))).toBe('5 open of 7')
     const list = workspace({ view: 'list' })
     expect(countsLine(list)).toBe('5 open of 7')
-    expect(await goalSpent(list)).toBe('Spent 2\u{A0}h · 30K')
+    expect(await goalSpent(list)).toBe('Spent 2\u{A0}h · 30K tokens')
     expect(countsLine(workspace({ view: 'graph', chain: chain() }))).toBe('3 open of 3')
   })
 })
@@ -255,7 +255,7 @@ describe('one filter for every view', () => {
     list.vm.$emit('filter', { facet: 'kind', value: 'goal' })
     await nextTick()
     expect(list.props('items')).toHaveLength(space.length)
-    expect(await goalSpent(wrapper)).toBe('Spent 2\u{A0}h · 30K')
+    expect(await goalSpent(wrapper)).toBe('Spent 2\u{A0}h · 30K tokens')
   })
 
   it('hands the board the filter, and takes a mark from the card beside the views', async () => {
@@ -279,6 +279,6 @@ describe('one filter for every view', () => {
     await wrapper.setProps({ routeState: { view: 'list' } })
     expect(wrapper.find('.data-empty').exists()).toBe(false)
     expect(wrapper.getComponent(WorkItemList).props('items')).toHaveLength(space.length)
-    expect(await goalSpent(wrapper)).toBe('Spent 2\u{A0}h · 30K')
+    expect(await goalSpent(wrapper)).toBe('Spent 2\u{A0}h · 30K tokens')
   })
 })

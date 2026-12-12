@@ -123,12 +123,27 @@ describe('the work bar', () => {
     await wrapper.setProps({ view: 'graph', grouping: null, groupings: [] })
     const graph = viewMenu(wrapper)
     expect(graph.grouping).toBeUndefined()
-    expect(graph.entries.map((entry) => entry.key)).toEqual(['help', 'save'])
-    const help = graph.entries[0]
+    expect(graph.entries.map((entry) => entry.key)).toEqual(['save'])
+    const commandMenu = wrapper
+      .findAllComponents(MenuStub)
+      .find((menu) => menu.props('label') === 'Work commands')
+    const help = commandMenu?.props('entries')?.find((entry) => entry.key === 'help')
     if (help?.kind !== 'action') throw new Error('No shortcut guide')
     expect(help).toMatchObject({ label: 'Keyboard shortcuts · ?', opens: true })
     help.select()
     expect(wrapper.emitted('help')).toEqual([[]])
+  })
+
+  it('exposes an upright column index and jumps to the chosen state', () => {
+    const wrapper = bar({ columns: [{ key: 'held', label: 'Deferred · 17' }] })
+    const menu = wrapper
+      .findAllComponents(MenuStub)
+      .find((item) => item.props('label') === 'Columns')
+    const entry = menu?.props('entries')[0]
+    if (entry?.kind !== 'action') throw new Error('No action to reveal the state')
+    expect(entry.label).toBe('Deferred · 17')
+    entry.select()
+    expect(wrapper.emitted('column')).toEqual([['held']])
   })
 
   it.each([

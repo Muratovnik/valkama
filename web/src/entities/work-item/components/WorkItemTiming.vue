@@ -8,7 +8,7 @@ import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
-const props = defineProps<{ timing: NonNullable<WorkItemBrief['timing']> }>()
+const props = defineProps<{ timing: NonNullable<WorkItemBrief['timing']>; compact?: boolean }>()
 const { t, d } = useI18n()
 const now = useMinuteClock()
 const words = computed(() => spanWordsOf(t))
@@ -32,6 +32,7 @@ const lastActivity = computed(() => d(new Date(props.timing.last_activity_at), '
       {{ t('workTiming.state', { duration: duration }) }}
     </time>
     <time
+      v-if="!compact || timing.last_activity_at !== timing.state_since"
       v-tooltip.detail="lastActivity"
       class="activity-age"
       :datetime="timing.last_activity_at"

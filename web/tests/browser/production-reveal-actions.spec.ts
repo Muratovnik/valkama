@@ -4,12 +4,9 @@
  * a checklist step's discussion, the pin of an unpinned rail row, a rail row's «Open session»
  * and a lane heading's card and chain.
  *
- * Where a pointer can hover, each is out of sight at rest and keeps its place there: the row and
- * its text stand where they stood once it comes up, measured, not looked at. A rail row's «Open
- * session» is the one that gives its room up at rest: the row stands where it stood and the text
- * starts where it started, only narrower once it comes up. It comes up under the pointer and
- * with the keyboard on it, reached by Tab from either side. Where nothing can hover it stands at
- * rest. A pinned row's pin is the pin's mark, so it stands everywhere.
+ * The native session opener is visible at rest. The other actions keep their
+ * place while hidden from a pointer, and are visible with a touch input.
+ * A pinned row's pin is the pin's mark, so it stands everywhere.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -42,8 +39,8 @@ interface Host {
   first: Locator
   row: Locator
   text: Locator
-  /** Whether the action gives its room up at rest, so the text narrows when it comes up. */
-  room?: boolean
+  /** One when the action is visible to an idle pointer. */
+  atRest?: 1
 }
 
 async function stepHost(page: Page, width: number): Promise<Host> {
@@ -112,7 +109,7 @@ async function sessionHost(page: Page, width: number): Promise<Host> {
     action: row.locator('.nav-row-open'),
     first: row.locator('.nav-row-open'),
     before: transcript,
-    room: width > 760,
+    atRest: 1,
   }
 }
 
@@ -154,13 +151,6 @@ async function place(host: Host) {
   return { row: await box(host.row), text: await box(host.text), action: await box(host.action) }
 }
 
-/** What stays put when the action comes up: all of it, or the row and where its text starts. */
-function fixed(host: Host, { row, text, action }: Awaited<ReturnType<typeof place>>) {
-  return host.room
-    ? { row, text: { x: text.x, y: text.y, height: text.height } }
-    : { row, text, action }
-}
-
 const away = (page: Page) => page.mouse.move(1, 1)
 
 /**
@@ -187,19 +177,16 @@ for (const locale of ['en-US', 'ru-RU']) {
         // On a phone-wide window the rail's list is a panel that holds only pinned rows' pins.
         if (name === 'pin' && width <= 760) continue
 
-        test(`${name} at ${width}: out of sight at rest in its own place, up under the pointer and the keyboard`, async ({
+        test(`${name} at ${width}: keeps its place and follows the pointer and keyboard rules`, async ({
           page,
         }) => {
           const host = await open(page, width)
           await page.evaluate(() => document.fonts.ready)
           await away(page)
-          await expect.poll(() => sight(host.action)).toBe(0)
+          await expect.poll(() => sight(host.action)).toBe(host.atRest ?? 0)
           await still(page)
           const rest = await place(host)
-          expect(
-            rest.action.width > 0,
-            'the action keeps its room at rest unless it gives it up',
-          ).toBe(!host.room)
+          expect(rest.action.width).toBeGreaterThan(0)
 
           await host.text.hover()
           await expect.poll(() => sight(host.action)).toBe(1)
@@ -208,13 +195,10 @@ for (const locale of ['en-US', 'ru-RU']) {
             type: 'measured',
             description: JSON.stringify({ rest, hovered }),
           })
-          expect(fixed(host, hovered), 'nothing moves when it comes up').toEqual(fixed(host, rest))
-          expect(hovered.text.width < rest.text.width, 'only text beside a room narrows').toBe(
-            host.room === true,
-          )
+          expect(hovered, 'nothing moves when it comes up').toEqual(rest)
 
           await away(page)
-          await expect.poll(() => sight(host.action)).toBe(0)
+          await expect.poll(() => sight(host.action)).toBe(host.atRest ?? 0)
 
           // From the row's stop before it, Tab lands on it and brings it up.
           await host.before.focus()

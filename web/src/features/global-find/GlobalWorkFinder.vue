@@ -8,7 +8,7 @@
  * marks are read, not pressed: a row opens its item, and the finder filters
  * nothing. A result from a server that does not send them reads as before.
  */
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import FacetMarks from '@/entities/work-item/components/FacetMarks.vue'
@@ -58,7 +58,9 @@ const stateName = useStandingName()
 const query = ref('')
 const actions = computed(() => query.value.trimStart().startsWith('>'))
 const lastSearch = ref('')
+const lastAction = ref('>')
 const highlighted = ref('')
+const aimed = ref(false)
 const picked = ref<PlanningTarget | null>(null)
 const target = computed(() => (lastSearch.value.trim() ? picked.value : props.current))
 const { copyLink, note } = useWorkItemCopy(
@@ -81,6 +83,7 @@ const modes = computed(
 )
 const retry = ref(0)
 const loading = ref(false)
+const limit = ref(50)
 /** Why the whole search failed, as a code; null while it has not. */
 const failure = ref<string | null>(null)
 /** Enter was pressed before the rows arrived: open the first one when they do. */
@@ -153,7 +156,9 @@ const opensOnEnter = (response: GlobalPlanningSearch | null) =>
  * counts from the keystroke, the pause before the request included, because that is the
  * wait the reader has.
  */
-const { shown: waitShown, held: waitHeld } = useLoadingPresence(() => loading.value)
+const { shown: waitShown, held: waitHeld } = useLoadingPresence(
+  () => loading.value && result.value === null,
+)
 /** What the search says while its wait is held: nothing before the delay, then the word. */
 function waitFeedback() {
   if (!waitShown.value) return ''
@@ -179,6 +184,12 @@ const feedback = computed(() => {
   return ''
 })
 const truncated = computed(() => !waitHeld.value && Boolean(result.value?.has_more))
+const canExpand = computed(() => truncated.value && (result.value?.limit ?? 100) < 100)
+const commandList = useTemplateRef<InstanceType<typeof CommandList>>('command-list')
+function expand() {
+  commandList.value?.focusInput()
+  limit.value = 100
+}
 const hasQuery = computed(() => Boolean(query.value.trim()))
 type Found = GlobalPlanningSearch['items'][number]
 
@@ -203,7 +214,7 @@ const foundRows = computed(() =>
       title: entry.item.title,
       runs: titleRuns(entry.item.title),
       reference: entry.item.reference,
-      match: entry.item.match,
+      match: entry.item.match?.source === 'title' ? undefined : entry.item.match,
       subject,
       // With its marks the state is drawn, so the words after it are the rest.
       place: [space, ...readonly].join(' · '),
@@ -220,17 +231,32 @@ const foundRows = computed(() =>
 /** Capture the row before changing mode clears the search response. A miss or pending
  * query cannot hand commands an unrelated card, even when another card is open behind it. */
 function updateQuery(value: string) {
+  if (actions.value) lastAction.value = query.value
   if (!actions.value && value.trimStart().startsWith('>')) {
     lastSearch.value = query.value
-    picked.value =
-      foundRows.value.find((row) => row.key === highlighted.value)?.target ??
-      (waitHeld.value ? null : (opensOnEnter(result.value)?.target ?? null))
+    const explicit = aimed.value && foundRows.value.find((row) => row.key === highlighted.value)
+    const wanted = query.value.trim().toUpperCase()
+    const exact = foundRows.value.filter((row) => row.reference === wanted)
+    picked.value = (explicit || (exact.length === 1 ? exact[0] : undefined))?.target ?? null
   }
+  if (query.value !== value) limit.value = 50
   highlighted.value = ''
+  aimed.value = false
   query.value = value
 }
 
-const setMode = (mode: string) => updateQuery(mode === 'actions' ? '>' : lastSearch.value)
+function setMode(mode: string) {
+  if (mode === finderMode.value.mode) return
+  updateQuery(mode === 'actions' ? lastAction.value : lastSearch.value)
+}
+
+function aimWithKey(event: KeyboardEvent) {
+  if (['ArrowDown', 'ArrowUp', 'End', 'Home'].includes(event.key)) aimed.value = true
+}
+
+function aimWithPointer(event: PointerEvent) {
+  if (event.target instanceof Element && event.target.closest('[role="option"]')) aimed.value = true
+}
 
 type Action = {
   detail: string
@@ -248,7 +274,9 @@ const commands = computed(() => {
   const rows: Action[] = [
     {
       key: 'open',
-      title: t(WORK_COMMANDS.open.label),
+      title: card
+        ? t('finder.openNamed', { reference: card.reference })
+        : t(WORK_COMMANDS.open.label),
       detail: destination,
       disabled: !card,
       run: () => {
@@ -257,7 +285,9 @@ const commands = computed(() => {
     },
     {
       key: 'copyLink',
-      title: t(WORK_COMMANDS.copyLink.label),
+      title: card
+        ? t('finder.copyNamed', { reference: card.reference })
+        : t(WORK_COMMANDS.copyLink.label),
       detail: destination,
       disabled: !card,
       run: () => {
@@ -336,7 +366,7 @@ watch(
   ([open, text]) => {
     if (open && text) updateQuery(text)
     if (!open && actions.value) {
-      query.value = lastSearch.value
+      updateQuery(lastSearch.value)
       picked.value = null
     }
   },
@@ -344,9 +374,9 @@ watch(
 )
 
 watch(
-  [query, () => props.open, retry],
-  ([text, open], _previous, cleanup) => {
-    result.value = null
+  [query, () => props.open, retry, limit],
+  ([text, open, , requested], previous, cleanup) => {
+    if (text !== previous?.[0] || !open || !previous?.[1]) result.value = null
     failure.value = null
     loading.value = false
     pendingOpen.value = false
@@ -355,7 +385,7 @@ watch(
     let current = true
     loading.value = true
     const timer = setTimeout(() => {
-      void searchGlobalPlanningWorkItems(text.trim(), controller.signal)
+      void searchGlobalPlanningWorkItems(text.trim(), controller.signal, requested)
         .then((response) => {
           if (!current) return
           result.value = response
@@ -398,6 +428,7 @@ function select(target: PlanningTarget) {
   >
     <CommandList
       v-if="open"
+      ref="command-list"
       :query="query"
       :label="finderMode.label"
       :placeholder="finderMode.placeholder"
@@ -405,6 +436,8 @@ function select(target: PlanningTarget) {
       :items="choices"
       :loading="loading"
       :highlight-first="!missingReference"
+      @keydown.capture="aimWithKey"
+      @pointermove.capture="aimWithPointer"
       @update:query="updateQuery"
       @highlight="(key) => (highlighted = key)"
       @select="selectKey"
@@ -492,8 +525,15 @@ function select(target: PlanningTarget) {
               </li>
             </ul>
           </div>
-          <p v-if="truncated">{{ t('finder.truncated') }}</p>
+          <p v-if="truncated && !canExpand">{{ t('finder.truncated') }}</p>
         </div>
+        <VButton
+          v-if="canExpand"
+          size="compact"
+          :disabled="loading"
+          @click="expand"
+          >{{ t('finder.expand') }}</VButton
+        >
         <VButton
           v-if="failure"
           class="finder-retry"

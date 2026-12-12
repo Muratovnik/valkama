@@ -50,7 +50,6 @@ const widths = [
     chosen: NAV_MIN_WIDTH,
     rail: 200,
   },
-  { name: 'at 390', viewport: { width: 390, height: 844 }, chosen: NAV_DEFAULT_WIDTH, rail: 64 },
 ] as const
 
 for (const { name, viewport, chosen, rail } of widths) {

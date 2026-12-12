@@ -37,8 +37,6 @@ import type { ViewSort, ViewSortKey } from '@/widgets/work-item-views/utils/work
 import SaveViewDialog from '@/features/saved-views/SaveViewDialog.vue'
 import { useSavedViews } from '@/features/saved-views/useSavedViews.ts'
 
-import { WORK_COMMANDS } from '@/entities/work-item/utils/workCommands.ts'
-
 import type { ViewState } from '@/shared/lib/savedViews.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import VMenu from '@/shared/ui/VMenu.vue'
@@ -51,7 +49,6 @@ const props = withDefaults(
     place: string
     /** The module's address state now. */
     state: ViewState | undefined
-    bulk?: boolean
     /** The groupings the view on the stage offers: the board's unless it says. */
     groupings?: readonly ViewGrouping[]
     /** The order of the view on the stage; null for a view with none. */
@@ -61,9 +58,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  bulk: []
   group: [grouping: ViewGrouping]
-  help: []
   sort: [sort: ViewSort]
   /** A saved view chosen: the address state to write. */
   state: [state: ViewState]
@@ -181,17 +176,6 @@ const entries = computed<MenuEntry[]>(() => {
           },
         ]),
     ...sortEntries(props.sort),
-    ...(props.bulk
-      ? [
-          {
-            kind: 'action' as const,
-            key: 'bulk',
-            label: t('workItem.bulk.title'),
-            opens: true,
-            select: () => emit('bulk'),
-          },
-        ]
-      : []),
     ...(names.length
       ? [
           {
@@ -204,13 +188,6 @@ const entries = computed<MenuEntry[]>(() => {
           },
         ]
       : []),
-    {
-      kind: 'action',
-      key: 'help',
-      label: `${t(WORK_COMMANDS.help.label)} · ${WORK_COMMANDS.help.keys[0]}`,
-      opens: true,
-      select: () => emit('help'),
-    },
     {
       kind: 'action',
       key: 'save',
@@ -245,7 +222,7 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
     <span class="view-menu-words">
       <VMenu
         size="compact"
-        icon="settings"
+        icon="table"
         align="start"
         :label="t('workItem.viewMenu.label')"
         :entries="entries"
@@ -256,7 +233,7 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
     <span class="view-menu-sign">
       <VMenu
         size="compact"
-        icon="settings"
+        icon="table"
         align="start"
         :label="t('workItem.viewMenu.label')"
         :entries="entries"

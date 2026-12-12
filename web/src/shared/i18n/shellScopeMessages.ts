@@ -27,7 +27,9 @@ export const shellScopeMessages = {
       projects: 'Projects',
       noProjects: 'No projects',
       openSpace: 'Open space',
+      openNamedSpace: 'Open space {space}',
       numbers: 'Where its work stands',
+      waitingQuestions: 'Waiting for your answer: {count}',
       numbersAbsent: {
         old_store: 'No data: an earlier build wrote this space’s store.',
         unreadable: 'The space could not be read.',
@@ -60,7 +62,9 @@ export const shellScopeMessages = {
       projects: 'Проекты',
       noProjects: 'Проектов нет',
       openSpace: 'Открыть пространство',
+      openNamedSpace: 'Открыть пространство {space}',
       numbers: 'Состояние задач',
+      waitingQuestions: 'Ждут вашего ответа: {count}',
       numbersAbsent: {
         old_store: 'Нет данных: хранилище пространства записано прежней сборкой.',
         unreadable: 'Пространство не прочитано.',

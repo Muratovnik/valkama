@@ -422,7 +422,7 @@ describe('the empty line', () => {
 describe('the count on a phone’s rail', () => {
   it('counts the rows to follow now, items and sessions, and nothing folded or pinned', async () => {
     const { store, wrapper } = rail(busyFrame())
-    const count = () => wrapper.get('.nav-work-rail').attributes('aria-label')
+    const count = () => wrapper.get('.nav-entry-fold').attributes('aria-label')
     // On view: the goal at work, MAIN-12, MAIN-31 and NEXT-5, the session in MAIN and the one
     // outside any space. The held MAIN-13, the quiet rows and the pinned ones are not counted.
     expect(count()).toBe('Work going on now: 6')

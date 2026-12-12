@@ -18,18 +18,27 @@ import type { Ref, VNode } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useGoalSpendWords } from '@/entities/work-item/composables/useGoalSpendWords.ts'
-import type { Figure } from '@/entities/work-item/composables/useGoalSpendWords.ts'
+import type { Figure, GoalSpent } from '@/entities/work-item/composables/useGoalSpendWords.ts'
 import { useGoalVolumes } from '@/entities/work-item/composables/useGoalVolumes.ts'
 import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
 import { timelinePageAddress } from '@/shared/api/analyticsAddress.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
+import { tokensAnew } from '@/shared/lib/tokensAnew.ts'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import type { ListEntry } from '@/shared/ui/useWindowRows.ts'
 
 /** A number as its line says it: its label, then its figure. */
 const said = (part: { figure: Figure; label: string }) => `${part.label} ${part.figure.text}`
+
+function sameSpend(a: GoalSpent, b: GoalSpent): boolean {
+  return (
+    a.agent_seconds === b.agent_seconds &&
+    a.partly_measured === b.partly_measured &&
+    tokensAnew(a.tokens) === tokensAnew(b.tokens)
+  )
+}
 
 export function useListGoalSpend(
   list: {
@@ -44,7 +53,7 @@ export function useListGoalSpend(
   tree: { isGroup: (item: WorkItemBrief) => boolean },
 ) {
   const { t } = useI18n()
-  const words = useGoalSpendWords()
+  const words = useGoalSpendWords(true)
 
   const isGoal = (item: WorkItemBrief) => !tree.isGroup(item) && WORK_ITEM_TREE.isContainer(item)
   const { rows } = useGoalVolumes({
@@ -60,8 +69,10 @@ export function useListGoalSpend(
   function figuresOf(item: WorkItemBrief): { figure: Figure; key: string; label: string }[] {
     const row = isGoal(item) ? rows.value.get(item.work_item_id) : undefined
     if (!row) return []
+    const spent = { key: 'spent', label: t('volumes.goals.spent'), figure: words.spent(row.spent) }
+    if (sameSpend(row.spent, row.spent_with_cancelled)) return [spent]
     return [
-      { key: 'spent', label: t('volumes.goals.spent'), figure: words.spent(row.spent) },
+      spent,
       {
         key: 'spent-all',
         label: t('volumes.goals.spentAll'),

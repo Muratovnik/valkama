@@ -105,7 +105,7 @@ test('the rail is resized from its edge by the keys and the pointer, and keeps i
   expect(await railWidth(page)).toBe(480)
 })
 
-test('the window keeps the workspace its room, and a phone’s icon rail has no edge', async ({
+test('the phone gives the workspace its full width and opens labelled destinations', async ({
   page,
 }) => {
   await open(page, { width: 900, height: 800 })
@@ -117,7 +117,17 @@ test('the window keeps the workspace its room, and a phone’s icon rail has no 
 
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(edge).toHaveCount(0)
-  expect(await railWidth(page)).toBe(64)
+  expect(await railWidth(page)).toBe(390)
+  const main = await boxOf(page.locator('.app-main'))
+  expect(main.x).toBe(0)
+  expect(main.width).toBe(390)
+  const menu = page.getByRole('button', { name: 'Product areas' })
+  await menu.click()
+  const destinations = page.getByRole('dialog', { name: 'Product areas' })
+  await expect(destinations.getByRole('button', { name: 'Analytics' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(destinations).toHaveCount(0)
+  await expect(menu).toBeFocused()
 })
 
 test('a name the rail cuts says itself whole over its place, and one it does not cut shows none', async ({

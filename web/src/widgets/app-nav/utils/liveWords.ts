@@ -78,7 +78,8 @@ export function secondLine(t: Words['t'], entry: LiveEntry, now: number): string
 
 /** A session's name on its row: its title, else its folder, else that it has none. */
 function sessionTitle(t: Words['t'], entry: SessionEntry): string {
-  return entry.session.title ?? (entry.session.folder || t('liveWork.unnamed'))
+  const title = entry.session.title ?? (entry.session.folder || t('liveWork.unnamed'))
+  return entry.identity ? `${entry.identity} · ${title}` : title
 }
 
 /** What the row is, and where it belongs. */
@@ -90,8 +91,10 @@ function subject(words: Words, entry: LiveEntry): string {
     return entry.goal ? `${own}, ${t('liveWork.partOf', { title: entry.goal })}` : own
   }
   const { folder, title } = entry.session
-  if (title !== null && folder) return t('liveWork.sessionIn', { name: title, folder })
-  if (title !== null) return t('liveWork.session', { name: title })
+  if (title !== null && folder)
+    return t('liveWork.sessionIn', { name: sessionTitle(t, entry), folder })
+  if (title !== null || entry.identity)
+    return t('liveWork.session', { name: sessionTitle(t, entry) })
   return folder ? t('liveWork.sessionAt', { folder }) : t('liveWork.unnamed')
 }
 

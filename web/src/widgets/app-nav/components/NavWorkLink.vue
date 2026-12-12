@@ -75,6 +75,7 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
         >{{ number }}</span
       >
       <span
+        v-if="!glyph"
         class="nav-row-widest trimmed-word"
         aria-hidden="true"
         >{{ widest }}</span

@@ -34,7 +34,7 @@ export interface GoalSpent {
   tokens: UsageTokens
 }
 
-export function useGoalSpendWords() {
+export function useGoalSpendWords(withTokenUnit = false) {
   const { locale, t } = useI18n()
 
   const compact = (value: number) =>
@@ -46,7 +46,11 @@ export function useGoalSpendWords() {
   /** Time and tokens of a spend, joined; empty where nothing was counted. */
   function amount(seconds: number, tokens: UsageTokens): string {
     const anew = tokensAnew(tokens)
-    return [seconds > 0 ? span(seconds) : '', anew ? compact(anew) : ''].filter(Boolean).join(PARTS)
+    const value = anew ? compact(anew) : ''
+    const tokenForms = anew >= 1000 ? 5 : anew
+    const tokensWord =
+      value && withTokenUnit ? t('volumes.goals.tokensUnit', { value }, tokenForms) : value
+    return [seconds > 0 ? span(seconds) : '', tokensWord].filter(Boolean).join(PARTS)
   }
 
   /**

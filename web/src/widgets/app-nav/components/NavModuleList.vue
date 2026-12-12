@@ -22,17 +22,6 @@ const props = withDefaults(
     active: ModuleId | null
     modules: readonly ModuleManifest[]
     badges?: Partial<Record<ModuleId, number>>
-    /**
-     * An entry that opens more under itself: a fold at its end, which says whether what it
-     * controls is shown. The entry still goes to its module; the fold only shows or hides.
-     */
-    disclosure?: {
-      controls: string
-      expanded: boolean
-      id: string
-      label: string
-      module: ModuleId
-    } | null
     /** Shown above the entries, and hidden from sight — never from readers — on a narrow rail. */
     heading?: string
     /**
@@ -41,16 +30,13 @@ const props = withDefaults(
      */
     within?: boolean
   }>(),
-  { badges: () => ({}), disclosure: null, heading: '', within: false },
+  { badges: () => ({}), heading: '', within: false },
 )
 
 const emit = defineEmits<{
-  fold: []
   navigate: [module: ModuleId]
   prefetch: [module: ModuleId, trigger: 'hover' | 'focus']
 }>()
-
-const folds = (module: ModuleManifest) => props.disclosure?.module === module.module_id
 
 const { t, te } = useI18n()
 
@@ -105,7 +91,7 @@ function currentState(module: ModuleManifest) {
         v-tooltip.clipped="moduleTitle(module)"
         type="button"
         class="nav-item"
-        :class="[`module-${module.module_id}`, { 'has-fold': folds(module) }]"
+        :class="`module-${module.module_id}`"
         v-bind="currentState(module)"
         @pointerenter="emit('prefetch', module.module_id, 'hover')"
         @focus="emit('prefetch', module.module_id, 'focus')"
@@ -124,35 +110,13 @@ function currentState(module: ModuleManifest) {
           :value="moduleBadge(module)"
         />
       </button>
-      <button
-        v-if="disclosure && folds(module)"
-        :id="disclosure.id"
-        v-tooltip.name="disclosure.label"
-        class="nav-entry-fold"
-        type="button"
-        :aria-expanded="disclosure.expanded"
-        :aria-controls="disclosure.controls"
-        :aria-label="disclosure.label"
-        @click="emit('fold')"
-      >
-        <VIcon
-          class="nav-entry-chevron"
-          name="chevron-down"
-          :size="16"
-        />
-      </button>
     </div>
-    <slot />
   </section>
 </template>
 
 <style scoped>
-/* Where an entry's label starts, measured from the entry's own start: its padding, the
-   icon's column and the gap after it. A list in the group's slot reads it to start a
-   caption under the label rather than at an edge of its own (`NavWorkTree`). */
 .nav-group {
   --nav-icon-column: 22px;
-  --nav-label-start: calc(var(--space-3) + var(--nav-icon-column) + var(--space-3));
 
   display: flex;
   flex-direction: column;
@@ -163,50 +127,6 @@ function currentState(module: ModuleManifest) {
 .nav-entry {
   position: relative;
   flex: none;
-}
-
-/* The fold stands inside the entry's own ground, at its end, so «Work» and its list read
-   as one control with one row; the entry keeps its room for it. */
-.nav-item.has-fold {
-  padding-inline-end: calc(var(--size-control-inline) + var(--space-2));
-}
-
-.nav-entry-fold {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: var(--space-1);
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  inline-size: var(--size-control-inline);
-  block-size: var(--size-control-inline);
-  padding: 0;
-  margin-block: auto;
-  border: 0;
-  color: var(--color-navigation-text-muted);
-  background: none;
-  border-radius: var(--radius-status);
-  cursor: pointer;
-
-  &:hover {
-    color: var(--color-text-on-dark);
-  }
-
-  &:focus-visible {
-    outline-offset: 0;
-  }
-
-  &[aria-expanded='false'] .nav-entry-chevron {
-    rotate: -90deg;
-  }
-}
-
-.nav-entry-chevron {
-  transition: rotate var(--duration-quick) var(--ease-out);
-
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
 }
 
 /* 13px, not 12px. A group heading is read to decide where to go, which is the
@@ -318,16 +238,10 @@ function currentState(module: ModuleManifest) {
     clip-path: inset(50%);
   }
 
-  .nav-item,
-  .nav-item.has-fold {
+  .nav-item {
     grid-template-columns: 1fr;
     justify-items: center;
     padding: 0;
-  }
-
-  /* No room for the list, so nothing to fold: a phone opens it from its own button. */
-  .nav-entry-fold {
-    display: none;
   }
 
   /* Out of sight, never out of the name. The entry is named by its content —

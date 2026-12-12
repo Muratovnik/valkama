@@ -46,12 +46,12 @@ const configureName = (space: PortfolioSpace) =>
 
 type PortfolioSpace = PlatformPlanningReady['spaces'][number]
 
-const NUMBERS = ['triage', 'ready', 'active', 'waiting_owner'] as const
+const NUMBERS = ['triage', 'ready', 'active'] as const
 const ABSENT = '—'
 
 /** A number's name: a category's own, and the Volumes page's for the questions. */
 function numberLabel(key: (typeof NUMBERS)[number]): string {
-  return key === 'waiting_owner' ? t('volumes.numbers.waiting') : t(`workItem.category.${key}`)
+  return t(`workItem.category.${key}`)
 }
 
 /** The space's four numbers as drawn, each «—» where the read gives none. */
@@ -119,6 +119,13 @@ function projectsLine(space: PortfolioSpace): string {
         </div>
       </dl>
       <p
+        v-if="space.numbers"
+        class="space-waiting"
+        data-part="waiting"
+      >
+        {{ t('platform.planning.waitingQuestions', { count: space.numbers.waiting_owner }) }}
+      </p>
+      <p
         v-if="space.numbers_absent"
         class="numbers-absent"
         data-part="absent"
@@ -152,11 +159,13 @@ function projectsLine(space: PortfolioSpace): string {
           />
         </VButton>
         <VButton
-          v-tooltip.clipped="t('platform.planning.openSpace')"
           class="open-space"
+          variant="ghost"
+          :aria-label="t('platform.planning.openNamedSpace', { space: space.title })"
           @click="emit('open-space', space.space_ref)"
         >
-          <span class="one-line">{{ t('platform.planning.openSpace') }}</span><VIcon
+          {{ t('platform.planning.openSpace')
+          }}<VIcon
             name="chevron-right"
             :size="15"
           />
@@ -207,12 +216,12 @@ function projectsLine(space: PortfolioSpace): string {
 /* Four numbers in two rows of two, as a card is never wide enough for four in a row of whole
    words: a column is never narrower than its longest word, which is never broken. */
 .space-numbers {
-  grid-template-columns: repeat(2, minmax(min-content, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2) var(--space-3);
 }
 
 .metric-label {
-  overflow-wrap: normal;
+  overflow-wrap: anywhere;
 }
 
 .metric-value {
@@ -227,6 +236,11 @@ function projectsLine(space: PortfolioSpace): string {
 
 .space-count {
   font-size: var(--font-size-dense);
+}
+
+.space-waiting {
+  margin: 0;
+  font: var(--font-detail);
 }
 
 .space-projects {
@@ -259,8 +273,8 @@ function projectsLine(space: PortfolioSpace): string {
    Russian is: its words end in an ellipsis, whole in its hint (One-line labels), so the card keeps
    to its frame. At their own width they ran the card 49px past a frame of 256 at 320px. */
 .open-space {
-  flex-shrink: 1;
   min-width: 0;
+  white-space: normal;
 }
 
 /* The sign's glyph stands on the edge the card's words start at, its target reaching out past

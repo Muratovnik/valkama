@@ -68,6 +68,20 @@ describe('task finder commands', () => {
     expect(wrapper.emitted('select')).toEqual([[second]])
     await wrapper.findAll('[role="radio"]')[0]?.trigger('click')
     expect((field.element as HTMLInputElement).value).toBe('needle')
+    await wrapper.get('[role="radio"]:last-child').trigger('click')
+    expect((field.element as HTMLInputElement).value).toBe('>open')
+  })
+
+  it('does not make the automatically highlighted first result a command target', async () => {
+    vi.mocked(searchGlobalPlanningWorkItems).mockResolvedValue(finderResponse())
+    const wrapper = finder()
+    await search(wrapper)
+    expect(wrapper.findAll('[role="option"]')).toHaveLength(1)
+    const field = wrapper.get('[role="combobox"]')
+    await field.setValue('>open')
+    expect(wrapper.get('[role="option"]').attributes('aria-disabled')).toBe('true')
+    await field.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('select')).toBeUndefined()
   })
 
   it('copies the selected store even when two hits have the same number', async () => {

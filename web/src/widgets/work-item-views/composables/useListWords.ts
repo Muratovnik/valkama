@@ -105,6 +105,8 @@ export function useListWords(
   /** What «Project» prints: the project, «Several projects», or a dash for work naming none. */
   const projectCellOf = (item: WorkItemBrief) => projectOf(item) || NONE
   const updatedOf = (item: WorkItemBrief) => wordsOf(item).updated
+  const updatedFactOf = (item: WorkItemBrief) =>
+    `${i18n.t('workItem.list.updated')} · ${updatedOf(item)}`
   /**
    * What the column prints: the path, or a dash for work under no goal. Another
    * space's card has its goal in its own space, which the read does not name, so
@@ -123,5 +125,14 @@ export function useListWords(
     { font: '--font-line', word: updatedOf },
   ]
 
-  return { goalCellOf, goalOf, holderOf, projectCellOf, projectOf, updatedOf, widths }
+  return {
+    goalCellOf,
+    goalOf,
+    holderOf,
+    projectCellOf,
+    projectOf,
+    updatedFactOf,
+    updatedOf,
+    widths,
+  }
 }
