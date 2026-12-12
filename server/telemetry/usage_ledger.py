@@ -135,6 +135,28 @@ def _former(held: dict, parts: list[Part]) -> dict:
     return known
 
 
+def _replayed_unnamed(parts: list[Part], before: dict) -> bool:
+    """Whether an unnamed reply adds nothing to a request with a named executor."""
+
+    if parts[0].model or "" in before:
+        return False
+    executor = next(
+        (value for key, value in before.items() if not key.startswith("advisor:")), None
+    )
+    if executor is None:
+        return False
+    for part in parts:
+        previous = before.get(part.key) if part.advisor else executor
+        if previous is None:
+            return False
+        tokens, cost = previous
+        if any(count > tokens.get(kind, 0) for kind, count in part.tokens.items()):
+            return False
+        if part.cost is not None and (cost is None or part.cost > cost):
+            return False
+    return True
+
+
 @dataclass(slots=True)
 class Window:
     """What one row's requests spent while one skill ran: how many, their tokens and cost."""
@@ -486,6 +508,11 @@ class Ledger:
                 new = True
             else:
                 before = known
+                if step.model_from_reply and _replayed_unnamed(step.parts, before):
+                    self.requests[key] = before
+                    if self.context is not None:
+                        self.context.replayed()
+                    return
             self.requests[key] = {part.key: [part.tokens, part.cost] for part in step.parts}
             for stale in list(self.requests)[:-_OPEN_REQUESTS]:
                 del self.requests[stale]
@@ -493,7 +520,7 @@ class Ledger:
             self.context.request(key, step.parts, step.edits)
         for index, part in enumerate(step.parts):
             previous = before.get(part.key)
-            if previous is None and part.model and not part.advisor:
+            if previous is None and step.model_from_reply and part.model and not part.advisor:
                 # Claude can name the executor after reporting its cumulative usage.
                 previous = before.get("")
             # A new request counts once in its windows, on the row of its first part.

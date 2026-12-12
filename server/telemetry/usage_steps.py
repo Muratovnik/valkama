@@ -386,6 +386,8 @@ class Step:
     #: The version of the client that wrote this record, where it names one: a Claude
     #: record's `version`, a Codex thread's `cli_version`. A short label, None otherwise.
     version: str | None = None
+    #: The executor's model comes from this reply and may first appear in a later record.
+    model_from_reply: bool = False
 
 
 def _take_marks(step: Step, memo: SourceMemo) -> None:
@@ -924,6 +926,7 @@ def _claude_record(at: float, kind: str, row: Mapping[str, object]) -> Step | No
         REPLY,
         request=kept_id(message["id"]),
         request_id=request_id if isinstance(request_id, str) and request_id else None,
+        model_from_reply=True,
         parts=_claude_parts(model, usage, at)
         if isinstance(usage, Mapping) and not synthetic
         else [],

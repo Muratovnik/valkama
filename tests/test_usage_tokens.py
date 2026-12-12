@@ -73,6 +73,29 @@ class TokenTests(Case):
         self.assertAlmostEqual((104 * 4 + 29 * 20) / 1e6, cost)
         self.assert_parts_add_up()
 
+    def test_replaying_an_unnamed_prefix_preserves_the_named_request_and_advisor(self) -> None:
+        run = self.session()
+        self.ticks((0, HOUR))
+        run.prompt(0)
+        early = usage(input_tokens=4, read=0, write_5m=0, output=2)
+        run.reply(1, message={"id": "m1", "role": "assistant", "usage": early})
+        prefix = run.path.read_text(encoding="utf-8")
+        spent = advised(run.model)
+        run.end_turn(2, request="m1", spent=spent)
+        self.read()
+        self.assertEqual(26, self.tokens("output_tokens"))
+
+        run.raw(prefix)
+        self.read()
+        self.assertEqual(26, self.tokens("output_tokens"))
+        run.end_turn(2, request="m1", spent=spent)
+        self.read()
+        self.assertEqual(104, self.tokens("input_tokens"))
+        self.assertEqual(26, self.tokens("output_tokens"))
+        cost = sum(row["estimated_api_cost_usd"] or 0 for row in self.segments())
+        self.assertAlmostEqual((104 * 4 + 26 * 20) / 1e6, cost)
+        self.assert_parts_add_up()
+
     def test_named_models_keep_their_own_usage_within_and_across_requests(self) -> None:
         run = self.session()
         self.ticks((0, HOUR))
