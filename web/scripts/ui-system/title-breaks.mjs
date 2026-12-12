@@ -68,7 +68,7 @@ export const OTHER_TITLES = new Map([
     "a review group's name",
   ],
   [
-    'features/input-requests/components/RequestHeader.vue {{ request.title }} in SectionHeading.request-title',
+    'features/input-requests/components/RequestHeader.vue v-slash-breaks="request.title" in SectionHeading.request-title > span',
     "a question's title",
   ],
   [
