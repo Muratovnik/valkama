@@ -365,6 +365,70 @@ $result = Open-ValkamaWithoutApp
                 self.assertEqual([], answer["started"])
                 self.assertNotIn("Restart it now", answer["message"])
 
+    def test_restart_requires_the_current_managed_listener_before_opening(self) -> None:
+        for app, answers in (
+            (str(self.app), True),
+            (self.missing_app, True),
+            (str(self.app), False),
+        ):
+            with self.subTest(app=app, answers=answers):
+                answer = run_tray_functions(
+                    f"""
+$expected = '{EXPECTED}' | ConvertFrom-Json
+$stale = '{listener(identity="b" * 64)}' | ConvertFrom-Json
+$script:State = 'managed'
+$script:Probes = 0
+function Get-ManagedLauncher {{ [pscustomobject]@{{ Python = 'python'; Shim = 'shim' }} }}
+function Get-ExpectedRuntime {{ $expected }}
+function Stop-ManagedListener {{
+    $script:State = 'free'
+    [pscustomobject]@{{ state = 'stopped' }}
+}}
+function Get-ListenerOwnership {{ [pscustomobject]@{{ state = $script:State }} }}
+function Get-ListenerRuntime {{
+    $script:Probes++
+    if ($script:Probes -gt 1 -and ${str(answers).lower()}) {{ $expected }} else {{ $stale }}
+}}
+function Start-Process {{
+    param($FilePath, $ArgumentList, $WindowStyle)
+    if ($FilePath -eq 'python') {{
+        if ($script:State -ne 'free') {{ throw 'the port was still held' }}
+        $script:State = 'managed'
+    }} elseif ($script:Probes -lt 2) {{
+        throw 'the window was opened before the listener answered'
+    }}
+    $script:Started.Add([string]$FilePath)
+}}
+$result = Invoke-RestartWork
+[pscustomobject]@{{ outcome = $result.outcome; started = @($script:Started) }} | ConvertTo-Json -Compress
+""",
+                    app_path=app,
+                    launcher_directory=self.no_launcher,
+                )
+                if answers:
+                    destination = app if app == str(self.app) else "http://127.0.0.1:8642/"
+                    self.assertEqual("opened", answer["outcome"])
+                    self.assertEqual(["python", destination], answer["started"])
+                else:
+                    self.assertEqual("failed", answer["outcome"])
+                    self.assertEqual(["python"], answer["started"])
+
+    def test_restart_keeps_the_listener_when_the_replacement_cannot_be_read(self) -> None:
+        answer = run_tray_functions(
+            """
+function Get-ManagedLauncher { [pscustomobject]@{ Python = 'python'; Shim = 'shim' } }
+function Get-ExpectedRuntime { throw 'runtime identity unavailable' }
+function Stop-ManagedListener { $script:Started.Add('stop'); throw 'stop attempted' }
+$result = Invoke-RestartWork
+[pscustomobject]@{ outcome = $result.outcome; message = $result.message; effects = @($script:Started) } | ConvertTo-Json -Compress
+""",
+            app_path=str(self.app),
+            launcher_directory=self.no_launcher,
+        )
+        self.assertEqual("failed", answer["outcome"])
+        self.assertIn("runtime identity unavailable", answer["message"])
+        self.assertEqual([], answer["effects"])
+
     def test_the_http_probe_gives_up_on_a_refused_connect_quickly(self) -> None:
         # Nothing listens on a port this test just released. Windows reports a
         # refused loopback connect only after about two seconds of retries,

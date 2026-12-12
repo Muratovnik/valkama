@@ -96,9 +96,6 @@ function readLauncherBootstrap() {
   })
 }
 
-const launcherBootstrap = readLauncherBootstrap()
-const launcherCandidate = launcherBootstrap.launcher
-
 /** A process we started ourselves, and are therefore allowed to stop. */
 let serverProcess = null
 let mainWindow = null
@@ -287,10 +284,10 @@ function spawnServer(launcher) {
   }
 }
 
-function startupDeps(launcher) {
+function startupDeps({ launcher, detail }) {
+  if (!launcher) return { launcher: null, bootstrapDetail: detail }
   return {
     launcher,
-    bootstrapDetail: launcherBootstrap.detail,
     readStatus: () =>
       runLauncherJson(launcher, ['launcher', 'status', '--directory', launcher.directory]),
     readRuntime: () => runLauncherJson(launcher, ['runtime']),
@@ -380,7 +377,7 @@ function showStartupPage(state) {
   )
 }
 
-function launcherDetail(result) {
+function launcherDetail(result, launcherCandidate) {
   if (result.kind !== 'launcher') return result.detail
   const attempted = launcherCandidate
     ? `${launcherCandidate.python}\n${launcherCandidate.shim}`
@@ -420,24 +417,23 @@ function startValkama({ allowRestart = false } = {}) {
   if (starting) return starting
   starting = (async () => {
     showStartupPage({ phase: allowRestart ? 'restarting' : 'starting' })
-    if (!launcherCandidate) log('launcher-missing', { detail: launcherBootstrap.detail })
+    const deps = startupDeps(readLauncherBootstrap())
+    if (!deps.launcher) log('launcher-missing', { detail: deps.bootstrapDetail })
     const begun = Date.now()
-    const result = launcherCandidate
-      ? await establishServer(startupDeps(launcherCandidate), { allowRestart })
-      : await establishServer({ launcher: null, bootstrapDetail: launcherBootstrap.detail })
+    const result = await establishServer(deps, { allowRestart })
     if (!mainWindow) return
     if (!result.ok) {
       log('failure-shown', { phase: result.phase, kind: result.kind, ms: Date.now() - begun })
       log('failure-detail', { detail: result.detail })
-      showStartupPage({ ...result, detail: launcherDetail(result) })
+      showStartupPage({ ...result, detail: launcherDetail(result, deps.launcher) })
       return
     }
     log('server-ready', { mode: result.mode, pid: result.pid, ms: Date.now() - begun })
     loadValkama()
-    if (result.mode === 'started' && launcherCandidate) {
+    if (result.mode === 'started') {
       // The child was trusted because it is ours; the ownership proof is
       // still taken, after the window has what it needs.
-      void verifyStartedOwnership(startupDeps(launcherCandidate), result.pid).then((proof) =>
+      void verifyStartedOwnership(deps, result.pid).then((proof) =>
         log(proof.verified ? 'ownership-verified' : 'ownership-unverified', {
           state: proof.state,
           pid: proof.pid,
