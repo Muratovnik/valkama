@@ -266,6 +266,7 @@ const fit = useTableFit(root, [() => rows.value], () => ({ steps: ['one'], other
                   size="inline"
                   variant="text"
                   :aria-expanded="row.open"
+                  flush
                   @click="startAttach(row.key)"
                 >
                   {{ t('volumes.commits.attach') }}
@@ -354,7 +355,6 @@ const fit = useTableFit(root, [() => rows.value], () => ({ steps: ['one'], other
 .volumes-commit-action {
   display: block;
   margin-block-start: var(--space-1);
-  margin-inline-start: calc(-1 * var(--space-fill-inset));
 }
 
 /* Where the columns do not fit (`stack`, the section's block in `volumesSection.css`), a commit is

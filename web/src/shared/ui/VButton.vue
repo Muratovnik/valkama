@@ -17,6 +17,8 @@ import { computed } from 'vue'
 const props = withDefaults(
   defineProps<{
     disabled?: boolean
+    /** A text action on the leading edge of a column. Its hover fill stays inside. */
+    flush?: boolean
     /** A square button holding one icon; its name comes from `aria-label`. */
     icon?: boolean
     /**
@@ -25,8 +27,6 @@ const props = withDefaults(
      * `--size-control-target` whatever it draws.
      */
     reach?: boolean
-    /** A text action on the leading edge of a column. Its hover fill stays inside. */
-    flush?: boolean
     /**
      * `compact` rides a dense header beside the compact controls, as
      * `SegmentedControl` and `ChoiceSelect` do. `inline` rides a line of content — a
@@ -196,8 +196,8 @@ const reaching = computed(() => props.reach || (props.icon && props.size !== 'in
     max-width: 100%;
     padding-inline-start: 0;
     text-align: start;
-    white-space: normal;
     overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   /* Square at whichever height the size gives it, so an icon sits centred

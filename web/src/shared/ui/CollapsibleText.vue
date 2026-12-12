@@ -147,10 +147,10 @@ const toggleLabel = computed(() =>
     <VButton
       v-if="overflowing"
       class="collapsible-toggle"
-      flush
       size="inline"
       variant="text"
       :aria-expanded="expanded"
+      flush
       @click="expanded = !expanded"
       >{{ toggleLabel }}</VButton
     >

@@ -39,8 +39,9 @@ for (const width of [390, 720, 1024, 1280, 1440])
     const facts = await line.evaluate((element) => {
       const room = element.querySelector('.usage-facts')?.getBoundingClientRect()
       return [...element.querySelectorAll<HTMLElement>('[data-fact]')].map((fact) => {
-        const label = fact.querySelector<HTMLElement>('.metric-label')!
-        const value = fact.querySelector<HTMLElement>('.metric-value')!
+        const label = fact.querySelector<HTMLElement>('.metric-label')
+        const value = fact.querySelector<HTMLElement>('.metric-value')
+        if (!label || !value) throw new Error(`Incomplete reading: ${fact.dataset.fact}`)
         const words = document.createRange()
         words.selectNodeContents(value)
         const box = words.getBoundingClientRect()
@@ -66,10 +67,9 @@ for (const width of [390, 720, 1024, 1280, 1440])
     ])
     expect(facts[0].top).toBe(facts[1].top)
     expect(facts[2].top).toBe(facts[3].top)
-    if (facts[0].top !== facts[2].top) {
-      expect(facts[0].left).toBe(facts[2].left)
-      expect(facts[1].left).toBe(facts[3].left)
-    }
+    const columns = facts.filter((one) => one.top === facts[0].top).length
+    expect([2, 4]).toContain(columns)
+    expect(facts.map((one) => one.left)).toEqual(facts.map((_, i) => facts[i % columns].left))
     for (const one of facts) {
       expect(one.offset, `${one.fact} aligned with its label`).toBeLessThanOrEqual(0.5)
       expect(one.inside, `${one.fact} inside the line`).toBe(true)

@@ -67,7 +67,7 @@ const figures = computed(() => {
         :data-spend="part.key"
         :aria-description="part.description"
       >
-        <dt class="metric-label">{{ part.label }}{{ ' ' }}</dt>
+        <dt class="metric-label">{{ `${part.label} ` }}</dt>
         <dd class="metric-value">{{ part.figure.text }}</dd>
       </div>
     </dl>
@@ -90,7 +90,7 @@ const figures = computed(() => {
 }
 
 .goal-measures {
-  width: 100%;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
 }
 </style>

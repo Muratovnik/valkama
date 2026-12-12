@@ -12,6 +12,7 @@ const LISTED_WINDOW = 'zz-pack:listed-window'
 const UNKNOWN_LOAD_COUNT = 'zz-pack:unknown-count'
 const WIDTHS = [
   { width: 1280, height: 720 },
+  { width: 720, height: 844 },
   { width: 390, height: 844 },
 ] as const
 

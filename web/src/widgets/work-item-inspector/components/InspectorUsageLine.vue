@@ -108,8 +108,8 @@ const explanation = computed(() => {
 <style scoped>
 .usage-actions {
   display: grid;
-  justify-items: start;
   gap: var(--space-2);
+  justify-items: start;
   font: var(--font-detail);
 }
 

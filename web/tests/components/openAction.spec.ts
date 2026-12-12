@@ -36,6 +36,15 @@ import {
   windowSteps,
 } from '../support/openActionHarness.ts'
 
+const registered = `${NAME} Claude Code · Session open · current activity unknown`
+const terminalPlan = () =>
+  plan(
+    terminal,
+    { ...vscode, source: 'fallback' },
+    [{ kind: 'explain', reason: 'live-in-terminal' }, ...windowSteps],
+    'live',
+  )
+
 /**
  * What the button is called, what it shows, its tooltip and the note under it, and what a
  * screen reader hears after the name. What it shows is the name, then each glyph by the words
@@ -139,28 +148,17 @@ describe('what stands before any press', () => {
   })
 
   it('a session running in a terminal says so, and a press shows why and what can be done', async () => {
-    answerPlans(
-      plan(
-        terminal,
-        { ...vscode, source: 'fallback' },
-        [{ kind: 'explain', reason: 'live-in-terminal' }, ...windowSteps],
-        'live',
-      ),
-    )
+    answerPlans(terminalPlan())
     const wrapper = mountAction({ executor: executor(terminal, 'live') })
     await flushPromises()
-    expect(read(wrapper).shown).toBe(
-      `${NAME} Claude Code · Session open · current activity unknown`,
-    )
-    expect(read(wrapper).name).toContain('is running in a terminal')
     // The client and that it runs are glyphs: the button's words are its name alone.
-    expect(read(wrapper).glyphs).toEqual(['client', 'live'])
-    expect(wrapper.find('[data-mark="live"] .session-sign-working').exists()).toBe(false)
-    expect(wrapper.find('[data-mark="live"] svg').exists()).toBe(true)
+    expect(wrapper.get('[data-mark="live"] svg').classes()).not.toContain('session-sign-working')
     expect(wrapper.get('button.open-action .open-action-words').text()).toBe(NAME)
     expect(wrapper.find('.open-action [data-mark="client"] svg').exists()).toBe(true)
-    // Below the action, the hint names the client and where the session is running.
     expect(read(wrapper)).toMatchObject({
+      name: expect.stringContaining('is running in a terminal'),
+      shown: registered,
+      glyphs: ['client', 'live'],
       title: 'Show what can be done',
       note: 'Claude Code · running in a terminal',
     })
@@ -186,12 +184,6 @@ describe('what stands before any press', () => {
   })
 
   it('an action leads its own name while the session runs, never stands in for a session', async () => {
-    const running = plan(
-      terminal,
-      { ...vscode, source: 'fallback' },
-      [{ kind: 'explain', reason: 'live-in-terminal' }, ...windowSteps],
-      'live',
-    )
     for (const [locale, action, name, title] of [
       [
         'en',
@@ -206,7 +198,7 @@ describe('what stands before any press', () => {
         'Показать, что можно сделать',
       ],
     ] as const) {
-      answerPlans(running)
+      answerPlans(terminalPlan())
       const wrapper = mountAction(
         { executor: executor(terminal, 'live'), name: undefined, action },
         locale,
@@ -258,10 +250,10 @@ describe('what stands before any press', () => {
   it('says running in a terminal before any plan has answered', () => {
     answerPlans(new Promise(() => {}))
     const wrapper = mountAction({ executor: executor(terminal, 'live') })
-    expect(read(wrapper).shown).toBe(
-      `${NAME} Claude Code · Session open · current activity unknown`,
-    )
-    expect(read(wrapper).note).toBe('Claude Code · running in a terminal')
+    expect(read(wrapper)).toMatchObject({
+      shown: registered,
+      note: 'Claude Code · running in a terminal',
+    })
     wrapper.unmount()
   })
 

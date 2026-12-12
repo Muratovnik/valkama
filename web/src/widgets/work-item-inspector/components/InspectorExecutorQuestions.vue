@@ -209,8 +209,8 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
         v-if="recipient && !to"
         type="button"
         size="inline"
-        flush
         variant="text"
+        flush
         @click="compose"
       >
         {{ message('ask') }}
@@ -219,8 +219,8 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
         type="button"
         variant="text"
         size="inline"
-        flush
         :aria-expanded="historyOpen"
+        flush
         @click="toggleHistory"
       >
         {{ message('history') }}

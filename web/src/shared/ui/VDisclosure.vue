@@ -62,10 +62,10 @@ const chevron = computed(() => (open.value ? 'disclosure-open' : 'disclosure-clo
         <CollapsibleTrigger as-child>
           <VButton
             class="disclosure-toggle"
-            flush
             variant="text"
             size="inline"
             :aria-controls="bodyId"
+            flush
           >
             <VIcon
               :name="chevron"
@@ -105,10 +105,10 @@ const chevron = computed(() => (open.value ? 'disclosure-open' : 'disclosure-clo
 
 .disclosure-summary {
   display: inline-flex;
-  min-width: 0;
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
+  min-width: 0;
   font: var(--font-disclosure);
 }
 
