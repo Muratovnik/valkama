@@ -227,7 +227,17 @@ for (const width of [390, 720, 1280])
       chart.locator('[data-hint-list="legend"] [data-series] [data-part="name"]'),
     ).toHaveText(['Codex · Приложение', 'Claude Code · Приложение'])
     await expect(section).not.toContainText('client:')
-    await page.locator('.analytics-panel').screenshot(shot(info, `clients-ru-${width}.png`))
+    const pair = page.locator('.dimension-pair')
+    const names = pair.locator('.multiple-name')
+    await expect(names).toHaveText(['Codex · Приложение', 'Claude Code · Приложение'])
+    const clipped = await names.evaluateAll((items) =>
+      items
+        .filter((item) => item.scrollWidth > item.clientWidth + 1)
+        .map((item) => item.textContent),
+    )
+    expect(clipped).toEqual([])
+    await pair.screenshot(shot(info, `clients-ru-${width}.png`))
+    await section.screenshot(shot(info, `ring-clients-ru-${width}.png`))
     await chart.scrollIntoViewIfNeeded()
     const band = await largestBand(chart)
     await page.mouse.click(band.x, band.y)
