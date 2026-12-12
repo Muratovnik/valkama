@@ -91,7 +91,12 @@ async function cutNeighbours(page: Page): Promise<Neighbours> {
     const mine = own.getBoundingClientRect()
     const rail = own.closest('.app-nav-shell')
     const cut = [...(rail?.querySelectorAll<HTMLElement>('[data-tooltip-kind="clipped"]') ?? [])]
-      .filter((each) => each !== own && each.scrollWidth > each.clientWidth + 1)
+      .filter(
+        (each) =>
+          each !== own &&
+          (each.scrollWidth > each.clientWidth + 1 ||
+            (each.classList.contains('two-lines') && each.scrollHeight > each.clientHeight + 1)),
+      )
       .map((each) => ({ box: each.getBoundingClientRect(), words: each.dataset.tooltip ?? '' }))
       .filter(({ box }) => box.height > 1 && box.top >= 0 && box.bottom <= innerHeight)
       .sort((one, other) => Math.abs(one.box.top - mine.top) - Math.abs(other.box.top - mine.top))

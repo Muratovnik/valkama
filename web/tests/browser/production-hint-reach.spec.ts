@@ -113,7 +113,8 @@ async function cutRow(page: Page, width: number) {
         box.top >= 0 &&
         box.bottom <= innerHeight &&
         title !== null &&
-        title.scrollWidth > title.clientWidth + 1
+        (title.scrollWidth > title.clientWidth + 1 ||
+          (title.classList.contains('two-lines') && title.scrollHeight > title.clientHeight + 1))
       )
     }),
   )
