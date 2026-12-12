@@ -421,7 +421,7 @@ test('in Russian, work with no task opens a panel with no card, and «Добав
   ])
 })
 
-/** The reference precedes the quoted title. No title in this fixture spans multiple lines. */
+/** In this fixture, the task reference precedes the title, whose only comma is in «notes, part». */
 async function downloadedTasks(page: Page, panel: Locator) {
   const offered = page.waitForEvent('download')
   await panel.getByRole('button', { name: 'Download CSV' }).click()
@@ -431,7 +431,7 @@ async function downloadedTasks(page: Page, panel: Locator) {
     .trimEnd()
     .split('\r\n')
     .slice(1)
-    .map((line) => line.split(',')[2])
+    .map((line) => [line.split(',')[2], line.match(/,category,(\d+),/u)?.[1]])
 }
 
 test('«All N» downloads just the matches and restores the entire file when the search clears', async ({
@@ -445,18 +445,20 @@ test('«All N» downloads just the matches and restores the entire file when the
   await input.fill('part 1')
   await expect(panel.locator('[data-detail="all"] tbody').getByRole('row')).toHaveCount(5)
   expect(await downloadedTasks(page, panel)).toEqual([
-    'MAIN-14',
-    'MAIN-13',
-    'MAIN-12',
-    'MAIN-11',
-    'MAIN-2',
+    ['MAIN-14', '2520'],
+    ['MAIN-13', '2460'],
+    ['MAIN-12', '2400'],
+    ['MAIN-11', '2340'],
+    ['MAIN-2', '1800'],
   ])
+  await input.fill('part 13')
+  expect(await downloadedTasks(page, panel)).toEqual([['MAIN-14', '2520']])
   await input.fill('no matching title')
   await expect(panel.getByRole('button', { name: 'Download CSV' })).toBeDisabled()
   await input.clear()
   const all = await downloadedTasks(page, panel)
   expect(all).toHaveLength(VALUES)
-  expect(all).toContain('MAIN-264')
+  expect(all).toContainEqual(['MAIN-264', '10800'])
 })
 
 test('«All N» opens every value of the section, found by its name, and a value pressed there opens its own panel in its place, which Back returns from', async ({

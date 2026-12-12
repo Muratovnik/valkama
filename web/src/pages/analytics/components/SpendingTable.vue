@@ -270,7 +270,7 @@ defineExpose({ reveal })
         :split="Boolean(across)"
         :summary="summary"
         :title="model.title"
-        :waiting="waiting"
+        :waiting="held"
         @download="download"
       />
     </template>
