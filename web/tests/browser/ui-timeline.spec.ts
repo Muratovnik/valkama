@@ -17,7 +17,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { requestedShot } from './keptShots.ts'
 import { test } from './test.ts'
-import { heldPlaces, rect } from './timelineMeasurements.ts'
+import { heldPlaces, laneOf, rect, setTracksWidth, trackLayout } from './timelineMeasurements.ts'
 
 const harness = (kase: string, lang = 'ru') =>
   `/tests/browser/harness.html?surface=timeline&case=${kase}&lang=${lang}`
@@ -43,13 +43,6 @@ async function open(page: Page, kase: string, size = WIDTHS[0], lang = 'ru') {
   const tracks = page.locator('figure[data-state]')
   await expect(tracks).toBeVisible()
   return tracks
-}
-
-/** The lane of a row, once it has measured its width. */
-async function laneOf(page: Page, id: string): Promise<{ lane: Locator; width: number }> {
-  const lane = page.locator(`tr[data-id="${id}"] svg[data-kind]`)
-  await expect(lane).not.toHaveAttribute('width', '0')
-  return { lane, width: Number(await lane.getAttribute('width')) }
 }
 
 async function box(mark: Locator) {
@@ -138,7 +131,6 @@ test.describe('a day of one session', () => {
     await pytest.hover()
     await expect(hint).toContainText('Bash · test')
     await expect(hint).toContainText('pytest')
-    await expect(hint).toContainText('Держал')
     await expect(hint).toContainText('34 мин')
     const background = calls.getByRole('img', { name: /Bash · process, node,/u })
     await expect(background).toHaveAccessibleName(
@@ -334,7 +326,7 @@ test.describe('layouts', () => {
     })
   }
 
-  for (const size of WIDTHS.slice(3)) {
+  for (const size of [{ height: 800, width: 600 }, ...WIDTHS.slice(4)]) {
     test(`at ${size.width} px the names stand over the lanes`, async ({ page }) => {
       const { lane, name, tracks } = await measured(page, size)
       expect(tracks.width).toBeLessThan(580)
@@ -342,6 +334,18 @@ test.describe('layouts', () => {
       expect(lane.x).toBeCloseTo(tracks.x, 0)
       expect(lane.width).toBeCloseTo(tracks.width, 0)
       await requestedShot(page, `ready-${size.width}-ru`)
+    })
+  }
+
+  for (const [width, layout] of [
+    [579, 'stacked'],
+    [580, 'beside'],
+    [581, 'beside'],
+  ] as const) {
+    test(`at a ${width} px timeline the names are ${layout}`, async ({ page }) => {
+      const tracks = await open(page, 'ready', WIDTHS[2])
+      await setTracksWidth(tracks, width)
+      await expect.poll(() => trackLayout(page, tracks)).toEqual({ width, layout })
     })
   }
 

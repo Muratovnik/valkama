@@ -6,6 +6,39 @@ export async function rect(locator: Locator) {
   return (await locator.boundingBox()) ?? { height: 0, width: 0, x: 0, y: 0 }
 }
 
+/** Set the query container's width directly so native scrollbar widths cannot move the boundary. */
+export async function setTracksWidth(tracks: Locator, width: number) {
+  await tracks.evaluate((figure, inlineSize) => {
+    figure.style.inlineSize = `${inlineSize}px`
+  }, width)
+}
+
+export async function trackLayout(page: Page, tracks: Locator) {
+  const row = page.locator('tr[data-id="main"]')
+  const [name, lane, frame] = await Promise.all([
+    rect(row.locator('th')),
+    rect(row.locator('td')),
+    rect(tracks),
+  ])
+  const layout = () => {
+    if (lane.y >= name.y + name.height - 1 && Math.abs(lane.x - name.x) < 0.5) return 'stacked'
+    if (
+      lane.x >= name.x + name.width &&
+      Math.abs(lane.y + lane.height / 2 - (name.y + name.height / 2)) < 2
+    )
+      return 'beside'
+    return 'misaligned'
+  }
+  return { width: frame.width, layout: layout() }
+}
+
+/** The lane of a row, once it has measured its width. */
+export async function laneOf(page: Page, id: string): Promise<{ lane: Locator; width: number }> {
+  const lane = page.locator(`tr[data-id="${id}"] svg[data-kind]`)
+  await expect(lane).not.toHaveAttribute('width', '0')
+  return { lane, width: Number(await lane.getAttribute('width')) }
+}
+
 const toHalf = (value = 0) => Math.round(value * 2) / 2
 
 /** The parts a read in progress holds the place of, as it stands loading and once read. */
