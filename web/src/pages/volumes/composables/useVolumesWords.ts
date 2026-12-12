@@ -30,6 +30,10 @@ export function useVolumesWords() {
   const { t, locale } = useI18n()
   const { compact, comparison, span } = useGoalSpendWords()
 
+  /** Volumes alone knows when the store first counted work towards a card. */
+  const spendOf = (goal: VolumesGoal, measuredFrom: string | null) =>
+    comparison(goal, measuredFrom !== null)
+
   /** The inclusive dates pictured by the read, in the caller's calendar. */
   function dateRange(period: Volumes['period']): string {
     const format = new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeZone: 'UTC' })
@@ -99,5 +103,5 @@ export function useVolumesWords() {
     return space === null ? name : `${space} · ${name}`
   }
 
-  return { age, baseline, closed, compact, comparison, dateRange, projectName, remaining, span }
+  return { age, baseline, closed, compact, dateRange, projectName, remaining, span, spendOf }
 }

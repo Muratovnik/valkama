@@ -132,7 +132,7 @@ const rows = computed(() =>
   tree.rows.value.map((row) => {
     const { goal } = row.item
     const { basis, ...remaining } = words.remaining(goal)
-    const spent = words.comparison(goal, props.measuredFrom !== null)
+    const spent = words.spendOf(goal, props.measuredFrom)
     return {
       row,
       goal,
