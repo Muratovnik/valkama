@@ -10,8 +10,8 @@
  */
 export const analyticsPausesMessages = {
   en: {
-    incomplete:
-      'Some transcripts could not be read. The available transcripts contain no matching requests.',
+    incomplete: 'No matching requests in the transcripts that could be read.',
+    missingTranscripts: '{count} transcript unavailable. | {count} transcripts unavailable.',
     section: 'Pauses',
     tile: 'Cache after a pause',
     failed: 'The pauses before model requests could not be loaded.',
@@ -77,7 +77,9 @@ export const analyticsPausesMessages = {
     total: 'All pauses',
   },
   ru: {
-    incomplete: 'Часть переписок недоступна. В прочитанных переписках нет подходящих запросов.',
+    incomplete: 'В прочитанных переписках нет подходящих запросов.',
+    missingTranscripts:
+      'Недоступна {count} переписка. | Недоступны {count} переписки. | Недоступны {count} переписок.',
     section: 'Паузы',
     tile: 'Кэш после паузы',
     failed: 'Не удалось загрузить паузы перед запросами к модели.',
