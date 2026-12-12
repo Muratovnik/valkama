@@ -94,6 +94,13 @@ describe('a cost', () => {
   it('under a cent does not read as nothing', () => {
     expect(wordsIn('en').cost(0.0004)).toBe('<\u{A0}$0.01')
   })
+
+  it('distinguishes a partial sub-cent estimate from a complete one', () => {
+    const usd = 0.003
+    const words = wordsIn('en')
+    expect(words.cost(usd, true)).toBe('<\u{A0}$0.01+')
+    expect(words.cost(usd, false)).toBe('<\u{A0}$0.01')
+  })
 })
 
 describe('a span of work', () => {
