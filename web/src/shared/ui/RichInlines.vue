@@ -258,9 +258,12 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
 /* A link in prose is underlined as well as coloured, so it is not told apart by
    colour alone. A path or an identifier breaks anywhere so that it never widens the
    text, unless what holds it, a document's table, would rather widen. */
+.rich-link {
+  color: var(--color-accent);
+}
+
 .rich-link,
 .rich-reference {
-  color: var(--color-accent);
   text-decoration-line: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
@@ -287,6 +290,7 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
   --reference-ring: var(--rich-reference-ring, var(--reference-below));
 
   padding-block: calc(1lh - 1.2em - 1px) calc(var(--reference-below));
+  color: var(--rich-reference-ink, var(--color-accent));
   cursor: pointer;
   box-decoration-break: clone;
   scroll-margin: calc(var(--reference-ring) + var(--size-focus-ring) + var(--space-hair));

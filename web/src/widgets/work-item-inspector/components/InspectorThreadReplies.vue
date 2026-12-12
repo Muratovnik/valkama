@@ -270,8 +270,8 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
   font: var(--font-editor);
 }
 
-.comment-reply-meta :deep(.session-author .rich-reference) {
-  color: var(--color-text-muted);
+.comment-reply-meta {
+  --session-author-ink: var(--color-text-muted);
 }
 
 .reply-mark-failed {
