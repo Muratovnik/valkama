@@ -16,8 +16,9 @@ defineProps<{
   menu: boolean
   reference: string
   takeover: MenuEntry | null
+  brief?: boolean
 }>()
-const emit = defineEmits<{ back: [] }>()
+const emit = defineEmits<{ back: []; brief: [] }>()
 </script>
 
 <template>
@@ -26,8 +27,11 @@ const emit = defineEmits<{ back: [] }>()
     @back="emit('back')"
   />
   <InspectorMenu
-    v-if="menu"
+    v-if="menu || brief"
+    :brief="brief"
+    :read-only="!menu"
     :reference="reference"
     :takeover="takeover"
+    @brief="emit('brief')"
   />
 </template>

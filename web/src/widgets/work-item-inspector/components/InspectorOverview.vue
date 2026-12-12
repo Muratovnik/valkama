@@ -15,7 +15,6 @@ import { useItemQuestions } from '@/features/input-requests/composables/useItemQ
 import ExecutorLink from '@/features/session-open/ExecutorLink.vue'
 
 import StepMark from '@/entities/work-item/components/StepMark.vue'
-import WorkBrief from '@/entities/work-item/components/WorkBrief.vue'
 import WorkItemChecks from '@/entities/work-item/components/WorkItemChecks.vue'
 
 import { uploadImage } from '@/shared/api/imageApi.ts'
@@ -323,23 +322,6 @@ defineExpose({
       @cancel="(watchId) => emit('cancel-watch', watchId)"
     />
     <InspectorSummary :item="item" />
-    <WorkBrief
-      :item="item"
-      :target="target"
-    >
-      <template
-        v-if="item.claim?.executor?.session"
-        #destination
-      >
-        <div class="brief-destination">
-          <span>{{ t('workBrief.destination', { session: item.claim.executor.session }) }}</span>
-          <ExecutorLink
-            :holder="item.claim.holder"
-            :executor="item.claim.executor"
-          />
-        </div>
-      </template>
-    </WorkBrief>
     <InspectorDiscussion
       ref="discussion"
       :item="item"

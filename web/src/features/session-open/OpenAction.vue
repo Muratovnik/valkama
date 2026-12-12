@@ -41,8 +41,8 @@ import type { OpenPlan } from '@/shared/api/openPlanModel.ts'
 import { sessionName } from '@/shared/lib/actor.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import type { SessionFamily } from '@/shared/lib/settings.ts'
-import { semanticStatePresentation } from '@/shared/lib/uiSystem.ts'
 import InfoTip from '@/shared/ui/InfoTip.vue'
+import SessionSign from '@/shared/ui/SessionSign.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -186,8 +186,6 @@ const tooltip = computed(() =>
 )
 /** Where it opens or why it does not, as the words a session that cannot be opened says. */
 const markWords = computed(() => openWords(t, view.value))
-/** A running session's glyph, in the hue a live session has wherever one is listed. */
-const liveTone = semanticStatePresentation({ dimension: 'session', state: 'active' }).tone
 
 // The holder this button prints, or the session as a holder of it would print.
 const { busy, finished, panel, press } = useOpenPress(
@@ -261,11 +259,10 @@ watch(
             :aria-label="mark.label"
             :data-mark="mark.key"
           >
-            <VIcon
+            <SessionSign
               v-if="mark.key === 'live'"
               class="open-action-glyph"
-              :name="mark.glyph"
-              :data-tone="liveTone"
+              sign="working"
               :size="14"
             />
             <VIcon
@@ -416,10 +413,6 @@ watch(
 .open-action-glyph {
   display: inline;
   vertical-align: calc(var(--size-text-middle) - 7px);
-
-  &[data-tone='success'] {
-    color: var(--color-success);
-  }
 }
 
 /* The words of a session that cannot be opened: the reason, in their own run. */

@@ -69,9 +69,11 @@ import { useQuestionReveal } from '@/widgets/work-item-inspector/utils/useQuesti
 import { useTakeoverQuestion } from '@/widgets/work-item-inspector/utils/useTakeoverQuestion.ts'
 import { useWorkItemChain } from '@/widgets/work-item-inspector/utils/useWorkItemChain.ts'
 
+import ExecutorLink from '@/features/session-open/ExecutorLink.vue'
 import { provideMissingPlaces } from '@/features/session-open/missingPlaces.ts'
 import LaunchDialog from '@/features/work-item-launch/LaunchDialog.vue'
 
+import WorkBrief from '@/entities/work-item/components/WorkBrief.vue'
 import WorkItemTiming from '@/entities/work-item/components/WorkItemTiming.vue'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 import { reviewStep } from '@/entities/work-item/composables/reviewStep.ts'
@@ -153,6 +155,13 @@ const emit = defineEmits<{
 provideTranscriptScope(() => props.writable)
 
 const { t } = useI18n()
+const showBrief = ref(false)
+watch(
+  () => props.reference,
+  () => {
+    showBrief.value = false
+  },
+)
 
 const busy = ref(false)
 const frame = ref<InstanceType<typeof DrawerFrame> | null>(null)
@@ -381,8 +390,10 @@ defineExpose({ close, openFrom })
       <InspectorControls
         :back="canGoBack"
         :menu="writable && !missing && !pending"
+        :brief="Boolean(item) && !missing && !pending"
         :takeover="takeover.entry.value"
         :reference="reference"
+        @brief="showBrief = true"
         @back="void leave(() => emit('back'))"
       />
     </template>
@@ -509,6 +520,28 @@ defineExpose({ close, openFrom })
         @retry="retryRead"
       >
         <template #default="{ payload }">
+          <WorkBrief
+            v-if="showBrief"
+            :key="payload.work_item_id"
+            :item="payload"
+            :target="target"
+            @close="showBrief = false"
+          >
+            <template
+              v-if="payload.claim?.executor?.session"
+              #destination
+            >
+              <div class="brief-destination">
+                <span>{{
+                  t('workBrief.destination', { session: payload.claim.executor.session })
+                }}</span>
+                <ExecutorLink
+                  :holder="payload.claim.holder"
+                  :executor="payload.claim.executor"
+                />
+              </div>
+            </template>
+          </WorkBrief>
           <InspectorReadRecovery
             v-if="state.status === 'degraded' && state.reason && readRetryable"
             @retry="retryRead"

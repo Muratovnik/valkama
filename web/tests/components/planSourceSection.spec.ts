@@ -27,7 +27,8 @@ it('discards a late check when the source changes, and leaves ordinary text with
       stubs: { RichInlines: true },
     },
   })
-  await evidence.get('.source-check').trigger('click')
+  expect(evidence.get('.source-heading .ref-kind').text()).toBe('Источник')
+  await evidence.get('.source-heading .source-check').trigger('click')
   expect(evidence.get('[aria-live]').text()).toContain('Проверяем')
   const signal = vi.mocked(checkPlanSection).mock.calls[0]?.[2]
   await evidence.setProps({ item: { ...item, source: 'встреча с владельцем' } })

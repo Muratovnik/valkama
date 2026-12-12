@@ -93,10 +93,10 @@ const sectionStatus = computed(() =>
         v-if="item.source"
         class="ref-row"
       >
-        <span class="ref-kind">{{ t('workItem.source') }}</span>
-        <span class="ref-value"><RichInlines :nodes="sourceNodes" /></span>
-        <template v-if="section">
+        <div class="source-heading">
+          <span class="ref-kind">{{ t('workItem.source') }}</span>
           <VButton
+            v-if="section"
             class="source-check"
             variant="text"
             size="inline"
@@ -104,13 +104,15 @@ const sectionStatus = computed(() =>
             @click="checkSource"
             >{{ t('documentLinks.sectionCheck.action') }}</VButton
           >
-          <span
-            class="ref-meta"
-            aria-live="polite"
-          >
-            {{ sectionStatus }}
-          </span>
-        </template>
+        </div>
+        <span class="ref-value"><RichInlines :nodes="sourceNodes" /></span>
+        <span
+          v-if="section"
+          class="ref-meta"
+          aria-live="polite"
+        >
+          {{ sectionStatus }}
+        </span>
       </li>
       <li
         v-for="reference in item.refs"
@@ -176,7 +178,18 @@ const sectionStatus = computed(() =>
   font: var(--font-detail);
 }
 
-.source-check,
+.source-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ref-meta:empty {
+  display: none;
+}
+
 .ref-session {
   justify-self: start;
 }

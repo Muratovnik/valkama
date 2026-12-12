@@ -14,6 +14,7 @@ const AT_ONCE = 3
 export function useSessionUsage(sessions: () => readonly string[], version: () => number) {
   const answers = shallowRef<ReadonlyMap<string, SessionUsage>>(new Map())
   const waiting = shallowRef<ReadonlySet<string>>(new Set())
+  const failed = shallowRef<ReadonlySet<string>>(new Set())
   let controller: AbortController | undefined
 
   async function readEach(queue: string[], signal: AbortSignal) {
@@ -23,7 +24,8 @@ export function useSessionUsage(sessions: () => readonly string[], version: () =
         if (signal.aborted) return
         answers.value = new Map(answers.value).set(session, answer)
       } catch {
-        // No total for this session; the rows of its agents stand without one.
+        if (signal.aborted) return
+        failed.value = new Set(failed.value).add(session)
       }
       if (signal.aborted) return
       const left = new Set(waiting.value)
@@ -37,6 +39,7 @@ export function useSessionUsage(sessions: () => readonly string[], version: () =
     const reading = new AbortController()
     controller = reading
     const queue = [...sessions()]
+    failed.value = new Set()
     waiting.value = new Set(queue.filter((session) => !answers.value.has(session)))
     for (let worker = 0; worker < AT_ONCE; worker += 1) void readEach(queue, reading.signal)
   }
@@ -44,5 +47,5 @@ export function useSessionUsage(sessions: () => readonly string[], version: () =
   watch(() => `${sessions().join(',')}|${version()}`, readAll, { immediate: true })
   onBeforeUnmount(() => controller?.abort())
 
-  return { answers, waiting }
+  return { answers, waiting, failed }
 }

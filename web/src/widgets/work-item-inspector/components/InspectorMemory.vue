@@ -57,6 +57,8 @@ const { t, d } = useI18n()
 
 const query = ref('')
 const busy = ref(false)
+// A search is busy only while the result for this query is pending.
+const busyMark = computed(() => busy.value || undefined)
 const form = ref<HTMLFormElement | null>(null)
 useFocusThroughWait(
   () => form.value,
@@ -103,15 +105,19 @@ const diagnostics = computed(() =>
 const sourceRoot = computed(() => (searched.value && source.value) || located.value?.root || '')
 
 let generation = 0
-watch([() => props.projectId, () => props.item.work_item_id], () => {
+function clearMatches() {
   generation++
-  busy.value = false
   searched.value = false
-  query.value = ''
+  busy.value = false
   results.value = []
+  failure.value = ''
+}
+watch(() => query.value.trim(), clearMatches)
+watch([() => props.projectId, () => props.item.work_item_id], () => {
+  clearMatches()
+  query.value = ''
   provider.value = ''
   source.value = ''
-  failure.value = ''
 })
 
 /** What is already attached, which is the record rather than the search. */
@@ -122,7 +128,12 @@ const alreadyAttached = (entry: MemoryResult) => attachedIds.value.has(entry.ext
 const attachLabel = (entry: MemoryResult) =>
   t(alreadyAttached(entry) ? 'memory.attached' : 'memory.attach')
 const hasRelations = computed(() =>
-  Boolean(props.item.links.length || props.item.commits?.length || props.item.refs.length),
+  Boolean(
+    props.item.source ||
+    props.item.links.length ||
+    props.item.commits?.length ||
+    props.item.refs.length,
+  ),
 )
 const searchable = computed(() => Boolean(props.projectId) && query.value.trim().length > 0)
 
@@ -143,9 +154,9 @@ const canOpen = computed(() => capabilities.value.includes('memory.open'))
 
 async function search() {
   if (!searchable.value || busy.value) return
+  clearMatches()
   busy.value = true
-  const current = ++generation
-  failure.value = ''
+  const current = generation
   try {
     const answer = await searchMemory(props.projectId, query.value.trim())
     if (current !== generation) return
@@ -246,6 +257,7 @@ function when(value: string): string {
       <form
         ref="form"
         class="memory-form"
+        :aria-busy="busyMark"
         @submit.prevent="search"
       >
         <VTextInput
@@ -266,8 +278,20 @@ function when(value: string): string {
           class="memory-hint"
           >{{ searchHint }}</small
         >
+        <small
+          v-if="sourceRoot"
+          class="memory-scope"
+          >{{ t('memory.scope') }}</small
+        >
       </form>
 
+      <p
+        v-if="busy"
+        class="quiet memory-searching"
+        role="status"
+      >
+        {{ t('memory.searching') }}
+      </p>
       <p
         v-if="failure"
         class="memory-error"
@@ -276,13 +300,6 @@ function when(value: string): string {
         {{ failure }}
       </p>
 
-      <VDisclosure
-        v-if="searched && !failure"
-        class="quiet"
-      >
-        <template #summary>{{ t('memory.technicalDetails') }}</template>
-        <p>{{ t('memory.provider', { provider, capabilities: capabilityList }) }}</p>
-      </VDisclosure>
       <ul
         v-if="results.length"
         class="memory-results"
@@ -312,6 +329,13 @@ function when(value: string): string {
         :title="t('memory.noResults')"
         inline
       />
+      <VDisclosure
+        v-if="searched && !failure"
+        class="quiet"
+      >
+        <template #summary>{{ t('memory.technicalDetails') }}</template>
+        <p>{{ t('memory.provider', { provider, capabilities: capabilityList }) }}</p>
+      </VDisclosure>
     </template>
   </section>
 </template>
@@ -383,9 +407,11 @@ function when(value: string): string {
   margin-top: var(--space-heading-content);
 }
 
+.memory-scope,
 .memory-hint {
   grid-column: 1 / -1;
   color: var(--color-text-muted);
   font: var(--font-detail);
+  overflow-wrap: anywhere;
 }
 </style>

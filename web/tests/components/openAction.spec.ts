@@ -153,6 +153,7 @@ describe('what stands before any press', () => {
     expect(read(wrapper).name).toContain('is running in a terminal')
     // The client and that it runs are glyphs: the button's words are its name alone.
     expect(read(wrapper).glyphs).toEqual(['client', 'live'])
+    expect(wrapper.find('[data-mark="live"] .session-sign-working').exists()).toBe(true)
     expect(wrapper.get('button.open-action .open-action-words').text()).toBe(NAME)
     expect(wrapper.find('.open-action [data-mark="client"] svg').exists()).toBe(true)
     // Below the action, the hint names the client and where the session is running.

@@ -284,7 +284,10 @@ describe('WorkItemInspector resource state', () => {
     vi.mocked(fetchWorkItem).mockResolvedValue(item)
     const wrapper = mountInspector(true)
     await flushPromises()
-    await wrapper.get('.description-heading button').trigger('click')
+    expect(wrapper.get('[aria-label="Description history"]').attributes('aria-expanded')).toBe(
+      'false',
+    )
+    await wrapper.get('.description-heading button:not([aria-expanded])').trigger('click')
     await wrapper.get('textarea[aria-label="Description"]').setValue('Description draft')
     await wrapper.get('textarea[aria-label="Comment"]').setValue('Comment draft')
     await getButton(wrapper, 'System events').trigger('click')

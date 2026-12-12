@@ -65,7 +65,7 @@ describe('task description and discussion', () => {
       global: editingPlugins(),
     })
     expect(wrapper.text()).toContain('No description yet.')
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('button[aria-label="Add description"]').trigger('click')
     await wrapper.get('textarea').setValue('Draft description')
     vi.mocked(updateWorkItemDescription).mockRejectedValueOnce(
       Object.assign(new Error('conflict'), { status: 409 }),
@@ -107,7 +107,7 @@ describe('task description and discussion', () => {
       global: editingPlugins(),
     })
     expect(wrapper.text()).toContain('Existing description')
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('button[aria-label="Edit description"]').trigger('click')
     expect(value(wrapper, 'Description')).toBe('Existing description')
     await wrapper.get('textarea').setValue('Updated draft')
     vi.mocked(updateWorkItemDescription).mockRejectedValueOnce(new Error('offline'))
@@ -395,10 +395,8 @@ describe('task description and discussion', () => {
     expect(wrapper.text()).toContain('Read me')
     expect(wrapper.text()).toContain('Done')
     expect(wrapper.find('textarea').exists()).toBe(false)
-    // The brief stays available, but an absent receipt needs no control.
-    expect(wrapper.findAll('button:not(.segmented-option)').map((button) => button.text())).toEqual(
-      ['Task brief'],
-    )
+    // The handoff preview belongs in the card menu, outside the overview.
+    expect(wrapper.findAll('button:not(.segmented-option)')).toHaveLength(0)
   })
 
   it('does not clear a new item draft when an earlier item request finishes', async () => {

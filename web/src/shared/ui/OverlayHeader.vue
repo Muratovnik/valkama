@@ -10,6 +10,7 @@ import { computed, ref } from 'vue'
 import { vTextRuns, writtenText } from '@/shared/ui/textRuns.ts'
 import type { TextRun } from '@/shared/ui/textRuns.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = withDefaults(
@@ -102,15 +103,16 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
     >
       <slot name="actions" />
     </div>
-    <button
+    <VButton
       v-if="closeLabel"
       class="overlay-header-close"
-      type="button"
+      variant="ghost"
       :aria-label="closeLabel"
+      icon
       @click="emit('close')"
     >
       <VIcon name="close" />
-    </button>
+    </VButton>
   </header>
 </template>
 
@@ -230,24 +232,11 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
   }
 }
 
-/* The head already draws the rule under itself; a second outline around the
-   close button inside it is the ration DESIGN.md spends elsewhere. */
-.overlay-header-close {
-  display: grid;
+/* Reader actions and the way out have the same visible surface and target. */
+.overlay-header-close,
+.overlay-header-actions:has([data-header-inline]) :deep(.icon-only) {
   flex: 0 0 auto;
-  place-items: center;
   width: var(--size-control-target);
   height: var(--size-control-target);
-  padding: 0;
-  border: 1px solid transparent;
-  color: var(--color-text-muted);
-  background: transparent;
-  border-radius: var(--radius-control);
-  cursor: pointer;
-
-  &:hover {
-    color: var(--color-text);
-    border-color: var(--color-rule);
-  }
 }
 </style>

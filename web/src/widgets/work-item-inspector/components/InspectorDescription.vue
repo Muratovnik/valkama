@@ -39,6 +39,10 @@ const revision = computed(() => String(props.item.revision))
 const compared = ref('')
 const newer = computed(() => editing.value && compared.value !== revision.value)
 const previewing = ref(false)
+const historyOpen = ref(false)
+watch(revision, () => {
+  historyOpen.value = false
+})
 const editor = ref<InstanceType<typeof MarkdownEditor> | null>(null)
 const opener = ref<InstanceType<typeof VButton> | null>(null)
 const draft = ref('')
@@ -60,6 +64,7 @@ watch(
     seeded = props.item.description
     editSource.value = null
     previewing.value = false
+    historyOpen.value = false
     recoveryWrite = undefined
     cancelFailed.value = false
     mentions.forget()
@@ -99,6 +104,7 @@ const editLabel = computed(() =>
 const editGlyph = computed(() => (props.item.description ? 'edit' : 'plus'))
 /** The button that opened the editor is gone with it, so focus goes where the writing is. */
 async function edit(source: EditSource) {
+  historyOpen.value = false
   if (source === 'draft') {
     draft.value = recovered.value.text ?? props.item.description
     compared.value = recovered.value.revision ?? ''
@@ -173,6 +179,17 @@ const draftTitle = computed(() =>
         #actions="{ size }"
       >
         <VButton
+          v-tooltip.name="t('workItem.versions.heading')"
+          variant="ghost"
+          :size="size"
+          :aria-label="t('workItem.versions.heading')"
+          :aria-expanded="historyOpen"
+          icon
+          @click="historyOpen = !historyOpen"
+        >
+          <VIcon name="clock" />
+        </VButton>
+        <VButton
           ref="opener"
           v-tooltip.name="editLabel"
           variant="ghost"
@@ -185,6 +202,13 @@ const draftTitle = computed(() =>
         </VButton>
       </template>
     </SectionHeader>
+    <DescriptionVersions
+      v-if="writable && !editing"
+      :key="`${item.work_item_id}:${item.revision}`"
+      v-model:open="historyOpen"
+      :item="item"
+      :reread="reread"
+    />
     <form
       v-if="editing && writable"
       class="description-form"
@@ -282,12 +306,6 @@ const draftTitle = computed(() =>
         >{{ t('workItem.versions.forget') }}</VButton
       >
     </div>
-    <DescriptionVersions
-      v-if="writable && !editing"
-      :key="`${item.work_item_id}:${item.revision}`"
-      :item="item"
-      :reread="reread"
-    />
   </section>
 </template>
 

@@ -32,6 +32,9 @@ export const workItemUsageMessages = {
       processedNote: 'Input, cache writes and output. Reads from the cache are counted apart.',
       ownRun: 'Main agent',
       wholeSession: 'Whole session',
+      readingSession: 'Loading session usage…',
+      failedSession: 'Could not load session usage.',
+      staleSession: 'Could not update usage. Showing previous figures.',
       background: 'Background',
       noBackground: 'no background',
       backgroundNote:
@@ -107,6 +110,9 @@ export const workItemUsageMessages = {
       processedNote: 'Ввод, запись в кэш и вывод. Чтение из кэша считается отдельно.',
       ownRun: 'Основной агент',
       wholeSession: 'Вся сессия',
+      readingSession: 'Загружаем расходы сессии…',
+      failedSession: 'Не удалось загрузить расходы сессии.',
+      staleSession: 'Не удалось обновить расходы. Показаны предыдущие значения.',
       background: 'Фон',
       noBackground: 'нет фона',
       backgroundNote:

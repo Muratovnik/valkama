@@ -16,8 +16,8 @@
  * This is what the card's Agents tab shows. The tab names and counts them, so this has no
  * heading of its own, and every row stands at once, newest first: a parent can leave dozens on
  * one item, and they are what the tab is opened for. The rows stand under the parent session they all open, whose way
- * back stands once at their head: in each row it was the same button down the whole list. Two
- * parents' heads can read alike, so where there are two each says which session it is.
+ * back stands once at their head. The session id opens the conversation here,
+ * beside the separate action for the external client.
  *
  * It is also where a card says how much work the item took. The whole of it stands at the head,
  * the session's under the session's way back, and each agent's beside its name, in columns the
@@ -153,6 +153,7 @@ type Group = (typeof groups.value)[number]
 /** What the group's session took as a whole, once its read has answered. */
 const sessionOf = (group: Group) => sessions.answers.value.get(group.usageSession) ?? null
 const sessionWaits = (group: Group) => sessions.waiting.value.has(group.usageSession)
+const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSession)
 /** Figures stand in the group's columns where any of its rows, or its session, has some. */
 const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
 </script>
@@ -183,19 +184,16 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
           :detail="t('open.hint.parent')"
         />
         <TranscriptAction
+          class="agent-group-id agent-id"
           :session="group.session"
           :client="group.executor?.family"
+          :short-id="group.shortSession"
         />
-        <span
-          v-if="groups.length > 1"
-          v-tooltip.detail="group.session"
-          class="agent-group-id agent-id"
-          >{{ group.shortSession }}</span
-        >
       </div>
       <AgentSessionUsage
         :session="sessionOf(group)"
         :waiting="sessionWaits(group)"
+        :failed="sessionFailed(group)"
       />
       <p
         v-if="group.ambiguity"
@@ -345,6 +343,7 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
 /* Separate sessions without interrupting the rows of agents within one session. */
 .agent-group + .agent-group {
   padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--color-rule);
 }
 
 /* Where the group's figures stand in columns they are the grid's, so that they compare down the
@@ -405,7 +404,7 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
-  row-gap: var(--space-1);
+  row-gap: var(--space-2);
   align-items: baseline;
   min-width: 0;
 

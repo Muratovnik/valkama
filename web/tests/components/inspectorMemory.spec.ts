@@ -12,6 +12,7 @@ import { messages } from '@/shared/i18n/index.ts'
 
 import { memoryProviders, memorySearch } from '../browser/memoryFixtures.ts'
 import { projectId, workItem } from '../browser/planningFixtures.ts'
+import { deferred } from '../fixtures/workItem.ts'
 
 vi.mock('@/shared/api/memoryApi.ts', () => ({
   fetchMemoryProviders: vi.fn(),
@@ -39,6 +40,7 @@ describe('InspectorMemory source identity', () => {
     const wrapper = mountMemory()
     await flushPromises()
     expect(wrapper.get('.memory-hint').text()).toBe('Searches C:/projects/sample/docs')
+    expect(wrapper.text()).toContain('Only project documents in this folder')
     expect(wrapper.find('.memory-source').exists()).toBe(false)
     expect(searchMemory).not.toHaveBeenCalled()
   })
@@ -75,6 +77,29 @@ describe('InspectorMemory source identity', () => {
     expect(wrapper.get('.memory-source .empty-title').text()).toBe(
       'The project has no docs/ folder to search.',
     )
+  })
+
+  it('withdraws old matches on edit and during another search, then names the empty scope', async () => {
+    const wrapper = mountMemory()
+    const field = wrapper.get('input')
+    const form = wrapper.get('form')
+    await field.setValue('release')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('.memory-result button').exists()).toBe(true)
+    await field.setValue('another phrase')
+    expect(wrapper.find('.memory-result').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Nothing matched.')
+    const answer = deferred<MemorySearch>()
+    vi.mocked(searchMemory).mockReturnValueOnce(answer.promise)
+    await form.trigger('submit')
+    expect(wrapper.get('.memory-searching[role="status"]').text()).toContain('Searching')
+    expect(wrapper.find('.memory-result').exists()).toBe(false)
+    answer.resolve({ ...memorySearch, results: [] } as MemorySearch)
+    await flushPromises()
+    expect(wrapper.text()).toContain('Nothing matched.')
+    expect(wrapper.text()).toContain('project documents')
+    expect(wrapper.emitted('attach')).toBeUndefined()
   })
 
   it('names a project the registry does not hold', async () => {
