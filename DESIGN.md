@@ -470,11 +470,12 @@ and only fades the end of a strip that scrolls on past it.
   one triage state as the interface names it, leaves the new card there, for work raised
   before it is sorted: the owner's own write otherwise lands where the workflow puts it. A
   workflow with no such state, or two, draws no switch (`triageState`). Every field starts
-  over each time the dialog opens.
+  over each time the dialog opens, and the title field takes focus.
 - **«Новая работа» chooses its parent from the tree.** The field offers «Без цели» first,
-  then every goal and stage of the space at any depth, laid out by the tree's model
-  (`treeRows`) as the list draws them: each under the one it stands in, open before
-  closed and the newest first among the ones beside it. An option's note is the path
+  then every open goal and stage of the space at any depth, laid out by the tree's model
+  (`treeRows`) as the list draws them: each under the one it stands in and the newest first
+  among the ones beside it. If the selected parent closes, the form asks for another parent
+  or for the field to be cleared before submitting. An option's note is the path
   above it, the references of the goals and stages it stands in, and its state, and
   the search reads the note too, so a stage five levels down is found by its title or
   by the number of any goal above it. Another space's goal is not offered: it holds

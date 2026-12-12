@@ -37,17 +37,17 @@ import {
   parentChoices,
 } from '@/features/work-item-compose/composerChoices.ts'
 import type { ComposerField } from '@/features/work-item-compose/composerChoices.ts'
-import { composerFailure } from '@/features/work-item-compose/composerFailure.ts'
-import type { ComposerFailure } from '@/features/work-item-compose/composerFailure.ts'
 
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
 import { useFacetChoices } from '@/entities/work-item/composables/useFacetChoices.ts'
 import { PRIORITY_CHOICES } from '@/entities/work-item/utils/facetChoices.ts'
+import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import { createWorkItem } from '@/shared/api/planningApi.ts'
 import type { WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { mentionSuggest } from '@/shared/lib/mentionSuggest.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
+import { useDialogWrite } from '@/shared/lib/useDialogWrite.ts'
 import { useStandingName, useStateName } from '@/shared/lib/useStateName.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
@@ -95,8 +95,8 @@ const labels = ref<string[]>([])
 const parent = ref('')
 const project = ref('')
 const triaged = ref(false)
-const busy = ref(false)
-const failure = ref<ComposerFailure | null>(null)
+const { acknowledge, busy, run, unconfirmed } = useDialogWrite(() => props.open && props.space)
+const error = ref('')
 const previewing = ref(false)
 const editor = useTemplateRef<InstanceType<typeof MarkdownEditor>>('editor')
 const canInsertExample = computed(
@@ -116,8 +116,8 @@ const suggest = mentionSuggest(() => props.space)
 provideReferenceLinks(() => null)
 
 watch(
-  () => props.open,
-  (open) => {
+  [() => props.open, () => props.space],
+  ([open]) => {
     if (!open) return
     title.value = ''
     description.value = ''
@@ -127,7 +127,7 @@ watch(
     parent.value = ''
     project.value = props.project
     triaged.value = false
-    failure.value = null
+    error.value = ''
     previewing.value = false
   },
   { immediate: true },
@@ -145,6 +145,10 @@ const priorityOptions = computed(() => facetChoices(PRIORITY_CHOICES))
 
 const standingName = useStandingName()
 const parentOptions = computed(() => parentChoices(props.items, t('compose.noGoal'), standingName))
+const parentUnavailable = computed(
+  () => parent.value !== '' && !parentOptions.value.some((option) => option.value === parent.value),
+)
+const parentNote = computed(() => (parentUnavailable.value ? t('compose.chooseOpenParent') : ''))
 const labelOptions = computed(() => labelChoices(props.items))
 /** The rows a parent's title or the labels' chips stand in, which need more than a phone's half. */
 const holdsTitles = (row: readonly ComposerField[]) =>
@@ -202,35 +206,32 @@ const triageLabel = computed(() =>
 const addLabel = (label: string) => t('compose.addLabel', { label })
 const removeLabel = (label: string) => t('compose.removeLabel', { label })
 
-/** Why the last write failed, below the fields; everything typed stays in them. */
-const error = computed(() =>
-  failure.value ? t(failure.value.key, { reason: failure.value.reason ?? '' }) : '',
+const submittable = computed(
+  () =>
+    title.value.trim().length > 0 && !parentUnavailable.value && !busy.value && !unconfirmed.value,
 )
-
-const submittable = computed(() => title.value.trim().length > 0 && !busy.value)
 
 async function submit() {
   if (!submittable.value) return
-  busy.value = true
-  failure.value = null
-  try {
-    const created = await createWorkItem({
-      space: externalHome.value ?? props.space,
-      title: title.value.trim(),
-      kind: kind.value,
-      priority: priority.value,
-      description: description.value,
-      labels: labels.value,
-      ...(parent.value ? { parent: parent.value } : {}),
-      ...(projectSent.value ? { projects: [projectSent.value] } : {}),
-      ...(destinationTriage.value && triaged.value ? { state: destinationTriage.value.key } : {}),
-    })
-    emit('created', created.reference)
-  } catch (error_) {
-    failure.value = composerFailure(error_)
-  } finally {
-    busy.value = false
-  }
+  error.value = ''
+  await run(
+    () =>
+      createWorkItem({
+        space: externalHome.value ?? props.space,
+        title: title.value.trim(),
+        kind: kind.value,
+        priority: priority.value,
+        description: description.value,
+        labels: labels.value,
+        ...(parent.value ? { parent: parent.value } : {}),
+        ...(projectSent.value ? { projects: [projectSent.value] } : {}),
+        ...(destinationTriage.value && triaged.value ? { state: destinationTriage.value.key } : {}),
+      }),
+    (created) => emit('created', created.reference),
+    (failure) => {
+      error.value = t('compose.refused', { reason: writeFailure(failure, t) })
+    },
+  )
 }
 </script>
 
@@ -238,9 +239,13 @@ async function submit() {
   <DialogFrame
     :open="open"
     :busy="busy"
+    :writing="busy"
+    :write-unconfirmed="unconfirmed"
     :error="error"
+    :note="parentNote"
     :title="dialogTitle"
     :close-label="t('workItem.cancel')"
+    @acknowledge-write="acknowledge"
     @close="emit('close')"
     @submit="submit"
   >
@@ -249,6 +254,7 @@ async function submit() {
         v-model="title"
         :label="t('workItem.title')"
         :maxlength="200"
+        focus-on-open
       />
       <div
         v-for="(row, place) in COMPOSER_ROWS"
@@ -368,12 +374,15 @@ async function submit() {
     </div>
 
     <template #footer>
-      <VButton @click="emit('close')">{{ t('workItem.cancel') }}</VButton>
+      <VButton
+        :disabled="busy"
+        @click="emit('close')"
+        >{{ t('workItem.cancel') }}</VButton
+      >
       <VButton
         variant="primary"
         type="submit"
         :disabled="!submittable"
-        @click="submit"
       >
         {{ t('workItem.create') }}
       </VButton>

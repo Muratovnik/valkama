@@ -134,7 +134,7 @@ for (const lang of ['en', 'ru']) {
   const from = lang === 'ru' ? 'Из SIDE' : 'From SIDE'
   const create = lang === 'ru' ? 'Новая работа' : 'New work item'
 
-  for (const width of [1440, 1024, 390]) {
+  for (const width of [1440, 1024, 720, 390]) {
     test(`project origin and creation payload, ${lang} at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await serveScopes(page, lang)

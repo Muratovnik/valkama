@@ -46,9 +46,13 @@ export function useOverlayFocus(options: {
    * a cut text a Tab stands on to show its whole words (`cutTextStops.ts`) is no control.
    */
   function firstControl() {
-    return focusable().find(
-      (control) =>
-        control.dataset.overlayResizer === undefined && control.dataset.tooltipStop === undefined,
+    const controls = focusable()
+    return (
+      controls.find((control) => control.hasAttribute('autofocus')) ??
+      controls.find(
+        (control) =>
+          control.dataset.overlayResizer === undefined && control.dataset.tooltipStop === undefined,
+      )
     )
   }
 

@@ -13,6 +13,7 @@ import {
   validateHistory,
 } from '@/shared/api/executionModel.ts'
 import type { ExecutionCapabilities, ExecutionHistory } from '@/shared/api/executionModel.ts'
+import { readRefusal } from '@/shared/api/planningRefusal.ts'
 import { secureFetch } from '@/shared/api/secureFetch.ts'
 import type {
   LaunchPacket,
@@ -60,9 +61,38 @@ export async function fetchExecutionHistory(reference: string): Promise<Executio
  */
 export async function launchWorkItem(packet: LaunchPacket): Promise<LaunchStarted | LaunchRefused> {
   const response = await write('/api/execution/launch', packet)
-  if (response.status === 422) return (await response.json()) as LaunchRefused
-  if (!response.ok) throw new Error(`${response.status} ${await response.text()}`)
-  return (await response.json()) as LaunchStarted
+  const payload: unknown = await response.json()
+  if (!response.ok) {
+    if (response.status >= 400 && response.status < 500 && response.status !== 408) {
+      const refusal = readRefusal(payload)
+      if (refusal) return { error: refusal.error.code, message: refusal.error.message }
+      if (
+        response.status === 422 &&
+        typeof payload === 'object' &&
+        payload !== null &&
+        'error' in payload &&
+        payload.error === 'launch_refused' &&
+        'message' in payload &&
+        typeof payload.message === 'string'
+      )
+        return { error: payload.error, message: payload.message }
+    }
+    throw new Error(`Launch response: HTTP ${String(response.status)}`)
+  }
+  if (
+    typeof payload !== 'object' ||
+    !payload ||
+    !('launch_id' in payload) ||
+    typeof payload.launch_id !== 'string' ||
+    !payload.launch_id ||
+    !('execution_id' in payload) ||
+    typeof payload.execution_id !== 'string' ||
+    !payload.execution_id ||
+    !('reference' in payload) ||
+    payload.reference !== packet.work_item
+  )
+    throw new Error('Invalid launch confirmation')
+  return payload as LaunchStarted
 }
 
 /** Stop a launch this process owns; the item keeps its claim and its history. */

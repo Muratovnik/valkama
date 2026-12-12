@@ -57,6 +57,12 @@ import { workItemUsageMessages } from '@/shared/i18n/workItemUsageMessages.ts'
 import { workItemWatchMessages } from '@/shared/i18n/workItemWatchMessages.ts'
 
 export const ru = {
+  dialogWrite: {
+    waiting: 'Ожидаем подтверждения…',
+    unconfirmed:
+      'Результат неизвестен. Введённое сохранено. Проверьте, вступило ли изменение в силу, прежде чем отправлять снова.',
+    acknowledge: 'Я проверил, разрешить повтор',
+  },
   buildNotice: {
     available: 'Доступна новая сборка. В этом окне — {loaded}, на сервере — {available}.',
     reload: 'Обновить окно…',

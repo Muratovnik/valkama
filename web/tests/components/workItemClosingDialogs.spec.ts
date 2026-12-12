@@ -42,7 +42,7 @@ vi.mock('@/shared/api/planningGlobalSearchApi.ts', () => ({
 }))
 
 const dialogStub = {
-  props: ['closeLabel', 'error', 'open', 'title'],
+  props: ['closeLabel', 'error', 'open', 'title', 'writing'],
   emits: ['submit', 'close'],
   template:
     '<form v-if="open" @submit.prevent="$emit(\'submit\')"><h2>{{ title }}</h2><slot/><p role="alert">{{ error }}</p><slot name="footer"/></form>',
@@ -252,14 +252,14 @@ describe("a goal's cancel", () => {
     expect(wrapper.text()).not.toContain('Say why it is cancelled')
     await press(wrapper)
     const frame = wrapper.getComponent(dialogStub)
-    expect(frame.props('closeLabel')).toBe('')
+    expect(frame.props('writing')).toBe(true)
     expect(wrapper.get('button[type="button"][disabled]').text()).toBe('Keep goal')
     expect(submitButton(wrapper).text()).toBe('Cancelling…')
     frame.vm.$emit('close')
     expect(wrapper.emitted('close')).toBeUndefined()
     response.reject(new CancelListError(listOf('t2', [row(2), row(3, ['worker-b']), row(4)])))
     await flushPromises()
-    expect(frame.props('closeLabel')).toBe('Keep goal')
+    expect(frame.props('writing')).toBe(false)
     expect(vi.mocked(cancelWorkItem).mock.calls[0][0]).toEqual({
       id: 'QA-1',
       state: 'dropped',

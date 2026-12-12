@@ -16,6 +16,7 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = withDefaults(
   defineProps<{
     title: string
+    closeDisabled?: boolean
     /** What the way out is called. A head with none is the head of a window, which has its own. */
     closeLabel?: string
     /**
@@ -108,6 +109,7 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
       class="overlay-header-close"
       variant="ghost"
       :aria-label="closeLabel"
+      :disabled="closeDisabled"
       icon
       @click="emit('close')"
     >

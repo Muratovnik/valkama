@@ -8,18 +8,22 @@ import { createI18n } from 'vue-i18n'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { triageState } from '@/features/work-item-compose/composerChoices.ts'
+import { parentChoices, triageState } from '@/features/work-item-compose/composerChoices.ts'
 import WorkItemComposer from '@/features/work-item-compose/WorkItemComposer.vue'
 
-import { createWorkItem } from '@/shared/api/planningApi.ts'
+import { createWorkItem, CutoverPendingError } from '@/shared/api/planningApi.ts'
 import { validateWorkItemRecord } from '@/shared/api/planningModel.ts'
 import type { WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
 import { workItem } from '../browser/planningFixtures.ts'
+import { deferred } from '../fixtures/workItem.ts'
 import { present } from '../support/present.ts'
 
-vi.mock('@/shared/api/planningApi.ts', () => ({ createWorkItem: vi.fn() }))
+vi.mock(import('@/shared/api/planningApi.ts'), async (original) => ({
+  ...(await original()),
+  createWorkItem: vi.fn(),
+}))
 
 const SPACE = '7a1c2f3e-4b5d-4e6f-8a9b-0c1d2e3f4a5b'
 
@@ -99,11 +103,15 @@ async function choose(label: string, name: string) {
   await flushPromises()
 }
 
-async function chooseParent(wrapper: ReturnType<typeof mountComposer>, words: string) {
-  const field = present(
+function parentField(wrapper: ReturnType<typeof mountComposer>) {
+  return present(
     wrapper.findAll<HTMLInputElement>('input[role="combobox"]').at(-1),
     'the parent field',
   )
+}
+
+async function chooseParent(wrapper: ReturnType<typeof mountComposer>, words: string) {
+  const field = parentField(wrapper)
   field.element.focus()
   await field.setValue(words)
   await flushPromises()
@@ -276,4 +284,93 @@ describe('new work left unsorted', () => {
     expect(triageState([TRIAGE, state('inbox', 'triage', 1)])).toBeNull()
     expect(triageState([TRIAGE, state('ready', 'ready', 1)])).toEqual(TRIAGE)
   })
+})
+
+describe('the draft that sent a write', () => {
+  it.each(['confirmed', 'refused'] as const)(
+    'ignores an old %s answer while a second draft is sending',
+    async (outcome) => {
+      const first = deferred<ReturnType<typeof validateWorkItemRecord>>()
+      const second = deferred<ReturnType<typeof validateWorkItemRecord>>()
+      vi.mocked(createWorkItem)
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise)
+      const wrapper = mountComposer()
+      const title = wrapper.get('input')
+      const form = wrapper.get('form')
+
+      await title.setValue('First draft')
+      await form.trigger('submit')
+      await wrapper.setProps({ open: false })
+      await wrapper.setProps({ open: true })
+      await title.setValue('Second draft')
+      await form.trigger('submit')
+
+      if (outcome === 'confirmed') first.resolve(validateWorkItemRecord(workItem))
+      else first.reject(new CutoverPendingError('The store is waiting for cutover'))
+      await flushPromises()
+
+      expect(wrapper.emitted('created')).toBeUndefined()
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      expect(title.element.value).toBe('Second draft')
+      expect(form.attributes('aria-busy')).toBe('true')
+      expect(vi.mocked(createWorkItem).mock.calls.map(([packet]) => packet.title)).toEqual([
+        'First draft',
+        'Second draft',
+      ])
+
+      second.resolve(validateWorkItemRecord(workItem))
+      await flushPromises()
+      expect(wrapper.emitted('created')).toEqual([[workItem.reference]])
+    },
+  )
+
+  it('lets the operator check after the confirmation window expires', async () => {
+    vi.useFakeTimers()
+    try {
+      const answer = deferred<ReturnType<typeof validateWorkItemRecord>>()
+      vi.mocked(createWorkItem).mockReturnValueOnce(answer.promise)
+      const wrapper = mountComposer()
+      const title = wrapper.get('input')
+      const form = wrapper.get('form')
+      await title.setValue('Check the import')
+      await form.trigger('submit')
+      await vi.advanceTimersByTimeAsync(30_000)
+
+      expect(wrapper.get('[role="alert"]').text()).toContain('The result is unknown')
+      expect(title.element.value).toBe('Check the import')
+      expect(form.attributes('aria-busy')).toBeUndefined()
+      await form.trigger('submit')
+      expect(createWorkItem).toHaveBeenCalledTimes(1)
+
+      answer.resolve(validateWorkItemRecord(workItem))
+      await flushPromises()
+      expect(wrapper.emitted('created')).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+it('omits a closed parent and blocks submitting if a parent closes after selection', async () => {
+  const closed = {
+    ...GOAL,
+    open: false,
+    reference: 'MAIN-14',
+    title: 'Closed goal',
+    work_item_id: '00000000-0000-4000-8000-000000000014',
+  }
+  expect(parentChoices([GOAL, closed], 'No goal', () => '').map((option) => option.value)).toEqual([
+    '',
+    'MAIN-12',
+  ])
+  const wrapper = mountComposer({ items: [GOAL, closed] })
+  await chooseParent(wrapper, 'Parser')
+  const field = parentField(wrapper)
+  expect(field.element.value).toContain('Parser')
+  await wrapper.setProps({ items: [{ ...GOAL, open: false }, closed] })
+  await wrapper.get('input').setValue('Ship it')
+  await wrapper.get('form').trigger('submit')
+  expect(wrapper.text()).toContain('Choose an open parent or clear the parent field.')
+  expect(createWorkItem).not.toHaveBeenCalled()
 })

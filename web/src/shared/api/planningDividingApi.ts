@@ -8,6 +8,7 @@
  */
 
 import { write } from '@/shared/api/planningApi.ts'
+import { writeAcknowledged } from '@/shared/api/planningWriteAcknowledged.ts'
 
 /**
  * Split off a part of the task `from`: a new item beside it, under its parent and accepted as it
@@ -18,7 +19,7 @@ export async function splitWorkItem(input: {
   steps: readonly string[]
   title: string
 }): Promise<void> {
-  await write('/api/planning/work-items', {
+  await writeAcknowledged('/api/planning/work-items', {
     split_from: input.from,
     title: input.title,
     steps: [...input.steps],

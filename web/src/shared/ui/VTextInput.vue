@@ -46,11 +46,6 @@ const props = withDefaults(
     modelValue: string | number
     autocomplete?: 'off'
     /**
-     * Only for the first field of a dialog the operator opened on purpose,
-     * which is the case the accessibility rule against autofocus excludes.
-     */
-    autofocus?: boolean
-    /**
      * The text area alone, for a host that draws the frame around it: no fill,
      * hairline, radius or focus ring of its own.
      */
@@ -66,6 +61,11 @@ const props = withDefaults(
     disabled?: boolean
     /** Why the value was refused; shown under the control and named by it. */
     error?: string
+    /**
+     * Only for the first field of a dialog the operator opened on purpose,
+     * which is the case the accessibility rule against autofocus excludes.
+     */
+    focusOnOpen?: boolean
     /** Every hint and error the field can come to say, whose room it holds (`VField`). */
     heldWords?: { errors?: readonly string[]; hints?: readonly string[] }
     /** The label reaches assistive technology only; see `VField`. */
@@ -107,7 +107,7 @@ const props = withDefaults(
     autocomplete: undefined,
     spellcheck: undefined,
     disabled: false,
-    autofocus: false,
+    focusOnOpen: false,
     completion: undefined,
     hideLabel: false,
     size: 'default',
@@ -212,7 +212,7 @@ defineExpose({
       :placeholder="placeholder"
       :maxlength="maxlength"
       :disabled="disabled"
-      :autofocus="autofocus"
+      :autofocus="focusOnOpen"
       :aria-label="label"
       :aria-invalid="invalidMark"
       :aria-describedby="described(describedBy)"
@@ -237,7 +237,7 @@ defineExpose({
       :autocomplete="autocomplete"
       :spellcheck="spellcheck"
       :disabled="disabled"
-      :autofocus="autofocus"
+      :autofocus="focusOnOpen"
       :aria-label="label"
       :aria-invalid="invalidMark"
       :aria-describedby="described(describedBy)"

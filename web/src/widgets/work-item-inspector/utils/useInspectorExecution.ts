@@ -36,6 +36,10 @@ export function useInspectorExecution(options: ExecutionOptions) {
     if (!offered) running.launchOpen.value = false
   })
 
+  watch(options.reference, () => {
+    running.launchOpen.value = false
+  })
+
   /** The refusal is worded here, where the catalog is, not inside the composable. */
   function submitLaunch(packet: LaunchPacket) {
     if (!options.offered()) return
