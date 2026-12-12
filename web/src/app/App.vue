@@ -9,6 +9,7 @@ import AppModuleStage from '@/app/components/AppModuleStage.vue'
 import AppNotice from '@/app/components/AppNotice.vue'
 import AppRequestsHub from '@/app/components/AppRequestsHub.vue'
 import AppRouteRecovery from '@/app/components/AppRouteRecovery.vue'
+import AppTranscriptReader from '@/app/components/AppTranscriptReader.vue'
 import { requestWindowTitle } from '@/app/composables/requestWindowTitle.ts'
 import { useAlertPresence } from '@/app/composables/useAlertPresence.ts'
 import { useAppDocuments } from '@/app/composables/useAppDocuments.ts'
@@ -26,6 +27,7 @@ import { usePlatformReadModels } from '@/app/composables/usePlatformReadModels.t
 import { useSessionOpening } from '@/app/composables/useSessionOpening.ts'
 import { useShellNotice } from '@/app/composables/useShellNotice.ts'
 import { useShellSpaceWindow } from '@/app/composables/useShellSpaceWindow.ts'
+import { provideTranscriptShell } from '@/app/composables/useTranscriptLinks.ts'
 import { prefetchModule } from '@/app/moduleViews.ts'
 
 import AppNav from '@/widgets/app-nav/components/AppNav.vue'
@@ -34,7 +36,6 @@ import DocumentDrawer from '@/widgets/document-viewer/components/DocumentDrawer.
 import GlobalWorkFinder from '@/features/global-find/GlobalWorkFinder.vue'
 import { provideOpenNotice } from '@/features/session-open/openNotice.ts'
 import SessionContext from '@/features/session-open/SessionContext.vue'
-import TranscriptPanel from '@/features/session-open/TranscriptPanel.vue'
 import SpaceWindow from '@/features/space-window/SpaceWindow.vue'
 import WorkItemLinkPanel from '@/features/work-item-link/WorkItemLinkPanel.vue'
 
@@ -327,6 +328,14 @@ const transcript = provideTranscriptOpening(
   () => t('textLinks.openSession'),
   turn,
 )
+provideTranscriptShell({
+  context: contextReady,
+  scope: operatingScope,
+  primary: primaryWriteScopeId,
+  source: sessionContext,
+  notice: (message) => say(message, 'refused'),
+  go: (next) => writeRoute(next),
+})
 const transcriptKey = computed(() => JSON.stringify(transcript.value))
 const sessionTranscriptAllowed = computed(() => {
   const primary = contextReady.value?.primary.data_scope_id
@@ -469,7 +478,7 @@ usePlatformEntryRestore({
         />
       </div>
 
-      <TranscriptPanel
+      <AppTranscriptReader
         v-if="transcript"
         :key="transcriptKey"
         :active="!sessionContext"
@@ -479,6 +488,7 @@ usePlatformEntryRestore({
       <SessionContext
         v-if="sessionContext"
         :context="sessionContext"
+        :reader="AppTranscriptReader"
         :actor="sessionActor"
         :transcript-allowed="sessionTranscriptAllowed"
         @close="sessionContext = null"

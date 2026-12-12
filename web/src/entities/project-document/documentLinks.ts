@@ -99,9 +99,9 @@ export function useDocumentLinks(
   base: (reference: DocumentReference) => DocumentBase,
   /** The file these links are read in, where one is shown: a link to it moves within it. */
   shown?: () => string,
+  opener = useDocumentOpener(),
 ) {
   const { t } = useI18n()
-  const opener = useDocumentOpener()
   const memories = new Map<string, ReturnType<typeof pathMemory>>()
   /** Written runs being acted on, so a second press while waiting does not act twice. */
   const pressing = new Set<string>()

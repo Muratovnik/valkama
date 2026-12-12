@@ -13,6 +13,7 @@
 import { inject, provide } from 'vue'
 import type { InjectionKey, VNodeChild } from 'vue'
 
+import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { TextReference } from '@/shared/lib/textReferences.ts'
 
 /**
@@ -50,6 +51,8 @@ export interface ReferenceLink {
   /** Hover text of its own: where there is one, the link has no native `title`. */
   preview?: ReferencePreview
   open: () => void
+  /** A reader can keep the same lookup and preview while choosing where the card opens. */
+  openItem?: (show: (target: PlanningTarget) => void) => void
 }
 
 export type ReferenceResolver = (reference: TextReference) => ReferenceLink | null

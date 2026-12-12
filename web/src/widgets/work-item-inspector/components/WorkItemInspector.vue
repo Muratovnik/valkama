@@ -392,7 +392,8 @@ const { revealQuestion } = useQuestionReveal({
  */
 const close = () => void leave(() => emit('close'))
 
-defineExpose({ close, openFrom })
+const dirty = computed(() => unsaved.value.length > 0)
+defineExpose({ close, openFrom, dirty })
 </script>
 
 <template>

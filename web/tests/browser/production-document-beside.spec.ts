@@ -103,16 +103,15 @@ test('Escape in the card closes the card and takes the document with it', async 
   await expect(pane).toHaveCount(0)
 })
 
-test('a new window takes the document from beside the card, and focus goes back to the link', async ({
-  page,
-}) => {
+test('a blocked window keeps the document beside the card, at the same place', async ({ page }) => {
   const { drawer, comment } = await openBesideCard(page)
   await comment.fill('Half a thought')
   const link = linkIn(drawer, LINK)
   await link.click()
-  const { pane, target } = paneOf(page)
+  const { pane, target, body } = paneOf(page)
   await expect(target).toBeFocused()
-  // The tab itself is the page journey's to follow; here what it was asked for is enough.
+  const before = await body.evaluate((node) => node.scrollTop)
+  await page.clock.install()
   await page.evaluate(() => {
     const opened: unknown[][] = []
     Object.assign(window, { opened })
@@ -123,6 +122,11 @@ test('a new window takes the document from beside the card, and focus goes back 
   expect(asked).toHaveLength(1)
   expect(asked[0]?.[0]).toContain('/doc?')
   expect(asked[0]?.[2]).toBe('noopener')
+  await page.clock.fastForward(5100)
+  await expect(pane.getByText(/Check whether pop-ups are allowed/u)).toBeVisible()
+  await expect(target).toBeInViewport()
+  expect(await body.evaluate((node) => node.scrollTop)).toBe(before)
+  await page.keyboard.press('Escape')
   await expect(pane).toHaveCount(0)
   await expect(link).toBeFocused()
   await expect(comment).toHaveValue('Half a thought')

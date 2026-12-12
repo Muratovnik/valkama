@@ -85,7 +85,7 @@ export function useAppReferenceLinks(options: {
   if (options.source) watch(options.source, cancelOpening, { flush: 'sync' })
   onScopeDispose(cancelOpening)
 
-  async function openReference(reference: string) {
+  async function openReference(reference: string, show = options.openTarget) {
     cancelOpening()
     const request = new AbortController()
     resolving = request
@@ -93,7 +93,7 @@ export function useAppReferenceLinks(options: {
       const found = await searchGlobalPlanningWorkItems(reference, request.signal)
       if (request.signal.aborted) return
       const entry = found.items.find((candidate) => candidate.item.reference === reference)
-      if (entry) options.openTarget(entry.target)
+      if (entry) show(entry.target)
       else if (coverageIncomplete(found.coverage))
         options.say(t('textLinks.incomplete', { reference }), 'refused')
       else options.say(t('textLinks.notFound', { reference }), 'refused')
@@ -110,17 +110,19 @@ export function useAppReferenceLinks(options: {
     if (kind === 'scoped-item') {
       const { space, href } = reference
       if (!options.spaces().some((held) => sameSpace(held, space))) return null
+      function openItem(show: (target: PlanningTarget) => void) {
+        cancelOpening()
+        show({
+          reference: value,
+          space_ref: space,
+          writable: options.primaryScope() === space.data_scope_id,
+        })
+      }
       return {
         title: t('textLinks.openItem', { reference: value }),
         href,
-        open: () => {
-          cancelOpening()
-          options.openTarget({
-            reference: value,
-            space_ref: space,
-            writable: options.primaryScope() === space.data_scope_id,
-          })
-        },
+        openItem,
+        open: () => openItem(options.openTarget),
         preview: previewRead(value, [{ space_ref: space }]),
       }
     }
@@ -131,6 +133,7 @@ export function useAppReferenceLinks(options: {
             title: t('textLinks.openItem', { reference: value }),
             href: workItemLinkAddress('', value),
             open: () => void openReference(value),
+            openItem: (show) => void openReference(value, show),
             preview: previewRead(value, candidates),
           }
         : null

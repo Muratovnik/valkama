@@ -193,6 +193,7 @@ test.describe('the page at its address', () => {
   test('it holds to the accessibility rules with its text and a mark in it', async ({ page }) => {
     await openPage(page, 'docs/plan.md', '#kb:a7f3')
     await expect(target(page)).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Part two', level: 2 })).toBeVisible()
     const { violations } = await new AxeBuilder({ page })
       .disableRules(['scrollable-region-focusable'])
       .analyze()
@@ -252,6 +253,7 @@ test.describe('the button in the viewer', () => {
     await expect(tab).toHaveTitle('The migration plan')
 
     await expect(viewer).toHaveCount(0)
+    await expect(tab).toHaveURL((url) => url.searchParams.size === 2 && url.hash === '#kb:a7f3')
     await expect(link).toBeFocused()
     await expect(comment).toHaveValue('Half a thought')
     await tab.close()

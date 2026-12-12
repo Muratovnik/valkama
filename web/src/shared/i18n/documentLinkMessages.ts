@@ -33,6 +33,8 @@ export const documentLinkMessages = {
         refreshTitle: 'Read the file again from disk',
         close: 'Close the document',
         newWindow: 'Open in a new window',
+        unconfirmed:
+          'The new window did not confirm opening this version. Check whether pop-ups are allowed.',
         editor: 'Open in {editor}',
         editorTitle: 'Open this file in {editor} at the line you are reading',
         resize: 'Document width',
@@ -98,6 +100,8 @@ export const documentLinkMessages = {
         refreshTitle: 'Перечитать файл с диска',
         close: 'Закрыть документ',
         newWindow: 'Открыть в новом окне',
+        unconfirmed:
+          'Новое окно не подтвердило открытие этой версии. Проверьте, разрешены ли всплывающие окна.',
         editor: 'Открыть в {editor}',
         editorTitle: 'Открыть этот файл в {editor} на строке, которую вы читаете',
         resize: 'Ширина документа',

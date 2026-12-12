@@ -14,6 +14,9 @@ export interface DocumentPageAddress {
 
 const DOCUMENT_PAGE = '/doc'
 
+/** A one-use request on the new page and the channel it answers on. */
+export const DOCUMENT_WINDOW = 'valkama-document-window'
+
 function decodedFragment(hash: string): string {
   try {
     return decodeURIComponent(hash)

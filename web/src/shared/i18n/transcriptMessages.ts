@@ -1,5 +1,13 @@
 export const transcriptMessages = {
   en: {
+    resizePane: 'Linked pane width',
+    pinPane: 'Pin this tab',
+    unpinPane: 'Unpin this tab',
+    moveLeft: 'Move pane to the left',
+    moveRight: 'Move pane to the right',
+    returnToChat: 'Back to conversation',
+    linked: 'Linked item',
+    folded: 'Collapsed. Press Enter to expand.',
     readFor: 'Read transcript for {name}',
     title: 'Session transcript',
     history: 'Conversation',
@@ -43,6 +51,14 @@ export const transcriptMessages = {
     details: 'Session details',
   },
   ru: {
+    resizePane: 'Ширина соседней панели',
+    pinPane: 'Закрепить вкладку',
+    unpinPane: 'Открепить вкладку',
+    moveLeft: 'Переместить панель влево',
+    moveRight: 'Переместить панель вправо',
+    returnToChat: 'Вернуться к переписке',
+    linked: 'По ссылке',
+    folded: 'Панель свёрнута. Нажмите Enter, чтобы развернуть.',
     readFor: 'Читать переписку · {name}',
     title: 'Переписка сессии',
     history: 'Разговор',

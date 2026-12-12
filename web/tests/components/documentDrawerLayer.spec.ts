@@ -96,6 +96,7 @@ describe.each([
 
     const drawer = element('.document-drawer')
     expect(drawer.closest('.overlay-host')?.classList).toContain('overlay-layer-command')
+    expect(document.querySelector('.overlay-host.is-top .overlay-surface')).toBe(drawer)
     expect(drawer.getAttribute('role')).toBe('dialog')
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
     const covered = element(`${coveredHost} .overlay-surface:not(.document-drawer)`)
@@ -110,6 +111,7 @@ describe.each([
     expect(state.document.value).toBe(false)
     expect(state.below.value).toBe(true)
     expect(document.querySelector('.document-drawer')).toBeNull()
+    expect(document.querySelector('.overlay-host.is-top .overlay-surface')).toBe(covered)
     expect(covered.hasAttribute('inert')).toBe(false)
     expect(document.activeElement).toBe(opener)
     expect(element<HTMLTextAreaElement>('.draft').value).toBe('Half an answer')

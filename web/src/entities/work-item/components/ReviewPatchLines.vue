@@ -3,10 +3,11 @@
  * The immutable patch, with old and new coordinates. In Review, mouse and arrow keys
  * also select source lines. Each data-change row carries its revision coordinates in data-lines.
  */
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { patchLines, pickedLines } from '@/entities/work-item/utils/reviewLines.ts'
+import type { PatchPlace } from '@/entities/work-item/utils/reviewLines.ts'
 import { addNote, noteKey } from '@/entities/work-item/utils/reviewNotes.ts'
 
 import ToggleChip from '@/shared/ui/ToggleChip.vue'
@@ -20,8 +21,10 @@ const props = defineProps<{
   patch: string
   path: string
   project: string
+  place?: PatchPlace
   space?: string
 }>()
+const emit = defineEmits<{ leave: [path: string, place: PatchPlace] }>()
 const { t } = useI18n()
 const pre = ref<HTMLElement | null>(null)
 const rows = computed(() => patchLines(props.patch))
@@ -33,13 +36,26 @@ function changeKind(row: (typeof rows.value)[number]) {
   if (row.new === undefined) return 'removed'
   return 'context'
 }
-const first = ref(-1)
-const last = ref(-1)
-const entered = ref('')
-const quote = ref(false)
+const saved = props.space ? props.place : undefined
+const first = ref(saved?.first ?? -1)
+const last = ref(saved?.last ?? -1)
+const entered = ref(saved?.entered ?? '')
+const quote = ref(saved?.quote ?? false)
+onMounted(() => {
+  if (pre.value && props.place) pre.value.scrollTop = props.place.top
+})
+onBeforeUnmount(() => {
+  emit('leave', props.path, {
+    top: pre.value?.scrollTop ?? 0,
+    first: first.value,
+    last: last.value,
+    entered: entered.value,
+    quote: quote.value,
+  })
+})
 const message = ref('')
 const selection = computed(() =>
-  first.value < 0 ? null : pickedLines(rows.value, first.value, last.value),
+  !props.space || first.value < 0 ? null : pickedLines(rows.value, first.value, last.value),
 )
 function indexOf(node: Node | null) {
   const element = node instanceof Element ? node : node?.parentElement
@@ -109,6 +125,14 @@ const selectedRow = (at: number) =>
     at <= Math.max(first.value, last.value),
   ) || undefined
 const lineEnd = (at: number) => (at < rows.value.length - 1 ? '\n' : '')
+function sign(row: (typeof rows.value)[number]) {
+  if (row.old !== undefined && row.new !== undefined) return {}
+  return {
+    'role': 'img',
+    'aria-label': row.new === undefined ? t('commits.removed') : t('commits.added'),
+  }
+}
+const source = (row: (typeof rows.value)[number]) => (row.hunk ? row.text.slice(1) : row.text)
 const longQuote = computed(() => Boolean(selection.value && selection.value.quote.length > 1200))
 const codeRole = computed(() => (props.space ? 'textbox' : 'region'))
 const editableSelection = computed(() => (props.space ? true : undefined))
@@ -137,8 +161,19 @@ const emptyNote = computed(() => !entered.value.trim())
       @keydown="space && key($event)"
     ><template
       v-for="(row, at) in rows" :key="at"
-    ><span class="code-line" :data-change="changeKind(row)" :data-lines="lineNumbers(row)" :data-patch-index="at" :data-picked="selectedRow(at)">{{ row.text }}</span>{{ lineEnd(at) }}</template></pre>
-    <template v-if="selection">
+    ><span
+      class="code-line"
+      :data-change="changeKind(row)"
+      :data-lines="lineNumbers(row)"
+      :data-patch-index="at"
+      :data-picked="selectedRow(at)"
+    ><span v-if="row.hunk" v-bind="sign(row)" class="sign">{{ row.text[0] }}</span><span
+      class="source"
+    >{{ source(row) }}</span></span>{{ lineEnd(at) }}</template></pre>
+    <div
+      v-if="selection"
+      class="note"
+    >
       <p class="message">
         {{ t(`reviewLines.${selection.side}`) }} · {{ selection.start }}–{{ selection.end }}
       </p>
@@ -156,7 +191,7 @@ const emptyNote = computed(() => !entered.value.trim())
       >
       <pre
         v-if="quote"
-        class="code"
+        class="code quote"
         >{{ selection.quote }}</pre>
       <VButton
         size="compact"
@@ -164,7 +199,7 @@ const emptyNote = computed(() => !entered.value.trim())
         @click="add"
         >{{ t('reviewLines.add') }}</VButton
       >
-    </template>
+    </div>
     <p
       v-if="message"
       class="message"
@@ -177,54 +212,97 @@ const emptyNote = computed(() => !entered.value.trim())
 
 <style scoped>
 .review-patch {
-  display: grid;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   gap: var(--space-2);
-  justify-items: start;
+  align-items: flex-start;
   min-width: 0;
+  min-height: 0;
 }
 
 .message {
   margin: 0;
+  font: var(--font-detail);
+}
+
+.note {
+  display: grid;
+  flex: none;
+  gap: var(--space-2);
+  justify-items: start;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 55%;
+  padding: var(--space-2);
+  overflow: auto;
 }
 
 .code {
+  flex: 1 1 auto;
   box-sizing: border-box;
   width: 100%;
-  max-height: calc(20 * 1lh);
+  min-height: 0;
   padding: var(--space-2) 0;
   margin: 0;
   font: var(--font-code);
   background: var(--color-surface-recess);
   overflow: auto;
+  border-radius: var(--radius-control);
+  scrollbar-gutter: stable;
+}
+
+.quote {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .code-line {
-  display: inline-block;
+  display: inline-grid;
+  grid-template-columns: max-content 2ch minmax(0, 1fr);
   vertical-align: top;
   box-sizing: border-box;
-  min-width: 100%;
+  width: 100%;
   padding-inline-end: var(--space-2);
 
   &::before {
     content: attr(data-lines) / '';
     padding-inline: var(--space-2);
-    margin-inline-end: var(--space-3);
     color: var(--color-text-muted);
     user-select: none;
   }
 
   &[data-change='added'] {
-    font-weight: 600;
-    background: var(--color-surface-active);
+    background: color-mix(in srgb, var(--color-diff-added) 17%, var(--color-surface-recess));
+
+    & .sign {
+      color: var(--color-diff-added);
+    }
   }
 
   &[data-change='removed'] {
-    background: var(--color-surface-muted);
+    background: color-mix(in srgb, var(--color-diff-removed) 13%, var(--color-surface-recess));
+
+    & .sign {
+      color: var(--color-diff-removed);
+    }
   }
 
   &[data-change='meta'] {
     color: var(--color-text-muted);
   }
+}
+
+.sign {
+  grid-column: 2;
+  font-weight: 700;
+}
+
+.source {
+  grid-column: 3;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 [data-picked] {

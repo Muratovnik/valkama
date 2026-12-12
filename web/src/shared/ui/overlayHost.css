@@ -5,10 +5,20 @@
 
 .overlay-layer-drawer {
   z-index: 90;
+
+  &.is-top {
+    z-index: 91;
+  }
 }
 
+/* A host teleported earlier can open later, as when a commit opens a document.
+   The layer owning focus and Escape also owns the pointer, in either DOM order. */
 .overlay-layer-command {
   z-index: 100;
+
+  &.is-top {
+    z-index: 101;
+  }
 }
 
 .overlay-scrim {
@@ -123,6 +133,27 @@
 
     & .overlay-pane-main {
       width: min(640px, calc(100vw - 2 * var(--space-dialog-gutter)));
+    }
+  }
+}
+
+/* Reader panes share the available width. When stacked the conversation keeps its box
+   and scroll position behind the linked reader. */
+.overlay-surface-dialog.has-pane.is-split {
+  width: calc(100vw - 2 * var(--space-dialog-gutter));
+
+  & .overlay-pane-main {
+    flex: 1 1 auto;
+  }
+
+  &.is-stacked {
+    width: min(58rem, calc(100vw - 2 * var(--space-dialog-gutter)));
+
+    & .overlay-pane-main[inert] {
+      position: absolute;
+      inset: 0;
+      width: auto;
+      visibility: hidden;
     }
   }
 }

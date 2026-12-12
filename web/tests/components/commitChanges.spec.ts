@@ -14,7 +14,7 @@ import type { CommitPatch } from '@/shared/api/api.ts'
 import { resolveDocuments } from '@/shared/api/documentApi.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
-import { workItemFixture } from '../fixtures/workItem.ts'
+import { stateOf, workItemFixture } from '../fixtures/workItem.ts'
 
 const item = workItemFixture('Target', 1)
 
@@ -29,13 +29,23 @@ vi.mock('@/shared/api/documentApi.ts', async (original) => ({
 }))
 
 const say = () => {}
-const changesView = () => h(CommitChanges, { repository: 'alpha', hash: 'a'.repeat(40), item })
+const changesView = (review: boolean) => () =>
+  h(CommitChanges, {
+    repository: 'alpha',
+    hash: 'a'.repeat(40),
+    item: review ? { ...item, state: { ...stateOf(item), category: 'review' } } : item,
+    space: review ? 'main' : undefined,
+  })
 
-function preview(openFile = vi.fn(async () => true), openDocument = vi.fn(async () => true)) {
+function preview(
+  openFile = vi.fn(async () => true),
+  openDocument = vi.fn(async () => true),
+  review = false,
+) {
   const host = defineComponent({
     setup() {
       provideDocumentOpener({ say, openFile, openDocument })
-      return changesView
+      return changesView(review)
     },
   })
   return mount(host, {
@@ -106,6 +116,7 @@ it('opens the selected file only after resolving it in this repository', async (
     ['a.md'],
   ])
   const action = wrapper.get('button[aria-label^="Open working copy"]')
+  expect(wrapper.text()).toContain('The file on disk may differ from this commit.')
   await action.trigger('click')
   expect(openFile).toHaveBeenCalledExactlyOnceWith({
     project: 'alpha',
@@ -158,6 +169,37 @@ it('marks only changed lines and gives their revision coordinates outside review
   ])
   expect(rows[1].attributes('data-lines')).toBe('   1     ')
   expect(rows[2].attributes('data-lines')).toBe('        1')
+  expect(rows[1].get('[role="img"]').attributes('aria-label')).toBe('Removed line')
+  expect(rows[2].get('[role="img"]').attributes('aria-label')).toBe('Added line')
+  wrapper.unmount()
+})
+
+it('keeps each file’s reading position, selected line and draft separate', async () => {
+  vi.mocked(fetchCommitPatch).mockResolvedValue(patch('@@ -1 +1 @@\n-old\n+new'))
+  const wrapper = preview(undefined, undefined, true)
+  await flushPromises()
+  const files = wrapper.get('[role="toolbar"]')
+  const buttons = files.findAll('button')
+  expect(buttons).toHaveLength(2)
+  await buttons[0].trigger('click')
+  await flushPromises()
+  const first = wrapper.get('pre')
+  expect(files.element.contains(first.element)).toBe(false)
+  expect(buttons[0].attributes('aria-expanded')).toBe('true')
+  await first.trigger('keydown', { key: 'ArrowDown' })
+  expect(wrapper.get('[data-picked]').text()).toBe('-old')
+  await wrapper.get('textarea').setValue('Keep this line for the fallback')
+  first.element.scrollTop = 137
+  await buttons[1].trigger('click')
+  await flushPromises()
+  expect(buttons[0].attributes('aria-expanded')).toBe('false')
+  expect(wrapper.get('pre').element.scrollTop).toBe(0)
+  expect(wrapper.find('textarea').exists()).toBe(false)
+  await buttons[0].trigger('click')
+  await flushPromises()
+  expect(wrapper.get('pre').element.scrollTop).toBe(137)
+  expect(wrapper.get('[data-picked]').text()).toBe('-old')
+  expect(wrapper.get('textarea').element.value).toBe('Keep this line for the fallback')
   wrapper.unmount()
 })
 
