@@ -20,7 +20,7 @@ export const workItemFacetMessages = {
       heldBy: 'Held by {holder}',
       heldStale: 'Held by {holder} — the claim is stale',
       heldWorking: 'Held by {holder} · work detected on this card',
-      heldElsewhere: 'Held by {holder} · work detected on other cards',
+      heldElsewhere: 'Held by {holder} · session active, no work detected on this card',
       heldAsking: 'Held by {holder} · permission or an answer requested on this card',
       waitReason: {
         permission: 'Held by {holder} · permission requested',
@@ -86,7 +86,7 @@ export const workItemFacetMessages = {
       heldBy: 'Держит {holder}',
       heldStale: 'Держит {holder} — захват устарел',
       heldWorking: 'Держит {holder} · по задаче идёт работа',
-      heldElsewhere: 'Держит {holder} · работа идёт на других задачах',
+      heldElsewhere: 'Держит {holder} · сессия активна, по этой задаче нет признаков работы',
       heldAsking: 'Держит {holder} · по задаче нужно разрешение или ответ',
       waitReason: {
         permission: 'Держит {holder} · требуется разрешение',

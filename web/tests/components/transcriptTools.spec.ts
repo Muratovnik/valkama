@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import TranscriptConversation from '@/features/session-open/TranscriptConversation.vue'
+import TranscriptRow from '@/features/session-open/TranscriptRow.vue'
 
 import { i18n } from '@/shared/i18n/index.ts'
 
@@ -53,6 +54,109 @@ it('keeps the tool of a non-adjacent result even if the short identifiers coinci
     expect(rows[2]?.text()).not.toContain('Sleep')
     expect(rows[4]?.text()).not.toContain('Read')
     expect(rows[4]?.attributes('aria-description')).toBeUndefined()
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('keeps an adjacent call and its failed output together and reads only on demand', async () => {
+  const pair = 'abcdef01'.repeat(3)
+  const wrapper = await conversation(
+    [
+      { id: 'a', kind: 'tool', name: 'Search', pair_id: pair, detail_token: 'query' },
+      { id: 'b', kind: 'result', pair_id: pair, status: 'error', detail_token: 'log' },
+    ],
+    'pattern',
+  )
+  try {
+    const request = vi.mocked(fetch)
+    request.mockResolvedValueOnce(Response.json({ text: '<em>no match</em>', truncated: false }))
+    const row = wrapper.get('li')
+    expect(wrapper.findAll('li')).toHaveLength(1)
+    expect(row.text()).toContain('Search')
+    expect(row.text()).toContain(i18n.global.t('transcript.error'))
+    expect(row.text().match(/#abcdef01/gu)).toHaveLength(1)
+    expect(request).toHaveBeenCalledTimes(1)
+    const disclosure = row.get('button')
+    await disclosure.trigger('click')
+    await flushPromises()
+    expect(request).toHaveBeenCalledTimes(3)
+    expect(row.findAll('pre').map((field) => field.element.textContent)).toEqual([
+      'pattern',
+      '<em>no match</em>',
+    ])
+    expect(row.find('em').exists()).toBe(false)
+    expect(row.findAll('pre').map((field) => field.attributes('aria-label'))).toEqual([
+      i18n.global.t('transcript.input'),
+      i18n.global.t('transcript.output'),
+    ])
+    await disclosure.trigger('click')
+    expect(row.find('pre').exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('leaves missing, ambiguous and mismatched pairs in chronological order', async () => {
+  const pair = 'b'.repeat(24)
+  const wrapper = await conversation([
+    { id: 'a', kind: 'tool', name: 'First' },
+    { id: 'b', kind: 'result', status: 'ok' },
+    { id: 'c', kind: 'tool', name: 'Second', pair_id: pair },
+    { id: 'd', kind: 'result', name: 'Different', pair_id: pair },
+    { id: 'e', kind: 'tool', name: 'Third', pair_id: 'a'.repeat(24) },
+    { id: 'f', kind: 'result', pair_id: 'a'.repeat(24) },
+    { id: 'g', kind: 'result', pair_id: 'a'.repeat(24) },
+  ])
+  try {
+    expect(wrapper.findAll('li').map((row) => row.attributes('data-transcript-entry'))).toEqual([
+      'a',
+      'b',
+      'c',
+      'd',
+      'e',
+      'f',
+      'g',
+    ])
+    expect(wrapper.findAll('li')[0]?.text()).toContain(i18n.global.t('transcript.noResult'))
+    expect(wrapper.findAll('li')[3]?.text()).toContain('Different')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('waits for the reader when the result arrives after opening the input', async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ text: 'query text', truncated: false }))
+    .mockResolvedValueOnce(Response.json({ text: 'late output', truncated: false }))
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(TranscriptRow, {
+    props: {
+      entry: { id: 'first', kind: 'tool', detail_token: 'question' },
+      target: { session_id: 'fiction' },
+    },
+    global: { plugins: [i18n] },
+  })
+  try {
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('pre').text()).toBe('query text')
+    await wrapper.setProps({
+      result: { id: 'second', kind: 'result', status: 'error', detail_token: 'answer' },
+    })
+    await flushPromises()
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain(i18n.global.t('transcript.error'))
+    expect(wrapper.text()).not.toContain('late output')
+    const reveal = wrapper
+      .findAll('button')
+      .find((button) => button.text() === i18n.global.t('transcript.output'))
+    expect(reveal).toBeDefined()
+    await reveal?.trigger('click')
+    await flushPromises()
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).toContain('late output')
   } finally {
     wrapper.unmount()
   }

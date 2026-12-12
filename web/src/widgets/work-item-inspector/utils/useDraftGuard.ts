@@ -47,13 +47,6 @@ interface DraftRegistry {
 
 const DRAFTS: InjectionKey<DraftRegistry> = Symbol('inspector-drafts')
 
-/** The browser's own prompt; the text it shows is the browser's, not ours. */
-function holdUnload(event: BeforeUnloadEvent) {
-  event.preventDefault()
-  // Chromium before 119 asks only when this is set.
-  event.returnValue = ''
-}
-
 /**
  * The provider side: which drafts would be lost right now, in a stable order,
  * and the question asked before they are.
@@ -107,6 +100,14 @@ export function provideDraftGuard() {
   }
   function saveOnReload() {
     for (const source of changed.value) source.recovery?.save()
+  }
+  function holdUnload(event: BeforeUnloadEvent) {
+    event.preventDefault()
+    // Chromium before 119 asks only when this is set.
+    event.returnValue = ''
+    // A reload can unmount the editor before pagehide. Capture
+    // the text while the source still exists. Keep pagehide for departures without a prompt.
+    saveOnReload()
   }
   watch(asking, () => {
     storageError.value = false

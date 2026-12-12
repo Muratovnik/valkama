@@ -125,6 +125,33 @@ describe('description draft recovery', () => {
     },
   )
 
+  it('can restore the editor even when it disappears between the reload prompt and pagehide', async () => {
+    const { wrapper, saved, editorKey } = recoverDescription('1')
+    await getButton(wrapper, 'Edit description').trigger('click')
+    await wrapper.get('textarea').setValue('Just typed')
+    const departure = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(departure)
+    expect(departure.defaultPrevented).toBe(true)
+    editorKey.value += 1
+    await nextTick()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(saved.read()).toEqual({ text: 'Just typed', revision: '2' })
+    await getButton(wrapper, 'Edit the draft').trigger('click')
+    expect(value(wrapper, 'Description')).toBe('Just typed')
+    wrapper.unmount()
+  })
+
+  it('restores a displaced draft after staying on the page and cancelling the editor', async () => {
+    const { wrapper, saved } = recoverDescription('1')
+    await getButton(wrapper, 'Edit description').trigger('click')
+    await wrapper.get('textarea').setValue('Interrupted')
+    window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    expect(saved.read().text).toBe('Interrupted')
+    await getButton(wrapper, 'Cancel').trigger('click')
+    expect(saved.read()).toEqual({ text: 'My draft', revision: '1' })
+    wrapper.unmount()
+  })
+
   it('recovers the current edit in a new editor after pagehide without cancellation', async () => {
     const { wrapper, saved, editorKey } = recoverDescription('1')
     await getButton(wrapper, 'Edit description').trigger('click')

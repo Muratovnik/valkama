@@ -8,10 +8,11 @@ import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import TranscriptRow from '@/features/session-open/TranscriptRow.vue'
+import { transcriptRows } from '@/features/session-open/transcriptRows.ts'
 import { useTranscriptHistory } from '@/features/session-open/useTranscriptHistory.ts'
 import { useTranscriptJumps } from '@/features/session-open/useTranscriptJumps.ts'
 
-import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import VButton from '@/shared/ui/VButton.vue'
 const props = defineProps<{ active: boolean; target: TranscriptTarget }>()
 const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement] }>()
@@ -35,23 +36,9 @@ const {
 // Each mounted page keeps its own reading position while a child conversation is on top.
 const jumps = useTranscriptJumps(feed, entries, t)
 
-// A result can arrive before the reader has paged back to its tool call.
-const toolNames = computed(() => {
-  const names = new Map<string, string | undefined>()
-  for (const row of entries.value) {
-    if (row.kind !== 'tool' || !row.pair_id) continue
-    names.set(row.pair_id, names.has(row.pair_id) ? undefined : row.name)
-  }
-  return names
-})
-function resultTool(entry: TranscriptEntry) {
-  return entry.kind === 'result' && entry.pair_id ? toolNames.value.get(entry.pair_id) : undefined
-}
-// Only the call immediately above the result can stand in for its name.
-function followsCall(entry: TranscriptEntry, index: number) {
-  const previous = entries.value[index - 1]
-  return entry.kind === 'result' && previous?.kind === 'tool' && previous.pair_id === entry.pair_id
-}
+const rows = computed<ReturnType<typeof transcriptRows>>((previous) =>
+  transcriptRows(entries.value, previous),
+)
 
 defineExpose({ jumps })
 </script>
@@ -88,13 +75,15 @@ defineExpose({ jumps })
         class="transcript-list"
       >
         <TranscriptRow
-          v-for="(entry, index) in entries"
-          :key="entry.id"
+          v-for="row in rows"
+          :key="row.key"
           tabindex="-1"
-          :data-transcript-entry="entry.id"
-          :entry="entry"
-          :tool-name="resultTool(entry)"
-          :follows-call="followsCall(entry, index)"
+          :data-transcript-entry="row.entry.id"
+          :data-transcript-result="row.result?.id"
+          :entry="row.entry"
+          :result="row.result"
+          :tool-name="row.toolName"
+          :missing="row.missing"
           :target="target"
           @child="(target, trigger) => emit('child', target, trigger)"
         />

@@ -66,7 +66,7 @@ const figures = computed(() => {
       :data-spend="part.key"
       :aria-description="part.description"
     >
-      <span class="goal-spend-label">{{ part.label }}</span> {{ part.figure.text }}
+      <span class="goal-spend-label">{{ part.label }}</span> <span>{{ part.figure.text }}</span>
     </span>
     <ScreenLink
       v-if="timeline"
@@ -77,21 +77,27 @@ const figures = computed(() => {
 </template>
 
 <style scoped>
-/* A quiet line of two figures that wraps between them, never inside one. */
+/* Keep each figure intact when the two scopes break onto separate lines. */
 .goal-spend {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-half) var(--space-3);
+  gap: var(--space-2) var(--space-5);
+  align-items: baseline;
+  padding-block-start: var(--space-2);
   margin: 0;
-  color: var(--color-text-muted);
+  color: var(--color-text);
   font: var(--font-detail);
+  font-variant-numeric: tabular-nums;
 }
 
 .goal-spend-figure {
-  white-space: nowrap;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .goal-spend-label {
-  color: var(--color-text-tertiary);
+  color: var(--color-text-muted);
 }
 </style>
