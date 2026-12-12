@@ -60,6 +60,8 @@ describe("the crossed read's wait", () => {
   it('shows its words once it has lasted, and holds the table away for the minimum', async () => {
     const wrapper = crossedTable({ status: 'reading', usage: null })
     const words = () => wrapper.get('.spending-table-reading').text()
+    const download = () => wrapper.get<HTMLButtonElement>('.spending-download').element
+    expect(download().disabled).toBe(true)
     expect(words()).toBe('')
     vi.advanceTimersByTime(LOADING_DELAY_MS - 1)
     await wrapper.vm.$nextTick()
@@ -75,9 +77,11 @@ describe("the crossed read's wait", () => {
     vi.advanceTimersByTime(LOADING_MIN_SHOWN_MS - 1)
     await wrapper.vm.$nextTick()
     expect(wrapper.find('table').exists()).toBe(false)
+    expect(download().disabled).toBe(true)
     vi.advanceTimersByTime(1)
     await wrapper.vm.$nextTick()
     expect(wrapper.find('table').exists()).toBe(true)
+    expect(download().disabled).toBe(false)
   })
 
   it('shows nothing for a read that answers inside the delay', async () => {

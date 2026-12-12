@@ -195,9 +195,9 @@ const nameOf = (value: UsageGroupValue, dimension: UsageDimension = props.by) =>
 
 function download() {
   const { by, filters, measure } = props
-  const order = lines.value.map(({ key }) => key)
+  const visibleKeys = lines.value.map(({ key }) => key)
   const across = crossed.value?.across ?? null
-  const source = { by, across, filters, measure, usage: tableUsage.value, order }
+  const source = { by, across, filters, measure, usage: tableUsage.value, visibleKeys }
   const file = tableFile({ ...source, name: nameOf })
   offerDownload(file.name, file.text, 'text/csv;charset=utf-8')
 }
@@ -270,7 +270,7 @@ defineExpose({ reveal })
         :split="Boolean(across)"
         :summary="summary"
         :title="model.title"
-        :waiting="waiting"
+        :waiting="held"
         @download="download"
       />
     </template>

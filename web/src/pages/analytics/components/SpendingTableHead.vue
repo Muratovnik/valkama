@@ -37,7 +37,7 @@ const props = defineProps<{
   /** The whole account of the rows and their order, the hint of the words about them. */
   summary: string
   title: string
-  /** A split is chosen and its read has not landed: nothing to count or download. */
+  /** Rows are still hidden, including the minimum time the loading notice stays on screen. */
   waiting: boolean
 }>()
 /** The download asked for. */

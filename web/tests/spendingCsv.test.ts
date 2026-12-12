@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { csvFileName, spendingCsv } from '@/pages/analytics/utils/spendingCsv.ts'
+import { pairKey, valueKey } from '@/pages/analytics/utils/usageValues.ts'
 
 import type { UsageGroupValue } from '@/shared/api/analyticsApi.ts'
 
@@ -102,6 +103,47 @@ const valueCellsOf = (by: 'model' | 'project' | 'role', group: UsageGroupValue) 
 }
 
 describe('the breakdown as a CSV file', () => {
+  it('exports only the rows shown, in table order, even when a row spent only before', () => {
+    const source = {
+      by: 'work_item',
+      filters: {},
+      measure: 'time',
+      usage: answer(BEFORE),
+      name,
+    } as const
+    const visibleKeys = [valueKey(BEFORE_ONLY), valueKey(FORMULA)]
+    const lines = spendingCsv({ ...source, visibleKeys }).split('\r\n')
+    expect(lines).toHaveLength(4)
+    expect(lines.slice(1, -1).map((line) => line.split(',')[2])).toEqual(['MAIN-3', 'MAIN-2'])
+    expect(spendingCsv({ ...source, visibleKeys: [] })).toBe(`\u{FEFF}${HEADER}\r\n`)
+  })
+
+  it('keeps only the selected pair of a project when the comparison is absent', () => {
+    const project = value('sample')
+    const usage = usageAnswer({
+      first: new Date(2026, 10, 9),
+      days: 1,
+      groupBy: ['project', 'model'],
+      stretches: [
+        { day: 0, group: { project, model: value('large') }, spend: { seconds: 800 } },
+        { day: 0, group: { project, model: value('small') }, spend: { seconds: 60 } },
+      ],
+      before: null,
+    }).usage
+    const file = spendingCsv({
+      by: 'project',
+      across: 'model',
+      filters: {},
+      measure: 'time',
+      usage,
+      name: (item) => item.id ?? '',
+      visibleKeys: [pairKey(project, value('small'))],
+    })
+    const lines = file.split('\r\n')
+    expect(lines).toHaveLength(3)
+    expect(lines[1]).toContain('project,sample,,sample,category,model,small,,small,category,60,')
+  })
+
   it('holds every value of both periods, its text safe for a spreadsheet', () => {
     const expected =
       '\u{FEFF}' +

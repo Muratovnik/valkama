@@ -124,18 +124,20 @@ interface CsvSource {
   usage: Usage
   /** The second dimension the section is split by; `usage` is then the read by `by` and it. */
   across?: UsageDimension | null
-  /** The keys of the values in the order the table shows them; the read's own order otherwise. */
-  order?: readonly string[]
+  /** Exactly the visible keys in table order. Omit only for the entire report. */
+  visibleKeys?: readonly string[]
   /** A value of a dimension, the section's where none is said, as the page names it. */
   name: (value: UsageGroupValue, dimension?: UsageDimension) => string
 }
 
-/** Items in the order their keys stand in `order`, any other after them as they came. */
-function ordered<Item extends { key: string }>(items: readonly Item[], order?: readonly string[]) {
-  if (!order) return items
-  const place = new Map(order.map((key, index) => [key, index]))
-  const at = (item: Item) => place.get(item.key) ?? order.length
-  return [...items].sort((left, right) => at(left) - at(right))
+/** A search can leave just part of the report on screen, or no rows at all. */
+function visibleRows<Item extends { key: string }>(
+  items: readonly Item[],
+  keys?: readonly string[],
+) {
+  if (!keys) return items
+  const byKey = new Map(items.map((item) => [item.key, item]))
+  return keys.flatMap((key) => byKey.get(key) ?? [])
 }
 
 /** The filters as one cell: the chosen ones in one order, empty for none. */
@@ -171,7 +173,7 @@ const valueCells = (value: UsageGroupValue, kind: string, named: string) => [
  * the table's order.
  */
 export function spendingCsv(source: CsvSource): string {
-  const { by, across = null, filters, measure, usage, name, order } = source
+  const { by, across = null, filters, measure, usage, name, visibleKeys } = source
   const { comparison } = usage
   const bounds = [
     usage.period.from,
@@ -189,7 +191,7 @@ export function spendingCsv(source: CsvSource): string {
     across,
   })
   const header = ['breakdown', ...VALUE_HEADER, ...(across ? SPLIT_HEADER : []), ...FIGURES_HEADER]
-  const rows = ordered(lines, order).map((line) => {
+  const rows = visibleRows(lines, visibleKeys).map((line) => {
     const tokens = kindsOf(kinds, line.key)
     const second = line.second
     return [
@@ -226,6 +228,6 @@ export function csvFileName(
 }
 
 /** The file of the table on show, and its name: of its pairs while split, of its values else. */
-export function tableFile(source: CsvSource) {
+export function tableFile(source: CsvSource & { visibleKeys: readonly string[] }) {
   return { name: csvFileName(source.usage, source.by, source.across), text: spendingCsv(source) }
 }
