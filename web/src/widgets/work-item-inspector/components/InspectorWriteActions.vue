@@ -2,11 +2,9 @@
 /**
  * The one thing to do about an item from its head, or why there is nothing.
  *
- * Who holds the item decides it. Nobody: «Взять», unless the item is a goal or a
- * stage, whose work is its tasks, or waits on an open blocker — then the reason stands
- * where the action would, so the head never offers a take its own facts argue
- * against. This client: «Отпустить». Taking work from someone else lives
- * in the card menu. A finished item offers nothing.
+ * An unheld task can be claimed when it waits on no other work. This client can release
+ * its claim, and taking work from another holder lives in the card menu. The facts say
+ * why work waits and who contributes to a goal or stage.
  *
  * A refusal of any of these is the host's to show, in the band that stays in
  * view while the card scrolls.
@@ -23,16 +21,13 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { openBlockers } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
+import { waitsOnWork } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
 
 import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { isWebAuthor } from '@/shared/api/webAuthor.ts'
-import { semanticStatePresentation } from '@/shared/lib/uiSystem.ts'
-import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
-import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -40,10 +35,8 @@ const props = withDefaults(
     item: WorkItem
     /** The other copy owns the action at the current scroll position. */
     inactive?: boolean
-    /** Whether a reason stands where there is no action to offer. */
-    reasons?: boolean
   }>(),
-  { inactive: false, reasons: true },
+  { inactive: false },
 )
 
 const emit = defineEmits<{
@@ -53,37 +46,15 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-type Action = 'claim' | 'release' | 'container' | 'waiting'
-
-/** The reference of an open item this one waits on, or null for none. */
-const waitingOn = computed(() => openBlockers(props.item)[0]?.reference ?? null)
+type Action = 'claim' | 'release'
 
 const action = computed<Action | null>(() => {
   const { item } = props
-  if (!item.open) return null
+  if (!item.open || WORK_ITEM_TREE.isContainer(item)) return null
   if (item.claim_ref) return isWebAuthor(item.claim_ref) ? 'release' : null
-  if (WORK_ITEM_TREE.isContainer(item)) return 'container'
-  return waitingOn.value ? 'waiting' : 'claim'
+  return waitsOnWork(item) ? null : 'claim'
 })
 
-const shown = computed(
-  () =>
-    action.value !== null &&
-    (props.reasons || (action.value !== 'container' && action.value !== 'waiting')),
-)
-
-/** A wait on a blocker carries the readiness facet's tone; a goal or a stage carries none. */
-const WAITING_TONE = semanticStatePresentation({
-  dimension: 'work-item-readiness',
-  state: 'blocked',
-}).tone
-const waitingText = computed(() =>
-  t('workItem.facet.waiting', { reference: waitingOn.value ?? '' }),
-)
-/** A goal or a stage is worked through what it holds: the head says which it is. */
-const containerText = computed(() =>
-  t(props.item.kind === 'stage' ? 'workItem.head.stage' : 'workItem.head.goal'),
-)
 const label = computed(() => t(action.value === 'release' ? 'workItem.release' : 'workItem.claim'))
 /** Absent rather than false, because `aria-disabled="false"` is a claim and not a default. */
 const held = computed(() => props.busy || undefined)
@@ -102,41 +73,10 @@ function press() {
 
 <template>
   <div
-    v-if="shown"
+    v-if="action"
     class="write-actions"
   >
-    <p
-      v-if="action === 'waiting'"
-      class="write-reason"
-      :data-tone="WAITING_TONE"
-    >
-      <VIcon
-        class="write-reason-glyph"
-        name="waiting"
-        :size="14"
-        :stroke-width="2"
-      />
-      <!-- The blocker is an item link, as a number in text is. -->
-      <RichText
-        :source="waitingText"
-        inline
-      />
-    </p>
-    <p
-      v-else-if="action === 'container'"
-      class="write-reason"
-    >
-      <VIcon
-        class="write-reason-glyph"
-        name="kind-container"
-        :data-kind="item.kind"
-        :size="14"
-        :stroke-width="2"
-      />
-      {{ containerText }}
-    </p>
     <VButton
-      v-else
       class="write-action"
       size="compact"
       variant="text"
@@ -168,25 +108,5 @@ function press() {
    from here, one selector deeper than that weight. */
 .write-actions .write-action.write-action-claim {
   --color-button-ink: var(--color-text);
-}
-
-/* As tall as the action it stands in for, so it lines up with the holder's row. */
-.write-reason {
-  display: inline-flex;
-  gap: var(--space-1);
-  align-items: center;
-  min-height: var(--size-control-height-compact);
-  margin: 0;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-}
-
-.write-reason-glyph {
-  flex: 0 0 auto;
-  color: var(--color-kind-ink, var(--color-text-tertiary));
-
-  .write-reason[data-tone='danger'] & {
-    color: var(--color-danger);
-  }
 }
 </style>

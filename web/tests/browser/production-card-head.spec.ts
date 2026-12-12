@@ -338,8 +338,8 @@ test('a read-down goal has no action in its bar and its reason goes with the fac
       }),
     ),
   )
-  const reason = drawer.locator('.card-action')
-  await expect(reason).toContainText('Цель — возьмите задачу из неё')
+  const reason = drawer.locator('[data-fact="participants"]')
+  await expect(reason).toContainText('Исполнители назначаются на отдельные задачи.')
   await toEnd(drawer)
   await settled(drawer)
   await expect(reason).not.toBeInViewport()

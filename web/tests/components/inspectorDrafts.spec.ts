@@ -194,10 +194,16 @@ describe('inspector drafts and the ways of leaving them', () => {
     serveWrites({})
     const live = mountInspector(open)
     await flushPromises()
-    // The control: the same item while it is live reports both.
-    expect(live.get('.blockers').text()).toContain('Waiting on QA-100 — The step before')
-    expect(live.get('.next-step-text').text()).toBe(OPEN_STEP.text)
+    expect(live.get('[data-hindrance="link"]').text()).toContain(
+      'Waiting on QA-100 — The step before',
+    )
+    expect(live.find('.next-step').exists()).toBe(false)
     live.unmount()
+
+    const resumed = mountInspector({ ...open, links: [] })
+    await flushPromises()
+    expect(resumed.get('.next-step-text').text()).toBe(OPEN_STEP.text)
+    resumed.unmount()
 
     const closed = mountInspector({ ...open, open: false, state: DONE })
     await flushPromises()

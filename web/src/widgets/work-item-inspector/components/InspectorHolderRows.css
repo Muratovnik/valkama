@@ -18,6 +18,12 @@
   flex: 0 1 auto;
   color: var(--color-text);
   font: var(--font-detail);
+  overflow-wrap: anywhere;
+}
+
+.card-container-work {
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 .card-holder-stale {

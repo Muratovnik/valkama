@@ -9,15 +9,14 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
-import InspectorOverview from '@/widgets/work-item-inspector/components/InspectorOverview.vue'
+import InspectorFacts from '@/widgets/work-item-inspector/components/InspectorFacts.vue'
+
+import ExecutorLink from '@/features/session-open/ExecutorLink.vue'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { workItemFixture } from '../fixtures/workItem.ts'
-
-/** The card read again after a write. */
-const reread = () => Promise.resolve()
 
 type Link = WorkItem['links'][number]
 
@@ -51,33 +50,38 @@ const UNREADABLE = {
   state_unavailable: 'state_missing',
 } as const
 
-function overview(links: Link[]) {
-  const item = { ...workItemFixture('Waiting work', 1), links }
-  return mount(InspectorOverview, {
-    props: { reread, item, writable: false },
+function item(overrides: Partial<WorkItem> = {}) {
+  return { ...workItemFixture('Waiting work', 1), ...overrides }
+}
+
+function facts(record: WorkItem, { locale = 'en', writable = false } = {}) {
+  return mount(InspectorFacts, {
+    props: { busy: false, item: record, workflow: null, writable },
     global: {
-      plugins: [createAppI18n('en')],
-      stubs: {
-        InspectorDescription: true,
-        InspectorDiscussion: true,
-        InspectorSummary: true,
-      },
+      plugins: [createAppI18n(locale === 'ru' ? 'ru' : 'en')],
+      stubs: { ExecutorLink: true },
     },
   })
 }
 
 describe('the blockers a card names', () => {
   it('names an open blocker and one whose state is unknown, never a finished one', () => {
-    const wrapper = overview([
-      blocker('MAIN-11', DONE),
-      blocker('MAIN-12', OPEN),
-      blocker('MAIN-13', UNREADABLE),
-      // A server that predates the link's state says nothing about it.
-      blocker('MAIN-14', {}),
-      // What this item blocks is not what it waits on.
-      { ...blocker('MAIN-15', OPEN), direction: 'outgoing' },
-    ])
-    const text = wrapper.text()
+    const wrapper = facts(
+      item({
+        links: [
+          blocker('MAIN-11', DONE),
+          blocker('MAIN-12', OPEN),
+          blocker('MAIN-13', UNREADABLE),
+          // A server that predates the link's state says nothing about it.
+          blocker('MAIN-14', {}),
+          // What this item blocks is not what it waits on.
+          { ...blocker('MAIN-15', OPEN), direction: 'outgoing' },
+        ],
+      }),
+    )
+    const blockers = wrapper.findAll('[data-hindrance="link"]')
+    expect(blockers).toHaveLength(3)
+    const text = blockers.map((one) => one.text()).join(' ')
     expect(text).not.toContain('MAIN-11')
     expect(text).toContain('MAIN-12')
     expect(text).toContain('MAIN-13')
@@ -86,8 +90,140 @@ describe('the blockers a card names', () => {
   })
 
   it('has no blocked section when every blocker has finished', () => {
-    const wrapper = overview([blocker('MAIN-11', DONE), blocker('MAIN-12', DONE)])
-    expect(wrapper.text()).not.toContain('MAIN-1')
-    expect(wrapper.text()).not.toContain('Blocked')
+    const wrapper = facts(item({ links: [blocker('MAIN-11', DONE), blocker('MAIN-12', DONE)] }))
+    expect(wrapper.find('[data-hindrance="link"]').exists()).toBe(false)
   })
+})
+
+const ACTIVE = {
+  state_id: '00000000-0000-4000-8000-000000000022',
+  key: 'dev',
+  name: 'Development',
+  category: 'active' as const,
+  is_terminal: false,
+}
+const BLOCKED = { ...ACTIVE, key: 'paused', category: 'blocked' as const }
+const event = (detail: string, action: WorkItem['events'][number]['action'] = 'transitioned') => ({
+  action,
+  detail,
+  author: 'user',
+  at: '2026-03-04T10:00:00Z',
+  identity: { state: 'unconfirmed' as const, source: null, session_id: '', agent_id: '' },
+})
+
+describe('responsibility and impediments at the top of a card', () => {
+  it('shows only the current reason, followed by the task owner, ahead of the other facts', async () => {
+    const record = item({
+      state: BLOCKED,
+      claim_ref: 'reader',
+      events: [
+        event('paused: Need an old approval'),
+        event('dev'),
+        event('paused: Await export access: dataset B'),
+        event('', 'claimed'),
+      ],
+    })
+    const wrapper = facts(record)
+    expect(
+      wrapper
+        .findAll('.card-row-label')
+        .slice(0, 3)
+        .map((label) => label.text()),
+    ).toEqual(['State', 'Task owner', 'Priority'])
+    const notice = wrapper.get('[data-hindrance="manual"]')
+    expect(notice.text()).toContain('Await export access: dataset B')
+    expect(notice.text()).not.toContain('Need an old approval')
+    expect(wrapper.get('[data-fact="holder"]').text()).toContain('reader')
+
+    await wrapper.setProps({
+      item: { ...record, events: [...record.events, event('paused')] },
+    })
+    expect(wrapper.get('[data-hindrance="manual"]').text()).toContain('Reason unavailable')
+    expect(wrapper.text()).not.toContain('Await export access')
+
+    await wrapper.setProps({ item: { ...record, state: ACTIVE } })
+    expect(wrapper.find('[data-hindrance="manual"]').exists()).toBe(false)
+  })
+
+  it('keeps a copied task’s recorded blocking reason and suppresses a claim on an inherited wait', () => {
+    const wrapper = facts(
+      item({
+        state: BLOCKED,
+        events: [event('paused: Await credentials', 'created')],
+        withheld: ['ancestor_waits'],
+      }),
+      { locale: 'ru', writable: true },
+    )
+    const notice = wrapper.get('[data-hindrance="manual"]')
+    expect(notice.text()).toContain('Причина блокировки')
+    expect(notice.text()).toContain('Await credentials')
+    expect(wrapper.get('[data-hindrance="ancestor"]').text()).toContain(
+      'Родительская цель или этап',
+    )
+    expect(wrapper.find('.write-actions').exists()).toBe(false)
+  })
+
+  it('shortens the agent name in the holder row and keeps its full identity in the explanation', () => {
+    const session = '11111111-2222-4333-8444-555555555555'
+    const agent = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+    const raw = `codex agent ${agent} (session ${session})`
+    const wrapper = facts(
+      item({
+        claim_ref: raw,
+        claim_state: 'live',
+        claim: {
+          holder: raw,
+          state: 'live',
+          session_id: session,
+          agent_id: agent,
+          source: null,
+          acquired_at: null,
+          last_seen: null,
+          expires_at: null,
+          executor: {
+            session,
+            agent,
+            opened_in: 'app',
+            opened_host: 'codex-app',
+            family: 'codex',
+            state: 'live',
+          },
+        },
+      }),
+    )
+    const link = wrapper.getComponent(ExecutorLink)
+    expect(link.props('holder')).toBe(
+      'codex agent aaaaaaaa-bbbb (session 11111111-2222-4333-8444-555555555555)',
+    )
+    expect(link.props('detail')).toContain(raw)
+    expect(link.props('executor')).toMatchObject({ session, agent })
+  })
+
+  it.each(['goal', 'stage'] as const)(
+    'shows who contributes to a %s without offering a direct claim',
+    (kind) => {
+      const wrapper = facts(
+        item({
+          kind,
+          state: null,
+          container_state: 'in_progress',
+          participants: [
+            {
+              label: 'release coordinator',
+              client: 'codex',
+              session: '11111111-2222-4333-8444-555555555555',
+              holds: ['QA-37'],
+              follows: false,
+              last_seen: '2026-03-04T10:00:00Z',
+            },
+          ],
+        }),
+      )
+      const participants = wrapper.get('[data-fact="participants"]')
+      expect(participants.text()).toContain('Participants: 1')
+      expect(participants.text()).toContain('release coordinator')
+      expect(wrapper.find('[data-fact="holder"]').exists()).toBe(false)
+      expect(wrapper.find('.write-actions').exists()).toBe(false)
+    },
+  )
 })

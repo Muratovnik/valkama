@@ -447,7 +447,6 @@ defineExpose({ close, openFrom, dirty })
       <InspectorWriteActions
         :item="item"
         :busy="busy"
-        :reasons="false"
         :inactive="!pinned"
         @claim="claim"
         @release="release"
