@@ -12,7 +12,6 @@ import { validateVolumesAnswer } from '@/shared/api/volumesApi.ts'
 
 export type Volumes = ReturnType<typeof validateVolumesAnswer>
 export type VolumesGoal = Volumes['goals'][number]
-export type VolumesSpent = VolumesGoal['spent']
 
 /** The kinds of a task, which a filter keeps any of. */
 export const TASK_KINDS = ['task', 'bug', 'improvement'] as const
