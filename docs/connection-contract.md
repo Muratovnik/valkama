@@ -2221,6 +2221,7 @@ which groups by them, held to 12 000 characters.
 | `group_by` | none, one or two dimensions, separated by a comma: `account`, `project`, `work_item`, `executor`, `role`, `launch_class`, `model`, `effort`, `environment`, `seat`, `context`, `context_source`; at most one of the last two |
 | a dimension's name | a filter: the values admitted, separated by a comma, up to 100 of 1 to 512 characters; `role` takes only `main`, `subagent` and `advisor`, and `context` and `context_source` take no filter. A work item is named by its `work_item_id`, an executor by its session id, a project by its `project_id`, a seat by its `id` |
 | `none` | the dimensions, separated by a comma, whose missing value a filter admits: work on no item for `work_item`, a session's own run for `launch_class`, work on an item that names no project for `project`, an unknown value for the rest; neither `context` nor `context_source`. `none=launch_class` does not admit a subagent's run whose launch class is unknown, `none=project` does not admit work whose project is unknown, and `none=role` admits nothing, since every stretch has a role. Alone it keeps only the work with no value there |
+| `environment_detail` | `client` groups `environment` by recorded run client and segment surface. Requires `environment` in `group_by`. Omit it to group by surface alone |
 | `compare` | `true` adds the preceding period of the same length; `false` by default |
 | `space` | the one space the work is narrowed to, by its key, as the other reads that take a space name it, or by its id or name; every space by default |
 | `listing` | `true`, grouped by `context_source` alone, adds each skill's share of the skill listing (`listing`, below); refused with any other `group_by`. `false` by default |
@@ -2336,10 +2337,26 @@ no project or several, are groups of their own too, with an `id` of `null` and `
 | `executor` | the session a card's holder opens: a subagent's work is its session's | `family`, `opened_in` and `opened_host`, as a card's executor gives them, and `title`, the name its client gave the session, as the live work beside the board names it, or `null` when there is none to read. Not its live `state`, which changes while the period's figures do not |
 | `role` | who spent it: `main`, a session's own run; `subagent`, a subagent's run; `advisor`, an adviser the agent consulted, in whichever run it was. Never unknown. An adviser's row keeps the launch class, effort and model its segment has, so `role` beside `launch_class` or `model` tells whose adviser it was and which model advised | — |
 | `launch_class` | how a subagent's run was launched, as the usage rows hold it. A session's own run is launched by no one, so it has none (`unknown` `false`); a subagent's run that does not say is unknown | — |
-| `model`, `effort`, `environment` | as the usage rows hold them | — |
+| `model`, `effort` | as the usage rows hold them | — |
+| `environment` | the surface as the usage segment holds it. With `environment_detail=client`, a pair written `client:<client>:<surface>`, for example `client:codex:app` or `client:claude:terminal@wsl:Ubuntu` | — |
 | `seat` | the subscription account the work was spent on, read from the quota samples when the answer is made: a stretch is on the seat the latest sample of each feed at or before it says, until that window resets, its own session's feeds first, and the seat is the account the rules of [Subscription quota samples and accounts](#subscription-quota-samples-and-accounts) make it. The `id` is the account's key: its organization, a `/` and its UUID, `org-a/0b7d4e19-…`, or, for an account no sample names a UUID for, `weekly:` and the time of week its week resets, `org-a/weekly:5T09:00Z`, which holds from week to week. The organization and a `/` alone, `org-a/`, is that organization's work no sample places on an account: one group per organization, never counted to an account. The same UUID in two organizations is two accounts. Unknown where the work names no organization: one group | `organization`, `account_uuid` and `weekly_reset`, the parts of the `id`, with `weekly_reset` also for an account known by its UUID whose samples name a week; and `shared`, `true` for an account known by its weekly reset that two accounts' readings run under. `null` and `false` where the `id` does not say them |
 | `context` | the class of what the stretches' model context held: `base`, `instructions`, `skill`, `tool`, `hook`, `reminder`, `subagent`, `user`, `compaction`, `output`, `advisor` or `unattributed`; see below. Never unknown | — |
 | `context_source` | the class and its subject: a tool's, a skill's or an MCP server's name as the client wrote it, the kind of an instruction file or a reminder, the event of a hook, or for `unattributed` the reason; the `id` is the class, a `/` and the subject, `tool/Bash`. A subject the store holds no plain word for is unknown under its class: `id` `null`, `unknown` `true` | `class` and `subject`, the parts of the `id`; `subject` `null` where unknown |
+
+A client-qualified environment uses the client recorded on the usage run and the surface
+recorded on the segment. An absent component is empty, as in `client::app` or
+`client:codex:`. If both are absent or a qualified key cannot fit in 512 characters,
+the group has `id` null and `unknown` true. Split a qualified key at the first colon
+after `client:`, then percent-decode each component. Colons and `@` in the surface
+remain literal, so the WSL suffix is readable. Non-text, empty, whitespace-only and
+non-printable components count as absent. The client comes from the recorded run, regardless of the model
+or any subsequently observed session.
+
+The environment filter accepts plain surfaces such as `app` across clients and qualified
+values such as `client:codex:app` for exactly that pair. Both kinds may appear in one
+filter, including without `environment_detail` and when grouped by another dimension.
+Send the returned identifier as a query value, encoding it as usual for the query string.
+`none=environment` continues to admit stretches whose surface is missing.
 
 Grouped by `context` or `context_source`, a group is a part of what the model's context
 held rather than a set of stretches of work. The usage reader records, for each stretch,

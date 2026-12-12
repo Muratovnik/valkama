@@ -45,6 +45,7 @@ _PARAMETERS = frozenset(
         "step",
         "utc_offset",
         "group_by",
+        "environment_detail",
         "compare",
         "none",
         "space",
@@ -138,6 +139,7 @@ def _usage(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dic
         compare=_switch(parameters, "compare"),
         space=_first(parameters, "space"),
         listing=_switch(parameters, "listing"),
+        environment_detail=_first(parameters, "environment_detail"),
     )
     return {"interface_version": ANALYTICS_API_INTERFACE, "usage": usage.read(conn, request)}
 
