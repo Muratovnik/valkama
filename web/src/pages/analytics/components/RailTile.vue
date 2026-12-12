@@ -7,7 +7,8 @@
  *
  * The account and both quota windows show an account name (data-rail-account="true")
  * with its reset time. Their share stands beside the bar. Beside the report, account names
- * can use two lines without widening the rail. The full-width list needs only one.
+ * and leading task and executor names can use two lines without widening the rail.
+ * The full-width list uses one line.
  * Every state reserves the same name and chart space, even before there are words or a chart, so a tile
  * never moves its neighbours when its figures arrive, change or say they could not be read.
  * Words that name no real value, and the words of a state, are in the quiet ink. While a new view
@@ -34,13 +35,12 @@ const props = defineProps<{
   /** The chart the tile draws, which sets the height kept for it in every state. */
   chart: 'shares' | 'trend' | 'window'
   tile: RailTileModel
-  /** Allow the account to wrap when the rail stands beside the report. */
-  wrapAccount: boolean
+  /** Reserve two lines for a potentially long leading name beside the report. */
+  wrapLead: boolean
 }>()
 
 const { t } = useI18n()
-const twoLineAccount = computed(() => props.accountLine && props.wrapAccount)
-const leadLines = computed(() => (twoLineAccount.value ? 'two-lines' : 'one-line'))
+const leadLines = computed(() => (props.wrapLead ? 'two-lines' : 'one-line'))
 
 /** Whether the tile waits for figures: its first read, or the next while the last ones stay. */
 const busy = computed(() =>
@@ -68,7 +68,7 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
     :class="{
       'read-pending': pending,
       'rail-tile-account': accountLine,
-      'rail-tile-account-wrap': twoLineAccount,
+      'rail-tile-lead-wrap': wrapLead,
     }"
     :data-state="tile.state"
     :aria-busy="busy"
@@ -206,7 +206,12 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
   }
 }
 
-.rail-tile-account-wrap {
+.rail-tile-lead-wrap .rail-tile-line {
+  align-items: start;
+  block-size: 2lh;
+}
+
+.rail-tile-account.rail-tile-lead-wrap {
   grid-template-rows: 2lh 1lh;
 
   & .rail-tile-lead {

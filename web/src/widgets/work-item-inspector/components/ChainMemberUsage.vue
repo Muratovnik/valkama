@@ -14,7 +14,7 @@ import { isEstimated, useUsageWords } from '@/widgets/work-item-inspector/utils/
 const props = defineProps<{ member: string }>()
 
 const read = injectInspectorUsage()?.read
-const { cost, time } = useUsageWords()
+const { itemCost, time } = useUsageWords()
 
 const facts = computed(() => {
   const usage = read?.usage.value
@@ -23,7 +23,7 @@ const facts = computed(() => {
   if (!line) return []
   return [
     { key: 'time', text: time(line.elapsed_seconds, isEstimated(usage)) },
-    { key: 'cost', text: cost(line.estimated_api_cost_usd) },
+    { key: 'cost', text: itemCost(line) },
   ].filter((fact) => fact.text)
 })
 </script>

@@ -126,7 +126,7 @@ describe('the one action a card offers', () => {
     {
       case: 'it waits on an open blocker',
       record: item({ links: [blockedBy('MAIN-12', false)] }),
-      says: 'Waiting on MAIN-12',
+      says: null,
     },
     {
       case: 'its only blocker has finished',
@@ -136,7 +136,7 @@ describe('the one action a card offers', () => {
     {
       case: 'it is a goal',
       record: item({ kind: 'goal' }),
-      says: 'Goal — take a task from it',
+      says: null,
     },
     {
       case: 'another holds the item',
@@ -154,7 +154,7 @@ describe('the one action a card offers', () => {
     expect(actionText(wrapper)).toBe(says)
     // A reason is not a button: nothing to press where the facts argue against it.
     const pressable = wrapper.findAll('.write-actions button').map((button) => button.text())
-    expect(pressable).toEqual(says && !/Waiting|Goal/u.test(says) ? [says] : [])
+    expect(pressable).toEqual(says ? [says] : [])
   })
 
   it('offers no action where the card cannot write', () => {
@@ -381,7 +381,7 @@ describe('the marks beside the state', () => {
 
   it('links the blocker a reason waits on, through the card', async () => {
     const { wrapper } = linkedFacts(item({ links: [blockedBy('QA-12', false)] }), null)
-    const link = wrapper.get('.write-reason a')
+    const link = wrapper.get('[data-hindrance="link"] a')
     expect(link.attributes('href')).toBe('/open/QA-12')
     await link.trigger('click', { button: 0 })
     expect(wrapper.emitted('open')).toEqual([['QA-12']])

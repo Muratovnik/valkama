@@ -317,6 +317,14 @@ const freshHint = computed(() =>
   align-items: center;
 }
 
+/* The row has room for a long named chip at wide widths. Keep the pending chip's
+   original width, the narrow layout and the multiple-chip wrapping rule. */
+@container (width > 50rem) {
+  .analytics-bar-chips-one {
+    --size-filter-chip-max-width: 75cqi;
+  }
+}
+
 /* A phone (`PeriodBar`): the periods take the first row whole, and the row under it holds the
    filter, a failure, the freshness and the read again, by its icon alone. Beside the periods the
    freshness left them a row of 216px that scrolled sideways and cut «Сейчас» and «Свой». The

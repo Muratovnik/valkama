@@ -24,7 +24,10 @@ import { vDrawsText } from '@/shared/ui/drawnText.ts'
 import RichBlocks from '@/shared/ui/RichBlocks.vue'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 
-const props = withDefaults(defineProps<{ source: string; inline?: boolean }>(), { inline: false })
+const props = withDefaults(
+  defineProps<{ source: string; inline?: boolean; keepTableWords?: boolean }>(),
+  { inline: false, keepTableWords: false },
+)
 
 const blocks = computed(() => (props.inline ? [] : parseRichText(props.source)))
 const nodes = computed(() => (props.inline ? parseRichInline(props.source) : []))
@@ -44,6 +47,7 @@ const words = () => plainText(props.source)
     v-draws-text="words"
     class="rich-text"
     :blocks="blocks"
+    :keep-table-words="keepTableWords"
   />
 </template>
 

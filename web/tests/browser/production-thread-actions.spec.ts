@@ -1,12 +1,12 @@
 /**
- * What can be done to an entry of a discussion, in the built app: one quiet icon each, on the
- * line of its author and time, at every width and in both languages. A comment, a report, a
- * reply and a question all answer through the one Reply, and it leads to the one form.
+ * Discussion actions in the built app at both widths and in both languages. Comments name
+ * Reply and Resolve in visible text. The actions keep their reach and lead to the same forms.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { drawnColours } from './contrast.ts'
+import { expectActionPlacement } from './lineEnd.ts'
 import { expectDateHeld } from './metaLine.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { asked, QUESTION_ID, routeField } from './questionBackend.ts'
@@ -111,7 +111,7 @@ const answersAcross = (button: Locator) =>
     return edges.every(([x, y]) => node.contains(document.elementFromPoint(x, y)))
   })
 
-async function expectIcons(actions: Locator, where: string) {
+async function expectActions(actions: Locator, where: string, shown: readonly string[] = []) {
   const count = await actions.count()
   expect(count, `${where}: its actions`).toBeGreaterThan(0)
   for (const action of await actions.all()) {
@@ -122,7 +122,9 @@ async function expectIcons(actions: Locator, where: string) {
       title: (node as HTMLElement).dataset.tooltip ?? '',
       words: node.textContent?.trim() ?? '',
     }))
-    expect(look.words, `${where}: words on a press`).toBe('')
+    expect(look.words, `${where}: words on a press`).toBe(
+      shown.includes(look.label) ? look.label : '',
+    )
     expect(look.glyphs, `${where}: its glyph`).toBe(1)
     expect(look.label, `${where}: its name`).not.toBe('')
     expect(look.title, `${where}: ${look.label} under the pointer`).toBe(look.label)
@@ -145,23 +147,23 @@ async function expectBoxes(actions: Locator, floor: number, where: string) {
 
 for (const locale of ['en', 'ru'] as const) {
   for (const width of [1280, 390]) {
-    test(`${locale} at ${width}: an entry acts through icons alone, named and always there`, async ({
+    test(`${locale} at ${width}: comments show action names with their glyphs`, async ({
       page,
     }) => {
       const { answeredQuestion, comment, drawer, report, resolvedThread, waiting, words } =
         await openDiscussion(page, locale, width)
       await page.mouse.move(0, 0)
-      await expectIcons(ownActions(comment), 'a comment')
-      await expectIcons(ownActions(comment.locator('.reply')), 'a reply')
-      await expectIcons(ownActions(report), 'a report')
-      await expectIcons(ownActions(resolvedThread), 'a folded thread')
-      await expectIcons(ownActions(answeredQuestion), 'an answered question')
+      await expectActions(ownActions(comment), 'a comment', [words.reply, words.resolve])
+      await expectActions(ownActions(comment.locator('.reply')), 'a reply', [words.reply])
+      await expectActions(ownActions(report), 'a report', [words.reply, words.resolve])
+      await expectActions(ownActions(resolvedThread), 'a folded thread')
+      await expectActions(ownActions(answeredQuestion), 'an answered question')
       await expect(named(waiting, words.reply)).toBeVisible()
-      await expectIcons(named(waiting, words.reply), 'a waiting question')
+      await expectActions(named(waiting, words.reply), 'a waiting question')
       await expect(named(drawer, words.change)).toHaveCount(1)
     })
 
-    test(`${locale} at ${width}: the icons stand beside the author and the time, a long name or not`, async ({
+    test(`${locale} at ${width}: actions give a long author name room to read`, async ({
       page,
     }) => {
       const { answeredQuestion, comment, drawer, threadOf, words } = await openDiscussion(
@@ -169,32 +171,27 @@ for (const locale of ['en', 'ru'] as const) {
         locale,
         width,
       )
-      const beside = async (meta: Locator, actions: Locator, where: string) => {
-        await meta.scrollIntoViewIfNeeded()
-        const line = await meta.boundingBox()
-        expect(line, where).not.toBeNull()
-        for (const action of await actions.all()) {
-          const box = await action.boundingBox()
-          const name = await action.getAttribute('aria-label')
-          expect(box?.x ?? 0, `${where}: ${name} after the line`).toBeGreaterThanOrEqual(
-            (line?.x ?? 0) + (line?.width ?? 0),
-          )
-          const top = box?.y ?? 0
-          const bottom = top + (box?.height ?? 0)
-          expect(top, `${where}: ${name} on the line`).toBeLessThan(
-            (line?.y ?? 0) + (line?.height ?? 0),
-          )
-          expect(bottom, `${where}: ${name} on the line`).toBeGreaterThan(line?.y ?? 0)
-        }
-      }
       const long = threadOf('Who wrote this?')
-      await beside(comment.locator('.thread-meta'), ownActions(comment).first(), 'a comment')
-      await beside(long.locator('.thread-meta'), named(long, words.resolve), 'a long name')
-      await beside(long.locator('.reply-meta'), ownActions(long.locator('.reply')), 'its reply')
-      await beside(
+      await expectActionPlacement(
+        comment.locator('.thread-meta'),
+        ownActions(comment).first(),
+        'a comment',
+      )
+      await expectActionPlacement(
+        long.locator('.thread-meta'),
+        named(long, words.resolve),
+        'a long name',
+      )
+      await expectActionPlacement(
+        long.locator('.reply-meta'),
+        ownActions(long.locator('.reply')),
+        'its reply',
+      )
+      await expectActionPlacement(
         answeredQuestion.locator('.request-meta'),
         ownActions(answeredQuestion),
         'a question',
+        false,
       )
       await expectDateHeld(long.locator('.thread-meta'), 'the long root')
       await expectDateHeld(long.locator('.reply-meta'), 'its reply')
@@ -203,7 +200,7 @@ for (const locale of ['en', 'ru'] as const) {
       await expectNoSilentClipping(page, 'the feed')
     })
 
-    test(`${locale} at ${width}: a mark goes on and comes off through one icon`, async ({
+    test(`${locale} at ${width}: Resolve and Reopen act once and return to the same thread`, async ({
       page,
     }) => {
       const { backend, comment, words } = await openDiscussion(page, locale, width)
@@ -214,14 +211,14 @@ for (const locale of ['en', 'ru'] as const) {
       await expect(comment.locator('.thread-mark')).toContainText(words.resolved)
       expect(backend.writes.at(-1)).toMatchObject({ comment_id: 3, resolution: '' })
 
-      await expectIcons(ownActions(comment), 'a folded thread')
+      await expectActions(ownActions(comment), 'a folded thread')
       // The fold's icon rises to where the mark's stood, and a press with no move between is
       // stopped there as stray; a person going for it moves.
       await page.mouse.move(0, 0)
       await named(comment, words.expand).click()
       const off = named(comment, words.reopen)
       await expect(off).toBeVisible()
-      await expectIcons(off, 'the way out of the mark')
+      await expectActions(off, 'the way out of the mark', [words.reopen])
       await expect(comment.locator('.thread-mark')).toContainText(words.resolved)
       await off.click()
       await expect(named(comment, words.resolve)).toBeFocused()

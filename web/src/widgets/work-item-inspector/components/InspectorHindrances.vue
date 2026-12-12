@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * What stops an item, at the top of Overview, before anything else on it: each open blocker as
+ * What stops an item, immediately below its state in the facts: the recorded reason for a manual
+ * block, each open blocker as
  * «Ждёт MAIN-12» and its title, and work put off as «Отложено до 20 ноября», «Отложено до
  * 3 новых комментариев», both with «что наступит раньше», or «Отложено до закрытия MAIN-12», with
  * why it waits. A closed item is neither blocked nor waiting
@@ -9,7 +10,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { openBlockers } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
+import { blockReason, openBlockers } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
 import { putOffWords } from '@/widgets/work-item-inspector/utils/workEventWords.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
@@ -24,6 +25,9 @@ const { t } = useI18n()
 const day = usePutOffDay()
 
 const blockers = computed(() => openBlockers(props.item))
+const inherited = computed(() => props.item.open && props.item.withheld.includes('ancestor_waits'))
+const manual = computed(() => props.item.open && props.item.state?.category === 'blocked')
+const reason = computed(() => blockReason(props.item) || t('workItem.head.noBlockReason'))
 /** A blocker as the facet registry words a wait: «Ждёт MAIN-12», then what it is. */
 const blockerTone = semanticStatePresentation({
   dimension: 'work-item-readiness',
@@ -49,9 +53,29 @@ const deferral = computed(() => {
 
 <template>
   <ul
-    v-if="blockers.length || deferral"
+    v-if="manual || blockers.length || inherited || deferral"
     class="blockers"
   >
+    <li
+      v-if="manual"
+      class="blocker"
+      data-hindrance="manual"
+    >
+      <VIcon
+        class="blocker-glyph"
+        name="waiting"
+        :data-tone="blockerTone"
+        :size="14"
+        :stroke-width="2"
+      />
+      <div class="blocker-text">
+        <span class="blocker-label">{{ t('workItem.head.blockReason') }}</span>
+        <RichText
+          :source="reason"
+          inline
+        />
+      </div>
+    </li>
     <li
       v-if="deferral"
       class="blocker"
@@ -73,6 +97,7 @@ const deferral = computed(() => {
       v-for="link in blockers"
       :key="link.reference"
       class="blocker"
+      data-hindrance="link"
     >
       <VIcon
         class="blocker-glyph"
@@ -87,13 +112,29 @@ const deferral = computed(() => {
         inline
       />
     </li>
+    <li
+      v-if="inherited"
+      class="blocker"
+      data-hindrance="ancestor"
+    >
+      <VIcon
+        class="blocker-glyph"
+        name="waiting"
+        :data-tone="blockerTone"
+        :size="14"
+        :stroke-width="2"
+      />
+      <span class="blocker-text">{{ t('workItem.head.ancestorBlocker') }}</span>
+    </li>
   </ul>
 </template>
 
 <style scoped>
 .blockers {
   display: grid;
+  grid-column: 2 / -1;
   gap: var(--space-1);
+  min-width: 0;
   padding: 0;
   margin: 0;
   list-style: none;
@@ -110,6 +151,17 @@ const deferral = computed(() => {
   align-items: baseline;
   color: var(--color-text);
   font: var(--font-line);
+}
+
+.blocker-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.blocker-label {
+  margin-inline-end: var(--space-1);
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 /* A glyph's baseline is its bottom edge; the margin sets it a little below the

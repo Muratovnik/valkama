@@ -7,17 +7,20 @@ import { tokensAnew } from '@/shared/lib/tokensAnew.ts'
 /**
  * The words of a usage read, in the one way the card says them. A number the server has
  * no data for reads as no data and never as a zero; what is only an estimate says so with
- * «≈», and a cost that leaves models out with «+».
+ * «≈». Partial prices say what is missing separately from the estimate.
  */
 
 /** What a line of the read says of time and spending, whichever line it is. */
-export type UsageFigures = Pick<ItemUsage, 'estimated_api_cost_usd' | 'tokens'> & {
-  /** What this line's time is, in seconds: the clock's or the sum of its agents'. */
-  seconds: number
-}
+type Price = Pick<ItemUsage, 'estimated_api_cost_usd' | 'unpriced_tokens'> &
+  Partial<Pick<ItemUsage, 'unpriced_models'>>
+
+export type UsageFigures = Price &
+  Pick<ItemUsage, 'tokens'> & {
+    /** What this line's time is, in seconds: the clock's or the sum of its agents'. */
+    seconds: number
+  }
 
 const ESTIMATE = '≈\u{A0}'
-const INCOMPLETE = '+'
 /** The least cost a figure counts, a cent: under it a cost reads «< $0.01». */
 export const LEAST_COST = 0.01
 /** From here a count is said in thousands, whose word takes the same form at any number. */
@@ -28,8 +31,9 @@ export function saysAnything(line: UsageFigures): boolean {
   return (
     line.seconds > 0 ||
     line.estimated_api_cost_usd !== null ||
-    Boolean(tokensAnew(line.tokens)) ||
-    Boolean(line.tokens.cached_read)
+    tokensAnew(line.tokens) !== null ||
+    line.tokens.cached_read !== null ||
+    line.unpriced_tokens > 0
   )
 }
 
@@ -62,7 +66,7 @@ export function useUsageWords() {
     if (usd === null) return ''
     const amount =
       usd > 0 && usd < LEAST_COST ? `<\u{A0}${money(LEAST_COST)}` : `${ESTIMATE}${money(usd)}`
-    return `${amount}${incomplete ? INCOMPLETE : ''}`
+    return incomplete ? t('workItem.usage.partialCost', { amount }) : amount
   }
 
   /** Percentage points, not a ratio. A share that rounds to an endpoint must not look
@@ -86,7 +90,7 @@ export function useUsageWords() {
   /** The tokens processed anew with their word; empty when no request reported any. */
   function tokens(spent: UsageTokens): string {
     const anew = tokensAnew(spent)
-    return anew ? tokenCount(anew) : ''
+    return anew === null ? '' : tokenCount(anew)
   }
 
   /** The tokens processed anew alone, for a place that already names them. */
@@ -95,13 +99,31 @@ export function useUsageWords() {
     return anew === null ? '' : compact(anew)
   }
 
-  /** The three figures of a row, in their own columns: nothing is left blank or a zero. */
+  /** The missing count includes every token kind reported by unpriced rows. Its
+   * denominator is not the newly processed tokens, nor a fraction of the bill. */
+  function pricingGap(line: Price) {
+    return line.unpriced_tokens
+      ? t('workItem.usage.unpricedTokens', { tokens: tokenCount(line.unpriced_tokens) })
+      : ''
+  }
+
+  /** Keep measured zero separate from missing data and work with no separate duration. */
   function figures(line: UsageFigures, estimated = false) {
     const noData = t('workItem.usage.noData')
     return [
       { key: 'time', text: time(line.seconds, estimated) || t('workItem.usage.onTheSide') },
-      { key: 'tokens', text: tokens(line.tokens) || noData },
-      { key: 'cost', text: cost(line.estimated_api_cost_usd) || noData },
+      {
+        key: 'tokens',
+        text: tokens(line.tokens) || noData,
+        missingLabel:
+          tokensAnew(line.tokens) === null ? t('workItem.usage.tokensLabel') : undefined,
+      },
+      {
+        key: 'cost',
+        text: itemCost(line) || noData,
+        missingLabel: line.estimated_api_cost_usd === null ? t('workItem.usage.cost') : undefined,
+        why: pricingGap(line) || undefined,
+      },
     ]
   }
 
@@ -137,7 +159,9 @@ export function useUsageWords() {
       work,
       agents: parallel ? [t('workItem.usage.parallel')] : [],
       cost: usage.estimated_api_cost_usd === null ? [] : [t('workItem.usage.costNote')],
-      unpriced: models ? t(`workItem.usage.${key}`, { models }) : '',
+      unpriced: [models ? t(`workItem.usage.${key}`, { models }) : '', pricingGap(usage)]
+        .filter(Boolean)
+        .join(' '),
     }
   }
 
@@ -157,10 +181,11 @@ export function useUsageWords() {
    * An item's cost as its card's line says it: the estimate, marked incomplete when models are
    * left out of it, «no price» where none had one, and nothing where nothing was priced or asked.
    */
-  function itemCost(usage: Pick<ItemUsage, 'estimated_api_cost_usd' | 'unpriced_models'>) {
-    const { estimated_api_cost_usd: usd, unpriced_models: unpriced } = usage
-    if (usd === null) return unpriced.length ? t('workItem.usage.noPrice') : ''
-    return cost(usd, unpriced.length > 0)
+  function itemCost(usage: Price) {
+    const usd = usage.estimated_api_cost_usd
+    const missing = usage.unpriced_tokens > 0 || Boolean(usage.unpriced_models?.length)
+    if (usd === null) return missing ? t('workItem.usage.noPrice') : ''
+    return cost(usd, missing)
   }
 
   return {
@@ -171,6 +196,7 @@ export function useUsageWords() {
     figures,
     itemCost,
     notes,
+    pricingGap,
     sideBySide,
     span,
     time,

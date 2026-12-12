@@ -49,7 +49,7 @@
  * The periods still running, «Now» and «Today», read themselves again on an interval while the
  * page is seen (`useLiveRefresh`); no other period does.
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AnalyticsBar from '@/pages/analytics/components/AnalyticsBar.vue'
@@ -234,13 +234,41 @@ const overview = computed(() => view.value.by === OVERVIEW)
 const page = ref<HTMLElement | null>(null)
 const rail = ref<InstanceType<typeof AnalyticsRail> | null>(null)
 const { narrow: narrowScreen, beside } = usePanelRoom(page, rail)
+const retainedForResize = ref(false)
 watch(beside, (wide, wasWide) => {
-  // Keep the report the reader was using. A first visit on a phone still opens the list.
-  if (wasWide && !wide && narrowScreen.value && !view.value.open && !overview.value)
-    change({ open: true }, 'replace')
+  if (!wasWide || wide || !narrowScreen.value || view.value.open || overview.value) return
+  // The same report must stay visible while the router writes the narrow layout.
+  retainedForResize.value = true
+  change({ open: true }, 'replace')
 })
-const showsRail = computed(() => !narrowScreen.value || !view.value.open)
-const showsPanel = computed(() => !narrowScreen.value || view.value.open)
+watch(
+  [() => view.value.open, () => view.value.by],
+  () => {
+    retainedForResize.value = false
+  },
+  { flush: 'post' },
+)
+const sectionOpen = computed(() => view.value.open || retainedForResize.value)
+const showsRail = computed(() => !narrowScreen.value || !sectionOpen.value)
+const showsPanel = computed(() => !narrowScreen.value || sectionOpen.value)
+
+watch(
+  [rail, showsRail, () => view.value.by],
+  () => {
+    if (showsRail.value) rail.value?.revealSelected()
+  },
+  { flush: 'post' },
+)
+
+async function showSections() {
+  if (view.value.open) {
+    change({ open: false }, 'push')
+    return
+  }
+  retainedForResize.value = false
+  await nextTick()
+  rail.value?.focusSelected()
+}
 
 const quotaSection = computed(() => (isQuotaSection(view.value.by) ? view.value.by : null))
 
@@ -290,6 +318,7 @@ const { openFromCard } = useSectionFocus({
   choose: chooseSection,
   drawn: () => read.state.value,
   focusList: () => rail.value?.focusSelected(),
+  retainedForResize: () => retainedForResize.value,
   narrow: () => narrowScreen.value,
   open: () => view.value.open,
   overview: () => overview.value,
@@ -444,7 +473,7 @@ defineExpose({ refresh })
             class="analytics-panel-back"
             variant="text"
             size="compact"
-            @click="change({ open: false }, 'push')"
+            @click="showSections"
           >
             <VIcon
               name="chevron-left"

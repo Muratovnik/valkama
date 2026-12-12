@@ -12,7 +12,7 @@
  *
  * A goal or a stage is held by nobody: its work is its tasks. Where the read says who works
  * on it, the row says «Участники: N» and names those sessions, each with the tasks it holds in
- * its hint, and the action's place says the goal is worked through its tasks.
+ * its hint. With nobody listed, the row points to assignments on the individual tasks.
  *
  * The action ends the holder's row where the drawer is wide and stands at full width under
  * everything else where it is not, within reach of a thumb. Its place is exposed: the host
@@ -23,6 +23,7 @@ import { useI18n } from 'vue-i18n'
 
 import InspectorSessionName from '@/widgets/work-item-inspector/components/InspectorSessionName.vue'
 import InspectorWriteActions from '@/widgets/work-item-inspector/components/InspectorWriteActions.vue'
+import { isBlocked } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
 
 import ExecutorLink from '@/features/session-open/ExecutorLink.vue'
 
@@ -32,7 +33,7 @@ import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { isWebAuthor } from '@/shared/api/webAuthor.ts'
-import { actorSession, holderName, sessionStart } from '@/shared/lib/actor.ts'
+import { actorName, actorSession, holderName, sessionStart } from '@/shared/lib/actor.ts'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
@@ -78,9 +79,10 @@ const leaseText = computed(() => {
 })
 const holder = computed(() => holderRef(props.item))
 /** What the row calls its holder: who is on it, or on finished work who was. */
-const holderLabel = computed(() =>
-  props.item.open ? t('workItem.head.holder') : t('workItem.previousOwner'),
-)
+const holderLabel = computed(() => {
+  if (!props.item.open) return t('workItem.previousOwner')
+  return isBlocked(props.item) ? t('workItem.head.taskOwner') : t('workItem.head.holder')
+})
 /**
  * A name's hint says what the line does not: the whole session id where the line prints its
  * start, never the name again. The name itself is said only while the line cuts it.
@@ -98,22 +100,33 @@ const showActivity = computed(() => props.item.open && props.item.claim?.state =
 const holderExecutor = computed(() =>
   props.item.open ? props.item.claim?.executor : props.item.last_claim_executor,
 )
+/** Keep the agent and its session legible as separate identifiers in the holder row. */
+const holderCaption = computed(() => {
+  const agent = holderExecutor.value?.agent
+  const raw = holder.value
+  return agent && actorName(raw).endsWith(` ${agent}`)
+    ? raw.replace(` ${agent}`, ` ${sessionStart(agent)}`)
+    : raw
+})
+const executorDetail = computed(() =>
+  [holderCaption.value === holder.value ? '' : holder.value, leaseText.value]
+    .filter(Boolean)
+    .join('\n'),
+)
 
 /**
- * Who works on a goal or a stage, as the read of the one item gives it; null on a task, and
- * where the read names nobody, whose row says what a goal's held-by row always said.
+ * Who works on a goal or a stage, as the read of the one item gives it.
  */
-const working = computed(() => {
-  const given = props.item.participants
-  return WORK_ITEM_TREE.isContainer(props.item) && given?.length ? given : null
-})
+const container = computed(() => WORK_ITEM_TREE.isContainer(props.item))
+const working = computed(() => (container.value ? (props.item.participants ?? []) : []))
 /** The row is the holder's on a task, and says how many work on a goal that has any. */
-const rowFact = computed(() => (working.value ? 'participants' : 'holder'))
-const rowLabel = computed(() =>
-  working.value
+const rowFact = computed(() => (container.value ? 'participants' : 'holder'))
+const rowLabel = computed(() => {
+  if (!container.value) return holderLabel.value
+  return working.value.length
     ? t('workItem.facts.participants', { count: working.value.length })
-    : holderLabel.value,
-)
+    : t('workItem.head.assignment')
+})
 /** A participant's hint: its whole session, then the tasks it holds where it holds any. */
 function participantHint(participant: NonNullable<WorkItem['participants']>[number]) {
   const holds = participant.holds.length
@@ -141,12 +154,13 @@ defineExpose({ actionCell })
 
 <template>
   <div
+    v-if="!container || item.open || working.length"
     class="card-row card-holder"
     :data-fact="rowFact"
   >
     <span class="card-row-label card-holder-label">{{ rowLabel }}</span>
     <p
-      v-if="working"
+      v-if="working.length"
       class="card-row-value card-holder-value card-working card-subscriber-list"
       data-hint-walk
     >
@@ -159,6 +173,12 @@ defineExpose({ actionCell })
         data-participant
       />
     </p>
+    <p
+      v-else-if="container"
+      class="card-row-value card-container-work"
+    >
+      {{ t('workItem.head.containerWork') }}
+    </p>
     <div
       v-else
       class="card-row-value card-holder-value"
@@ -167,15 +187,15 @@ defineExpose({ actionCell })
       <ExecutorLink
         v-if="holderExecutor?.session"
         class="card-holder-link"
-        :holder="holder"
+        :holder="holderCaption"
         :executor="holderExecutor"
         :activity="showActivity"
-        :detail="leaseText"
+        :detail="executorDetail"
       />
       <span
         v-else-if="holder"
         v-tooltip.detail="holderHint"
-        class="card-holder-name one-line"
+        class="card-holder-name"
         >{{ holderName(holder) }}</span
       >
       <FacetMarks
@@ -199,7 +219,7 @@ defineExpose({ actionCell })
       >
     </div>
     <div
-      v-if="writable"
+      v-if="writable && !container"
       ref="actionCell"
       class="card-action"
     >

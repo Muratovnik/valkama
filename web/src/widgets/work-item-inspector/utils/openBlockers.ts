@@ -19,3 +19,24 @@ export function openBlockers(item: WorkItem): Link[] {
       )
     : []
 }
+
+export function waitsOnWork(item: WorkItem): boolean {
+  return item.open && (item.withheld.includes('ancestor_waits') || openBlockers(item).length > 0)
+}
+
+export function isBlocked(item: WorkItem): boolean {
+  return item.open && (item.state?.category === 'blocked' || waitsOnWork(item))
+}
+
+export function blockReason(item: WorkItem): string {
+  if (!item.open || item.state?.category !== 'blocked') return ''
+  const prefix = `${item.state.key}: `
+  // The card reads the full history in order. Never fall back to a previous spell of blocking.
+  for (let index = item.events.length - 1; index >= 0; index -= 1) {
+    const { action, detail } = item.events[index]
+    if (action === 'opened') break
+    if (action === 'created' || action === 'transitioned')
+      return detail.startsWith(prefix) ? detail.slice(prefix.length).trim() : ''
+  }
+  return ''
+}

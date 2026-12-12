@@ -33,7 +33,8 @@ const message = (id: string) => ({ id, kind: 'assistant', text: id })
 
 it('renders conversation Markdown and keeps raw markup inert while following a live session', async () => {
   const text =
-    '**Decided** to run `test`.\n\n- Review [guide](https://example.org/guide).\n\n<aside>raw words</aside>'
+    '**Decided** to run `test`.\n\n- Review [guide](https://example.org/guide).\n\n<aside>raw words</aside>\n\n' +
+    'Pass --include-test-output.\n\n| Check | Result |\n| --- | --- |\n| Baseline | 12 |'
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => Response.json(page([{ ...message('one'), text }], null, 'head'))),
@@ -46,6 +47,11 @@ it('renders conversation Markdown and keeps raw markup inert while following a l
     expect(wrapper.get('ul li a').attributes('href')).toBe('https://example.org/guide')
     expect(wrapper.text()).toContain('raw words')
     expect(wrapper.find('aside').exists()).toBe(false)
+    const flag = wrapper.get('.transcript-text .whole-word')
+    expect(flag.text()).toBe('--include-test-output')
+    expect(flag.element.parentElement?.textContent).toBe('Pass --include-test-output.')
+    expect(wrapper.get('.rich-table-frame').classes()).toContain('keeps-words')
+    expect(wrapper.get('td').text()).toBe('Baseline')
     expect(wrapper.find('.transcript-status').exists()).toBe(false)
   } finally {
     wrapper.unmount()
@@ -372,25 +378,31 @@ it('matches reversed results to calls on an earlier page by identity', async () 
   try {
     await flushPromises()
     expect(wrapper.findAll('li')).toHaveLength(2)
-    expect(wrapper.get('li').text()).toContain('#bbbbbbbb')
-    const resultRow = wrapper.get('li').element
+    const result = wrapper.get('li')
+    await result.get('button').trigger('click')
+    expect(result.get('.transcript-call-meta code').text()).toBe(second)
     const region = wrapper.get('[role="region"]')
     Object.defineProperty(region.element, 'clientHeight', { value: 100 })
     await region.trigger('scroll')
     await flushPromises()
-    const rows = wrapper.findAll('li').map((row) => row.text())
+    const rows = wrapper.findAll('li')
     expect(rows).toHaveLength(3)
-    expect(wrapper.findAll('li')[1]?.element).toBe(resultRow)
-    expect(rows[1]).toContain(i18n.global.t('transcript.error'))
-    expect(rows[2]).toContain(i18n.global.t('transcript.ok'))
-    expect(wrapper.findAll('li')[1]?.attributes('data-transcript-result')).toBe('result2')
+    expect(rows[1]?.element).toBe(result.element)
+    expect(rows[1]?.text()).toContain(i18n.global.t('transcript.error'))
+    expect(rows[2]?.text()).toContain(i18n.global.t('transcript.ok'))
+    expect(rows[1]?.attributes('data-transcript-result')).toBe('result2')
+    expect(rows[1]?.get('button').attributes('aria-expanded')).toBe('true')
     for (const [index, name, pair] of [
-      [0, 'Read', '#aaaaaaaa'],
-      [1, 'Search', '#bbbbbbbb'],
-      [2, 'Read', '#aaaaaaaa'],
+      [0, 'Read', first],
+      [1, 'Search', second],
+      [2, 'Read', first],
     ] as const) {
-      expect(rows[index]).toContain(name)
-      expect(rows[index]).toContain(pair)
+      const row = rows[index]
+      if (!row) throw new Error(`Missing transcript row ${index}`)
+      expect(row.text()).toContain(name)
+      const toggle = row.get('button')
+      if (toggle.attributes('aria-expanded') === 'false') await toggle.trigger('click')
+      expect(row.get('.transcript-call-meta code').text()).toBe(pair)
     }
   } finally {
     wrapper.unmount()

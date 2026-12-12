@@ -91,6 +91,7 @@ const toggleLabel = computed(() =>
 const failedMark = computed(() => props.root !== null && unmarked.value.has(props.root))
 const writing = computed(() => isOpen(props.threadKey, 'reply'))
 const canReply = computed(() => props.writable && props.parent !== null)
+const inComment = computed(() => props.root !== null)
 watch(reachedAgain, () => composer.value?.takeFocus())
 const replyError = computed(() => errorAt(props.threadKey, 'reply'))
 const text = computed({
@@ -158,9 +159,10 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
         class="reply focus-landing"
         tabindex="-1"
       >
-        <EntryHead>
+        <EntryHead :labelled-actions="inComment">
           <MetaLine
             class="reply-meta"
+            :class="{ 'comment-reply-meta': inComment }"
             :when="when(reply.at)"
             :session="sessionOf(reply)"
             :identity="replyIdentity(reply)"
@@ -181,6 +183,7 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
               icon="reply"
               :disabled="busy"
               :label="t('threads.reply')"
+              :show-label="inComment"
               @click="show(threadKey, 'reply', $event)"
             />
           </template>
@@ -189,6 +192,7 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
           class="reply-text"
           :text="reply.body"
           :lines="6"
+          :keep-table-words="inComment"
         />
         <NoticeDelivery :receipts="reply.delivery" />
         <InspectorEntrySteps
@@ -264,6 +268,10 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
 
 .reply-text {
   font: var(--font-editor);
+}
+
+.comment-reply-meta :deep(.session-author .rich-reference) {
+  color: var(--color-text-muted);
 }
 
 .reply-mark-failed {

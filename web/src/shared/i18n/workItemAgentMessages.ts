@@ -35,7 +35,7 @@ export const workItemAgentMessages = {
       ended: 'ended',
       lastActivity: 'last activity',
       noSignal: 'no sign of it since',
-      fromStart: '{time} from the start',
+      fromStart: '{time} from the start, including pauses',
       linkExact: 'wrote to this item',
       linkClaim: "by the coordinator's claim",
       linkAmbiguous:
@@ -79,7 +79,7 @@ export const workItemAgentMessages = {
       ended: 'завершён',
       lastActivity: 'последняя активность',
       noSignal: 'с тех пор сигналов нет',
-      fromStart: '{time} от начала',
+      fromStart: 'С запуска прошло {time} с учётом пауз',
       linkExact: 'писал в эту задачу',
       linkClaim: 'по захвату координатора',
       linkAmbiguous:

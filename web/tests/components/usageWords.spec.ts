@@ -36,6 +36,7 @@ const line = (overrides = {}) => ({
   seconds: 0,
   tokens: NO_TOKENS,
   estimated_api_cost_usd: null,
+  unpriced_tokens: 0,
   ...overrides,
 })
 
@@ -84,7 +85,7 @@ describe('a cost', () => {
   })
 
   it('is marked when models are left out of it', () => {
-    expect(wordsIn('en').cost(12.4, true)).toBe('≈\u{A0}$12.40+')
+    expect(wordsIn('en').cost(12.4, true)).toBe('≈\u{A0}$12.40 (partial)')
   })
 
   it('is no data when nothing had a price, and not a zero', () => {
@@ -98,7 +99,7 @@ describe('a cost', () => {
   it('distinguishes a partial sub-cent estimate from a complete one', () => {
     const usd = 0.003
     const words = wordsIn('en')
-    expect(words.cost(usd, true)).toBe('<\u{A0}$0.01+')
+    expect(words.cost(usd, true)).toBe('<\u{A0}$0.01 (partial)')
     expect(words.cost(usd, false)).toBe('<\u{A0}$0.01')
   })
 })
@@ -119,6 +120,29 @@ describe('a span of work', () => {
 })
 
 describe('the figures of a row', () => {
+  it('distinguishes known zero from a missing reading, even with cached input alone', () => {
+    const words = wordsIn('en')
+    const zero = line({ tokens: { ...NO_TOKENS, input: 0, cached_read: 300 } })
+    expect(words.figures(zero)[1].text).toBe('0 tokens')
+    expect(words.tokenFigure(zero.tokens)).toBe('0')
+    expect(saysAnything(line({ tokens: { ...NO_TOKENS, output: 0 } }))).toBe(true)
+    const missing = words.figures(line({ seconds: 5 }))
+    expect(missing[1]).toMatchObject({ text: 'no data', missingLabel: 'Tokens' })
+    expect(missing[2]).toMatchObject({ text: 'no data', missingLabel: 'Cost' })
+  })
+
+  it('marks a partial row without needing a list of model names', () => {
+    const words = wordsIn('en')
+    const partial = { estimated_api_cost_usd: 12.4, unpriced_tokens: 125 }
+    expect(words.figures(line(partial))[2]).toMatchObject({
+      text: '≈\u{A0}$12.40 (partial)',
+      why: 'Without a price · 125 tokens',
+    })
+    expect(words.explanations(richUsage(partial)).unpriced).toBe('Without a price · 125 tokens')
+    expect(words.figures(line({ unpriced_tokens: 125 }))[2].text).toBe('no price')
+    expect(wordsIn('ru').itemCost(partial)).toBe('≈\u{A0}12,40\u{A0}$ (частично)')
+  })
+
   it('say no data where a row has none, and never a zero', () => {
     const said = wordsIn('en')
       .figures(line({ seconds: 90 }))

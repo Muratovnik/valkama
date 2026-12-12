@@ -28,8 +28,9 @@ const props = withDefaults(
     document?: boolean
     /** The blocks stand in a list item, which is what lets their code reach past it. */
     inItem?: boolean
+    keepTableWords?: boolean
   }>(),
-  { document: false, inItem: false },
+  { document: false, inItem: false, keepTableWords: false },
 )
 defineOptions({ name: 'RichBlocks' })
 
@@ -40,7 +41,7 @@ const { t } = useI18n()
  * a table of counts leaves the one over its labels empty, and a head with none says "table".
  */
 const tableFrame = (table: Table) => {
-  if (!props.document) return false
+  if (!props.document && !props.keepTableWords) return false
   const columns = table.header.map((cell) => inlineWords(cell).trim()).filter(Boolean)
   return columns.length
     ? t('textFrames.table', { columns: columns.join(', ') })
@@ -106,6 +107,7 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
         <RichBlocks
           :blocks="block.children"
           :document="document"
+          :keep-table-words="keepTableWords"
           :in-item="inItem"
         />
       </blockquote>
@@ -134,6 +136,7 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
             :id="itemId(index, position)"
             :blocks="item.children"
             :document="document"
+            :keep-table-words="keepTableWords"
             in-item
           />
         </li>
@@ -146,7 +149,7 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
         v-else-if="block.kind === 'table'"
         v-key-scroll="tableFrame(block)"
         class="rich-table-frame"
-        :class="{ 'keeps-words': document }"
+        :class="{ 'keeps-words': document || keepTableWords }"
       >
         <table class="rich-table">
           <thead>
@@ -297,8 +300,8 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
   border-top: 1px solid var(--color-rule);
 }
 
-/* A wide table scrolls inside its own frame rather than widening the card. A document's
-   holds its words whole and scrolls sooner: a table squeezed to fit broke them mid-word. Each
+/* A wide table scrolls inside its own frame rather than widening the card. The reading
+   profile holds words whole and scrolls sooner: a table squeezed to fit broke them mid-word. Each
    column there is as wide as its words ask, up to a measure a line of prose reads at: one
    floor for every column set them all equal, short ones with room to spare and long ones
    wrapped into rows of empty space. A word longer than the measure — an identifier, a

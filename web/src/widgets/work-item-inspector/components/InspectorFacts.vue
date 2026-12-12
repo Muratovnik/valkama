@@ -40,9 +40,11 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import GoalSpendLine from '@/widgets/work-item-inspector/components/GoalSpendLine.vue'
+import InspectorHindrances from '@/widgets/work-item-inspector/components/InspectorHindrances.vue'
 import InspectorHolderRows from '@/widgets/work-item-inspector/components/InspectorHolderRows.vue'
 import InspectorStateRow from '@/widgets/work-item-inspector/components/InspectorStateRow.vue'
 import InspectorUsageLine from '@/widgets/work-item-inspector/components/InspectorUsageLine.vue'
+import { isBlocked } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
 import type { FactChange } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
 
 import MissingPlaces from '@/features/session-open/MissingPlaces.vue'
@@ -107,6 +109,15 @@ const ROW_FACETS: ReadonlySet<FacetId> = new Set([
   'state',
 ])
 const ROWS = FACET_ORDER.filter((facet) => ROW_FACETS.has(facet))
+const rows = computed(() =>
+  isBlocked(props.item)
+    ? ([
+        'state',
+        'holder',
+        ...ROWS.filter((facet) => facet !== 'state' && facet !== 'holder'),
+      ] as const)
+    : ROWS,
+)
 
 const { t, d } = useI18n()
 /** The holder's rows, which hold the action's place the bar takes over once it scrolls away. */
@@ -189,21 +200,23 @@ defineExpose({ actionCell, requestMove })
   <div class="card-facts-block">
     <!-- Each row is a label and its fact, laid into the block's columns; a row draws no box. -->
     <template
-      v-for="facet in ROWS"
+      v-for="facet in rows"
       :key="facet"
     >
-      <InspectorStateRow
-        v-if="facet === 'state'"
-        ref="stateRow"
-        :asking="asking"
-        :busy="busy"
-        :item="item"
-        :space-reading="spaceReading"
-        :workflow="workflow"
-        :writable="writable"
-        @fact="(change) => emit('fact', change)"
-        @question="emit('question')"
-      />
+      <template v-if="facet === 'state'">
+        <InspectorStateRow
+          ref="stateRow"
+          :asking="asking"
+          :busy="busy"
+          :item="item"
+          :space-reading="spaceReading"
+          :workflow="workflow"
+          :writable="writable"
+          @fact="(change) => emit('fact', change)"
+          @question="emit('question')"
+        />
+        <InspectorHindrances :item="item" />
+      </template>
       <div
         v-else-if="facet === 'priority'"
         class="card-row"

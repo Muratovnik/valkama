@@ -52,6 +52,7 @@ const {
   cost,
   explanations,
   figures: rowFigures,
+  itemCost,
   sideBySide,
   time,
   tokenFigure,
@@ -105,7 +106,6 @@ const figures = computed(() => {
   const why = explained.value
   if (!shown || !why) return []
   const estimated = isEstimated(shown)
-  const incomplete = shown.unpriced_models.length > 0
   return [
     {
       key: 'work',
@@ -126,7 +126,7 @@ const figures = computed(() => {
     {
       key: 'cost',
       label: t('workItem.usage.cost'),
-      value: cost(shown.estimated_api_cost_usd, incomplete),
+      value: itemCost(shown),
       why: why.cost,
     },
     {

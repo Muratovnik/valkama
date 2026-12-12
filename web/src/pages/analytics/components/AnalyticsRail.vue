@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * The Analytics rail (data-analytics-rail) offers a destination (data-section) for each visible
- * section. Its full name (data-rail-name) and the count or quota state beside it (data-rail-count)
- * may take separate lines in the sidebar or a narrow list. The buttons for changing order never navigate.
+ * section. Its full name (data-rail-name) has its own row, above secondary figures that may
+ * include a count or quota state (data-rail-count). The order buttons never navigate.
  *
  * A section is a place on the page, so the rail is navigation — a landmark of buttons, the one on
  * show marked as the page — rather than a value chosen in a field. Every entry is a box at rest,
@@ -13,9 +13,9 @@
  *
  * Each entry is a tile: the section's name and, under it, its figures in the page's measure
  * (`RailTile`) — the overview's total, its change and its days; a dimension's count of values, its
- * first value with that value's share and the shares of the first few; a section of the quota,
- * beside its name the state of its tightest window, under it that window's account and share over
- * a thin bar of it. The name is the entry's
+ * first value with that value's share and the shares of the first few; a section of the quota
+ * shows the state of its tightest window, that window's account and share over a thin bar.
+ * The name is the entry's
  * name to a reader and the figures its description, so the name stays what a voice command says.
  *
  * On a screen too narrow for the rail beside the panel the rail is the whole screen, a list whose
@@ -64,16 +64,7 @@ function mark(section: AnalyticsSection) {
 
 const ids = useId()
 
-/**
- * Keep the count's room in the reader's language before the first answer so arriving
- * figures do not push a count onto a second line. The sidebar reserves five digits for
- * busy dimensions. The list has room for longer counts beside the title.
- */
 const { t } = useI18n()
-const countRoom = computed(() => {
-  const count = props.list ? 999 : 99_999
-  return t('analytics.rail.values', { count }, count)
-})
 
 /** The chart a section's tile draws: the overview's days, a window of the quota, or shares. */
 function chartOf(section: AnalyticsSection) {
@@ -185,19 +176,36 @@ const entries = computed(() =>
       nameId: `${ids}-${section.value}-name`,
       tileId: tile ? `${ids}-${section.value}-tile` : undefined,
       chart: chartOf(section.value),
-      forecast,
-      accountLine: forecast || section.value === 'seat',
+      showCount: value !== OVERVIEW && value !== PAUSES_SECTION,
+      accountLine: forecast || value === 'seat',
+      wrapLead:
+        !props.list &&
+        (forecast || value === 'seat' || value === 'work_item' || value === 'executor'),
     }
   }),
 )
 
 const rail = ref<HTMLElement | null>(null)
+const selectedEntry = () => rail.value?.querySelector<HTMLElement>('[aria-current="page"]')
+
+/** Reveal the chosen section within the rail without moving the report or taking focus. */
+function revealSelected() {
+  const scrollport = rail.value
+  const selected = selectedEntry()
+  if (!scrollport || !selected) return
+  const row = selected.getBoundingClientRect()
+  const top = scrollport.getBoundingClientRect().top + scrollport.clientTop
+  const bottom = top + scrollport.clientHeight
+  const offset = row.top < top ? row.top - top : Math.max(0, row.bottom - bottom)
+  if (offset) scrollport.scrollTop += offset
+}
 
 /** Puts focus on the entry of the section on show, as a return to the list leaves it. */
 function focusSelected() {
-  placeFocus(rail.value?.querySelector<HTMLElement>('[aria-current="page"]'))
+  placeFocus(selectedEntry(), { preventScroll: true })
+  revealSelected()
 }
-defineExpose({ focusSelected })
+defineExpose({ focusSelected, revealSelected })
 </script>
 
 <template>
@@ -246,18 +254,6 @@ defineExpose({ focusSelected })
                 >{{ section.label }}</span
               >
             </span>
-            <span
-              v-if="section.tile && section.value !== OVERVIEW && section.value !== PAUSES_SECTION"
-              class="analytics-rail-count"
-              :class="{ 'analytics-rail-forecast': section.forecast }"
-              :data-room="countRoom"
-              data-rail-count
-              ><span
-                v-if="section.tile.count"
-                class="analytics-rail-count-words"
-                >{{ section.tile.count }}</span
-              ></span
-            >
             <VIcon
               v-if="list"
               class="analytics-rail-chevron"
@@ -265,15 +261,29 @@ defineExpose({ focusSelected })
               :size="16"
             />
           </span>
-          <RailTile
+          <span
             v-if="section.tile"
             :id="section.tileId"
-            class="analytics-rail-tile"
-            :account-line="section.accountLine"
-            :wrap-account="!list"
-            :chart="section.chart"
-            :tile="section.tile"
-          />
+            class="analytics-rail-figures"
+          >
+            <span
+              v-if="section.showCount"
+              class="analytics-rail-count"
+              data-rail-count
+            >
+              <span
+                v-if="section.tile.count"
+                class="analytics-rail-count-words"
+                >{{ section.tile.count }}</span
+              >
+            </span>
+            <RailTile
+              :account-line="section.accountLine"
+              :wrap-lead="section.wrapLead"
+              :chart="section.chart"
+              :tile="section.tile"
+            />
+          </span>
         </button>
         <div class="rail-order-tools reveal">
           <VMenu
@@ -383,9 +393,9 @@ defineExpose({ focusSelected })
   cursor: pointer;
 }
 
-/* Beside the panel the rail is as wide as the widest head asks (`AnalyticsView`): its figures
-   ask for no width of their own and take the column the names leave them. */
-.analytics-rail-tile {
+/* The figures take the name's column without deciding its width. */
+.analytics-rail-figures {
+  display: grid;
   contain: inline-size;
 }
 
@@ -421,26 +431,13 @@ defineExpose({ focusSelected })
   color: var(--color-text);
 }
 
-/* The count keeps the room of its placeholder (`countRoom`) and stands at its end. */
+/* Keep the count's line before its first read so arriving figures leave the list still. */
 .analytics-rail-count {
-  display: grid;
-  flex: none;
-  justify-items: end;
+  min-block-size: 1lh;
   color: var(--color-text-muted);
   font: var(--font-detail);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-
-  &::before {
-    content: attr(data-room) / '';
-    grid-area: 1 / 1;
-    block-size: 0;
-    visibility: hidden;
-  }
-}
-
-.analytics-rail-count-words {
-  grid-area: 1 / 1;
+  overflow-wrap: anywhere;
 }
 
 .analytics-rail-chevron {
@@ -449,62 +446,14 @@ defineExpose({ focusSelected })
   color: var(--color-text-muted);
 }
 
-/* Keep the title together and move a count that would crowd it to the next line. The
-   forecast always has its own line, so a change from a short status to a time moves no row. */
-.analytics-rail:not(.analytics-rail-whole) {
-  & .analytics-rail-entry {
-    padding-inline: var(--space-2);
-  }
-
-  & .analytics-rail-head {
-    flex-wrap: wrap;
-    row-gap: 0;
-  }
-
-  & .analytics-rail-name-room {
-    flex-shrink: 0;
-    max-inline-size: 100%;
-  }
-
-  & .analytics-rail-count {
-    justify-items: start;
-
-    &::before {
-      block-size: auto;
-    }
-  }
-
-  & .analytics-rail-forecast {
-    flex-basis: 100%;
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
+.analytics-rail:not(.analytics-rail-whole) .analytics-rail-entry {
+  padding-inline: var(--space-2);
 }
 
 /* In the compact list the section name takes precedence over the decorative arrow. */
 @container main (width <= 586px) {
   .analytics-rail-chevron {
     display: none;
-  }
-}
-
-/* Below the width of a name, quota forecast and handle, keep a second line for the count
-   even before the answer comes. Sections without a count keep their single line. */
-@container main (width <= 19rem) {
-  .analytics-rail-head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
-
-  .analytics-rail-count {
-    justify-items: start;
-    overflow-wrap: anywhere;
-    white-space: normal;
-
-    &::before {
-      block-size: auto;
-    }
   }
 }
 </style>

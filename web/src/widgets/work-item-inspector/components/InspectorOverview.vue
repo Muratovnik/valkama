@@ -4,11 +4,11 @@ import { useI18n } from 'vue-i18n'
 
 import InspectorDescription from '@/widgets/work-item-inspector/components/InspectorDescription.vue'
 import InspectorDiscussion from '@/widgets/work-item-inspector/components/InspectorDiscussion.vue'
-import InspectorHindrances from '@/widgets/work-item-inspector/components/InspectorHindrances.vue'
 import InspectorSummary from '@/widgets/work-item-inspector/components/InspectorSummary.vue'
 import InspectorWatches from '@/widgets/work-item-inspector/components/InspectorWatches.vue'
 import { provideCardSteps } from '@/widgets/work-item-inspector/utils/entrySteps.ts'
 import { checklistProgress } from '@/widgets/work-item-inspector/utils/inspectorActivity.ts'
+import { isBlocked } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
 import type { StateMove } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
 
 import { useItemQuestions } from '@/features/input-requests/composables/useItemQuestions.ts'
@@ -111,9 +111,12 @@ provideEditorImages((file, signal) => uploadImage(props.item.work_item_id, file,
 
 // A closed item is not waiting on a next step: it reads as a live instruction, and on a
 // Done card it was a stale one.
-const nextStep = computed(() =>
-  props.item.open ? props.item.checklist.find((step) => !step.done) : undefined,
-)
+const nextStep = computed(() => {
+  const { item } = props
+  return !item.open || isBlocked(item) || item.state?.category === 'deferred'
+    ? undefined
+    : item.checklist.find((step) => !step.done)
+})
 const steps = computed(() => checklistProgress(props.item))
 const stepCount = computed(() =>
   steps.value.total ? t('workItem.checklistProgress', steps.value) : '',
@@ -159,7 +162,6 @@ defineExpose({
 
 <template>
   <div class="overview">
-    <InspectorHindrances :item="item" />
     <!-- A line and the step's words, with no heading of its own: it answers the question
          the card is opened with, and a heading stood over one sentence. -->
     <div

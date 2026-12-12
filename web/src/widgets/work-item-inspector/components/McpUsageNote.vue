@@ -38,13 +38,19 @@ const href = computed(() =>
 </template>
 <style scoped>
 .mcp-usage-note {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: var(--space-1) var(--space-3);
-  align-items: baseline;
+  place-items: baseline start;
   min-width: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
   overflow-wrap: anywhere;
+}
+
+@container drawer (width >= 560px) {
+  .mcp-usage-note {
+    grid-template-columns: minmax(0, auto) max-content;
+    justify-content: start;
+  }
 }
 </style>

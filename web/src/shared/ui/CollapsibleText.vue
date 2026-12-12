@@ -34,11 +34,12 @@ import VButton from '@/shared/ui/VButton.vue'
 const props = withDefaults(
   defineProps<{
     format?: 'markdown' | 'plain'
+    keepTableWords?: boolean
     lines?: number
     resetKey?: string | number
     text?: string
   }>(),
-  { text: '', format: 'markdown', lines: 8, resetKey: undefined },
+  { text: '', format: 'markdown', keepTableWords: false, lines: 8, resetKey: undefined },
 )
 
 const { t } = useI18n()
@@ -141,6 +142,7 @@ const toggleLabel = computed(() =>
         <RichText
           v-else
           :source="props.text"
+          :keep-table-words="keepTableWords"
         />
       </slot>
     </div>

@@ -23,7 +23,7 @@ import ScreenLink from '@/shared/ui/ScreenLink.vue'
 const emit = defineEmits<{ details: [] }>()
 
 const { t } = useI18n()
-const { agentTime, itemCost, notes, sideBySide, time, tokenFigure, tokens } = useUsageWords()
+const { agentTime, itemCost, notes, pricingGap, sideBySide, time, tokenFigure } = useUsageWords()
 const context = injectInspectorUsage()
 const read = context?.read
 const usage = computed(() => read?.usage.value ?? null)
@@ -48,7 +48,7 @@ const facts = computed(() => {
     { key: 'cost', text: itemCost(shown), label: t('workItem.usage.cost') },
     {
       key: 'tokens',
-      text: tokens(shown.tokens) && tokenFigure(shown.tokens),
+      text: tokenFigure(shown.tokens),
       label: t('workItem.usage.tokensLabel'),
     },
   ].filter((fact) => fact.text)
@@ -88,6 +88,11 @@ const explanation = computed(() => {
           <span class="metric-value">{{ fact.text }}</span>
         </span>
       </span>
+      <span
+        v-if="usage?.unpriced_tokens"
+        class="usage-price-note"
+        >{{ pricingGap(usage) }}</span
+      >
     </button>
     <ScreenLink
       v-if="timeline"
@@ -115,6 +120,11 @@ const explanation = computed(() => {
 
 .usage-facts {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.usage-price-note {
+  display: block;
+  margin-block-start: var(--space-2);
 }
 
 @container drawer (width >= 640px) {

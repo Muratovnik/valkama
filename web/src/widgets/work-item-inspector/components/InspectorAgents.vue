@@ -20,8 +20,8 @@
  * beside the separate action for the external client.
  *
  * It is also where a card says how much work the item took. The whole of it stands at the head,
- * the session's under the session's way back, and each agent's beside its name, in columns the
- * group shares so that they compare down the list. Those who spent something on the item come
+ * the session's under the session's way back, and each agent's beside its name, in columns
+ * shared by every session so that they compare down the list. Those who spent something on the item come
  * first, whether the record names them or not: the session's own run, which no row of the record
  * is, and on a goal the goal's own runs, while its children's time stands in the chain.
  */
@@ -158,8 +158,8 @@ type Group = (typeof groups.value)[number]
 const sessionOf = (group: Group) => sessions.answers.value.get(group.usageSession) ?? null
 const sessionWaits = (group: Group) => sessions.waiting.value.has(group.usageSession)
 const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSession)
-/** Figures stand in the group's columns where any of its rows, or its session, has some. */
-const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
+/** Reserve the labels while the totals are on their way. */
+const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessionOf(group) !== null
 </script>
 
 <template>
@@ -172,13 +172,20 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
       v-for="group in groups"
       :key="group.session"
       class="agent-group"
-      :class="{ 'has-usage': hasUsage(group) }"
     >
       <div
         v-if="group.session"
         class="agent-group-head"
       >
-        <span class="agent-session-name">{{ t('reference.session') }}</span>
+        <div class="agent-session">
+          <span class="agent-session-name">{{ t('reference.session') }}</span>
+          <TranscriptAction
+            class="agent-group-id agent-id"
+            :session="group.session"
+            :client="group.executor?.family"
+            :short-id="group.shortSession"
+          />
+        </div>
         <OpenAction
           v-if="group.executor?.session"
           :session="group.executor.session"
@@ -188,12 +195,14 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
           :detail="t('open.hint.parent')"
           activity
         />
-        <TranscriptAction
-          class="agent-group-id agent-id"
-          :session="group.session"
-          :client="group.executor?.family"
-          :short-id="group.shortSession"
-        />
+      </div>
+      <div
+        v-if="hasUsage(group)"
+        class="agent-columns"
+      >
+        <span>{{ t('workItem.usage.measuredTime') }}</span>
+        <span>{{ t('workItem.usage.tokensLabel') }}</span>
+        <span>{{ t('workItem.usage.cost') }}</span>
       </div>
       <AgentSessionUsage
         :session="sessionOf(group)"
@@ -256,6 +265,7 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
             class="agent-spent"
             :facts="spentFigures"
             columns
+            headings
           />
           <template v-if="agent && facts">
             <p
@@ -349,7 +359,13 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
 .agents {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
+  gap: var(--space-5) var(--space-4);
+  min-width: 0;
+
+  > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
 }
 
 /* Separate sessions without interrupting the rows of agents within one session. */
@@ -357,22 +373,30 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
   padding-block-start: var(--space-2);
 }
 
-/* Where the group's figures stand in columns they are the grid's, so that they compare down the
-   list; everything else in the group takes the whole width. */
+/* Use one set of column widths through the session, run and totals rows. */
 .agent-group {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-heading-content);
+  grid-template-columns: subgrid;
+  row-gap: var(--space-heading-content);
   min-width: 0;
-
-  &.has-usage {
-    grid-template-columns: minmax(0, 1fr) repeat(3, auto);
-    column-gap: var(--space-3);
-  }
 
   > * {
     grid-column: 1 / -1;
   }
+}
+
+.agent-columns {
+  display: none;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+  text-align: end;
+}
+
+.agent-session {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
 }
 
 .agent-group-head {
@@ -381,6 +405,9 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
   gap: var(--space-1) var(--space-2);
   align-items: center;
   min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-control);
 }
 
 .agent-session-name {
@@ -426,12 +453,16 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
 
 .agent-name {
   display: flex;
-  flex-wrap: wrap;
   gap: var(--space-1);
-  align-items: baseline;
+  align-items: flex-start;
+  min-width: 0;
   color: var(--color-text);
   font: var(--font-field-label);
   overflow-wrap: anywhere;
+
+  > :first-child {
+    min-width: 0;
+  }
 }
 
 /* What it spent, in the quiet ink of the row's facts. */
@@ -441,6 +472,19 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
 }
 
 @container drawer (width >= 560px) {
+  .agents {
+    grid-template-columns: minmax(0, 1fr) repeat(3, fit-content(22%));
+  }
+
+  .agent-columns {
+    display: grid;
+    grid-template-columns: subgrid;
+
+    :first-child {
+      grid-column: 2;
+    }
+  }
+
   .agent-name:has(+ .agent-spent) {
     grid-column: 1;
   }

@@ -80,8 +80,10 @@ for (const locale of ['en', 'ru'])
       const { drawer } = opened
       await expect(drawer.locator('.thread-entry').first()).toBeVisible()
       await expect(drawer).toHaveCSS('transform', 'none')
-      const atRest = await expectIconsOnFirstLine(heads(drawer), ...HEAD, `${at} at rest`)
-      expectWrapped(atRest, `${at} at rest`)
+      // Labelled actions can wrap to their own line. The discussion action tests cover that
+      // geometry, and the icon-only heads still align their targets to the text's first line.
+      const iconHeads = drawer.locator('.entry-head:not(.labelled-actions)')
+      const atRest = await expectIconsOnFirstLine(iconHeads, ...HEAD, `${at} at rest`)
       expectTargets(atRest, [inline(width)], at)
       for (const row of atRest.filter((head) => head.lines === 1 && head.marks.length))
         expect(Math.round(row.height), `${at}: a head of one line is as tall as its icons`).toBe(
@@ -90,9 +92,9 @@ for (const locale of ['en', 'ru'])
       // The mark of a resolved thread folds it and brings it back.
       const fold = drawer.locator('.thread-entry .entry-actions button[aria-expanded]').first()
       await fold.click()
-      await expectIconsOnFirstLine(heads(drawer), ...HEAD, `${at} unfolded`)
+      await expectIconsOnFirstLine(iconHeads, ...HEAD, `${at} unfolded`)
       await fold.click()
-      await expectIconsOnFirstLine(heads(drawer), ...HEAD, `${at} folded again`)
+      await expectIconsOnFirstLine(iconHeads, ...HEAD, `${at} folded again`)
     })
 
     test(`${at}: the head of a question, answered and while its answer is changed`, async ({

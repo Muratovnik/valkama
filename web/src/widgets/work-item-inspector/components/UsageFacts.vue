@@ -16,8 +16,17 @@ import WhyWords from '@/shared/ui/WhyWords.vue'
 withDefaults(
   defineProps<{
     /** `label` stands with its figure, in the quieter ink. Both wrap together when they fit. */
-    facts: readonly { key: string; text: string; label?: string; why?: string }[]
+    facts: readonly {
+      key: string
+      text: string
+      label?: string
+      /** On a wrapped line a missing reading has no unit to identify it by. */
+      missingLabel?: string
+      why?: string
+    }[]
     columns?: boolean
+    /** A shared header identifies the columns in the wide layout. */
+    headings?: boolean
   }>(),
   { columns: false },
 )
@@ -26,7 +35,7 @@ withDefaults(
 <template>
   <span
     class="usage-facts"
-    :class="{ 'in-columns': columns }"
+    :class="{ 'in-columns': columns, 'has-headings': headings }"
     data-hint-walk
   >
     <span
@@ -38,6 +47,10 @@ withDefaults(
         v-if="fact.label"
         class="usage-fact-label"
         >{{ fact.label }}&nbsp;</span
+      ><span
+        v-else-if="fact.missingLabel"
+        class="usage-fact-label missing-label"
+        >{{ fact.missingLabel }}&nbsp;</span
       ><WhyWords
         :text="fact.text"
         :why="fact.why"
@@ -81,12 +94,17 @@ withDefaults(
   .usage-facts.in-columns {
     display: contents;
 
+    &.has-headings .missing-label {
+      display: none;
+    }
+
     .usage-fact {
+      min-width: 0;
       max-inline-size: none;
       padding: 0;
       margin: 0;
       text-align: end;
-      white-space: nowrap;
+      text-wrap: pretty;
 
       &::before {
         content: none;

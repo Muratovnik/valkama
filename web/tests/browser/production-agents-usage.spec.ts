@@ -8,7 +8,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
 
-import { noUsage, richUsage, sessionUsage, usageAnswer } from '../fixtures/usage.ts'
+import { NO_TOKENS, noUsage, richUsage, sessionUsage, usageAnswer } from '../fixtures/usage.ts'
 import { CARD, openAgents, serve, serveGoal } from './agentsUsagePage.ts'
 import { record } from './analyticsPage.ts'
 import { shot } from './boardPage.ts'
@@ -82,7 +82,7 @@ test('a cost that leaves models out says which, and is marked incomplete', async
   await section
     .getByRole('button', { name: /^(?:Usage breakdown|How usage is calculated)$/u })
     .click()
-  await expect(section.locator('.work-usage-totals')).toContainText('Cost ≈\u{A0}$240.67+')
+  await expect(section.locator('.work-usage-totals')).toContainText('Cost ≈\u{A0}$240.67 (partial)')
   await expect(section.locator('.work-usage-note')).toHaveText(
     'The cost is incomplete: no price for model-with-no-price.',
   )
@@ -139,6 +139,76 @@ test('a session that waited for no background work says so in the background’s
   await expect(totals.nth(1).getByRole('button')).toHaveText('no background')
   await expect(totals.nth(2)).toContainText('No task')
 })
+
+async function expectInlineReadings(groups: Locator) {
+  const labels = groups.last().locator('.agent-spent .missing-label')
+  await expect(labels).toHaveText(['Tokens', 'Cost'])
+  await expect(labels.first()).toBeVisible()
+}
+
+async function expectSharedColumns(groups: Locator) {
+  await expect(groups.last().locator('.agent-columns')).toBeVisible()
+  for (const key of ['time', 'tokens', 'cost']) {
+    const ends = await groups
+      .locator(`[data-fact="${key}"]`)
+      .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().right))
+    expect(ends.length).toBeGreaterThanOrEqual(5)
+    expect(Math.max(...ends) - Math.min(...ends), key).toBeLessThan(1)
+  }
+}
+
+for (const [width, checkReadings] of [
+  [390, expectInlineReadings],
+  [720, expectSharedColumns],
+  [1280, expectSharedColumns],
+] as const) {
+  test(`session totals and individual runs share columns and show missing readings at ${width}px`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height: 900 })
+    const other = '8a546cc1-1000-4000-8000-000000000022'
+    const usage = richUsage()
+    const extra = {
+      session_id: other,
+      seconds: 45,
+      agent_id: null,
+      tokens: NO_TOKENS,
+      estimated_api_cost_usd: null,
+      unpriced_tokens: 0,
+    }
+    await serve(page, richUsage({ sessions: 2, agents: [...usage.agents, extra] }))
+    await page.route('**/api/planning/session/usage?*', (route) => {
+      const session = new URL(route.request().url()).searchParams.get('session_id')
+      return route.fulfill({
+        json: usageAnswer(
+          session === other
+            ? sessionUsage({
+                session_id: other,
+                elapsed_seconds: 45,
+                tokens: { ...NO_TOKENS, output: 0 },
+                estimated_api_cost_usd: 2.15,
+                unpriced_tokens: 42,
+                by_item: [],
+              })
+            : sessionUsage(),
+        ),
+      })
+    })
+    await page.goto(CARD)
+    const section = await openAgents(page)
+    const groups = section.locator('.agent-group')
+    await expect(groups).toHaveCount(2)
+    await expect(groups.first().locator('.session-usage-row').first()).toBeVisible()
+    const second = groups.last()
+    await expect(second.locator('.session-usage-row').first()).toContainText('0 tokens')
+    await expect(second.locator('.session-usage-row').first()).toContainText('$2.15 (partial)')
+    await expect(second.locator('.agent-spent [data-fact="cost"]')).toContainText('no data')
+    await checkReadings(groups)
+    await expectNoSilentClipping(page, `two sessions at ${width}px`)
+    await groups.first().scrollIntoViewIfNeeded()
+    await page.screenshot(shot(info, `two-sessions-${width}.png`))
+  })
+}
 
 /** What the session's read waits on until a test answers it. */
 const UNANSWERED = () => {}
