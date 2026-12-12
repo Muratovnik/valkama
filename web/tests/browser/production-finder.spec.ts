@@ -50,7 +50,9 @@ test('the task finder opens an exact hit on Enter and keeps every state legible'
   let mode: Mode = 'results'
   let release: (() => void) | undefined
   await page.route('**/api/modules/planning/search?*', async (route) => {
-    const query = new URL(route.request().url()).searchParams.get('q') ?? ''
+    const params = new URL(route.request().url()).searchParams
+    const query = params.get('q') ?? ''
+    const limit = Number(params.get('limit') ?? 50)
     if (mode === 'failed')
       return route.fulfill({
         status: 409,
@@ -92,7 +94,7 @@ test('the task finder opens an exact hit on Enter and keeps every state legible'
       json: {
         interface_version: 'valkama-planning-search',
         query,
-        limit: 50,
+        limit,
         has_more: mode === 'results',
         items: rows,
         coverage: [
@@ -140,7 +142,8 @@ test('the task finder opens an exact hit on Enter and keeps every state legible'
     await expect(first).toContainText(LONG_TITLE)
     await expect(first).toHaveAttribute('data-highlighted', '')
     await expect(status).toContainText('Store not attached: AWAY')
-    await expect(status).toContainText('More matches are available.')
+    const more = dialog.getByRole('button', { name: 'Show more matches' })
+    await expect(more).toBeVisible()
     // The search field stays where it was while the rows come and go.
     const fieldBox = await search.boundingBox()
     await expectNoSilentClipping(page, `Finder results at ${width}px`)
@@ -148,6 +151,11 @@ test('the task finder opens an exact hit on Enter and keeps every state legible'
     await dialog.getByRole('option').nth(2).hover()
     await expect(dialog.getByRole('option').nth(2)).toHaveAttribute('data-highlighted', '')
     await shot(`hover-${width}`)
+    await more.click()
+    await expect(search).toHaveValue(workItemRef.reference.toLowerCase())
+    await expect(search).toBeFocused()
+    await expect(status).toContainText('More matches are available.')
+    await expect(more).toBeHidden()
 
     mode = 'empty'
     await search.fill('nothing like it')
