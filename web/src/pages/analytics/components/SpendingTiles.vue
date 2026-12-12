@@ -104,7 +104,7 @@ const tiles = computed(() =>
       tokens: words.tokenKinds(props.usage.total.tokens),
       cost: [words.unpriced(total)].filter(Boolean),
     }[value]
-    const label = words.measure(value)
+    const label = tileLabel(value)
     const figure = words.figure(value, total)
     const steps = overviewFigures(props.usage, value, props.readAt)
     const said = rateOf(value)
@@ -122,6 +122,14 @@ const tiles = computed(() =>
     }
   }),
 )
+
+function tileLabel(value: Measure) {
+  if (value === 'tokens') return t('analytics.figures.newTokens')
+  const { total } = figures.value
+  return value === 'cost' && total.cost !== null && total.unpriced > 0
+    ? t('analytics.figures.partialCost')
+    : words.measure(value)
+}
 
 const byValue = computed(() => new Map(tiles.value.map((tile) => [tile.value, tile])))
 const tileOf = (value: Measure) => byValue.value.get(value)

@@ -105,14 +105,14 @@ describe('the quota tiles', () => {
     const page = await mountAnalytics()
     // The five hours run out forty minutes on, so the tile says when in place of its state.
     expect(says(page, 'quota_five_hour')).toEqual({
-      lead: SEATED_NAME,
-      aside: '74%',
+      lead: `Account ${SEATED_NAME}`,
+      aside: '74% used',
       count: 'runs out at 15:10',
     })
     expect(says(page, 'quota_week')).toEqual({
-      lead: NIGHT_NAME,
-      aside: '88%',
-      count: 'older reading',
+      lead: `Account ${NIGHT_NAME}`,
+      aside: '88% used',
+      count: 'reading 3\u{A0}h ago',
     })
     // Silent or fresh, the share spent is solid; each forecast is one hatched tail past it, the
     // week's range to its high end, and the bar's words name the hatch.
@@ -143,8 +143,8 @@ describe('the quota tiles', () => {
     })
     const zero = await mountAnalytics()
     expect(says(zero, 'quota_five_hour')).toEqual({
-      lead: NIGHT_NAME,
-      aside: '0%',
+      lead: `Account ${NIGHT_NAME}`,
+      aside: '0% used',
       count: 'up to date',
     })
     expect(zero.find('[data-section="quota_five_hour"] .window-fill').exists()).toBe(false)
@@ -155,7 +155,7 @@ describe('the quota tiles', () => {
     stubAnalyticsReads(usage, () => quotaAnswer(quotaAt(NOW.getTime() - 5 * HOUR)))
     const reset = await mountAnalytics()
     expect(says(reset, 'quota_five_hour').lead).toBe('Reset since read')
-    expect(says(reset, 'quota_week').lead).toBe(NIGHT_NAME)
+    expect(says(reset, 'quota_week').lead).toBe(`Account ${NIGHT_NAME}`)
   })
 
   it('say that the quota could not be read, while the other tiles show their figures', async () => {

@@ -57,5 +57,7 @@ export function usePanelRoom(page: Ref<HTMLElement | null>, rail: Ref<{ $el?: un
   useResizeObserver(railBox, ([entry]) => measureRail(entry?.borderBoxSize[0]?.inlineSize), {
     box: 'border-box',
   })
-  return { narrow }
+  // An initial, unmeasured box must not be mistaken for a previously visible report.
+  const beside = computed(() => pageWidth.value > 0 && railWidth.value > 0 && !narrow.value)
+  return { narrow, beside }
 }

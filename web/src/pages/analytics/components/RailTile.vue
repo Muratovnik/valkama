@@ -176,7 +176,7 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
    a reading is absent. The account gets the full width, including the space above the share. */
 .rail-tile-account {
   grid-template-rows: 1lh 1lh;
-  grid-template-columns: minmax(0, 1fr) minmax(6ch, max-content);
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
   gap: var(--space-half) var(--space-2);
   align-items: center;
   font: var(--font-detail);

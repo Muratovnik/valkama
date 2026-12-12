@@ -94,15 +94,19 @@ export function useQuotaTiles(options: {
       out > now &&
       Number.isFinite(out)
         ? t('analytics.quota.tile.runsOut', { at: words.runOutWords(window, out, today, true) })
-        : words.state(window, now, quota.fresh_for_seconds)
+        : words.stateWords(window, now, quota.fresh_for_seconds)
+    const accountLabel = t('analytics.quota.tile.account', { name })
     return {
-      ...standing('ready', window.kind === 'week_model' ? `${name}, ${window.model}` : name),
+      ...standing(
+        'ready',
+        window.kind === 'week_model' ? `${accountLabel}, ${window.model}` : accountLabel,
+      ),
       quiet: false,
       leadDetail: t('analytics.quota.tile.detail', {
         window: words.windowName(window),
         account: name,
       }),
-      aside: words.share(window.latest.used_percent),
+      aside: t('analytics.quota.tile.used', { share: words.share(window.latest.used_percent) }),
       count,
       busy: read.refreshing,
       meter: {

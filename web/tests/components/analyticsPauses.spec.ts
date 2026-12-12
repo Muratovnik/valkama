@@ -213,6 +213,8 @@ describe('the pauses section', () => {
     expect(
       chart?.findAll('.ranked-bar').map((bar) => (bar.element as HTMLElement).style.inlineSize),
     ).toEqual(['100%', '40%'])
+    expect(block(page, 'codex')?.get('.ranked-bar').element.getAttribute('style')).toContain('30%')
+    expect(page.text()).toContain('all charts from 0 to 10')
     await chooseWait(page, 'Table')
     const claude = block(page, 'claude')
     expect(claude?.findAll('tbody tr').map((one) => one.attributes('data-bucket'))).toEqual([

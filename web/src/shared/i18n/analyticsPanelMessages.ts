@@ -25,7 +25,7 @@ export const analyticsPanelMessages = {
       by: '{by} and {across}',
     },
     table: {
-      toTable: 'To the table',
+      toTable: 'Jump to detailed rows',
       total: 'Total',
       totalFound: 'Total of those found',
       totalPeriod: 'Total for the period',
@@ -99,7 +99,7 @@ export const analyticsPanelMessages = {
       by: '{by} и {across}',
     },
     table: {
-      toTable: 'К таблице',
+      toTable: 'Перейти к подробным строкам',
       total: 'Итого',
       totalFound: 'Итого найденного',
       totalPeriod: 'Итого за период',

@@ -19,6 +19,25 @@ const row = (key: string, value: number, kind?: RankedRow['kind']): RankedRow =>
 })
 
 describe('ranked rows', () => {
+  test('ordered duration bins keep their order and the same count has the same width across groups', () => {
+    const first = rankRows([row('short', 10), row('long', 50)], false, false, 100)
+    const second = rankRows([row('short', 100), row('long', 50)], false, false, 100)
+    assert.deepEqual(
+      first.ranked.map(({ key, length }) => [key, length]),
+      [
+        ['short', 0.1],
+        ['long', 0.5],
+      ],
+    )
+    assert.deepEqual(
+      second.ranked.map(({ key, length }) => [key, length]),
+      [
+        ['short', 1],
+        ['long', 0.5],
+      ],
+    )
+  })
+
   test('categories stand largest first, and a bar is its value over the longest', () => {
     const { ranked } = rankRows([row('b', 30), row('a', 120), row('c', 60)])
     assert.deepEqual(

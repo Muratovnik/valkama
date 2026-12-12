@@ -231,7 +231,12 @@ const overview = computed(() => view.value.by === OVERVIEW)
  */
 const page = ref<HTMLElement | null>(null)
 const rail = ref<InstanceType<typeof AnalyticsRail> | null>(null)
-const { narrow: narrowScreen } = usePanelRoom(page, rail)
+const { narrow: narrowScreen, beside } = usePanelRoom(page, rail)
+watch(beside, (wide, wasWide) => {
+  // Keep the report the reader was using. A first visit on a phone still opens the list.
+  if (wasWide && !wide && narrowScreen.value && !view.value.open && !overview.value)
+    change({ open: true }, 'replace')
+})
 const showsRail = computed(() => !narrowScreen.value || !view.value.open)
 const showsPanel = computed(() => !narrowScreen.value || view.value.open)
 
@@ -262,6 +267,21 @@ function clearMcpFilters() {
 }
 
 const panelBox = ref<HTMLElement | null>(null)
+watch(
+  [
+    () => view.value.by,
+    () => view.value.period,
+    () => view.value.from,
+    () => view.value.to,
+    () => props.space,
+    () => props.projectId,
+  ],
+  () => {
+    // Let the return to an overview card restore its focus after the new report starts.
+    if (panelBox.value) panelBox.value.scrollTop = 0
+  },
+  { flush: 'pre' },
+)
 const back = ref<InstanceType<typeof VButton> | null>(null)
 const { openFromCard } = useSectionFocus({
   back: () => back.value?.$el as HTMLElement | undefined,

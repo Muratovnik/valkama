@@ -474,6 +474,8 @@ defineExpose({ focusSelected })
 
   & .analytics-rail-forecast {
     flex-basis: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 

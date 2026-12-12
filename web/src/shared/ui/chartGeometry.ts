@@ -144,18 +144,23 @@ export function rankRows(
   rankAll = false,
   /** Close the chart with every row that is not a category, each with its bar on one scale. */
   drawApart = false,
+  /** Ordered bins share one upper bound across panels and keep their input order. */
+  distributionMax?: number,
 ): { ranked: PlacedRow[]; rest: PlacedRow[] } {
   const ranks = (row: RankedRow) =>
     (row.kind ?? 'category') === 'category' || (rankAll && !drawApart && row.kind !== 'other')
   const categories = rows.filter((row) => ranks(row))
-  const longest = Math.max(0, ...(drawApart ? rows : categories).map((row) => drawable(row.value)))
-  const ranked = categories
-    .map((row) => ({
-      ...row,
-      kind: row.kind ?? 'category',
-      length: longest ? drawable(row.value) / longest : 0,
-    }))
-    .sort(
+  const longest = Math.max(
+    drawable(distributionMax ?? 0),
+    ...(drawApart ? rows : categories).map((row) => drawable(row.value)),
+  )
+  const ranked = categories.map((row) => ({
+    ...row,
+    kind: row.kind ?? 'category',
+    length: longest ? drawable(row.value) / longest : 0,
+  }))
+  if (distributionMax === undefined)
+    ranked.sort(
       (left, right) =>
         drawable(right.value) - drawable(left.value) ||
         byCodePoint(left.label, right.label) ||

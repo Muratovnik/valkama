@@ -113,6 +113,9 @@ for (const locale of LOCALES) {
       await openPanel(page, ADDRESS)
       await expect(rowsOf(page, 'class')).toHaveCount(CLASSES.length)
       await expect(rowsOf(page, 'unattributed')).toHaveCount(1)
+      await expect(page.locator('.context-figures')).toContainText(
+        locale === 'ru' ? 'Токены с чтением кэша' : 'Tokens including cache reads',
+      )
       await openAll(page)
       await page.evaluate(() => document.fonts.ready)
 

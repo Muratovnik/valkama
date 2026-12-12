@@ -62,6 +62,8 @@ const props = defineProps<{
   words: RankedWords
   /** Each row a line of name and value over a thin bar, for a few rows in a small space. */
   dense?: boolean
+  /** A histogram uses this shared request count as the scale and keeps bins in duration order. */
+  distributionMax?: number
   /**
    * The rows are named by free text: each name on lines of its own, two at most, and the rows
    * that are not categories apart with their bars.
@@ -73,7 +75,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{ follow: [key: string, press: MouseEvent]; select: [key: string] }>()
 
-const placed = computed(() => rankRows(props.rows, props.rankAll, props.freeText))
+const placed = computed(() =>
+  rankRows(props.rows, props.rankAll, props.freeText, props.distributionMax),
+)
 /** Whether the rows are pairs, whose names take a line of their own; a dense chart keeps its. */
 const pairs = computed(() => !props.dense && props.rows.some((row) => row.labelEnd))
 /** Names of free text on lines of their own, two at most; a dense chart keeps its one line. */

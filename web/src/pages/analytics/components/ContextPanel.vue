@@ -133,12 +133,17 @@ const partialNote = computed(() => {
       })
 })
 
+const costLabel = computed(() =>
+  composition.value?.total.micro != null && usage.value?.rows.some((row) => row.unpriced_tokens > 0)
+    ? t('analytics.figures.partialCost')
+    : t('analytics.context.cost'),
+)
 const periodFigures = computed(() => {
   const total = composition.value?.total
   return total
     ? [
         { key: 'tokens', name: t('analytics.context.tokens'), text: tokens(total.tokens) },
-        { key: 'cost', name: t('analytics.context.cost'), text: cost(total) || ABSENT },
+        { key: 'cost', name: costLabel.value, text: cost(total) || ABSENT },
       ]
     : []
 })
