@@ -113,6 +113,17 @@ async function clickSegment(page: Page, day: Locator, key: string) {
   await opens(page, key)
 }
 
+async function highlightedSeries(page: Page, key: string, action: string) {
+  const highlighted = page.locator('.tooltip-hint .tooltip-body-current')
+  await expect(highlighted, `${action}: one highlighted tooltip row`).toHaveCount(1)
+  await expect(highlighted, `${action}: the highlighted row is visible`).toBeVisible()
+  await expect(highlighted, `${action}: the highlighted series`).toHaveAttribute(
+    'data-row',
+    `v:${key}`,
+  )
+  return highlighted.evaluate((row: HTMLElement) => row.dataset.row)
+}
+
 const viewports = [
   [1440, 'ru-RU', 'dark'],
   [1920, 'en-US', 'light'],
@@ -175,9 +186,10 @@ for (const [width, locale, colorScheme] of viewports) {
       expect(iris.bottom).toBeLessThanOrEqual(larch.top + 0.02)
       expect(larch.bottom).toBeLessThanOrEqual(cedar.top + 0.02)
 
+      await page.mouse.move(larch.x, larch.y)
+      const neighbor = await highlightedSeries(page, 'larch', 'pointer on the neighbor')
       await page.mouse.move(iris.x, iris.y)
-      const hint = page.getByRole('tooltip')
-      await expect(hint).toContainText('iris')
+      const hovered = await highlightedSeries(page, 'iris', 'pointer on the narrow segment')
       await page.mouse.click(iris.x, iris.y)
       await opens(page, 'iris')
       await clickSegment(page, second, 'cedar')
@@ -189,6 +201,8 @@ for (const [width, locale, colorScheme] of viewports) {
       await page.keyboard.press('ArrowUp')
       await page.keyboard.press('ArrowUp')
       await expect(thirdIris).toBeFocused()
+      const keyed = await highlightedSeries(page, 'iris', 'ArrowUp to the subpixel segment')
+      await record(info, 'period-segment-highlight', { neighbor, hovered, keyed })
       await page.keyboard.press('Enter')
       await opens(page, 'iris')
 

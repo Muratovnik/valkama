@@ -5,5 +5,6 @@ production-analytics-quota-apart.spec.ts
 production-analytics-day-hint.spec.ts
 production-analytics-reading-hint.spec.ts
 production-analytics-steady.spec.ts
+production-analytics-small-segments.spec.ts
 production-sign-middle.spec.ts
 production-analytics-matrix.spec.ts
