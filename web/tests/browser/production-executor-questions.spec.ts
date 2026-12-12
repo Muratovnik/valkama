@@ -215,6 +215,10 @@ for (const viewport of [
       await expect(panel.getByText(copy.answered, { exact: false })).toBeVisible()
       await expect(panel.getByText(reply, { exact: true })).toBeVisible()
       await expect(panel.getByText(answerNote, { exact: true })).toBeVisible()
+      const exchange = panel.locator('dl').filter({ hasText: answerNote })
+      await expect(exchange.getByRole('term')).toHaveText(
+        locale === 'ru' ? ['Вопрос', 'Ответ', 'Примечание'] : ['Question', 'Answer', 'Note'],
+      )
       expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
         true,
       )

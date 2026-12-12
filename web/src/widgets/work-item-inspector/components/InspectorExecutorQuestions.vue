@@ -322,16 +322,18 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
           }}
           · {{ status(request) }}
         </p>
-        <p class="executor-questions-text">{{ request.prompt }}</p>
-        <template v-if="request.status === 'answered'">
-          <p class="executor-questions-text">{{ request.answers?.answer }}</p>
-          <p
-            v-if="request.note"
-            class="executor-questions-text"
-          >
-            {{ request.note }}
-          </p>
-        </template>
+        <dl class="executor-exchange">
+          <dt class="executor-exchange-label">{{ message('prompt') }}</dt>
+          <dd class="executor-questions-text">{{ request.prompt }}</dd>
+          <template v-if="request.status === 'answered'">
+            <dt class="executor-exchange-label">{{ message('reply') }}</dt>
+            <dd class="executor-questions-text">{{ request.answers?.answer }}</dd>
+            <template v-if="request.note">
+              <dt class="executor-exchange-label">{{ message('note') }}</dt>
+              <dd class="executor-questions-text">{{ request.note }}</dd>
+            </template>
+          </template>
+        </dl>
       </li>
     </ul>
     <VButton
@@ -357,7 +359,7 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
 }
 
 .executor-questions {
-  margin-block-start: var(--space-3);
+  margin-block: var(--space-3);
 }
 
 .executor-questions-form,
@@ -376,7 +378,28 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
 }
 
 .executor-questions-entry {
-  padding-block: var(--space-2);
+  justify-self: stretch;
+  padding-block: var(--space-3);
+}
+
+.executor-exchange {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.executor-exchange-label {
+  font: var(--font-field-label);
+
+  &:not(:first-child) {
+    margin-block-start: var(--space-2);
+  }
+}
+
+.executor-questions-entry .executor-questions-meta {
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 .executor-questions-actions {

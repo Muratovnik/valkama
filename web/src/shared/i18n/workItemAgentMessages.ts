@@ -3,6 +3,8 @@ export const workItemAgentMessages = {
     executorQuestions: {
       ask: 'Ask the executor',
       prompt: 'Question',
+      reply: 'Answer',
+      note: 'Note',
       draft: 'question to the executor',
       recipient: 'To {name}',
       send: 'Send question',
@@ -45,6 +47,8 @@ export const workItemAgentMessages = {
     executorQuestions: {
       ask: 'Задать вопрос исполнителю',
       prompt: 'Вопрос',
+      reply: 'Ответ',
+      note: 'Примечание',
       draft: 'вопрос исполнителю',
       recipient: 'Кому: {name}',
       send: 'Отправить вопрос',
