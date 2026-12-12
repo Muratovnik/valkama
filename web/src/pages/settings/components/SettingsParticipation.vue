@@ -172,7 +172,6 @@ const placeOptions = computed(() =>
           :hint="setHint"
           :own="selectedPreset"
           :failure="failureOf('set')"
-          wide
           @update:own="(set) => changeParticipation({ set: set as ParticipationSet | null })"
         >
           <template #default="{ names, value, update }">
@@ -227,7 +226,6 @@ const placeOptions = computed(() =>
           :label="t('settings.participation.launch.label')"
           :hint="launchHint"
           :failure="launchFailure"
-          wide
         >
           <SegmentedControl
             v-if="spacePlace.place.value !== null"
@@ -254,6 +252,9 @@ const placeOptions = computed(() =>
 
 <style scoped>
 .settings-participation {
+  /* The scope, preset and launch place share the wider control track with the shorter choices. */
+  --settings-row-columns: minmax(0, 2fr) minmax(0, 3fr);
+
   width: 100%;
   min-width: 0;
 }

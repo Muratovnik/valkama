@@ -23,18 +23,13 @@ defineProps<{
    * places or a list of checkboxes: the name stands at its top, on the line of the first.
    */
   stack?: boolean
-  /**
-   * The control is a row of choices that may be wider than half the row: beside the name in
-   * the half every row's control stands in where it fits there, under the name where not.
-   */
-  wide?: boolean
 }>()
 </script>
 
 <template>
   <div
     class="settings-row"
-    :class="{ stack, wide, 'set-in': setIn }"
+    :class="{ stack, 'set-in': setIn }"
   >
     <span class="settings-row-identity">
       <strong
@@ -63,7 +58,7 @@ defineProps<{
 <style scoped>
 .settings-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: var(--settings-row-columns, repeat(2, minmax(0, 1fr)));
   gap: var(--size-column-gutter);
   align-items: center;
   min-width: 0;
@@ -77,27 +72,6 @@ defineProps<{
      as its baseline, and the name would sink by it. */
   &.stack {
     align-items: baseline;
-  }
-
-  /* The choice stands beside the name in the half every row's control stands in where its
-     words fit there, and under the name, as a narrow row's does, where they do not. Held to
-     the half, Participation's set of four segments wrapped its last onto a second line at
-     1280px, 445 by 78 beside a scope choice 40 tall, and a grid could only wrap it inside its
-     column. Reaching toward the name instead started the choices of one column at three
-     edges at 1024px, 649, 643 and 623. */
-  &.wide {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3) var(--size-column-gutter);
-
-    .settings-row-identity {
-      flex: 1 1 calc(50% - var(--size-column-gutter) / 2);
-    }
-
-    .settings-row-control {
-      flex: 0 0 calc(50% - var(--size-column-gutter) / 2);
-      min-width: fit-content;
-    }
   }
 
   /* Only the name and hint are set in, as a list's item is: the control keeps its column. The
@@ -132,13 +106,11 @@ defineProps<{
   min-width: 0;
 }
 
-/* A narrow workspace stands every row's control under its name, a wide row's as well: beside it
-   at 760px the launch place stood alone on the page next to its name. */
-@container workspace (width <= 696px) {
+/* Move the whole column at once. A choice that needs more room wraps inside its own control. */
+@container workspace (width <= 768px) {
   .settings-row,
-  .settings-row.wide {
-    display: grid;
-    grid-template-columns: 1fr;
+  .settings-row.stack {
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
     align-items: start;
   }

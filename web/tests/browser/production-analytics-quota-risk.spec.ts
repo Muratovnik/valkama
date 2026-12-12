@@ -1,25 +1,17 @@
 /**
- * The week's tile on the Analytics rail in the built app names the window nearest its limit by its
- * forecast, not the one most spent (DESIGN.md § Analytics): «Work»'s week stands at 72 % and its
- * forecast ends at 81 % by a reset twelve hours on, so it lasts; the unnamed account's week stands
- * at 6 % and its slower pace spends it before its reset four days on. The tile names the second,
- * at 6 %, and says when it runs out, by its day alone, where it said its state; its bar's words
- * add the part of the day. The most-spent rule named «Work» at 72 %.
- *
- * Its slower pace runs from 6 % at the answer's moment to 194 % at the reset 96 hours on, so it
- * reaches 100 % (100 − 6) / (194 − 6) = half the way along: 48 hours on, 14:30 of 13 November,
- * that day's afternoon. At 1440 and 1024 pixels, in both languages, the tile holds those words
- * whole inside its entry, the rail no wider than with the state it says in their place, and cuts
- * nothing; each run prints what it measured.
+ * The week's tile represents the window that runs out before reset, ahead of a more spent
+ * window that lasts. The account and measured share stand on the tile, while its bar's hint
+ * and the account panel say the forecast through the afternoon of 13 November.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import type { Quota } from '@/shared/api/analyticsApi.ts'
 
-import { quotaAt, share } from '../fixtures/quota.ts'
+import { nightName, quotaAt, share } from '../fixtures/quota.ts'
 import { present } from '../support/present.ts'
 import { NOW, pageAt, record, serve, serveQuota } from './analyticsPage.ts'
+import { hint } from './hintFramesPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { test } from './test.ts'
 
@@ -60,11 +52,15 @@ function atRisk(): Quota {
 
 const SAID = {
   en: {
-    runsOut: 'runs out ~Nov 13',
+    account: 'Account',
+    chart: 'Chart',
+    used: /^6\s?% used$/u,
     bar: 'Forecast · Limit runs out before the reset, by the afternoon of Nov 13',
   },
   ru: {
-    runsOut: 'закончится ~13 нояб.',
+    account: 'Аккаунт',
+    chart: 'График',
+    used: /^Расход 6\s?%$/u,
     bar: 'Прогноз · Лимит закончится до сброса, примерно к середине дня 13 нояб.',
   },
 } as const
@@ -75,19 +71,6 @@ async function weekEntry(page: Page) {
   await expect(entry).toContainText('7e6d5c4b')
   await page.evaluate(() => document.fonts.ready)
   return entry
-}
-
-type Box = { height: number; width: number; x: number; y: number }
-
-/** Beside the report the forecast has a line of its own. The full-width list puts it after the name. */
-function expectForecastPosition(width: number, words: Box, name: Box) {
-  if (width === 1440) {
-    expect(Math.abs(words.x - name.x)).toBeLessThan(1)
-    expect(Math.abs(words.y - (name.y + name.height))).toBeLessThan(1)
-  } else {
-    expect(words.x, 'the words after the name').toBeGreaterThan(name.x + name.width)
-    expect(Math.abs(words.y + words.height / 2 - (name.y + name.height / 2))).toBeLessThan(2)
-  }
 }
 
 for (const lang of ['en', 'ru'] as const)
@@ -107,28 +90,35 @@ for (const lang of ['en', 'ru'] as const)
       await page.reload()
       const said = SAID[lang]
       const entry = await weekEntry(page)
-      await expect(entry.getByText(/^6\s?%$/u)).toBeVisible()
-      await expect(entry).not.toContainText('72')
-      const runsOut = entry.getByText(said.runsOut, { exact: true })
-      await expect(runsOut).toBeVisible()
-      // Its bar's words say the part of the day the tile leaves out.
-      const label = await entry.locator('[data-mark="track"]').getAttribute('aria-label')
-      expect(label, `the bar's words: ${label}`).toContain(said.bar)
+      const account = entry.locator('[data-rail-account="true"]')
+      const used = entry.getByText(said.used)
+      await expect(account).toHaveText(`${said.account} ${nightName(lang)}`)
+      await expect(used).toBeVisible()
+      const meter = entry.locator('[data-mark="track"]')
+      await expect(meter).toHaveAttribute('data-used', '6')
+      const label = await meter.getAttribute('aria-label')
+      expect(label, 'the bar explains the forecast for this account').toContain(said.bar)
+      await meter.hover()
+      await expect(hint(page)).toContainText(said.bar)
+      await page.mouse.move(0, 0)
+      await expect(hint(page)).toHaveCount(0)
 
-      // Replacing a short status with the forecast keeps the entry's size.
-      const words = present(await runsOut.boundingBox(), 'the run-out words')
       const box = present(await entry.boundingBox(), 'the week’s entry')
-      const name = present(
-        await entry.getByText(lang === 'en' ? 'Week' : 'Неделя', { exact: true }).boundingBox(),
-        'the section’s name',
-      )
-      await record(info, `risk-tile-${lang}-${width}`, { words, box, before, name })
+      const name = present(await account.boundingBox(), 'the account')
+      const spent = present(await used.boundingBox(), 'the share spent')
+      await record(info, `risk-tile-${lang}-${width}`, { box, before, name, spent, label })
       expect(Math.abs(box.width - before.width), 'the rail as wide as before').toBeLessThan(1)
-      expect(words.x, 'the words start inside the entry').toBeGreaterThanOrEqual(box.x)
-      expect(words.x + words.width, 'the words end inside the entry').toBeLessThanOrEqual(
+      expect(Math.abs(box.height - before.height), 'the tile keeps its height').toBeLessThan(1)
+      expect(spent.y, 'the share under the account').toBeGreaterThanOrEqual(name.y + name.height)
+      expect(name.x, 'the account starts inside the entry').toBeGreaterThanOrEqual(box.x)
+      expect(spent.x + spent.width, 'the share ends inside the entry').toBeLessThanOrEqual(
         box.x + box.width,
       )
-      expect(Math.abs(box.height - before.height)).toBeLessThan(1)
-      expectForecastPosition(width, words, name)
       await expectNoSilentClipping(page, `rail at ${width}px in ${lang}`, '.analytics-rail')
+
+      await entry.click()
+      const panel = page.locator('.quota-panel')
+      await panel.getByRole('radio', { name: said.chart }).check()
+      const details = panel.locator('[data-account^="7e6d5c4b"]')
+      await expect(details.locator('[data-fact="forecast"]')).toHaveText(said.bar)
     })

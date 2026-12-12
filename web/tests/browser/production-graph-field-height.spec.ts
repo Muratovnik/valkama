@@ -186,6 +186,14 @@ for (const [width, height] of [
 /** The floor a short section leaves the field: a finger's target short of its view. */
 const floorIn = (drawn: Drawn) => Math.max(0, Math.min(drawn.floor, drawn.room - drawn.target))
 
+/** A short shell can scroll its context away before the graph scrolls to the camera. */
+async function showGraphSection(page: Page) {
+  await page.locator('.graph').evaluate((section) => {
+    section.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+  })
+  await frames(page.locator(':root'))
+}
+
 for (const [width, height] of [
   [844, 340],
   [844, 300],
@@ -197,6 +205,7 @@ for (const [width, height] of [
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await openBroadField(page, width, height)
     await settledCamera(page)
+    await showGraphSection(page)
     const opened = await measure(page)
     expect(opened.field.height, 'the field at the floor the section leaves').toBeCloseTo(
       floorIn(opened),
@@ -224,6 +233,21 @@ for (const [width, height] of [
     expect(end.field.height, 'the field at that floor once scrolled').toBeCloseTo(floorIn(end), 0)
   })
 }
+
+test('a short phone scrolls the context away before reaching the camera', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openBroadField(page, 390, 240)
+  await settledCamera(page)
+  await showGraphSection(page)
+  const outer = await page.locator('.app-main').evaluate((main) => main.scrollTop)
+  expect(outer, 'the shell scrolled past its context').toBeGreaterThan(0)
+
+  await page.locator('.graph').evaluate((section) => {
+    section.scrollTop = section.scrollHeight
+  })
+  await frames(page.locator(':root'))
+  expectButtonsTaken(await measure(page))
+})
 
 /** A finger's drag, moved in ten steps, which `page.touchscreen` cannot give. */
 async function drag(page: Page, x: number, y: number, dy: number) {
@@ -299,6 +323,7 @@ test.describe('under a finger', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await openBroadField(page, 844, 340)
     await settledCamera(page)
+    await showGraphSection(page)
 
     const bar = await drawnBox(page, '.graph-bar')
     await drag(page, bar.x + bar.width - 16, bar.y + bar.height - 8, -80)
@@ -338,6 +363,7 @@ test.describe('under a finger', () => {
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await openBroadField(page, width, height)
       await settledCamera(page)
+      await showGraphSection(page)
       const end = await page
         .locator('.graph')
         .evaluate((section) => section.scrollHeight - section.clientHeight)

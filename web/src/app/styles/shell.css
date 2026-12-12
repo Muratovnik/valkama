@@ -63,6 +63,13 @@
   .module-stage:has(.workspace-stage) {
     flex-shrink: 0;
   }
+
+  /* The graph's minimum includes its tools and its scrollport. Carry it past
+     the clipped wrappers so the outer scrollbar can actually bring it into view. */
+  .module-stage:has(.workspace-stage[data-view='graph']),
+  .planning-workspace-shell:has(.workspace-stage[data-view='graph']) {
+    min-block-size: min-content;
+  }
 }
 
 /* A label that keeps to one line: what does not fit ends in an ellipsis instead of wrapping

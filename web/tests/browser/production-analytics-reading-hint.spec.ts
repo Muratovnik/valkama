@@ -20,7 +20,11 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
-import { openPanel, pageAt, record, serve } from './analyticsPage.ts'
+import type { Quota } from '@/shared/api/analyticsApi.ts'
+
+import { momentAt } from '../fixtures/analytics.ts'
+import { quotaAt } from '../fixtures/quota.ts'
+import { NOW, openPanel, pageAt, record, serve, serveQuota } from './analyticsPage.ts'
 import { HIT, shareOf } from './stepAhead.ts'
 import { test } from './test.ts'
 
@@ -35,8 +39,9 @@ interface Box {
 }
 
 /** Opens the five hours' panel drawn as charts, as a reader chooses them on a narrow page too. */
-async function openFiveHours(page: Page, width: number) {
+async function openFiveHours(page: Page, width: number, quota?: Quota) {
   await serve(page)
+  if (quota) await serveQuota(page, quota)
   await page.setViewportSize({ width, height: 1000 })
   await openPanel(page, pageAt({ by: 'quota_five_hour' }))
   const panel = page.locator('.quota-panel')
@@ -259,50 +264,67 @@ test('every part of a mark takes the pointer for its reading, and the marks stan
     expect(lowest, 'the line on its floor or over it').toBeLessThanOrEqual(floor + 0.5)
 })
 
-/**
- * Points at each reading of `line` that is no place's, and reads the side its hint took against
- * the side its room asks for: the line's frame past the mark as it is drawn pointed at, larger,
- * less the hint as wide as it is drawn. The room is how far it was from either side.
- */
-async function sidesOn(page: Page, line: Locator) {
-  const count = await line.locator('.step-reach').count()
-  const read: { asked: string; room: number; side: string; words: string }[] = []
-  for (let index = 0; index < count; index += 1) {
-    const before = await readingAt(line, index)
-    const at = middleOf(before.mark)
-    const hint = before.nearPlace ? null : await pointAt(page, at.x, at.y)
-    if (!hint) continue
-    const { mark, frame, words } = await readingAt(line, index)
-    const room = frame.right - mark.right - OFFSET - (hint.box.right - hint.box.left)
-    const side = cornerOf(hint.box, mark).side
-    read.push({ words, room, side, asked: room >= 0 ? 'right' : 'left' })
-  }
-  return read
+const EDGE_READING = '14:02: 35%, the poll'
+
+function nearBoundaryQuota() {
+  const quota = quotaAt(NOW)
+  const window = quota.accounts
+    .find((account) => account.name === 'Work')
+    ?.windows.find((one) => one.kind === 'five_hour')
+  if (window?.kind !== 'five_hour') throw new Error('Work’s five-hour window is missing')
+  const reading = window.readings.find((one) => one.used_percent === 35)
+  if (!reading) throw new Error('the intermediate quota reading is missing')
+  // Put the intermediate reading close enough to the right to cross the hint's limit on a phone,
+  // while leaving it well away from the latest reading and the "Now" mark.
+  reading.at = momentAt(NOW.getTime() - 28 * 60_000, quota.utc_offset)
+  return quota
 }
 
-test("a reading's hint takes its side by the mark as it is drawn pointed at, at every phone's width", async ({
+async function sideAtWidth(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 1000 })
+  const reading = page.getByRole('img', { name: EDGE_READING, exact: true })
+  const line = page.locator('.step-line').filter({ has: reading })
+  await expect(reading).toHaveCount(1)
+  await line.evaluate((figure) => figure.scrollIntoView({ block: 'center' }))
+  const index = Number(await reading.getAttribute('data-reading'))
+  const before = await readingAt(line, index)
+  expect(before.words).toBe(EDGE_READING)
+  expect(before.nearPlace).toBe(false)
+  const { x, y } = middleOf(before.mark)
+  const hint = await pointAt(page, x, y)
+  if (!hint) throw new Error(`no hint at ${width}px`)
+  expect(hint.text).toBe(EDGE_READING)
+  const { mark, frame } = await readingAt(line, index)
+  const room = frame.right - mark.right - OFFSET - (hint.box.right - hint.box.left)
+  const side = cornerOf(hint.box, mark).side
+  expect(side, `${width}px has ${room}px to the right`).toBe(room >= 0 ? 'right' : 'left')
+  expect(hint.box.left).toBeGreaterThanOrEqual(0)
+  expect(hint.box.right).toBeLessThanOrEqual(width)
+  return { width, room, side }
+}
+
+async function measureTransition(page: Page) {
+  let narrow = await sideAtWidth(page, 330)
+  let wide = await sideAtWidth(page, 400)
+  expect(narrow.room, 'the narrow phone needs the left side').toBeLessThan(0)
+  expect(wide.room, 'the wider phone can use the right side').toBeGreaterThan(0)
+  const probes = [narrow, wide]
+  while (wide.width - narrow.width > 1) {
+    const found = await sideAtWidth(page, Math.floor((narrow.width + wide.width) / 2))
+    probes.push(found)
+    if (found.room < 0) narrow = found
+    else wide = found
+  }
+  return { narrow, wide, probes }
+}
+
+test('a reading switches hint sides at the first pixel that gives it room', async ({
   page,
 }, info) => {
-  // Across these widths a reading's room on the right passes zero: the side was once taken by
-  // the mark before the pointer drew it larger and by a width measured without the tabular
-  // figures the hint is drawn in, and a hint stood 2.4px out of its line's frame on the right.
-  // The walk points at every reading at 36 widths: about 21 s alone, and a full suite on a busy
-  // machine pushed it past the default 30 s.
-  test.setTimeout(90_000)
-  await openFiveHours(page, 400)
-  const read: (Awaited<ReturnType<typeof sidesOn>>[number] & { width: number })[] = []
-  for (let width = 400; width >= 330; width -= 2) {
-    await page.setViewportSize({ width, height: 1000 })
-    for (const line of await page.locator('.quota-window .step-line').all()) {
-      await line.evaluate((figure) => figure.scrollIntoView({ block: 'center' }))
-      const sides = await sidesOn(page, line)
-      read.push(...sides.map((one) => ({ ...one, width })))
-    }
-  }
-  const wrong = read.filter(({ side, asked }) => side !== asked)
-  const near = Math.min(...read.map(({ room }) => Math.abs(room)))
-  await record(info, 'reading-hint-phones', { wrong, near })
-  // The widths hold a reading whose room is within the few pixels the side once missed by.
-  expect(near, 'the least room to spare').toBeLessThan(3)
-  expect(wrong, 'readings on the wrong side').toEqual([])
+  await openFiveHours(page, 400, nearBoundaryQuota())
+  const { narrow, wide, probes } = await measureTransition(page)
+  await record(info, 'reading-hint-phones', { narrow, wide, probes })
+  expect(narrow.width + 1).toBe(wide.width)
+  expect(narrow.room, 'the left placement just short of fitting on the right').toBeGreaterThan(-3)
+  expect(wide.room, 'the right placement with only a few pixels to spare').toBeLessThan(3)
 })

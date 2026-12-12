@@ -16,7 +16,7 @@ async function open(page: Page, width: number) {
   await expect(page.locator('.settings-rows-sheet')).toBeVisible()
 }
 
-for (const width of [1280, 760, 390]) {
+for (const width of [1280, 1024, 769, 768, 760, 390]) {
   test(`no part of a row runs out of it at ${width}px`, async ({ page }) => {
     await open(page, width)
 
