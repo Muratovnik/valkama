@@ -36,7 +36,9 @@ const {
 // Each mounted page keeps its own reading position while a child conversation is on top.
 const jumps = useTranscriptJumps(feed, entries, t)
 
-const rows = computed(() => transcriptRows(entries.value))
+const rows = computed<ReturnType<typeof transcriptRows>>((previous) =>
+  transcriptRows(entries.value, previous),
+)
 
 defineExpose({ jumps })
 </script>
@@ -74,7 +76,7 @@ defineExpose({ jumps })
       >
         <TranscriptRow
           v-for="row in rows"
-          :key="row.entry.id"
+          :key="row.key"
           tabindex="-1"
           :data-transcript-entry="row.entry.id"
           :data-transcript-result="row.result?.id"

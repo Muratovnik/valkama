@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import TranscriptDetail from '@/features/session-open/TranscriptDetail.vue'
@@ -44,6 +44,15 @@ const parts = computed(() =>
       : [],
   ),
 )
+// A later result or a prepended input was not part of the reader's original request.
+const visibleTokens = ref<string[]>([])
+const revealed = (token: string) => visibleTokens.value.includes(token)
+function reveal(token: string) {
+  visibleTokens.value.push(token)
+}
+watch(opened, (show) => {
+  visibleTokens.value = show ? parts.value.map((part) => part.token) : []
+})
 const detailLabel = computed(() =>
   parts.value.length > 1 ? t('transcript.both') : parts.value[0]?.label,
 )
@@ -135,13 +144,22 @@ function openChild(event: MouseEvent) {
           :key="part.token"
           class="transcript-part"
         >
-          <strong v-if="parts.length > 1">{{ part.label }}</strong>
-          <TranscriptDetail
-            :token="part.token"
-            :label="part.label"
-            :clipped="part.clipped"
-            :target="target"
-          />
+          <template v-if="revealed(part.token)">
+            <strong v-if="parts.length > 1">{{ part.label }}</strong>
+            <TranscriptDetail
+              :token="part.token"
+              :label="part.label"
+              :clipped="part.clipped"
+              :target="target"
+            />
+          </template>
+          <VButton
+            v-else
+            variant="text"
+            size="inline"
+            @click="reveal(part.token)"
+            >{{ part.label }}</VButton
+          >
         </div>
       </template>
     </VDisclosure>

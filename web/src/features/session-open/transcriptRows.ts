@@ -2,6 +2,7 @@ import type { TranscriptEntry } from '@/shared/api/sessionTranscriptApi.ts'
 
 interface ConversationRow {
   entry: TranscriptEntry
+  key: string
   missing?: boolean
   result?: TranscriptEntry
   toolName?: string
@@ -29,28 +30,33 @@ function compatible(call: TranscriptEntry, result: TranscriptEntry) {
 
 // Keep the event order. A short display id, a name or adjacent timestamps cannot
 // establish a pair. A repeated id can occur across imported or resumed threads.
-export function transcriptRows(entries: readonly TranscriptEntry[]): ConversationRow[] {
+export function transcriptRows(
+  entries: readonly TranscriptEntry[],
+  previous: readonly ConversationRow[] = [],
+): ConversationRow[] {
   const { calls, results } = uniquePairs(entries)
+  // Keep the mounted row when a prepend supplies the call for a focused result.
+  const mounted = new Set(previous.map((row) => row.key))
   const rows: ConversationRow[] = []
   for (const [index, entry] of entries.entries()) {
     const id = entry.pair_id
     const result = id ? results.get(id) : undefined
     const call = id ? calls.get(id) : undefined
-    if (
-      entry.kind === 'tool' &&
-      call === entry &&
-      result &&
-      result === entries[index + 1] &&
-      compatible(entry, result)
-    ) {
-      rows.push({ entry, result })
+    if (call === entry && result && result === entries[index + 1] && compatible(entry, result)) {
+      const key = mounted.has(result.id) ? result.id : entry.id
+      rows.push({ entry, key, result })
     } else if (rows.at(-1)?.result !== entry) {
       rows.push({
         entry,
+        key: entry.id,
         toolName: entry.kind === 'result' ? call?.name : undefined,
-        missing: entry.kind === 'tool' && result === undefined && !entry.status,
+        missing: noOutput(entry, result),
       })
     }
   }
   return rows
+}
+
+function noOutput(entry: TranscriptEntry, result: TranscriptEntry | null | undefined) {
+  return entry.kind === 'tool' && result === undefined && !entry.status
 }

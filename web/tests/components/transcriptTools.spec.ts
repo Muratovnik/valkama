@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import TranscriptConversation from '@/features/session-open/TranscriptConversation.vue'
+import TranscriptRow from '@/features/session-open/TranscriptRow.vue'
 
 import { i18n } from '@/shared/i18n/index.ts'
 
@@ -119,6 +120,43 @@ it('leaves missing, ambiguous and mismatched pairs in chronological order', asyn
     ])
     expect(wrapper.findAll('li')[0]?.text()).toContain(i18n.global.t('transcript.noResult'))
     expect(wrapper.findAll('li')[3]?.text()).toContain('Different')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('waits for the reader when the result arrives after opening the input', async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ text: 'query text', truncated: false }))
+    .mockResolvedValueOnce(Response.json({ text: 'late output', truncated: false }))
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(TranscriptRow, {
+    props: {
+      entry: { id: 'first', kind: 'tool', detail_token: 'question' },
+      target: { session_id: 'fiction' },
+    },
+    global: { plugins: [i18n] },
+  })
+  try {
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('pre').text()).toBe('query text')
+    await wrapper.setProps({
+      result: { id: 'second', kind: 'result', status: 'error', detail_token: 'answer' },
+    })
+    await flushPromises()
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain(i18n.global.t('transcript.error'))
+    expect(wrapper.text()).not.toContain('late output')
+    const reveal = wrapper
+      .findAll('button')
+      .find((button) => button.text() === i18n.global.t('transcript.output'))
+    expect(reveal).toBeDefined()
+    await reveal?.trigger('click')
+    await flushPromises()
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).toContain('late output')
   } finally {
     wrapper.unmount()
   }
