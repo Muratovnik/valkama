@@ -261,9 +261,8 @@ test('the longest Russian words fit a phone, with a refused save', async ({ page
 })
 
 /**
- * A choice wider than half its row reaches toward the name rather than wrapping: held to half
- * the row, the set's four segments put the last on a second line at 1280px, and the scope's
- * and the launch place's two did at 1024px.
+ * The common controls column fits the preset at desktop widths. At narrow workspace widths it
+ * moves under the names together, giving the choices more room without splitting their edge.
  */
 for (const locale of ['en', 'ru'] as const)
   for (const width of [1280, 1024] as const)
@@ -291,22 +290,13 @@ for (const locale of ['en', 'ru'] as const)
         ),
       )
       expect(lines).toEqual({ scope: 1, set: 1, launch: 1 })
-      // Each wide choice starts where the other rows' controls do, or under its own name.
       const edges = await page.evaluate(() =>
-        [...document.querySelectorAll('.settings-row.wide')].map((wide) =>
-          [
-            wide.querySelector('.settings-row-control'),
-            document.querySelector('.settings-row:not(.wide) .settings-row-control'),
-            wide.querySelector('.settings-row-identity'),
-          ].map((part) => Math.round(part?.getBoundingClientRect().left ?? Number.NaN)),
+        [...document.querySelectorAll('.settings-participation .settings-row-control')].map(
+          (control) => Math.round(control.getBoundingClientRect().left),
         ),
       )
-      expect(edges).toHaveLength(3)
-      for (const [control = Number.NaN, half = Number.NaN, name = Number.NaN] of edges)
-        expect(
-          Math.min(Math.abs(control - half), Math.abs(control - name)),
-          JSON.stringify(edges),
-        ).toBeLessThanOrEqual(1)
+      expect(edges.length).toBeGreaterThan(3)
+      expect(new Set(edges).size, JSON.stringify(edges)).toBe(1)
     })
 
 /** The scope, the set and the launch place, each as it stands; a choice not drawn has no lines. */
