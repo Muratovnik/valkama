@@ -132,6 +132,7 @@ const rows = computed(() =>
   tree.rows.value.map((row) => {
     const { goal } = row.item
     const { basis, ...remaining } = words.remaining(goal)
+    const spent = words.comparison(goal, props.measuredFrom !== null)
     return {
       row,
       goal,
@@ -144,8 +145,8 @@ const rows = computed(() =>
           words.baseline(goal),
           goal.baseline_absent ? t(`volumes.goals.baselineStatus.${goal.baseline_absent}`) : '',
         ),
-        cell('spent', words.spent(goal.spent, props.measuredFrom)),
-        cell('spent-all', words.spent(goal.spent_with_cancelled, props.measuredFrom)),
+        cell('spent', spent.base),
+        cell('spent-all', spent.all),
         cell('remaining', remaining, basis),
       ],
     }

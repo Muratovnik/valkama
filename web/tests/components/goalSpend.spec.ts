@@ -159,17 +159,37 @@ describe('a goal’s row of the Work list', () => {
   })
 
   it('shows exact token counts when the two compact totals read alike', async () => {
-    serveGoalVolumes([
-      {
-        ...goal,
-        spent: spentOf(7200, 10_200_000),
-        spent_with_cancelled: spentOf(7200, 10_201_000),
-      },
-    ])
+    const close = {
+      ...goal,
+      spent: spentOf(7200, 10_200_000),
+      spent_with_cancelled: spentOf(7200, 10_201_000),
+    }
+    const page = mountPage(volumesDouble(() => volumesAnswer({ goals: [close] })))
+    await flushPromises()
+    expect(figure(page, 'MAIN-1', 'spent').text()).toBe('2\u{A0}h · 10,200,000')
+    expect(figure(page, 'MAIN-1', 'spent-all').text()).toBe('2\u{A0}h · 10,201,000')
+    page.unmount()
+    serveGoalVolumes([close])
     await list('ru')
     expect(spendOfRows()['MAIN-1']).toEqual([
       ['spent', 'Потрачено 2\u{A0}ч · 10\u{A0}200\u{A0}000 токенов'],
       ['spent-all', 'С отменёнными 2\u{A0}ч · 10\u{A0}201\u{A0}000 токенов'],
+    ])
+  })
+
+  it('distinguishes time totals that round to the same minute or day', async () => {
+    serveGoalVolumes([
+      { ...goal, spent: spentOf(20, 12), spent_with_cancelled: spentOf(22.5, 12) },
+      { ...stage, spent: spentOf(86_400, 50), spent_with_cancelled: spentOf(86_460, 50) },
+    ])
+    await list()
+    expect(spendOfRows()['MAIN-1']).toEqual([
+      ['spent', 'Spent 20\u{A0}s · 12 tokens'],
+      ['spent-all', 'Including cancelled 22.5\u{A0}s · 12 tokens'],
+    ])
+    expect(spendOfRows()['MAIN-2']).toEqual([
+      ['spent', 'Spent 1\u{A0}d · 50 tokens'],
+      ['spent-all', 'Including cancelled 1\u{A0}d\u{A0}1\u{A0}min · 50 tokens'],
     ])
   })
 })

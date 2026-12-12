@@ -18,7 +18,7 @@ import {
 } from '@/entities/work-item/composables/useGoalSpendWords.ts'
 import type { Figure } from '@/entities/work-item/composables/useGoalSpendWords.ts'
 
-import type { Volumes, VolumesGoal, VolumesSpent } from '@/shared/api/volumesReadApi.ts'
+import type { Volumes, VolumesGoal } from '@/shared/api/volumesReadApi.ts'
 import { MINUTE, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { tokensAnew } from '@/shared/lib/tokensAnew.ts'
 
@@ -28,8 +28,7 @@ const HOUR = 3600
 
 export function useVolumesWords() {
   const { t, locale } = useI18n()
-  const goalSpend = useGoalSpendWords()
-  const { amount, compact, span } = goalSpend
+  const { compact, comparison, span } = useGoalSpendWords()
 
   /** The inclusive dates pictured by the read, in the caller's calendar. */
   function dateRange(period: Volumes['period']): string {
@@ -46,10 +45,6 @@ export function useVolumesWords() {
     const gone = Math.max(0, now.getTime() - Date.parse(since))
     return spanWords(gone, spanWordsOf(t), 1)
   }
-
-  /** What a goal spent, as every place says it; «—» while no usage was counted to a card. */
-  const spent = (line: VolumesSpent, measuredFrom: string | null): Figure =>
-    goalSpend.spent(line, measuredFrom !== null)
 
   /** «Closed N of M». */
   const closed = (row: VolumesGoal) =>
@@ -104,5 +99,5 @@ export function useVolumesWords() {
     return space === null ? name : `${space} · ${name}`
   }
 
-  return { age, amount, baseline, closed, compact, dateRange, projectName, remaining, span, spent }
+  return { age, baseline, closed, compact, comparison, dateRange, projectName, remaining, span }
 }
