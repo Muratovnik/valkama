@@ -80,7 +80,13 @@ for (const locale of LOCALES) {
       await expect(codex.getByText(labels.state.unknown)).toBeVisible()
       await expect(codex.getByRole('button')).toHaveCount(2)
       await expect(page.getByText(labels.partial, { exact: true })).toBeVisible()
+      await expect(claude.getByText(labels.state['user-invocable-only'])).toBeVisible()
       await claude.getByRole('button', { name: labels.preview }).click()
+      await expect(claude.getByRole('status')).toContainText(
+        labels.switches.plugin
+          .replace('{current}', labels.state.on)
+          .replace('{next}', labels.state.off),
+      )
       await expect(claude.getByRole('status')).toContainText(
         labels.target.plugin.replace('{plugin}', 'handbook@examples'),
       )

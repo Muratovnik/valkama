@@ -57,6 +57,10 @@ export const skillProfileMessages = {
     hide: 'Close preview',
     action: '{action} · {name} · {location}',
     fromTo: '{current} → {next}',
+    switches: {
+      plugin: 'Plugin · {current} → {next}',
+      bundled: 'Bundled skills · {current} → {next}',
+    },
     target: {
       file: 'A user rule for this file in config.toml (skills.config) would affect every project using this installation.',
       skill:
@@ -125,6 +129,10 @@ export const skillProfileMessages = {
     hide: 'Скрыть изменение',
     action: '{action} · {name} · {location}',
     fromTo: '{current} → {next}',
+    switches: {
+      plugin: 'Плагин · {current} → {next}',
+      bundled: 'Набор встроенных навыков · {current} → {next}',
+    },
     target: {
       file: 'Правило для файла в личном config.toml (skills.config) затронет все проекты, в которых используется эта установка.',
       skill:

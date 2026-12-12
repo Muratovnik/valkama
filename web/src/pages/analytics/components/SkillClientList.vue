@@ -42,6 +42,16 @@ function target(item: SkillInstallation) {
   return props.client.client === 'claude' ? 'skill' : 'file'
 }
 
+function changeLabel(item: SkillInstallation, label: string) {
+  const scope = target(item)
+  const next = say(item.state === 'off' ? 'state.on' : 'state.off')
+  if (scope === 'plugin' || scope === 'bundled') {
+    const current = say(item.state === 'off' ? 'state.off' : 'state.on')
+    return say(`switches.${scope}`, { current, next })
+  }
+  return say('fromTo', { current: label, next })
+}
+
 const rows = computed(() =>
   matches.value.slice(0, limit.value).map((item) => {
     const { name, location, state, rule, source } = item
@@ -60,9 +70,7 @@ const rows = computed(() =>
       actionLabel: say('action', { action, name, location }),
       address: `${origin} · ${location}`,
       observation: props.observed ? say(observation) : '',
-      change: expanded
-        ? say('fromTo', { current: label, next: say(state === 'off' ? 'state.on' : 'state.off') })
-        : '',
+      change: expanded ? changeLabel(item, label) : '',
       scope: expanded ? say(`target.${target(item)}`, { plugin: item.plugin ?? '' }) : '',
     }
   }),

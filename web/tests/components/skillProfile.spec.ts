@@ -8,6 +8,53 @@ import { analyticsI18n } from '../support/analyticsReads.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
+it.each([
+  ['en', 'Manual use only', 'Plugin · Enabled → Disabled', 'Bundled skills · Disabled → Enabled'],
+  [
+    'ru',
+    'Только ручной вызов',
+    'Плагин · Включён → Выключен',
+    'Набор встроенных навыков · Выключен → Включён',
+  ],
+] as const)(
+  'previews the group switch separately from individual restrictions in %s',
+  async (locale, manual, plugin, bundle) => {
+    const answer = profileAnswer('sample')
+    const codex = answer.profile.clients[1]
+    const first = codex?.entries[0]
+    if (!codex || !first) throw new Error('Expected the Codex installations')
+    codex.entries = [
+      {
+        ...first,
+        state: 'off',
+        source: 'bundled',
+        location: 'skills/.system/write/SKILL.md',
+        rule: 'project',
+      },
+    ]
+    const reading = vi.fn<typeof fetch>().mockResolvedValue(Response.json(answer))
+    vi.stubGlobal('fetch', reading)
+    const panel = mount(ContextSkillProfile, {
+      props: { project: 'sample', anew: false, read: { status: 'failed' } },
+      global: { plugins: [analyticsI18n(locale)] },
+    })
+    try {
+      await panel.get('button[aria-expanded]').trigger('click')
+      await flushPromises()
+      const claudeList = panel.get('ul[aria-label="Claude Code"]')
+      await claudeList.get('button').trigger('click')
+      expect(claudeList.text()).toContain(manual)
+      expect(claudeList.get('[role="status"]').text()).toContain(plugin)
+      const codexList = panel.get('ul[aria-label="Codex"]')
+      await codexList.get('button').trigger('click')
+      expect(codexList.get('[role="status"]').text()).toContain(bundle)
+      expect(reading).toHaveBeenCalledTimes(1)
+    } finally {
+      panel.unmount()
+    }
+  },
+)
+
 it('discards a late reply from the previous project even if the client ignores cancellation', async () => {
   const earlier = Promise.withResolvers<Response>()
   const latest = profileAnswer('next')
