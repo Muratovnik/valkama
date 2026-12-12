@@ -96,19 +96,52 @@ class TokenTests(Case):
         self.assertAlmostEqual((104 * 4 + 26 * 20) / 1e6, cost)
         self.assert_parts_add_up()
 
+    def test_a_named_request_can_grow_without_a_model_and_name_it_again(self) -> None:
+        run = self.session()
+        self.ticks((0, HOUR))
+        run.prompt(0)
+        spent = advised(run.model)
+        spent["output_tokens"] = spent["iterations"][0]["output_tokens"] = 2
+        run.reply(1, request="m1", spent=spent)
+        self.read()
+        self.assertEqual(22, self.tokens("output_tokens"))
+        initial_cost = sum(row["estimated_api_cost_usd"] or 0 for row in self.segments())
+
+        unnamed = usage(input_tokens=4, read=0, write_5m=0, output=6)
+        run.reply(2, message={"id": "m1", "role": "assistant", "usage": unnamed})
+        self.read()
+        self.assertEqual(26, self.tokens("output_tokens"))
+        self.assertEqual(
+            initial_cost, sum(row["estimated_api_cost_usd"] or 0 for row in self.segments())
+        )
+
+        spent["output_tokens"] = spent["iterations"][0]["output_tokens"] = 7
+        run.end_turn(3, request="m1", spent=spent)
+        self.read()
+        self.assertEqual(104, self.tokens("input_tokens"))
+        self.assertEqual(27, self.tokens("output_tokens"))
+        rows = self.segments()
+        unnamed_rows = [row for row in rows if not row["model"] and row["output_tokens"]]
+        self.assertEqual([4], [row["output_tokens"] for row in unnamed_rows])
+        self.assertEqual([None], [row["estimated_api_cost_usd"] for row in unnamed_rows])
+        cost = sum(row["estimated_api_cost_usd"] or 0 for row in rows)
+        self.assertAlmostEqual((104 * 4 + 27 * 20) / 1e6, cost)
+        self.assert_parts_add_up()
+
     def test_named_models_keep_their_own_usage_within_and_across_requests(self) -> None:
         run = self.session()
         self.ticks((0, HOUR))
         run.prompt(0)
         run.reply(1, request="m1", spent=usage(output=2))
-        run.reply(2, request="m1", model="claude-sonnet-5-5", spent=usage(output=6))
+        run.reply(1.5, message={"id": "m1", "role": "assistant", "usage": usage(output=6)})
+        run.reply(2, request="m1", model="claude-sonnet-5-5", spent=usage(output=7))
         run.end_turn(3, request="m2", model="claude-sonnet-5-5", spent=usage(output=3))
         self.read()
         by_model: dict[str, int] = {}
         for row in self.segments():
             model = row["model"]
             by_model[model] = by_model.get(model, 0) + (row["output_tokens"] or 0)
-        self.assertEqual({run.model: 2, "claude-sonnet-5-5": 9}, by_model)
+        self.assertEqual({run.model: 2, "": 4, "claude-sonnet-5-5": 10}, by_model)
 
     def test_a_resume_writing_old_records_again_adds_nothing(self) -> None:
         run = self.session()
