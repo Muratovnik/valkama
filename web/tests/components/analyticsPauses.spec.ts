@@ -349,6 +349,37 @@ describe('the pauses section', () => {
     )
   })
 
+  it('keeps a confirmed zero and shows the failure of its refresh', async () => {
+    let failing = false
+    stubAnalyticsReads(usage, undefined, () =>
+      failing ? { status: 500 } : pausesAnswer(pausesOf([])),
+    )
+    const page = await mountAnalytics({ routeState: { by: 'pauses' } })
+    expect(page.find('[data-note="failed-again"]').exists()).toBe(false)
+    failing = true
+    await page.get('.analytics-refresh').trigger('click')
+    await flushPromises()
+    expect(page.get('.pauses-panel .empty-title').text()).toBe(
+      'No model request followed a pause in this period.',
+    )
+    expect(page.get('[data-note="failed-again"]').attributes('role')).toBe('status')
+  })
+
+  it('says how many transcripts were unavailable with and without matching requests', async () => {
+    const partial = { ...PAUSES, runs: { read: 3, missing: 2 } }
+    stubAnalyticsReads(usage, undefined, () => pausesAnswer(partial))
+    const page = await mountAnalytics({ routeState: { by: 'pauses' } }, 'ru')
+    expect(environments(page)).toHaveLength(2)
+    const missing = () => page.get('[data-note="missing-transcripts"]').text()
+    expect(missing()).toBe('Недоступны 2 переписки.')
+    await chooseWait(page, 'Разбудки')
+    expect(environments(page)).toHaveLength(0)
+    expect(missing()).toBe('Недоступны 2 переписки.')
+    expect(page.get('[data-note="no-requests"]').text()).toBe(
+      'В прочитанных переписках нет подходящих запросов.',
+    )
+  })
+
   it('shows no tables of the space before when the read of a new space fails', async () => {
     stubAnalyticsReads(usage, undefined, (query) =>
       query.get('space') === 'BETA' ? { status: 500 } : pausesAnswer(PAUSES),

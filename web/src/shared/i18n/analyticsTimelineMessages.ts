@@ -23,13 +23,21 @@ export const analyticsTimelineMessages = {
     invalidScope: 'Enter the IDs or references for this scope',
     noPeriod: 'Choose a period with a start and an end',
     readFailed: 'The timeline could not load',
+    selectionRejected:
+      'This scope could not be opened. Check the ID or reference, or choose another scope.',
     retry: 'Try again',
     unavailable: '{count} run unavailable | {count} runs unavailable',
     selectedCall: 'Selected call: {tool}',
     selectedCallUnavailable: 'The selected call is unavailable in this read.',
     waitingRuns: '{count} run awaiting processing | {count} runs awaiting processing',
+    recordingLimits: {
+      note: 'Codex does not record {limits} for the timeline.',
+      hook_durations: 'hook durations',
+      permission_waits: 'permission waits',
+      background_work: 'background work',
+    },
     omittedCalls:
-      '{count} call omitted at this resolution | {count} calls omitted at this resolution',
+      '{count} call left out of this read. Zoom shows only loaded calls. | {count} calls left out of this read. Zoom shows only loaded calls.',
     unreadTime: 'Agent time without timeline measurements: {seconds} s',
     extraTracks: '{count} more track | {count} more tracks',
     agentTrack: 'Subagent {id}',
@@ -103,6 +111,7 @@ export const analyticsTimelineMessages = {
       question: 'Open question',
       idle: 'Held without work',
       unknown: 'Unavailable',
+      accepted: 'Accepted',
       inState: 'in this state {span}',
     },
     column: {
@@ -126,6 +135,8 @@ export const analyticsTimelineMessages = {
     invalidScope: 'Укажите идентификаторы или номера для выбранного охвата',
     noPeriod: 'Укажите начало и конец периода',
     readFailed: 'Шкала не загрузилась',
+    selectionRejected:
+      'Не удалось открыть выбранный охват. Проверьте идентификатор или номер либо выберите другой охват.',
     retry: 'Повторить',
     unavailable:
       '{count} прогон недоступен | {count} прогона недоступны | {count} прогонов недоступно',
@@ -133,8 +144,14 @@ export const analyticsTimelineMessages = {
     selectedCallUnavailable: 'Выбранный вызов недоступен в этом отчёте.',
     waitingRuns:
       '{count} прогон ожидает обработки | {count} прогона ожидают обработки | {count} прогонов ожидают обработки',
+    recordingLimits: {
+      note: 'На шкале Codex отсутствуют сведения о следующем: {limits}.',
+      hook_durations: 'длительность хуков',
+      permission_waits: 'ожидание разрешений',
+      background_work: 'фоновая работа',
+    },
     omittedCalls:
-      'При этом разрешении скрыт {count} вызов | При этом разрешении скрыто {count} вызова | При этом разрешении скрыто {count} вызовов',
+      'В этот отчёт не попал {count} вызов. При приближении видны только загруженные вызовы. | В этот отчёт не попали {count} вызова. При приближении видны только загруженные вызовы. | В этот отчёт не попали {count} вызовов. При приближении видны только загруженные вызовы.',
     unreadTime: 'Время агентов, которое не удалось отобразить на шкале: {seconds} с',
     extraTracks: 'Ещё {count} дорожка | Ещё {count} дорожки | Ещё {count} дорожек',
     agentTrack: 'Субагент {id}',
@@ -208,6 +225,7 @@ export const analyticsTimelineMessages = {
       question: 'Открытый вопрос',
       idle: 'Захват без работы',
       unknown: 'Нет сведений',
+      accepted: 'Принято',
       inState: 'в состоянии {span}',
     },
     column: {

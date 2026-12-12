@@ -368,8 +368,8 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
   font: var(--font-strong);
 }
 
-.thread-meta :deep(.session-author .rich-reference) {
-  color: var(--color-text-muted);
+.thread-meta {
+  --session-author-ink: var(--color-text-muted);
 }
 
 .thread-text {

@@ -280,6 +280,14 @@ const distributionHeading = computed(() =>
         :options="waits"
       />
     </template>
+    <p
+      v-if="failedAgain"
+      class="pauses-panel-note"
+      data-note="failed-again"
+      role="status"
+    >
+      {{ t('analytics.pauses.failedAgain') }}
+    </p>
     <PlatformStatePanel
       :state="state"
       :wait-detail="progress"
@@ -287,11 +295,17 @@ const distributionHeading = computed(() =>
     >
       <template #default="{ payload }">
         <p
-          v-if="failedAgain"
+          v-if="payload.runs.missing"
           class="pauses-panel-note"
-          data-note="failed-again"
+          data-note="missing-transcripts"
         >
-          {{ t('analytics.pauses.failedAgain') }}
+          {{
+            t(
+              'analytics.pauses.missingTranscripts',
+              { count: count(payload.runs.missing) },
+              payload.runs.missing,
+            )
+          }}
         </p>
         <DataEmptyState
           v-if="!tables.length"

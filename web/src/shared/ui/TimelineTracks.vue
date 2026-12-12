@@ -73,6 +73,8 @@ const props = withDefaults(
     now: number
     scope: Span
     tracks: readonly TimelineTrack[]
+    /** A coverage note that also replaces the empty-state title while no run is ready. */
+    awaiting?: string
     /** The share of runs read again so far, from 0 to 1, while a reread runs; null once all are. */
     counted?: number | null
     /** Folds of the whole read, including tracks beyond the displayed limit. */
@@ -392,13 +394,13 @@ const empty = computed(
         (segment.end ?? props.now) > props.scope.start && segment.start < props.scope.end,
     ),
 )
-const countedWords = computed(() =>
-  props.counted === null
-    ? ''
-    : t('analytics.timeline.counted', {
-        share: n(props.counted, { style: 'percent', maximumFractionDigits: 0 }),
-      }),
-)
+const countedWords = computed(() => {
+  if (props.awaiting) return props.awaiting
+  if (props.counted === null) return ''
+  return t('analytics.timeline.counted', {
+    share: n(props.counted, { style: 'percent', maximumFractionDigits: 0 }),
+  })
+})
 const PLACEHOLDERS = 3
 
 const shownState = computed(() => {
@@ -452,7 +454,7 @@ const { height: headHeight } = useElementSize(head)
   >
     <DataEmptyState
       v-if="empty"
-      :title="t('analytics.timeline.empty')"
+      :title="awaiting ?? t('analytics.timeline.empty')"
       compact
     />
     <div

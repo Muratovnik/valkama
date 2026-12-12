@@ -99,6 +99,8 @@ interface ProjectionOptions {
    * it; without that every frame gets `FRAME_HEADER`.
    */
   measured?: boolean
+  /** The workspace's whole-space choice, retained across view changes. */
+  spaceShowDone?: Ref<boolean>
   /** The branch the card pinned, which stays lit while it is let go. */
   branch?: () => ReadonlySet<string> | null
 }
@@ -113,6 +115,7 @@ export type GraphProjection = {
   /** The drawn frames, with today's counts. */
   frames: ComputedRef<PlacedFrame[]>
   hiddenDone: ComputedRef<number>
+  includesOtherSpaces: ComputedRef<boolean>
   /**
    * The card in hand, whose lineage the field lights when no branch is pinned: the one the
    * keyboard stands on, else the one open in the side panel while it is drawn as a card.
@@ -173,7 +176,12 @@ export function useGraphProjection(
   selected: () => string | null = () => null,
   options: ProjectionOptions = {},
 ): GraphProjection {
-  const { branch = () => null, chainShowDone = ref(false), measured = false } = options
+  const {
+    branch = () => null,
+    chainShowDone = ref(false),
+    spaceShowDone = ref(false),
+    measured = false,
+  } = options
   const headers = shallowRef<MeasuredHeaders | null>(null)
   /**
    * Whether closed work is drawn, held once for the space and once for the
@@ -183,7 +191,6 @@ export function useGraphProjection(
    * The chain's flag is the host's — the address keeps it beside the chain, and
    * drops it when the chain is left or another named.
    */
-  const spaceShowDone = ref(false)
   const inChain = () => input().scopeKind === 'chain'
   const showDone = computed({
     get: () => (inChain() ? chainShowDone.value : spaceShowDone.value),
@@ -453,6 +460,9 @@ export function useGraphProjection(
     drawn,
     emptyOpen,
     emptySpace,
+    includesOtherSpaces: computed(
+      () => !inChain() && Boolean(source.value?.nodes.some((node) => node.other_space)),
+    ),
     failed,
     focusSet,
     inHand,

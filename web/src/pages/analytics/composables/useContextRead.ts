@@ -82,7 +82,7 @@ export function useContextRead(options: {
       read.value = { status: 'no-period' }
       shownFor = null
       anew.value = false
-      return
+      return null
     }
     const controller = new AbortController()
     reading = controller
@@ -100,7 +100,7 @@ export function useContextRead(options: {
         },
         controller.signal,
       )
-      if (controller.signal.aborted) return
+      if (controller.signal.aborted) return null
       anew.value = false
       read.value = {
         status: 'ready',
@@ -110,8 +110,9 @@ export function useContextRead(options: {
         failedAgain: false,
       }
       shownFor = key
+      return true
     } catch {
-      if (controller.signal.aborted) return
+      if (controller.signal.aborted) return null
       anew.value = false
       // A refresh that fails keeps what it would have replaced; a read of another view does not,
       // or its figures would stand under the new period's or filter's name.
@@ -121,6 +122,7 @@ export function useContextRead(options: {
         read.value = { status: 'failed' }
         shownFor = null
       }
+      return false
     }
   }
 

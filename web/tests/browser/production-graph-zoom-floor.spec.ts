@@ -22,6 +22,8 @@ import { blockLiveSpace } from './served/graphs.ts'
 import { test } from './test.ts'
 
 const ZOOM_IN = 'Zoom in'
+const PHONE_FIT = 'Fit stops where its cards still read. Drag to see the rest.'
+const OVERVIEW_FIT = 'Fitting the whole graph shrinks card text. Zoom in to read titles.'
 
 async function wheelOut(page: Page, control: boolean) {
   const flow = await page.locator('.graph-flow').boundingBox()
@@ -116,9 +118,13 @@ test('at 390px the camera stops where a card’s smallest text reads, and «Fit 
   await expect(zoomOutButton(page)).toBeDisabled()
   const fit = page.getByRole('button', { name: 'Fit whole graph', exact: true })
   await expect(fit).toBeEnabled()
-  await expect(fit).toHaveAccessibleDescription(/stops where its cards still read/u)
+  await expect(fit).toHaveAccessibleDescription(PHONE_FIT)
+  await expect(page.getByText(PHONE_FIT, { exact: true })).toBeVisible()
   await fit.focus()
-  await shoot(page, info, 'graph-390-zoom-floor-fit-hint')
+  await fit.press('Enter')
+  expect(await settledZoom(page)).toBe(whole)
+  await expect(page.getByText(PHONE_FIT, { exact: true })).toBeVisible()
+  await shoot(page, info, 'graph-390-zoom-floor-visible-status')
 
   // The fit shows the drawing from its beginning: nothing drawn lies above or left of the
   // field, and the rest is a pan away to the right and below.
@@ -143,6 +149,10 @@ test('at 390px the camera stops where a card’s smallest text reads, and «Fit 
   await zoomOutToTheLimit(page)
   await expect.poll(async () => await zoomNow(page)).toBe(whole)
   await expect(zoomOutButton(page)).toBeDisabled()
+  const go = page.getByRole('button', { name: 'Go to a node', exact: true })
+  await go.focus()
+  await go.press('Enter')
+  await expect(page.locator('.flow-node-card:focus')).toBeVisible()
 })
 
 test('at 1280px the fit is the whole field, as before: further out than a phone’s floor, every card in sight', async ({
@@ -154,7 +164,8 @@ test('at 1280px the fit is the whole field, as before: further out than a phone�
   const { smallest, floor } = await cardText(page, whole)
   expect(smallest).toBeLessThan(floor)
   const fit = page.getByRole('button', { name: 'Fit whole graph', exact: true })
-  await expect(fit).not.toHaveAttribute('aria-describedby', /./u)
+  await expect(fit).toHaveAccessibleDescription(OVERVIEW_FIT)
+  await expect(page.getByText(OVERVIEW_FIT, { exact: true })).toBeVisible()
   const field = await fieldBox(page)
   for (const node of await nodeBoxes(page)) {
     expect(node.left).toBeGreaterThanOrEqual(field.left - 0.5)
@@ -162,6 +173,13 @@ test('at 1280px the fit is the whole field, as before: further out than a phone�
     expect(node.top).toBeGreaterThanOrEqual(field.top - 0.5)
     expect(node.bottom).toBeLessThanOrEqual(field.bottom + 0.5)
   }
+  const go = page.getByRole('button', { name: 'Go to a node', exact: true })
+  await go.focus()
+  await go.press('Enter')
+  const focused = page.locator('.flow-node-card:focus')
+  await expect(focused).toBeVisible()
+  await expect(focused).not.toHaveClass(/overview/u)
+  await expect.poll(() => zoomNow(page)).toBeGreaterThanOrEqual(1)
 })
 
 for (const width of [1500]) {

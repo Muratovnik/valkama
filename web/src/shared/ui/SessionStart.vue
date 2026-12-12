@@ -76,6 +76,8 @@ provideReferenceLinks((reference, parent) => {
 }
 
 .session-author {
+  --rich-reference-ink: var(--session-author-ink, var(--color-accent));
+
   font-family: inherit;
   white-space: normal;
 }

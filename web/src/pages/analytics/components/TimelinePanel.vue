@@ -10,7 +10,7 @@ import TimelineScopeSelect from '@/pages/analytics/components/TimelineScopeSelec
 import { periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
 import type { AnalyticsView, TimelineSelection } from '@/shared/api/analyticsAddress.ts'
-import { fetchTimeline } from '@/shared/api/analyticsTimelineApi.ts'
+import { fetchTimeline, TimelineSelectionRejected } from '@/shared/api/analyticsTimelineApi.ts'
 import type { TimelineRead } from '@/shared/api/analyticsTimelineApi.ts'
 import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
@@ -26,7 +26,7 @@ const props = defineProps<{
   space?: string | null
 }>()
 const emit = defineEmits<{ selection: [selection: TimelineSelection | undefined] }>()
-const { d, n, t } = useI18n()
+const { d, locale, n, t, te } = useI18n()
 reportAnalyticsUse('timeline_open')
 const resolveReference = useReferenceLinks()
 const heading = computed(() => t('analytics.timeline.section'))
@@ -34,7 +34,7 @@ const frame = ref<HTMLElement | null>(null)
 const { width } = useElementSize(frame)
 const resolution = computed(() => Math.min(4096, Math.ceil(width.value / 128) * 128))
 const reading = ref(false)
-const failed = ref(false)
+const failure = ref<'selection' | 'read' | null>(null)
 const noPeriod = ref(false)
 const reload = ref(0)
 const data = shallowRef<TimelineRead | null>(null)
@@ -54,7 +54,7 @@ watch(
   async ([key], previous, cleanup) => {
     const selection = props.view.timeline
     if (key !== previous?.[0]) data.value = null
-    failed.value = false
+    failure.value = null
     noPeriod.value = false
     reading.value = false
     if (!selection || !resolution.value) return
@@ -79,8 +79,9 @@ watch(
         controller.signal,
       )
       if (!controller.signal.aborted) data.value = timeline
-    } catch {
-      if (!controller.signal.aborted) failed.value = true
+    } catch (error) {
+      if (!controller.signal.aborted)
+        failure.value = error instanceof TimelineSelectionRejected ? 'selection' : 'read'
     } finally {
       if (!controller.signal.aborted) reading.value = false
     }
@@ -92,8 +93,12 @@ const scope = computed(() =>
     ? { start: Date.parse(data.value.from), end: Date.parse(data.value.to) }
     : { start: now.value - 3_600_000, end: now.value },
 )
-const chosenMoment = computed(() =>
-  props.view.timelineMoment ? Date.parse(props.view.timelineMoment) : undefined,
+const chosenMoment = computed(() => {
+  const at = Date.parse(props.view.timelineMoment ?? '')
+  return data.value && at >= scope.value.start && at < scope.value.end ? at : undefined
+})
+const focus = computed(() =>
+  props.view.timelineMoment && chosenMoment.value === undefined ? null : props.view.timeline?.focus,
 )
 const tracks = computed<TimelineTrack[]>(() => {
   const timeline = data.value
@@ -108,9 +113,9 @@ const tracks = computed<TimelineTrack[]>(() => {
         }),
     parentId: track.parent_id,
     selected: Boolean(
-      props.view.timeline?.focus &&
-      track.session_id === props.view.timeline.references[0] &&
-      track.agent_id === props.view.timeline.focus.agentId,
+      focus.value &&
+      track.session_id === props.view.timeline?.references[0] &&
+      track.agent_id === focus.value.agentId,
     ),
     segments: track.segments.map((one) => ({
       start: one.start,
@@ -131,7 +136,7 @@ const tracks = computed<TimelineTrack[]>(() => {
       program: one.program,
       heldSeconds: one.held,
       heldBackgroundSeconds: one.held_background,
-      selected: one.id === props.view.timeline?.focus?.callId,
+      selected: one.id === focus.value?.callId,
       ranSeconds: one.ran,
     })),
   }))
@@ -144,7 +149,7 @@ const strips = computed<StripRow[]>(() => {
     const card = timeline.items[item.work_item_id]
     const rows = [
       ['claim', item.holders.map((span) => ({ ...span, label: span.holder }))],
-      ['state', item.states.map((span) => ({ ...span, label: span.category }))],
+      ['state', item.states.map((span) => ({ ...span, label: categoryName(span.category) }))],
       ['question', item.questions.map((span) => ({ ...span, label: null }))],
       ['idle', item.held_idle.map((span) => ({ ...span, label: span.holder }))],
     ] as const
@@ -183,13 +188,24 @@ const strips = computed<StripRow[]>(() => {
       : lanes
   })
 })
+function categoryName(category: string | null) {
+  if (category === 'container') return t('analytics.timeline.strip.accepted')
+  const key = `workItem.category.${category}`
+  return category && te(key) ? t(key) : t('analytics.timeline.strip.unknown')
+}
 const waiting = computed(() => data.value?.coverage.unavailable.waiting ?? 0)
+const waitingWords = computed(() =>
+  t('analytics.timeline.waitingRuns', { count: n(waiting.value) }, waiting.value),
+)
+const awaiting = computed(() =>
+  waiting.value > 0 && data.value?.coverage.current === 0 ? waitingWords.value : undefined,
+)
 const unavailable = computed(() => {
   const coverage = data.value?.coverage
   return coverage ? Math.max(0, coverage.total - coverage.current - waiting.value) : 0
 })
 const counted = computed(() =>
-  waiting.value && data.value
+  waiting.value && data.value && !awaiting.value
     ? data.value.coverage.current / (data.value.coverage.current + waiting.value)
     : null,
 )
@@ -199,6 +215,14 @@ const selectedCall = computed(() =>
 const omittedCalls = computed(
   () => data.value?.tracks.reduce((sum, track) => sum + track.calls_outside_resolution, 0) ?? 0,
 )
+const recordingLimits = computed(() => {
+  const limits = data.value?.client_limits.codex ?? []
+  const labels = [...new Set(limits)]
+    .map((limit) => `analytics.timeline.recordingLimits.${limit}`)
+    .filter((key) => te(key))
+    .map((key) => t(key))
+  return new Intl.ListFormat(locale.value).format(labels)
+})
 const unreadTime = computed(() => data.value?.unread_agent_seconds ?? 0)
 const extra = computed(() => data.value?.more_tracks.count ?? 0)
 const open = (reference: string) =>
@@ -231,8 +255,15 @@ const open = (reference: string) =>
         :title="t('analytics.timeline.noPeriod')"
         compact
       />
+      <p
+        v-if="failure === 'selection'"
+        class="timeline-coverage"
+        role="status"
+      >
+        {{ t('analytics.timeline.selectionRejected') }}
+      </p>
       <div
-        v-if="failed"
+        v-if="failure === 'read'"
         role="status"
       >
         <span>{{ t('analytics.timeline.readFailed') }}</span>
@@ -253,6 +284,7 @@ const open = (reference: string) =>
         :strip="strips"
         :idle="data?.idle_folds"
         :counted="counted"
+        :awaiting="awaiting"
         :loading="reading && !data"
         :moment="chosenMoment"
         @open="open"
@@ -262,19 +294,26 @@ const open = (reference: string) =>
         class="timeline-coverage"
         data-part="timeline-moment"
       >
-        {{ t('analytics.waits.moment', { time: d(chosenMoment, 'clock') }) }}
+        {{ t('analytics.waits.moment', { time: d(chosenMoment, 'activity') }) }}
         <span v-if="selectedCall">
           · {{ t('analytics.timeline.selectedCall', { tool: selectedCall.tool }) }}</span
         >
-        <span v-else-if="data && view.timeline?.focus?.callId">
+        <span v-else-if="focus?.callId">
           · {{ t('analytics.timeline.selectedCallUnavailable') }}</span
         >
       </p>
       <p
-        v-if="waiting"
+        v-if="waiting && !awaiting"
         class="timeline-coverage"
       >
-        {{ t('analytics.timeline.waitingRuns', { count: waiting }, waiting) }}
+        {{ waitingWords }}
+      </p>
+      <p
+        v-if="recordingLimits"
+        class="timeline-coverage"
+        data-note="recording-limits"
+      >
+        {{ t('analytics.timeline.recordingLimits.note', { limits: recordingLimits }) }}
       </p>
       <p
         v-if="omittedCalls"

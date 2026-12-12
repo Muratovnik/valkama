@@ -62,7 +62,7 @@ export function useVolumesRead(options: {
       pending.value = false
       shownKey = null
       state.value = uiEmpty('volumes.incomplete')
-      return
+      return null
     }
     const key = JSON.stringify(options.view())
     pending.value = drawn() !== null && key !== shownKey
@@ -70,17 +70,19 @@ export function useVolumesRead(options: {
     reading.value = true
     try {
       const volumes = await readVolumes(wanted, asked.signal)
-      if (asked.signal.aborted) return
+      if (asked.signal.aborted) return null
       pending.value = false
       shownKey = key
       state.value = holdsWork(volumes) ? uiReady(volumes) : uiEmpty('volumes.empty')
+      return true
     } catch {
-      if (asked.signal.aborted) return
+      if (asked.signal.aborted) return null
       pending.value = false
       const kept = key === shownKey ? drawn() : null
       state.value = kept
         ? uiDegraded(kept, new Date().toISOString(), 'volumes.refreshFailed')
         : uiError('volumes.failed')
+      return false
     } finally {
       if (!asked.signal.aborted) reading.value = false
     }

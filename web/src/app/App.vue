@@ -142,11 +142,12 @@ const {
     await nextTick()
     if (!['empty', 'ready'].includes(contextState.value.status))
       throw new Error('Context refresh failed')
-    await moduleStage.value?.refresh()
+    return (await moduleStage.value?.refresh()) ?? 'context'
   },
   text: {
     failure: localizedFailure,
-    refreshed: () => t('refresh.done'),
+    refreshed: (scope) => t(`refresh.done.${scope}`),
+    surfaceFailed: () => t('refresh.surfaceFailed'),
   },
 })
 
@@ -283,7 +284,9 @@ const { primaryWriteScopeId } = useShellSpaceWindow({
   contextReady,
   scope: operatingScope,
   loadContext,
-  refresh: () => moduleStage.value?.refresh(),
+  refresh: async () => {
+    await moduleStage.value?.refresh()
+  },
   switchScope,
 })
 

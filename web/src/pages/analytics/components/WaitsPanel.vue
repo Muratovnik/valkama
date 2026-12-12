@@ -94,17 +94,20 @@ function chooseGroup(value: string) {
   if (group) grouping.value = group
 }
 
-const seconds = (value: number | null) =>
-  value === null
-    ? '—'
-    : t('analytics.waits.seconds', { value: n(value, { maximumFractionDigits: 3 }) })
+const exactSeconds = ref(false)
+const seconds = (value: number) =>
+  t('analytics.waits.seconds', { value: n(value, { maximumFractionDigits: 6 }) })
+function elapsedWords(value: number | null) {
+  if (value === null) return '—'
+  return value >= 60 && !exactSeconds.value ? words.duration(value) : seconds(value)
+}
 const stateName = (state: string) => t(`analytics.timeline.states.${state}`)
 const stateRows = computed(() =>
   Object.entries(data.value?.seconds_by_state ?? {}).map(([state, elapsed]) => ({
     key: state,
     label: stateName(state),
     value: elapsed,
-    valueText: elapsed >= 60 ? words.duration(elapsed) : seconds(elapsed),
+    valueText: elapsedWords(elapsed),
     detail: seconds(elapsed),
   })),
 )
@@ -122,7 +125,7 @@ const measuredCount = (group: WaitReport['groups'][number]) =>
     ? n(group.count)
     : t('analytics.waits.measured', { measured: n(group.holding_measured), total: n(group.count) })
 const exampleLabel = (example: WaitExample) =>
-  `${seconds(example.held)} · ${d(new Date(example.at), 'clock')}`
+  `${elapsedWords(example.held)} · ${d(new Date(example.at), 'activity')}`
 
 /** Give the exact instant a short interval on either side, with a day as a clock-change fallback. */
 function exampleHref(example: WaitExample) {
@@ -188,6 +191,14 @@ function exampleHref(example: WaitExample) {
         >
           {{ t('analytics.waits.coverage', data.coverage) }}
         </p>
+        <VButton
+          v-if="stateRows.length || data.groups.length"
+          variant="text"
+          size="compact"
+          :aria-pressed="exactSeconds"
+          @click="exactSeconds = !exactSeconds"
+          >{{ t('analytics.waits.exactSeconds') }}</VButton
+        >
         <PanelLevel
           v-if="stateRows.length"
           level="group"
@@ -251,19 +262,19 @@ function exampleHref(example: WaitExample) {
                 class="chart-cell"
                 data-numeric="true"
               >
-                {{ seconds(group.held) }}
+                {{ elapsedWords(group.held) }}
               </td>
               <td
                 class="chart-cell"
                 data-numeric="true"
               >
-                {{ seconds(group.held_background) }}
+                {{ elapsedWords(group.held_background) }}
               </td>
               <td
                 class="chart-cell"
                 data-numeric="true"
               >
-                {{ seconds(group.ran) }}
+                {{ elapsedWords(group.ran) }}
               </td>
               <td
                 class="chart-cell"
@@ -275,13 +286,13 @@ function exampleHref(example: WaitExample) {
                 class="chart-cell"
                 data-numeric="true"
               >
-                {{ seconds(group.median) }}
+                {{ elapsedWords(group.median) }}
               </td>
               <td
                 class="chart-cell"
                 data-numeric="true"
               >
-                {{ seconds(group.p90) }}
+                {{ elapsedWords(group.p90) }}
               </td>
               <td
                 class="chart-cell"

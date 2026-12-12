@@ -40,10 +40,11 @@ export type ChainTarget =
  */
 export type ChainRefusal = { kind: 'elsewhere' } | { kind: 'invalid' } | { kind: 'primary' }
 
-/** A first read of the chain the route names that failed, and how. */
+/** A read of the chain the route names that failed, and whether a previous answer stays in view. */
 export interface ChainFailure {
   failure: TypedFailure
   reference: string
+  stale: boolean
 }
 
 /**
@@ -209,10 +210,14 @@ export function usePlanningChainScope(options: ChainScopeOptions) {
       : ''
   }
 
-  function settle(next: WorkItemChain | null, key = '') {
+  function cancelRead() {
     generation += 1
     controller?.abort()
     controller = undefined
+  }
+
+  function settle(next: WorkItemChain | null, key = '') {
+    cancelRead()
     pending.value = false
     failure.value = null
     chain.value = next
@@ -224,7 +229,7 @@ export function usePlanningChainScope(options: ChainScopeOptions) {
     key: string,
     first: boolean,
   ) {
-    settle(chain.value, held.value)
+    cancelRead()
     const request = generation
     controller = new AbortController()
     pending.value = first
@@ -233,10 +238,9 @@ export function usePlanningChainScope(options: ChainScopeOptions) {
       if (request === generation) settle(next, key)
     } catch (error) {
       if (request !== generation) return
+      controller = undefined
       pending.value = false
-      // A re-read that failed keeps the chain drawn; the next movement retries.
-      if (!first) return
-      failure.value = { reference: target.reference, failure: typedFailure(error) }
+      failure.value = { reference: target.reference, failure: typedFailure(error), stale: !first }
     }
   }
 
@@ -296,11 +300,14 @@ export function usePlanningChainScope(options: ChainScopeOptions) {
     }),
     /** True while a chain the route names is read for the first time. */
     pending,
-    /** The first read of the chain the route names failed; the route keeps naming it. */
+    /** The chain could not be read; the route and any previous answer are retained. */
     failure,
-    /** Read the chain the route names again, after a failed first read. */
+    /** Read the current chain again without discarding its last answer. */
     retry: () => {
-      if (failure.value !== null) follow()
+      const target = options.target()
+      if (!failure.value || controller || target.status !== 'chain') return
+      const key = keyOf(target)
+      void read(target, key, key !== held.value)
     },
     /** Hold the card's answer for the target the route is about to name. */
     enter: (next: WorkItemChain) =>

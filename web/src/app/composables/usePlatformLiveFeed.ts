@@ -15,11 +15,18 @@ import { typedFailure } from '@/shared/api/typedFailure.ts'
 import type { TypedFailure } from '@/shared/api/typedFailure.ts'
 import type { SayNotice } from '@/shared/lib/notice.ts'
 export type ConnectionState = 'connecting' | 'live' | 'reconnecting'
+/** The reads that finished after the workspace context was refreshed. */
+export type SurfaceRefresh = 'analytics' | 'context' | 'failed' | 'view'
+
 interface LiveFeedInputs {
   say: SayNotice
-  text: { failure: (failure: TypedFailure) => string; refreshed: () => string }
+  text: {
+    failure: (failure: TypedFailure) => string
+    refreshed: (scope: Exclude<SurfaceRefresh, 'failed'>) => string
+    surfaceFailed: () => string
+  }
   loadContext: () => Promise<void>
-  refreshSurface: () => Promise<void>
+  refreshSurface: () => Promise<SurfaceRefresh>
 }
 export function usePlatformLiveFeed(inputs: LiveFeedInputs) {
   const moduleResource = ref(createResource<readonly ModuleRegistration[]>()) as Ref<
@@ -58,9 +65,10 @@ export function usePlatformLiveFeed(inputs: LiveFeedInputs) {
     refreshing.value = true
     try {
       await Promise.all([loadModules(), inputs.loadContext()])
-      await inputs.refreshSurface()
+      const scope = await inputs.refreshSurface()
       connectionState.value = 'live'
-      inputs.say(inputs.text.refreshed(), 'done')
+      if (scope === 'failed') inputs.say(inputs.text.surfaceFailed(), 'refused')
+      else inputs.say(inputs.text.refreshed(scope), 'done')
     } catch (error) {
       connectionState.value = 'reconnecting'
       inputs.say(inputs.text.failure(typedFailure(error, 'request_failed')), 'refused')

@@ -131,7 +131,7 @@ export function levelFor(
   return tried.find((level) => (needs.get(level) ?? 0) <= room) ?? 'bare'
 }
 
-const urgency = new Map(PRIORITIES.map((priority, index) => [priority, PRIORITIES.length - index]))
+const urgency = new Map(PRIORITIES.map((priority, index) => [priority, index + 1]))
 
 /** Past every name, so the work naming several projects sorts after each project's. */
 const SEVERAL = String.fromCodePoint(0x10_ff_ff)

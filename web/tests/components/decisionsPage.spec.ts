@@ -269,6 +269,28 @@ describe('the Agent decisions page', () => {
     expect(page.text()).toContain('Could not refresh.')
   })
 
+  it('reports a failed refresh to the shell while keeping the complete last answer', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    const double = decisionsDouble(decisionsBack(240, NEWEST))
+    const read = double.read
+    const page = mountPage(double)
+    await flushPromises()
+    expect(rows(page)).toHaveLength(240)
+
+    double.read = (query) => {
+      if (query.get('offset') === '200') throw new Error('second page unavailable')
+      return read(query)
+    }
+    const report = page.getComponent(DecisionsView)
+    expect(await report.vm.refresh()).toBe(false)
+    expect(rows(page)).toHaveLength(240)
+    expect(page.text()).toContain('Could not refresh.')
+
+    double.read = read
+    expect(await report.vm.refresh()).toBe(true)
+    expect(rows(page)).toHaveLength(240)
+  })
+
   it('never serves the old decisions under a new point after a failed read', async () => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const double = decisionsDouble(decisionsBack(30, NEWEST))

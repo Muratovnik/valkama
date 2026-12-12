@@ -38,6 +38,7 @@ const props = defineProps<{
   branch: string | null
   chain: { reference: string; total: number } | null
   hiddenDone: number
+  includesOtherSpaces: boolean
   /** The field draws a key, so the narrow bar has one to offer. */
   keyed: boolean
   openTotal: number
@@ -130,7 +131,15 @@ const hasOptions = computed(() => switchShown.value || props.keyed)
         <slot name="legend" />
       </div>
     </div>
-    <span class="graph-frontier-count">{{ t('graph.frontier', { count: readyCount }) }}</span>
+    <span class="graph-frontier-count">
+      {{ t('graph.frontier', { count: readyCount }) }}
+      <span class="graph-count-basis">{{ t('graph.frontierBasis') }}</span>
+    </span>
+    <span
+      v-if="includesOtherSpaces"
+      class="graph-count-basis graph-count-population"
+      >{{ t('graph.countPopulation') }}</span
+    >
   </div>
 </template>
 
@@ -148,6 +157,15 @@ const hasOptions = computed(() => switchShown.value || props.keyed)
   margin-left: auto;
   color: var(--color-action-primary);
   font: var(--font-line);
+}
+
+.graph-count-basis {
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+}
+
+.graph-count-population {
+  flex-basis: 100%;
 }
 
 /* Wide, the options are the row's own: the button is not needed and the key
@@ -179,7 +197,7 @@ const hasOptions = computed(() => switchShown.value || props.keyed)
   /* Open, the options take the room under the row; the field gives it back when
      they close. A chosen branch takes the row under the chain's chip, the
      options button staying beside the chain's. */
-  .graph-bar:has(:is(.graph-options.open, .graph-branch-chip)) {
+  .graph-bar:has(:is(.graph-options.open, .graph-branch-chip, .graph-count-population)) {
     flex-wrap: wrap;
   }
 

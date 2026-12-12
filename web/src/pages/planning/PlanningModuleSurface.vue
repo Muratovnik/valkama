@@ -482,14 +482,17 @@ function openFromPage(reference: string) {
 const setView = (mode: PlanningViewMode) => emit('state', { ...props.route.state, view: mode })
 
 /**
- * A move on the board: a transition when the tile changed state, a placement
- * when it only changed place, and the workflow decides whether a transition is
- * allowed. A refused move is reported and the space re-read, so the tile goes
+ * A move on the board changes state according to the workflow.
+ * A refused move is reported and the space re-read, so the tile goes
  * back to where the store still says it is rather than lying about the drop.
  * `shownModel` is the space with the moves still on their way drawn in, which is
  * what the views read.
  */
-const { model: shownModel, place: placeItem } = usePlanningMoves({
+const {
+  confirmed: confirmedBoardMoves,
+  model: shownModel,
+  place: placeItem,
+} = usePlanningMoves({
   model,
   notice: (message) => emit('notice', message),
   requestMove: (move) => panel.value?.requestMove(move),
@@ -562,6 +565,7 @@ defineExpose({ openComposer, refresh, selectedId, writable })
       :chain-failure="chainFailure"
       :graph-focus="chainShown"
       :grouping="grouping"
+      :confirmed-board-moves="confirmedBoardMoves"
       :selected-id="selectedId"
       :stale="stale"
       :version="version"

@@ -2,6 +2,7 @@
 import { TIMELINE_SCOPES } from '@/shared/api/analyticsAddress.ts'
 import type { TimelineSelection } from '@/shared/api/analyticsAddress.ts'
 import { parseContract, strictObject, z } from '@/shared/api/contract.ts'
+import { readRefusal } from '@/shared/api/planningRefusal.ts'
 import { invalid } from '@/shared/api/platformApiGuards.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
 import type { TimelineState } from '@/shared/ui/timelineGeometry.ts'
@@ -103,6 +104,9 @@ const answer = strictObject({
 
 export type TimelineRead = z.infer<typeof timeline>
 
+/** The service refused the scope; repeating the same query cannot correct it. */
+export class TimelineSelectionRejected extends Error {}
+
 function validateTimelineAnswer(payload: unknown): TimelineRead {
   return parseContract(answer, payload, 'analytics.timeline', invalid).timeline
 }
@@ -140,6 +144,8 @@ export async function fetchTimeline(
     if (focus.callId) parameters.set('call', focus.callId)
   }
   const { response, payload } = await readJsonResponse(`${path}?${parameters}`, { signal })
+  if (response.status === 400 && readRefusal(payload)?.error.code === 'invalid_request')
+    throw new TimelineSelectionRejected()
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`)
   return validateTimelineAnswer(payload)
 }

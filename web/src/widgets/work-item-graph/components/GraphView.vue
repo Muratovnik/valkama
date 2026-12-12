@@ -97,6 +97,7 @@ const props = defineProps<{
 const emit = defineEmits<{ 'exit-branch': []; 'exit-chain': []; 'open': [reference: string] }>()
 /** Whether a chain's closed members are drawn; the host keeps it in the address. */
 const showClosed = defineModel<boolean>('showClosed', { default: false })
+const spaceShowDone = defineModel<boolean>('spaceShowDone', { default: false })
 
 const { t } = useI18n()
 
@@ -107,6 +108,7 @@ const {
   emptySpace,
   focusSet,
   hiddenDone,
+  includesOtherSpaces,
   inHand,
   live,
   measure,
@@ -135,7 +137,12 @@ const {
     version: props.version,
   }),
   () => props.selectedId ?? null,
-  { branch: () => branchFrame.value?.ids ?? null, chainShowDone: showClosed, measured: true },
+  {
+    branch: () => branchFrame.value?.ids ?? null,
+    chainShowDone: showClosed,
+    spaceShowDone,
+    measured: true,
+  },
 )
 
 /** Whether a drawing is on the field: a layout over it runs in the background. */
@@ -223,11 +230,14 @@ const {
   farDash,
   far,
   fitted,
+  fitPartial,
+  fitSmallText,
   fitWhole,
   holdFrame,
   minZoom,
   overview,
   onFlowInit,
+  readNode,
   reveal,
 } = useGraphCamera({
   branch: () => branchFrame.value,
@@ -296,6 +306,7 @@ const strip = useTemplateRef<HTMLElement>('strip')
 const stripHold = useHeldHeight(strip, pending)
 
 const {
+  focusNode,
   isTabStop,
   onFocus: keyboardFocus,
   onKeydown,
@@ -310,6 +321,11 @@ const {
   placed,
   reveal,
 })
+
+async function goToReadableNode() {
+  const target = await readNode()
+  if (target !== null) await focusNode(target)
+}
 
 function onNodeClick(id: string) {
   // Mouse and keyboard activation both arrive once through Vue Flow. A frame's
@@ -385,6 +401,7 @@ function toggleFrame(frameId: string) {
       :branch="branchChip"
       :open-total="openTotal"
       :hidden-done="hiddenDone"
+      :includes-other-spaces="includesOtherSpaces"
       :ready-count="ready.length"
       :keyed="keyed"
       @exit-chain="emit('exit-chain')"
@@ -519,7 +536,12 @@ function toggleFrame(frameId: string) {
           />
         </template>
       </GraphField>
-      <GraphControls @fit="fitWhole" />
+      <GraphControls
+        :partial="fitted && fitPartial"
+        :overview="fitted && fitSmallText"
+        @fit="fitWhole"
+        @read-node="goToReadableNode"
+      />
       <GraphFrameHeads
         v-if="projected"
         :projection="projected"

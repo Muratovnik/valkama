@@ -59,7 +59,7 @@ export function useDecisionsRead(options: {
       pending.value = false
       shownKey = null
       state.value = uiEmpty('decisions.incomplete')
-      return
+      return null
     }
     const key = JSON.stringify(options.view())
     const again = key === shownKey && drawn() !== null
@@ -80,9 +80,11 @@ export function useDecisionsRead(options: {
           show(page.items, page.total, page.items.length < Math.min(page.total, MOST))
         },
       })
-      if (!asked.signal.aborted) show(whole.items, whole.total, false)
+      if (asked.signal.aborted) return null
+      show(whole.items, whole.total, false)
+      return true
     } catch {
-      if (asked.signal.aborted) return
+      if (asked.signal.aborted) return null
       pending.value = false
       const kept = key === shownKey ? drawn() : null
       state.value = kept
@@ -92,6 +94,7 @@ export function useDecisionsRead(options: {
             'decisions.refreshFailed',
           )
         : uiError('decisions.failed')
+      return false
     } finally {
       if (!asked.signal.aborted) reading.value = false
     }

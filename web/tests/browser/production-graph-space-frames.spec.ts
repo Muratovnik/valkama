@@ -87,36 +87,30 @@ async function key(page: Page, width: number, optionsName: string) {
   return page.locator('.graph-legend').filter({ visible: true })
 }
 
+const russianWords = {
+  awaiting: 'Ждёт подтверждения',
+  noGoal: 'Без цели',
+  alpha: 'Пространство ALPHA · Alpha',
+  beta: 'Пространство BETA · Beta',
+  unread: 'Связи с GAMMA не прочитаны',
+  options: 'Параметры и легенда графа',
+  fit: 'Весь граф',
+  zoomOut: 'Отдалить',
+  elsewhere: 'и 2 из других пространств',
+  graphPopulation: 'В итогах графа учтены задачи из других пространств.',
+  queueBasis: '(доступно в очереди)',
+}
+
 for (const { width, locale, words } of [
   {
     width: 1280,
     locale: 'ru-RU',
-    words: {
-      awaiting: 'Ждёт подтверждения',
-      noGoal: 'Без цели',
-      alpha: 'Пространство ALPHA · Alpha',
-      beta: 'Пространство BETA · Beta',
-      unread: 'Связи с GAMMA не прочитаны',
-      options: 'Параметры и легенда графа',
-      fit: 'Весь граф',
-      zoomOut: 'Отдалить',
-      elsewhere: 'и 2 из других пространств',
-    },
+    words: russianWords,
   },
   {
     width: 390,
     locale: 'ru-RU',
-    words: {
-      awaiting: 'Ждёт подтверждения',
-      noGoal: 'Без цели',
-      alpha: 'Пространство ALPHA · Alpha',
-      beta: 'Пространство BETA · Beta',
-      unread: 'Связи с GAMMA не прочитаны',
-      options: 'Параметры и легенда графа',
-      fit: 'Весь граф',
-      zoomOut: 'Отдалить',
-      elsewhere: 'и 2 из других пространств',
-    },
+    words: russianWords,
   },
   {
     width: 390,
@@ -131,6 +125,8 @@ for (const { width, locale, words } of [
       fit: 'Fit whole graph',
       zoomOut: 'Zoom out',
       elsewhere: 'and 2 from other spaces',
+      graphPopulation: 'Graph totals include items from other spaces.',
+      queueBasis: '(eligible for the queue)',
     },
   },
 ] as const) {
@@ -214,11 +210,17 @@ for (const { width, locale, words } of [
       // ALPHA-41 and ALPHA-42 name this space's project; BETA-7 is only a link's far end.
       const counts = page.locator('.workspace-figures')
       await expect(counts).toHaveText(new RegExp(` ${words.elsewhere}$`, 'u'))
+      const graphPopulation = page.getByText(words.graphPopulation, { exact: true })
+      await expect(graphPopulation).toBeVisible()
+      await expect(
+        page.locator('.graph-frontier-count:visible, .graph-frontier-on-field:visible'),
+      ).toContainText(words.queueBasis)
       await shoot(page, info, `graph-${width}-counts-elsewhere-${locale}`)
 
       // «≠ From another space», as its chip writes it into the route.
       await openField(page, width, { elsewhere: '%-other' })
       await expect(counts).not.toContainText(words.elsewhere)
+      await expect(graphPopulation).toHaveCount(0)
       const ids = await frameIds(page)
       expect(ids).not.toContain(ALPHA_FRAME)
       expect(ids).not.toContain(BETA_FRAME)

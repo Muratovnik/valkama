@@ -207,10 +207,6 @@ export const DETAIL_TOOLTIPS = new Map([
     'that a press copies the path; while its own words are cut, they come first, whole',
   ],
   [
-    `widgets/work-item-graph/components/GraphControls.vue <ControlButton> v-tooltip.detail="fitHint"`,
-    'why the fit shows only the beginning on a narrow screen and «Zoom out» is off: the cards would not read further out',
-  ],
-  [
     'widgets/work-item-graph/components/GraphEdgeLabels.vue <button> v-tooltip.detail="hint(label.members[0])"',
     'the title of the task a label at the field’s edge leads to, where the label shows only its number, and that the task stands folded in its frame when it does',
   ],

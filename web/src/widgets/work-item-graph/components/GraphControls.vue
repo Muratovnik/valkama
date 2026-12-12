@@ -12,77 +12,88 @@
  *
  * On a phone-wide field that view goes no further out than the cards read: where that
  * floor is the limit (`floored`), the fit shows the drawing's beginning, «Zoom out» turns off there as at any limit, and
- * «Fit whole graph», which stays pressable, says why in its hint, which is also its
- * accessible description, since a turned-off button takes neither the pointer nor focus.
+ * «Fit whole graph» stays pressable. The nearby message explains what the fit can show
+ * and describes the control. A readable destination is available here and in the overview.
  *
  * The zoom glyphs carry accessible names; camera destinations have visible labels.
  */
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { ControlButton } from '@vue-flow/controls'
 import { useVueFlow } from '@vue-flow/core'
 
 import { GRAPH_FLOW_ID } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
-import { GRAPH_ZOOM_MIN } from '@/widgets/work-item-graph/utils/graphLayout.ts'
-import { fieldZoomFloor } from '@/widgets/work-item-graph/utils/graphZoomFloor.ts'
 
-import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import VButton from '@/shared/ui/VButton.vue'
 
-const emit = defineEmits<{ fit: [] }>()
+const props = defineProps<{ overview: boolean; partial: boolean }>()
+const emit = defineEmits<{ 'fit': []; 'read-node': [] }>()
 const { t } = useI18n()
-const { dimensions, maxZoom, minZoom, viewport, vueFlowRef, zoomIn, zoomOut } = useVueFlow({
+const { maxZoom, minZoom, viewport, zoomIn, zoomOut } = useVueFlow({
   id: GRAPH_FLOW_ID,
 })
 const atMax = computed(() => viewport.value.zoom >= maxZoom.value)
 const atMin = computed(() => viewport.value.zoom <= minZoom.value)
-/**
- * The field's limit is its floor: the whole drawing would fit only further out than its cards
- * read. Read again whenever the limit or the field's width moves, the width being what decides
- * whether the field is a phone's.
- */
-const floored = computed(() => {
-  if (!dimensions.value.width) return false
-  const floor = fieldZoomFloor(vueFlowRef.value)
-  return floor > GRAPH_ZOOM_MIN && minZoom.value <= floor
+const descriptionId = useId()
+const fitDescription = computed(() => {
+  if (props.partial) return t('graph.zoomFloor')
+  return props.overview ? t('graph.zoomOverview') : ''
 })
-/** Why the fit stops short and «Zoom out» is off, where the floor is the limit. */
-const fitHint = computed(() => (floored.value ? t('graph.zoomFloor') : ''))
+const fitDescriptionId = computed(() => (fitDescription.value ? descriptionId : undefined))
 </script>
 
 <template>
-  <div class="graph-controls">
-    <ControlButton
-      class="control-button"
-      :disabled="atMax"
-      @click="zoomIn()"
+  <div class="graph-camera-strip">
+    <div class="graph-controls">
+      <ControlButton
+        class="control-button"
+        :disabled="atMax"
+        @click="zoomIn()"
+      >
+        <span
+          class="control-glyph"
+          aria-hidden="true"
+          >+</span
+        >
+        <span class="visually-hidden">{{ t('graph.zoomIn') }}</span>
+      </ControlButton>
+      <ControlButton
+        class="control-button"
+        :disabled="atMin"
+        @click="zoomOut()"
+      >
+        <span
+          class="control-glyph"
+          aria-hidden="true"
+          >−</span
+        >
+        <span class="visually-hidden">{{ t('graph.zoomOut') }}</span>
+      </ControlButton>
+      <ControlButton
+        class="control-button control-action"
+        :aria-describedby="fitDescriptionId"
+        @click="emit('fit')"
+      >
+        {{ t('graph.zoomReset') }}
+      </ControlButton>
+    </div>
+    <div
+      v-if="fitDescription"
+      class="graph-fit-feedback"
     >
       <span
-        class="control-glyph"
-        aria-hidden="true"
-        >+</span
+        :id="descriptionId"
+        role="status"
+        >{{ fitDescription }}</span
       >
-      <span class="visually-hidden">{{ t('graph.zoomIn') }}</span>
-    </ControlButton>
-    <ControlButton
-      class="control-button"
-      :disabled="atMin"
-      @click="zoomOut()"
-    >
-      <span
-        class="control-glyph"
-        aria-hidden="true"
-        >−</span
+      <VButton
+        size="compact"
+        variant="ghost"
+        @click="emit('read-node')"
+        >{{ t('graph.readNode') }}</VButton
       >
-      <span class="visually-hidden">{{ t('graph.zoomOut') }}</span>
-    </ControlButton>
-    <ControlButton
-      v-tooltip.detail="fitHint"
-      class="control-button control-action"
-      @click="emit('fit')"
-    >
-      {{ t('graph.zoomReset') }}
-    </ControlButton>
+    </div>
   </div>
 </template>
 
@@ -102,6 +113,21 @@ const fitHint = computed(() => (floored.value ? t('graph.zoomFloor') : ''))
   border: 1px solid var(--color-rule);
   overflow: hidden;
   border-radius: var(--radius-status);
+}
+
+.graph-camera-strip,
+.graph-fit-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.graph-fit-feedback {
+  flex: 1 1 20rem;
+  gap: var(--space-1);
+  padding: 0 var(--space-3) var(--space-1);
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 .control-button {

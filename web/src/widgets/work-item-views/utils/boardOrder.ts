@@ -18,6 +18,11 @@ export interface BoardMove {
   state: string
 }
 
+/** A written move whose new state is also present in the settled read. */
+export interface ConfirmedBoardMove extends BoardMove {
+  itemId: string
+}
+
 /**
  * The space's items with one move applied, as the board draws them until the
  * next read: states in workflow order, each in the order it was read, the moved
