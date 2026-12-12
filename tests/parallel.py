@@ -361,6 +361,8 @@ def run_modules(
                         stdin=subprocess.DEVNULL,
                         stdout=written,
                         stderr=subprocess.STDOUT,
+                        # A noninteractive worker must not open a terminal over another app.
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                     )
                 running[module] = (process, report, log, time.monotonic())
             for module, (process, report, log, started) in list(running.items()):

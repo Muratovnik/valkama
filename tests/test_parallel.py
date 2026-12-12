@@ -175,6 +175,22 @@ class VerdictTests(unittest.TestCase):
         self.assertRegex(said, r"(?m)^Ran 6 tests in [0-9.]+s \(5 modules, 3 at a time\)$")
         self.assertRegex(said, r"(?m)^FAILED \(failures=1, errors=2, skipped=1\)$")
 
+    def test_background_workers_never_request_a_visible_console(self) -> None:
+        # Check before starting each real process, even if the caller already has a console.
+        start = subprocess.Popen
+        expected = 0x08000000 if sys.platform == "win32" else 0
+
+        def checked(*args, **kwargs):
+            self.assertEqual(expected, kwargs.get("creationflags", 0))
+            return start(*args, **kwargs)
+
+        with mock.patch.object(subprocess, "Popen", side_effect=checked) as launch:
+            code, said = self.run_modules("test_passes", "test_fails")
+        self.assertEqual(2, launch.call_count)
+        self.assertEqual(1, code)
+        self.assertIn("alpha_suite.test_passes  ok", said)
+        self.assertIn("failures=1", said)
+
     def test_passes_and_skips_alone_pass_the_run(self) -> None:
         code, said = self.run_modules("test_passes", "test_skips")
 
