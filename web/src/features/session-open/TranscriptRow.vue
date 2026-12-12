@@ -16,6 +16,7 @@ const props = defineProps<{
   entry: TranscriptEntry
   target: TranscriptTarget
   missing?: boolean
+  repeatTime?: boolean
   result?: TranscriptEntry
   toolName?: string
 }>()
@@ -56,11 +57,14 @@ watch(opened, (show) => {
 const detailLabel = computed(() =>
   parts.value.length > 1 ? t('transcript.both') : parts.value[0]?.label,
 )
-const pair = computed(() => props.entry.pair_id?.slice(0, 8))
+const pair = computed(() => props.entry.pair_id)
 const timestamp = computed(() => {
   const value = new Date(props.entry.at ?? '')
   return Number.isNaN(value.valueOf()) ? '' : d(value, 'activity')
 })
+const hasDetails = computed(
+  () => detailLabel.value || (toolMessage.value && (pair.value || timestamp.value)),
+)
 function openChild(event: MouseEvent) {
   if (props.entry.child && event.currentTarget instanceof HTMLElement)
     emit('child', props.entry.child, event.currentTarget)
@@ -109,13 +113,8 @@ function openChild(event: MouseEvent) {
       />
       <span v-else-if="result">{{ t('transcript.returned') }}</span>
       <span v-else-if="missing">{{ t('transcript.noResult') }}</span>
-      <span
-        v-if="pair"
-        class="transcript-id"
-        >#{{ pair }}</span
-      >
       <time
-        v-if="timestamp"
+        v-if="timestamp && !repeatTime"
         class="transcript-time"
         :datetime="entry.at"
         >{{ timestamp }}</time
@@ -129,16 +128,31 @@ function openChild(event: MouseEvent) {
       class="transcript-text"
       :text="entry.text"
       :lines="16"
+      keep-table-words
     />
     <small v-if="!opened && (entry.truncated || result?.truncated)">{{
       t('transcript.clipped')
     }}</small>
     <VDisclosure
-      v-if="parts.length"
+      v-if="hasDetails"
       v-model:open="opened"
+      class="transcript-disclosure"
     >
-      <template #summary>{{ detailLabel }}</template>
+      <template #summary>{{ detailLabel || t('transcript.callDetails') }}</template>
       <template v-if="opened">
+        <p
+          v-if="toolMessage && (pair || timestamp)"
+          class="transcript-call-meta"
+        >
+          <time
+            v-if="timestamp"
+            :datetime="entry.at"
+            >{{ timestamp }}</time
+          >
+          <span v-if="pair"
+            >{{ t('transcript.callId') }} <code>{{ pair }}</code></span
+          >
+        </p>
         <div
           v-for="part in parts"
           :key="part.token"
@@ -210,8 +224,17 @@ function openChild(event: MouseEvent) {
   line-height: var(--line-height-normal);
 }
 
-.transcript-id {
-  font-family: var(--font-family-mono);
+.transcript-disclosure {
+  --font-disclosure: var(--font-detail);
+}
+
+.transcript-call-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0 0 var(--space-1);
+  color: var(--color-text-muted);
+  font: var(--font-note);
 }
 
 .transcript-part {

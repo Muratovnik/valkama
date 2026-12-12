@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 /**
  * One thing that can be done to an entry of a discussion: replying, its mark, changing an
@@ -12,28 +14,31 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
-defineProps<{
+const props = defineProps<{
   /** One meaning, one icon key, wherever the entry stands. */
   icon: string
   label: string
   disabled?: boolean
+  showLabel?: boolean
 }>()
+const variant = computed(() => (props.showLabel ? 'text' : 'ghost'))
 </script>
 
 <template>
   <VButton
     v-tooltip.name="label"
     class="entry-action"
-    variant="ghost"
     size="inline"
+    :variant="variant"
     :disabled="disabled"
     :aria-label="label"
-    icon
+    :icon="!showLabel"
   >
     <VIcon
       :name="icon"
       :size="16"
     />
+    <span v-if="showLabel">{{ label }}</span>
   </VButton>
 </template>
 

@@ -14,7 +14,7 @@ import { transcriptRows } from '@/features/session-open/transcriptRows.ts'
 import { useTranscriptHistory } from '@/features/session-open/useTranscriptHistory.ts'
 import { useTranscriptJumps } from '@/features/session-open/useTranscriptJumps.ts'
 
-import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import VButton from '@/shared/ui/VButton.vue'
 const props = defineProps<{ active: boolean; target: TranscriptTarget }>()
@@ -58,6 +58,19 @@ const rows = computed<ReturnType<typeof transcriptRows>>((previous) =>
   transcriptRows(entries.value, previous),
 )
 
+function toolMinute(entry?: TranscriptEntry) {
+  if (entry?.kind !== 'tool' && entry?.kind !== 'result') return null
+  const timestamp = Date.parse(entry.at ?? '')
+  return Number.isFinite(timestamp) ? Math.floor(timestamp / 60_000) : null
+}
+
+const repeatedTimes = computed(() =>
+  rows.value.map((row, index, list) => {
+    const minute = toolMinute(row.entry)
+    return minute !== null && minute === toolMinute(list[index - 1]?.entry)
+  }),
+)
+
 defineExpose({ jumps })
 </script>
 <template>
@@ -98,7 +111,7 @@ defineExpose({ jumps })
         class="transcript-list"
       >
         <TranscriptRow
-          v-for="row in rows"
+          v-for="(row, index) in rows"
           :key="row.key"
           tabindex="-1"
           :data-transcript-entry="row.entry.id"
@@ -107,6 +120,7 @@ defineExpose({ jumps })
           :result="row.result"
           :tool-name="row.toolName"
           :missing="row.missing"
+          :repeat-time="repeatedTimes[index]"
           :target="target"
           @child="(target, trigger) => emit('child', target, trigger)"
         />

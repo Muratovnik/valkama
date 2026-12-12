@@ -75,12 +75,13 @@ it('keeps an adjacent call and its failed output together and reads only on dema
     expect(wrapper.findAll('li')).toHaveLength(1)
     expect(row.text()).toContain('Search')
     expect(row.text()).toContain(i18n.global.t('transcript.error'))
-    expect(row.text().match(/#abcdef01/gu)).toHaveLength(1)
+    expect(row.text()).not.toContain(pair)
     expect(request).toHaveBeenCalledTimes(1)
     const disclosure = row.get('button')
     await disclosure.trigger('click')
     await flushPromises()
     expect(request).toHaveBeenCalledTimes(3)
+    expect(row.get('.transcript-call-meta code').text()).toBe(pair)
     expect(row.findAll('pre').map((field) => field.element.textContent)).toEqual([
       'pattern',
       '<em>no match</em>',
@@ -92,6 +93,33 @@ it('keeps an adjacent call and its failed output together and reads only on dema
     ])
     await disclosure.trigger('click')
     expect(row.find('pre').exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('prints the minute once for neighbouring tool rows and keeps the full metadata per row', async () => {
+  const first = '2026-07-14T08:32:01Z'
+  const next = '2026-07-14T08:32:54Z'
+  const secondId = 'cafef00d'.repeat(3)
+  const wrapper = await conversation([
+    { id: 'a', kind: 'tool', name: 'Search', at: first },
+    { id: 'b', kind: 'tool', name: 'Read', at: next, pair_id: secondId },
+    { id: 'c', kind: 'assistant', text: 'In between', at: next },
+    { id: 'd', kind: 'tool', name: 'Check', at: next },
+    { id: 'e', kind: 'tool', name: 'Finish', at: '2026-07-14T08:33:00Z' },
+  ])
+  try {
+    const row = (id: string) => wrapper.get(`[data-transcript-entry="${id}"]`)
+    expect(
+      wrapper.findAll('.transcript-byline time').map((time) => time.attributes('datetime')),
+    ).toEqual([first, next, next, '2026-07-14T08:33:00Z'])
+    expect(row('b').find('.transcript-byline time').exists()).toBe(false)
+    expect(row('b').text()).not.toContain(secondId)
+    await row('b').get('button').trigger('click')
+    expect(row('b').get('.transcript-call-meta time').attributes('datetime')).toBe(next)
+    expect(row('b').get('.transcript-call-meta code').text()).toBe(secondId)
+    expect(fetch).toHaveBeenCalledTimes(1)
   } finally {
     wrapper.unmount()
   }

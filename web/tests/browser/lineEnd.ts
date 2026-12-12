@@ -3,6 +3,26 @@ import type { Locator } from '@playwright/test'
 
 import { frames } from './frames.ts'
 
+export async function expectActionPlacement(
+  meta: Locator,
+  actions: Locator,
+  where: string,
+  mayStack = true,
+) {
+  await meta.scrollIntoViewIfNeeded()
+  const line = await meta.boundingBox()
+  if (!line) throw new Error(`${where}: missing author line`)
+  for (const action of await actions.all()) {
+    const box = await action.boundingBox()
+    const name = await action.getAttribute('aria-label')
+    if (!box) throw new Error(`${where}: missing action ${name}`)
+    if (mayStack && box.y >= line.y + line.height) continue
+    expect(box.x, `${where}: ${name} after the line`).toBeGreaterThanOrEqual(line.x + line.width)
+    expect(box.y, `${where}: ${name} on the line`).toBeLessThan(line.y + line.height)
+    expect(box.y + box.height, `${where}: ${name} on the line`).toBeGreaterThan(line.y)
+  }
+}
+
 /**
  * Each row as drawn: how many lines its words take, the centre of the first of them (a Range
  * over the first text drawn), and for each icon at the row's end the centre of its strokes (the

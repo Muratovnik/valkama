@@ -8,10 +8,8 @@
  * left open in it: the words in there outrank the fold. Folding takes away what held focus,
  * whoever marked it, so focus goes to the article, the element that stays.
  *
- * What can be done to the root stands on its head as icons, read from the right: the mark,
- * replying, making steps of its list where it has one, and on a report making it the
- * outcome, so the first two never move. The mark's
- * icon names what a press will do, and the line of the mark says how the thread stands.
+ * The head holds the thread's actions: Reply and Resolve or Reopen are labelled, with
+ * actions for lists and reports when applicable. The mark says how the thread stands.
  * A write one of them sends disables them all while it waits, which drops focus to the page;
  * the one pressed takes it back once the wait is over (`useFocusThroughWait`), refused or not.
  *
@@ -228,7 +226,10 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
       <InspectorThreadFlags :flags="foldedFlags" />
     </template>
     <template v-else>
-      <EntryHead ref="head">
+      <EntryHead
+        ref="head"
+        labelled-actions
+      >
         <MetaLine
           :id="metaId"
           class="thread-meta"
@@ -260,6 +261,7 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
             icon="reply"
             :disabled="busy"
             :label="t('threads.reply')"
+            show-label
             @click="pressReply"
           />
           <EntryAction
@@ -267,6 +269,7 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
             :disabled="busy"
             :icon="resolveIcon"
             :label="resolveLabel"
+            show-label
             @click="pressResolve"
           />
         </template>
@@ -292,6 +295,7 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
         v-if="root.kind === 'comment'"
         class="thread-text"
         :text="root.body"
+        keep-table-words
       />
       <NoticeDelivery :receipts="root.delivery" />
       <slot name="list" />
@@ -362,6 +366,10 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
 
 .thread-label {
   font: var(--font-strong);
+}
+
+.thread-meta :deep(.session-author .rich-reference) {
+  color: var(--color-text-muted);
 }
 
 .thread-text {
