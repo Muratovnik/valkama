@@ -165,7 +165,8 @@ export const openMessages = {
       },
       settings: {
         title: 'Opening sessions and files',
-        lastPlaceHint: 'A session opens where it was last open; this place takes it otherwise.',
+        lastPlaceHint:
+          'Used with the last-client rule if there is no recorded client or it cannot open the session.',
         family: {
           claude: 'Claude Code',
           codex: 'Codex',
@@ -176,12 +177,13 @@ export const openMessages = {
           codex: 'Codex sessions in the app, an editor or a terminal.',
           other: 'Valkama cannot resume these itself; only your own command opens them.',
         },
-        fallback: 'If the place is unknown or cannot be opened',
-        always: 'Always open in',
-        lastPlace: 'Where it was last open',
+        fallback: 'Fallback client',
+        always: 'Opening rule',
+        lastPlace: 'Use the last client',
         none: 'Do not open',
         custom: 'Your own command',
-        overridden: 'Every {family} session opens {where}, wherever it was last open.',
+        overridden:
+          'Valkama tries to open {family} sessions {where}, regardless of the previous client.',
         notInstalled: '{place} is not installed here, so its sessions and files go to VS Code.',
         placesUnknown: 'What is installed here could not be checked, so every place is shown.',
         editor: 'Editor for files',
@@ -364,7 +366,8 @@ export const openMessages = {
       },
       settings: {
         title: 'Открытие сессий и файлов',
-        lastPlaceHint: 'Сессия открывается там, где была открыта последней; иначе — в этом месте.',
+        lastPlaceHint:
+          'Используется при открытии в последнем клиенте, если он ещё неизвестен или не может открыть сессию.',
         family: {
           claude: 'Claude Code',
           codex: 'Codex',
@@ -375,13 +378,13 @@ export const openMessages = {
           codex: 'Сессии Codex в приложении, редакторе или терминале.',
           other: 'Их Valkama сама не возобновляет; открывает только своя команда.',
         },
-        fallback: 'Если место неизвестно или его не открыть',
-        always: 'Всегда открывать в',
-        lastPlace: 'Где была открыта',
+        fallback: 'Запасной клиент',
+        always: 'Правило открытия',
+        lastPlace: 'В последнем клиенте',
         none: 'Не открывать',
         custom: 'Своя команда',
         overridden:
-          'Все сессии {family} открываются {where}, где бы ни были открыты последний раз.',
+          'Valkama попробует открыть сессии {family} {where}, независимо от предыдущего клиента.',
         notInstalled: '{place} здесь не установлен, поэтому его сессии и файлы идут в VS Code.',
         placesUnknown: 'Не удалось проверить, что здесь установлено, поэтому показаны все места.',
         editor: 'Редактор для файлов',

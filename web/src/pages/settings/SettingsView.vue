@@ -126,12 +126,17 @@ const quotaFocused = computed(() => props.query === QUOTA_POLL_FIELD)
 }
 
 .settings-page-head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3) var(--size-column-gutter);
   justify-content: flex-start;
   align-items: center;
   min-width: 0;
+  padding-block: var(--space-2);
+  background: var(--color-canvas);
 }
 
 .settings-page-panel {

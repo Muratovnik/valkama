@@ -91,17 +91,21 @@ const timing = computed(
 
 const preset = computed(() => {
   const record = participation.value
-  if (record === null) return { preset: null, differing: 0 }
+  if (record === null) return null
   const values = Object.fromEntries(record.values.map((row) => [row.key, row.value]))
-  return presetOf(values, record.sets as Record<ParticipationSet, Record<string, string>>)
+  return presetOf(values, record.sets)
 })
+const selectedPreset = computed(() => (preset.value?.count === 0 ? preset.value.nearest : null))
 const setHint = computed(() => {
-  const { preset: name, differing } = preset.value
-  return name === null
-    ? t('settings.scoped.customSet', { count: differing }, differing)
-    : t('settings.participation.set.hint', {
-        name: t(`settings.participation.set.names.${name}`),
-      })
+  const comparison = preset.value
+  if (comparison === null) return ''
+  const name = t(`settings.participation.set.names.${comparison.nearest}`)
+  const { count } = comparison
+  if (count === 0) return t('settings.participation.set.hint', { name })
+  return [
+    t('settings.scoped.customSet', { count }, count),
+    t('settings.participation.set.closest', { name }),
+  ].join(' · ')
 })
 const setOptions = computed(() =>
   PARTICIPATION_SETS.map((value) => ({
@@ -166,7 +170,7 @@ const placeOptions = computed(() =>
           scope="global"
           :label="t('settings.participation.set.label')"
           :hint="setHint"
-          :own="preset.preset"
+          :own="selectedPreset"
           :failure="failureOf('set')"
           wide
           @update:own="(set) => changeParticipation({ set: set as ParticipationSet | null })"
@@ -189,6 +193,7 @@ const placeOptions = computed(() =>
             :key="row.key"
             :row="row"
             :scope="scope"
+            :expected="preset?.expected[row.key]"
             :failure="failureOf(`key:${row.key}`)"
             @edit="(value) => changeParticipation({ key: row.key, value })"
           />
@@ -199,6 +204,7 @@ const placeOptions = computed(() =>
             :key="row.key"
             :row="row"
             :scope="scope"
+            :expected="preset?.expected[row.key]"
             :failure="failureOf(`key:${row.key}`)"
             @edit="(value) => changeParticipation({ key: row.key, value })"
           />

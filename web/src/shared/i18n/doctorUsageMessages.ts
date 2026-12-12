@@ -7,8 +7,9 @@ export const doctorUsageMessages = {
     },
     'usage-prices-missing': {
       title: 'Model prices — Incomplete',
-      detail: 'The cost estimate excludes tokens from {count} models without prices.',
-      fix: 'Check the models in the details against server/telemetry/usage_prices.py. Increment PRICE_BOOK when updating the table.',
+      detail:
+        'Cost estimates run low for periods that include work from the {count} models without a price. The token totals still include that work.',
+      fix: 'In Analytics, check your period for unpriced tokens. Use token totals to compare usage when the cost estimate is incomplete.',
     },
     'usage-prices-unreadable': {
       title: 'Model prices — Check failed',
@@ -76,8 +77,9 @@ export const doctorUsageMessages = {
     },
     'usage-prices-missing': {
       title: 'Тарифы моделей — Не хватает данных',
-      detail: 'Для {count} моделей нет цены. В отчёте их токены не входят в стоимость.',
-      fix: 'Сверьте модели в подробностях с таблицей тарифов в server/telemetry/usage_prices.py. При обновлении таблицы увеличьте PRICE_BOOK.',
+      detail:
+        'Оценка стоимости занижена за периоды, в которых работали модели без цены. Таких моделей: {count}. Их работа учтена в числе токенов.',
+      fix: 'В «Аналитике» проверьте, есть ли токены без цены за нужный период. Пока оценка стоимости неполная, сравнивайте расход по числу токенов.',
     },
     'usage-prices-unreadable': {
       title: 'Тарифы моделей — Проверка не удалась',

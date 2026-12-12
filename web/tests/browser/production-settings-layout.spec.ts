@@ -182,6 +182,9 @@ for (const width of WIDTHS)
   test(`a colour's swatch and its reset stand one height at ${width}px`, async ({ page }) => {
     await installBackend(page)
     await openSettings(page, width)
+    const pickers = page.locator('input[type="color"]')
+    await expect(pickers).toHaveCount(4)
+    for (const picker of await pickers.all()) await picker.fill('#c080a0')
     const fields = page.locator('.kind-color-field')
     await expect(fields.first()).toBeVisible()
     const rows = await fields.evaluateAll((all) =>

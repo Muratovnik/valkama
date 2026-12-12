@@ -273,10 +273,12 @@ describe('the preset row', () => {
 
   function mountPresets(values: Record<string, Decider>, locale = 'en') {
     const i18n = i18nIn(locale)
-    const { preset, differing } = presetOf(values, PRESETS)
+    const comparison = presetOf(values, PRESETS)
+    const count = comparison?.count ?? 0
+    const preset = count === 0 ? (comparison?.nearest ?? null) : null
     const hint =
       preset === null
-        ? i18n.global.t('settings.scoped.customSet', { count: differing }, differing)
+        ? i18n.global.t('settings.scoped.customSet', { count }, count)
         : `The ${NAMES[preset]} set.`
     return mount(SettingsScopedRow<Preset>, {
       props: { label: 'Set', hint, scope: 'global', own: preset },
@@ -343,25 +345,29 @@ describe('presetOf', () => {
     people: { a: 'human', b: 'human', c: 'human', d: 'human' },
   }
 
-  it('counts the settings that differ from the nearest preset', () => {
+  it('names the nearest preset and the expected value of each differing row', () => {
     expect(presetOf({ a: 'human', b: 'human', c: 'agent', d: 'agent' }, PRESETS)).toEqual({
-      preset: null,
-      differing: 2,
+      count: 2,
+      expected: { a: 'agent', b: 'agent' },
+      nearest: 'agents',
     })
     expect(presetOf({ a: 'human', b: 'human', c: 'human', d: 'agent' }, PRESETS)).toEqual({
-      preset: null,
-      differing: 1,
+      count: 1,
+      expected: { d: 'human' },
+      nearest: 'people',
     })
     expect(presetOf({ a: 'human', b: 'human', c: 'human', d: 'human' }, PRESETS)).toEqual({
-      preset: 'people',
-      differing: 0,
+      count: 0,
+      expected: {},
+      nearest: 'people',
     })
   })
 
   it('counts a setting the group lacks as differing', () => {
     expect(presetOf({ a: 'agent', b: 'agent', c: 'agent' }, PRESETS)).toEqual({
-      preset: null,
-      differing: 1,
+      count: 1,
+      expected: { d: 'agent' },
+      nearest: 'agents',
     })
   })
 })

@@ -89,6 +89,17 @@ describe('SettingsQuota', () => {
     expect(wrapper.text()).toContain('Not saved:')
   })
 
+  it('names the recipient, account and usual intervals before the off switch is used', async () => {
+    serve()
+    const wrapper = await mountQuota()
+    expect(wrapper.get('[role="switch"]').attributes('aria-checked')).toBe('false')
+    const hint = wrapper.get('.settings-row-hint').text()
+    expect(hint).toContain('Claude Code sign-in')
+    expect(hint).toContain('api.anthropic.com')
+    expect(hint).toContain('about every 5 minutes')
+    expect(hint).toContain('every 15 minutes otherwise')
+  })
+
   it('offers a retry when the setting cannot be read, and shows it once it can', async () => {
     let failing = true
     serve({ read: () => (failing ? { body: {}, status: 500 } : { body: { poll: true } }) })

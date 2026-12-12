@@ -2141,7 +2141,7 @@ def _quota_poll_checks() -> list[dict]:
             _check(
                 "quota-poll",
                 title,
-                "ok",
+                "off",
                 "off: the usage endpoint is not asked",
                 "To read the quota from the usage endpoint, switch the poll on in Settings."
                 " The endpoint is undocumented, and Anthropic's terms do not explicitly"

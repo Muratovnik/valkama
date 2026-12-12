@@ -26,7 +26,6 @@ import { useSettingsStore } from '@/shared/stores/settingsStore.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import { placeIcon } from '@/shared/ui/placeIcon.ts'
 import SelectionControl from '@/shared/ui/SelectionControl.vue'
-import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const { t } = useI18n()
@@ -172,29 +171,6 @@ function selectEditor(value: string) {
       stack
     >
       <span class="settings-opening-lanes">
-        <span
-          v-if="placesFor(family).length"
-          class="settings-opening-lane"
-        >
-          <small
-            v-tooltip.detail="t('open.settings.lastPlaceHint')"
-            class="settings-opening-lane-label"
-            >{{ t('open.settings.fallback') }}</small
-          >
-          <SelectionControl
-            class="settings-opening-control"
-            mode="combobox"
-            :model-value="settings.sessions[family].fallback"
-            :options="fallbackOptions(family)"
-            :label="`${t(`open.settings.family.${family}`)}: ${t('open.settings.fallback')}`"
-            @update:model-value="selectFallback(family, $event)"
-          />
-          <small
-            v-if="missingNote(settings.sessions[family].fallback)"
-            class="settings-opening-note"
-            >{{ missingNote(settings.sessions[family].fallback) }}</small
-          >
-        </span>
         <span class="settings-opening-lane">
           <small class="settings-opening-lane-label">{{ t('open.settings.always') }}</small>
           <SelectionControl
@@ -217,6 +193,26 @@ function selectEditor(value: string) {
         >
           {{ alwaysNote(family) }}
         </p>
+        <span
+          v-if="placesFor(family).length && settings.sessions[family].always === ''"
+          class="settings-opening-lane"
+        >
+          <small class="settings-opening-lane-label">{{ t('open.settings.fallback') }}</small>
+          <SelectionControl
+            class="settings-opening-control"
+            mode="combobox"
+            :model-value="settings.sessions[family].fallback"
+            :options="fallbackOptions(family)"
+            :label="`${t(`open.settings.family.${family}`)}: ${t('open.settings.fallback')}`"
+            @update:model-value="selectFallback(family, $event)"
+          />
+          <small class="settings-opening-fallback">{{ t('open.settings.lastPlaceHint') }}</small>
+          <small
+            v-if="missingNote(settings.sessions[family].fallback)"
+            class="settings-opening-note"
+            >{{ missingNote(settings.sessions[family].fallback) }}</small
+          >
+        </span>
         <VTextInput
           v-if="settings.sessions[family].always === 'custom'"
           class="settings-opening-control"
@@ -283,7 +279,8 @@ function selectEditor(value: string) {
   font: var(--font-note);
 }
 
-.settings-opening-note {
+.settings-opening-note,
+.settings-opening-fallback {
   max-width: 60ch;
   margin: 0;
   color: var(--color-text-muted);

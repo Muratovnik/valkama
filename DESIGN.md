@@ -4707,22 +4707,30 @@ its answer lands; a refresh that fails keeps what is shown and says «Could not 
 
 ### Settings
 
-Settings uses one section anatomy and one type scale, and its groups read as
-label left, control right. Module rows state what a module is and whether it is
-on; interface versions are wire facts and do not appear as interface copy.
-Installation health reports observed checks with their fixes. A switch is shown
-only when the Kernel actually owns that setting. Opening sessions and files states
-the rule first — a session opens where it was last open — then, per client family,
-where it falls back and an explicit "always open in" that says beside the family
-when it replaces the rule. Places a family's sessions cannot open in, and places
-not installed here, are omitted rather than displayed as unusable choices; one
-already chosen stays shown, with what it comes to beside it. Windows notifications
-holds the switch, the events, how much a notification's text reveals, a readiness row
-that says what Windows will do with one and how to change it, and a trial that sends
-a real notification; turning the switch off keeps the events chosen. Task type colors
-holds a row per colour: its glyph and word in the colour they have now, the platform's
-colour field, the value in words and a reset, with one reset for all under them. A
-colour under 3:1 on the hover card is said beside its field in a quiet line and stays
+The Settings tabs stay in reach when the workspace scrolls. General groups settings
+for this browser or app separately from settings for this Valkama installation.
+Each group reads label left and control right where there is room. Interface versions
+stay in the API. Installation health puts failed, warning and unknown checks under
+Needs attention. A disabled feature such as quota polling belongs under Not enabled.
+Reference facts and technical details open on request. The model price warning tells
+the reader to check the relevant period for unpriced tokens and use token totals when
+its cost estimate is incomplete.
+
+Opening sessions and files shows the opening rule before the fallback for each client
+family. The last-client rule tries the recorded client and uses the fallback when the
+client is unknown or unavailable. A fixed client or a custom command explains what
+it changes beside that family. The list omits unsupported and uninstalled clients.
+A chosen client that becomes unavailable stays visible with the consequence beside it.
+The Windows notifications switch covers every selected event, including launch
+failures and quota warnings. Turning it off keeps the selected events. The group also
+shows how much text a notification reveals, readiness and a trial that sends a real
+notification. The quota switch names Anthropic as the recipient, the Claude Code
+sign-in it uses and the usual request intervals before the reader turns it on.
+
+Task type colors shows each kind's glyph and name in its current colour, beside the
+platform's colour field. A custom colour shows its hex value and a reset. Reset all is
+available when at least one colour is customized. A colour under 3:1 on the hover
+card is said beside its field in a quiet line and stays
 chosen. A goal and a stage share one row, «Цель и этап» («Goal and stage»), as they share
 one sign and one colour; a colour stored for a kind this build does not have is not read,
 so that row starts from the default. A plain task has no glyph anywhere, so its row is its word. Accounts holds a
@@ -4734,9 +4742,8 @@ be, and an account the quota read and the year's work did not show says so. Each
 name field whose placeholder says what Analytics shows without one, and a clear; an
 organization or an account named before that neither saw keeps its row, so its name can still
 be taken away. A name is saved when its field is left or
-Enter is pressed, and the group's status line, where its reads say they are under way or
-failed, says the save under way, a save that failed with a retry beside it, a saved name
-and a cleared one; a field keeps what was typed until its save holds. Analytics says an
+Enter is pressed. The group reports reads and whether it is saving, saved or cleared.
+A failed save keeps the draft, its reason and a retry beside the affected row. Analytics says an
 account by that name, with no hint of its id, and a session by the title its client gave it,
 with the id in the hint.
 
@@ -4749,9 +4756,9 @@ set, then the groups «Кто решает» («Who decides»), a row per point 
 («Agent | Person»), «Очередь и сроки» («Queue and periods»), the queue and triage switches and
 four number fields, «Метки» («Labels») and, in a space, «Место запуска» («Launch place»). A row's
 hint says what happens at the value in force, and changes with it. The set is four segments;
-when the rows match none, none is chosen and the hint says «Свой набор: отличается в N
-строках» («Custom set: differs in N rows»): there is no «Custom» segment, since it could not be
-chosen. In a space a row inherits the shared value until its «Своё значение» («Own value»)
+when the rows match none, the hint names the closest set and counts the rows that differ.
+Each of those rows shows the value in that set. In a space a row inherits the shared value until
+its «Своё значение» («Own value»)
 switch is on: inheriting, it says the shared value in words and draws no choice; owning, its
 choice starts from the shared value and its name carries a quiet «своё» («own»); switching it
 off inherits again, and no separate reset exists. A set chosen in a space gives every row a value

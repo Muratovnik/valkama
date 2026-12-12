@@ -6,9 +6,8 @@
  *
  * The field is the platform's own: it opens the system picker, takes the keyboard and
  * reports `#rrggbb`, which is all this needs. A colour that reads poorly is said beside
- * it and stays chosen, because whether to keep it is the owner's to decide. A reset has
- * nothing to do once a row stands at its default, so it is disabled then, and focus goes
- * to the row's field rather than being lost with the button it was on.
+ * it and stays chosen, because whether to keep it is the owner's to decide. The reset
+ * and hex value appear for a custom colour. Resetting focuses the row's field.
  */
 import { storeToRefs } from 'pinia'
 import { computed, useId } from 'vue'
@@ -52,7 +51,7 @@ const rows = computed(() =>
       color,
       word: t(`settings.kindColors.name.${kind}`),
       glyph: kindGlyph(sample),
-      chosen: kind in settings.value.kindColors,
+      chosen: color !== DEFAULT_KIND_COLORS[kind],
       hintId: readsPoorly(color) ? `${id}-${kind}-hint` : undefined,
     }
   }),
@@ -118,11 +117,15 @@ function resetAll() {
           :aria-describedby="row.hintId"
           @input="choose(row.kind, $event)"
         />
-        <span class="kind-color-value">{{ row.color }}</span>
+        <span
+          v-if="row.chosen"
+          class="kind-color-value"
+          >{{ row.color }}</span
+        >
         <VButton
+          v-if="row.chosen"
           variant="ghost"
           size="compact"
-          :disabled="!row.chosen"
           :aria-label="t('settings.kindColors.resetName', { kind: row.word })"
           @click="reset(row.kind)"
         >
@@ -136,10 +139,12 @@ function resetAll() {
         >{{ t('settings.kindColors.poor') }}</small
       >
     </SettingsRow>
-    <div class="kind-colors-foot">
+    <div
+      v-if="anyChosen"
+      class="kind-colors-foot"
+    >
       <VButton
         size="compact"
-        :disabled="!anyChosen"
         @click="resetAll"
       >
         {{ t('settings.kindColors.resetAll') }}
@@ -194,8 +199,7 @@ function resetAll() {
     border-radius: var(--radius-status);
   }
 
-  /* A forced palette clears the fill, and the colour is what this field is about: it
-     keeps its own, inside the outline the palette gives it. Its value is in words beside. */
+  /* The outline follows the forced palette while the swatch keeps its colour. */
   @media (forced-colors: active) {
     outline: 1px solid;
     forced-color-adjust: none;

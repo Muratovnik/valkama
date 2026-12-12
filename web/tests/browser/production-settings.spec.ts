@@ -98,6 +98,26 @@ test('Settings has nothing to switch modules with and nothing the registry used 
   ).toBeVisible()
 })
 
+test('the tabs stay reachable after scrolling to installation-wide settings on a phone', async ({
+  page,
+}) => {
+  await installBackend(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
+  const tabs = page.getByRole('tablist', { name: 'Settings section' })
+  const client = page.getByRole('region', { name: 'This browser or app' })
+  const installation = page.getByRole('region', { name: 'This Valkama installation' })
+  await expect(client.getByRole('heading', { name: 'Interface' })).toBeVisible()
+  await expect(installation.getByRole('heading', { name: 'Windows notifications' })).toBeVisible()
+  const quota = installation.getByRole('heading', { name: 'Subscription quota' })
+  await quota.scrollIntoViewIfNeeded()
+  await expect(quota).toBeInViewport()
+  await expect(tabs).toBeInViewport()
+  const participation = tabs.getByRole('tab', { name: 'Participation' })
+  await participation.click()
+  await expect(participation).toHaveAttribute('aria-selected', 'true')
+})
+
 test('the sections are tabs that open on Enter, since Diagnostics runs the checks', async ({
   page,
 }) => {

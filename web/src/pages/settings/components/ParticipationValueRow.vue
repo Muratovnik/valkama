@@ -36,6 +36,7 @@ const props = defineProps<{
   failure: string
   row: ParticipationValue
   scope: 'global' | 'space'
+  expected?: string
 }>()
 
 /** A new value of the scope's own, or null to inherit again. */
@@ -83,6 +84,12 @@ function wordsOf(value: Value): string {
   const count = Number(value)
   return t(`settings.participation.numbers.${number.value}.words`, { count }, count)
 }
+
+const differs = computed(() =>
+  props.expected === undefined
+    ? ''
+    : t('settings.participation.set.expected', { value: wordsOf(props.expected) }),
+)
 
 /** In the shared scope the value is always its own; in a space only while it is owned. */
 const own = computed(() =>
@@ -144,6 +151,7 @@ function press(event: KeyboardEvent, value: Value | null, update: (value: Value)
     :inherited="inherited"
     :failure="numberFailure"
     :words-of="wordsOf"
+    :comparison="differs"
     @update:own="(value) => emit('edit', value)"
   >
     <template #default="{ names, value, update }">

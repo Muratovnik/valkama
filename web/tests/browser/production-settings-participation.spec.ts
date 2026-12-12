@@ -104,6 +104,7 @@ for (const width of WIDTHS) {
     await row(page, 'goal_close').getByRole('radio', { name: 'Person' }).click()
     await expect(checked(row(page, 'set'))).toHaveCount(0)
     await expect(row(page, 'set')).toContainText('Custom set: differs in 1 row')
+    await expect(row(page, 'goal_close').getByText('In the closest set: Agent')).toBeVisible()
     await expectNoSilentClipping(page, `Participation, shared, at ${width}px`)
   })
 

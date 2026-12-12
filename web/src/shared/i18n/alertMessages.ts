@@ -6,11 +6,11 @@ export const alertMessages = {
       title: 'Windows notifications',
       loadFailed: 'Could not read the notification settings.',
       saveFailed: 'Not saved: {reason}',
-      enabled: 'Notify me when an agent is waiting for me',
-      enabledHint: 'Turning this off keeps the events you chose.',
+      enabled: 'Show Valkama notifications',
+      enabledHint: 'Turns all selected notifications on or off. Your event choices are kept.',
       // What the switch does not show: where a notification reaches, and what a click on it does.
       enabledDetail:
-        'Valkama shows a Windows notification when an agent is waiting for you, even with its window closed. A click opens the work item.',
+        'Windows can show notifications for the selected events even when Valkama is closed. Clicking a work item notification opens its card.',
       on: 'On',
       off: 'Off',
       events: 'Events',
@@ -86,10 +86,10 @@ export const alertMessages = {
       title: 'Оповещения Windows',
       loadFailed: 'Не удалось прочитать настройки оповещений.',
       saveFailed: 'Не сохранено: {reason}',
-      enabled: 'Оповещать, когда агент ждёт меня',
-      enabledHint: 'Выключение сохраняет выбранные события.',
+      enabled: 'Показывать оповещения Valkama',
+      enabledHint: 'Переключатель действует на все выбранные события и сохраняет их список.',
       enabledDetail:
-        'Valkama покажет оповещение Windows, когда агент ждёт вас, даже при закрытом окне. Клик открывает карточку задачи.',
+        'Windows может показывать оповещения о выбранных событиях даже при закрытом окне Valkama. Клик по оповещению о задаче открывает её карточку.',
       on: 'Включено',
       off: 'Выключено',
       events: 'События',

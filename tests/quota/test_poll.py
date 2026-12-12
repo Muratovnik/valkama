@@ -719,7 +719,9 @@ class DoctorTests(_Profile):
 
     def test_off_on_a_clean_store_says_how_to_switch_it_on_and_what_it_means(self) -> None:
         found = self.check()
-        self.assertEqual(("ok", "quota-poll-off"), (found["status"], found["presentation"]["code"]))
+        self.assertEqual(
+            ("off", "quota-poll-off"), (found["status"], found["presentation"]["code"])
+        )
         self.assertIn("off", found["detail"])
         self.assertIn("undocumented", found["fix"])
 

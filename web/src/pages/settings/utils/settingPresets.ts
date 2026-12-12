@@ -1,26 +1,34 @@
 /** The values of a group of settings, by the setting each belongs to. */
 type SettingValues = Readonly<Record<string, string | number | boolean>>
 
+type PresetComparison<Preset> = {
+  count: number
+  expected: Readonly<Partial<Record<string, string>>>
+  nearest: Preset
+}
+
 /**
- * Which preset a group of settings is, or, when it is none of them, in how many settings it
- * differs from the nearest one.
+ * The closest preset and the expected value of every row that differs from it.
  *
  * A preset says a value for each of its settings; the group is that preset when every one
  * of them agrees. No preset is "custom": a set that matches none is said, not chosen.
  */
 export function presetOf<Preset extends string>(
   values: SettingValues,
-  presets: Readonly<Record<Preset, SettingValues>>,
-): { differing: number; preset: Preset | null } {
-  let nearest: { differing: number; preset: Preset | null } = {
-    preset: null,
-    differing: Number.POSITIVE_INFINITY,
-  }
+  presets: Readonly<Record<Preset, Readonly<Record<string, string>>>>,
+): PresetComparison<Preset> | null {
+  let nearest: PresetComparison<Preset> | null = null
   for (const preset of Object.keys(presets) as Preset[]) {
     const wanted = presets[preset]
-    const differing = Object.keys(wanted).filter((key) => values[key] !== wanted[key]).length
-    if (differing === 0) return { preset, differing }
-    if (differing < nearest.differing) nearest = { preset: null, differing }
+    const differences = Object.entries(wanted).filter(([key, value]) => values[key] !== value)
+    if (nearest === null || differences.length < nearest.count) {
+      nearest = {
+        count: differences.length,
+        expected: Object.fromEntries(differences),
+        nearest: preset,
+      }
+    }
+    if (differences.length === 0) break
   }
-  return Number.isFinite(nearest.differing) ? nearest : { preset: null, differing: 0 }
+  return nearest
 }
