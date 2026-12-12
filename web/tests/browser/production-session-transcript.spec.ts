@@ -5,7 +5,13 @@ import { shot } from './boardPage.ts'
 import { settledBox } from './editorPage.ts'
 import { openCard, openedLinks } from './openSessionPage.ts'
 import { workItemRef } from './planningFixtures.ts'
-import { sampleOutput, toolName, transcriptFixture } from './sessionTranscriptFixture.ts'
+import {
+  sampleOutput,
+  toolName,
+  transcriptCall,
+  transcriptFixture,
+  transcriptResult,
+} from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 
 const conversations = [
@@ -222,8 +228,13 @@ for (const setup of conversations.flatMap((labels) =>
     await expect(longMessage.getByRole('button')).toHaveAttribute('aria-expanded', 'false')
     const paired = panel.getByRole('listitem').filter({ hasText: 'List files' })
     await expect(paired).toHaveCount(1)
-    await expect(panel.getByRole('listitem').filter({ hasText: '#aaaaaaaa' })).toHaveCount(1)
-    await expect(paired.getByRole('button', { name: setup.output })).toBeVisible()
+    await expect(paired).toHaveAttribute('data-transcript-entry', transcriptCall.id)
+    await expect(paired).toHaveAttribute('data-transcript-result', transcriptResult.id)
+    await expect(panel.locator(`[data-transcript-entry="${transcriptResult.id}"]`)).toHaveCount(0)
+    const pairId = panel.getByText(transcriptCall.pair_id, { exact: true })
+    await expect(pairId).toHaveCount(0)
+    const details = paired.getByRole('button', { name: setup.output, exact: true })
+    await expect(details).toBeVisible()
     const reveal = paired.getByRole('button').filter({ hasNotText: setup.output })
     await expect(reveal).toHaveAttribute('aria-expanded', 'false')
     const closedHeight = await paired.evaluate((item) => item.clientHeight)
@@ -236,8 +247,14 @@ for (const setup of conversations.flatMap((labels) =>
     await page.clock.fastForward(3100)
     await expect(panel.getByText('Final fictional message')).toBeVisible()
     await expect(panel.getByRole('listitem')).toHaveCount(31)
-    await panel.getByRole('button', { name: setup.output }).click()
-    const log = panel.getByRole('region', { name: setup.output, exact: true })
+    await details.click()
+    await expect(pairId).toHaveCount(1)
+    await expect(paired.locator('.transcript-call-meta code')).toHaveText(transcriptResult.pair_id)
+    await expect(paired.locator('.transcript-call-meta time')).toHaveAttribute(
+      'datetime',
+      transcriptCall.at,
+    )
+    const log = paired.getByRole('region', { name: setup.output, exact: true })
     await expect(log).toBeVisible()
     await expect(log).toHaveText(sampleOutput)
     await expect(log.locator('img')).toHaveCount(0)
