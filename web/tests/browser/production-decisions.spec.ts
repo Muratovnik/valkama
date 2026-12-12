@@ -31,7 +31,11 @@ const WORDS = {
     mark: 'Agent’s own decision · Goal closed',
     empty: 'No decisions match these filters',
     events: 'System events',
-    open: `Open ${workItemRef.reference} on its System events`,
+    open: `Open card ${workItemRef.reference}`,
+    event: /^Open the decision event for MAIN-/u,
+    exact: 'Linked history event #1',
+    sort: 'Sort decisions',
+    refresh: 'Refresh',
     point: 'Participation point',
     pointWord: 'Goal closed',
     weeks4: 'Past 4 weeks',
@@ -42,7 +46,11 @@ const WORDS = {
     mark: 'Решение агента · Закрытие цели',
     empty: 'По этим условиям решений нет',
     events: 'Системные события',
-    open: `Открыть ${workItemRef.reference} на «Системных событиях»`,
+    open: `Открыть карточку ${workItemRef.reference}`,
+    event: /^Открыть событие решения по MAIN-/u,
+    exact: 'Событие истории №1',
+    sort: 'Сортировка решений',
+    refresh: 'Обновить',
     point: 'Точка участия',
     pointWord: 'Закрытие цели',
     weeks4: '4 недели',
@@ -115,6 +123,20 @@ async function openPage(
     ...(sought ? { events: cardEvents(sought.at) } : {}),
   })
   await serveTask(page)
+  if (sought) {
+    await page.route('**/api/planning/work-item?*', (route) => {
+      const event = new URL(route.request().url()).searchParams.get('event_id')
+      if (event === null) return route.fallback()
+      return route.fulfill({
+        json: {
+          work_item: {
+            reference: sought.item.reference,
+            events: [{ ...cardEvents(sought.at)[1], event_id: sought.event_id }],
+          },
+        },
+      })
+    })
+  }
   await page.setViewportSize({ width: size.width, height: size.height })
   await page.goto(pageAt(state))
   await expect(page.locator('.decisions-page')).toBeVisible()
@@ -177,36 +199,53 @@ for (const size of SIZES) {
       const view = pageAt({ period: 'weeks4', point: 'goal_close' })
       await expect.poll(() => path(page)).toBe(view)
 
-      await rows.first().getByRole('link', { name: words.open }).click()
+      await rows.first().getByRole('link', { name: words.event }).click()
       const drawer = page.locator('.drawer')
       await expect(drawer).toContainText(workItem.title)
       await expect(drawer.getByRole('tab', { name: words.events })).toHaveAttribute(
         'aria-selected',
         'true',
       )
-      // The decision's event carries its mark, the claim beside it none.
-      const marked = drawer.locator('li.entry', { has: page.locator('.entry-point') })
-      await expect(marked).toHaveCount(1)
-      await expect(marked.locator('.entry-point')).toHaveText(words.mark)
-      await expect(drawer.locator('li.entry')).toHaveCount(2)
+      const origin = drawer.getByRole('heading', { name: words.exact })
+      await expect(origin).toBeVisible()
+      const exact = drawer.locator('section').filter({ has: origin })
+      await expect(exact.locator('.entry-point')).toHaveText(words.mark)
       const opened = parsePlatformRoute(new URL(page.url()))
       expect(opened.module_id).toBe('decisions')
-      expect(opened.state).toEqual({ period: 'weeks4', point: 'goal_close' })
+      expect(opened.state).toEqual({
+        period: 'weeks4',
+        point: 'goal_close',
+        history_event: `${workItemRef.reference}:1`,
+      })
       expect(planningWorkItemRef(opened.entity)).toEqual(workItemRef)
       await shoot(page, info, `card-${tag}`)
       // The mark's sign starts on the edge its event's title starts on.
-      const markEdges = await starts(page, ['.drawer .entry-title', '.drawer .entry-point'])
-      const markLefts = Object.values(markEdges)
-      expect(Math.abs(markLefts[0] - markLefts[1]), JSON.stringify(markEdges)).toBeLessThanOrEqual(
+      const eventRow = exact.locator('li.entry').first()
+      const markLefts = await Promise.all(
+        ['.entry-title', '.entry-point'].map(async (part) => {
+          const box = await eventRow.locator(part).boundingBox()
+          return box?.x ?? Number.NaN
+        }),
+      )
+      expect(Math.abs(markLefts[0] - markLefts[1]), JSON.stringify(markLefts)).toBeLessThanOrEqual(
         1,
       )
-      await record(info, `decisions edges ${tag}`, { page: edges, mark: markEdges })
+      await record(info, `decisions edges ${tag}`, { page: edges, mark: markLefts })
 
       // Back closes the card and gives the page back as it was left.
       await page.goBack()
       await expect(drawer).toBeHidden()
       await expect.poll(() => path(page)).toBe(view)
       await expect(rows).toHaveCount(1)
+      await rows.first().getByRole('link', { name: words.open }).click()
+      await expect(drawer.getByRole('tab', { name: words.events })).toHaveAttribute(
+        'aria-selected',
+        'false',
+      )
+      expect(parsePlatformRoute(new URL(page.url())).state).toEqual({
+        period: 'weeks4',
+        point: 'goal_close',
+      })
       await record(info, `decisions found ${tag}`, {
         asked: double.asked.map((query) => query.toString()),
       })
@@ -312,6 +351,7 @@ for (const size of FIT_SIZES) {
           sideways: element.scrollWidth - element.clientWidth,
           cells: Math.max(...pastRows),
           headings: [...element.querySelectorAll('thead th')].map((one) => past(one)),
+          sortLabel: element.querySelector<HTMLElement>('thead')?.dataset.stackSort ?? null,
           firstLine: stacked ? Math.abs(top('.decisions-point') - at) : 0,
           cardUnder: stacked ? top('.decisions-item') - at : 1,
         }
@@ -326,6 +366,7 @@ for (const size of FIT_SIZES) {
       expect.soft(measured.cardUnder).toBeGreaterThan(0)
       // A phone's frame has no room for five columns of words.
       expect.soft(size.width >= 600 || measured.fit === 'stack', 'stacked on a phone').toBe(true)
+      expect(measured.sortLabel).toBe(measured.fit === 'stack' ? words.sort : null)
       const date = rows.first().locator('.decisions-at')
       const marker = () => date.evaluate((node) => getComputedStyle(node, '::after').content)
       expect(await marker()).not.toBe('none')
@@ -346,5 +387,21 @@ for (const size of FIT_SIZES) {
       await page.locator('.decisions-table thead th').nth(1).getByRole('button').click()
       expect(await marker()).toBe('none')
     })
+
+    if (size.width === 620) {
+      test('refresh shares its row with the participation filter', async ({ page }) => {
+        await openPage(page, size, withSought())
+        const bar = page.locator('.decisions-bar')
+        await expect
+          .poll(async () => {
+            const point = await bar.getByRole('combobox', { name: words.point }).boundingBox()
+            const refresh = await bar.getByRole('button', { name: words.refresh }).boundingBox()
+            return point && refresh
+              ? Math.abs(point.y + point.height / 2 - refresh.y - refresh.height / 2)
+              : Number.POSITIVE_INFINITY
+          })
+          .toBeLessThanOrEqual(1)
+      })
+    }
   })
 }

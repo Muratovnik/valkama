@@ -53,6 +53,8 @@ const props = defineProps<{
   project: string | null
   /** The page's space; null for every space. */
   space: PlanningSpaceRef | null
+  /** The dialog already names the list. */
+  hideHeading?: boolean
 }>()
 const emit = defineEmits<{
   /** A commit was attached: the page reads its numbers again. */
@@ -230,7 +232,12 @@ const fit = useTableFit(root, [() => rows.value], () => ({ steps: ['one'], other
     :aria-label="t('volumes.commits.label')"
     :data-fit="fit"
   >
-    <h2 class="volumes-heading">{{ t('volumes.commits.label') }}</h2>
+    <h2
+      v-if="!hideHeading"
+      class="volumes-heading"
+    >
+      {{ t('volumes.commits.label') }}
+    </h2>
     <p
       class="visually-hidden"
       role="status"

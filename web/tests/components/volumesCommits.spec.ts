@@ -1,6 +1,6 @@
 /**
  * «Commits on no card» on the Volumes page, mounted whole against doubles of the server: the
- * number shows and hides their list; a row reads the commit (its subject, repository, short hash
+ * number opens the list as a dialog; a row reads the commit (its subject, repository, short hash
  * and session); a card found by its words, closed or of another space at the top, takes the
  * commit through the person's attach, which sends the card, the repository and the hash and
  * nothing else; the commit then leaves the list and the page reads its numbers again. An attach
@@ -106,6 +106,7 @@ function pageOf(server: ReturnType<typeof commitsServer>, scope = SPACE) {
 }
 
 const commitsNumber = (page: Page) => page.get('[data-number="commits"]')
+const attachStatus = (page: Page) => page.get('[role="dialog"] .volumes-commits [role="status"]')
 
 async function openList(page: Page) {
   await flushPromises()
@@ -159,8 +160,11 @@ describe('commits on no card on the Volumes page', () => {
         .map((cell) => cell.text()),
     ).toEqual(['no subject Attach to a card', 'no repository'])
 
-    await commitsNumber(page).trigger('click')
+    expect(page.get('[role="dialog"]').attributes('aria-modal')).toBe('true')
+    expect(page.get('[aria-label="Show sections"]').isVisible()).toBe(true)
+    await page.get('button[aria-label="Hide the commits on no card"]').trigger('click')
     expect(page.find('.volumes-commits').exists()).toBe(false)
+    expect(commitsNumber(page).attributes('aria-expanded')).toBe('false')
   })
 
   it('attaches a commit to a closed card found by its words: it leaves, the number drops', async () => {
@@ -172,6 +176,7 @@ describe('commits on no card on the Volumes page', () => {
     // In a space the space's cards are offered, a closed one too; another space's are not.
     const offered = await chooseCard(page, 'abcdef0123', 'parser', 'MAIN-41')
     expect(offered).toEqual(['MAIN-41'])
+    expect(page.get('[role="dialog"]').findAll('form')).toHaveLength(1)
     const readsBefore = double.asked.length
     await page.get('[data-commit="abcdef0123"] form').trigger('submit')
     await flushPromises()
@@ -181,7 +186,7 @@ describe('commits on no card on the Volumes page', () => {
     ])
     expect(page.find('[data-commit="abcdef0123"]').exists()).toBe(false)
     expect(page.find('[data-commit="1234567890"]').exists()).toBe(true)
-    expect(page.get('[role="status"]').text()).toBe('abcdef01 attached to MAIN-41')
+    expect(attachStatus(page).text()).toBe('abcdef01 attached to MAIN-41')
     expect(double.asked).toHaveLength(readsBefore + 1)
     expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('1')
   })
@@ -251,11 +256,11 @@ describe('commits on no card on the Volumes page', () => {
       expect(second.text()).not.toContain(reason)
       if (outcome === 'success') {
         expect(page.find('[data-commit="abcdef0123"]').exists()).toBe(false)
-        expect(page.get('[role="status"]').text()).toBe('abcdef01 attached to MAIN-41')
+        expect(attachStatus(page).text()).toBe('abcdef01 attached to MAIN-41')
         expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('1')
       } else {
         expect(first.text()).toContain(`abcdef01 not attached to MAIN-41: ${reason}`)
-        expect(page.get('[role="status"]').text()).toContain(reason)
+        expect(attachStatus(page).text()).toContain(reason)
         expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('2')
         expect(first.find('form').exists()).toBe(false)
         await first.get('button[aria-expanded]').trigger('click')

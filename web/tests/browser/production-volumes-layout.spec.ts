@@ -294,7 +294,8 @@ for (const lang of ['en', 'ru'] as const)
               '.period-bar :is([role="radiogroup"], [role="combobox"], button)',
             ),
           ].map((one) => one.getBoundingClientRect().bottom)
-          const first = document.querySelector('[data-number]')?.getBoundingClientRect().top ?? 0
+          const first =
+            document.querySelector('[data-count-window]')?.getBoundingClientRect().top ?? 0
           return first - Math.max(...controls)
         })
         expect.soft(band).toBeLessThanOrEqual(BAND + 0.5)
@@ -325,6 +326,8 @@ for (const lang of ['en', 'ru'] as const)
         expect.soft(commitsFit?.sideways).toBeLessThanOrEqual(0)
         expect.soft(commitsFit?.broken).toEqual([])
         expect.soft(width >= 600 || commitsFit?.fit === 'stack', 'stacked on a phone').toBe(true)
+        await page.keyboard.press('Escape')
+        await expect(page.getByRole('dialog')).toHaveCount(0)
 
         // The work outside goals stands in its frames at every width, by project and by label: as
         // columns where they fit, else a block a row. It never scrolls sideways or cuts a word, and

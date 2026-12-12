@@ -57,11 +57,31 @@ describe('the Volumes page’s numbers', () => {
     await flushPromises()
 
     const keys = page.findAll('[data-number]').map((one) => one.attributes('data-number'))
-    expect(keys).toEqual([...CATEGORY_NUMBERS, 'waiting', 'commits'])
-    expect(number(page, 'triage').text()).toBe('Triage4oldest 2\u{A0}d')
-    expect(number(page, 'active').text()).toBe('In progress2oldest 2\u{A0}d')
-    expect(number(page, 'completed').text()).toBe('Done3in the period')
-    expect(number(page, 'waiting').text()).toBe('Waiting for me2oldest 2\u{A0}d')
+    expect(keys).toEqual([
+      'triage',
+      'deferred',
+      'ready',
+      'active',
+      'review',
+      'blocked',
+      'waiting',
+      'commits',
+      'completed',
+      'cancelled',
+    ])
+    expect(number(page, 'triage').text()).toBe('Triage42\u{A0}d')
+    expect(number(page, 'active').text()).toBe('In progress22\u{A0}d')
+    expect(number(page, 'active').attributes('aria-description')).toContain('oldest 2\u{A0}d')
+    expect(number(page, 'completed').text()).toBe('Done3')
+    expect(number(page, 'waiting').text()).toBe('Waiting for me22\u{A0}d')
+    expect(number(page, 'waiting').attributes('aria-description')).toContain('oldest 2\u{A0}d')
+    expect(page.get('[data-count-window="current"]').findAll('[data-number]')).toHaveLength(8)
+    expect(
+      page
+        .get('[data-count-window="period"]')
+        .findAll('[data-number]')
+        .map((one) => one.attributes('data-number')),
+    ).toEqual(['completed', 'cancelled'])
     expect(number(page, 'commits').text()).toBe('Commits on no card5')
   })
 
@@ -72,8 +92,8 @@ describe('the Volumes page’s numbers', () => {
     )
     await flushPromises()
 
-    expect(number(page, 'triage').text()).toBe('Triage1oldest <1\u{A0}min')
-    expect(number(page, 'waiting').text()).toBe('Waiting for me1oldest <1\u{A0}min')
+    expect(number(page, 'triage').text()).toBe('Triage1<1\u{A0}min')
+    expect(number(page, 'waiting').text()).toBe('Waiting for me1<1\u{A0}min')
   })
 
   it('opens the board of the scope narrowed to an open category', async () => {

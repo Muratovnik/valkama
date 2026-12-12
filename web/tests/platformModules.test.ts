@@ -14,7 +14,10 @@ import {
 import type { ModuleId, ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import { OFFLINE_MODULE_FALLBACK } from '@/shared/api/platformModules.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
-import { resolveManifestRouteAuthority } from '@/shared/api/platformRoute.ts'
+import {
+  resolveManifestRouteAuthority,
+  validateManifestRouteState,
+} from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute, PlatformRouteUnavailable } from '@/shared/api/platformRoute.ts'
 
 import { moduleRegistrations, modulesPayload } from './support/moduleRegistrations.ts'
@@ -70,6 +73,13 @@ test('offline secondary contexts exactly mirror the authoritative scoped contrac
       assert.ok(kinds.every((kind) => supported.has(kind)))
     }
   }
+})
+
+test('a Decisions event address keeps the event selector with the report filters', () => {
+  const manifest = OFFLINE_MODULE_FALLBACK.find((module) => module.module_id === 'decisions')
+  assert.ok(manifest)
+  const state = { period: 'weeks4', point: 'goal_close', history_event: 'MAIN-7:12' }
+  assert.deepEqual(validateManifestRouteState(manifest, state), state)
 })
 
 test('valkama-modules payload validates and rejects additive fields', () => {

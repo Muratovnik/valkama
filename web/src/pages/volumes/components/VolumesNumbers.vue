@@ -1,12 +1,7 @@
 <script setup lang="ts">
 /**
- * The numbers on top of the Volumes page: one for each of the eight categories, in the model's
- * order, then «Waiting for me» and «Commits on no card», ten in a row where the page has room for
- * every name and in as many rows as the names need where it has not, as on a phone; they never
- * scroll sideways. A number's figure stands at its top, over its name: the figures of a row stand
- * at one height whatever lines the names take. Under an open category's name stands the age of
- * its oldest card, under «Waiting for me» that of the question asked first; a closed category
- * counts what came to stand there in the period and says so.
+ * The current inventory and the work closed in the selected period have separate headings.
+ * The oldest card and question ages use a short visible value and name its meaning in the hint.
  *
  * A category's number counts its tasks, goals and stages, which the board's filter by category
  * shows together; under a filter only tasks match, and the number counts them alone. A number
@@ -15,7 +10,7 @@
  * condition «Closed in a period» for its period, «Waiting for me» the questions window. A number
  * that opens nothing is a figure whose hint says why: every space has no board.
  * «Commits on no card» counts the commits on no card of the scope's projects and shows or hides
- * their list under the numbers, saying which (`commitsOpen`); where their list cannot be read for
+ * their list over the report (`commitsOpen`); where their list cannot be read for
  * the scope, or could not be read when it was opened (`commitsUnread`), its number is «—».
  *
  * Each number carries `data-number`: the category, `waiting` or `commits`; its name, figure and
@@ -48,6 +43,7 @@ const props = defineProps<{
   counts: Volumes['counts']
   /** The moment the ages are counted to. */
   now: Date
+  period: Volumes['period']
   scope: OperatingScope
   view: VolumesView
 }>()
@@ -68,13 +64,6 @@ function opensWords(target: VolumesTarget): string {
   return t(target.kind === 'board' ? 'volumes.numbers.openBoard' : 'volumes.numbers.openQuestions')
 }
 
-/** What stands under a category's number: the period's, or the age of its oldest card. */
-function underOf(row: Volumes['counts']['categories'][number]): string {
-  if (CLOSED.includes(row.category)) return t('volumes.numbers.inPeriod')
-  if (!row.oldest) return ''
-  return t('volumes.numbers.oldestCard', { age: words.age(row.oldest.since, props.now) })
-}
-
 interface VolumesNumber {
   figure: string
   hint: string
@@ -83,6 +72,8 @@ interface VolumesNumber {
   /** What its press opens. */
   target: VolumesTarget
   under: string
+  /** A closed category counts entries in the selected dates and stands in their group. */
+  inPeriod?: boolean
 }
 
 const counted = computed<VolumesNumber[]>(() => {
@@ -92,16 +83,21 @@ const counted = computed<VolumesNumber[]>(() => {
       row.goals === null || row.stages === null
         ? ''
         : t('volumes.numbers.parts', { tasks: row.tasks, goals: row.goals, stages: row.stages })
+    const age = row.oldest ? words.age(row.oldest.since, props.now) : ''
     return {
       key: row.category,
       label: t(`workItem.category.${row.category}`),
       figure: String(row.tasks + (row.goals ?? 0) + (row.stages ?? 0)),
-      under: underOf(row),
-      hint: [parts, opensWords(target)].filter(Boolean).join(' '),
+      under: age,
+      hint: [parts, age && t('volumes.numbers.oldestCard', { age }), opensWords(target)]
+        .filter(Boolean)
+        .join(' '),
       target,
+      inPeriod: CLOSED.includes(row.category),
     }
   })
   const waiting = props.counts.waiting_owner
+  const waitingAge = waiting.oldest ? words.age(waiting.oldest.since, props.now) : ''
   const commits = props.commitsUnread ? null : props.counts.unattached_commits
   return [
     ...categories,
@@ -109,10 +105,13 @@ const counted = computed<VolumesNumber[]>(() => {
       key: 'waiting',
       label: t('volumes.numbers.waiting'),
       figure: String(waiting.count),
-      under: waiting.oldest
-        ? t('volumes.numbers.oldestQuestion', { age: words.age(waiting.oldest.since, props.now) })
-        : '',
-      hint: opensWords(WAITING_TARGET),
+      under: waitingAge,
+      hint: [
+        waitingAge && t('volumes.numbers.oldestQuestion', { age: waitingAge }),
+        opensWords(WAITING_TARGET),
+      ]
+        .filter(Boolean)
+        .join(' '),
       target: WAITING_TARGET,
     },
     {
@@ -140,78 +139,82 @@ const numbers = computed(() =>
   counted.value.map((number) => ({
     ...number,
     opens: number.target.kind !== 'none',
+    tag: number.target.kind === 'none' ? 'div' : 'button',
+    type: number.target.kind === 'none' ? undefined : 'button',
+    popup: number.key === 'commits' ? ('dialog' as const) : undefined,
     description: number.hint || undefined,
     expanded: number.target.kind === 'commits' ? props.commitsOpen : undefined,
   })),
 )
+const groups = computed(() => [
+  {
+    key: 'current',
+    label: t('volumes.numbers.current'),
+    numbers: numbers.value.filter((number) => !number.inPeriod),
+  },
+  {
+    key: 'period',
+    label: t('volumes.numbers.period', { range: words.dateRange(props.period) }),
+    numbers: numbers.value.filter((number) => number.inPeriod),
+  },
+])
 
 function press(number: VolumesNumber) {
-  emit('open', number.target)
+  if (number.target.kind !== 'none') emit('open', number.target)
 }
 </script>
 
 <template>
-  <ul
+  <div
     class="volumes-numbers"
-    :aria-label="t('volumes.numbers.label')"
     data-hint-walk
   >
-    <li
-      v-for="number in numbers"
-      :key="number.key"
-      class="volumes-number-place"
+    <section
+      v-for="group in groups"
+      :key="group.key"
+      class="volumes-number-group"
+      :data-count-window="group.key"
+      :aria-label="group.label"
     >
-      <button
-        v-if="number.opens"
-        v-tooltip.detail="number.hint"
-        type="button"
-        class="volumes-number volumes-number-press"
-        :data-number="number.key"
-        :aria-description="number.description"
-        :aria-expanded="number.expanded"
-        @click="press(number)"
-      >
-        <span
-          class="volumes-number-label"
-          data-part="label"
-          >{{ number.label }}</span
+      <h2 class="volumes-number-group-title">{{ group.label }}</h2>
+      <ul class="volumes-number-list">
+        <li
+          v-for="number in group.numbers"
+          :key="number.key"
+          class="volumes-number-place"
         >
-        <span
-          class="volumes-number-figure"
-          data-part="figure"
-          >{{ number.figure }}</span
-        >
-        <span
-          class="volumes-number-under"
-          data-part="under"
-          >{{ number.under }}</span
-        >
-      </button>
-      <div
-        v-else
-        v-tooltip.detail="number.hint"
-        class="volumes-number"
-        :data-number="number.key"
-        :aria-description="number.description"
-      >
-        <span
-          class="volumes-number-label"
-          data-part="label"
-          >{{ number.label }}</span
-        >
-        <span
-          class="volumes-number-figure"
-          data-part="figure"
-          >{{ number.figure }}</span
-        >
-        <span
-          class="volumes-number-under"
-          data-part="under"
-          >{{ number.under }}</span
-        >
-      </div>
-    </li>
-  </ul>
+          <component
+            :is="number.tag"
+            v-tooltip.detail="number.hint"
+            class="volumes-number"
+            :type="number.type"
+            :class="{ 'volumes-number-press': number.opens }"
+            :data-number="number.key"
+            :aria-description="number.description"
+            :aria-haspopup="number.popup"
+            :aria-expanded="number.expanded"
+            @click="press(number)"
+          >
+            <span
+              class="volumes-number-label"
+              data-part="label"
+              >{{ number.label }}</span
+            >
+            <span
+              class="volumes-number-figure"
+              data-part="figure"
+              >{{ number.figure }}</span
+            >
+            <span
+              class="volumes-number-under"
+              data-part="under"
+              >{{ number.under }}</span
+            >
+          </component>
+        </li>
+      </ul>
+    </section>
+  </div>
 </template>
 
 <style scoped>
@@ -221,6 +224,30 @@ function press(number: VolumesNumber) {
    in a frame of their own they did on a phone, and opening the commits' list under them scrolled
    the frame to the pressed number, moving every other one. */
 .volumes-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.volumes-number-group {
+  display: grid;
+  flex: 4 1 36rem;
+  gap: var(--space-2);
+  align-content: start;
+  min-width: 0;
+
+  &[data-count-window='period'] {
+    flex: 1 1 12rem;
+  }
+}
+
+.volumes-number-group-title {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+}
+
+.volumes-number-list {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -286,7 +313,10 @@ function press(number: VolumesNumber) {
 
 .volumes-number-under {
   grid-row: 3;
-  min-block-size: 1lh;
   color: var(--color-text-tertiary);
+
+  &:empty {
+    display: none;
+  }
 }
 </style>

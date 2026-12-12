@@ -28,20 +28,24 @@ const basis = computed(() => {
 })
 
 const rows = computed(() =>
-  props.estimates.rows.map((row, at) => ({
-    key: `${at}`,
-    level: row.level,
-    group: [
+  props.estimates.rows.map((row, at) => {
+    const group = [
       words.projectName(row.project, row.space?.key ?? null),
       t(`workItem.kind.${row.kind}`),
-      row.label ?? '',
-    ]
-      .filter(Boolean)
-      .join(' · '),
-    tasks: row.tasks,
-    time: words.span(row.agent_seconds.median),
-    tokens: words.compact(row.tokens_anew.median),
-  })),
+    ].join(' · ')
+    return {
+      key: at,
+      level: row.level,
+      group,
+      subgroup: row.label ? t('volumes.estimates.subgroup', { label: row.label }) : '',
+      subgroupName: row.label
+        ? t('volumes.estimates.subgroupOf', { group, label: row.label })
+        : undefined,
+      tasks: row.tasks,
+      time: words.span(row.agent_seconds.median),
+      tokens: words.compact(row.tokens_anew.median),
+    }
+  }),
 )
 const emptyWords = computed(() => ({ empty: t('volumes.estimates.empty') }))
 </script>
@@ -55,6 +59,7 @@ const emptyWords = computed(() => ({ empty: t('volumes.estimates.empty') }))
       {{ t('volumes.estimates.label') }}
       <span class="volumes-heading-count">{{ basis }}</span>
     </h2>
+    <p class="volumes-estimates-basis">{{ t('volumes.estimates.historical') }}</p>
     <ChartTable
       :empty="!rows.length"
       :label="t('volumes.estimates.label')"
@@ -100,8 +105,9 @@ const emptyWords = computed(() => ({ empty: t('volumes.estimates.empty') }))
           <th
             scope="row"
             class="chart-cell chart-name"
+            :aria-label="row.subgroupName"
           >
-            {{ row.group }}
+            {{ row.subgroup || row.group }}
           </th>
           <td
             class="chart-cell volumes-figure"
@@ -139,7 +145,17 @@ const emptyWords = computed(() => ({ empty: t('volumes.estimates.empty') }))
   min-width: 0;
 }
 
-/* A label's row stands under its project and kind, indented one step. */
+.volumes-estimates-basis {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+}
+
+[data-level='project_kind'] > .chart-name {
+  font-weight: 600;
+}
+
+/* A label's row is a subset of the preceding project and kind. */
 [data-level='project_kind_label'] > .chart-name {
   padding-inline-start: var(--space-5);
   color: var(--color-text-muted);

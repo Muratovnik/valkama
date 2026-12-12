@@ -9,6 +9,7 @@ import PlanningModuleSurface from '@/pages/planning/PlanningModuleSurface.vue'
 import ModuleFrame from '@/widgets/module-frame/components/ModuleFrame.vue'
 import { provideUsageReach } from '@/widgets/work-item-inspector/utils/useWorkItemUsage.ts'
 
+import type { Decision } from '@/shared/api/decisionsApi.ts'
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
@@ -16,6 +17,8 @@ import type { ModuleId } from '@/shared/api/platformModuleContract.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { inPrimaryStore } from '@/shared/api/platformPlanningRefs.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
+import { historyEventRoute } from '@/shared/api/turnResultApi.ts'
+import { referenceSpaceKey } from '@/shared/lib/referenceLinks.ts'
 import { projectName, spaceName, useSpaceNames } from '@/shared/lib/spaceNames.ts'
 
 const props = defineProps<{
@@ -89,8 +92,21 @@ const openCardId = computed(
 )
 /** Whether a card stands over the module, which a side panel of the module waits under. */
 const cardOver = computed(() => props.route.entity?.kind === 'work-item')
-/** Agent decisions are recorded as events, so a card it opens shows its System events first. */
-const cardOpensOn = computed(() => (props.activeModule === 'decisions' ? 'activity' : null))
+/** Agent decisions come from the primary store, independent of the report's selected scope. */
+function decisionEventRoute(decision: Decision): PlatformRoute | null {
+  const data_scope_id = props.context?.primary.data_scope_id
+  const { item } = decision
+  if (!data_scope_id || item.space !== referenceSpaceKey(item.reference)) return null
+  const event = historyEventRoute(
+    {
+      reference: item.reference,
+      space_ref: { data_scope_id, space_key: item.space },
+      writable: true,
+    },
+    decision.event_id,
+  )
+  return { ...props.route, entity: event.entity, state: { ...props.route.state, ...event.state } }
+}
 const createPlace = computed(() =>
   planningSurface.value?.writable
     ? [scopeSpaceTitle.value, scopeProjectTitle.value].filter(Boolean).join(' · ')
@@ -147,9 +163,11 @@ defineExpose({ createPlace, openCardId, openComposer, refresh })
     :label="moduleTitle"
   >
     <DecisionsView
+      :event-route="decisionEventRoute"
       :route-state="route.state"
       :space="scopeSpaceKey"
       :project-id="scopeProject"
+      @go="(next) => emit('go', next)"
       @state="(state) => emit('state', state)"
     />
   </ModuleFrame>
@@ -189,7 +207,7 @@ defineExpose({ createPlace, openCardId, openComposer, refresh })
     ref="cardOverlay"
     :context="context"
     :entity="route.entity"
-    :opens-on="cardOpensOn"
+    :history-selection="route.state?.history_event"
     :primary-write-scope-id="primaryWriteScopeId"
     :question-asked="questionAsked"
     :scope="scope"

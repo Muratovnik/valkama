@@ -29,9 +29,19 @@ const HOUR_MS = 3_600_000
 const MINUTE_MS = 60_000
 
 export function useVolumesWords() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const goalSpend = useGoalSpendWords()
   const { amount, compact, span } = goalSpend
+
+  /** The inclusive dates pictured by the read, in the caller's calendar. */
+  function dateRange(period: Volumes['period']): string {
+    const format = new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeZone: 'UTC' })
+    const offset = period.utc_offset * MINUTE_MS
+    return format.formatRange(
+      new Date(Date.parse(period.from) + offset),
+      new Date(Date.parse(period.to) + offset - 1),
+    )
+  }
 
   /** How long ago a moment was, in its largest unit: «74 d», «5 h», «12 min». */
   function age(since: string, now: Date): string {
@@ -99,5 +109,5 @@ export function useVolumesWords() {
     return space === null ? name : `${space} · ${name}`
   }
 
-  return { age, amount, baseline, closed, compact, projectName, remaining, span, spent }
+  return { age, amount, baseline, closed, compact, dateRange, projectName, remaining, span, spent }
 }

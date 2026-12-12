@@ -11,6 +11,7 @@ import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 
 import { goalRow, spentOf, volumesAnswer, volumesDouble } from '../support/volumesDouble.ts'
 import { figure, forgetShell, mountPage, PROJECT, SPACE } from './volumesPageHost.ts'
@@ -58,6 +59,7 @@ function goalOfTwoStages() {
 
 describe('the Volumes page’s goals', () => {
   it('isolates a section without losing the scope, figures or the tree', async () => {
+    const reveal = vi.spyOn(Element.prototype, 'scrollIntoView')
     const double = volumesDouble(() => volumesAnswer({ goals: [goalOfTwoStages()] }))
     const page = mountPage(double)
     await flushPromises()
@@ -67,6 +69,7 @@ describe('the Volumes page’s goals', () => {
     expect(goal.get('progress').attributes()).toMatchObject({ max: '6', value: '3' })
     expect(page.get('.volumes-flow').isVisible()).toBe(false)
     await choose('Flow')
+    expect(reveal).toHaveBeenLastCalledWith({ block: 'start' })
     expect(page.get('.volumes-flow').isVisible()).toBe(true)
     expect(goal.isVisible()).toBe(false)
     expect(page.get('[data-number="active"]').isVisible()).toBe(true)
@@ -77,6 +80,100 @@ describe('the Volumes page’s goals', () => {
     expect(page.get('.volumes-flow').isVisible()).toBe(true)
     expect(goal.isVisible()).toBe(true)
     expect(double.asked).toHaveLength(1)
+    reveal.mockRestore()
+  })
+
+  it('carries the displayed bounds into a custom period and names the recent pace separately', async () => {
+    vi.useFakeTimers({ now: new Date(2030, 2, 6, 15), toFake: ['Date'] })
+    const double = volumesDouble(() => volumesAnswer({ categories: { ready: 4 } }))
+    const page = mountPage(double)
+    await flushPromises()
+    const [week] = double.asked
+    expect(week.get('from')).toBe('2030-03-04')
+    expect(week.get('to')).toBe('2030-03-07')
+    page.getComponent(SegmentedControl).vm.$emit('update:modelValue', 'custom')
+    await flushPromises()
+    const asked = double.asked.at(-1)
+    expect(asked?.get('from')).toBe('2030-03-04')
+    expect(asked?.get('to')).toBe('2030-03-07')
+
+    const flow = page.get('[aria-label="Flow"]')
+    expect(flow.findAll('h3').map((heading) => heading.text())).toEqual([
+      expect.stringMatching(/^Selected period · .*4.*10.*2030$/u),
+      'Recent pace up to today',
+    ])
+    expect(flow.get('[data-region="pace"]').text()).toContain(
+      'Last 7\u{A0}days: +3 tasks added, −3 tasks closed',
+    )
+    expect(page.get('[aria-label="Estimates"]').text()).toContain('across all dates')
+  })
+
+  it('shows historically completed tasks and identifies a label subset', async () => {
+    const distribution = { median: 1, q1: 1, q3: 1, mean: 1 }
+    const parent = {
+      project: { id: 'alpha', name: 'Alpha', unknown: false as const, combinations: null },
+      space: null,
+      kind: 'task' as const,
+      agent_seconds: distribution,
+      tokens_anew: distribution,
+      estimated_api_cost_usd: distribution,
+    }
+    const page = mountPage(
+      volumesDouble(() =>
+        volumesAnswer({
+          categories: { ready: 4 },
+          estimates: {
+            min_basis: 5,
+            basis: 9,
+            rows: [
+              { ...parent, level: 'project_kind', label: null, tasks: 9 },
+              { ...parent, level: 'project_kind_label', label: 'docs', tasks: 5 },
+            ],
+          },
+        }),
+      ),
+    )
+    await flushPromises()
+    const report = page.get('[aria-label="Estimates"]')
+    expect(report.text()).toContain('Judged by 9 done tasks')
+    expect(report.text()).toContain('across all dates')
+    expect(report.get('[data-level="project_kind"] th').text()).toBe('Alpha · Task')
+    const subgroup = report.get('[data-level="project_kind_label"]')
+    expect(subgroup.get('th').text()).toBe('Label: docs')
+    expect(subgroup.get('th').attributes('aria-label')).toBe('Alpha · Task, label docs')
+    expect(subgroup.findAll('td')[0].text()).toBe('5')
+  })
+
+  it('distinguishes a zero count from a label excluded by the current filter', async () => {
+    const page = mountPage(
+      volumesDouble((query) => {
+        const current = query.get('label')
+        return volumesAnswer({
+          categories: { ready: 1 },
+          filter: current ? { kinds: [], labels: [current] } : null,
+          outside: {
+            byProject: [{ project: 'alpha', tasks: 1 }],
+            byLabel: current
+              ? [{ label: 'ui', tasks: 1 }]
+              : [
+                  { label: 'ui', tasks: 1 },
+                  { label: 'docs', tasks: 1 },
+                ],
+          },
+        })
+      }),
+    )
+    await flushPromises()
+    const outside = page.get('[aria-label="Outside goals"]')
+    expect(outside.text()).toContain('these rows can overlap')
+    expect(outside.get('[data-row="docs"] [data-category="ready"]').text()).toBe('1')
+    page.findAllComponents(ChoiceSelect)[1].vm.$emit('update:modelValue', 'ui')
+    await flushPromises()
+    expect(outside.text()).toContain('Other labels are excluded')
+    expect(outside.find('[data-row="docs"]').exists()).toBe(false)
+    const zero = outside.get('[data-row="ui"] [data-category="cancelled"]')
+    expect(zero.attributes()).toHaveProperty('data-zero')
+    expect(zero.text()).toBe('0')
   })
 
   it('says closed N of M, K, both spending figures and the estimate with its basis', async () => {
@@ -85,7 +182,9 @@ describe('the Volumes page’s goals', () => {
 
     expect(figure(page, 'MAIN-10', 'closed').text()).toBe('3 of 6')
     expect(figure(page, 'MAIN-10', 'baseline').text()).toBe('5')
-    expect(figure(page, 'MAIN-10', 'remaining').text()).toBe('≈\u{A0}5\u{A0}h · 40K by 7 tasks')
+    expect(figure(page, 'MAIN-10', 'remaining').text()).toBe(
+      '≈\u{A0}5\u{A0}h · 40K from 7 done tasks',
+    )
   })
 
   it('adds up each goal’s two spending figures from the rows under it', async () => {
@@ -152,7 +251,7 @@ describe('the Volumes page’s goals', () => {
     const last = double.asked.at(-1)
     expect(last?.getAll('kind')).toEqual(['task'])
     expect(last?.getAll('label')).toEqual(['ui'])
-    expect(figure(page, 'MAIN-10', 'baseline').text()).toBe('—')
+    expect(figure(page, 'MAIN-10', 'baseline').text()).toBe('— Filtered')
     expect(figure(page, 'MAIN-10', 'baseline').attributes('aria-description')).toBe(
       'Under a filter K is not counted: it was taken of the whole goal.',
     )
@@ -248,7 +347,7 @@ describe('the Volumes page’s states', () => {
     )
     await flushPromises()
     const baseline = figure(page, 'MAIN-10', 'baseline')
-    expect(baseline.text()).toBe('—')
+    expect(baseline.text()).toBe('— Not recorded')
     expect(baseline.attributes('aria-description')).toBe(
       'Unknown: it was accepted before tasks at acceptance were counted.',
     )

@@ -30,7 +30,9 @@ const WORDS = {
     refreshFailed: 'Could not refresh.',
     closed: '3 of 6',
     left: '≈\u{A0}5\u{A0}h · 40K',
-    basis: 'by 7 tasks',
+    basis: 'from 7 done tasks',
+    sections: 'Show sections',
+    flow: 'Flow',
     unknown: 'Not counted: its tasks began before usage was counted.',
     outside: '3 tasks outside goals',
     attach: 'Attach to a card',
@@ -43,7 +45,9 @@ const WORDS = {
     refreshFailed: 'Не удалось обновить.',
     closed: '3 из 6',
     left: '≈\u{A0}5\u{A0}ч · 40\u{A0}тыс.',
-    basis: 'по 7 задачам',
+    basis: 'по 7 выполненным задачам',
+    sections: 'Показать разделы',
+    flow: 'Поток',
     unknown: 'Не посчитано: её задачи начаты до начала учёта расхода.',
     outside: '3 задачи вне целей',
     attach: 'Прикрепить к карточке',
@@ -245,12 +249,13 @@ for (const size of SIZES) {
       const numbers = page.locator('[data-number]')
       await expect(numbers).toHaveCount(10)
       const tops = await numberTops(page)
-      // Ten numbers in one row where every name has room; on a phone, as many rows as they need.
+      // The current and period groups share a line where every name has room.
       expect(new Set(tops).size > 1, JSON.stringify(tops)).toBe(phone)
 
       // No word of a number is cut or broken, and the numbers never scroll sideways.
       const parts = await shortfalls(page, '[data-number] [data-part]')
-      expect(parts).toHaveLength(30)
+      // The ten labels and figures, plus the six ages the fixture supplies.
+      expect(parts).toHaveLength(26)
       expect(parts.filter((part) => part.short > 0.5)).toEqual([])
       expect(await numbersSideways(page)).toBeLessThanOrEqual(0)
       const row = page.locator('tr[data-reference="MAIN-10"]')
@@ -297,12 +302,15 @@ for (const size of SIZES) {
       await expect(number.locator('[data-part="figure"]')).toHaveText('1')
       await number.scrollIntoViewIfNeeded()
       const before = await numberBoxes(page)
+      const report = page.locator(`[aria-label="${words.sections}"]`)
+      const reportBefore = await report.boundingBox()
       await number.click()
       await expect(number).toHaveAttribute('aria-expanded', 'true')
       const row = page.locator('[data-commit="abcdef0123"]')
       await expect(row.locator('th')).toHaveText('abcdef01')
-      // The list opens under the numbers and moves none of them.
+      // The dialog leaves the report and its numbers where the reader left them.
       expect(await numberBoxes(page)).toEqual(before)
+      expect(await report.boundingBox()).toEqual(reportBefore)
       await expect(row.getByText('Fix the parser of the volumes read')).toBeVisible()
       await row.getByRole('button', { name: words.attach }).click()
       await row.getByRole('combobox').fill('volumes')
@@ -319,6 +327,17 @@ for (const size of SIZES) {
       ])
       await expect(number.locator('[data-part="figure"]')).toHaveText('0')
       await shoot(page, info, `commits-attached-${tag}`)
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await expect(number).toBeFocused()
+    })
+
+    test('a chosen report starts in view and keeps the filters', async ({ page }) => {
+      await openPage(page, size, () => volumesAnswer({ ...READY, goals: goals() }), { kind: 'bug' })
+      const controls = page.getByRole('radiogroup', { name: words.sections })
+      await controls.getByRole('radio', { name: words.flow }).click()
+      await expect(page.getByRole('heading', { name: words.flow, exact: true })).toBeInViewport()
+      expect(parsePlatformRoute(new URL(page.url())).state).toMatchObject({ kind: 'bug' })
     })
 
     test('a space without goals says so and counts its work outside goals', async ({

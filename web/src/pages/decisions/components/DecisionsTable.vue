@@ -14,9 +14,8 @@
  * read it says how many of how many are in (`reading`); where the view holds more than the page
  * reads, it says the newest are shown (`MOST`).
  *
- * A row's card is a link to the card, which a plain press opens over the page on its System
- * events, where the event the decision was recorded by stands marked (`InspectorActivity`); a
- * press with a modifier or the middle button is the browser's, as for any link. Each row carries
+ * The card number opens the card's overview. The event by the date opens that exact event.
+ * A press with a modifier or the middle button is the browser's, as for any link. Each row carries
  * its event's id (`data-event`), the hook a reader of the page selects a row by.
  */
 import { computed } from 'vue'
@@ -30,6 +29,8 @@ import { useColumnSort } from '@/widgets/section-table/composables/useColumnSort
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 
 import type { Decision } from '@/shared/api/decisionsApi.ts'
+import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { holderName } from '@/shared/lib/actor.ts'
 import { opensInPlace } from '@/shared/lib/linkPress.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
@@ -37,13 +38,18 @@ import { parseRichInline } from '@/shared/lib/richText.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 
-const props = defineProps<{
-  items: readonly Decision[]
-  /** More pages are still being read. */
-  reading: boolean
-  /** How many decisions the view holds in all. */
-  total: number
-}>()
+const props = withDefaults(
+  defineProps<{
+    items: readonly Decision[]
+    /** More pages are still being read. */
+    reading: boolean
+    /** How many decisions the view holds in all. */
+    total: number
+    eventRoute?: (decision: Decision) => PlatformRoute | null
+  }>(),
+  { eventRoute: undefined },
+)
+const emit = defineEmits<{ go: [route: PlatformRoute] }>()
 
 const { locale, t } = useI18n()
 const resolve = useReferenceLinks()
@@ -86,15 +92,19 @@ const holds = computed(() => [props.items])
 
 /** Each row as it is drawn: the moment, the point, the card's link, the session. */
 const rows = computed(() =>
-  lines.value.map((decision) => ({
-    decision,
-    at: when.value.format(new Date(decision.at)),
-    point: pointWords(decision),
-    session: holderName(decision.session),
-    what: parseRichInline(composed.what(decision)),
-    link: resolve({ kind: 'work-item', value: decision.item.reference }),
-    name: t('decisions.table.open', { reference: decision.item.reference }),
-  })),
+  lines.value.map((decision) => {
+    const eventRoute = props.eventRoute?.(decision)
+    return {
+      decision,
+      at: when.value.format(new Date(decision.at)),
+      point: pointWords(decision),
+      session: holderName(decision.session),
+      what: parseRichInline(composed.what(decision)),
+      link: resolve({ kind: 'work-item', value: decision.item.reference }),
+      eventRoute,
+      eventHref: eventRoute ? serializePlatformRoute(eventRoute) : null,
+    }
+  }),
 )
 
 /** The count over the table, and how far the read is while pages are still on their way. */
@@ -118,6 +128,12 @@ function follow(row: (typeof rows.value)[number], event: MouseEvent) {
     link.open()
   }
 }
+
+function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent) {
+  if (!route || !opensInPlace(event)) return
+  event.preventDefault()
+  emit('go', route)
+}
 </script>
 
 <template>
@@ -130,6 +146,7 @@ function follow(row: (typeof rows.value)[number], event: MouseEvent) {
     :label="t('decisions.table.label')"
     :marks="marks"
     :sort-words="sortWords"
+    :stack-sort-label="t('decisions.table.sort')"
     stack
     @sort="sortBy"
   >
@@ -151,6 +168,16 @@ function follow(row: (typeof rows.value)[number], event: MouseEvent) {
       >
         <td class="chart-cell chart-name decisions-at">
           <time :datetime="row.decision.at">{{ row.at }}</time>
+          <a
+            v-if="row.eventHref"
+            class="chart-press decisions-event"
+            :href="row.eventHref"
+            :aria-label="
+              t('decisions.table.eventFor', { reference: row.decision.item.reference, at: row.at })
+            "
+            @click="(event) => followEvent(row.eventRoute, event)"
+            >{{ t('decisions.table.event') }}</a
+          >
         </td>
         <td class="chart-cell decisions-point">{{ row.point }}</td>
         <th
@@ -161,7 +188,7 @@ function follow(row: (typeof rows.value)[number], event: MouseEvent) {
             v-if="row.link?.href"
             class="chart-press"
             :href="row.link.href"
-            :aria-label="row.name"
+            :aria-label="t('decisions.table.open', { reference: row.decision.item.reference })"
             @click="(event) => follow(row, event)"
             >{{ row.decision.item.reference }}</a
           >
@@ -203,6 +230,12 @@ function follow(row: (typeof rows.value)[number], event: MouseEvent) {
 .decisions-at,
 .decisions-session {
   white-space: nowrap;
+}
+
+.decisions-event {
+  display: block;
+  width: fit-content;
+  font: var(--font-detail);
 }
 
 /* Anchor the guide to the date in columns and to the whole record in a stack.

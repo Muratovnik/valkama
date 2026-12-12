@@ -4528,10 +4528,11 @@ is chosen once and a page never disagrees with the bar over it.
 Its own filters are the period and the point. The bar is the period strip Analytics stands on:
 today, this week, the past four weeks or days of the reader's own, chosen in the bar with the
 same fields and the same refusal of a last day before the first. Beside it «Participation
-point» narrows the table to one point, «All points» until one is chosen, and the refresh reads
+point» narrows the table to one point, «All participation points» until one is chosen, and the refresh reads
 the view again as of now. The period, the point and the days are the page's address, so a
 reload or a link reads the same view; a choice rewrites the address in place, so Back leaves
-the page instead of stepping through its choices.
+the page instead of stepping through its choices. Choosing a custom period starts with the
+displayed first and last days, including the elapsed part of this week.
 
 The table is the section table Analytics stands on: it takes the rest of the window under the
 bar, wherever the bar's rows end, and scrolls inside its own frame under a heading row that
@@ -4544,8 +4545,8 @@ with «Read 200 of 1000…» over it, so a long period of a thousand decisions s
 once and ends as one table; past 5000 it shows the newest and says how many there are in all.
 Where its columns do not fit the frame, at any width, a decision is a block of its own: when and
 the point on its first line, the point breaking between its words beside the moment, the card
-under them, then the session and what was decided, with the headings a line of sort buttons over
-the blocks (Rows and tables).
+under them, then the session and what was decided. The sort buttons over the blocks have a
+visible sorting label (Rows and tables).
 
 Keep the date on the row's hover and focus surface in both column and stacked
 layouts. Connect events with dots in either chronological order. Sorting by
@@ -4558,10 +4559,9 @@ choice of another view dims the last one until its first page lands, so the last
 shown as the current one; a refresh replaces the rows only once it has read them whole, and a
 refresh that fails keeps them and says so over them.
 
-A row's card is a link: a plain press opens the card over the page on its System events, as the
-address names it, so Back closes it and gives the page back as it was left; a press with a
-modifier or the middle button opens it in a new tab. A card opened from that card opens on its
-own first section, and a card Back returns to opens where it was left.
+A row links to the card's overview from its number and to the exact System event from «Event»
+beside the date. Both open over the report. Back closes the card and returns to the same filters.
+A modifier press or the middle button opens the linked address in a new tab.
 
 In a card's System events, an event an agent's own decision recorded carries a mark under its
 title, the agent's sign and «Agent's own decision · Goal closed»: the point's kind, in the words
@@ -4598,20 +4598,15 @@ labels the page's read itself names, and the one chosen: there is no read of lab
 and a label the read does not name would narrow nothing. Under the kind and label filter only
 matching tasks add up, in the numbers and in each goal's row, and a goal's count at acceptance
 stands as «—» with its reason, since it was taken of the whole goal. The period, the kind, the
-label and the days are the page's address; a choice rewrites it in place.
+label and the days are the page's address; a choice rewrites it in place. Choosing a custom
+period starts with the displayed first and last days.
 
-On top stand ten numbers: one for each of the eight categories, in the model's order, then
-«Waiting for me» and «Commits on no card». A number is its figure over its name, so the figures
-of a row stand at one height whatever lines the names take. Under an open category's name stands the
-age of its oldest card, under «Waiting for me» that of the question asked first; Done and Cancelled
-count what came to a close in the period and say «in the period». A category's number counts
-its tasks, goals and stages, as the board's filter by category shows them, and its hint says
-how many of each; under a filter it counts the matching tasks alone. The numbers stand in one
-row while the page has room for every name, and in as many rows as the names need where it has
-not, as on a phone, a row sharing its width among its numbers. A number is never narrower than
-the longest word of its name, which is never broken, and the numbers never scroll sideways: in
-a frame of their own they did on a phone, and opening the commits' list under them scrolled the
-frame to the pressed number, moving every other one. Opening that list moves nothing over it.
+At the top, the current snapshot groups open categories, «Waiting for me» and «Commits on no
+card». The second group names its date range and shows Done and Cancelled. The figures align
+at the top of each row. An age appears in short form below the category or question count, with
+its meaning in the hint. The figures wrap with their group on a narrow screen. A category's
+number counts tasks, goals and stages and the hint gives the breakdown. A task filter counts
+the matching tasks alone.
 
 A number opens the place that shows exactly what it counts. An open category's opens the board
 of the same scope narrowed to the category, with the page's kind and label; a label alone names
@@ -4641,8 +4636,8 @@ A number that opens nothing is a figure, not a control, and its hint says why: e
 no board of its own, the portfolio standing there, so at the top no category opens. «Commits
 on no card» is «—» where their list cannot be read for the scope.
 
-«Commits on no card» shows their list under the numbers and hides it again, the number saying
-which. A row is a commit, the newest first: its hash as its short form at the row's start, its
+«Commits on no card» opens a scrollable dialog over the report. Closing it returns to the same
+report section and scroll position. A row is a commit, the newest first: its short hash at the start, its
 subject, the repository, the session as its short form with the whole one in the hint, and when
 it was committed. «Attach to a card» stands under the subject, and the repository's name wraps
 between its words. Where its columns do not fit the frame, a commit is a block of its own (Rows
@@ -4660,7 +4655,8 @@ number says «—» until it is read.
 
 When the result includes goals, the page opens on them. Otherwise it shows all sections.
 The section selector changes which parts of the current read are visible. It keeps the
-filters, table order and open branches. A progress bar beside each count shows the share
+filters, table order and open branches and brings the selected report into view.
+A progress bar beside each count shows the share
 closed. Daily bars make the relative sizes of the daily totals visible.
 
 The goals are a tree in the section table: each goal, its stages under it to any depth, on the
@@ -4688,15 +4684,13 @@ Under the goals, the work outside goals: the scope's tasks under no goal, by pro
 label, each row saying how many stand in each category, the count of them beside the heading.
 Where its columns do not fit the frame even at their least, a row is a block of its own (Rows and
 tables): its name across it, then its figures above zero in columns alike in every block, each
-beside its category's name. A block's zeros are not drawn, and are still read with their
-categories, as the columns of the wide table keep and show theirs: drawn, a block was eight lines
-of mostly zeros, and the section ran the page six times longer on a phone. A row stands for tasks
-it counts, so a block draws one figure at least; a row with none would draw all its zeros rather
-than stand as a name alone.
-Then the flow: how many tasks came in and came to a close in the period, the owner's decisions
-and the commits, for the period and day by day, newest first, with the pace of the scope's tasks
-over them in the words of a chain's. Then the estimates: the done tasks they are judged by,
-whether there are enough, and the table by project and kind, each label's row under its own.
+beside its category's name. Zeros in a nonempty row appear as dots in columns and are read aloud
+in both layouts. The project rows count each task once and the label rows can overlap. A label
+filter names the label it keeps.
+The flow names the selected date range over its totals and counts the same events day by day.
+The recent pace has its own rolling window through today, independent of the selected dates.
+The estimates use historical completed tasks in scope across all dates. A project and kind row
+has its total, and the rows beneath it show overlapping label subsets.
 
 A figure the read has no data for is «—» with a hint saying why, never 0: a goal's count at
 acceptance the read does not give — under a filter, with part of its work outside the scope, not

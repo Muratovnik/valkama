@@ -9,6 +9,7 @@
 import { vi } from 'vitest'
 
 import { validateGoalVolumesAnswer, validateVolumesAnswer } from '@/shared/api/volumesApi.ts'
+import type { Volumes } from '@/shared/api/volumesReadApi.ts'
 
 const CATEGORIES = [
   'triage',
@@ -157,6 +158,7 @@ export interface VolumesInput {
   attachedWork?: boolean
   /** Tasks in each category; none by default. */
   categories?: Partial<Record<Category, number>>
+  estimates?: Volumes['estimates']
   /** The filter the read was asked for; null for all work. */
   filter?: { kinds: ('bug' | 'improvement' | 'task')[]; labels: string[] } | null
   goals?: GoalRow[]
@@ -262,7 +264,7 @@ export function volumesAnswer(input: VolumesInput = {}) {
           series: [],
         },
       },
-      estimates: { min_basis: 5, basis: 0, rows: [] },
+      estimates: input.estimates ?? { min_basis: 5, basis: 0, rows: [] },
     },
   }
   validateVolumesAnswer(answer)
