@@ -226,6 +226,10 @@ def cancel_preview(
 ) -> tuple[int, dict]:
     """What would close with one goal or stage, without calling a writer."""
 
+    if {"data_scope_id", "space_key"} & parameters.keys():
+        raise PlanningHttpError(
+            400, "invalid_request", "Exact scope is supported by the Planning model read"
+        )
     return 200, read_model.cancel_preview(conn, _required(parameters, "id"))
 
 

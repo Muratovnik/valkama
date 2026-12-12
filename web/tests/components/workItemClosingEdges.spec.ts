@@ -189,10 +189,7 @@ describe("a goal's cancel whose list could not be read", () => {
     expect(wrapper.text()).not.toContain('What closes could not be read.')
     expect(wrapper.emitted('done')).toBeUndefined()
 
-    const keep = wrapper
-      .findAll('button')
-      .filter((button) => button.text() === 'Keep goal')
-      .at(-1)
+    const keep = wrapper.findAll('button').findLast((button) => button.text() === 'Keep goal')
     expect(keep).toBeDefined()
     await keep?.trigger('click')
     expect(wrapper.emitted('close')).toHaveLength(1)

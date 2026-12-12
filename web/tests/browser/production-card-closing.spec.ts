@@ -291,10 +291,10 @@ for (const [width, height] of cancelViewports) {
 
     await dialog.getByLabel('Reason').fill('The plan changed')
     await press.click()
-    const warning = dialog.getByRole('alert')
-    await expect(warning).toContainText('The list changed')
+    const warning = dialog.getByRole('alert').filter({ hasText: 'The list changed' })
     await expect(warning).toBeFocused()
     await expect(warning).toBeInViewport()
+    await page.keyboard.press('Enter')
     await expect(dialog.locator('[data-change="changed"][data-reference="MAIN-272"]')).toHaveCount(
       1,
     )

@@ -8,7 +8,8 @@
  * cancel whose list is not confirmed as `CancelListError` with that list.
  */
 
-import { cancelListSchema, type CancelList } from '@/shared/api/inputRequestAction.ts'
+import type { CancelList } from '@/shared/api/inputRequestAction.ts'
+import { cancelListSchema } from '@/shared/api/inputRequestAction.ts'
 import { request, write } from '@/shared/api/planningApi.ts'
 
 /** What would close or be unblocked, even when the goal or stage has nothing open under it. */

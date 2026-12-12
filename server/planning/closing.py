@@ -802,21 +802,25 @@ def empty_cancel_list(conn: sqlite3.Connection, row: sqlite3.Row) -> CancelList:
 
     identity = str(row["work_item_id"])
     dependents = _dependents(conn, {identity})
-    return CancelList(_reference_of(conn, identity), [], dependents, token([], dependents), [])
+    fingerprint = token([], dependents, container_id=identity)
+    return CancelList(_reference_of(conn, identity), [], dependents, fingerprint, [])
 
 
-def token(cancels: list[dict], dependents: list[dict]) -> str:
+def token(cancels: list[dict], dependents: list[dict], *, container_id: str | None = None) -> str:
     """The list's fingerprint: what is cancelled, where it stands and who holds it, and
     what waits on it and how.
 
     Titles, kinds, descriptions and comments are not in it: editing them changes nothing
     the cancel does. A new item under the goal or stage, another holder or another state
-    changes it.
+    changes it. An empty preview names its container, since no child identifies
+    what is being confirmed.
     """
 
     text = json.dumps(
         projection(cancels, dependents), sort_keys=True, separators=(",", ":"), ensure_ascii=True
     )
+    if container_id is not None:
+        text = f"{container_id}:{text}"
     return hashlib.sha256(text.encode("ascii")).hexdigest()[:TOKEN_DIGITS]
 
 

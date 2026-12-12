@@ -52,6 +52,7 @@ export const workItemClosingMessages = {
         confirm: 'Cancel {n} card | Cancel {n} cards',
         keep: 'Keep goal',
         keepStage: 'Keep stage',
+        submitting: 'Cancelling…',
       },
       confirm: {
         title: 'Confirm close',
@@ -134,6 +135,7 @@ export const workItemClosingMessages = {
         confirm: 'Отменить {n} карточку | Отменить {n} карточки | Отменить {n} карточек',
         keep: 'Оставить цель',
         keepStage: 'Оставить этап',
+        submitting: 'Отменяем…',
       },
       confirm: {
         title: 'Подтвердить закрытие',

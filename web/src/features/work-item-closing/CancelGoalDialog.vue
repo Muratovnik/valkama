@@ -53,21 +53,22 @@ type Row = CancelList['cancels'][number]
 const list = ref<CancelList | null>(null)
 /** Each row of the list read before this one, by reference, as its state and holders. */
 const before = ref<Map<string, string> | null>(null)
-const busy = ref(false)
+const reading = ref(false)
+const submitting = ref(false)
+const busy = computed(() => reading.value || submitting.value)
 const readFailed = ref('')
 const failure = ref('')
 const reason = ref('')
 /** A missing reason is said once the press asked for it, and only while it is still missing. */
 const asked = ref(false)
-const error = computed(() =>
-  asked.value && !reason.value.trim()
-    ? t(
-        list.value?.cancels.length
-          ? 'workItem.closeActions.cancelGoal.reasonMissing'
-          : 'workItem.closeActions.cancelGoal.reasonMissingEmpty',
-      )
-    : failure.value,
-)
+const error = computed(() => {
+  if (!asked.value || reason.value.trim()) return failure.value
+  return t(
+    list.value?.cancels.length
+      ? 'workItem.closeActions.cancelGoal.reasonMissing'
+      : 'workItem.closeActions.cancelGoal.reasonMissingEmpty',
+  )
+})
 const field = useTemplateRef<{ control: () => HTMLInputElement | null }>('field')
 const changedNotice = useTemplateRef<HTMLParagraphElement>('changedNotice')
 
@@ -78,7 +79,7 @@ let readSequence = 0
 
 async function readList() {
   const sequence = ++readSequence
-  busy.value = true
+  reading.value = true
   readFailed.value = ''
   try {
     const preview = await fetchCancelPreview(props.item.reference)
@@ -86,13 +87,13 @@ async function readList() {
   } catch (error_) {
     if (sequence === readSequence) readFailed.value = writeFailure(error_, t)
   } finally {
-    if (sequence === readSequence) busy.value = false
+    if (sequence === readSequence) reading.value = false
   }
 }
 
 async function confirm(current: CancelList, why: string) {
   const sequence = readSequence
-  busy.value = true
+  submitting.value = true
   failure.value = ''
   try {
     await cancelWorkItem({
@@ -112,7 +113,7 @@ async function confirm(current: CancelList, why: string) {
       if (sequence === readSequence) placeFocus(changedNotice.value)
     } else failure.value = writeFailure(error_, t)
   } finally {
-    if (sequence === readSequence) busy.value = false
+    submitting.value = false
   }
 }
 
@@ -120,7 +121,7 @@ watch(
   [() => props.open, () => props.item.reference],
   ([open]) => {
     readSequence += 1
-    busy.value = false
+    reading.value = false
     list.value = null
     before.value = null
     readFailed.value = ''
@@ -171,14 +172,23 @@ const intro = computed(() =>
   t(`workItem.closeActions.cancelGoal.${stage.value ? 'introStage' : 'intro'}`),
 )
 
+const emptyLabel = computed(() =>
+  t(`workItem.closeActions.cancelGoal.${stage.value ? 'emptyStage' : 'empty'}`),
+)
 const keepLabel = computed(() =>
   t(`workItem.closeActions.cancelGoal.${stage.value ? 'keepStage' : 'keep'}`),
 )
-const confirmLabel = computed(() =>
-  count.value
+const headerCloseLabel = computed(() => (submitting.value ? '' : keepLabel.value))
+const confirmLabel = computed(() => {
+  if (submitting.value) return t('workItem.closeActions.cancelGoal.submitting')
+  return count.value
     ? t('workItem.closeActions.cancelGoal.confirm', { n: count.value }, count.value)
-    : title.value,
-)
+    : title.value
+})
+
+function dismiss() {
+  if (!submitting.value) emit('close')
+}
 
 function submit() {
   if (busy.value || !list.value) return
@@ -197,11 +207,11 @@ function submit() {
     :open="open"
     :title="title"
     :context="`${item.reference} · ${item.title}`"
-    :close-label="keepLabel"
+    :close-label="headerCloseLabel"
     :busy="busy"
     :error="error"
     steady-scroll
-    @close="emit('close')"
+    @close="dismiss"
     @submit="submit"
   >
     <p
@@ -274,7 +284,7 @@ function submit() {
         v-else
         class="cancel-note"
       >
-        {{ t(`workItem.closeActions.cancelGoal.${stage ? 'emptyStage' : 'empty'}`) }}
+        {{ emptyLabel }}
       </p>
       <section
         v-if="list.dependents.length"
@@ -308,11 +318,15 @@ function submit() {
       />
     </template>
     <template #footer>
-      <VButton @click="emit('close')">{{ keepLabel }}</VButton>
+      <VButton
+        :disabled="submitting"
+        @click="dismiss"
+        >{{ keepLabel }}</VButton
+      >
       <VButton
         variant="danger"
         type="submit"
-        :disabled="!list"
+        :disabled="busy || !list"
         >{{ confirmLabel }}</VButton
       >
     </template>
