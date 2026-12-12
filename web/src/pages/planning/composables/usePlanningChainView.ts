@@ -85,16 +85,18 @@ export function usePlanningChainView(options: ChainViewOptions) {
   })
 
   /**
-   * A first read that failed, as the views show it: one sentence, and whether
-   * asking again could help. The address keeps the chain meanwhile.
+   * A read that failed, as the views show it: what is on screen now and
+   * whether asking again could help. The address keeps the chain meanwhile.
    */
   const failure = computed(() => {
     const held = scope.failure.value
     if (held === null) return null
     const cause = failureCause(held.failure)
     return {
-      message: t(`graph.chainFailed.${cause}`, { reference: held.reference }),
-      retryable: cause !== 'missing',
+      message: t(held.stale ? 'graph.chainStale' : `graph.chainFailed.${cause}`, {
+        reference: held.reference,
+      }),
+      retryable: held.stale || cause !== 'missing',
     }
   })
 

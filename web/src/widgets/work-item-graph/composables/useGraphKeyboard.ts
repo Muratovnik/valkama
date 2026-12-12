@@ -276,6 +276,7 @@ export function useGraphKeyboard(input: KeyboardInput) {
   })
 
   return {
+    focusNode,
     /** Whether the target with this id is the field's one Tab stop. */
     isTabStop: (id: string) => id === tabStop.value,
     onKeydown,

@@ -27,6 +27,7 @@ const renderNothing = () => h('div')
 /** The composable in a component, with a route the test moves and the surface's writes recorded. */
 function surface(initial: State, locale: 'en' | 'ru' = 'ru', open: string | null = null) {
   const state = ref<State>(initial)
+  const version = ref(0)
   const written: State[] = []
   const notices: string[] = []
   const close = vi.fn()
@@ -40,7 +41,7 @@ function surface(initial: State, locale: 'en' | 'ru' = 'ru', open: string | null
         space: () => 'space-1',
         primary: () => true,
         spaceItems: () => [{ work_item_id: emptyChain().root.work_item_id }],
-        version: () => 0,
+        version: () => version.value,
         notice: (message) => notices.push(message),
         write: (next) => written.push(next),
       })
@@ -53,7 +54,7 @@ function surface(initial: State, locale: 'en' | 'ru' = 'ru', open: string | null
       plugins: [createI18n({ legacy: false, locale, fallbackLocale: 'en', messages, pluralRules })],
     },
   })
-  return { close, notices, state, view: () => view, wrapper, written }
+  return { close, notices, state, version, view: () => view, wrapper, written }
 }
 
 function refusal(code: string, status: number | null, message: string) {
@@ -135,6 +136,22 @@ describe('a chain the address names that cannot be read', () => {
       'Work item OTHER-7 is not in this space. The whole space is shown.',
     ])
     expect(run.written).toEqual([{ view: 'graph' }])
+    run.wrapper.unmount()
+  })
+
+  it.each([
+    ['ru', 'Не удалось обновить цепочку MAIN-264. Показана последняя загруженная версия.'],
+    ['en', 'Could not refresh chain MAIN-264. Showing the last loaded version.'],
+  ] as const)('explains the retained chain and offers a retry in %s', async (locale, message) => {
+    const chain = emptyChain('MAIN-264') as WorkItemChain
+    fetchChain.mockResolvedValueOnce(chain).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const run = surface({ view: 'graph', chain: 'MAIN-264', chain_scope: 'chain' }, locale)
+    await flushPromises()
+    run.version.value += 1
+    await flushPromises()
+    expect(run.view().chain.value).toBe(chain)
+    expect(run.view().failure.value).toEqual({ message, retryable: true })
+    expect(run.written).toEqual([])
     run.wrapper.unmount()
   })
 })

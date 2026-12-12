@@ -210,6 +210,8 @@ export const en = {
     openOnly: 'Open · {count}',
     all: 'All · {count}',
     frontier: 'Workable · {count}',
+    frontierBasis: '(eligible for the queue)',
+    countPopulation: 'Graph totals include items from other spaces.',
     rootMark: 'root',
     rootLabel: 'chain root',
     empty: 'This space has no work to project.',
@@ -236,8 +238,9 @@ export const en = {
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
     zoomReset: 'Fit whole graph',
-    zoomFloor:
-      'On a narrow screen the graph stops where its cards still read. Drag to see the rest.',
+    zoomFloor: 'Fit stops where its cards still read. Drag to see the rest.',
+    zoomOverview: 'Fitting the whole graph shrinks card text. Zoom in to read titles.',
+    readNode: 'Go to a node',
     options: 'Graph options and key',
     chainChip: 'Chain {reference} · {count}',
     chainExit: 'Leave chain {reference} and show the whole space',
@@ -254,6 +257,7 @@ export const en = {
       server:
         'Could not open chain {reference}: the server answered with an error. The whole space is shown.',
     },
+    chainStale: 'Could not refresh chain {reference}. Showing the last loaded version.',
     chainDismiss: 'Dismiss',
     closed: 'Closed · {count}',
     closedToggle: 'Draw the closed members of the chain',

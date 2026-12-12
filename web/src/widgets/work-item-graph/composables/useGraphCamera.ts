@@ -34,7 +34,8 @@ import {
   graphAnchor,
   graphCameraMove,
   graphChosen,
-  graphWholeView,
+  graphFit,
+  graphReadableView,
   headerOnScreen,
   zoomGivenBack,
   zoomTaken,
@@ -230,11 +231,11 @@ export function useGraphCamera(input: CameraInput) {
    * The whole view's zoom. It keeps its last value while the projection is absent during
    * a layout, or the field has no size, so the limit does not drop and come back.
    */
-  const minZoom = computed<number>((last) => {
+  const fit = computed((last: ReturnType<typeof graphFit> = null) => {
     const placed = input.placed.value
-    const whole = placed && graphWholeView(placed, field())
-    return whole?.zoom ?? last ?? GRAPH_ZOOM_MIN
+    return (placed && graphFit(placed, field())) ?? last
   })
+  const minZoom = computed(() => fit.value?.viewport.zoom ?? GRAPH_ZOOM_MIN)
 
   const anchorOptions = () => ({
     branch: input.branch(),
@@ -245,8 +246,8 @@ export function useGraphCamera(input: CameraInput) {
   /** «Fit whole graph»: set outright, so the limit, which is only as new as the last draw, cannot hold it. */
   function fitWhole() {
     const placed = input.placed.value
-    const whole = placed && graphWholeView(placed, fieldNow())
-    if (whole) void setViewport(whole, { duration: 0 })
+    const whole = placed && graphFit(placed, fieldNow())
+    if (whole) void setViewport(whole.viewport, { duration: 0 })
   }
 
   /** Zoomed out past reading: cards are blocks and headers bands, their folds hidden. */
@@ -254,6 +255,19 @@ export function useGraphCamera(input: CameraInput) {
   const far = computed(() => (viewport?.value.zoom ?? 1) < FAR_ZOOM)
   /** A context line's dash out where its own is under a pixel, none nearer in. */
   const farDash = computed(() => farDashAt(viewport?.value.zoom ?? 1))
+
+  async function readNode(): Promise<string | null> {
+    const placed = input.placed.value
+    if (!placed) return null
+    const dimensions = fieldNow()
+    const sight = { camera: viewport.value, dimensions, overview: overview.value }
+    // Prefer a card. A fully folded graph may only have a frame header to enter.
+    const cards = placed.nodes.length ? { ...placed, frames: [] } : placed
+    const target = graphAnchor(cards, anchorOptions(), sight)
+    if (!target) return null
+    await setViewport(graphReadableView(target, dimensions, viewport.value.zoom), { duration: 0 })
+    return target.id
+  }
 
   return {
     fitted,
@@ -280,10 +294,13 @@ export function useGraphCamera(input: CameraInput) {
     }),
     farDash,
     far,
+    fitPartial: computed(() => fit.value?.partial ?? false),
+    fitSmallText: computed(() => fit.value?.smallText ?? false),
     fitWhole,
     holdFrame,
     minZoom,
     overview,
+    readNode,
     onFlowInit: () => {
       flowReady.value = true
       place('open')

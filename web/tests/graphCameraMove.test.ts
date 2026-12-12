@@ -6,6 +6,8 @@ import { test } from 'vitest'
 import {
   graphCameraMove,
   graphCameraView,
+  graphFit,
+  graphReadableView,
   graphWholeView,
 } from '@/widgets/work-item-graph/utils/graphCamera.ts'
 import { NODE_HEIGHT, NODE_WIDTH } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
@@ -211,11 +213,19 @@ test('on a phone-wide field the whole view stops at the floor, from the drawingâ
   const whole = graphWholeView(placed, phone)
   assert.ok(whole)
   assert.equal(whole.zoom, phone.floor)
+  assert.deepEqual(graphFit(placed, phone), { viewport: whole, partial: true, smallText: false })
   // Its first node as it is read stands at the top-left, inside the air a framing leaves.
   const first = [...placed.nodes].sort((left, right) => left.y - right.y || left.x - right.x)[0]
   assert.ok(first)
   assert.equal(first.x * whole.zoom + whole.x, 32)
   assert.equal(first.y * whole.zoom + whole.y, 36)
+  const target = placed.nodes[20]
+  assert.ok(target)
+  const readable = graphReadableView(target, phone, whole.zoom)
+  assert.equal(readable.zoom, 1)
+  assert.equal(target.x * readable.zoom + readable.x, 32)
+  assert.equal(target.y * readable.zoom + readable.y, 36)
+  assert.equal(graphReadableView(target, phone, 1.25).zoom, 1.25)
   // A camera further out comes up to it, as one past any whole view does.
   const past = { x: 0, y: 0, zoom: 0.4 }
   assert.deepEqual(graphCameraMove('resized', placed, { camera: past, dimensions: phone }), whole)
@@ -232,7 +242,10 @@ test('a drawing that fits at the floor, and any wide field, keep the whole fit',
   assert.ok(fillingZoom(small, room) >= room.floor, 'it fits at the floor')
   const wide = { width: room.width, height: room.height }
   assert.deepEqual(graphWholeView(small, room), graphWholeView(small, wide))
+  assert.equal(graphFit(small, room)?.partial, false)
   const large = await chain(40)
+  assert.equal(graphFit(large, dimensions)?.partial, false)
+  assert.equal(graphFit(large, dimensions)?.smallText, true)
   assert.ok(
     Math.abs((graphWholeView(large, dimensions)?.zoom ?? 0) - fillingZoom(large, dimensions)) <
       1e-9,

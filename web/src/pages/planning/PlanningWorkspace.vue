@@ -17,7 +17,7 @@
  * on any of them reaches it as one token, the bar edits it, and the address
  * keeps it so a reload and Back come back to the same narrowing.
  */
-import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useEventListener } from '@vueuse/core'
@@ -262,6 +262,15 @@ const graphFilter = computed(() =>
 /** The whole space, or exactly one chain with the links the chain endpoint named. */
 const graphScopeKind = computed(() => (props.chain ? 'chain' : 'all'))
 const graphEdges = computed(() => props.chain?.edges ?? props.model.links)
+/** Keep the graph's choice while the same space is shown as a list or board. */
+const graphClosedBySpace = reactive(new Map<string, boolean>())
+const graphSpaceId = () => props.model.planning_space?.planning_space_id ?? ''
+const graphSpaceClosed = computed({
+  get: () => graphClosedBySpace.get(graphSpaceId()) ?? false,
+  set: (closed: boolean) => {
+    graphClosedBySpace.set(graphSpaceId(), closed)
+  },
+})
 /**
  * The far ends of the links with other spaces, which the graph stands in their spaces'
  * frames: narrowed by the same filter as the cards, and counted nowhere above the stage.
@@ -576,6 +585,7 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
         <WorkItemGraph
           v-else-if="stageView === 'graph'"
           v-show="matchedItems.length > 0"
+          v-model:space-show-done="graphSpaceClosed"
           :scope-kind="graphScopeKind"
           :space="model.planning_space?.planning_space_id ?? ''"
           :items="visibleItems"

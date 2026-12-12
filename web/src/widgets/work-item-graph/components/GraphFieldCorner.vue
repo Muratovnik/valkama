@@ -42,7 +42,10 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <span class="graph-frontier-on-field">{{ t('graph.frontier', { count: readyCount }) }}</span>
+  <span class="graph-frontier-on-field">
+    {{ t('graph.frontier', { count: readyCount }) }}
+    <span class="graph-count-basis">{{ t('graph.frontierBasis') }}</span>
+  </span>
   <GraphLegend
     class="graph-legend-on-field"
     :groups="groups"
@@ -63,6 +66,11 @@ const { t } = useI18n()
 <style scoped>
 .graph-frontier-on-field {
   display: none;
+}
+
+.graph-count-basis {
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 @container workspace (width <= 586px) {

@@ -4,8 +4,8 @@
  *
  * The address keeps the chain, so asking again — here, or by reloading — reads
  * the same one; dismissing it is leaving the chain, which drops it from the
- * address. Asking again is offered only when it could help: a reference no item
- * answers to will not answer the second time either.
+ * address. After a refresh fails, the notice stays up with the last chain
+ * until a new answer arrives.
  */
 import { useI18n } from 'vue-i18n'
 

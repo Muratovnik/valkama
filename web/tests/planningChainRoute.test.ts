@@ -280,17 +280,19 @@ test('a first read that fails is held with its code, refuses nothing, and is rea
   assert.deepEqual(run.held.failure.value, {
     reference: 'MAIN-9999',
     failure: { code: 'not_found', status: 404, retryable: false },
+    stale: false,
   })
   assert.equal(run.held.scoped.value, null)
   assert.equal(run.held.pending.value, false)
 
   run.held.retry()
-  // Asking again reads as the first read does, and the failure is gone meanwhile.
+  // Asking again keeps the failure visible until there is a new answer.
   assert.equal(run.held.pending.value, true)
-  assert.equal(run.held.failure.value, null)
+  assert.equal(run.held.failure.value?.stale, false)
   await settled()
   assert.equal(fetchChain.mock.calls.length, 2)
   assert.equal(run.held.scoped.value, answer)
+  assert.equal(run.held.failure.value, null)
 })
 
 test('a failure is let go once the route stops naming the chain', async () => {
@@ -316,9 +318,13 @@ test('a malformed link is refused without a request', async () => {
   assert.deepEqual(run.refusals, [['nonsense', { kind: 'invalid' }]])
 })
 
-test('a re-read that fails keeps the chain drawn and refuses nothing', async () => {
+test('a failed refresh keeps a stale chain drawn until a retry succeeds', async () => {
   const chain = chainOf('MAIN-12')
-  fetchChain.mockResolvedValueOnce(chain).mockRejectedValueOnce(new Error('offline'))
+  const updated = { ...chain }
+  fetchChain
+    .mockResolvedValueOnce(chain)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(updated)
   const run = harness({ status: 'chain', reference: 'MAIN-12', scope: 'chain' })
   active = run.scope
   await settled()
@@ -326,7 +332,17 @@ test('a re-read that fails keeps the chain drawn and refuses nothing', async () 
   await settled()
   assert.equal(fetchChain.mock.calls.length, 2)
   assert.equal(run.held.scoped.value, chain)
+  assert.equal(run.held.failure.value?.stale, true)
   assert.deepEqual(run.refusals, [])
+  run.held.retry()
+  run.held.retry()
+  assert.equal(run.held.pending.value, false)
+  assert.equal(run.held.failure.value?.stale, true)
+  assert.equal(run.held.scoped.value, chain)
+  await settled()
+  assert.equal(fetchChain.mock.calls.length, 3)
+  assert.equal(run.held.failure.value, null)
+  assert.equal(run.held.scoped.value, updated)
 })
 
 test('a different chain in the route replaces the held one rather than keeping it', async () => {

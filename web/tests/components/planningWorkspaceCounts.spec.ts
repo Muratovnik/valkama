@@ -29,7 +29,13 @@ import { goalRow, serveGoalVolumes, spentOf } from '../support/volumesDouble.ts'
 /** The graph as the workspace hands it over: the chain's name and the number on its chip. */
 vi.mock('@/pages/planning/utils/graphView.ts', () => {
   const component = defineComponent({
-    props: { chain: { type: Object, default: null }, items: { type: Array, default: () => [] } },
+    name: 'GraphDouble',
+    props: {
+      chain: { type: Object, default: null },
+      items: { type: Array, default: () => [] },
+      spaceShowDone: Boolean,
+    },
+    emits: ['update:spaceShowDone'],
     setup: (props) => () =>
       h('div', { class: 'graph-double' }, props.chain ? `chip ${String(props.chain.total)}` : ''),
   })
@@ -141,6 +147,20 @@ afterEach(() => {
 })
 
 describe('one population above the stage', () => {
+  it('keeps the graph’s whole-space choice while the list replaces the graph', async () => {
+    const wrapper = workspace({ view: 'graph' })
+    const graph = () => wrapper.getComponent({ name: 'GraphDouble' })
+    expect(graph().props('spaceShowDone')).toBe(false)
+    graph().vm.$emit('update:spaceShowDone', true)
+    await nextTick()
+    expect(graph().props('spaceShowDone')).toBe(true)
+    await wrapper.setProps({ view: 'list' })
+    expect(wrapper.findComponent({ name: 'GraphDouble' }).exists()).toBe(false)
+    expect(wrapper.getComponent(WorkItemList).isVisible()).toBe(true)
+    await wrapper.setProps({ view: 'graph' })
+    expect(graph().props('spaceShowDone')).toBe(true)
+    wrapper.unmount()
+  })
   it('offers creation in a genuinely empty writable space and only resets a filter hiding real items', async () => {
     const empty = workspace({ model: { ...model, work_items: [] } })
     const create = empty

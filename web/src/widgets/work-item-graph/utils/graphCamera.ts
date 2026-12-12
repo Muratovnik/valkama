@@ -112,10 +112,26 @@ export function graphWholeView(
   graph: GraphLayout,
   field: GraphFieldSize,
 ): ViewportTransform | null {
-  if (!drawing(graph).length || !field.width || !field.height) return null
-  const fit = fitNodes(drawing(graph), field)
+  return graphFit(graph, field)?.viewport ?? null
+}
+
+export function graphFit(graph: GraphLayout, field: GraphFieldSize) {
+  const boxes = drawing(graph)
+  if (!boxes.length || !field.width || !field.height) return null
+  const fit = fitNodes(boxes, field)
   const floor = floorOf(field)
-  return fit.zoom >= floor ? fit : keptOnDrawing(startOf(drawing(graph), floor), graph, field)
+  const partial = fit.zoom < floor
+  const viewport = partial ? keptOnDrawing(startOf(boxes, floor), graph, field) : fit
+  return { viewport, partial, smallText: viewport.zoom < readingOf(field) }
+}
+
+/** Place the chosen target at reading size and leave its start in view. */
+export function graphReadableView(
+  target: Box,
+  field: GraphFieldSize,
+  zoom: number,
+): ViewportTransform {
+  return startOf([target], Math.max(zoom, 1, floorOf(field)))
 }
 
 /** A branch of a chain the field is framed on: its drawn nodes, and the goal that heads it. */
