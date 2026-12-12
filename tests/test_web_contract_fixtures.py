@@ -1033,7 +1033,9 @@ class _Scenario:
             conn.commit()
         finally:
             conn.close()
-        return self.http("/api/planning/work-item/pin", {"id": self.reference, "pinned": True})
+        return self.http(
+            "/api/planning/work-item/pin", {"id": self.reference, "pinned": True, "turns": True}
+        )
 
     def tree(self) -> dict[str, object]:
         """Goals and stages with work under them, read as the board, the chain and the finder read.
