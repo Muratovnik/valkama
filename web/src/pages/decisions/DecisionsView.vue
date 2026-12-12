@@ -133,29 +133,30 @@ defineExpose({ refresh })
       @days="(next) => change(next)"
       @period="choosePeriod"
     >
-      <ChoiceSelect
-        class="decisions-point"
-        size="compact"
-        :label="t('decisions.point.label')"
-        :model-value="view.point ?? ALL"
-        :options="points"
-        @update:model-value="choosePoint"
-      />
       <template #end>
-        <VButton
-          v-tooltip.name="t('decisions.refresh')"
-          class="decisions-refresh"
-          size="compact"
-          :aria-label="t('decisions.refresh')"
-          :disabled="read.reading.value"
-          icon
-          @click="refresh"
-        >
-          <VIcon
-            name="refresh"
-            :size="16"
+        <div class="decisions-actions">
+          <ChoiceSelect
+            class="decisions-point"
+            size="compact"
+            :label="t('decisions.point.label')"
+            :model-value="view.point ?? ALL"
+            :options="points"
+            @update:model-value="choosePoint"
           />
-        </VButton>
+          <VButton
+            v-tooltip.name="t('decisions.refresh')"
+            size="compact"
+            :aria-label="t('decisions.refresh')"
+            :disabled="read.reading.value"
+            icon
+            @click="refresh"
+          >
+            <VIcon
+              name="refresh"
+              :size="16"
+            />
+          </VButton>
+        </div>
       </template>
     </PeriodBar>
     <div
@@ -231,19 +232,22 @@ defineExpose({ refresh })
   transition: opacity var(--duration-quick) var(--ease-out);
 }
 
-.decisions-point {
-  flex: 0 1 auto;
+/* The bar can move the group to another row while keeping Refresh beside the filter. */
+.decisions-actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
   min-width: 0;
 }
 
-/* A phone: the point's choice stands under the periods, as wide as its row leaves it. */
-@container (width <= 30rem) {
-  .decisions-point {
-    grid-area: 2 / 1 / 3 / 4;
-  }
+.decisions-point {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 
-  .decisions-refresh {
-    grid-area: 2 / 4 / 3 / 5;
+@container (width <= 30rem) {
+  .decisions-actions {
+    grid-area: 2 / 1 / 3 / -1;
   }
 }
 </style>
