@@ -84,6 +84,22 @@ async function caveatsOf(host: VueWrapper, name: string) {
 }
 
 describe('what a value’s panel shows', () => {
+  it('withdraws actions when the newly selected report and its value cannot be read', async () => {
+    let refused = false
+    stubAnalyticsReads((query) => (refused ? { status: 500 } : serveUsage(WORLD, query)))
+    const detail = detailOf('work_item', task(1, '').id)
+    const host = await mountPage({ by: 'work_item', detail })
+    const panel = panelOf(host)
+    expect(panel.get('[data-part="actions"] a[href="/open/MAIN-1"]').exists()).toBe(true)
+    expect(addButton(host).attributes('disabled')).toBeUndefined()
+
+    refused = true
+    await host.setProps({ routeState: { by: 'work_item', detail, period: 'weeks4' } })
+    await flushPromises()
+    expect(panel.find('[data-part="actions"]').exists()).toBe(false)
+    expect(panel.text()).toContain('The details could not be loaded.')
+  })
+
   it('names and links a task with work only in the comparison period', async () => {
     const item = task(8, 'Earlier work')
     stubAnalyticsReads((query) =>

@@ -43,6 +43,8 @@ export const scopeFilters = (scope: UsageScope): UsageFilters =>
 export interface SharedUsage {
   /** The exact request, including the space supplied by the page. */
   key: (query: UsageQuery) => string
+  /** The period selection, filters and operating scope, independent of the live clock. */
+  viewKey: () => string | null
   /** The moment the view on show is read as of: the one its first read took. */
   now: () => Date
   /** The answer to `query` already in hand for the view on show; undefined while it is not. */
@@ -168,7 +170,7 @@ export function createSharedUsage(
     return requests.get(keyOf(query))?.usage
   }
 
-  return { key: keyOf, now, peek, read, renew }
+  return { key: keyOf, viewKey, now, peek, read, renew }
 }
 
 const SHARED: InjectionKey<SharedUsage> = Symbol('analytics-shared-usage')
@@ -176,6 +178,7 @@ const SHARED: InjectionKey<SharedUsage> = Symbol('analytics-shared-usage')
 /** Every read asked on its own, as of the moment it is asked: for a part shown outside the page. */
 const unshared: SharedUsage = {
   key: (query) => usageParameters(query).toString(),
+  viewKey: () => null,
   now: () => new Date(),
   peek: () => {},
   read: (query, signal) => fetchUsage(query, signal),
