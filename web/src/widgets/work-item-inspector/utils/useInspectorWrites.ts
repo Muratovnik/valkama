@@ -33,14 +33,14 @@ import { isWebAuthor } from '@/shared/api/webAuthor.ts'
 import { holderName } from '@/shared/lib/actor.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 
-/** A move between states, by the key the server takes and the name a reader knows. */
 interface TransitionFields {
-  to_check?: string
   reason?: string
+  to_check?: string
 }
 
 type TransitionChange = { state: string } & TransitionFields
 
+/** A move between states, by the key the server takes and the name a reader knows. */
 export interface StateMove extends TransitionFields {
   key: string
   name: string
@@ -61,7 +61,6 @@ export interface RefusalNotice {
   move?: StateMove
 }
 
-/** How a write is named if it is refused, and how it is carried through if overriding is allowed. */
 const OVERRIDABLE_TRANSITION_GUARDS = new Set([
   'transition',
   'checklist',
@@ -70,6 +69,7 @@ const OVERRIDABLE_TRANSITION_GUARDS = new Set([
   'person_spoke',
 ])
 
+/** How a write is named if it is refused, and how it is carried through if overriding is allowed. */
 interface WriteContext {
   title: string
   conflictTitle?: string

@@ -32,7 +32,7 @@ import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
 import { standingOf } from '@/shared/lib/standing.ts'
-import { useStateName, useStandingName } from '@/shared/lib/useStateName.ts'
+import { useStandingName, useStateName } from '@/shared/lib/useStateName.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import ReasonStrip from '@/shared/ui/ReasonStrip.vue'
@@ -133,7 +133,7 @@ const movable = computed(
 )
 
 type MoveField = 'to_check' | 'reason'
-const prompt = shallowRef<{ key: string; name: string; field: MoveField } | null>(null)
+const prompt = shallowRef<{ field: MoveField; key: string; name: string } | null>(null)
 
 function dismissPrompt() {
   prompt.value = null
@@ -182,12 +182,9 @@ function move(value: string) {
     return
   }
   const target = props.workflow?.states.find((state) => state.key === value)
-  const field =
-    target?.category === 'review' && props.item.state?.category !== 'review'
-      ? 'to_check'
-      : target?.category === 'blocked'
-        ? 'reason'
-        : null
+  const enteringReview = target?.category === 'review' && props.item.state?.category !== 'review'
+  const question = enteringReview ? 'to_check' : null
+  const field = target?.category === 'blocked' ? 'reason' : question
   if (target && field) {
     closing?.dismiss()
     prompt.value = { key: target.key, name: stateName(target), field }
