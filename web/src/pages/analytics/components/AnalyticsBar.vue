@@ -368,9 +368,8 @@ const freshHint = computed(() =>
    line, where the periods leave it the third and fourth columns; in the cell their short last
    line leaves where they keep the whole row (`cell`), on that line's height. It is not drawn as a
    segment: the track's ground under it is the periods', and it takes none of its own; it is set a
-   size under the periods' names, in the caption size, and stands against its column's end, on
-   inset from the track's edge. The caption and its clock distinguish it from a period even
-   with the inset.
+   size under the periods' names, in the caption size, and sits at its column's end with a small
+   inset from the track's edge. The caption and its clock distinguish it from a period.
 
    In the cell it spans the whole row and stands at its end, so it sizes none of the columns the
    row under the periods shares out: on the third and fourth it held the third as wide as itself
