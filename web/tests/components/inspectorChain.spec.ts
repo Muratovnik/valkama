@@ -143,13 +143,8 @@ describe('the chain section of a card', () => {
     // included, which the board's chain chip does include. Workable counts the
     // backlog too, so it outnumbers the 14 to do, and it says so.
     const line = chain.get('.chain-summary-line').text()
-    for (const word of [
-      'Child and discovered work items',
-      'Open',
-      'Workable',
-      'untriaged work included',
-    ])
-      expect(line).toContain(word)
+    expect(line).toContain('Child and discovered work items')
+    for (const word of ['Open', 'Workable', 'untriaged work included']) expect(line).toContain(word)
     expect(stats(wrapper)).toEqual(['616', '133', '115'])
     // 53 added against 42 done: the open part grows unless more than
     // 53 ÷ 7 ≈ 7.57 close a day, said to a tenth and rounded up.
@@ -360,54 +355,6 @@ describe('the chain section of a card', () => {
     expect(asked).toHaveLength(2)
     expect(section(wrapper).find('[role="alert"]').exists()).toBe(false)
     expect(stats(wrapper)).toEqual(['616', '133', '115'])
-  })
-
-  it('keeps a task’s first failure reachable through repeated failures', async () => {
-    const failure = json({ error: { code: 'unavailable', message: 'offline' } }, 503)
-    const asked = serveChain(failure, failure, json(chainResponse(largeGoalChain())))
-    const leaf = workItemFixture('Leaf', 1)
-    const wrapper = mountInspector(leaf)
-    await showChain(wrapper)
-
-    expect(section(wrapper).get('[role="alert"]').text()).toContain(
-      'The chain could not be loaded.',
-    )
-    await getButton(wrapper, 'Retry').trigger('click')
-    await flushPromises()
-    expect(section(wrapper).get('[role="alert"]').text()).toContain(
-      'The chain could not be loaded.',
-    )
-    await getButton(wrapper, 'Retry').trigger('click')
-    await flushPromises()
-    expect(asked.map((query) => query.get('scope'))).toEqual(['chain', 'chain', 'chain'])
-    expect(section(wrapper).find('[role="alert"]').exists()).toBe(false)
-    expect(getButton(wrapper, 'Show on graph').exists()).toBe(true)
-  })
-
-  it('retains the scope switch but hides the graph and data from an earlier scope that succeeded', async () => {
-    const failure = json({ error: { code: 'unavailable', message: 'offline' } }, 503)
-    const asked = serveChain(
-      json(chainResponse(largeGoalContents())),
-      failure,
-      failure,
-      json(chainResponse(largeGoalChain())),
-    )
-    const wrapper = await open()
-    expect(getButton(wrapper, 'Show on graph').exists()).toBe(true)
-    await chooseScope(wrapper, 'With discoveries')
-    expect(section(wrapper).get('[role="alert"]').text()).toContain(
-      'The chain could not be loaded.',
-    )
-    expect(section(wrapper).find('[aria-label="Show on graph"]').exists()).toBe(false)
-    expect(section(wrapper).find('.chain-summary-line').exists()).toBe(false)
-    expect(section(wrapper).find('.chain-scope').exists()).toBe(true)
-    await getButton(wrapper, 'Retry').trigger('click')
-    await flushPromises()
-    expect(section(wrapper).find('[aria-label="Show on graph"]').exists()).toBe(false)
-    await getButton(wrapper, 'Retry').trigger('click')
-    await flushPromises()
-    expect(asked.map((query) => query.get('scope'))).toEqual(['tree', 'chain', 'chain', 'chain'])
-    expect(getButton(wrapper, 'Show on graph').exists()).toBe(true)
   })
 
   it('refuses a payload whose counts disagree with its members', async () => {

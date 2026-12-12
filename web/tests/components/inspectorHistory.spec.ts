@@ -146,17 +146,23 @@ describe('recorded history', () => {
   })
 
   it.each([
-    ['en', 'The event could not be loaded.', 'Retry', 'This event is unavailable', 'primary store'],
-    [
-      'ru',
-      'Не удалось загрузить событие.',
-      'Повторить',
-      'Это событие недоступно',
-      'основном хранилище',
-    ],
+    {
+      locale: 'en',
+      failed: 'The event could not be loaded.',
+      retry: 'Retry',
+      missing: 'This event is unavailable',
+      readOnly: 'primary store',
+    },
+    {
+      locale: 'ru',
+      failed: 'Не удалось загрузить событие.',
+      retry: 'Повторить',
+      missing: 'Это событие недоступно',
+      readOnly: 'основном хранилище',
+    },
   ])(
-    'only offers a retry for an exact-event read failure in %s',
-    async (locale, failed, retry, missing, readOnly) => {
+    'only offers a retry for an exact-event read failure in $locale',
+    async ({ locale, failed, retry, missing, readOnly }) => {
       const fetch = vi
         .fn<typeof globalThis.fetch>()
         .mockResolvedValueOnce(Response.json({ error: 'offline' }, { status: 503 }))

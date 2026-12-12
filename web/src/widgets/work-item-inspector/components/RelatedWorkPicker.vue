@@ -79,6 +79,11 @@ const submitLabel = computed(() => {
   if (mode.value === 'new') return t('workItem.related.createLink')
   return t('workItem.linkAdd')
 })
+const createdNote = computed(() =>
+  t(busy.value ? 'workItem.related.linking' : 'workItem.related.partial', {
+    reference: created.value?.reference,
+  }),
+)
 const frozen = computed(() => busy.value || Boolean(created.value) || !props.writable)
 /**
  * The search said as every wait is (`loadingPresence`): nothing for one that answers
@@ -209,11 +214,7 @@ function close() {
         class="picker-note"
         role="status"
       >
-        {{
-          t(busy ? 'workItem.related.linking' : 'workItem.related.partial', {
-            reference: created.reference,
-          })
-        }}
+        {{ createdNote }}
       </p>
       <VButton
         v-if="!busy"

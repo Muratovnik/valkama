@@ -47,13 +47,13 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{
   chain: WorkItemChain | null
   failed: boolean
-  lastRoot?: WorkItemChain['root'] | null
   loading: boolean
   /** The chain read reaches this item: it is in the primary store, not an attached one. */
   readable: boolean
   scope: ChainScope
   /** The space the root stands in, by its id: the reader's folds of the contents are kept by it. */
   space: string
+  lastRoot?: WorkItemChain['root'] | null
 }>()
 
 const emit = defineEmits<{

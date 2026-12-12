@@ -68,6 +68,13 @@ const recorded = computed(() => read?.usage.value)
 const sessionsLabel = computed(() =>
   t(usage.value?.scope === 'tree' ? 'workItem.usage.sessionsTree' : 'workItem.usage.sessions'),
 )
+const sessionsHint = computed(() =>
+  t(
+    usage.value?.scope === 'tree'
+      ? 'workItem.usage.sessionsTreeNote'
+      : 'workItem.usage.sessionsNote',
+  ),
+)
 const mcpDimension = computed<'work_item' | undefined>(() =>
   recorded.value?.scope === 'item' ? 'work_item' : undefined,
 )
@@ -244,13 +251,7 @@ const breakdownTitle = computed(() =>
       <WhyWords
         class="work-usage-figure"
         :text="`${sessionsLabel} ${usage.sessions}`"
-        :why="
-          t(
-            usage.scope === 'tree'
-              ? 'workItem.usage.sessionsTreeNote'
-              : 'workItem.usage.sessionsNote',
-          )
-        "
+        :why="sessionsHint"
         >{{ sessionsLabel }} <span class="work-usage-value">{{ usage.sessions }}</span></WhyWords
       >
     </p>

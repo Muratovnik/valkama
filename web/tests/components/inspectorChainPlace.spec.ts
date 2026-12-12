@@ -9,8 +9,15 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
 
-import { chainResponse, emptyChain, largeGoalChain } from '../fixtures/chain.ts'
-import { deferred, showChain, showTab, workItemFixture } from '../fixtures/workItem.ts'
+import { chainResponse, emptyChain, largeGoalChain, largeGoalContents } from '../fixtures/chain.ts'
+import {
+  chooseScope,
+  deferred,
+  getButton,
+  showChain,
+  showTab,
+  workItemFixture,
+} from '../fixtures/workItem.ts'
 import { documentOrder } from '../support/documentOrder.ts'
 import { json, mountInspector, useInspectorHarness } from '../support/inspectorHarness.ts'
 import { requestUrl, withSecurityBootstrap } from '../support/request.ts'
@@ -34,25 +41,79 @@ function serveChain(totals: { chain: number; tree: number }, kind: 'goal' | 'tas
 
 /** Answer every chain read with the next answer, the last one again once they run out. */
 function serve(...answers: (Response | Promise<Response>)[]) {
+  const asked: URLSearchParams[] = []
   vi.stubGlobal(
     'fetch',
     vi.fn<typeof fetch>().mockImplementation(
       withSecurityBootstrap(async (input) => {
-        const { pathname } = new URL(requestUrl(input), 'http://localhost')
+        const { pathname, searchParams } = new URL(requestUrl(input), 'http://localhost')
         if (pathname !== '/api/planning/work-item/chain') throw new Error(`unexpected ${pathname}`)
+        asked.push(searchParams)
         const answer = await (answers.length > 1 ? answers.shift() : answers[0])
         if (!answer) throw new Error('no answer left')
         return answer.clone()
       }),
     ),
   )
+  return asked
 }
+
+const section = (wrapper: VueWrapper) => wrapper.get('section.chain')
 
 const tabNames = (wrapper: VueWrapper) =>
   wrapper.findAll('.inspector-tabs [role="tab"]').map((tab) => tab.text())
 
 describe('a card’s chain', () => {
   useInspectorHarness()
+
+  it('keeps a task’s first failure reachable through repeated failures', async () => {
+    const failure = json({ error: { code: 'unavailable', message: 'offline' } }, 503)
+    const asked = serve(failure, failure, json(chainResponse(largeGoalChain())))
+    const leaf = workItemFixture('Leaf', 1)
+    const wrapper = mountInspector(leaf)
+    await showChain(wrapper)
+
+    expect(section(wrapper).get('[role="alert"]').text()).toContain(
+      'The chain could not be loaded.',
+    )
+    await getButton(wrapper, 'Retry').trigger('click')
+    await flushPromises()
+    expect(section(wrapper).get('[role="alert"]').text()).toContain(
+      'The chain could not be loaded.',
+    )
+    await getButton(wrapper, 'Retry').trigger('click')
+    await flushPromises()
+    expect(asked.map((query) => query.get('scope'))).toEqual(['chain', 'chain', 'chain'])
+    expect(section(wrapper).find('[role="alert"]').exists()).toBe(false)
+    expect(getButton(wrapper, 'Show on graph').exists()).toBe(true)
+  })
+
+  it('retains the scope switch but hides the graph and data from an earlier scope that succeeded', async () => {
+    const failure = json({ error: { code: 'unavailable', message: 'offline' } }, 503)
+    const asked = serve(
+      json(chainResponse(largeGoalContents())),
+      failure,
+      failure,
+      json(chainResponse(largeGoalChain())),
+    )
+    const wrapper = mountInspector(ROOT)
+    await showChain(wrapper)
+    expect(getButton(wrapper, 'Show on graph').exists()).toBe(true)
+    await chooseScope(wrapper, 'With discoveries')
+    expect(section(wrapper).get('[role="alert"]').text()).toContain(
+      'The chain could not be loaded.',
+    )
+    expect(section(wrapper).find('[aria-label="Show on graph"]').exists()).toBe(false)
+    expect(section(wrapper).find('.chain-summary-line').exists()).toBe(false)
+    expect(section(wrapper).find('.chain-scope').exists()).toBe(true)
+    await getButton(wrapper, 'Retry').trigger('click')
+    await flushPromises()
+    expect(section(wrapper).find('[aria-label="Show on graph"]').exists()).toBe(false)
+    await getButton(wrapper, 'Retry').trigger('click')
+    await flushPromises()
+    expect(asked.map((query) => query.get('scope'))).toEqual(['tree', 'chain', 'chain', 'chain'])
+    expect(getButton(wrapper, 'Show on graph').exists()).toBe(true)
+  })
 
   it('has a tab of its own after Overview, and stands neither on Overview nor in Relations', async () => {
     serveChain({ chain: 616, tree: 273 })
