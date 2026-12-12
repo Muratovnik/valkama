@@ -48,6 +48,8 @@ const props = withDefaults(
     placement?: 'center' | 'start' | 'top'
     /** The conversation or patch owns its scroller inside the taller dialog. */
     reader?: boolean
+    /** A long subject stays on one line, with its full text in the header's hint. */
+    singleLineTitle?: boolean
     /** What it holds grows as it is read, so the scrollbar's room is kept from the start. */
     steadyScroll?: boolean
     subtitle?: string
@@ -193,6 +195,7 @@ function keepClear() {
       <OverlayHeader
         class="dialog-frame-head"
         :title="title"
+        :single-line="singleLineTitle"
         :subtitle="subtitle"
         :context="context"
         :close-label="closeLabel"

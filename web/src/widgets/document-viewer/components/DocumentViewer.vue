@@ -173,25 +173,21 @@ function land(box: HTMLElement | null) {
   else header.value?.focusTitle()
 }
 
-function goToSuffix(suffix: string) {
-  anchorMissing.value = ''
-  const shown = parsed.value
-  const { first, marks } = shown ? blocksFor(shown, suffix) : { first: -1, marks: [] }
-  marked.value = new Set(marks)
-  const body = scroller.value
-  const box = first === -1 || !body ? null : (text.value?.bring(first, body) ?? null)
-  if (!box) body?.scrollTo({ top: 0 })
-  focusRight.take(() => land(box))
-}
-
 watch(placement, async (aim) => {
   said.value = ''
+  anchorMissing.value = ''
+  const shown = parsed.value
+  const { first, marks } =
+    aim.kind === 'suffix' && shown ? blocksFor(shown, aim.suffix) : { first: -1, marks: [] }
+  marked.value = new Set(marks)
   await nextTick()
+  if (placement.value !== aim) return
   if (aim.kind === 'suffix') {
-    goToSuffix(aim.suffix)
+    const body = scroller.value
+    const box = first === -1 || !body ? null : (text.value?.bring(first, body) ?? null)
+    if (!box) body?.scrollTo({ top: 0 })
+    focusRight.take(() => land(box))
   } else {
-    anchorMissing.value = ''
-    marked.value = new Set()
     scroller.value?.scrollTo({ top: aim.top })
     focusRight.take(() => {
       if (!aim.link || !focusLink(aim.link)) land(null)
@@ -200,7 +196,7 @@ watch(placement, async (aim) => {
   focusRight.spend()
 })
 
-const { focusLink, lineAt } = useReaderPlace({
+const { focusLink, lineAt, windowSuffix } = useReaderPlace({
   anchorMissing,
   focusHead: () => header.value?.focusTitle(),
   marked,
@@ -275,7 +271,12 @@ async function copyPath() {
       </template>
       <template #meta>
         <p class="document-where">
-          <span class="document-project">{{ project }} ·</span>
+          <span
+            v-tooltip.clipped="project"
+            class="document-project one-line"
+            >{{ project }}</span
+          >
+          <span aria-hidden="true"> · </span>
           <button
             v-tooltip.detail="{ text: copyHint, words: path }"
             class="document-path one-line"
@@ -303,9 +304,12 @@ async function copyPath() {
           :line="lineAt"
         />
         <DocumentWindowButton
-          v-if="canOpenWindow && place"
+          v-if="canOpenWindow && place && shownFile"
           :place="place"
+          :revision="shownFile.revision"
+          :suffix="windowSuffix"
           @opened="close"
+          @unconfirmed="say(t('documentLinks.viewer.unconfirmed'))"
         />
       </template>
     </OverlayHeader>
@@ -380,7 +384,8 @@ async function copyPath() {
 }
 
 .document-project {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  max-width: 40%;
 }
 
 .document-path {

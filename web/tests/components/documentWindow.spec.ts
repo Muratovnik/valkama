@@ -14,6 +14,7 @@ import {
   file,
   opened,
   refused,
+  status,
   surface,
   viewerSuite,
 } from '../support/documentViewer.ts'
@@ -53,18 +54,56 @@ const named = (wrapper: ReturnType<typeof mount>, name: string) =>
   wrapper.find(`button[aria-label="${name}"]`).exists()
 
 describe('another window for a document', () => {
-  it('opens its own page, cut off from this one, and the document closes here', async () => {
+  it('keeps the original until the latest window confirms the same revision', async () => {
     disk['docs/plan.md'] = file('docs/plan.md', '# The plan\n')
-    const open = vi.fn()
+    const channel = new EventTarget()
+    vi.stubGlobal(
+      'BroadcastChannel',
+      class {
+        addEventListener = channel.addEventListener.bind(channel)
+        removeEventListener = channel.removeEventListener.bind(channel)
+        close = vi.fn()
+      },
+    )
+    const open = vi.fn((_href: string, _target: string, _features: string) => null)
     vi.stubGlobal('open', open)
     const view = await opened('docs/plan.md', ':42-50')
     control(NEW_WINDOW)?.click()
-    expect(open).toHaveBeenCalledExactlyOnceWith(
-      '/doc?project=demo&path=docs%2Fplan.md#L42-L50',
-      '_blank',
-      'noopener',
+    expect(open).toHaveBeenCalledExactlyOnceWith(expect.any(String), '_blank', 'noopener')
+    const url = new URL(open.mock.calls[0][0], 'https://example.test')
+    expect(url.pathname).toBe('/doc')
+    expect(url.searchParams.get('project')).toBe('demo')
+    expect(url.searchParams.get('path')).toBe('docs/plan.md')
+    expect(url.hash).toBe('#L42-L50')
+    const request = url.searchParams.get('valkama-document-window')
+    expect(request).toBeTruthy()
+    expect(view.place.value?.path).toBe('docs/plan.md')
+    control(NEW_WINDOW)?.click()
+    const next = new URL(open.mock.calls[1][0], 'https://example.test').searchParams.get(
+      'valkama-document-window',
     )
+    expect(next).not.toBe(request)
+    const reply = async (data: string) => {
+      channel.dispatchEvent(new MessageEvent('message', { data }))
+      await nextTick()
+    }
+    await reply(`${request}:aaaaaaaaaaaaaaaa`)
+    await reply(`${next}:bbbbbbbbbbbbbbbb`)
+    expect(view.place.value?.path).toBe('docs/plan.md')
+    await reply(`${next}:aaaaaaaaaaaaaaaa`)
     expect(view.place.value).toBeNull()
+  })
+
+  it('keeps the text and reports when the browser refuses the window', async () => {
+    disk['docs/plan.md'] = file('docs/plan.md', '# The plan\n')
+    vi.stubGlobal('open', () => {
+      throw new Error('blocked')
+    })
+    const view = await opened()
+    control(NEW_WINDOW)?.click()
+    await flushPromises()
+    expect(view.place.value?.path).toBe('docs/plan.md')
+    expect(status()).toContain('Check whether pop-ups are allowed')
   })
 
   it('says what it does in its name and its tooltip', async () => {

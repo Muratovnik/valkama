@@ -7,6 +7,15 @@ export interface PatchLine {
 }
 type DiffSide = 'old' | 'new'
 
+/** Kept for a file only while its commit is open. No source or draft is persisted. */
+export interface PatchPlace {
+  entered: string
+  first: number
+  last: number
+  quote: boolean
+  top: number
+}
+
 export function patchLines(patch: string): PatchLine[] {
   let old = 0
   let next = 0

@@ -112,6 +112,13 @@ describe('the states of a document', () => {
     expect(blocks().filter((block) => block.classList.contains('is-target'))).toHaveLength(1)
   })
 
+  it('takes focus to the title when it is the target of an anchor', async () => {
+    disk['docs/plan.md'] = file('docs/plan.md', '# The plan\n\nRead this.\n')
+    await opened('docs/plan.md', '#the-plan')
+    expect(blocks()[0]?.textContent?.trim()).toBe('The plan')
+    expect(document.activeElement).toBe(blocks()[0])
+  })
+
   it('at a line: every block of the range is marked and the first holds focus', async () => {
     disk['docs/plan.md'] = file('docs/plan.md', PLAN)
     // Past the five lines of front matter: the first paragraph, to the second heading.

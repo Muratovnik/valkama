@@ -10,8 +10,14 @@ import { fetchCommit } from '@/shared/api/api.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { ResolvedRef } from '@/shared/types/reference.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
-const props = defineProps<{ commit: AttachedCommit; item?: WorkItem; space?: string }>()
+const props = defineProps<{
+  commit: AttachedCommit
+  item?: WorkItem
+  space?: string
+  subjectInHead?: boolean
+}>()
 const { t, d } = useI18n()
 const browsable = computed(() => hasCommitFiles(props.commit, props.item))
 const resolved = ref<ResolvedRef | null>(null)
@@ -56,7 +62,7 @@ const meta = computed(() => {
   const { attached_by, committed_at, display_name } = props.commit
   const date = committed_at ? new Date(committed_at) : null
   return [
-    display_name,
+    display_name?.toLowerCase() === props.commit.repository?.toLowerCase() ? null : display_name,
     date && !Number.isNaN(date.valueOf()) ? d(date, 'activity') : committed_at,
     attached_by === 'manual' ? t('commits.manual') : null,
   ]
@@ -74,16 +80,22 @@ const finding = computed(() => {
 })
 </script>
 <template>
-  <div class="peek">
+  <div
+    class="peek"
+    :class="{ 'has-files': browsable }"
+  >
     <p
-      v-if="commit.subject"
+      v-if="commit.subject && !subjectInHead"
+      v-tooltip.clipped="browsable && commit.subject"
       class="peek-subject"
+      :class="{ 'one-line': browsable }"
     >
       {{ commit.subject }}
     </p>
     <p
       v-if="meta"
-      class="peek-meta"
+      v-tooltip.clipped="meta"
+      class="peek-meta one-line"
     >
       {{ meta }}
     </p>
@@ -93,7 +105,7 @@ const finding = computed(() => {
       >{{ resolved.detail }}</pre>
     <CommitChanges
       v-if="browsable && commit.repository && item"
-      :key="`${item.work_item_id}:${commit.repository}:${commit.hash}`"
+      :key="`${space}:${item.work_item_id}:${commit.repository}:${commit.hash}`"
       :repository="commit.repository"
       :space="space"
       :hash="commit.hash"
@@ -112,20 +124,28 @@ const finding = computed(() => {
 
 <style scoped>
 .peek {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-2);
-  align-content: start;
   min-width: 0;
+  min-height: 0;
   overflow: auto;
+
+  &.has-files {
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
 }
 
 .peek-subject {
+  flex: none;
   margin: 0;
   font: var(--font-editor);
   overflow-wrap: anywhere;
 }
 
 .peek-meta {
+  flex: none;
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);

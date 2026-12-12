@@ -11,12 +11,14 @@
  */
 import { watch } from 'vue'
 
+import { useBroadcastChannel } from '@vueuse/core'
+
 import { router } from '@/app/router.ts'
 
 import DocumentViewer from '@/widgets/document-viewer/components/DocumentViewer.vue'
 import { useDocumentView } from '@/widgets/document-viewer/composables/useDocumentView.ts'
 
-import { documentPageHref } from '@/shared/api/documentPage.ts'
+import { DOCUMENT_WINDOW, documentPageHref } from '@/shared/api/documentPage.ts'
 import type { DocumentPageAddress } from '@/shared/api/documentPage.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 
@@ -27,6 +29,23 @@ provideReferenceLinks(() => null)
 const view = useDocumentView()
 const { go, open, place } = view
 const hrefOf = (shown: DocumentPageAddress | null) => (shown ? documentPageHref(shown) : '')
+
+const request = new URL(location.href).searchParams.get(DOCUMENT_WINDOW)
+if (request) {
+  const { post, close } = useBroadcastChannel<never, string>({ name: DOCUMENT_WINDOW })
+  const initial = hrefOf(props.address)
+  watch(
+    view.document,
+    (file) => {
+      if (file && hrefOf(place.value) === initial) {
+        post(`${request}:${file.revision}`)
+        void router.replace(initial)
+      }
+      close()
+    },
+    { once: true, flush: 'post' },
+  )
+}
 
 watch(
   () => props.address,

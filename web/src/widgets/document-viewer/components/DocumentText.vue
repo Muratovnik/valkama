@@ -56,6 +56,18 @@ const singles = computed(() => props.document.blocks.map((entry) => [entry.block
 const facts = computed(() => props.document.facts.join(' · '))
 const isMarked = (index: number) => props.marked.has(index)
 const startsSection = (index: number) => props.document.blocks[index]?.block.kind === 'heading'
+/** A plain opening title already stands in the head. Leave its source position
+ * in the flow for line navigation. Rich titles and explicit targets stay readable. */
+const titleInHead = computed(() => {
+  const first = props.document.blocks[0]?.block
+  return (
+    first?.kind === 'heading' &&
+    first.level === 2 &&
+    first.children.every((part) => part.kind === 'text') &&
+    !isMarked(0)
+  )
+})
+const usesHead = (index: number) => index === 0 && titleInHead.value
 /** A table or a block of code is scanned, not read along, and takes the column's width. */
 const isWide = (index: number) => {
   const kind = props.document.blocks[index]?.block.kind
@@ -149,10 +161,12 @@ defineExpose({ box: (index: number) => boxes()[index] ?? null, bring, indexOf, t
       :class="{
         'is-target': isMarked(index),
         'is-wide': isWide(index),
+        'is-title': usesHead(index),
         'starts-section': startsSection(index),
       }"
     >
       <RichBlocks
+        v-show="!usesHead(index)"
         :blocks="blocks"
         document
       />
@@ -253,6 +267,11 @@ defineExpose({ box: (index: number) => boxes()[index] ?? null, bring, indexOf, t
      box, so a mark on the heading holds the heading and not the room. */
   &.starts-section {
     margin-block-start: var(--space-4);
+  }
+
+  &.is-title {
+    min-height: var(--space-hair);
+    margin-block-start: 0;
   }
 
   /* The mark is a line, not only a tone, so a forced palette keeps it. How far it reaches

@@ -19,19 +19,24 @@ const props = defineProps<{ commit: AttachedCommit; item?: WorkItem; space?: str
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const browsable = computed(() => hasCommitFiles(props.commit, props.item))
-const name = computed(() => commitName(props.commit))
+const title = computed(() => (browsable.value && props.commit.subject) || t('reference.commit'))
+const context = computed(() =>
+  browsable.value ? (props.commit.repository ?? '') : commitName(props.commit),
+)
 </script>
 
 <template>
   <DialogFrame
     :open="true"
     :reader="browsable"
-    :title="t('reference.commit')"
-    :context="name"
+    :title="title"
+    :single-line-title="browsable"
+    :context="context"
     :close-label="t('drawer.close')"
     @close="emit('close')"
   >
     <InspectorCommitContent
+      :subject-in-head="browsable"
       :commit="commit"
       :item="item"
       :space="space"

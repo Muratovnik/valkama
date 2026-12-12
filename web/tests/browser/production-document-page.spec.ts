@@ -252,6 +252,7 @@ test.describe('the button in the viewer', () => {
     await expect(tab).toHaveTitle('The migration plan')
 
     await expect(viewer).toHaveCount(0)
+    await expect(tab).toHaveURL(/\/doc\?project=demo&path=docs%2Fplan\.md#kb:a7f3$/u)
     await expect(link).toBeFocused()
     await expect(comment).toHaveValue('Half a thought')
     await tab.close()

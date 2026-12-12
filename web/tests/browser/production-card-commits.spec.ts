@@ -1,9 +1,12 @@
 import { expect } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
+import { installDocuments } from './documentBackend.ts'
+import { settled } from './documentBeside.ts'
 import { now, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -105,7 +108,7 @@ for (const width of [1280, 390]) {
       .evaluate((subject) => subject.getBoundingClientRect().left)
     expect(Math.abs(wordEdge - subjectEdge)).toBeLessThanOrEqual(1)
     await first.getByRole('button').click()
-    const dialog = page.getByRole('dialog', { name: 'Commit' })
+    const dialog = page.getByRole('dialog', { name: COMMITS[0].subject })
     const file = dialog.getByRole('button', { name: 'src/sample.ts' })
     await expect(file).toBeVisible()
     expect(asked.map((query) => [query.get('repository'), query.get('hash')])).toEqual([
@@ -120,3 +123,180 @@ for (const width of [1280, 390]) {
     await expect(dialog).toHaveCount(0)
   })
 }
+
+const longPath = `src/${'shared-module/'.repeat(5)}worker.ts`
+const paths = ['docs/plan.md', longPath, ...Array.from({ length: 30 }, (_, at) => `file-${at}.txt`)]
+const revision = commit('demo', 'Demo', 'f'.repeat(40), 'Keep the earlier plan for comparison')
+const changes = (file: string) =>
+  [
+    '@@ -1,80 +1,80 @@',
+    ...Array.from({ length: 80 }, (_, i) => [
+      `-old ${i} in ${file}`,
+      `+new ${i} ${'x'.repeat(90)}`,
+    ]).flat(),
+  ].join('\n')
+
+async function openChanges(page: Page, locale: string, relations: string) {
+  await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
+  await installBackend(page, { card: (read) => ({ ...read, commits: [revision] }) })
+  await installDocuments(page)
+  await page.route('**/api/commit?*', (route) => {
+    const file = new URL(route.request().url()).searchParams.get('file')
+    return route.fulfill({
+      json: file
+        ? { patch: changes(file), binary: false, truncated: false }
+        : {
+            files: paths,
+            file_ids: paths.map((_, index) => `id-${index}`),
+            base: 'c'.repeat(40),
+            truncated: false,
+          },
+    })
+  })
+  await page.goto(
+    serializePlatformRoute({
+      module_id: 'planning',
+      scope: spaceScope,
+      entity: planningWorkItemEntity(workItemRef),
+    }),
+  )
+  const drawer = page.locator('.drawer')
+  await drawer.getByRole('tab', { name: relations, exact: true }).click()
+  await drawer.getByRole('button', { name: /demo · ffffffff/u }).click()
+  const dialog = page.getByRole('dialog', { name: revision.subject })
+  await settled(dialog)
+  return dialog
+}
+
+async function metrics(element: Locator) {
+  return element.evaluate((node) => {
+    const rect = node.getBoundingClientRect()
+    return {
+      left: rect.left,
+      top: rect.top,
+      bottom: rect.bottom,
+      right: rect.right,
+      extra: node.scrollWidth - node.clientWidth,
+      tone: getComputedStyle(node).backgroundColor,
+      scrolled: node.scrollTop,
+    }
+  })
+}
+
+const labels = {
+  en: {
+    relations: 'Relations',
+    files: 'Changed files',
+    mark: 'Mark file as reviewed',
+    reviewed: 'Reviewed',
+    working: 'Open working copy',
+    warning: 'The file on disk may differ from this commit.',
+    window: 'Open in a new window',
+    added: 'Added line',
+    removed: 'Removed line',
+  },
+  ru: {
+    relations: 'Связи',
+    files: 'Изменённые файлы',
+    mark: 'Отметить файл как просмотренный',
+    reviewed: 'Просмотрен',
+    working: 'Открыть рабочую копию',
+    warning: 'Файл на диске может отличаться от версии в коммите.',
+    window: 'Открыть в новом окне',
+    added: 'Добавленная строка',
+    removed: 'Удалённая строка',
+  },
+}
+
+test.describe('reading the patch beside its file list', () => {
+  test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
+  for (const [locale, words] of Object.entries(labels)) {
+    for (const width of [390, 720, 1280]) {
+      test(`${locale} at ${width}px, return from a working copy and another file by keyboard`, async ({
+        page,
+      }, info) => {
+        await page.setViewportSize({ width, height: 900 })
+        const dialog = await openChanges(page, locale, words.relations)
+        const list = dialog.getByRole('toolbar', { name: words.files })
+        const original = list.getByRole('button', { name: /docs\/plan\.md/u })
+        const other = list.getByRole('button', { name: longPath })
+        await expect(list.getByRole('button')).toHaveCount(paths.length)
+        await original.click()
+        await expect(original).toBeFocused()
+        const patch = dialog.getByRole('region', { name: 'docs/plan.md' })
+        await expect(patch).toContainText('old 0 in docs/plan.md')
+        await expect(
+          dialog.getByText('cccccccccccc → ffffffffffff', { exact: false }),
+        ).toBeVisible()
+        await expect(dialog.getByText(words.warning)).toBeInViewport()
+        const added = patch.locator('[data-change="added"]')
+        const removed = patch.locator('[data-change="removed"]')
+        await expect(added).toHaveCount(80)
+        await expect(removed).toHaveCount(80)
+        const addition = await metrics(added.first())
+        const deletion = await metrics(removed.first())
+        expect(addition.tone).not.toBe(deletion.tone)
+        await expect(added.first().getByRole('img', { name: words.added })).toHaveText('+')
+        await expect(removed.first().getByRole('img', { name: words.removed })).toHaveText('-')
+        const code = await metrics(patch)
+        const surface = await metrics(dialog)
+        expect(code.extra).toBeLessThanOrEqual(1)
+        expect(surface.extra).toBeLessThanOrEqual(1)
+        await page.keyboard.press('Tab')
+        await expect(dialog.getByRole('button', { name: words.mark })).toBeFocused()
+        await page.keyboard.press('Space')
+        await expect(original).toContainText(words.reviewed)
+        await page.keyboard.press('Tab')
+        const working = dialog.getByRole('link', { name: words.working })
+        await expect(working).toBeFocused()
+        await page.keyboard.press('Enter')
+        const viewer = page.locator('.document-drawer')
+        await settled(viewer)
+        await expect(viewer.getByRole('heading', { name: 'The migration plan' })).toHaveCount(1)
+        await expect(viewer.getByText(/Why this plan exists/u)).toBeInViewport()
+        await page.evaluate(() => {
+          window.open = () => null
+        })
+        await viewer.getByRole('button', { name: words.window }).click()
+        await expect(viewer.getByText(/Why this plan exists/u)).toBeInViewport()
+        await page.screenshot({ path: info.outputPath(`document-${locale}-${width}.png`) })
+        await page.keyboard.press('Escape')
+        await expect(working).toBeFocused()
+        await page.keyboard.press('Tab')
+        await expect(patch).toBeFocused()
+        await page.keyboard.press('End')
+        await expect(added.last()).toBeInViewport()
+        const { scrolled: position } = await metrics(patch)
+        expect(position).toBeGreaterThan(0)
+        await expect(original).toBeInViewport()
+        await page.screenshot({ path: info.outputPath(`patch-${locale}-${width}.png`) })
+        await page.keyboard.press('Shift+Tab')
+        await page.keyboard.press('Shift+Tab')
+        await page.keyboard.press('Shift+Tab')
+        await expect(original).toBeFocused()
+        await page.keyboard.press('ArrowDown')
+        await expect(other).toBeFocused()
+        await page.keyboard.press('Enter')
+        const next = dialog.getByRole('region', { name: longPath })
+        await expect(next).toContainText(`old 0 in ${longPath}`)
+        await expect(other).toHaveAttribute('aria-pressed', 'true')
+        await expect(other).toBeInViewport()
+        const fresh = await metrics(next)
+        expect(fresh.scrolled).toBe(0)
+        await page.keyboard.press('ArrowUp')
+        await page.keyboard.press('Enter')
+        await expect(original).toHaveAttribute('aria-pressed', 'true')
+        await expect(original).toContainText(words.reviewed)
+        await expect(added.last()).toBeInViewport()
+        const restored = await metrics(patch)
+        expect(restored.scrolled).toBe(position)
+        const press = await metrics(original)
+        const rail = await metrics(list)
+        expect(press.left).toBeGreaterThan(rail.left)
+        expect(press.right).toBeLessThan(rail.right)
+        expect(press.top).toBeGreaterThanOrEqual(rail.top)
+        expect(press.bottom).toBeLessThanOrEqual(rail.bottom)
+      })
+    }
+  }
+})

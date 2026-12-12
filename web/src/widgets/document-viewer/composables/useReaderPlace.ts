@@ -169,5 +169,17 @@ export function useReaderPlace(options: {
     return (shown.blocks[read] ?? shown.blocks[top])?.firstLine ?? null
   }
 
-  return { focusLink, lineAt }
+  /** Keep a link's range or anchor until the reader has moved past it. */
+  function windowSuffix() {
+    const body = scroller.value
+    const sent = Math.min(...marked.value)
+    const suffix = view.place.value?.suffix ?? ''
+    if (!body?.clientHeight || !text.value) return suffix
+    if (Number.isFinite(sent) && inView(text.value.box(sent), body)) return suffix
+    if (!body.scrollTop && !Number.isFinite(sent)) return suffix
+    const line = lineAt()
+    return line ? `:${line}` : suffix
+  }
+
+  return { focusLink, lineAt, windowSuffix }
 }
