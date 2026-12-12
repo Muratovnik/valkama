@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, shallowReactive, shallowRef, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
@@ -11,6 +11,7 @@ import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import VButton from '@/shared/ui/VButton.vue'
+import VMenu from '@/shared/ui/VMenu.vue'
 const props = withDefaults(defineProps<{ target: TranscriptTarget; active?: boolean }>(), {
   active: true,
 })
@@ -30,6 +31,9 @@ const family = computed(() => {
   return client ? sessionFamilyOf(client) : undefined
 })
 const panel = useTemplateRef<HTMLElement>('panel')
+type Conversation = InstanceType<typeof TranscriptConversation>
+const pages = shallowReactive<Record<number, Conversation | null>>({})
+const jumps = computed(() => (props.active ? (pages[trail.value.length - 1]?.jumps ?? []) : []))
 const triggers: (HTMLElement | null)[] = []
 function same(a: TranscriptTarget, b: TranscriptTarget) {
   return (
@@ -74,6 +78,13 @@ async function back(index: number) {
         v-if="trail.length === 1"
         name="actions"
       />
+      <VMenu
+        v-if="jumps.length"
+        icon="format-list"
+        size="compact"
+        :entries="jumps"
+        :label="t('transcript.navigate')"
+      />
       <OpenAction
         size="compact"
         variant="ghost"
@@ -91,6 +102,7 @@ async function back(index: number) {
       <TranscriptConversation
         v-for="(at, index) in trail"
         v-show="activePage(index)"
+        :ref="(page) => (pages[index] = page as Conversation | null)"
         :key="index"
         :data-transcript-active="activePage(index)"
         :target="at"
