@@ -128,7 +128,7 @@ def _expired(conn: sqlite3.Connection, row: sqlite3.Row, at: str) -> str | None:
     """
 
     reason = questions.expired(conn, str(row["request_id"]), at)
-    if reason is not None:
+    if reason is not None or row["status"] != "pending":
         return reason
     addressee = _addressee(row)
     if addressee is not None and not leases.session_live(
@@ -894,6 +894,10 @@ def ask_sessions(
     return [get(conn, identity) for identity in identities]
 
 
+class _UnavailableSessionError(model.PlanningError):
+    """The named session cannot answer a request."""
+
+
 def ask_executor(
     conn: sqlite3.Connection,
     reference: str,
@@ -929,24 +933,31 @@ def ask_executor(
         if actual != expected_revision:
             raise model.RevisionConflictError(expected_revision, actual)
         claim = leases.lease(conn, item, settings=participation.load(conn))
-        if (
-            claim is None
-            or claim.state != leases.LIVE
-            or claim.agent_id is not None
-            or claim.session_id != session
-        ):
-            raise model.WorkflowGuardError("the work item no longer has that active executor")
-        return ask_sessions(
-            conn,
-            str(item["work_item_id"]),
-            sessions=[session],
-            prompt=text,
-            fields=[
-                {"id": "answer", "label": "Answer", "type": "text", "required": True, "options": []}
-            ],
-            author=calls.OWNER_ACTOR,
-            request_id=identity,
-        )[0]
+        if claim is None or claim.agent_id is not None or claim.session_id != session:
+            raise model.WorkflowGuardError("the work item no longer has that executor")
+        unavailable = "[executor_unavailable] the current executor cannot answer"
+        if claim.state != leases.LIVE:
+            raise model.WorkflowGuardError(unavailable)
+        try:
+            return ask_sessions(
+                conn,
+                str(item["work_item_id"]),
+                sessions=[session],
+                prompt=text,
+                fields=[
+                    {
+                        "id": "answer",
+                        "label": "Answer",
+                        "type": "text",
+                        "required": True,
+                        "options": [],
+                    }
+                ],
+                author=calls.OWNER_ACTOR,
+                request_id=identity,
+            )[0]
+        except _UnavailableSessionError as error:
+            raise model.WorkflowGuardError(unavailable) from error
 
 
 def _addressees(conn: sqlite3.Connection, sessions: object) -> list[str]:
@@ -973,14 +984,14 @@ def _addressees(conn: sqlite3.Connection, sessions: object) -> list[str]:
             (session,),
         ).fetchone()
         if row is None:
-            raise model.PlanningError(f"no session {session} is known to Valkama")
+            raise _UnavailableSessionError(f"no session {session} is known to Valkama")
         if row["parent_session_id"]:
-            raise model.PlanningError(
+            raise _UnavailableSessionError(
                 f"session {session} is a subagent's; ask the session it works for,"
                 f" {row['parent_session_id']}"
             )
         if not leases.session_live(row, settings=settings):
-            raise model.PlanningError(
+            raise _UnavailableSessionError(
                 f"session {session} has ended or gone quiet past its lease, and would not answer"
             )
         asked.append(session)

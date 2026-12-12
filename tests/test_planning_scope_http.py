@@ -463,14 +463,33 @@ class PlanningScopeHttpTests(unittest.TestCase):
                 "expected_revision": reassigned["revision"],
             }
             self.assertEqual(409, self.request(route, fresh)[0], "different current holder")
+            with calls.bind(next_holder, "create_work_item_request"):
+                requests.create(
+                    conn,
+                    reference,
+                    kind="question",
+                    prompt="Which report should be checked first?",
+                    fields=question["fields"],
+                )
             conn.execute(
                 "UPDATE sessions SET last_seen='2000-01-01T00:00:00Z' WHERE id=?",
                 (next_holder.session_id,),
             )
             conn.commit()
+            quiet_item = service.get_work_item(conn, reference)
             self.assertEqual(
-                409, self.request(route, {**fresh, "session": next_holder.session_id})[0], "quiet"
+                "live", quiet_item["claim"]["state"], "the pending owner question holds the lease"
             )
+            status, unavailable = self.request(
+                route,
+                {
+                    **fresh,
+                    "session": next_holder.session_id,
+                    "expected_revision": quiet_item["revision"],
+                },
+            )
+            self.assertEqual(409, status, unavailable)
+            self.assertIn("[executor_unavailable]", unavailable["error"]["message"])
             refused_body = {
                 **self.refs["primary"],
                 "id": question["request_id"],
@@ -487,7 +506,12 @@ class PlanningScopeHttpTests(unittest.TestCase):
                     status="answered",
                     expected_revision=question["revision"],
                     answers={"answer": "The tests passed."},
+                    note="The comparison covered both reports.",
                 )
+            conn.execute(
+                "UPDATE sessions SET last_seen='2000-01-01T00:00:00Z' WHERE id=?",
+                (holder.session_id,),
+            )
             conn.commit()
 
         status, history = self.request(f"{route}?{query}")
@@ -495,8 +519,19 @@ class PlanningScopeHttpTests(unittest.TestCase):
         (entry,) = history["items"]
         result = entry["request"]
         self.assertEqual(
-            (send["request_id"], "answered", {"answer": "The tests passed."}),
-            (result["request_id"], result["status"], result["answers"]),
+            (
+                send["request_id"],
+                "answered",
+                {"answer": "The tests passed."},
+                "The comparison covered both reports.",
+            ),
+            (result["request_id"], result["status"], result["answers"], result["note"]),
+        )
+        replay_status, replay = self.request(route, send)
+        self.assertEqual(200, replay_status, replay)
+        self.assertEqual(
+            (result["status"], result["answers"], result["note"]),
+            (replay["request"]["status"], replay["request"]["answers"], replay["request"]["note"]),
         )
 
     def test_request_exact_attached_reads_are_readonly_and_mutations_never_hit_primary(

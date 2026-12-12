@@ -14,7 +14,6 @@ import type { ExecutorQuestion } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
-import { holderName, sessionStart } from '@/shared/lib/actor.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -36,7 +35,7 @@ const recipient = computed(() => {
     executor?.session &&
     executor.agent === null &&
     ['headless', 'live'].includes(executor.state)
-    ? { session: executor.session, label: holderName(claim.holder) }
+    ? executor.session
     : null
 })
 
@@ -47,8 +46,19 @@ const input = ref<InstanceType<typeof VTextInput> | null>(null)
 const sendBusy = ref(false)
 const attempt = ref<ExecutorQuestion | null>(null)
 const sendError = ref('')
+const unavailableAt = ref<string | null>(null)
 const accepted = ref(false)
-const changed = computed(() => to.value?.session !== recipient.value?.session)
+const changed = computed(() => to.value !== recipient.value)
+const lastSeen = computed(() => props.item.claim?.last_seen ?? null)
+const unavailable = computed(
+  () => sendError.value === 'unavailable' && unavailableAt.value === lastSeen.value,
+)
+const blocked = computed(() => changed.value || unavailable.value)
+const refusal = computed(() => {
+  if (changed.value && !attempt.value) return recipient.value ? 'changed' : 'unavailable'
+  return unavailable.value || sendError.value !== 'unavailable' ? sendError.value : ''
+})
+const canReview = computed(() => ['refused', 'unavailable'].includes(refusal.value))
 
 const entries = ref<InputRequestEntry[]>([])
 const historyOpen = ref(false)
@@ -56,6 +66,7 @@ const nextOffset = ref<number | null>(null)
 const readBusy = ref(false)
 const readError = ref(false)
 let reader: AbortController | undefined
+let activeSend: symbol | undefined
 
 async function read(offset = 0) {
   reader?.abort()
@@ -91,7 +102,10 @@ watch(
     if (historyOpen.value) void read()
   },
 )
-onScopeDispose(() => reader?.abort())
+onScopeDispose(() => {
+  reader?.abort()
+  activeSend = undefined
+})
 
 function toggleHistory() {
   historyOpen.value = !historyOpen.value
@@ -116,6 +130,9 @@ function closeDraft() {
 }
 
 function sent() {
+  // History may confirm this question while a retry is still in flight.
+  activeSend = undefined
+  sendBusy.value = false
   closeDraft()
   accepted.value = true
 }
@@ -123,18 +140,22 @@ function sent() {
 async function send() {
   if (sendBusy.value || !to.value || !props.target.writable) return
   const prompt = draft.value.trim()
-  if (!attempt.value && (changed.value || !prompt)) return
+  if (!attempt.value && (blocked.value || !prompt)) return
   const body = attempt.value ?? {
     id: props.item.work_item_id,
-    session: to.value.session,
+    session: to.value,
     expected_revision: props.item.revision,
     request_id: crypto.randomUUID(),
     prompt,
   }
+  const sending = Symbol('send executor question')
+  const seen = lastSeen.value
+  activeSend = sending
   sendBusy.value = true
   sendError.value = ''
   try {
     const entry = await sendExecutorQuestion(props.target, body)
+    if (activeSend !== sending) return
     entries.value = [
       entry,
       ...entries.value.filter(({ request }) => request.request_id !== body.request_id),
@@ -143,15 +164,20 @@ async function send() {
     sent()
     void read()
   } catch (error) {
+    if (activeSend !== sending) return
     if (error instanceof InputRequestError && error.status >= 400 && error.status < 500) {
       attempt.value = null
-      sendError.value = 'refused'
+      unavailableAt.value = seen
+      sendError.value = error.reason === 'executor_unavailable' ? 'unavailable' : 'refused'
     } else {
       attempt.value = body
       sendError.value = 'uncertain'
     }
   } finally {
-    sendBusy.value = false
+    if (activeSend === sending) {
+      activeSend = undefined
+      sendBusy.value = false
+    }
   }
 }
 
@@ -160,7 +186,7 @@ function status(request: InputRequestEntry['request']) {
 }
 
 const canSend = computed(
-  () => !sendBusy.value && (attempt.value || (!changed.value && draft.value.trim())),
+  () => !sendBusy.value && (attempt.value || (!blocked.value && draft.value.trim())),
 )
 const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
 </script>
@@ -194,7 +220,7 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
       @submit.prevent="send"
     >
       <p class="executor-questions-meta">
-        {{ t('workItem.executorQuestions.recipient', { name: to.label }) }}
+        {{ t('workItem.executorQuestions.recipient', { name: to }) }}
       </p>
       <VTextInput
         ref="input"
@@ -205,11 +231,11 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
         :disabled="sendBusy || !!attempt"
       />
       <p
-        v-if="sendError || (changed && !attempt)"
+        v-if="refusal"
         class="executor-questions-meta"
         role="alert"
       >
-        {{ message(sendError || 'changed') }}
+        {{ message(refusal) }}
       </p>
       <div class="executor-questions-actions">
         <VButton
@@ -226,7 +252,7 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
           >{{ message('retarget') }}</VButton
         >
         <VButton
-          v-if="sendError === 'refused'"
+          v-if="canReview"
           type="button"
           @click="emit('refresh')"
           >{{ message('review') }}</VButton
@@ -283,18 +309,21 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
         <p class="executor-questions-meta">
           {{
             t('workItem.executorQuestions.recipient', {
-              name: sessionStart(request.addressee ?? ''),
+              name: request.addressee,
             })
           }}
           · {{ status(request) }}
         </p>
         <p class="executor-questions-text">{{ request.prompt }}</p>
-        <p
-          v-if="request.status === 'answered'"
-          class="executor-questions-text"
-        >
-          {{ request.answers?.answer }}
-        </p>
+        <template v-if="request.status === 'answered'">
+          <p class="executor-questions-text">{{ request.answers?.answer }}</p>
+          <p
+            v-if="request.note"
+            class="executor-questions-text"
+          >
+            {{ request.note }}
+          </p>
+        </template>
       </li>
     </ul>
     <VButton

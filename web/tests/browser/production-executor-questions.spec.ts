@@ -9,6 +9,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { firstAnswer } from '../support/inputRequests.ts'
 import { installDiscussionBackend } from './discussionBackend.ts'
+import { frames } from './frames.ts'
 import { identity, now, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { question } from './questionBackend.ts'
 import { test } from './test.ts'
@@ -22,8 +23,9 @@ const first = identity(80)
 const successor = identity(81)
 const prompt = 'What did the comparison show?'
 const reply = 'The two reports contain the same totals.'
+const answerNote = 'Only settled entries were compared.'
 
-function assign(item: WorkItem, session: string) {
+function assign(item: WorkItem, session: string, lastSeen = now) {
   const holder = `codex (session ${session})`
   item.revision += 1
   item.claim_ref = holder
@@ -35,7 +37,7 @@ function assign(item: WorkItem, session: string) {
     state: 'live',
     source: 'codex-meta',
     acquired_at: now,
-    last_seen: now,
+    last_seen: lastSeen,
     expires_at: null,
     executor: {
       session,
@@ -48,7 +50,7 @@ function assign(item: WorkItem, session: string) {
   }
 }
 
-async function setup(page: Page) {
+async function setup(page: Page, delayedRetry?: Promise<number>) {
   const { item } = await installDiscussionBackend(page)
   assign(item, first)
   const attempts: ExecutorQuestion[] = []
@@ -78,6 +80,12 @@ async function setup(page: Page) {
       // The write committed, then the response was lost on the way back.
       return intercepted.abort('failed')
     }
+    const status = (await delayedRetry) ?? 200
+    if (status !== 200)
+      return intercepted.fulfill({
+        status,
+        json: { error: { code: 'workflow_guard', message: 'Refused' } },
+      })
     return intercepted.fulfill({
       json: { interface_version: 'valkama-planning-requests', ...entry },
     })
@@ -98,6 +106,7 @@ async function setup(page: Page) {
           status: 'answered',
           revision: 1,
           answers: { answer: reply },
+          note: answerNote,
           answered_by: 'executor',
           by_person: false,
           resolved_at: now,
@@ -114,6 +123,8 @@ const words = {
     send: 'Send question',
     history: 'Questions to executors',
     stale: 'The question could not be sent.',
+    changed: 'The executor changed.',
+    unavailable: 'The executor is unavailable.',
     refresh: 'Refresh card',
     retarget: 'Use current executor',
     uncertain: 'Sending could not be confirmed.',
@@ -128,6 +139,8 @@ const words = {
     send: 'Отправить вопрос',
     history: 'Вопросы исполнителям',
     stale: 'Не удалось отправить вопрос.',
+    changed: 'Исполнитель сменился.',
+    unavailable: 'Исполнитель недоступен.',
     refresh: 'Обновить карточку',
     retarget: 'Выбрать текущего исполнителя',
     uncertain: 'Не удалось подтвердить отправку.',
@@ -157,6 +170,7 @@ for (const viewport of [
       await panel.getByRole('button', { name: copy.ask }).click()
       const draft = panel.getByRole('textbox', { name: copy.prompt })
       await expect(draft).toBeFocused()
+      await expect(panel.getByText(first, { exact: false })).toBeVisible()
       await draft.fill(prompt)
       expect(backend.historyRead).toBe(0)
       expect(backend.attempts).toHaveLength(0)
@@ -167,9 +181,11 @@ for (const viewport of [
       await expect(draft).toHaveValue(prompt)
       await panel.getByRole('button', { name: copy.refresh }).click()
       await expect(panel.getByRole('button', { name: copy.send })).toBeDisabled()
+      await expect(panel.getByRole('alert')).toContainText(copy.changed)
       const retarget = panel.getByRole('button', { name: copy.retarget })
       await retarget.click()
       await expect(draft).toHaveValue(prompt)
+      await expect(panel.getByText(successor, { exact: false })).toBeVisible()
       await panel.getByRole('button', { name: copy.send }).click()
       await expect(panel.getByRole('alert')).toContainText(copy.uncertain)
       await panel.getByRole('button', { name: copy.retry }).click()
@@ -186,6 +202,7 @@ for (const viewport of [
       await panel.getByRole('button', { name: copy.history }).click()
       await expect(panel.getByText(copy.answered, { exact: false })).toBeVisible()
       await expect(panel.getByText(reply, { exact: true })).toBeVisible()
+      await expect(panel.getByText(answerNote, { exact: true })).toBeVisible()
       expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
         true,
       )
@@ -207,4 +224,80 @@ test('leaving a card asks before losing an unsent executor question', async ({ p
   await page.getByRole('button', { name: 'Keep editing' }).click()
   await expect(draft).toHaveValue(prompt)
   expect(backend.attempts).toHaveLength(0)
+})
+
+for (const status of [200, 409]) {
+  test(`history confirmation keeps a new draft when the previous retry returns ${status}`, async ({
+    page,
+  }) => {
+    const delayed: { promise?: Promise<number>; resolve?: (status: number) => void } = {}
+    delayed.promise = new Promise((resolve) => {
+      delayed.resolve = resolve
+    })
+    const backend = await setup(page, delayed.promise)
+    const copy = words.en
+    await page.goto(route)
+    const panel = page.getByRole('region', { name: copy.history })
+    await panel.getByRole('button', { name: copy.ask }).click()
+    const draft = panel.getByRole('textbox', { name: copy.prompt })
+    await draft.fill(prompt)
+    await panel.getByRole('button', { name: copy.send }).click()
+    await expect(panel.getByRole('alert')).toContainText(copy.uncertain)
+
+    await panel.getByRole('button', { name: copy.retry }).click()
+    await expect.poll(() => backend.attempts.length).toBe(2)
+    await panel.getByRole('button', { name: copy.history }).click()
+    await expect(panel.getByRole('status')).toHaveText(copy.accepted)
+    await panel.getByRole('button', { name: copy.ask }).click()
+    const next = 'Compare the previous period too?'
+    await draft.fill(next)
+
+    const completed = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/to-executor') && response.request().method() === 'POST',
+    )
+    delayed.resolve?.(status)
+    const response = await completed
+    await response.finished()
+    await frames(page.locator(':root'))
+    await expect(draft).toHaveValue(next)
+    await expect(panel.getByRole('button', { name: copy.send })).toBeEnabled()
+    await expect(panel.getByRole('alert')).toHaveCount(0)
+    expect(backend.attempts).toHaveLength(2)
+  })
+}
+
+test('a quiet executor leaves the draft visible and blocks sending again', async ({ page }) => {
+  const backend = await setup(page)
+  let submissions = 0
+  await page.route('**/api/modules/planning/request/to-executor', (intercepted) => {
+    submissions += 1
+    return intercepted.fulfill({
+      status: 409,
+      json: {
+        error: {
+          code: 'workflow_guard',
+          message: '[executor_unavailable] the current executor cannot answer',
+        },
+      },
+    })
+  })
+  const copy = words.en
+  await page.goto(route)
+  const panel = page.getByRole('region', { name: copy.history })
+  await panel.getByRole('button', { name: copy.ask }).click()
+  const draft = panel.getByRole('textbox', { name: copy.prompt })
+  await draft.fill(prompt)
+  const send = panel.getByRole('button', { name: copy.send })
+  await send.click()
+  await expect(panel.getByRole('alert')).toContainText(copy.unavailable)
+  await expect(draft).toHaveValue(prompt)
+  await expect(send).toBeDisabled()
+  expect(submissions).toBe(1)
+
+  assign(backend.item, first, '2026-10-24T10:00:01Z')
+  await panel.getByRole('button', { name: copy.refresh }).click()
+  await expect(send).toBeEnabled()
+  await expect(draft).toHaveValue(prompt)
+  expect(submissions).toBe(1)
 })

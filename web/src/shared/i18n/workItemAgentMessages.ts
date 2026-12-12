@@ -3,6 +3,7 @@ export const workItemAgentMessages = {
     executorQuestions: {
       ask: 'Ask the executor',
       prompt: 'Question',
+      draft: 'question to the executor',
       recipient: 'To {name}',
       send: 'Send question',
       cancel: 'Cancel',
@@ -10,6 +11,7 @@ export const workItemAgentMessages = {
       retarget: 'Use current executor',
       review: 'Refresh card',
       refused: 'The question could not be sent. Your draft is still here.',
+      unavailable: 'The executor is unavailable. Your draft is still here.',
       uncertain: 'Sending could not be confirmed. Retry to check the same question.',
       retry: 'Retry send',
       history: 'Questions to executors',
@@ -43,6 +45,7 @@ export const workItemAgentMessages = {
     executorQuestions: {
       ask: 'Задать вопрос исполнителю',
       prompt: 'Вопрос',
+      draft: 'вопрос исполнителю',
       recipient: 'Кому: {name}',
       send: 'Отправить вопрос',
       cancel: 'Отмена',
@@ -50,6 +53,7 @@ export const workItemAgentMessages = {
       retarget: 'Выбрать текущего исполнителя',
       review: 'Обновить карточку',
       refused: 'Не удалось отправить вопрос. Черновик сохранён.',
+      unavailable: 'Исполнитель недоступен. Черновик сохранён.',
       uncertain: 'Не удалось подтвердить отправку. Повторите отправку того же вопроса.',
       retry: 'Повторить отправку',
       history: 'Вопросы исполнителям',

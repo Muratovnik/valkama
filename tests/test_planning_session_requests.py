@@ -278,6 +278,29 @@ class GoneTests(Harness):
         self.assertEqual("session_gone", self.read(to_b)["expired_reason"])
         self.assertEqual([], questions.open_rows(self.conn))
 
+    def test_only_pending_requests_expire_when_an_addressee_ends(self) -> None:
+        [answered] = self.ask(self.goal, B)
+        [declined] = self.ask(self.goal, B)
+        [pending] = self.ask(self.goal, B)
+        self.assertEqual(200, self.answer(answered, B)["http"])
+        self.assertEqual(
+            200,
+            self.post(
+                "/api/planning/request/decline",
+                {"id": declined["request_id"], "expected_revision": declined["revision"]},
+                B,
+            )["http"],
+        )
+        self.end(B)
+        for record, expected in (
+            (answered, ("answered", None)),
+            (declined, ("declined", None)),
+            (pending, ("expired", "session_gone")),
+        ):
+            with self.subTest(expected=expected):
+                read = self.read(record)
+                self.assertEqual(expected, (read["status"], read["expired_reason"]))
+
 
 class AskRefusalTests(Harness):
     def test_each_session_that_cannot_be_asked_is_refused_by_name_and_nothing_is_written(

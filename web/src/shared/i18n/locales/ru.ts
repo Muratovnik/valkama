@@ -840,7 +840,6 @@ export const ru = {
       takeOver: 'Забрать себе',
     },
     discard: {
-      executorQuestion: 'вопрос исполнителю',
       question: 'Несохранённые изменения будут потеряны: {drafts}.',
       confirm: 'Не сохранять',
       keep: 'Вернуться к правке',
