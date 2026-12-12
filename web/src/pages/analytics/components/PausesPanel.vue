@@ -215,8 +215,10 @@ function costLabel(figures: PauseFigures, total: boolean) {
   })
 }
 
-const tables = (pauses: Pauses) =>
-  pauseTables(pauses, wait.value).map((table) => {
+const tables = computed(() => {
+  const read = pausesRead.value
+  if (read.status !== 'ready') return []
+  return pauseTables(read.pauses, wait.value).map((table) => {
     const name = environment(table)
     return {
       key: table.key,
@@ -236,6 +238,16 @@ const tables = (pauses: Pauses) =>
       total: cells(table.total, table.backgroundKnown, true),
     }
   })
+})
+
+const distributionMax = computed(() =>
+  Math.max(0, ...tables.value.flatMap((table) => table.rows.map((row) => row.value))),
+)
+const distributionHeading = computed(() =>
+  shown.value === 'chart'
+    ? t('analytics.pauses.distributionScale', { max: count(distributionMax.value) })
+    : t('analytics.pauses.distributionHeading'),
+)
 </script>
 
 <template>
@@ -263,7 +275,7 @@ const tables = (pauses: Pauses) =>
       :wait-detail="progress"
       @retry="refresh"
     >
-      <template #default="{ payload }">
+      <template #default>
         <p
           v-if="failedAgain"
           class="pauses-panel-note"
@@ -272,7 +284,7 @@ const tables = (pauses: Pauses) =>
           {{ t('analytics.pauses.failedAgain') }}
         </p>
         <DataEmptyState
-          v-if="!tables(payload).length"
+          v-if="!tables.length"
           data-note="no-requests"
           :title="t(`analytics.pauses.noneFor.${wait}`)"
           compact
@@ -282,9 +294,7 @@ const tables = (pauses: Pauses) =>
           :data-shown="shown"
         >
           <div class="pauses-display">
-            <span class="pauses-chart-caption">{{
-              t('analytics.pauses.distributionHeading')
-            }}</span>
+            <span class="pauses-chart-caption">{{ distributionHeading }}</span>
             <SegmentedControl
               v-model="shown"
               size="compact"
@@ -294,7 +304,7 @@ const tables = (pauses: Pauses) =>
             />
           </div>
           <PanelLevel
-            v-for="table in tables(payload)"
+            v-for="table in tables"
             :key="table.key"
             level="block"
             :data-environment="table.key"
@@ -306,6 +316,7 @@ const tables = (pauses: Pauses) =>
               v-if="shown === 'chart'"
               :label="t('analytics.pauses.distribution', { environment: table.name })"
               :rows="table.rows"
+              :distribution-max="distributionMax"
               :words="{
                 category: t('analytics.pauses.heads.pause'),
                 value: t('analytics.pauses.heads.requests'),

@@ -49,6 +49,7 @@ export const analyticsPausesMessages = {
     noPrice: 'No price',
     partialPrice: '{cost} ({priced} of {total} priced)',
     distributionHeading: 'Requests by pause length',
+    distributionScale: 'Requests by pause length · all charts from 0 to {max}',
     distribution: 'Requests by pause length · {environment}',
     table: '{environment}, by pause',
     heads: {
@@ -113,6 +114,7 @@ export const analyticsPausesMessages = {
     noPrice: 'Нет цены',
     partialPrice: '{cost} (оценено {priced} из {total})',
     distributionHeading: 'Число запросов по длительности паузы',
+    distributionScale: 'Число запросов по длительности паузы · общая шкала от 0 до {max}',
     distribution: 'Число запросов по длительности паузы · {environment}',
     table: '{environment}, по паузам',
     heads: {

@@ -8,6 +8,7 @@ export const analyticsPanelMessages = {
   en: {
     bars: {
       all: 'All {count} | All {count}',
+      scale: 'Bar length from 0 to {max} · shares of the total',
     },
     multiples: {
       title: '{measure} {per}, separately {by}',
@@ -25,7 +26,7 @@ export const analyticsPanelMessages = {
       by: '{by} and {across}',
     },
     table: {
-      toTable: 'To the table',
+      toTable: 'Jump to detailed rows',
       total: 'Total',
       totalFound: 'Total of those found',
       totalPeriod: 'Total for the period',
@@ -82,6 +83,7 @@ export const analyticsPanelMessages = {
   ru: {
     bars: {
       all: 'Все {count} | Все {count} | Все {count}',
+      scale: 'Шкала от 0 до {max} · доли от общего итога',
     },
     multiples: {
       title: '{measure} {per}, отдельно {by}',
@@ -99,7 +101,7 @@ export const analyticsPanelMessages = {
       by: '{by} и {across}',
     },
     table: {
-      toTable: 'К таблице',
+      toTable: 'Перейти к подробным строкам',
       total: 'Итого',
       totalFound: 'Итого найденного',
       totalPeriod: 'Итого за период',

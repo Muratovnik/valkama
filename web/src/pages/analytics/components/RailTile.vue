@@ -3,7 +3,7 @@
  * The figures of one section under its name on the rail: a line of words — the total and how it
  * moved, the first value and its share, or the account of the tightest window of the quota and
  * its share — over a small chart, the overview's days (`MiniTrend`), a dimension's first shares
- * (`MiniShareBar`) or that one window with its pace and its forecast (`WindowBar`).
+ * (`MiniShareBar`) or that one window's measured use (`WindowBar`).
  *
  * The account and both quota windows show an account name (data-rail-account="true")
  * with its reset time on a line of its own. Their share stands beside the bar.
@@ -109,8 +109,6 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
         v-tooltip.detail="tile.meter.label"
         :label="tile.meter.label"
         :used="tile.meter.used"
-        :even="tile.meter.even"
-        :forecast="tile.meter.forecast"
         compact
       />
     </span>
@@ -176,7 +174,7 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
    a reading is absent. The account gets the full width, including the space above the share. */
 .rail-tile-account {
   grid-template-rows: 1lh 1lh;
-  grid-template-columns: minmax(0, 1fr) minmax(6ch, max-content);
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
   gap: var(--space-half) var(--space-2);
   align-items: center;
   font: var(--font-detail);

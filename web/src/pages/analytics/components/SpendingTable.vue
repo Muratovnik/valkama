@@ -124,9 +124,12 @@ const rows = computed(() => {
   if (crossed.value) return 'pairs'
   return props.by === 'model' ? 'ids' : 'values'
 })
-/** Its names take two lines where they are free text, tasks and sessions, and it is asked to. */
+/** Keep both parts visible when a project name would compete with a second identifier. */
 const nameLines = computed(() =>
-  props.twoLineNames && namedByText(props.by, crossed.value?.across) ? 2 : 1,
+  (crossed.value && props.by === 'project') ||
+  (props.twoLineNames && namedByText(props.by, crossed.value?.across))
+    ? 2
+    : 1,
 )
 
 const model = useTableModel(() => ({
@@ -170,7 +173,7 @@ const found = computed(() => (totals.value.length > 1 ? '' : undefined))
 const headings = computed(() => [
   {
     key: NAME_COLUMN,
-    text: words.dimension(props.by),
+    text: words.breakdownName(props.by, crossed.value?.across),
     chosen: false,
     core: true,
     numeric: false,

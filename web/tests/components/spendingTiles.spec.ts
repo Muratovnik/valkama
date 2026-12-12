@@ -56,6 +56,7 @@ describe('the tiles', () => {
     const tiles = mountTiles(NOW, NOW)
     expect(tile(tiles, 'time').figure).toBe('1\u{A0}h\u{A0}30\u{A0}min')
     expect(tile(tiles, 'tokens').figure).toBe('1.2M')
+    expect(tile(tiles, 'tokens').text).toContain('Newly processed tokens')
     expect(tile(tiles, 'cost').figure).toBe('≈\u{A0}$12.50')
     // Named as what it is; the «≈» says it is an estimate, and the section's «ⓘ» of what.
     expect(tile(tiles, 'cost').text).toMatch(/^Cost ≈/u)
@@ -224,6 +225,7 @@ describe('the tiles', () => {
     expect(cost.text).toContain('57 tokens without a price')
     expect(cost.text).not.toMatch(/\$\s*0/)
     const partly = mountTiles({ ...NOW, unpriced: 1 }, null)
+    expect(tile(partly, 'cost').text).toMatch(/^Partial cost ≈/u)
     expect(tile(partly, 'cost').text).toContain('1 token without a price')
     expect(tile(mountTiles(NOW, null), 'cost').text).not.toContain('without a price')
   })

@@ -61,6 +61,23 @@ afterEach(() => {
 enableAutoUnmount(afterEach)
 
 describe('the address of a view', () => {
+  it('resets the report for a new section or period but preserves position when details open', async () => {
+    stubAnalyticsReads((query) => serveUsage(WORLD, query))
+    const page = await mountAnalytics({ routeState: { by: 'work_item' } })
+    const panel = page.get('.analytics-panel').element
+    panel.scrollTop = 215
+    await page.setProps({ routeState: { by: 'model' } })
+    expect(panel.scrollTop).toBe(0)
+    panel.scrollTop = 137
+    await page.setProps({ routeState: { by: 'model', period: 'today' } })
+    expect(panel.scrollTop).toBe(0)
+    panel.scrollTop = 61
+    await page.setProps({
+      routeState: { by: 'model', period: 'today', detail: '{"by":"model","value":"demo"}' },
+    })
+    expect(panel.scrollTop).toBe(61)
+  })
+
   it('is one address for the values of a filter chosen in either order', async () => {
     stubAnalyticsReads((query) => serveUsage(WORLD, query))
     const addresses: (string | undefined)[] = []

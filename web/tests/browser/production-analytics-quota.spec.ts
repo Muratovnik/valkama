@@ -102,7 +102,9 @@ for (const colorScheme of ['light', 'dark'] as const)
       await serve(page)
       await page.setViewportSize({ width, height: 1000 })
       await page.goto(pageAt())
-      await expect(entry(page, 'quota_week').locator('.rail-tile-lead')).toHaveText(NIGHT_NAME)
+      await expect(entry(page, 'quota_week').locator('.rail-tile-lead')).toHaveText(
+        `Account ${NIGHT_NAME}`,
+      )
 
       // The quota's tiles after the token kinds; then the pauses and the context composition,
       // before the dimensions (`usePageSections`, DESIGN.md: the rail).
@@ -126,7 +128,8 @@ for (const colorScheme of ['light', 'dark'] as const)
       // The five hours run out before their reset, so the tile says when in place of its state.
       await expect(entry(page, 'quota_five_hour')).toContainText('runs out at 15:10')
       await expect(entry(page, 'quota_week')).toContainText('88%')
-      await expect(entry(page, 'quota_week')).toContainText('older reading')
+      await expect(entry(page, 'quota_week')).toContainText('reading 3 h ago')
+      await expect(entry(page, 'quota_week').locator('.rail-tile-aside')).toHaveText('88% used')
       await expect(entry(page, 'quota_week')).not.toContainText('no data')
       await expectNoSilentClipping(page, `rail at ${width}px`, '.analytics-rail')
       // The pointer over the quota's tiles moves no tile.

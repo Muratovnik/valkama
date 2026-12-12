@@ -35,7 +35,6 @@ import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 import type { SharePart } from '@/shared/ui/MiniShareBar.vue'
 import type { TrendPoint } from '@/shared/ui/MiniTrend.vue'
 import type { TextRun } from '@/shared/ui/textRuns.ts'
-import type { WindowAhead } from '@/shared/ui/windowGeometry.ts'
 
 export interface RailTileModel {
   /** Beside the lead: how the total moved, or the first value's share. */
@@ -56,10 +55,8 @@ export interface RailTileModel {
   leadDetail?: string
   /** The lead in runs, where it names a task by its title (`lineRuns`): its code is code. */
   leadRuns?: readonly TextRun[]
-  /** A window of the quota as a thin bar: its share spent, its pace and its forecast's tail. */
+  /** One measured share, with the reading and forecast available in words. */
   meter?: {
-    even: number | null
-    forecast: WindowAhead | null
     label: string
     used: number
   } | null

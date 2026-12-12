@@ -98,16 +98,17 @@ describe('a quota window’s state by the panel’s clock', () => {
     expect(old.lead).not.toMatch(/no data/u)
   })
 
-  it('says a silent window’s rail tile only its state in one word, and its age in the bar’s words', async () => {
+  it('dates the last reading on the rail and in the bar’s accessible name', async () => {
     // Only «Work» in the answer, so its week is the window the tile names.
     const answer = answered((accounts) => accounts.slice(0, 1))
     stubAnalyticsReads(usage, () => answer)
     const page = await mountAnalytics({ routeState: { by: 'quota_week' } })
     // The reading was two minutes old when the answer was read: sixteen minutes on, it is eighteen.
     await wait(16 * MINUTE + 5 * SECOND)
-    // The tile's width must not follow a reading's age, so its count is the state in a word; the age
-    // stays in the bar's label, which a screen reader and the hint read.
-    expect(says(page, 'quota_week')).toMatchObject({ lead: 'Work', count: 'older reading' })
+    expect(says(page, 'quota_week')).toMatchObject({
+      lead: 'Account Work',
+      count: 'reading 18\u{A0}min ago',
+    })
     expect(tile(page, 'quota_week').get('.window-track').attributes('aria-label')).toMatch(
       /^Week: 41% used, steady use since the window started would be at \d+% now, reading 18\s+min ago\. /u,
     )
@@ -134,25 +135,25 @@ describe('a quota window’s state by the panel’s clock', () => {
     const page = await mountAnalytics()
     // Both fresh, the first in the answer's order.
     expect(says(page, 'quota_five_hour')).toEqual({
-      lead: 'Work',
-      aside: '62%',
+      lead: 'Account Work',
+      aside: '62% used',
       count: 'up to date',
     })
 
     // «Work»'s reading is past ten minutes and the other's is not: the fresh one is the tightest.
     await wait(8 * MINUTE + 5 * SECOND)
     expect(says(page, 'quota_five_hour')).toEqual({
-      lead: NIGHT_NAME,
-      aside: '62%',
+      lead: `Account ${NIGHT_NAME}`,
+      aside: '62% used',
       count: 'up to date',
     })
 
     // A minute on both are silent, and the first in the answer's order is again the tightest.
     await wait(MINUTE)
     expect(says(page, 'quota_five_hour')).toEqual({
-      lead: 'Work',
-      aside: '62%',
-      count: 'older reading',
+      lead: 'Account Work',
+      aside: '62% used',
+      count: 'reading 11\u{A0}min ago',
     })
   })
 })

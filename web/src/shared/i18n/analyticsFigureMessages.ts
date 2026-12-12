@@ -9,6 +9,8 @@
 export const analyticsFigureMessages = {
   en: {
     noTokens: 'No tokens',
+    newTokens: 'Newly processed tokens',
+    partialCost: 'Partial cost',
     noPrice: 'No price',
     noBackground: 'No background',
     backgroundDuration: 'Background · {duration}',
@@ -38,6 +40,8 @@ export const analyticsFigureMessages = {
   },
   ru: {
     noTokens: 'Нет токенов',
+    newTokens: 'Новые токены',
+    partialCost: 'Неполная стоимость',
     noPrice: 'Нет цены',
     noBackground: 'Нет фона',
     backgroundDuration: 'Фон · {duration}',

@@ -213,8 +213,11 @@ test('the page’s own box decides, whatever the window: narrowed in a wide one,
   // and 640 in a window of 1440, the rail would leave the panel 639.
   const { rail: railWidth } = await widths(page)
   await narrowTo(`${railWidth + PANEL_LEAST - 1}px`)
-  await expect(panel).toBeHidden()
+  await expect(panel.locator('.spending-days')).toBeVisible()
+  await expect(rail).toBeHidden()
+  await panel.locator('.analytics-panel-back').click()
   await expect(rail).toBeVisible()
+  await expect(panel).toBeHidden()
   // One pixel more, and the panel has its 640 beside the rail, which is as wide as it was.
   await narrowTo(`${railWidth + PANEL_LEAST}px`)
   await expect(panel).toBeVisible()
@@ -222,6 +225,24 @@ test('the page’s own box decides, whatever the window: narrowed in a wide one,
   const beside = await widths(page)
   expect(beside.panel).toBeCloseTo(PANEL_LEAST, 1)
   expect(beside.rail).toBe(railWidth)
+})
+
+test('opening a different section starts at its heading and a resize preserves that section', async ({
+  page,
+}) => {
+  await openAt(page, 1440, 640)
+  await wheelOver(page, '.analytics-panel', 550)
+  await expect.poll(async () => scrolledBy(await scrolling(page), 'panel')).toBeGreaterThan(0)
+  await page.locator('.analytics-rail-entry[data-section="token_kind"]').click()
+  await expect.poll(async () => scrolledBy(await scrolling(page), 'panel')).toBe(0)
+  await page.setViewportSize({ width: 390, height: 760 })
+  await expect(page.locator('.analytics-panel-back')).toBeVisible()
+  await expect(page.locator('.analytics-rail')).toBeHidden()
+  await page.locator('.analytics-panel-back').click()
+  await expect(page.locator('.analytics-rail-entry[data-section="token_kind"]')).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
 })
 
 test('the overview, taller than its panel, scrolls the panel while the document stands still', async ({
