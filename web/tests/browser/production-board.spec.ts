@@ -212,7 +212,9 @@ test('a drag moves a tile across columns inside its lane, never within one', asy
   expect(writes[0].body).not.toHaveProperty('rank')
   await expect.poll(() => tiles(cell(goal, 'dev'))).toEqual(['MAIN-405', 'MAIN-403'])
   await expect.poll(() => tiles(cell(goal, 'backlog'))).toEqual(['MAIN-402', 'MAIN-404'])
-  await expect(page.locator('[data-board-placement]')).toHaveText('MAIN-403 moved: 2 of 2 in Dev')
+  await expect(page.locator('[data-board-placement]')).toHaveText(
+    'MAIN-403 moved: 2 of 2 in In progress',
+  )
   // A tile never crosses into another lane: the lanes do not share a list.
   const loose = page.locator('li[data-reference="MAIN-430"]')
   await drag(page, { from: tile('MAIN-402'), to: loose, where: 'top', refused: true })
@@ -248,7 +250,7 @@ test('Alt+Arrow on a focused tile moves nothing and writes nothing', async ({ pa
   const writes = await serve(page)
   await openBoard(page)
   const goal = lane(page, LONG_GOAL)
-  const live = page.locator('.work-item-board [role="status"]')
+  const live = page.locator('[data-board-placement][role="status"]')
   const focused = goal.locator('li[data-reference="MAIN-402"] .tile-open')
   expect(await focused.getAttribute('aria-keyshortcuts')).toBeNull()
   await focused.focus()
