@@ -120,10 +120,10 @@ const countId = `${useId()}-count`
 .fold-name {
   max-inline-size: 100%;
   padding-inline: var(--space-1);
-  overflow: hidden;
   font: var(--font-detail);
-  text-overflow: ellipsis;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .fold-count {

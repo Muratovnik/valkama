@@ -43,9 +43,10 @@
 /* The navigation declares its placement. Its top bar leaves the full width to
    the workspace. The labelled menu opens separately from this grid. */
 .app-shell:has(> [data-navigation='top']) {
-  grid-template-areas: 'navigation' 'main';
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-columns: minmax(0, 1fr);
+  grid-template:
+    'navigation' auto
+    'main' minmax(0, 1fr)
+    / minmax(0, 1fr);
 
   > .app-main {
     grid-area: main;
