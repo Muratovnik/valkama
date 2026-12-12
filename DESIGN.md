@@ -2568,7 +2568,8 @@ the focused row moves focus to the folded row. The tree draws its window from
 first column is as wide as the deepest reference needs after its indent, so
 neither a fold nor a scroll moves a column.
 A goal's or a stage's row says under its title what it spent, as its row on the Volumes page
-says it: «Spent», without the cancelled work, and «With cancelled», each agent time and the
+says it. «Spent» excludes cancelled work. «Including cancelled» appears only if time, token count
+or measurement coverage changes. Each shows agent time and the
 tokens processed anew, «—» with its hint where usage was not counted, never 0. The list reads
 those rows in one read for the goals and stages it draws, a list that draws more as it scrolls
 asking for the new ones, and a row without its figures yet, or whose read failed, has no line:
@@ -3364,8 +3365,8 @@ Show time spent, estimated cost and newly processed tokens below the card's
 facts. Keep each label with its figure and wrap complete pairs. Time spent
 counts overlapping intervals once. Show Agent time separately when parallel
 work makes the sum differ. A goal or stage covers its tree. Its card
-adds a line under it with both numbers of its row on the Volumes page, «Spent», without the
-cancelled work, and «With cancelled», read for the card alone and said in that page's words, so a
+adds a line under it with the same distinct figures and token units as the list. The card
+reads its row alone from the Volumes page data, so a
 goal reads the same on its card, in the list and on the page. The «Agents» tab's head adds the
 sessions that worked on the item, its why saying they count every session that spent on it or
 wrote to it and can be more than the card lists, and, under the organizations, «Weekly quota»:

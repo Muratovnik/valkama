@@ -1,7 +1,7 @@
 /**
  * What a goal spent, where the Work list and a goal's card say it. The oracle is the Volumes
  * contract (DESIGN.md «Volumes» and «Work»; the connection contract's `goal-volumes`): a goal's
- * row of the list and its card show both numbers of the goal's row, without the cancelled and with
+ * row of the list and its card show distinct figures of the goal's row, without the cancelled and with
  * them, and they read as the Volumes page reads the same goal; the list asks for the rows of the
  * goals it draws in one read, never one per row and never for a task.
  */
@@ -121,7 +121,7 @@ describe('a goal’s row of the Work list', () => {
     expect(spendOfRows()).toEqual({
       'MAIN-1': [
         ['spent', `Spent ${onPage.spent} tokens`],
-        ['spent-all', `With cancelled ${onPage.all} tokens`],
+        ['spent-all', `Including cancelled ${onPage.all} tokens`],
       ],
       'MAIN-2': [['spent', 'Spent —']],
       'MAIN-3': [],
@@ -176,9 +176,22 @@ describe('a goal’s card', () => {
     await flushPromises()
     expect(asked).toEqual([['MAIN-1']])
     expect(figures()).toEqual([
-      ['spent', 'Spent 2\u{A0}h · 30K'],
-      ['spent-all', 'With cancelled 4\u{A0}h · 50K'],
+      ['spent', 'Spent 2\u{A0}h · 30K tokens'],
+      ['spent-all', 'Including cancelled 4\u{A0}h · 50K tokens'],
     ])
+  })
+
+  it('keeps one figure and its hint when cancellation changes nothing', async () => {
+    serveGoalVolumes(ROWS)
+    mountSummary(noUsage({ reference: 'MAIN-2', scope: 'tree' }), {
+      container: true,
+      part: GoalSpendLine,
+    })
+    await flushPromises()
+    expect(figures()).toEqual([['spent', 'Spent —']])
+    expect(
+      document.querySelector('[data-spend="spent"]')?.getAttribute('aria-description'),
+    ).toContain('Not counted')
   })
 
   it('asks nothing and says nothing on a task’s card', async () => {

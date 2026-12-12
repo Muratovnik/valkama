@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * What a goal or a stage spent, on its card under the line of what its work took: both numbers
+ * What a goal or a stage spent, on its card under the line of what its work took: distinct figures
  * of the Volumes page's row for it, without the cancelled and with them, in that page's words
  * (`useGoalSpendWords`), so the goal reads the same on its card, in the Work list and on the
  * page. The line above is the whole tree's usage read, the cancelled work in it; this one says
@@ -24,7 +24,7 @@ import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const { t } = useI18n()
-const words = useGoalSpendWords()
+const words = useGoalSpendWords(true)
 const usage = injectInspectorUsage()
 const timeline = computed(() =>
   usage ? itemTimelineLink(usage.reference(), 'goal', usage.read.usage.value) : '',
@@ -39,15 +39,7 @@ const { rows } = useGoalVolumes({
 const figures = computed(() => {
   const row = usage ? rows.value.get(usage.reference()) : undefined
   if (!row || !usage?.isContainer.value) return []
-  return [
-    { key: 'spent', label: t('volumes.goals.spent'), figure: words.spent(row.spent) },
-    {
-      key: 'spent-all',
-      label: t('volumes.goals.spentAll'),
-      figure: words.spent(row.spent_with_cancelled),
-    },
-    // A figure with nothing to explain has no description, so nothing empty is read out.
-  ].map((part) => ({ ...part, description: part.figure.hint || undefined }))
+  return words.summary(row)
 })
 </script>
 
@@ -65,7 +57,7 @@ const figures = computed(() => {
         v-tooltip.detail="part.figure.hint"
         class="metric"
         :data-spend="part.key"
-        :aria-description="part.description"
+        :aria-description="part.figure.hint || undefined"
       >
         <dt class="metric-label">{{ `${part.label} ` }}</dt>
         <dd class="metric-value">{{ part.figure.text }}</dd>

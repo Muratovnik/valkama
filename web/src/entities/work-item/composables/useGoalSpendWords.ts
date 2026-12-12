@@ -68,5 +68,24 @@ export function useGoalSpendWords(withTokenUnit = false) {
     return { text: said, hint: '' }
   }
 
-  return { amount, compact, span, spent }
+  /** A second figure adds information only if cancelled work changed a measure or its coverage. */
+  function summary({
+    spent: base,
+    spent_with_cancelled: all,
+  }: {
+    spent: GoalSpent
+    spent_with_cancelled: GoalSpent
+  }) {
+    const figures = [{ key: 'spent', label: t('volumes.goals.spent'), figure: spent(base) }]
+    if (
+      base.agent_seconds !== all.agent_seconds ||
+      base.partly_measured !== all.partly_measured ||
+      tokensAnew(base.tokens) !== tokensAnew(all.tokens)
+    ) {
+      figures.push({ key: 'spent-all', label: t('volumes.goals.spentAll'), figure: spent(all) })
+    }
+    return figures
+  }
+
+  return { amount, compact, span, spent, summary }
 }
