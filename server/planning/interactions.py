@@ -56,8 +56,35 @@ WRITE_PATHS = frozenset(
 )
 
 
-#: The most results a search answers with: its web schema holds it to the same.
+#: The most results a search page answers with; its web schema holds it to the same.
 SEARCH_CEILING = 100
+
+
+class _SearchPosition(NamedTuple):
+    rank: int
+    source: tuple[bool, str, str]
+    offset: int
+
+    def cursor(self) -> str:
+        _, scope, space = self.source
+        return f"{self.rank}:{scope}:{space}:{self.offset}"
+
+
+def _search_after(value: str, primary: str) -> _SearchPosition | None:
+    if value == "start":
+        return None
+    try:
+        rank, scope, space, offset = value.split(":")
+        ref = validate_planning_space_ref({"data_scope_id": scope, "space_key": space})
+        if rank not in {"0", "1", "2"} or len(offset) > 19 or not _digits(offset):
+            raise ValueError
+        attached = ref["data_scope_id"] != primary
+        index = int(offset)
+        if index >= model.MAX_COUNT or (rank != "2" and (int(rank) != int(attached) or index)):
+            raise ValueError
+        return _SearchPosition(int(rank), (attached, scope, space), index)
+    except ContractError, ValueError:
+        raise api.PlanningHttpError(400, "invalid_request", "invalid search continuation") from None
 
 
 def _limit(parameters: Mapping[str, list[str]], default: int, ceiling: int) -> int:
@@ -106,15 +133,23 @@ def _resources(routing: PlanningRouting) -> list[dict]:
 
 
 def search(routing: PlanningRouting, parameters: Mapping[str, list[str]]) -> dict:
-    if set(parameters) - {"q", "limit"} or "q" not in parameters:
-        raise api.PlanningHttpError(400, "invalid_request", "search requires q and optional limit")
+    if set(parameters) - {"q", "limit", "after"} or "q" not in parameters:
+        raise api.PlanningHttpError(
+            400, "invalid_request", "search requires q and optional limit and after"
+        )
     query = model.text_field(_one(parameters, "q"), "query", limit=service.MAX_QUERY)
     limit = _limit(parameters, 50, SEARCH_CEILING)
-    items: list[dict] = []
+    primary = routing.metadata["data_scope_id"]
+    paged = "after" in parameters
+    after = _search_after(_one(parameters, "after"), primary) if paged else None
+    names_item = model.exact_reference(query) is not None or model.exact_number(query) is not None
+    items: list[tuple[_SearchPosition, dict]] = []
     coverage: list[dict] = []
     seen: set[tuple[str, str, str]] = set()
     more = False
     for space_ref in _resources(routing):
+        scope, space = space_ref["data_scope_id"], space_ref["space_key"]
+        source = (scope != primary, scope, space)
         entry: dict = {
             "space_ref": space_ref,
             "status": "unavailable",
@@ -129,11 +164,28 @@ def search(routing: PlanningRouting, parameters: Mapping[str, list[str]]) -> dic
         try:
             with routing.planning_store(_store_parameters(space_ref)) as (conn, _key):
                 entry["reason"] = "search_failed"
+                start = 0
+                size = limit + 1
+                if after is not None:
+                    if after.rank < 2:
+                        # The source's exact first row may fall before this page.
+                        size += 1
+                    elif source == after.source:
+                        start = after.offset + 1
+                    elif source < after.source:
+                        # Probe earlier sources for coverage without rereading their results.
+                        size = 1
                 found = service.search_work_items(
-                    conn, query, space=space_ref["space_key"], limit=limit + 1, finder=True
+                    conn, query, space=space, limit=size, offset=start, finder=True
                 )
-                more = more or len(found) > limit
-                for item in found:
+                more = more or (not paged and len(found) > limit)
+                for index, item in enumerate(found, start=start):
+                    rank = 2
+                    if names_item and model.names_exactly(query, item["reference"]):
+                        rank = int(source[0])
+                    position = _SearchPosition(rank, source, index)
+                    if after is not None and position <= after:
+                        continue
                     identity = (
                         space_ref["data_scope_id"],
                         item["planning_space_id"],
@@ -143,67 +195,52 @@ def search(routing: PlanningRouting, parameters: Mapping[str, list[str]]) -> dic
                         continue
                     seen.add(identity)
                     items.append(
-                        {
-                            "target": _target(routing, space_ref, item["reference"]),
-                            "item": {
-                                "work_item_id": item["work_item_id"],
-                                "planning_space_id": item["planning_space_id"],
-                                "reference": item["reference"],
-                                "title": item["title"],
-                                # What a result row marks beside the title: the
-                                # kind and priority glyphs and the state's tone.
-                                "kind": item["kind"],
-                                "priority": item["priority"],
-                                "state": None
-                                if item["state"] is None
-                                else {
-                                    "name": item["state"]["name"],
-                                    "category": item["state"]["category"],
-                                    "is_terminal": item["state"]["is_terminal"],
+                        (
+                            position,
+                            {
+                                "target": _target(routing, space_ref, item["reference"]),
+                                "item": {
+                                    "work_item_id": item["work_item_id"],
+                                    "planning_space_id": item["planning_space_id"],
+                                    "reference": item["reference"],
+                                    "title": item["title"],
+                                    # What a result row marks beside the title: the
+                                    # kind and priority glyphs and the state's tone.
+                                    "kind": item["kind"],
+                                    "priority": item["priority"],
+                                    "state": None
+                                    if item["state"] is None
+                                    else {
+                                        "name": item["state"]["name"],
+                                        "category": item["state"]["category"],
+                                        "is_terminal": item["state"]["is_terminal"],
+                                    },
+                                    "open": item["open"],
+                                    "container_state": item["container_state"],
+                                    "claim_ref": item["claim_ref"],
+                                    **({"match": item["match"]} if "match" in item else {}),
                                 },
-                                "open": item["open"],
-                                "container_state": item["container_state"],
-                                "claim_ref": item["claim_ref"],
-                                **({"match": item["match"]} if "match" in item else {}),
                             },
-                        }
+                        )
                     )
             entry.update(status="searched", reason=None)
         except api.PlanningHttpError, ValueError, sqlite3.Error, KeyError, TypeError:
             pass
         coverage.append(entry)
-    items = _exact_first(query, items)
-    return {
+    items.sort(key=lambda result: result[0])
+    page = items[:limit]
+    has_more = more or len(items) > limit
+    answer = {
         "interface_version": "valkama-planning-search",
         "query": query,
         "limit": limit,
-        "has_more": more or len(items) > limit,
-        "items": items[:limit],
+        "has_more": has_more,
+        "items": [item for _, item in page],
         "coverage": coverage,
     }
-
-
-def _exact_first(query: str, items: list[dict]) -> list[dict]:
-    """The item a query names exactly ahead of the rest, before the page is cut.
-
-    Sources are read space by space, so without this the item `MAIN-12`
-    came after every item of an earlier space that merely mentions it. The
-    primary store's item leads, an attached store's item of the same reference
-    follows it, and every other match keeps the order it was read in. A number
-    alone names each source's item of that number: each source puts its own
-    first, and this keeps a later source's from falling behind an earlier
-    source's mentions.
-    """
-
-    if model.exact_reference(query) is None and model.exact_number(query) is None:
-        return items
-
-    def rank(entry: dict) -> int:
-        if not model.names_exactly(query, entry["item"]["reference"]):
-            return 2
-        return 0 if entry["target"]["writable"] else 1
-
-    return sorted(items, key=rank)
+    if paged:
+        answer["next_cursor"] = page[-1][0].cursor() if has_more else None
+    return answer
 
 
 def work_item_location(routing: PlanningRouting, text: str) -> str | None:

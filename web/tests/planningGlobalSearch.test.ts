@@ -31,6 +31,29 @@ describe('global Planning search contract', () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/modules/planning/search?q=a+%26+b&limit=50')
   })
 
+  it('opts into continuation, reads the next cursor, and rejects a page that loops', async () => {
+    const signal = new AbortController().signal
+    const cursor = '2:11111111-1111-4111-8111-111111111111:TASK:49'
+    const payload = { ...finderResponse(), has_more: true, next_cursor: cursor }
+    const fetchMock = serve(payload)
+    const page = await searchGlobalPlanningWorkItems('needle', signal, 50, 'start')
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      '/api/modules/planning/search?q=needle&limit=50&after=start',
+    )
+    expect(page.next_cursor).toBe(cursor)
+
+    const continuation = serve(payload)
+    await expect(searchGlobalPlanningWorkItems('needle', signal, 50, cursor)).rejects.toThrow(
+      'Search response mismatch',
+    )
+    expect(continuation.mock.calls[0]?.[0]).toContain(`after=${encodeURIComponent(cursor)}`)
+
+    serve({ ...payload, next_cursor: null })
+    await expect(searchGlobalPlanningWorkItems('needle', signal, 50, cursor)).rejects.toThrow(
+      'Search continuation does not match the page',
+    )
+  })
+
   it('counts an excerpt in the same Unicode characters as the search', async () => {
     const payload = finderResponse()
     const item = present(payload.items[0], 'search item').item

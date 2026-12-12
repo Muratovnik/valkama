@@ -22,7 +22,7 @@ from urllib.parse import urlencode
 
 from server import http_surface, mcp_surface, store
 from server.hooks import ingest, normalize
-from server.planning import api, calls, interactions, model, requests, service, tools
+from server.planning import api, calls, interactions, model, requests, service, tools, words
 from server.planning.routing import PlanningRouting
 from server.projects import project_registry, scopes
 from server.store_identity.metadata import read_store_metadata
@@ -1104,6 +1104,7 @@ class PlanningScopeHttpTests(unittest.TestCase):
                 for entry in answer["items"]
             ],
         )
+
         status, page = self.request("/api/modules/planning/search?q=SAME-1&limit=1")
         self.assertEqual(200, status, page)
         self.assertEqual(
@@ -1122,6 +1123,54 @@ class PlanningScopeHttpTests(unittest.TestCase):
             ["primary:AAA", "primary:SAME", "attached:SAME"],
             [self.where(entry["target"]["space_ref"]) for entry in plain["items"]],
         )
+
+    def test_global_search_pages_past_a_hundred_across_sources(self) -> None:
+        expected = set()
+        for path, count in ((self.primary, 106), (self.attached, 7)):
+            with (
+                mock.patch.dict(os.environ, {"VALKAMA_DB": str(path)}),
+                contextlib.closing(store.connect()) as conn,
+            ):
+                expected.update(bulk_items(conn, "SAME", count, title="Needle"))
+                words.bring_current(conn)
+                conn.commit()
+        path = "/api/modules/planning/search?q=needle&limit=50"
+        status, legacy = self.request(path)
+        self.assertEqual(200, status, legacy)
+        self.assertNotIn("next_cursor", legacy)
+        ordered = []
+        cursor = "start"
+        for count in (50, 50, 13):
+            status, page = self.request(path + "&" + urlencode({"after": cursor}))
+            self.assertEqual(200, status, page)
+            self.assertEqual(count, len(page["items"]))
+            self.assertEqual(legacy["coverage"], page["coverage"])
+            if cursor == "start":
+                self.assertEqual(
+                    legacy, {key: value for key, value in page.items() if key != "next_cursor"}
+                )
+            ordered.extend(page["items"])
+            self.assertEqual(count == 50, page["has_more"])
+            self.assertNotEqual(cursor, page["next_cursor"])
+            cursor = page["next_cursor"]
+        self.assertIsNone(cursor)
+        self.assertEqual(expected, {row["item"]["work_item_id"] for row in ordered})
+        self.assertEqual([True] * 106 + [False] * 7, [row["target"]["writable"] for row in ordered])
+
+    def test_global_search_rejects_bad_continuations(self) -> None:
+        for after in (
+            "",
+            "bogus",
+            "2:not-a-scope:SAME:3",
+            f"2:{self.refs['primary']['data_scope_id']}:SAME:-1",
+        ):
+            with self.subTest(after=after):
+                status, _ = self.request(
+                    "/api/modules/planning/search?q=only&" + urlencode({"after": after})
+                )
+                self.assertEqual(400, status)
+        status, _ = self.request("/api/modules/planning/search?q=only&after=start&after=start")
+        self.assertEqual(400, status)
 
     def test_global_search_puts_each_source_item_a_number_names_first(self) -> None:
         """`1` names each source's item 1, ahead of an earlier source's newer matches.
@@ -1167,6 +1216,15 @@ class PlanningScopeHttpTests(unittest.TestCase):
                 for entry in page["items"]
             ],
         )
+        cursor = "start"
+        for expected in answer["items"]:
+            status, single = self.request(
+                "/api/modules/planning/search?q=1&limit=1&" + urlencode({"after": cursor})
+            )
+            self.assertEqual(200, status, single)
+            self.assertEqual([expected], single["items"])
+            cursor = single["next_cursor"]
+        self.assertIsNone(cursor)
 
     def test_global_search_names_why_each_source_was_not_searched(self) -> None:
         """Each unsearched source carries a code saying what stood in the way."""

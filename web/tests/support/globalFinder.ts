@@ -43,6 +43,23 @@ export function finderResponse(query = 'needle'): GlobalPlanningSearch {
   }
 }
 
+export function finderMatch(number: number): GlobalPlanningSearch['items'][number] {
+  const reference = `TASK-${number}`
+  return {
+    target: { ...finderTarget(), reference },
+    item: {
+      work_item_id: `22222222-2222-4222-8222-${String(number).padStart(12, '0')}`,
+      planning_space_id: '33333333-3333-4333-8333-333333333333',
+      reference,
+      title: `Needle ${number}`,
+      state: null,
+      open: true,
+      container_state: null,
+      claim_ref: '',
+    },
+  }
+}
+
 /** Every code a skipped source can be named by, as the server sends it: the finder
  * needs a text for each, and any other code reads as `other`. */
 export const SKIPPED_SOURCE_CODES = [

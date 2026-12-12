@@ -53,6 +53,7 @@ test('the task finder opens an exact hit on Enter and keeps every state legible'
     const params = new URL(route.request().url()).searchParams
     const query = params.get('q') ?? ''
     const limit = Number(params.get('limit') ?? 50)
+    const continuation = params.get('after') === 'test-next-page'
     if (mode === 'failed')
       return route.fulfill({
         status: 409,
@@ -95,8 +96,16 @@ test('the task finder opens an exact hit on Enter and keeps every state legible'
         interface_version: 'valkama-planning-search',
         query,
         limit,
-        has_more: mode === 'results',
-        items: rows,
+        has_more: mode === 'results' && !continuation,
+        next_cursor: mode === 'results' && !continuation ? 'test-next-page' : null,
+        items: continuation
+          ? [
+              finderRow(
+                { reference: 'MAIN-999', title: 'Match on the next page', writable: true },
+                9,
+              ),
+            ]
+          : rows,
         coverage: [
           { space_ref: spaceRef, status: 'searched', reason: null },
           ...(mode === 'empty'
@@ -151,10 +160,13 @@ test('the task finder opens an exact hit on Enter and keeps every state legible'
     await dialog.getByRole('option').nth(2).hover()
     await expect(dialog.getByRole('option').nth(2)).toHaveAttribute('data-highlighted', '')
     await shot(`hover-${width}`)
-    await more.click()
+    await more.focus()
+    await page.keyboard.press('Enter')
     await expect(search).toHaveValue(workItemRef.reference.toLowerCase())
     await expect(search).toBeFocused()
-    await expect(status).toContainText('More matches are available.')
+    await expect(status).toContainText('9 matches shown.')
+    await expect(first).toContainText(LONG_TITLE)
+    await expect(dialog.getByRole('option').last()).toContainText('Match on the next page')
     await expect(more).toBeHidden()
 
     mode = 'empty'
@@ -353,6 +365,7 @@ test.describe('in Russian', () => {
           query: workItemRef.reference,
           limit: 50,
           has_more: true,
+          next_cursor: 'test-next-page',
           items: [
             finderRow(
               {
@@ -388,6 +401,7 @@ test.describe('in Russian', () => {
     const status = dialog.getByRole('status')
     await expect(status).toContainText('Проверены не все проекты')
     await expect(status).toContainText('Хранилище не подключено: AWAY')
+    await expect(dialog.getByRole('button', { name: 'Показать ещё совпадения' })).toBeVisible()
     await expect(dialog.getByRole('option').first()).toHaveAttribute('data-highlighted', '')
     await expectNoSilentClipping(page, 'Russian finder at 390px')
     await page.screenshot({ path: testInfo.outputPath('w-search-ru-results-390.png') })

@@ -1974,6 +1974,21 @@ the same way: `item` carries `kind` and `priority`, and `item.state` carries
 The finder highlights the middle piece in the original spelling. An exact
 number identifies the reference itself. An older response can omit the match.
 
+To read further in the mapped search, pass `after=start` with `q` and the optional
+`limit` (1–100, default 50). Each paged response adds `next_cursor`. Use that value
+as `after` with the same query until it is `null`. Treat the cursor as opaque. A
+request without `after` still receives the original response shape, including
+`has_more` and no `next_cursor`.
+
+The order starts with the exact matches in the primary store, then exact matches
+in attached stores. The remaining rows follow source order, with each source's
+search order preserved. With unchanged data and source availability, following
+the cursors returns each matching work item once. Each read uses the current
+stores and reports the coverage it could search. If items are added, removed or
+reordered between pages, a result can repeat or move behind an already-read
+position. The finder keeps each store, space and work item identity once. Start
+the search again to see the current order after a change.
+
 ### Reading a chain of work
 
 A goal's tree is the work that was planned. Work found while doing it is

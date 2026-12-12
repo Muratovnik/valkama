@@ -53,8 +53,7 @@ const props = withDefaults(
   { highlightFirst: true },
 )
 const emit = defineEmits<{
-  'highlight': [key: string]
-  'point': []
+  'aim': [key: string]
   'select': [key: string]
   'submit': []
   'update:query': [value: string]
@@ -63,6 +62,7 @@ const resultsId = useId()
 const busyMark = computed(() => props.loading || undefined)
 const root = useTemplateRef<{ highlightFirstItem: () => void }>('root')
 const field = useTemplateRef<{ $el: unknown }>('field')
+let highlightedKey = ''
 function focusInput() {
   const input = field.value?.$el
   if (input instanceof HTMLInputElement) placeFocus(input)
@@ -81,11 +81,29 @@ onMounted(() => {
 // an arrow key was pressed. A new set of rows starts on its first one.
 watch(
   () => props.items.map((item) => item.key).join('\n'),
-  (keys) => {
+  (keys, previous) => {
+    if (keys.startsWith(`${previous}\n`)) return
+    highlightedKey = ''
     if (keys && props.highlightFirst) root.value?.highlightFirstItem()
   },
   { flush: 'post' },
 )
+
+function aimWithKey(event: KeyboardEvent) {
+  if (
+    event.defaultPrevented &&
+    !event.isComposing &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    highlightedKey
+  )
+    emit('aim', highlightedKey)
+}
+
+function rememberHighlight(row?: { value: unknown }) {
+  highlightedKey = typeof row?.value === 'string' ? row.value : ''
+}
 
 /**
  * Enter that no row took: Reka stops the event when a row is highlighted, so
@@ -111,11 +129,7 @@ defineExpose({ focusInput })
     ref="root"
     class="command-list"
     :highlight-on-hover="true"
-    @highlight="
-      (row) => {
-        if (typeof row?.value === 'string') emit('highlight', row.value)
-      }
-    "
+    @highlight="rememberHighlight"
     @keydown.enter="submit"
   >
     <ListboxFilter
@@ -131,6 +145,7 @@ defineExpose({ focusInput })
       :aria-controls="resultsId"
       :auto-focus="true"
       :maxlength="200"
+      @keydown.up.down.home.end="aimWithKey"
       @update:model-value="emit('update:query', $event)"
     />
     <slot name="mode" />
@@ -149,7 +164,7 @@ defineExpose({ focusInput })
         :disabled="item.disabled"
         :aria-disabled="disabledMark(item)"
         :aria-label="optionLabel(item)"
-        @pointermove="emit('point')"
+        @pointermove="emit('aim', item.key)"
         @select.prevent="!item.disabled && emit('select', item.key)"
       >
         <span class="command-head">

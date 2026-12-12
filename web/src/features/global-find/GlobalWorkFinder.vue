@@ -59,8 +59,7 @@ const query = ref('')
 const actions = computed(() => query.value.trimStart().startsWith('>'))
 const lastSearch = ref('')
 const lastAction = ref('>')
-const highlighted = ref('')
-const aimed = ref(false)
+const aimedKey = ref('')
 const picked = ref<PlanningTarget | null>(null)
 const target = computed(() => (lastSearch.value.trim() ? picked.value : props.current))
 const { copyLink, note } = useWorkItemCopy(
@@ -83,12 +82,18 @@ const modes = computed(
 )
 const retry = ref(0)
 const loading = ref(false)
-const limit = ref(50)
+const PAGE_SIZE = 50
+let searchController: AbortController | null = null
+const pageState = ref<'loading' | 'failed' | 'added' | null>(null)
 /** Why the whole search failed, as a code; null while it has not. */
 const failure = ref<string | null>(null)
 /** Enter was pressed before the rows arrived: open the first one when they do. */
 const pendingOpen = ref(false)
-const result = ref<GlobalPlanningSearch | null>(null)
+type FinderResults = Pick<
+  GlobalPlanningSearch,
+  'query' | 'items' | 'coverage' | 'has_more' | 'next_cursor'
+>
+const result = ref<FinderResults | null>(null)
 /**
  * The glyph before a result's reference, in a slot of its own so references align. The
  * one reading order puts the kind before the reference and the priority after it, so the
@@ -148,7 +153,7 @@ const missingReference = computed(() => {
   return result.value.items.some((entry) => entry.item.reference === wanted) ? null : wanted
 })
 /** The row Enter opens with none highlighted: the first, unless a typed number was not found. */
-const opensOnEnter = (response: GlobalPlanningSearch | null) =>
+const opensOnEnter = (response: FinderResults | null) =>
   missingReference.value ? undefined : response?.items[0]
 /**
  * The search said as every wait is (`loadingPresence`): nothing for one that answers
@@ -184,14 +189,46 @@ const feedback = computed(() => {
   return ''
 })
 const truncated = computed(() => !waitHeld.value && Boolean(result.value?.has_more))
-const canExpand = computed(() => truncated.value && (result.value?.limit ?? 100) < 100)
+const canExpand = computed(() => truncated.value && Boolean(result.value?.next_cursor))
+const pageControl = computed(() => ({
+  busy: pageState.value === 'loading' || undefined,
+  label: t(pageState.value === 'failed' ? 'finder.retryMore' : 'finder.expand'),
+}))
 const commandList = useTemplateRef<{ focusInput: () => void }>('command-list')
-function expand() {
-  commandList.value?.focusInput()
-  limit.value = 100
-}
 const hasQuery = computed(() => Boolean(query.value.trim()))
 type Found = GlobalPlanningSearch['items'][number]
+const foundKey = ({ target, item }: Found) =>
+  `${target.space_ref.data_scope_id}:${item.planning_space_id}:${item.work_item_id}`
+
+async function expand(event: MouseEvent) {
+  const previous = result.value
+  const after = previous?.next_cursor
+  const signal = searchController?.signal
+  if (!previous || !after || !signal || pageState.value === 'loading') return
+  const button = event.currentTarget
+  pageState.value = 'loading'
+  try {
+    const page = await searchGlobalPlanningWorkItems(previous.query, signal, PAGE_SIZE, after)
+    if (signal.aborted) return
+    const items = new Map(previous.items.map((entry) => [foundKey(entry), entry]))
+    for (const entry of page.items) {
+      const key = foundKey(entry)
+      if (!items.has(key)) items.set(key, entry)
+    }
+    const coverageKey = ({ space_ref }: GlobalPlanningSearch['coverage'][number]) =>
+      `${space_ref.data_scope_id}:${space_ref.space_key}`
+    const coverage = new Map(previous.coverage.map((entry) => [coverageKey(entry), entry]))
+    for (const entry of page.coverage) {
+      const key = coverageKey(entry)
+      if (coverage.get(key)?.status !== 'unavailable') coverage.set(key, entry)
+    }
+    if (!page.next_cursor && button === document.activeElement) commandList.value?.focusInput()
+    result.value = { ...page, items: [...items.values()], coverage: [...coverage.values()] }
+    pageState.value = 'added'
+  } catch {
+    if (!signal.aborted) pageState.value = 'failed'
+  }
+}
 
 /** What the registry can print for a result: its kind, priority and state, when the server sent them. */
 function subjectOf({ item }: Found): FacetSubject | null {
@@ -209,7 +246,7 @@ const foundRows = computed(() =>
     const space = distinguishedSpaceName(props.spaces, entry.target.space_ref)
     const readonly = entry.target.writable ? [] : [t('finder.readonly')]
     return {
-      key: `${entry.target.space_ref.data_scope_id}:${entry.item.work_item_id}`,
+      key: foundKey(entry),
       target: entry.target,
       title: entry.item.title,
       runs: titleRuns(entry.item.title),
@@ -234,24 +271,18 @@ function updateQuery(value: string) {
   if (actions.value) lastAction.value = query.value
   if (!actions.value && value.trimStart().startsWith('>')) {
     lastSearch.value = query.value
-    const explicit = aimed.value && foundRows.value.find((row) => row.key === highlighted.value)
+    const explicit = foundRows.value.find((row) => row.key === aimedKey.value)
     const wanted = query.value.trim().toUpperCase()
     const exact = foundRows.value.filter((row) => row.reference === wanted)
     picked.value = (explicit || (exact.length === 1 ? exact[0] : undefined))?.target ?? null
   }
-  if (query.value !== value) limit.value = 50
-  highlighted.value = ''
-  aimed.value = false
+  aimedKey.value = ''
   query.value = value
 }
 
 function setMode(mode: string) {
   if (mode === finderMode.value.mode) return
   updateQuery(mode === 'actions' ? lastAction.value : lastSearch.value)
-}
-
-function aimWithKey(event: KeyboardEvent) {
-  if (['ArrowDown', 'ArrowUp', 'End', 'Home'].includes(event.key)) aimed.value = true
 }
 
 type Action = {
@@ -370,36 +401,38 @@ watch(
 )
 
 watch(
-  [query, () => props.open, retry, limit],
-  ([text, open, , requested], previous, cleanup) => {
-    if (text !== previous?.[0] || !open || !previous?.[1]) result.value = null
+  [query, () => props.open, retry],
+  ([text, open], _previous, cleanup) => {
+    result.value = null
     failure.value = null
     loading.value = false
+    pageState.value = null
     pendingOpen.value = false
+    searchController = null
     if (!open || !text.trim() || actions.value) return
     const controller = new AbortController()
-    let current = true
+    searchController = controller
+    const signal = controller.signal
     loading.value = true
     const timer = setTimeout(() => {
-      void searchGlobalPlanningWorkItems(text.trim(), controller.signal, requested)
+      void searchGlobalPlanningWorkItems(text.trim(), signal, PAGE_SIZE, 'start')
         .then((response) => {
-          if (!current) return
+          if (signal.aborted) return
           result.value = response
           loading.value = false
           const first = opensOnEnter(response)
           if (pendingOpen.value && first) select(first.target)
         })
         .catch((error: unknown) => {
-          if (current) failure.value = typedFailure(error).code
+          if (!signal.aborted) failure.value = typedFailure(error).code
         })
         .finally(() => {
-          if (!current) return
+          if (signal.aborted) return
           loading.value = false
           pendingOpen.value = false
         })
     }, 250)
     cleanup(() => {
-      current = false
       clearTimeout(timer)
       controller.abort()
     })
@@ -432,10 +465,8 @@ function select(target: PlanningTarget) {
       :items="choices"
       :loading="loading"
       :highlight-first="!missingReference"
-      @keydown.capture="aimWithKey"
-      @point="aimed = true"
+      @aim="(key) => (aimedKey = key)"
       @update:query="updateQuery"
-      @highlight="(key) => (highlighted = key)"
       @select="selectKey"
       @submit="submit"
     >
@@ -522,13 +553,18 @@ function select(target: PlanningTarget) {
             </ul>
           </div>
           <p v-if="truncated && !canExpand">{{ t('finder.truncated') }}</p>
+          <p v-if="pageState === 'loading'">{{ t('finder.loadingMore') }}</p>
+          <p v-else-if="pageState === 'failed'">{{ t('finder.moreFailed') }}</p>
+          <p v-else-if="pageState === 'added'">
+            {{ t('finder.matchesShown', { count: result?.items.length ?? 0 }) }}
+          </p>
         </div>
         <VButton
           v-if="canExpand"
-          size="compact"
-          :disabled="loading"
+          class="finder-more"
+          :aria-disabled="pageControl.busy"
           @click="expand"
-          >{{ t('finder.expand') }}</VButton
+          >{{ pageControl.label }}</VButton
         >
         <VButton
           v-if="failure"
@@ -579,6 +615,7 @@ function select(target: PlanningTarget) {
   overflow-wrap: anywhere;
 }
 
+.finder-more,
 .finder-retry {
   justify-self: start;
 }

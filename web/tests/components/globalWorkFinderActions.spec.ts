@@ -11,7 +11,7 @@ import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 import OverlayHost from '@/shared/ui/OverlayHost.vue'
 
 import { inAnotherStore } from '../support/anotherStore.ts'
-import { finderResponse, finderTarget } from '../support/globalFinder.ts'
+import { finderMatch, finderResponse, finderTarget } from '../support/globalFinder.ts'
 import { setupFinder } from '../support/mountFinder.ts'
 import { present } from '../support/present.ts'
 
@@ -89,6 +89,45 @@ describe('task finder commands', () => {
     expect(wrapper.get('[role="option"]').attributes('aria-disabled')).toBe('true')
     await field.trigger('keydown', { key: 'Enter' })
     expect(wrapper.emitted('select')).toBeUndefined()
+  })
+
+  it('uses the explicitly aimed key after more results arrive', async () => {
+    const response = finderResponse()
+    const second = finderMatch(8)
+    vi.mocked(searchGlobalPlanningWorkItems)
+      .mockResolvedValueOnce({
+        ...response,
+        items: [...response.items, second],
+        has_more: true,
+        next_cursor: 'first',
+      })
+      .mockResolvedValueOnce({ ...response, items: [finderMatch(9)], next_cursor: null })
+    const wrapper = finder()
+    await search(wrapper)
+    const field = wrapper.get('[role="combobox"]')
+    await field.trigger('keydown', { key: 'End' })
+    await wrapper.get('button.finder-more').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('[role="option"]')).toHaveLength(3)
+    expect(wrapper.get('[role="option"][data-highlighted]').text()).toContain('TASK-8')
+    await wrapper.get('[role="radio"]:last-child').trigger('click')
+    await field.setValue('>open')
+    expect(wrapper.get('[role="option"]').text()).toContain('TASK-8')
+    await field.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('select')).toEqual([[second.target]])
+  })
+
+  it('does not aim at a result when End is pressed on the mode switch', async () => {
+    vi.mocked(searchGlobalPlanningWorkItems).mockResolvedValue(finderResponse())
+    const wrapper = finder()
+    await search(wrapper)
+    const tasks = wrapper.get<HTMLButtonElement>('[role="radio"]:first-child')
+    tasks.element.focus()
+    await tasks.trigger('keydown', { key: 'End' })
+    const field = wrapper.get('[role="combobox"]')
+    await field.setValue('>open')
+    expect(wrapper.get('[role="option"]').attributes('aria-disabled')).toBe('true')
+    expect(wrapper.get('[role="option"]').text()).toContain('Find or open a task')
   })
 
   it('copies the selected store even when two hits have the same number', async () => {
