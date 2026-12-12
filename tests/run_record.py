@@ -114,7 +114,8 @@ _WAITING = re.compile(
     rb"\((?:\d+ min )?\d+ s so far\): .+"
 )
 _BEFORE_WAIT = re.compile(
-    rb"> (?:[\w@./-]+ )?(?:test(?::[\w:-]+)?|node tests/[\w./-]+\.ts)(?: .*)?"
+    rb"> (?:[\w@./-]+ )?(?:test(?::[\w:-]+)?|"
+    rb"(?:node scripts/check-install\.mjs && )?node tests/[\w./-]+\.ts)(?: .*)?"
     rb"|\d+ spec files; clipboard specs left out: .+"
 )
 
