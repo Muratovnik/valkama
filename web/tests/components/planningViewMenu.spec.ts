@@ -16,6 +16,7 @@ import PlanningViewMenu from '@/pages/planning/PlanningViewMenu.vue'
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import { readSavedViews } from '@/shared/lib/savedViews.ts'
 import type { SavedViews } from '@/shared/lib/savedViews.ts'
+import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 
 const PLACE = 'scope:MAIN'
@@ -31,6 +32,23 @@ const MenuStub = defineComponent({
   emits: ['close'],
   template: '<div class="menu-stub" :aria-label="label" />',
 })
+
+const SelectStub = {
+  name: 'ChoiceSelect',
+  props: {
+    label: { type: String, required: true },
+    modelValue: { type: String, required: true },
+    options: { type: Array as () => ChoiceOption[], required: true },
+  },
+  emits: ['update:modelValue'],
+  template: '<div />',
+}
+
+const DialogStub = {
+  name: 'DialogFrame',
+  props: { open: Boolean },
+  template: '<div v-if="open"><slot /></div>',
+}
 
 function store(views: SavedViews) {
   localStorage.setItem(STORAGE, JSON.stringify({ views }))
@@ -181,7 +199,12 @@ function ordered(sort: { descending: boolean; key: 'created' | 'queue' | 'title'
     },
     global: {
       plugins: [createI18n({ legacy: false, locale: 'en', messages, pluralRules })],
-      stubs: { VMenu: MenuStub, SaveViewDialog: true },
+      stubs: {
+        VMenu: MenuStub,
+        SaveViewDialog: true,
+        DialogFrame: DialogStub,
+        ChoiceSelect: SelectStub,
+      },
     },
   })
 }
@@ -192,6 +215,16 @@ const choice = (wrapper: ReturnType<typeof ordered>, key: string) => {
 }
 const labels = (wrapper: ReturnType<typeof ordered>, key: string) =>
   choice(wrapper, key).options.map((option) => option.label)
+
+async function openOrdering(wrapper: ReturnType<typeof ordered>) {
+  const action = entriesOf(wrapper).find((entry) => entry.key === 'sort')
+  if (action?.kind !== 'action') throw new Error('No sorting command')
+  action.select()
+  await wrapper.vm.$nextTick()
+  const [sort, direction] = wrapper.findAllComponents(SelectStub)
+  if (!sort || !direction) throw new Error('Opening sorting must expose both fields')
+  return { sort, direction }
+}
 
 it('marks and offers to delete the chosen view among two with equal state', async () => {
   const state = { view: 'kanban' }
@@ -229,51 +262,66 @@ describe('the view menu’s grouping and order', () => {
     expect(wrapper.emitted('group')).toEqual([['project']])
   })
 
-  it('offers the five orders and a direction that says what comes first', () => {
+  it('shows one sorting action, with the five orders and direction behind it', async () => {
     const wrapper = ordered({ key: 'created', descending: true })
-    expect(choice(wrapper, 'sort').options.map((option) => option.value)).toEqual([
+    expect(entriesOf(wrapper).map(({ key, kind, label }) => ({ key, kind, label }))).toEqual([
+      { key: 'grouping', kind: 'choice', label: 'Grouping' },
+      { key: 'sort', kind: 'action', label: 'Sort: Created…' },
+      { key: 'save', kind: 'action', label: 'Save view…' },
+    ])
+    expect(wrapper.findComponent(SelectStub).exists()).toBe(false)
+    const { sort, direction } = await openOrdering(wrapper)
+    expect((sort.props('options') as ChoiceOption[]).map((option) => option.value)).toEqual([
       'queue',
       'waiting',
       'updated',
       'created',
       'priority',
     ])
-    expect(choice(wrapper, 'sort').value).toBe('created')
+    expect(sort.props('modelValue')).toBe('created')
     // The end a key reads first leads: the newest filed for the filing time.
-    expect(choice(wrapper, 'direction').options.map((option) => option.value)).toEqual([
+    expect((direction.props('options') as ChoiceOption[]).map((option) => option.value)).toEqual([
       'true',
       'false',
     ])
-    expect(choice(wrapper, 'direction').value).toBe('true')
+    expect(direction.props('modelValue')).toBe('true')
   })
 
-  it('asks for an order from the end it reads first, and keeps the key when turned over', () => {
+  it('asks for an order from the end it reads first, and keeps the key when turned over', async () => {
     const wrapper = ordered({ key: 'queue', descending: false })
-    choice(wrapper, 'sort').select('priority')
-    choice(wrapper, 'direction').select('true')
+    const { sort, direction } = await openOrdering(wrapper)
+    sort.vm.$emit('update:modelValue', 'priority')
+    direction.vm.$emit('update:modelValue', 'true')
     expect(wrapper.emitted('sort')).toEqual([
       [{ key: 'priority', descending: true }],
       [{ key: 'queue', descending: true }],
     ])
   })
 
-  it('starts with the longest wait and offers the shortest first on reversal', () => {
+  it('starts with the longest wait and offers the shortest first on reversal', async () => {
     const wrapper = ordered({ key: 'queue', descending: false })
-    const sorting = choice(wrapper, 'sort')
-    expect(sorting.options.find((option) => option.value === 'waiting')?.label).toBe(
-      'Time in state',
-    )
-    sorting.select('waiting')
+    const { sort } = await openOrdering(wrapper)
+    expect(
+      (sort.props('options') as ChoiceOption[]).find((option) => option.value === 'waiting')?.label,
+    ).toBe('Time in state')
+    sort.vm.$emit('update:modelValue', 'waiting')
     expect(wrapper.emitted('sort')).toEqual([[{ key: 'waiting', descending: false }]])
     const waiting = ordered({ key: 'waiting', descending: false })
-    expect(labels(waiting, 'direction')).toEqual(['Longest first', 'Shortest first'])
-    choice(waiting, 'direction').select('true')
+    const { direction } = await openOrdering(waiting)
+    expect((direction.props('options') as ChoiceOption[]).map((option) => option.label)).toEqual([
+      'Longest first',
+      'Shortest first',
+    ])
+    direction.vm.$emit('update:modelValue', 'true')
     expect(waiting.emitted('sort')).toEqual([[{ key: 'waiting', descending: true }]])
   })
 
-  it('names a list column’s order a header chose alongside the five', () => {
+  it('names a list column’s order a header chose alongside the five', async () => {
     const wrapper = ordered({ key: 'title', descending: false })
-    expect(choice(wrapper, 'sort').options.map((option) => option.value)).toContain('title')
-    expect(choice(wrapper, 'sort').value).toBe('title')
+    const { sort } = await openOrdering(wrapper)
+    expect((sort.props('options') as ChoiceOption[]).map((option) => option.value)).toContain(
+      'title',
+    )
+    expect(sort.props('modelValue')).toBe('title')
   })
 })

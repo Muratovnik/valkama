@@ -135,6 +135,15 @@ async function inMenu(page: Page, choice: string, option: string) {
   await expect(page.getByRole('menu')).toHaveCount(0)
 }
 
+async function openSorting(page: Page) {
+  await openViewMenu(page)
+  await page.getByRole('menuitem', { name: /^Sort:/u }).press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Sort', exact: true })
+  await expect(dialog).toBeVisible()
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  return dialog
+}
+
 /** A value of the filter's menu: a condition at once, or a facet's value through its step. */
 async function filterBy(page: Page, value: string, facet?: string) {
   await page.getByRole('combobox', { name: WORDS.en.filter }).click()
@@ -239,17 +248,21 @@ for (const width of [1280, 1024, 390]) {
     await expect(several).toHaveAttribute('aria-expanded', 'true')
 
     await inMenu(page, 'grouping', 'No grouping')
-    await inMenu(page, 'sort', 'Created')
-    await inMenu(page, 'direction', 'Newest first')
+    const sorting = await openSorting(page)
+    await sorting.getByRole('combobox', { name: 'Sort by' }).click()
+    await page.getByRole('option', { name: 'Created', exact: true }).click()
+    await sorting.getByRole('combobox', { name: 'Direction' }).click()
+    await page.getByRole('option', { name: 'Newest first', exact: true }).click()
+    await page.keyboard.press('Escape')
+    await expect(sorting).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'View', exact: true })).toBeFocused()
     expect(routeState(page)).toMatchObject({ view: 'list', sort: 'created', desc: true })
     const first = page.locator('tbody .list-open').first()
     await expect(first).toHaveText('MAIN-442')
     await page.reload()
     await expect(first).toHaveText('MAIN-442')
     await openViewMenu(page)
-    await expect(
-      page.getByRole('menu').getByRole('menuitemradio', { name: 'Created', exact: true }),
-    ).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByRole('menuitem', { name: 'Sort: Created…', exact: true })).toBeVisible()
     await page.keyboard.press('Escape')
     await expectNoSilentClipping(page, 'the Work header', '.workspace-head')
   })

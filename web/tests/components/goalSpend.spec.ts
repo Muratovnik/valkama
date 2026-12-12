@@ -157,6 +157,21 @@ describe('a goal’s row of the Work list', () => {
       ['spent-all', 'С отменёнными 4\u{A0}ч · 50\u{A0}тыс. токенов'],
     ])
   })
+
+  it('shows exact token counts when the two compact totals read alike', async () => {
+    serveGoalVolumes([
+      {
+        ...goal,
+        spent: spentOf(7200, 10_200_000),
+        spent_with_cancelled: spentOf(7200, 10_201_000),
+      },
+    ])
+    await list('ru')
+    expect(spendOfRows()['MAIN-1']).toEqual([
+      ['spent', 'Потрачено 2\u{A0}ч · 10\u{A0}200\u{A0}000 токенов'],
+      ['spent-all', 'С отменёнными 2\u{A0}ч · 10\u{A0}201\u{A0}000 токенов'],
+    ])
+  })
 })
 
 /** What a card's line says it spent, number by number. */

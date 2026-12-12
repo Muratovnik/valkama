@@ -173,6 +173,30 @@ test('a sort and a filter move the list no more with the find open than with it 
   expect(await sortAndFilter(page, from)).toEqual(open)
 })
 
+test.describe('the Work list with scrollbars shown', () => {
+  test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
+
+  test('removing the need to scroll keeps the same room and columns', async ({ page }) => {
+    const { field } = await openShort(page, 'en', 1440)
+    await field.press('Escape')
+    const list = listOf(page)
+    const room = () =>
+      list.evaluate((element) => ({
+        width: element.clientWidth,
+        fit: (element as HTMLElement).dataset.fit,
+        gutter: getComputedStyle(element).scrollbarGutter,
+        scrolls: element.scrollHeight > element.clientHeight,
+      }))
+    const before = await room()
+    expect(before.scrolls).toBe(true)
+    expect(before.gutter).toBe('stable')
+
+    await page.getByRole('combobox', { name: 'Filter work' }).fill('quartz')
+    await expect(list.locator('tbody .list-open')).toHaveCount(3)
+    await expect.poll(room).toEqual({ ...before, scrolls: false })
+  })
+})
+
 /** Whether the marks change what a box shows: its picture with them, and with them taken off. */
 async function markedIn(page: Page, box: Box) {
   const area = {

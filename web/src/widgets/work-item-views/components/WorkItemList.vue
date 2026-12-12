@@ -432,6 +432,9 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
   background: var(--color-surface);
   overflow: auto;
   border-radius: var(--radius-card);
+
+  /* Filtering can remove the vertical scrollbar without changing the table's usable width. */
+  scrollbar-gutter: stable;
   scroll-padding-block: var(--size-control-height) var(--space-1);
 
   /* A forced palette clears the ground, and with it the list's bounds on the workspace. A
