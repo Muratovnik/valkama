@@ -1,7 +1,7 @@
 import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { orderedWork } from '@/widgets/work-item-views/utils/workOrder.ts'
 
@@ -9,7 +9,9 @@ import WorkItemTiming from '@/entities/work-item/components/WorkItemTiming.vue'
 
 import { messages } from '@/shared/i18n/index.ts'
 
+import { boardItem } from '../fixtures/board.ts'
 import { workItemFixture } from '../fixtures/workItem.ts'
+import { count, current, items, list, open, stubHighlights } from '../support/listFind.ts'
 
 describe('waiting in a state', () => {
   const oldest = {
@@ -44,5 +46,27 @@ describe('waiting in a state', () => {
     expect(line.findAll('time')).toHaveLength(1)
     expect(line.text()).toContain('Последнее событие')
     line.unmount()
+  })
+
+  it('finds and highlights the visible last activity in time-in-state order', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2027-01-02T10:00:00Z'))
+    stubHighlights()
+    const row = boardItem(5, 'backlog', {
+      timing: { state_since: '2027-01-01T10:00:00Z', last_activity_at: '2027-01-02T09:53:00Z' },
+    })
+    const wrapper = await list('en', [...items, row])
+    try {
+      await wrapper.setProps({ sort: { key: 'waiting', descending: true } })
+      await open(wrapper, '7 min ago')
+      expect(count()).toBe('1 of 1')
+      expect(current()).toEqual([{ row: row.reference, text: '7\u{A0}min ago' }])
+      await wrapper.setProps({ sort: { key: 'updated', descending: true } })
+      expect(current()).toEqual([])
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+      vi.useRealTimers()
+    }
   })
 })

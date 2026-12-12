@@ -29,8 +29,8 @@ interface FindList {
   /** What a goal's row spent, under its title. */
   spend: Pick<ReturnType<typeof useListGoalSpend>, 'wordsOf'>
   tree: Pick<ReturnType<typeof useListTreeRows>, 'isGroup' | 'matchingOf' | 'underOf'>
-  showsTiming: () => boolean
   words: Pick<ListWords, 'goalCellOf' | 'goalOf' | 'projectCellOf' | 'projectOf' | 'updatedOf'>
+  showsTiming: () => boolean
 }
 
 /** Says a row's words for the find of a list drawn as these say. */

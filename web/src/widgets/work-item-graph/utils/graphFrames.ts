@@ -197,11 +197,31 @@ const holdsShown = (
     ? visible.length > 0
     : visible.some((item) => open(item)) || input.showDone || (goal !== null && open(goal))
 
+/** Where a matching goal or stage stands, including frames on the way to it. */
+function matchedFramePaths(
+  filtered: boolean,
+  tree: FrameTree,
+  drawable: (item: WorkItemBrief) => boolean,
+) {
+  const kept = new Set<string>()
+  const ancestors = new Set<string>()
+  if (!filtered) return { kept, ancestors }
+  for (const [id, goal] of tree.frames) {
+    if (!drawable(goal)) continue
+    kept.add(id)
+    for (const parent of tree.lineage(id).slice(1)) {
+      kept.add(parent)
+      ancestors.add(parent)
+    }
+  }
+  return { kept, ancestors }
+}
+
 /**
  * Every frame the field could draw, folded or open, with the cards each draws.
- * Under a filter only a frame the filter found something in is drawn, as a
- * board lane is; without one, a frame with open work, an open goal, and in
- * «All» every goal. A chain's root is drawn either way.
+ * A filter draws a matching goal or stage, or a frame round a match. Without
+ * one, the field draws frames with open work, open goals, and in «All» every
+ * goal. A chain's root is drawn either way.
  */
 function frameCandidates(
   input: FrameProjectionInput,
@@ -213,19 +233,7 @@ function frameCandidates(
     ...[NO_PARENT_FRAME, FOUND_FRAME].filter((id) => tree.members.has(id) || tree.holders.has(id)),
     ...tree.spaces.keys(),
   ]
-  const matchedPaths = new Set<string>()
-  const matchedAncestors = new Set<string>()
-  if (input.shown) {
-    for (const [id, goal] of tree.frames) {
-      if (!drawable(goal)) continue
-      const [self, ...parents] = tree.lineage(id)
-      if (self) matchedPaths.add(self)
-      for (const parent of parents) {
-        matchedPaths.add(parent)
-        matchedAncestors.add(parent)
-      }
-    }
-  }
+  const { kept, ancestors } = matchedFramePaths(Boolean(input.shown), tree, drawable)
   const candidates = new Map<string, ProjectedFrame>()
   for (const id of ids) {
     const goal = tree.frames.get(id) ?? null
@@ -239,7 +247,7 @@ function frameCandidates(
     // The band of found work comes after the goals: one drawn inside it draws it too.
     const holdsDrawn =
       id === FOUND_FRAME && [...candidates.values()].some((frame) => frame.parentId === id)
-    if (!root && !holdsDrawn && !matchedPaths.has(id) && !holdsShown(input, goal, visible)) continue
+    if (!root && !holdsDrawn && !kept.has(id) && !holdsShown(input, goal, visible)) continue
     // A frame holding more open work than `FOLD_ABOVE`, the count the list's
     // tree folds by too, starts folded, and so does a goal holding none: the
     // field opens on the links of the goals in between, and a large frame shows
@@ -251,7 +259,7 @@ function frameCandidates(
     // however much it holds; the band of found work folds as any frame does.
     const large = openWork > FOLD_ABOVE && !(input.chainRootId && goal)
     const idle = goal !== null || visible.length === 0 || visible.length > FOLD_ABOVE
-    const defaultFolded = !root && !matchedAncestors.has(id) && (large || (openWork === 0 && idle))
+    const defaultFolded = !root && !ancestors.has(id) && (large || (openWork === 0 && idle))
     candidates.set(id, {
       id,
       goal,

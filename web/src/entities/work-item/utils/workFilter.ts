@@ -562,9 +562,8 @@ function closedEntries(closed: ClosedPeriod | undefined): RouteState {
 
 function encodeFilter(filter: WorkFilter, valueChars = ROUTE_STATE_VALUE_CHARS) {
   const entries: RouteState = {}
-  let complete = true
   const text = cutText(filter.text, valueChars)
-  if (text !== filter.text) complete = false
+  let complete = text === filter.text
   if (text.trim()) entries[WORK_FILTER_STATE_KEYS.text] = text
   for (const flag of FLAG_FACETS) if (filter[flag]) entries[WORK_FILTER_STATE_KEYS[flag]] = true
   Object.assign(entries, closedEntries(filter.closed))
