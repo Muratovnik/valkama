@@ -270,14 +270,11 @@ for (const [width, height] of [
 }
 
 async function focusEndOfHead(drawer: Locator) {
-  // The head may end in a link, and a pinned action leaves an inert copy behind.
-  const last = drawer
-    .locator('.drawer-frame-lead')
-    .locator('button:enabled, a[href]')
-    .and(drawer.locator(':visible:not([inert], [inert] *, [tabindex="-1"])'))
-    .last()
-  await last.evaluate((node) => (node as HTMLElement).focus({ preventScroll: true }))
-  await expect(last).toBeFocused()
+  // The holder's detail hint is the last tab stop on this card, after the label buttons.
+  const holder = drawer.locator('.drawer-frame-lead .card-holder-name')
+  await expect(holder).toHaveAttribute('tabindex', '0')
+  await holder.evaluate((node) => (node as HTMLElement).focus({ preventScroll: true }))
+  await expect(holder).toBeFocused()
 }
 
 test('from the head, a Tab into the stuck sections leaves the place alone', async ({ page }) => {
