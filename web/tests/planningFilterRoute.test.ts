@@ -117,6 +117,25 @@ describe('the filter and the address', () => {
     expect(filter.stored.value).toBe(true)
   })
 
+  test('a saved view restores every filter value while writing a bounded address', async () => {
+    const { answer, filter, writes } = harness({ view: 'list' }, 320)
+    const labels = Array.from({ length: 60 }, (_, index) => `label-${index}`)
+    const query = 'illustration '.repeat(24).trim()
+    const kept = { text: query, labels }
+    filter.set(kept)
+    await answer()
+    const saved = filter.savedState.value
+    expect(saved).toEqual({ view: 'list', query, labels: labels.join(',') })
+    filter.reset()
+    await answer()
+    filter.restore(saved)
+    await answer()
+    expect(filter.filter.value).toEqual(kept)
+    expect(filter.stored.value).toBe(false)
+    expect(writes.at(-1)?.view).toBe('list')
+    expect(JSON.stringify(writes.at(-1)).length).toBeLessThanOrEqual(320)
+  })
+
   test('a view mark clicked twice goes in and comes out again', () => {
     const { filter } = harness()
     filter.toggle({ facet: 'kind', value: 'bug' })

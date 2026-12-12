@@ -265,7 +265,8 @@ const underTitle = listUnderTitle({
 })
 
 /** A row's words for the list's find, as the template below draws them. */
-const said = listFindWords({ drawsGoal, drawsProject, fit, runs, spend, tree, words })
+const showsTiming = () => props.sort.key === 'waiting'
+const said = listFindWords({ drawsGoal, drawsProject, fit, runs, spend, showsTiming, tree, words })
 defineExpose({ captureVisit, restoreVisit, visitReferences })
 </script>
 
@@ -339,7 +340,7 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
                 />
                 <component :is="underTitle(entry.row)" />
                 <WorkItemTiming
-                  v-if="entry.row.timing && props.sort.key === 'waiting'"
+                  v-if="entry.row.timing && showsTiming()"
                   :timing="entry.row.timing"
                 />
                 <component :is="spendLine(entry.row)" />

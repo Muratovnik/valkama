@@ -35,12 +35,15 @@ import { sortOf, withSort } from '@/pages/planning/utils/viewSortRoute.ts'
 
 import WorkItemBoard from '@/widgets/work-item-views/components/WorkItemBoard.vue'
 import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
+import { standsAsTile } from '@/widgets/work-item-views/utils/boardColumns.ts'
+import { boardLanes } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 import { visitNeighbours } from '@/widgets/work-item-views/utils/listVisit.ts'
 import type { ListVisit } from '@/widgets/work-item-views/utils/listVisit.ts'
 import { orderedWork } from '@/widgets/work-item-views/utils/workOrder.ts'
 import type { ViewSort } from '@/widgets/work-item-views/utils/workOrder.ts'
 
+import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 import { otherSpaceEndBriefs } from '@/entities/work-item/utils/otherSpaceEnds.ts'
 import { taskShortcut } from '@/entities/work-item/utils/workCommands.ts'
 import { filterTokens } from '@/entities/work-item/utils/workFilter.ts'
@@ -163,6 +166,8 @@ const { t } = useI18n()
 const {
   filter,
   reset: resetFilter,
+  restore: restoreView,
+  savedState,
   set: setFilter,
   stored: filterStored,
   toggle: toggleFilter,
@@ -317,6 +322,26 @@ const listKind = computed(
  */
 const barExclusion = computed(() => census.exclusion.value)
 
+/** Filter matches the board cannot put in a workflow column or name in a lane. */
+const boardContainers = computed(() => {
+  if (stageView.value !== 'kanban' || !filtered.value) return []
+  const grouping = boardGrouping.value
+  const tiles = matchedItems.value.filter(standsAsTile)
+  const lanes =
+    grouping === 'none'
+      ? []
+      : boardLanes({
+          filtered: true,
+          grouping,
+          projects: props.model.planning_space?.projects,
+          scope: scopeItems.value,
+          space: props.model.work_items,
+          visible: tiles,
+        })
+  const heads = new Set(lanes.map((lane) => lane.goal?.work_item_id))
+  return matchedItems.value.filter((item) => !standsAsTile(item) && !heads.has(item.work_item_id))
+})
+
 /**
  * What the stage stands for: a read under way, or the views. The panel holds the stage for
  * the whole life of the workspace and draws the views in its slot, so the rule of a wait
@@ -403,7 +428,7 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
       :sort="barSort"
       :items="countedItems"
       :stored="filterStored"
-      :route-state="routeState"
+      :route-state="savedState"
       :view-place="viewPlace"
       :view="view"
       :writable="writable"
@@ -415,7 +440,7 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
       @find="(text) => emit('find', text)"
       @group="(value) => emit('group', value)"
       @sort="setSort"
-      @state="(state) => emit('state', state)"
+      @state="restoreView"
       @view="(mode) => emit('view', mode)"
     />
 
@@ -438,7 +463,10 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
       @dismiss="emit('exit-chain')"
       @retry="emit('retry-chain')"
     />
-    <div class="workspace-stage">
+    <div
+      class="workspace-stage"
+      :class="{ 'with-board-matches': boardContainers.length }"
+    >
       <PlatformStatePanel
         :state="stageState"
         compact
@@ -477,9 +505,28 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
             >
           </template>
         </DataEmptyState>
+        <ul
+          v-if="boardContainers.length"
+          class="board-matches"
+        >
+          <li
+            v-for="item in boardContainers"
+            :key="item.work_item_id"
+          >
+            <VButton
+              class="board-match"
+              size="compact"
+              variant="ghost"
+              @click="emit('open', item.reference)"
+            >
+              <strong>{{ item.reference }}</strong>
+              <span v-work-item-title="item.title" />
+            </VButton>
+          </li>
+        </ul>
         <WorkItemBoard
           v-if="stageView === 'kanban' && model.workflow"
-          v-show="matchedItems.length > 0"
+          v-show="matchedItems.length > boardContainers.length"
           :workflow="model.workflow"
           :items="visibleItems"
           :scope-items="scopeItems"
@@ -567,6 +614,26 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
   display: grid;
   flex: 1 1 auto;
   min-height: 0;
+}
+
+.workspace-stage.with-board-matches {
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.board-matches {
+  display: grid;
+  max-block-size: min(30vh, 12rem);
+  padding: 0;
+  margin: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.board-match {
+  max-inline-size: 100%;
+  text-align: start;
+  white-space: normal;
 }
 
 /* The space being read says so where its work will start, not in the middle of the stage,

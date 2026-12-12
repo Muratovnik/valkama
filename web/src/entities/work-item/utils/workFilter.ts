@@ -560,10 +560,10 @@ function closedEntries(closed: ClosedPeriod | undefined): RouteState {
   }
 }
 
-function encodeFilter(filter: WorkFilter): { complete: boolean; entries: RouteState } {
+function encodeFilter(filter: WorkFilter, valueChars = ROUTE_STATE_VALUE_CHARS) {
   const entries: RouteState = {}
   let complete = true
-  const text = cutText(filter.text, ROUTE_STATE_VALUE_CHARS)
+  const text = cutText(filter.text, valueChars)
   if (text !== filter.text) complete = false
   if (text.trim()) entries[WORK_FILTER_STATE_KEYS.text] = text
   for (const flag of FLAG_FACETS) if (filter[flag]) entries[WORK_FILTER_STATE_KEYS[flag]] = true
@@ -571,7 +571,7 @@ function encodeFilter(filter: WorkFilter): { complete: boolean; entries: RouteSt
   for (const facet of LIST_FACETS) {
     const values = facetParts(filter, facet)
     const mark = facet === 'labels' && filter.labelsMatch === 'any' ? `${LABELS_ANY},` : ''
-    const { kept, value } = joinWithin(values, ROUTE_STATE_VALUE_CHARS - mark.length)
+    const { kept, value } = joinWithin(values, valueChars - mark.length)
     if (kept < values.length) complete = false
     if (kept) entries[WORK_FILTER_STATE_KEYS[facet]] = `${mark}${value}`
     else if (mark) entries[WORK_FILTER_STATE_KEYS[facet]] = LABELS_ANY
@@ -585,6 +585,17 @@ function encodeFilter(filter: WorkFilter): { complete: boolean; entries: RouteSt
  * fit goes through `writeWorkFilter` instead.
  */
 export const filterRouteState = (filter: WorkFilter): RouteState => encodeFilter(filter).entries
+
+function withoutFilter(state: RouteState | undefined): RouteState {
+  const base = { ...state }
+  for (const key of Object.values(WORK_FILTER_STATE_KEYS)) delete base[key]
+  return base
+}
+
+/** The saved view carries the full filter, including what cannot fit in a URL. */
+export function saveWorkFilter(state: RouteState | undefined, filter: WorkFilter): RouteState {
+  return { ...withoutFilter(state), ...encodeFilter(filter, Infinity).entries }
+}
 
 /**
  * Write a filter into a route state: the filter's keys are replaced, every
@@ -602,8 +613,7 @@ export function writeWorkFilter(
   filter: WorkFilter,
   maxBytes: number,
 ): { complete: boolean; state: RouteState } {
-  const base: RouteState = { ...state }
-  for (const key of Object.values(WORK_FILTER_STATE_KEYS)) delete base[key]
+  const base = withoutFilter(state)
   let current: WorkFilter = { ...filter }
   let { complete, entries } = encodeFilter(current)
   while (stateBytes({ ...base, ...entries }) > maxBytes) {

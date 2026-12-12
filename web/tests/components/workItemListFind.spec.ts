@@ -222,6 +222,23 @@ describe('a term in the bar', () => {
     }
   })
 
+  it('finds and highlights the visible last activity in time-in-state order', async () => {
+    const row = boardItem(5, 'backlog', {
+      timing: {
+        state_since: '2025-01-01T10:00:00Z',
+        last_activity_at: new Date(Date.now() - 450_000).toISOString(),
+      },
+    })
+    const wrapper = await list('en', [...items, row])
+    await wrapper.setProps({ sort: { key: 'waiting', descending: true } })
+    await open(wrapper, '7 min ago')
+    expect(count()).toBe('1 of 1')
+    expect(current()).toEqual([{ row: row.reference, text: '7\u{A0}min ago' }])
+    await wrapper.setProps({ sort: { key: 'updated', descending: true } })
+    expect(current()).toEqual([])
+    wrapper.unmount()
+  })
+
   it('finds words across a title’s code as the row shows them, without its backticks', async () => {
     // Code in a title is drawn as code with no backticks (`titleRuns.ts`): a term that runs
     // from the words into the code matches, and one with a backtick matches nothing shown.

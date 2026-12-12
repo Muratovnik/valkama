@@ -72,7 +72,7 @@ const props = defineProps<{
   grouping: ViewGrouping | null
   /** The work the counts count, whose labels and holders the filter offers. */
   items: readonly WorkItemBrief[]
-  /** The module's address state, which a saved view keeps. */
+  /** The layout and full filter a saved view keeps. */
   routeState: Record<string, string | number | boolean> | undefined
   /** The address holds the whole filter. */
   stored: boolean
@@ -98,7 +98,7 @@ const emit = defineEmits<{
   'group': [grouping: ViewGrouping]
   'help': []
   'sort': [sort: ViewSort]
-  /** A saved view chosen: the address state it keeps. */
+  /** A saved view chosen, with its layout and full filter. */
   'state': [state: Record<string, string | number | boolean>]
   'view': [mode: PlanningViewMode]
 }>()

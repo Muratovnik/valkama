@@ -44,6 +44,16 @@ it('previews explicit local rows, keeps partial results and reviews one fresh re
   try {
     expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(2)
     wrapper.getComponent(VTextInput).vm.$emit('update:modelValue', 'review')
+    const boxes = wrapper.findAll<HTMLInputElement>('input[type=checkbox]')
+    boxes[0]?.element.click()
+    await wrapper.vm.$nextTick()
+    const clear = wrapper
+      .findAll('button')
+      .find((button) => button.text() === messages.en.workItem.bulk.clear)
+    if (!clear) throw new Error('No clear selection button')
+    await clear.trigger('click')
+    await boxes[1]?.trigger('click', { shiftKey: true })
+    expect(boxes.map((box) => box.element.checked)).toEqual([false, true])
     await getButton(wrapper, 'Select shown (2)').trigger('click')
     await getButton(wrapper, 'Preview (2)').trigger('click')
     expect(wrapper.findAll('.bulk-preview')).toHaveLength(2)

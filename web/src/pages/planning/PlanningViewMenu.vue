@@ -15,9 +15,8 @@
  * always shows the order in force. The graph has none. Every view offers
  * the keyboard shortcut guide.
  *
- * A saved view is the address state under a name (`useSavedViews`): choosing one
- * writes its state back, as any change of the view, the grouping or the filter
- * does, and the view whose state the address holds now is the one checked. Saving
+ * A saved view keeps the address options and the full filter under a name. Choosing one
+ * restores that state. Among equal views the one most recently chosen or saved is checked. Saving
  * asks for a name in a small dialog; the view checked can be deleted.
  *
  * A saved view holding a value this build does not read (`readsSavedView`) is removed
@@ -49,7 +48,7 @@ const props = withDefaults(
     grouping: ViewGrouping | null
     /** Where views are saved: one planning space. */
     place: string
-    /** The module's address state now. */
+    /** The module's layout and full filter. */
     state: ViewState | undefined
     bulk?: boolean
     /** The groupings the view on the stage offers: the board's unless it says. */
@@ -65,7 +64,7 @@ const emit = defineEmits<{
   group: [grouping: ViewGrouping]
   help: []
   sort: [sort: ViewSort]
-  /** A saved view chosen: the address state to write. */
+  /** The layout and full filter of the chosen view. */
   state: [state: ViewState]
 }>()
 
@@ -135,7 +134,7 @@ function sortEntries(sort: ViewSort | null): MenuEntry[] {
 }
 
 function apply(name: string) {
-  const state = saved.stateOf(name)
+  const state = saved.choose(name)
   if (state) emit('state', state)
 }
 

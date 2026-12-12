@@ -125,6 +125,7 @@ function open() {
   scopes.push(scope)
   const input = reactive({
     nodes: space(),
+    spaceItems: undefined as WorkItemBrief[] | undefined,
     edges: links,
     scopeRootId: null,
     open: true,
@@ -137,6 +138,37 @@ function open() {
   if (!projection) throw new Error('Projection scope did not start')
   return { input, projection, scope }
 }
+
+describe('a filtered graph', () => {
+  it.each([
+    ['goal-1', ['goal-1']],
+    ['goal-17', ['goal-1', 'goal-17']],
+    ['', []],
+  ] as const)('draws the matching frame and its path for %s', async (id, path) => {
+    const { input, projection } = open()
+    const stage = item('goal-17', 17, 'goal-1')
+    input.spaceItems = [...space(), stage]
+    input.nodes = input.spaceItems.filter((row) => row.work_item_id === id)
+    await settle()
+    expect(projection.emptySpace.value).toBe(path.length === 0)
+    expect(projection.projected.value?.frames.map((frame) => frame.id)).toEqual(path)
+  })
+
+  it('can show a closed goal matched by itself in All', async () => {
+    const { input, projection } = open()
+    const closed = { ...item('goal-18', 18), open: false }
+    input.spaceItems = [...space(), closed]
+    input.nodes = [closed]
+    await settle()
+    expect(projection.emptySpace.value).toBe(false)
+    expect(projection.emptyOpen.value).toBe(true)
+    expect(projection.hiddenDone.value).toBe(1)
+    projection.showDone.value = true
+    await settle()
+    expect(projection.emptyOpen.value).toBe(false)
+    expect(projection.projected.value?.frames.map((frame) => frame.id)).toEqual(['goal-18'])
+  })
+})
 
 describe('a frame that changes no structure', () => {
   beforeEach(() => {
