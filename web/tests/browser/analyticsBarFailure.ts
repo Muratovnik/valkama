@@ -6,6 +6,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import type { TimedStretch } from '../fixtures/analytics.ts'
 import { pageAt } from './analyticsPage.ts'
 import { NOW, serveLive } from './liveDouble.ts'
 import { DAYS } from './served/analyticsBarStates.ts'
@@ -22,9 +23,13 @@ export const frames = (page: Page) =>
  * The page over the double, the newest record 9 s old, with every usage read refused while
  * `fail` says so.
  */
-export async function serveFailing(page: Page, width: number) {
+export async function serveFailing(
+  page: Page,
+  width: number,
+  world: readonly TimedStretch[] = DAYS,
+) {
   await page.clock.install({ time: NOW })
-  const double = await serveLive(page, DAYS)
+  const double = await serveLive(page, world)
   double.lastEventAt = new Date(NOW.getTime() - 9000)
   let failing = false
   // Registered last, so it is asked first: while failing, every read is refused.

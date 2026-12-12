@@ -205,10 +205,10 @@ for (const width of [1280, 390]) {
     await expect(page.locator('[data-part="timeline-moment"]')).toContainText('12:30 PM')
     await expect(page.locator('[data-part="timeline-moment"]')).toContainText('Selected call: read')
     await expect(page.locator('[data-part="chosen-moment"]')).toBeVisible()
-    await expect(page.getByRole('img', { name: /read.*Background time 3 s/ })).toHaveAttribute(
-      'data-selected',
-      '',
-    )
+    const selectedCall = page.getByRole('img', {
+      name: /read,.*Held 7\s+s, Background time 3\s+s, Ran 15\s+s$/u,
+    })
+    await expect(selectedCall).toHaveAttribute('data-selected', '')
     await expect(page.getByText('1 call omitted at this resolution')).toBeVisible()
     await expect(page.getByText('1 run awaiting processing')).toBeVisible()
     await expect(page.getByText('Agent time without timeline measurements: 2 s')).toBeVisible()

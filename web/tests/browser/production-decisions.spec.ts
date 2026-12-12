@@ -124,18 +124,25 @@ async function openPage(
   })
   await serveTask(page)
   if (sought) {
-    await page.route('**/api/planning/work-item?*', (route) => {
-      const event = new URL(route.request().url()).searchParams.get('event_id')
-      if (event === null) return route.fallback()
-      return route.fulfill({
-        json: {
-          work_item: {
-            reference: sought.item.reference,
-            events: [{ ...cardEvents(sought.at)[1], event_id: sought.event_id }],
+    await page.route(
+      (url) => url.pathname === '/api/planning/work-item' && url.searchParams.has('event_id'),
+      (route) => {
+        const query = new URL(route.request().url()).searchParams
+        if (
+          query.get('id') !== workItem.work_item_id ||
+          query.get('event_id') !== String(sought.event_id)
+        )
+          return route.fulfill({ status: 404, json: {} })
+        return route.fulfill({
+          json: {
+            work_item: {
+              reference: sought.item.reference,
+              events: [{ ...cardEvents(sought.at)[1], event_id: sought.event_id }],
+            },
           },
-        },
-      })
-    })
+        })
+      },
+    )
   }
   await page.setViewportSize({ width: size.width, height: size.height })
   await page.goto(pageAt(state))
@@ -206,9 +213,9 @@ for (const size of SIZES) {
         'aria-selected',
         'true',
       )
-      const origin = drawer.getByRole('heading', { name: words.exact })
-      await expect(origin).toBeVisible()
+      const origin = page.getByRole('heading', { name: words.exact, exact: true })
       const exact = drawer.locator('section').filter({ has: origin })
+      await expect(exact).toHaveCount(1)
       await expect(exact.locator('.entry-point')).toHaveText(words.mark)
       const opened = parsePlatformRoute(new URL(page.url()))
       expect(opened.module_id).toBe('decisions')

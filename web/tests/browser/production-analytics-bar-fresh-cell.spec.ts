@@ -1,16 +1,10 @@
 /**
- * The freshness in the cell the periods' short last line leaves on the narrowest phone (DESIGN.md,
- * the Analytics bar: «In that cell the freshness never reads as a period»), in Russian and in
- * English, beside a past period and a live one, at rest and after a refresh that failed.
+ * On a phone the age of the analytics data reads as a caption. In the free space in the periods'
+ * last row it takes no boundary of its own and keeps a clock and an inset. Where it stands below
+ * the period choices it keeps its muted detail text and a gap from the refresh button.
  *
- * There it is set smaller than the periods' names, in the caption size, and stands against its
- * column's end with a readable inset inside the period track. Its ink is the muted ink it had,
- * and its coming, its age counting up and a failure move nothing in the bar.
- * A small clock stands before it there in every
- * state, before a live period's mark, past «Custom» and cutting no period's name, so the age reads
- * as the time it is rather than one more period.
- *
- * Wider, under the periods, it keeps the detail type it has everywhere else, and no clock.
+ * The caption reserves its room before the read and through aging and failure, in both languages
+ * and on live and past periods. Only a refreshable live read shows the green mark.
  */
 import { expect } from '@playwright/test'
 import type { Page, Route } from '@playwright/test'
@@ -25,10 +19,8 @@ import {
 import { pageAt, record } from './analyticsPage.ts'
 import { test } from './test.ts'
 
-/** The windows whose bar stands the freshness in the periods' cell (`beside`), walked up. */
-const CELL = [320, 360, 384, 390, 395, 399] as const
-/** Windows over them, where it stands under the periods. */
-const UNDER = [400, 430] as const
+const CELL = 320
+const WIDTHS = [CELL, 360, 384, 390, 395, 399, 400, 430] as const
 
 const LABEL = { en: 'Period', ru: 'Период' } as const
 
@@ -56,12 +48,18 @@ const freshState = (page: Page, label: string) =>
     const probe = document.createElement('span')
     probe.style.color = 'var(--color-text-muted)'
     fresh?.append(probe)
-    const muted = getComputedStyle(probe).color
+    probe.style.backgroundColor = 'var(--color-success)'
+    probe.style.font = 'var(--font-detail)'
+    const tokens = getComputedStyle(probe)
+    const muted = tokens.color
+    const liveInk = tokens.backgroundColor
+    const detailSize = Number.parseFloat(tokens.fontSize)
     probe.remove()
     const group = document.querySelector(`[role="radiogroup"][aria-label="${name}"]`)
     const periods = [...(group?.querySelectorAll('[role="radio"]') ?? [])]
-    const last = periods.at(-1)?.getBoundingClientRect()
-    const age = fresh?.querySelector('time')?.getBoundingClientRect()
+    const last = periods.at(-1)
+    const freshPaint = fresh ? getComputedStyle(fresh) : null
+    const chosen = periods.find((period) => period.getAttribute('aria-checked') === 'true')
     const mark = document.querySelector('.analytics-bar-fresh-mark')
     const clock = fresh?.querySelector('svg')
     const cut = periods.some((period) =>
@@ -74,16 +72,35 @@ const freshState = (page: Page, label: string) =>
       refresh: rect(document.querySelector('.analytics-refresh')),
       mark: rect(mark?.checkVisibility({ visibilityProperty: true }) ? mark : null),
       clock: rect(clock?.checkVisibility({ visibilityProperty: true }) ? clock : null),
-      lastRight: last?.right ?? Number.NaN,
-      trackRight: group?.getBoundingClientRect().right ?? Number.NaN,
+      last: rect(last),
+      track: rect(group),
+      periods: periods.length,
+      detailSize,
+      activeInk: chosen ? getComputedStyle(chosen).color : null,
+      ink: freshPaint?.color ?? null,
+      mutedInk: muted,
+      liveInk: mark ? getComputedStyle(mark).backgroundColor : null,
+      expectedLiveInk: liveInk,
+      caption: fresh &&
+        freshPaint && {
+          ground: freshPaint.backgroundColor,
+          border: [
+            freshPaint.borderTopWidth,
+            freshPaint.borderRightWidth,
+            freshPaint.borderBottomWidth,
+            freshPaint.borderLeftWidth,
+          ],
+          shadow: freshPaint.boxShadow,
+          outline: freshPaint.outlineStyle,
+          role: fresh.getAttribute('role'),
+          focusable: fresh.tabIndex >= 0,
+          inChoice: fresh.closest('[role="radiogroup"]') !== null,
+        },
       periodsCut: cut,
       size: fresh ? Number.parseFloat(getComputedStyle(fresh).fontSize) : Number.NaN,
       periodSize: periods[0]
         ? Number.parseFloat(getComputedStyle(periods[0]).fontSize)
         : Number.NaN,
-      ink: fresh !== null && getComputedStyle(fresh).color === muted,
-      inCell:
-        last !== undefined && age !== undefined && age.top >= last.top && age.bottom <= last.bottom,
     }
   }, label)
 
@@ -112,33 +129,51 @@ async function at(page: Page, width: number) {
   await frames(page)
 }
 
-/** The freshness in the cell: smaller than a period, against the read again's edge, muted. */
-function expectInCell(name: string, state: FreshState, live: boolean) {
-  expect.soft(state.inCell, `${name}: in the cell`).toBe(true)
-  expect.soft(state.size, `${name}: its type beside a period's`).toBeLessThan(state.periodSize)
-  const age = state.age ?? { left: Number.NaN, right: Number.NaN }
-  const inset = state.trackRight - age.right
-  expect.soft(inset, `${name}: room inside the period track`).toBeGreaterThanOrEqual(6)
-  expect.soft(inset, `${name}: still belongs to the track's trailing edge`).toBeLessThanOrEqual(12)
-  expect.soft(state.ink, `${name}: the muted ink`).toBe(true)
-  if (live && state.mark)
-    expect.soft(state.mark.right, `${name}: the live mark before the age`).toBeLessThan(age.left)
-  expectClock(name, state, live)
-}
+function expectCaption(name: string, state: FreshState, cell: boolean, live: boolean) {
+  const { age, track, last, refresh, clock, mark } = state
+  if (!age || !track || !last || !refresh) throw new Error(`${name}: no caption or period track`)
+  expect.soft(state.periods, `${name}: period choices`).toBe(5)
+  expect.soft(state.periodsCut, `${name}: a cut period`).toBe(false)
+  expect.soft(state.ink, `${name}: muted text`).toBe(state.mutedInk)
+  expect.soft(state.ink, `${name}: distinct from the chosen period`).not.toBe(state.activeInk)
+  expect.soft(state.caption, `${name}: text outside the period choices`).toEqual({
+    ground: 'rgba(0, 0, 0, 0)',
+    border: ['0px', '0px', '0px', '0px'],
+    shadow: 'none',
+    outline: 'none',
+    role: null,
+    focusable: false,
+    inChoice: false,
+  })
 
-/** The clock before the age and a live period's mark, past the last period, no period cut. */
-function expectClock(name: string, state: FreshState, live: boolean) {
-  expect.soft(state.clock, `${name}: the clock`).not.toBeNull()
-  const clock = state.clock ?? { left: Number.NaN, top: Number.NaN, right: Number.NaN, bottom: 0 }
-  const next = live && state.mark ? state.mark : (state.age ?? { left: Number.NaN })
-  expect.soft(clock.right, `${name}: the clock before the age`).toBeLessThan(next.left)
-  expect
-    .soft(clock.bottom - clock.top, `${name}: the clock's height`)
-    .toBeLessThanOrEqual(state.size)
-  expect
-    .soft(clock.left, `${name}: the clock over the last period`)
-    .toBeGreaterThanOrEqual(state.lastRight)
-  expect.soft(state.periodsCut, `${name}: a period's name cut`).toBe(false)
+  if (cell) {
+    expect.soft(state.size, `${name}: caption size`).toBeLessThan(state.periodSize)
+    expect.soft(age.top, `${name}: caption on the last row`).toBeGreaterThanOrEqual(last.top)
+    expect.soft(age.bottom, `${name}: caption on the last row`).toBeLessThanOrEqual(last.bottom)
+    expect.soft(track.right - age.right, `${name}: clear inset`).toBeGreaterThanOrEqual(6)
+    expect
+      .soft(track.right - age.right, `${name}: follows the trailing edge`)
+      .toBeLessThanOrEqual(12)
+    if (!clock) throw new Error(`${name}: no clock beside the age`)
+    expect
+      .soft(clock.left, `${name}: clock clear of last period`)
+      .toBeGreaterThanOrEqual(last.right)
+    expect.soft(clock.right, `${name}: clock before the age`).toBeLessThan((mark ?? age).left)
+    expect.soft(clock.bottom - clock.top, `${name}: clock height`).toBeLessThanOrEqual(state.size)
+  } else {
+    expect.soft(age.top, `${name}: caption under periods`).toBeGreaterThan(track.bottom)
+    expect.soft(refresh.left - age.right, `${name}: gap to the refresh`).toBeGreaterThanOrEqual(3)
+    expect.soft(state.size, `${name}: detail type`).toBe(state.detailSize)
+    expect.soft(clock, `${name}: the clock below the track`).toBeNull()
+  }
+
+  if (live) {
+    if (!mark) throw new Error(`${name}: no live mark`)
+    expect.soft(mark.right, `${name}: live mark before the age`).toBeLessThan(age.left)
+    expect.soft(state.liveInk, `${name}: live mark ink`).toBe(state.expectedLiveInk)
+  } else {
+    expect.soft(mark, `${name}: live mark on a past or failed read`).toBeNull()
+  }
 }
 
 type BarState = Awaited<ReturnType<typeof barState>>
@@ -161,14 +196,7 @@ function expectState(
 ) {
   const { now, rest, before, after } = measured
   if (!now || !rest || !before || !after) throw new Error(`${name}: not measured`)
-  if (measured.cell) expectInCell(name, now, measured.live)
-  else {
-    // The control: under the periods it keeps the detail type, a period's size.
-    expect.soft(now.inCell, `${name}: in the cell`).toBe(false)
-    expect.soft(now.size, `${name}: its type`).toBe(now.periodSize)
-    expect.soft(now.clock, `${name}: the clock`).toBeNull()
-  }
-  if (measured.live) expect.soft(now.mark, `${name}: the live mark`).not.toBeNull()
+  expectCaption(name, now, measured.cell, measured.live)
   // Nothing in the bar moves as it comes, counts up or a failure is said.
   expect.soft(after.bar, `${name}: the bar's height`).toBe(before.bar)
   expectInPlace(name, after.controls, before.controls)
@@ -179,24 +207,23 @@ function expectState(
 
 for (const locale of ['ru', 'en'] as const)
   for (const [from, period] of Object.entries(PERIODS))
-    test(`the freshness in the periods' cell is no period, beside ${from} in ${locale}`, async ({
+    test(`the freshness reads as a caption, beside ${from} in ${locale}`, async ({
       page,
     }, info) => {
       const label = LABEL[locale]
       const live = from === 'today'
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
-      const fail = await serveFailing(page, CELL[0])
+      const fail = await serveFailing(page, CELL)
       const reads = await holdReads(page)
       await page.goto(pageAt(period))
       await expect.poll(() => reads.held.length).toBeGreaterThan(0)
 
-      const widths = [...CELL, ...UNDER]
       const bars: Record<string, Record<number, Awaited<ReturnType<typeof barState>>>> = {}
       const seen: Record<string, Record<number, FreshState>> = {}
       const walk = async (state: string) => {
         bars[state] = {}
         seen[state] = {}
-        for (const width of widths) {
+        for (const width of WIDTHS) {
           await at(page, width)
           bars[state][width] = await barState(page)
           seen[state][width] = await freshState(page, label)
@@ -205,6 +232,8 @@ for (const locale of ['ru', 'en'] as const)
 
       // Before the first answer the freshness has no age to show.
       await walk('before')
+      for (const width of WIDTHS)
+        expect(seen.before?.[width]?.age, `before the answer at ${width}px`).toBeNull()
       await reads.release()
       await expect(page.locator('.analytics-bar-fresh time')).toBeVisible()
       await walk('rest')
@@ -225,7 +254,7 @@ for (const locale of ['ru', 'en'] as const)
             rest: seen.rest?.[width],
             before: bars.before?.[width],
             after: bars[state]?.[width],
-            cell: (CELL as readonly number[]).includes(width),
+            cell: width === CELL,
             live: live && state !== 'failed',
           })
     })

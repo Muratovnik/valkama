@@ -189,14 +189,25 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
   min-width: 0;
 }
 
-/* NavWorkTree counts digits for the entire tree. A lone digit still leaves room for
-   the session icon, and no placeholder text leaks into a row's name or a selection. */
+/* Size the number column with the same tabular glyphs the numbers are drawn in.
+   The ch unit can be narrower than those glyphs. The sizing sample shares the
+   numeral's grid cell and stays out of the row's accessible name and selection. */
 .nav-row-numeral {
   display: inline-grid;
   align-items: center;
-  min-inline-size: max(14px, var(--nav-row-digits));
+  min-inline-size: 14px;
   color: var(--nav-row-aside-ink, var(--color-navigation-text-muted));
   font-variant-numeric: tabular-nums;
+
+  &::before {
+    content: var(--nav-row-width-digits, '0');
+    grid-area: 1/1;
+    visibility: hidden;
+  }
+
+  > * {
+    grid-area: 1/1;
+  }
 }
 
 /* Let the title wrap above the status, which keeps the count at its end. Reserve the same

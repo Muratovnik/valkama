@@ -30,7 +30,7 @@ import { task } from '../fixtures/analytics.ts'
 import { failRefresh, frames, serveFailing } from './analyticsBarFailure.ts'
 import { pageAt, record } from './analyticsPage.ts'
 import { hint, pass } from './hintFramesPage.ts'
-import { PROJECT, SESSION } from './served/analyticsBarStates.ts'
+import { DAYS, PROJECT, SESSION } from './served/analyticsBarStates.ts'
 import { test } from './test.ts'
 
 // Each test opens a page of its own, serves it a failing double and holds its reads, sharing
@@ -38,6 +38,16 @@ import { test } from './test.ts'
 test.describe.configure({ mode: 'parallel' })
 
 const WIDTHS = [320, 340, 360, 370, 380, 384, 390, 399, 400, 401, 410, 430] as const
+const WIDE = 1440
+const LONG_SESSION = {
+  ...SESSION,
+  title: 'Review the decisions and evidence from the release planning meeting',
+}
+const LONG_SESSION_DAYS = DAYS.map((stretch) =>
+  stretch.group.executor?.id === SESSION.id
+    ? { ...stretch, group: { ...stretch.group, executor: LONG_SESSION } }
+    : stretch,
+)
 
 /**
  * The values a filter is set to, as the double names them (`served/analyticsBarStates.ts`): what
@@ -46,7 +56,7 @@ const WIDTHS = [320, 340, 360, 370, 380, 384, 390, 399, 400, 401, 410, 430] as c
 const VALUES = {
   task: { dimension: 'work_item', id: task(1, 'One').id ?? '', named: 'MAIN-1 One' },
   project: { dimension: 'project', id: PROJECT.id, named: PROJECT.name },
-  session: { dimension: 'executor', id: SESSION.id, named: SESSION.title },
+  session: { dimension: 'executor', id: SESSION.id, named: LONG_SESSION.title },
 } as const
 
 type Value = keyof typeof VALUES
@@ -54,12 +64,14 @@ type Value = keyof typeof VALUES
 const WORDS = {
   ru: {
     clear: 'Снять фильтры',
+    remove: 'Убрать',
     dimensions: { task: 'Задача', project: 'Проект', session: 'Исполнитель' },
     today: 'Сегодня',
     week: 'Эта неделя',
   },
   en: {
     clear: 'Clear filters',
+    remove: 'Remove',
     dimensions: { task: 'Task', project: 'Project', session: 'Executor' },
     today: 'Today',
     week: 'This week',
@@ -294,10 +306,12 @@ function expectSteadyLead(
 async function expectHints(page: Page, name: string, seen: Record<number, ChipState>) {
   const cutAt: number[] = []
   const chip = page.locator('.analytics-bar [data-filter-chip]')
-  for (const width of WIDTHS) {
+  for (const [at, state] of Object.entries(seen)) {
+    const width = Number(at)
     await page.setViewportSize({ width, height: 900 })
     await frames(page)
-    const cut = seen[width]?.cut[0] ?? false
+    expect(state.cut, `a single chip at ${width}px`).toHaveLength(1)
+    const cut = state.cut[0]
     if (cut) cutAt.push(width)
     await chip.hover()
     await pass(page, 1000)
@@ -314,8 +328,38 @@ async function expectHints(page: Page, name: string, seen: Record<number, ChipSt
  * on the widest: both of the hint's cases are reached.
  */
 function expectBothHints(kind: Value, cutAt: readonly number[]) {
-  if (kind === 'session') expect.soft(cutAt, 'the session cut at 320px').toContain(320)
+  if (kind === 'session') expect.soft(cutAt, 'the session cut at 320px').toContain(WIDTHS[0])
   if (kind === 'task') expect.soft(cutAt, 'the task cut at 430px').not.toContain(430)
+}
+
+async function expectSessionHints(
+  page: Page,
+  kind: Value,
+  name: string,
+  { clear, remove, lead }: { clear: string; lead: string; remove: string },
+) {
+  if (kind !== 'session') return
+  const accessibleName = `${remove} ${name}`
+  const chip = page.locator('.analytics-bar [data-filter-chip]').getByRole('button')
+  await page.setViewportSize({ width: WIDTHS[0], height: 900 })
+  await frames(page)
+  await page.keyboard.press('Tab')
+  await chip.focus()
+  await expect(chip).toBeFocused()
+  await expect(chip).toHaveAccessibleName(accessibleName)
+  await pass(page, 1000)
+  await expect(hint(page)).toHaveText(name)
+  await page.keyboard.press('Tab')
+  await expect(hint(page)).toHaveCount(0)
+
+  const wide = await acrossWidths(page, clear, lead, [WIDE])
+  expect(wide[WIDE]?.cut, 'the session fits on a wide screen').toEqual([false])
+  await expectHints(page, name, wide)
+  await chip.focus()
+  await expect(chip).toBeFocused()
+  await expect(chip).toHaveAccessibleName(accessibleName)
+  await pass(page, 1000)
+  await expect(hint(page)).toHaveCount(0)
 }
 
 for (const locale of ['ru', 'en'] as const)
@@ -328,7 +372,7 @@ for (const locale of ['ru', 'en'] as const)
         const dimension = words.dimensions[kind]
         const lead = `${dimension}:`
         await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
-        const fail = await serveFailing(page, WIDTHS[0])
+        const fail = await serveFailing(page, WIDTHS[0], LONG_SESSION_DAYS)
         const reads = await holdReads(page)
         const chip = page.locator('.analytics-bar [data-filter-chip]')
         const filters = JSON.stringify({ [value.dimension]: [value.id] })
@@ -362,7 +406,13 @@ for (const locale of ['ru', 'en'] as const)
         const failed = await acrossWidths(page, words.clear, lead)
 
         const states = { first, named, switching, settled, failed }
-        const cutAt = await expectHints(page, `${dimension}: ${value.named}`, settled)
+        const name = `${dimension}: ${value.named}`
+        const cutAt = await expectHints(page, name, settled)
+        await expectSessionHints(page, kind, name, {
+          clear: words.clear,
+          remove: words.remove,
+          lead,
+        })
         await record(info, `bar chips read ${locale} ${from} ${kind}`, { ...states, cutAt })
         expectNoId('read again for another period', switching, dimension, value.id)
         for (const [name, seen] of Object.entries(states)) expectOneLine(name, seen)

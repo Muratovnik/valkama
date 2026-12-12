@@ -17,7 +17,7 @@ import type {
 
 /** A moment of the day, in the local time the axis names. */
 const at = (hours: number, minutes = 0) => new Date(2026, 10, 3, hours, minutes).getTime()
-const MINUTE = 60_000
+const SECONDS_PER_MINUTE = 60
 
 export const scope = { start: at(9, 30), end: at(23, 30) }
 export const doneAt = at(23, 45)
@@ -63,13 +63,13 @@ const call = (
   [from, to]: [Clock, Clock],
   more: Partial<TimelineCall> = {},
 ): TimelineCall => {
-  const span = at(...to) - at(...from)
+  const spanSeconds = (at(...to) - at(...from)) / 1000
   return {
     end: at(...to),
-    held: span,
+    heldSeconds: spanSeconds,
     id,
     kind: 'call',
-    ran: span,
+    ranSeconds: spanSeconds,
     start: at(...from),
     tool,
     ...more,
@@ -139,7 +139,8 @@ const mainCalls: TimelineCall[] = [
     ],
     {
       commandClass: 'process',
-      held: 0,
+      heldSeconds: 0,
+      heldBackgroundSeconds: 30 * SECONDS_PER_MINUTE,
       program: 'node',
     },
   ),
@@ -224,9 +225,9 @@ export function openTracks(language: 'en' | 'ru'): TimelineTrack[] {
       {
         commandClass: 'test',
         end: null,
-        held: 10 * MINUTE,
+        heldSeconds: 10 * SECONDS_PER_MINUTE,
         program: 'pytest',
-        ran: null,
+        ranSeconds: null,
       },
     ),
   ]

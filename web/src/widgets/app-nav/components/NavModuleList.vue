@@ -116,8 +116,6 @@ function currentState(module: ModuleManifest) {
 
 <style scoped>
 .nav-group {
-  --nav-icon-column: 22px;
-
   display: flex;
   flex-direction: column;
   gap: var(--space-half);
@@ -161,7 +159,7 @@ function currentState(module: ModuleManifest) {
      line. */
   position: relative;
   display: grid;
-  grid-template-columns: var(--nav-icon-column) minmax(0, auto) minmax(0, 1fr);
+  grid-template-columns: var(--nav-section-icon-width, 22px) minmax(0, auto) minmax(0, 1fr);
   gap: var(--space-3);
   align-items: center;
   width: 100%;

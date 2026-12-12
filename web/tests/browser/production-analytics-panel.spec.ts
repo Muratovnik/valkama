@@ -213,21 +213,20 @@ test('at 1440 pixels the ranked list and the small charts beside it are titled i
   expect(headings[0]?.header).toBe(headings[1]?.header)
 })
 
-test('on a phone the names stay in view while the table scrolls sideways', async ({
+test('on a phone the names stay in view while the table scrolls through token kinds', async ({
   page,
 }, info) => {
   await serve(page)
-  const analytics = await openReport(page, 390)
+  const analytics = await openReport(page, 390, pageAt({ by: 'work_item', measure: 'tokens' }))
   const frame = analytics.locator('.section-table-frame')
-  await frame.scrollIntoViewIfNeeded()
-  await pointAt(page, '.section-table-frame', 40)
+  await expect(frame.getByRole('columnheader', { name: /output/i })).toHaveCount(1)
+  const overflow = () => frame.evaluate((element) => element.scrollWidth - element.clientWidth)
+  await expect.poll(overflow).toBeGreaterThan(0)
+  await frame.getByRole('rowheader').first().hover()
+  const before = await scrolled(page)
+  expect(before.tableLeft).toBe(0)
   await page.mouse.wheel(2000, 0)
-  await expect
-    .poll(async () => {
-      const now = await scrolled(page)
-      return now.tableLeft
-    })
-    .toBeGreaterThan(0)
+  await expect.poll(() => frame.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
   const fixed = await fixedParts(page, 'first')
   const now = await scrolled(page)
   await record(info, 'analytics panel table sideways 390', { left: now.tableLeft, fixed })

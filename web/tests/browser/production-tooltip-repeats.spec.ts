@@ -35,8 +35,8 @@ const CARD = serializePlatformRoute({
 type Locale = 'en' | 'ru'
 
 const WORDS = {
-  en: { action: 'Open in VS Code', picture: 'Open the picture full size', state: 'running' },
-  ru: { action: 'Открыть в VS Code', picture: 'Открыть картинку целиком', state: 'идёт' },
+  en: { action: 'Open in VS Code', picture: 'Open the picture full size', state: 'open' },
+  ru: { action: 'Открыть в VS Code', picture: 'Открыть картинку целиком', state: 'открыта' },
   // The signs beside a session button's name say whose client it is (DESIGN.md «Hints»).
   client: 'Claude Code',
 } as const
@@ -303,7 +303,7 @@ for (const width of [1280, 390] as const)
       await pointAt(page, button)
       await expect(hint(page)).toBeVisible()
       const note = hint(page).locator('.tooltip-note')
-      // Under the action, what the signs beside the name say: whose client, then the state.
+      // The fixture registers a session but sends no active turn for it.
       await expect(note).toHaveText(`${WORDS.client} · ${WORDS[locale].state}`)
       const lines = await hint(page).evaluate((node) => {
         const text = [...node.childNodes].find(

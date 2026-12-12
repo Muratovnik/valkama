@@ -1,10 +1,10 @@
 /**
  * The work outside goals in Volumes where its rows stand as blocks (`stack`), at the widths the
- * shell takes on a phone and a narrow window, in both languages, and as columns at 1280px. The
+ * shell takes on a phone and a narrow window, and as columns where those columns fit. The
  * oracle is DESIGN.md (Volumes; Rows and tables): a block draws only its figures above zero, each
  * beside its category's name, in columns alike in every block, while every figure, zeros
- * included, is still read with its column's heading; the columns of the wide table keep their
- * zeros. Drawing every category, a block was eight lines of mostly zeros, and the section ran
+ * included, is still read with its column's heading. Columns display zeros as dots. Drawing
+ * every category, a block was eight lines of mostly zeros, and the section ran
  * the page six times longer on a phone.
  */
 import { expect } from '@playwright/test'
@@ -21,7 +21,8 @@ const OUTSIDE_WORDS = { en: 'Outside goals', ru: 'Вне целей' } as const
 
 /**
  * Rows whose figures above zero stand in different categories, one in every category, and a
- * label of one long word, which keeps the columns from fitting a frame of 760px even at their least.
+ * label of one long word, which lets the English columns fit at their least at 760px while
+ * the longer Russian headings still require blocks.
  */
 const OUTSIDE = {
   byProject: [
@@ -81,6 +82,7 @@ const figuresOf = (section: Locator) =>
           count: Number(cell.textContent.trim()),
           drawn: box.width > 1 && box.height > 1 && getComputedStyle(cell).clipPath === 'none',
           left: box.left,
+          mark: getComputedStyle(cell, '::after').content,
         }
       }),
     ),
@@ -93,7 +95,7 @@ async function stepOf(section: Locator) {
 }
 
 for (const locale of ['en', 'ru'] as const)
-  for (const width of [390, 620, 760])
+  for (const width of locale === 'en' ? [390, 620] : [390, 620, 760])
     test(`a block outside goals draws only its figures above zero at ${width}px in ${locale}`, async ({
       page,
     }) => {
@@ -118,14 +120,28 @@ for (const locale of ['en', 'ru'] as const)
           expect(Math.abs(left - (full[at] ?? Number.NaN))).toBeLessThanOrEqual(0.5)
     })
 
-test('the columns of the work outside goals keep their zeros at 1280px', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('valkama-locale', 'en'))
-  await openPage(page, 1280)
-  const outside = page.getByRole('region', { name: OUTSIDE_WORDS.en, exact: true })
-  await expect(outside.locator('tr[data-row]')).toHaveCount(ROWS)
-  await expect.poll(() => stepOf(outside)).not.toBe('stack')
-  const { rows } = await figuresOf(outside)
-  expect(rows.flat()).toHaveLength(ROWS * 8)
-  expect(rows.flat().filter((one) => one.count === 0).length).toBeGreaterThan(0)
-  for (const one of rows.flat()) expect(one.drawn).toBe(true)
-})
+for (const { width, fit } of [
+  { width: 760, fit: /^least$/u },
+  { width: 1280, fit: /^(?:one|least)$/u },
+])
+  test(`the columns of the work outside goals keep their zeros at ${width}px`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('valkama-locale', 'en'))
+    await openPage(page, width)
+    const outside = page.getByRole('region', { name: OUTSIDE_WORDS.en, exact: true })
+    await expect(outside.locator('tr[data-row]')).toHaveCount(ROWS)
+    await page.evaluate(() => document.fonts.ready)
+    await expect.poll(async () => (await stepOf(outside)) ?? '').toMatch(fit)
+    const { rows } = await figuresOf(outside)
+    expect(rows).toHaveLength(ROWS)
+    for (const row of rows) expect(row).toHaveLength(8)
+    const [reference = []] = rows
+    for (const row of rows)
+      for (const [at, cell] of row.entries())
+        expect(Math.abs(cell.left - (reference[at]?.left ?? Number.NaN))).toBeLessThanOrEqual(0.5)
+    const zeros = rows.flat().filter((one) => one.count === 0)
+    expect(zeros).toHaveLength(ROWS * 8 - SHOWN.reduce((sum, count) => sum + count, 0))
+    for (const one of rows.flat()) {
+      expect(one.drawn).toBe(true)
+      expect(one.mark).toBe(one.count === 0 ? '"·" / ""' : 'none')
+    }
+  })

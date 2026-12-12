@@ -10,14 +10,14 @@
  * A reader of the page selects it by `data-region="axis"`, a fold by `data-fold` (its place among
  * the scope's folds) and the words a fold writes by `data-part="fold-words"`.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
-import { laidOutWidth } from '@/shared/lib/textWidth.ts'
+import { useResizeObserver } from '@vueuse/core'
+
 import ChartTicks from '@/shared/ui/ChartTicks.vue'
 import type { AxisLabel } from '@/shared/ui/timelineGeometry.ts'
 import { placeLabels } from '@/shared/ui/timelineGeometry.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
-import { useCanvasFont } from '@/shared/ui/useCanvasFont.ts'
 
 const props = defineProps<{
   /** The folds the field shows: where each starts, how wide its mark is, its words and hint. */
@@ -34,10 +34,35 @@ const props = defineProps<{
 const FOLD_MARK = '⋯'
 const RANKS = { day: 1, foldInside: 0, foldMark: 4, foldOver: 3, moment: 2 }
 
-const root = ref<HTMLElement | null>(null)
-const font = useCanvasFont(root)
+const ruler = ref<HTMLElement | null>(null)
+const rulerWords = computed(() => [
+  ...new Set([
+    ...props.ticks.map((tick) => tick.text),
+    ...props.folds.map((fold) => fold.text),
+    FOLD_MARK,
+  ]),
+])
+const probes = shallowRef<Element[]>([])
+const widths = shallowRef(new Map<string, number>())
 
-const measure = (text: string) => (font.value ? laidOutWidth(text, font.value, 'tabular') : 0)
+function readWidths() {
+  widths.value = new Map(
+    probes.value.map((probe) => [probe.textContent ?? '', probe.getBoundingClientRect().width]),
+  )
+}
+
+watch(
+  [ruler, rulerWords],
+  () => {
+    probes.value = Array.from(ruler.value?.children ?? [])
+    readWidths()
+  },
+  { flush: 'post' },
+)
+useResizeObserver(probes, readWidths)
+
+// Place a label only after its width on the page is known, including the fallback font.
+const measure = (text: string) => widths.value.get(text) ?? Number.POSITIVE_INFINITY
 
 const placed = computed(() => {
   const labels: AxisLabel[] = props.ticks.map((tick) => ({
@@ -91,10 +116,21 @@ const shownFolds = computed(() =>
 
 <template>
   <div
-    ref="root"
     class="timeline-axis"
     data-region="axis"
   >
+    <span
+      ref="ruler"
+      class="timeline-axis-ruler"
+      aria-hidden="true"
+    >
+      <span
+        v-for="word in rulerWords"
+        :key="word"
+        class="timeline-axis-probe"
+        >{{ word }}</span
+      >
+    </span>
     <ChartTicks
       along="inline"
       :ticks="shownTicks"
@@ -135,6 +171,21 @@ const shownFolds = computed(() =>
   min-block-size: var(--space-5);
   font: var(--font-count);
   font-variant-numeric: tabular-nums;
+}
+
+.timeline-axis-ruler {
+  position: absolute;
+  display: grid;
+  inline-size: 0;
+  block-size: 0;
+  overflow: hidden;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.timeline-axis-probe {
+  inline-size: max-content;
+  white-space: nowrap;
 }
 
 .timeline-moment {

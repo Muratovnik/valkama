@@ -17,7 +17,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { requestedShot } from './keptShots.ts'
 import { test } from './test.ts'
-import { heldPlaces, rect } from './timelineMeasurements.ts'
+import { heldPlaces, laneOf, rect, setTracksWidth, trackLayout } from './timelineMeasurements.ts'
 
 const harness = (kase: string, lang = 'ru') =>
   `/tests/browser/harness.html?surface=timeline&case=${kase}&lang=${lang}`
@@ -43,13 +43,6 @@ async function open(page: Page, kase: string, size = WIDTHS[0], lang = 'ru') {
   const tracks = page.locator('figure[data-state]')
   await expect(tracks).toBeVisible()
   return tracks
-}
-
-/** The lane of a row, once it has measured its width. */
-async function laneOf(page: Page, id: string): Promise<{ lane: Locator; width: number }> {
-  const lane = page.locator(`tr[data-id="${id}"] svg[data-kind]`)
-  await expect(lane).not.toHaveAttribute('width', '0')
-  return { lane, width: Number(await lane.getAttribute('width')) }
 }
 
 async function box(mark: Locator) {
@@ -133,11 +126,16 @@ test.describe('a day of one session', () => {
     await expect(hint).toContainText('13 мин')
     await expect(hint).toContainText('Карточка MAIN-41')
     const { lane: calls } = await laneOf(page, 'main:calls')
-    await calls.locator('rect[data-stretch="3"]').hover()
+    const pytest = stretch(calls, 3)
+    await expect(pytest).toHaveAccessibleName(/Держал 34\s+мин, Шёл 34\s+мин$/u)
+    await pytest.hover()
     await expect(hint).toContainText('Bash · test')
     await expect(hint).toContainText('pytest')
-    await expect(hint).toContainText('Держал')
     await expect(hint).toContainText('34 мин')
+    const background = calls.getByRole('img', { name: /Bash · process, node,/u })
+    await expect(background).toHaveAccessibleName(
+      /Держал 0\s+с, Фоновое время 30\s+мин, Шёл 30\s+мин$/u,
+    )
     await page.locator('[data-region="axis"] [data-fold]').hover()
     await expect(hint).toContainText('Ни одна дорожка не работала 7 ч 10 мин')
   })
@@ -328,7 +326,7 @@ test.describe('layouts', () => {
     })
   }
 
-  for (const size of WIDTHS.slice(3)) {
+  for (const size of [{ height: 800, width: 600 }, ...WIDTHS.slice(4)]) {
     test(`at ${size.width} px the names stand over the lanes`, async ({ page }) => {
       const { lane, name, tracks } = await measured(page, size)
       expect(tracks.width).toBeLessThan(580)
@@ -336,6 +334,18 @@ test.describe('layouts', () => {
       expect(lane.x).toBeCloseTo(tracks.x, 0)
       expect(lane.width).toBeCloseTo(tracks.width, 0)
       await requestedShot(page, `ready-${size.width}-ru`)
+    })
+  }
+
+  for (const [width, layout] of [
+    [579, 'stacked'],
+    [580, 'beside'],
+    [581, 'beside'],
+  ] as const) {
+    test(`at a ${width} px timeline the names are ${layout}`, async ({ page }) => {
+      const tracks = await open(page, 'ready', WIDTHS[2])
+      await setTracksWidth(tracks, width)
+      await expect.poll(() => trackLayout(page, tracks)).toEqual({ width, layout })
     })
   }
 
@@ -423,7 +433,9 @@ test.describe('states', () => {
     expect(await markEnd(running)).toBeCloseTo(width, 0)
     await expect(lane.locator('[data-mark="provisional"]')).toHaveCount(2)
     const { lane: calls } = await laneOf(page, 'main:calls')
-    await expect(calls.locator('rect[data-open]')).toHaveCount(1)
+    const openCall = calls.locator('rect[data-open]')
+    await expect(openCall).toHaveCount(1)
+    await expect(openCall).toHaveAccessibleName(/Держал 10\s+мин, Шёл идёт$/u)
     await expect(page.locator('.timeline-legend [data-mark="hatch"]')).toHaveText('идёт')
     await expect(page.locator('.timeline-legend [data-mark="underline"]')).toHaveText(
       'карточка может смениться',
