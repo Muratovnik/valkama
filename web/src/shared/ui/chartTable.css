@@ -25,6 +25,10 @@
   /* A sliver that survives the floors comes out of the air around each cell. */
   --chart-table-padding-give: 0px;
   --chart-table-padding-reduced: calc(var(--space-3) - var(--chart-table-padding-give));
+  --chart-table-edge-give: 0px;
+  --chart-table-edge-reduced: calc(
+    max(var(--space-2), var(--chart-table-padding-reduced)) - var(--chart-table-edge-give)
+  );
 
   position: relative;
   max-width: 100%;
@@ -46,6 +50,14 @@
   vertical-align: baseline;
   padding: var(--space-2) max(var(--space-2), var(--chart-table-padding-reduced));
   text-align: start;
+
+  &:first-child {
+    padding-inline-start: max(var(--space-1), var(--chart-table-edge-reduced));
+  }
+
+  &:last-child {
+    padding-inline-end: max(var(--space-1), var(--chart-table-edge-reduced));
+  }
 
   &[data-numeric='true'] {
     text-align: end;

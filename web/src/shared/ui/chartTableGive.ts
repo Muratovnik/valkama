@@ -17,7 +17,8 @@
  * needs: with scrollbars drawn, the context composition's table at 1024 in Russian ran 3px past
  * its frame, every heading over figures held by its figures, and the names at their least.
  * Where the names' longest word still holds the column, the cells give the remaining sliver
- * from their inline padding, down to the padding of a dense table.
+ * from their inline padding, down to the padding of a dense table. The two outside edges
+ * can then give a little more without reducing the gap between a name and a number.
  *
  * It is measured, never guessed from the frame's width: which columns stand at their floor
  * depends on their words. The give is taken back and the table measured anew whenever the frame
@@ -41,7 +42,8 @@ const NAMES_GIVE = '--chart-table-names-give'
 /** What each side of a cell's inline padding gives after the columns have given their floors. */
 const PADDING_GIVE = '--chart-table-padding-give'
 
-const GIVE_PROPERTIES = [GIVE, NAMES_GIVE, PADDING_GIVE] as const
+const EDGE_GIVE = '--chart-table-edge-give'
+const GIVE_PROPERTIES = [GIVE, NAMES_GIVE, PADDING_GIVE, EDGE_GIVE] as const
 
 /** Rounds a give up to a tenth of a pixel, so it never falls short of what it gives. */
 const tenths = (px: number) => Math.ceil(px * 10) / 10
@@ -95,7 +97,10 @@ function fitChartTableGive(frame: HTMLElement, table: HTMLTableElement) {
   if (left <= 0.5) return
   frame.style.setProperty(NAMES_GIVE, `${tenths(left)}px`)
   const remaining = pastOf()
-  if (remaining > 0.5) frame.style.setProperty(PADDING_GIVE, `${tenths(remaining / 2)}px`)
+  if (remaining <= 0.5) return
+  frame.style.setProperty(PADDING_GIVE, `${tenths(remaining / 2)}px`)
+  const edge = pastOf()
+  if (edge > 0.5) frame.style.setProperty(EDGE_GIVE, `${tenths(edge / 2)}px`)
 }
 
 /** Fit stacked tables together, so their cells use the same floors and padding. */

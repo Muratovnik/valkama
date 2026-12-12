@@ -1399,8 +1399,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   every number its chart draws and opens what the chart opens; a page shows it beside the
   chart or instead of it, and a twin wider than its column scrolls sideways in its own frame
   (`ChartTable`, `keyScroll`) rather than widening the page. A twin only a few pixels wider
-  than its frame, less than the least target, takes them from its headings over figures that
-  stand at their floor and fits instead: the days' twin of a section at 1024px scrolled by 5 to
+  than its frame, less than the least target, takes them first from the heading and name
+  floors, then from cell padding. Once the cells reach dense spacing, only the outer edges
+  can narrow further. Leave the space between the name and figure intact. A section at 1024px scrolled by 5 to
   18px, which brought nothing into reach and left its note's last letters under the edge. A
   twin's name, a row's or a series'
   over its figures, takes two lines at most, then an ellipsis, whole in its hint, as the side

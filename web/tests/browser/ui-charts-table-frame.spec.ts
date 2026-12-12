@@ -134,9 +134,27 @@ test('a ranked table can give cell spacing when the name and figure take their f
     value.textContent = '$123 456 789.012 345'
   })
 
-  const sliver = await tableAt(page, 'ranked-table', -6)
-  expect(sliver.least).toBeGreaterThan(200)
-  expect(sliver.scroll, 'the remaining overflow once the cells are at their content width').toBe(0)
+  // Two columns have four padding edges. At the dense spacing they can give up 16px.
+  // The token-kind table at phone width needed 20px while both columns held their words.
+  for (const by of [6, 16, 20, 23]) {
+    const sliver = await tableAt(page, 'ranked-table', -by)
+    expect(sliver.least).toBeGreaterThan(200)
+    expect(sliver.scroll, `the remaining overflow for a ${by}px shortfall`).toBe(0)
+    const gap = await ranked
+      .locator('tbody tr')
+      .first()
+      .evaluate((row) => {
+        const [name, value] = row.querySelectorAll('th, td')
+        if (!name || !value) throw new Error('Missing cell')
+        return (
+          Number.parseFloat(getComputedStyle(name).paddingInlineEnd) +
+          Number.parseFloat(getComputedStyle(value).paddingInlineStart)
+        )
+      })
+    expect(gap).toBeGreaterThanOrEqual(16)
+  }
   const wider = await tableAt(page, 'ranked-table', -40)
   expect(wider.scroll).toBeGreaterThanOrEqual(24)
+  const whole = await tableAt(page, 'ranked-table', 0)
+  expect(whole.scroll).toBe(0)
 })
