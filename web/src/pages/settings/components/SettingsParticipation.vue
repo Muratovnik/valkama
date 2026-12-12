@@ -254,8 +254,8 @@ const placeOptions = computed(() =>
 
 .settings-participation-fields {
   min-width: 0;
-  margin: 0;
   padding: 0;
+  margin: 0;
   border: 0;
 }
 
