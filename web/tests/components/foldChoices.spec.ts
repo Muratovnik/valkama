@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useFoldChoices } from '@/shared/lib/useFoldChoices.ts'
 
+import { stubLocalStorageWriteRefusal } from '../support/storageRefusal.ts'
+
 const KEY = 'valkama-test-folds'
 
 function open(space = shallowRef('space-a')) {
@@ -23,7 +25,10 @@ const stored = (): Record<string, Record<string, boolean>> =>
 
 describe('useFoldChoices', () => {
   beforeEach(() => localStorage.clear())
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   it('keeps a choice against the rule, in its space, and reads it again after a reload', async () => {
     const first = open()
@@ -100,12 +105,12 @@ describe('useFoldChoices', () => {
   })
 
   it('keeps the choice for the page when storage refuses it', async () => {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('quota')
-    })
+    const setItem = stubLocalStorageWriteRefusal()
     const { folds, scope } = open()
     folds.choose('goal-1', true, false)
     await nextTick()
+    expect(setItem).toHaveBeenCalledWith(KEY, expect.stringContaining('"goal-1":true'))
+    expect(localStorage.getItem(KEY)).toBeNull()
     expect(folds.choices.value).toEqual({ 'goal-1': true })
     scope.stop()
   })

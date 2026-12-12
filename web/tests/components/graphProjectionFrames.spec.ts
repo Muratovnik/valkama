@@ -14,6 +14,8 @@ import type { LiveWork } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 
 import type { PlanningEdge, WorkItemBrief } from '@/shared/api/planningModel.ts'
 
+import { stubLocalStorageWriteRefusal } from '../support/storageRefusal.ts'
+
 /** Every layout asked for, on whichever worker, in order. */
 const runs = vi.hoisted(() => [] as Array<{ graph: ElkNode; resolve: (graph: ElkNode) => void }>)
 
@@ -262,7 +264,10 @@ describe('folding a frame', () => {
     runs.length = 0
     localStorage.clear()
   })
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   it('lays the field out once and is kept across a reload', async () => {
     const first = open()
@@ -309,13 +314,16 @@ describe('folding a frame', () => {
   })
 
   it('keeps the choice for the page when storage refuses it', async () => {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('quota')
-    })
+    const setItem = stubLocalStorageWriteRefusal()
     const first = open()
     await finish()
     first.projection.toggle('goal-1')
     await settle()
+    expect(setItem).toHaveBeenCalledWith(
+      'valkama-graph-frames',
+      expect.stringContaining('"goal-1":true'),
+    )
+    expect(localStorage.getItem('valkama-graph-frames')).toBeNull()
     expect(first.projection.folded('goal-1')).toBe(true)
     expect(leaves(runs.at(-1)?.graph ?? { id: '' })).toEqual(['goal-1', 'c'])
     first.scope.stop()
