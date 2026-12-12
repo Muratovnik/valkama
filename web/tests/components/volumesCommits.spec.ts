@@ -217,9 +217,12 @@ describe('commits on no card on the Volumes page', () => {
     'keeps the delayed attach %s on its original row when another row is opened',
     async (outcome) => {
       const reason = 'The commit is not in the repository.'
-      const pending = Promise.withResolvers<void>()
+      let finishAttach!: () => void
+      const pending = new Promise<void>((resolve) => {
+        finishAttach = resolve
+      })
       const server = commitsServer({
-        waitForAttach: pending.promise,
+        waitForAttach: pending,
         refuse: outcome === 'refusal' ? reason : undefined,
       })
       const { page } = pageOf(server, GLOBAL)
@@ -240,7 +243,7 @@ describe('commits on no card on the Volumes page', () => {
       expect(field.value).toContain('ALPHA-42')
       field.focus()
       expect(document.activeElement).toBe(field)
-      pending.resolve()
+      finishAttach()
       await flushPromises()
 
       expect(document.activeElement).toBe(field)
