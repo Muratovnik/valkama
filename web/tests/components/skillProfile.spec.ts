@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import ContextSkillProfile from '@/pages/analytics/components/ContextSkillProfile.vue'
 
 import { profileAnswer } from '../fixtures/skillProfile.ts'
+import { deferred } from '../fixtures/workItem.ts'
 import { analyticsI18n } from '../support/analyticsReads.ts'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -56,7 +57,7 @@ it.each([
 )
 
 it('discards a late reply from the previous project even if the client ignores cancellation', async () => {
-  const earlier = Promise.withResolvers<Response>()
+  const earlier = deferred<Response>()
   const latest = profileAnswer('next')
   const forNext = latest.profile.clients[0]
   if (!forNext) throw new Error('Expected the Claude Code client')
