@@ -167,6 +167,34 @@ describe('Planning exact resource lifecycle', () => {
     wrapper.unmount()
   })
 
+  it('does not send an attached project to a namesake space in the primary store', async () => {
+    const project = { project_id: 'attached-project', display_name: 'Other' }
+    const spaces = context()
+    spaces.spaces = spaces.spaces.map((space) =>
+      space.data_scope_id === dataScopeId
+        ? { ...space, other_space_projects: [{ ...project, space_key: 'SIDE' }] }
+        : { ...space, space_key: 'SIDE', projects: [project], default_project: project.project_id },
+    )
+    spaces.spaces.push({
+      ...spaceRef,
+      space_key: 'SIDE',
+      name: 'Namesake',
+      default_project: projectId,
+      projects: [{ project_id: projectId, display_name: 'Example' }],
+      other_space_projects: [],
+    })
+    vi.mocked(fetchPlanning).mockResolvedValue(model('Project item'))
+    const wrapper = surface(false, {
+      ...spaceScope,
+      project_ref: { project_id: project.project_id },
+    })
+    await wrapper.setProps({ context: spaces })
+    await flushPromises()
+    const composer = wrapper.getComponent({ name: 'WorkItemComposer' })
+    expect(composer.props('externalProject')).toEqual({ ...project, space_key: null })
+    wrapper.unmount()
+  })
+
   it('opens the stream after a read that failed, to bring the space when it can', async () => {
     vi.mocked(fetchPlanning).mockRejectedValueOnce(new Error('Read failed'))
     const wrapper = surface()

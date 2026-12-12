@@ -32,8 +32,10 @@ const props = defineProps<{
 const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
 const editing = ref(false)
-const compared = ref(props.item.revision)
-const newer = computed(() => editing.value && compared.value !== props.item.revision)
+// Only an exact match lets a restored draft skip comparison, even after another reload.
+const revision = computed(() => String(props.item.revision))
+const compared = ref('')
+const newer = computed(() => editing.value && compared.value !== revision.value)
 const previewing = ref(false)
 const editor = ref<InstanceType<typeof MarkdownEditor> | null>(null)
 const opener = ref<InstanceType<typeof VButton> | null>(null)
@@ -47,7 +49,7 @@ function forget() {
 }
 function resume() {
   draft.value = recovered.value.text ?? props.item.description
-  void edit()
+  void edit(recovered.value.revision ?? '')
 }
 let seeded = ''
 watch(
@@ -75,7 +77,7 @@ const { pending, error, submit } = useInspectorMutation(
 )
 // An open editor whose text differs from what is saved is work a close would lose.
 useDraftSource('description', () => editing.value && draft.value !== props.item.description, {
-  save: () => saved.write({ text: draft.value, revision: String(compared.value) }),
+  save: () => saved.write({ text: draft.value, revision: compared.value }),
   forget,
 })
 const editLabel = computed(() =>
@@ -84,8 +86,8 @@ const editLabel = computed(() =>
 /** Edit what is written, or add the first words: the icon the action is drawn as. */
 const editGlyph = computed(() => (props.item.description ? 'edit' : 'plus'))
 /** The button that opened the editor is gone with it, so focus goes where the writing is. */
-async function edit() {
-  compared.value = props.item.revision
+async function edit(base: string) {
+  compared.value = base
   editing.value = true
   await nextTick()
   editor.value?.focusAtTop()
@@ -100,13 +102,14 @@ function closeEditor() {
   })
 }
 function save() {
-  if (!props.writable || newer.value) return
+  if (!props.writable || !editing.value || newer.value) return
+  const expectedRevision = props.item.revision
   void submit(
     () =>
       updateWorkItemDescription({
         id: props.item.work_item_id,
         description: draft.value,
-        expected_revision: compared.value,
+        expected_revision: expectedRevision,
         ...mentions.told(),
       }),
     () => {
@@ -126,7 +129,7 @@ function cancel() {
 }
 const draftTitle = computed(() =>
   t(
-    recovered.value.revision === String(props.item.revision)
+    recovered.value.revision === revision.value
       ? 'workItem.versions.draft'
       : 'workItem.versions.newer',
   ),
@@ -150,7 +153,7 @@ const draftTitle = computed(() =>
           :size="size"
           :aria-label="editLabel"
           icon
-          @click="edit"
+          @click="edit(revision)"
         >
           <VIcon :name="editGlyph" />
         </VButton>
@@ -171,7 +174,7 @@ const draftTitle = computed(() =>
         <p v-else>{{ t('workItem.noDescription') }}</p>
         <VButton
           size="compact"
-          @click="compared = item.revision"
+          @click="compared = revision"
           >{{ t('workItem.versions.compared') }}</VButton
         >
       </template>

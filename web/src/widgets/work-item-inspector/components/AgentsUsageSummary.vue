@@ -1,11 +1,8 @@
 <script setup lang="ts">
 /**
- * How much work the item took, whole, at the head of its agents: the time on the clock and what
- * the agents spent together, the cost and the tokens processed anew, and right under them the
- * way to the same work on the Analytics page, which breaks it down by model, effort and kind of
- * token. What a figure counts is its why: pointing at it, focusing it or pressing it says so,
- * since a finger has no hover hint; beside them how many sessions worked on it. One line under
- * them says what a missing price does to the cost, and only when one is missing. Then who did
+ * The card already shows the totals. Keep the session count, warnings and link to Analytics
+ * beside the agents. The breakdown ends with the totals again, so each can explain its scope
+ * on a press or on focus, after the reader has seen who did
  * the work — the session's own agent, a subagent by the class it was launched with, an
  * adviser — under which organization, and what it took of each account's weekly quota
  * (`UsageQuota`).
@@ -46,6 +43,7 @@ import type { WhoWorked } from '@/widgets/work-item-inspector/utils/whoWorked.ts
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import WhyWords from '@/shared/ui/WhyWords.vue'
 
 const { locale, t, te } = useI18n()
@@ -127,12 +125,6 @@ const figures = computed(() => {
       value: tokenFigure(shown.tokens),
       why: [t('workItem.usage.processedNote')],
     },
-    {
-      key: 'sessions',
-      label: t('workItem.usage.sessions'),
-      value: String(shown.sessions),
-      why: [t('workItem.usage.sessionsNote')],
-    },
   ].map((figure) => {
     const value = figure.value || noData.value
     return {
@@ -146,20 +138,25 @@ const figures = computed(() => {
 })
 
 /** Who did the work: the role, then the class its run was launched with, or an adviser's run's. */
-function roleName(line: WhoWorked) {
+function roleName(line: WhoWorked, repeated: boolean) {
+  const name = t(`workItem.usage.role.${line.role}`)
+  if (!repeated && !line.launch_class.unknown && line.launch_class.id === null) return name
   let launch = t('workItem.usage.classNone')
   if (line.launch_class.unknown) launch = t('workItem.usage.classUnknown')
   else if (line.launch_class.id !== null) launch = line.launch_class.id
-  return [t(`workItem.usage.role.${line.role}`), launch].join(' · ')
+  return [name, launch].join(' · ')
 }
 
-const who = computed(() =>
-  whoWorked(usage.value?.roles ?? []).map((line) => ({
+const who = computed(() => {
+  const lines = whoWorked(usage.value?.roles ?? [])
+  const counts = new Map<string, number>()
+  for (const line of lines) counts.set(line.role, (counts.get(line.role) ?? 0) + 1)
+  return lines.map((line) => ({
     key: `${line.role}:${line.launch_class.unknown ? '?' : (line.launch_class.id ?? '')}`,
-    name: roleName(line),
+    name: roleName(line, (counts.get(line.role) ?? 0) > 1),
     facts: rowFigures(line),
-  })),
-)
+  }))
+})
 
 const percent = (whole: number) =>
   new Intl.NumberFormat(locale.value, { style: 'percent', maximumFractionDigits: 0 }).format(
@@ -193,6 +190,8 @@ const context = computed(() => {
       spent = cost(row.cents === 0 && (row.usd ?? 0) > 0 ? row.usd : row.cents / 100)
     return {
       key: row.key,
+      percent: row.percent,
+      under: row.under,
       name: row.provisional ? t('workItem.usage.context.running', { name }) : name,
       facts: [
         {
@@ -216,6 +215,20 @@ const context = computed(() => {
     rereading: rereading(read),
   }
 })
+const hasParts = computed(() => {
+  const item = usage.value
+  return Boolean(
+    item &&
+    (who.value.length ||
+      item.account_stretches.length ||
+      item.quota.weeks.length ||
+      item.quota.unknown_share ||
+      context.value),
+  )
+})
+const breakdownTitle = computed(() =>
+  t(hasParts.value ? 'workItem.usage.breakdown' : 'workItem.usage.calculation'),
+)
 </script>
 
 <template>
@@ -226,12 +239,11 @@ const context = computed(() => {
   >
     <p class="work-usage-figures">
       <WhyWords
-        v-for="figure in figures"
-        :key="figure.key"
         class="work-usage-figure"
-        :text="figure.words"
-        :why="figure.why"
-        >{{ figure.label }} <span class="work-usage-value">{{ figure.value }}</span></WhyWords
+        :text="`${t('workItem.usage.sessions')} ${usage.sessions}`"
+        :why="t('workItem.usage.sessionsNote')"
+        >{{ t('workItem.usage.sessions') }}
+        <span class="work-usage-value">{{ usage.sessions }}</span></WhyWords
       >
     </p>
     <ScreenLink
@@ -246,80 +258,110 @@ const context = computed(() => {
     >
       {{ explained.unpriced }}
     </p>
-    <div
-      v-if="who.length"
-      class="work-usage-part"
-    >
-      <span class="work-usage-caption">{{ t('workItem.usage.roles') }}</span>
-      <ul
-        class="work-usage-grid"
-        data-breakdown="roles"
-        :aria-label="t('workItem.usage.roles')"
+    <VDisclosure subgrid>
+      <template #summary>{{ breakdownTitle }}</template>
+      <div
+        v-if="who.length"
+        class="work-usage-part"
       >
-        <li
-          v-for="row in who"
-          :key="row.key"
-          class="work-usage-row"
+        <span class="work-usage-caption">{{ t('workItem.usage.roles') }}</span>
+        <ul
+          class="work-usage-grid"
+          data-breakdown="roles"
+          :aria-label="t('workItem.usage.roles')"
         >
-          <span class="work-usage-name">{{ row.name }}</span>
-          <UsageFacts
-            class="work-usage-facts"
-            :facts="row.facts"
-            columns
-          />
-        </li>
-      </ul>
-    </div>
-    <div
-      v-if="usage.account_stretches.length"
-      class="work-usage-part"
-    >
-      <span class="work-usage-caption">{{ t('workItem.usage.accounts') }}</span>
-      <UsageAccounts
+          <li
+            v-for="row in who"
+            :key="row.key"
+            class="work-usage-row"
+          >
+            <span class="work-usage-name">{{ row.name }}</span>
+            <UsageFacts
+              class="work-usage-facts"
+              :facts="row.facts"
+              columns
+            />
+          </li>
+        </ul>
+      </div>
+      <div
+        v-if="usage.account_stretches.length"
+        class="work-usage-part"
+      >
+        <span class="work-usage-caption">{{ t('workItem.usage.accounts') }}</span>
+        <UsageAccounts
+          class="work-usage-whole"
+          :usage="usage"
+          :estimated="isEstimated(usage)"
+        />
+      </div>
+      <UsageQuota
         class="work-usage-whole"
-        :usage="usage"
-        :estimated="isEstimated(usage)"
+        :quota="usage.quota"
       />
-    </div>
-    <UsageQuota
-      class="work-usage-whole"
-      :quota="usage.quota"
-    />
-    <div
-      v-if="context"
-      class="work-usage-part"
-    >
-      <span class="work-usage-caption">{{ context.caption }}</span>
-      <ul
-        class="work-usage-grid work-usage-grid-two"
-        data-breakdown="context"
-        :aria-label="context.caption"
+      <div
+        v-if="context"
+        class="work-usage-part"
       >
-        <li
-          v-for="row in context.rows"
-          :key="row.key"
-          class="work-usage-row"
-          :data-source="row.key"
+        <span class="work-usage-caption">{{ context.caption }}</span>
+        <ul
+          class="work-usage-grid work-usage-grid-two"
+          data-breakdown="context"
+          :aria-label="context.caption"
         >
-          <span
-            v-slash-breaks="row.name"
-            class="work-usage-name"
-          />
-          <UsageFacts
-            class="work-usage-facts"
-            :facts="row.facts"
-            columns
-          />
-        </li>
-      </ul>
-      <p
-        v-if="context.rereading"
-        class="work-usage-note"
-        data-part="rereading"
-      >
-        {{ t('workItem.usage.context.partial') }}
-      </p>
-    </div>
+          <li
+            v-for="row in context.rows"
+            :key="row.key"
+            class="work-usage-row"
+            :data-source="row.key"
+          >
+            <span
+              v-slash-breaks="row.name"
+              class="work-usage-name"
+            />
+            <UsageFacts
+              class="work-usage-facts"
+              :facts="row.facts"
+              columns
+            />
+            <span
+              aria-hidden="true"
+              class="context-track"
+            >
+              <span
+                class="context-share"
+                :class="{ 'context-trace': row.under }"
+                :style="{ inlineSize: `${row.percent}%` }"
+              />
+            </span>
+          </li>
+        </ul>
+        <p
+          v-if="context.rereading"
+          class="work-usage-note"
+          data-part="rereading"
+        >
+          {{ t('workItem.usage.context.partial') }}
+        </p>
+      </div>
+      <div class="work-usage-part">
+        <span
+          v-if="hasParts"
+          class="work-usage-caption"
+          >{{ t('workItem.usage.calculation') }}</span
+        >
+        <p class="work-usage-totals">
+          <WhyWords
+            v-for="figure in figures"
+            :key="figure.key"
+            class="work-usage-figure"
+            :text="figure.words"
+            :why="figure.why"
+            >{{ figure.label }} <span class="work-usage-value">{{ figure.value }}</span></WhyWords
+          >
+        </p>
+      </div>
+    </VDisclosure>
   </section>
   <McpUsageNote
     v-if="recorded?.mcp?.writes"
@@ -356,6 +398,7 @@ const context = computed(() => {
 }
 
 .work-usage-figures,
+.work-usage-totals,
 .work-usage-analytics,
 .work-usage-note,
 .work-usage-part,
@@ -364,9 +407,10 @@ const context = computed(() => {
   grid-column: 1 / -1;
 }
 
-/* Figures with their words, a row that wraps between them and never inside one, as the chain's
+/* Figures with their words, a row that wraps between them and keeps each amount whole, as the chain's
    figures do. The figure is what the row is read for, so it takes the ink and the word does not. */
-.work-usage-figures {
+.work-usage-figures,
+.work-usage-totals {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-4);
@@ -376,13 +420,23 @@ const context = computed(() => {
   font-variant-numeric: tabular-nums;
 }
 
+/* In the breakdown, keep time beside time, then cost beside tokens. */
+.work-usage-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  row-gap: var(--space-2);
+  justify-items: start;
+}
+
 .work-usage-figure {
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .work-usage-value {
   color: var(--color-text);
   font-weight: 500;
+  white-space: nowrap;
 }
 
 /* The way to the same work on the Analytics page, as long as its words and no wider. */
@@ -400,12 +454,16 @@ const context = computed(() => {
 .work-usage-part {
   display: grid;
   grid-template-columns: subgrid;
-  row-gap: var(--space-1);
+  row-gap: var(--space-2);
   min-width: 0;
+
+  &:not(:first-child) {
+    margin-block-start: var(--space-4);
+  }
 }
 
 .work-usage-caption {
-  color: var(--color-text-muted);
+  color: var(--color-text);
   font: var(--font-group-heading);
 }
 
@@ -416,7 +474,7 @@ const context = computed(() => {
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
-  row-gap: var(--space-half);
+  row-gap: var(--space-2);
   padding: 0;
   margin: 0;
   color: var(--color-text);
@@ -441,7 +499,31 @@ const context = computed(() => {
 
 .work-usage-facts {
   grid-column: 1 / -1;
-  color: var(--color-text-muted);
+  color: var(--color-text);
+}
+
+.context-track {
+  grid-column: 1 / -1;
+  height: var(--space-1);
+  margin-block-start: var(--space-1);
+  background: var(--color-surface-muted);
+  overflow: clip;
+  border-radius: var(--radius-status);
+}
+
+.context-share {
+  display: block;
+  height: 100%;
+  background: var(--color-series-1);
+
+  &.context-trace {
+    min-inline-size: var(--space-hair);
+  }
+
+  @media (forced-colors: active) {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
 }
 
 @container drawer (width >= 560px) {

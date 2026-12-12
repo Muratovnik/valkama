@@ -14,7 +14,14 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { busyFrame, liveRow as frameRow } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { settled } from './documentBeside.ts'
-import { installLiveStreams, liveRow, nothingRinged, openFolds } from './liveWorkPage.ts'
+import {
+  headsHold,
+  installLiveStreams,
+  liveRow,
+  nothingRinged,
+  openFolds,
+  titleOwnsTheLine,
+} from './liveWorkPage.ts'
 import { globalScope, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -118,28 +125,13 @@ function holdsTheGrid(rows: Measured[], rowHeight: number) {
   expect([[...leads.keys()], rows.some((row) => row.reference === 'quiet')]).toEqual([['1'], true])
 }
 
-/**
- * A space's head stands as tall as a row, and so do its fold and the quiet rows' fold: no
- * button's own floor.
- */
-async function headsHold(page: Page, within: string, rowHeight: number) {
-  const heads = await page
-    .locator(within)
-    .evaluate((root) =>
-      [...root.querySelectorAll('.nav-tree-head, .nav-tree-fold, .nav-fold-toggle')].map(
-        (node) => node.getBoundingClientRect().height,
-      ),
-    )
-  expect(heads.length).toBeGreaterThan(0)
-  for (const height of heads) expect(Math.abs(height - rowHeight)).toBeLessThanOrEqual(0.5)
-}
-
 test('the rail’s list stands on one grid at 1280', async ({ page }) => {
   await open(page, { width: 1280, height: 800 })
   await expect(liveRow(page, 'ZED-1')).toBeAttached()
   await openFolds(page, '.nav-work-list')
   const rows = await measure(page, '.nav-work-list')
   holdsTheGrid(rows, 28)
+  await titleOwnsTheLine(liveRow(page, 'MAIN-12'))
   await headsHold(page, '.nav-work-list', 28)
   // The space's fold stands at the level above the first, on the same grid.
   const spaceFold = await page.locator('.nav-tree-fold').first().boundingBox()
@@ -157,6 +149,11 @@ test('the rail’s list stands on one grid at 1280', async ({ page }) => {
   // A press with the pointer rings nothing either.
   await page.locator('.nav-tree-fold').first().click()
   expect(await nothingRinged(page, '.nav-work-list')).toEqual([])
+  await page.keyboard.press('Shift+Tab')
+  const search = page.getByRole('searchbox', { name: 'Find a task or session' })
+  await expect(search).toBeFocused()
+  const field = await search.getAttribute('class')
+  await expect.poll(() => nothingRinged(page, '.nav-work-list')).toEqual([field])
 })
 
 test('the list scrolls by itself at 800px, and the rail’s head and foot stay put', async ({
@@ -226,6 +223,13 @@ test('a phone opens the list in a panel over the page, with a finger’s rows an
   await expect(panel).toBeVisible()
   // Measured where it comes to rest: it slides in from the rail's edge.
   await settled(panel)
+  await titleOwnsTheLine(liveRow(page, 'MAIN-12', '.side-panel-body'))
+  const search = panel.getByRole('searchbox', { name: 'Find a task or session' })
+  await search.fill('Notes for the owner')
+  await expect(liveRow(page, 'MAIN-20', '.side-panel-body')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(search).toHaveValue('')
+  await expect(panel).toBeVisible()
   await openFolds(page, '.side-panel-body')
   const box = await panel.boundingBox()
   // The width `SidePanel` states for itself.

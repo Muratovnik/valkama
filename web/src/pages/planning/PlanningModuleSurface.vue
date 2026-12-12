@@ -68,6 +68,7 @@ import type { WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 import { CutoverPendingError, fetchPlanning } from '@/shared/api/planningApi.ts'
 import type { PlanningConnectionState } from '@/shared/api/planningApi.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
+import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
@@ -85,6 +86,7 @@ import {
 } from '@/shared/api/resourceState.ts'
 import { historyEventId } from '@/shared/api/turnResultApi.ts'
 import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
+import { referenceSpaceKey } from '@/shared/lib/referenceLinks.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 
 const props = defineProps<{
@@ -104,6 +106,7 @@ const emit = defineEmits<{
   'entity': [entity?: EntityRef]
   /** Search every project for this text: the finder is the app's, not the module's. */
   'find': [text: string]
+  'go': [route: PlatformRoute]
   'notice': [message: string]
   'open-space': [space: PlanningSpaceRef]
   'question-taken': []
@@ -113,6 +116,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const {
+  externalProject,
   listedSpace,
   open,
   openIdentity,
@@ -185,6 +189,32 @@ const agentsVersion = ref(0)
 const trail = usePlanningCardTrail({ open: () => open.value, show })
 const { closeItem, openItem, reset: resetTrail } = trail
 const composerOpen = ref(false)
+const externalTriage = shallowRef<ReturnType<typeof triageState>>(null)
+watch(
+  () => (composerOpen.value ? externalProject.value?.space_key : null),
+  async (key, _, onCleanup) => {
+    externalTriage.value = null
+    const source = listedSpace.value
+    const project = externalProject.value
+    if (!key || !source || !project) return
+    let active = true
+    onCleanup(() => {
+      active = false
+    })
+    try {
+      const home = await fetchPlanning({
+        data_scope_id: source.data_scope_id,
+        space_key: key,
+        project: project.project_id,
+      })
+      if (active) externalTriage.value = triageState(home.workflow?.states ?? [])
+    } catch (error) {
+      if (!active) return
+      const message = failureMessage(typedFailure(error))
+      emit('notice', t(message.key, message.params ?? {}))
+    }
+  },
+)
 
 const planningKey = computed(() =>
   JSON.stringify([props.scope, boundSpace.value, routeSelection.value.status]),
@@ -468,6 +498,13 @@ const { model: shownModel, place: placeItem } = usePlanningMoves({
 
 function itemCreated(reference: string) {
   composerOpen.value = false
+  const space = boundSpace.value
+  const key = referenceSpaceKey(reference)
+  if (space && key !== space.space_key) {
+    const target = { reference, space_ref: { ...space, space_key: key }, writable: true }
+    emit('go', planningTargetRoute(target))
+    return
+  }
   void loadPlanning()
   show(reference)
 }
@@ -538,6 +575,7 @@ defineExpose({ openComposer, refresh, selectedId, writable })
       @find="(text) => emit('find', text)"
       @group="(next) => emit('state', withGrouping(route.state, next))"
       @open="(reference) => openItem(reference)"
+      @open-space="(space) => emit('open-space', space)"
       @place="placeItem"
       @show-chain="(reference) => narrow({ reference, scope: 'chain' })"
       @state="(state) => emit('state', state)"
@@ -575,6 +613,8 @@ defineExpose({ openComposer, refresh, selectedId, writable })
     :space="model.planning_space.planning_space_id"
     :items="model.work_items"
     :projects="model.planning_space.projects"
+    :external-project="externalProject"
+    :external-triage="externalTriage"
     :project="workspaceProject"
     :triage="triageState(model.workflow?.states ?? [])"
     @close="composerOpen = false"

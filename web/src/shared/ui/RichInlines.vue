@@ -74,7 +74,9 @@ const hoverTitle = (reference: TextReference) =>
 const describedAs = (reference: TextReference) =>
   previewFor(reference) ? titleFor(reference) : undefined
 const isId = ({ caption, code, reference }: ReferenceNode) =>
-  reference.kind === 'document' ? code && !caption : reference.kind !== 'work-item'
+  reference.kind === 'document'
+    ? code && !caption
+    : reference.kind !== 'work-item' && reference.kind !== 'scoped-item'
 const isPath = ({ reference }: ReferenceNode) => reference.kind === 'document'
 /** What a control shows without a caption: the part of the run it covers. */
 const labelOf = (reference: TextReference) => resolve(reference)?.label ?? reference.value
@@ -197,16 +199,19 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
             :path="isPath(node)"
             :text="labelOf(node.reference)" /></span></a
       >{{ afterOf(node) }}</template
-    ><RichInlines
-      v-else-if="node.caption"
-      :nodes="node.caption" /><code
+    ><code
       v-else-if="node.code"
       class="rich-code"
       :class="tight(index)"
-      ><ReferenceWords
+      ><RichInlines
+        v-if="node.caption"
+        :nodes="node.caption" /><ReferenceWords
+        v-else
         :path="isPath(node)"
         :text="node.reference.value" /></code
-    ><span
+    ><RichInlines
+      v-else-if="node.caption"
+      :nodes="node.caption" /><span
       v-else-if="isWhole(node)"
       class="rich-whole"
       >{{ node.reference.value }}</span

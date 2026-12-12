@@ -6,7 +6,8 @@
  * a session's a button; the row gives it its tag, its address or busy state and its press.
  *
  * The number's column is as wide as the list's longest number and the session's glyph, so
- * the titles start at one x and the second lines under them. The goal's title is the row's
+ * the titles start at one x and status lines under them. Active rows have room for two
+ * title lines. Folded and pinned entries keep their single-line layout. The goal's title is the row's
  * context, not its name: on one line it gives way first, never taking more than two fifths of
  * the room, and the row's own title keeps the rest. The title, the goal, the second line and a
  * closed state's word each have their own hint, which says that text whole only while it is cut
@@ -25,6 +26,7 @@ import { computed } from 'vue'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 
 import type { IconName } from '@/shared/lib/uiSystem.ts'
+import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
@@ -45,6 +47,9 @@ const props = defineProps<{
   /** It holds the row's lead, in its default slot, before the number. */
   led?: boolean
 }>()
+
+/** Clamp live titles vertically. Capital trimming on the single line clips descenders on a wrap. */
+const titleClass = computed(() => (props.detail ? 'two-lines' : 'trimmed-word one-line'))
 
 /** How many letters the goal's title has: a short one keeps no more room than its letters. */
 const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.length ?? 0}ch` }))
@@ -75,7 +80,10 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
         >{{ widest }}</span
       >
     </span>
-    <span class="nav-row-words">
+    <span
+      class="nav-row-words"
+      :class="{ 'nav-row-pair': detail }"
+    >
       <template v-if="goal">
         <span
           v-work-item-title="goal"
@@ -91,16 +99,26 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
       </template>
       <span
         v-if="glyph"
+        v-slash-breaks="title"
         v-tooltip.clipped="title"
-        class="nav-row-title trimmed-word one-line"
-        >{{ title }}</span
-      >
+        class="nav-row-title"
+        :class="titleClass"
+      />
       <span
         v-else
         v-work-item-title="title"
         v-tooltip.clipped="title"
-        class="nav-row-title trimmed-word one-line"
+        class="nav-row-title"
+        :class="titleClass"
       />
+
+      <span
+        v-if="detail"
+        v-tooltip.clipped="detail"
+        class="nav-row-detail one-line"
+        aria-hidden="true"
+        >{{ detail }}</span
+      >
       <span
         v-if="meta"
         class="nav-row-meta"
@@ -117,13 +135,6 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
         >
       </span>
     </span>
-    <span
-      v-if="detail"
-      v-tooltip.clipped="detail"
-      class="nav-row-detail one-line"
-      aria-hidden="true"
-      >{{ detail }}</span
-    >
   </component>
 </template>
 
@@ -204,11 +215,38 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
   visibility: hidden;
 }
 
+/* Let the title wrap above the status, which keeps the count at its end. Reserve the same
+   height across live rows so revealing actions or receiving a new title never moves the next
+   link. The first line stays level with the number, even when a second line follows. */
+.nav-row-pair {
+  display: grid;
+  grid-template-rows: auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-row: span 2;
+  row-gap: 0;
+  align-content: start;
+  min-block-size: calc(var(--nav-row-line) + 2lh);
+
+  &:has(.nav-row-meta) {
+    grid-template-columns: minmax(0, 1fr) fit-content(50%);
+  }
+
+  .nav-row-title {
+    grid-column: 1 / -1;
+    min-width: 0;
+    margin-block: calc(var(--nav-row-line) / 2 - 1lh / 2);
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
 /* The second line: the state, how long and where the row belongs, smaller and muted, under
    the title and starting where it does, tucked up to it (`--nav-row-tuck`). */
-.nav-row-detail {
+.nav-row-detail,
+.nav-row-pair .nav-row-meta {
   position: relative;
-  grid-column: -2;
+  min-width: 0;
+  max-width: 100%;
   padding-block-end: calc(var(--nav-row-tuck));
   margin-block-start: calc(-1 * var(--nav-row-tuck));
   color: var(--nav-row-aside-ink, var(--color-navigation-text-muted));
@@ -234,7 +272,7 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
   color: var(--nav-row-aside-ink, var(--color-navigation-text-muted));
 }
 
-/* Short of room it ends in an ellipsis, cut sideways only (`.trimmed-word`). Each of these texts
+/* The title ends in an ellipsis after one or two lines. Each of these texts
    paints over the link's own box (`position: relative`), so the pointer reaches its hint
    (`clipped`), not the link under it. */
 .nav-row-title {

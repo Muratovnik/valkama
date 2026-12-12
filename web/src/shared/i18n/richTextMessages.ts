@@ -41,6 +41,8 @@ export const richTextMessages = {
       openSession: 'Open session',
       showCommit: 'Show commit',
       showMemory: 'Show memory pointer',
+      incomplete: 'Some sources were unavailable. Try opening {reference} again.',
+      lookupFailed: 'Could not look up {reference}. Try again.',
       notFound: 'Task {reference} was not found.',
       failed: 'Git could not be asked. Try again later.',
       commitMissing:
@@ -83,6 +85,8 @@ export const richTextMessages = {
       openSession: 'Открыть сессию',
       showCommit: 'Показать коммит',
       showMemory: 'Показать ссылку на память',
+      incomplete: 'Часть источников недоступна. Попробуйте открыть {reference} ещё раз.',
+      lookupFailed: 'Не удалось выполнить поиск по номеру {reference}. Попробуйте ещё раз.',
       notFound: 'Задача {reference} не найдена.',
       failed: 'Не удалось спросить git. Попробуйте ещё раз позже.',
       commitMissing:

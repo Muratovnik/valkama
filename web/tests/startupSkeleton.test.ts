@@ -80,23 +80,11 @@ function styleOf(html: string): string {
 }
 
 /**
- * What the window draws and the index page does not: its own ground and the status
- * line it prints over the skeleton while the server is found. Every other rule of
+ * What the window draws and the index page does not: its own ground and the text
+ * shown when restarting. Every other rule of
  * either page is the skeleton, whatever its selector is called.
  */
-const WINDOW_ONLY = new Set([
-  '*',
-  'html, body',
-  'body',
-  'h1',
-  'h1::before',
-  'p',
-  '.sk-status',
-  '@keyframes appear › from',
-  '@keyframes spin › to',
-  '@media (prefers-reduced-motion: reduce) › .sk-status',
-  '@media (prefers-reduced-motion: reduce) › h1::before',
-])
+const WINDOW_ONLY = new Set(['*', 'html, body', 'body', 'h1', 'p'])
 /** Every rule both pages must draw alike: all of a page's rules but the window's own. */
 function skeletonRules(css: string): Record<string, string[]> {
   return Object.fromEntries(
@@ -116,6 +104,8 @@ const RAIL = `--sk-rail: clamp(${NAV_MIN_WIDTH}px, var(--sk-chosen, ${NAV_DEFAUL
 
 test('the window and the index page draw the skeleton with the same rules and colours', () => {
   const literals = tokenLiterals()
+  assert.match(index, /<use href="#startup-symbol"/)
+  assert.match(index, /<g id="startup-symbol"/)
   const windowCss = styleOf(startupPage.renderStartupPage({ phase: 'starting', locale: 'en' }))
   // The window's own rules are named exactly: one the window lost, or one the index page
   // draws too, would leave a skeleton rule out of the comparison.

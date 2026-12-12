@@ -1,6 +1,6 @@
 /**
  * Which projects the Analytics page's figures are of, as the page's scope says. The oracle is the
- * requirement: beside the heading of every section the period's figures fill, a few quiet words
+ * scope for readers entering the section by heading: visually hidden words
  * name them, «project Billing» or «all projects», and the quota's sections, which are of no
  * project, have none; the overview's «ⓘ» says the same as a sentence, of the one project the page
  * is scoped to, by the shell's name for it (its id where it has none), or of all projects on the

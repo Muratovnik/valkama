@@ -433,6 +433,24 @@ describe('the Analytics page', () => {
     expect(radio(page, 'This week')).toBeDefined()
   })
 
+  it.each(['en', 'ru'] as const)(
+    'four empty weeks do not require a longer preset in %s',
+    async (locale) => {
+      serve()
+      const routeState = { period: 'weeks4' }
+      const page = await mountAnalytics({ projectId: 'empty', routeState }, locale)
+      const empty = () => page.get('.data-empty').text()
+      expect(empty()).toMatch(/Nothing was spent|ничего не потрачено/u)
+      expect(empty()).not.toMatch(/longer period|длиннее/u)
+      await page.setProps({
+        routeState: { ...routeState, filters: JSON.stringify({ model: ['model-a'] }) },
+      })
+      await flushPromises()
+      expect(empty()).toMatch(/filter|фильтр/iu)
+      expect(empty()).not.toMatch(/longer period|длиннее/u)
+    },
+  )
+
   it('says the same in Russian', async () => {
     serve()
     const page = await mountAnalytics({ projectId: 'empty' }, 'ru')

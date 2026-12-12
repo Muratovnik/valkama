@@ -1,8 +1,6 @@
 /**
- * The three summary tiles stand one height at every width the page is read at, in both
- * languages, the height of the widest, because each line under a figure keeps one line; a cut
- * line says itself whole over its own place, never in an empty hint. Read in English alone, this
- * missed the Russian tiles standing two over one at 1280px beside the rail, the third shorter. A
+ * Summary tiles in both languages: a figure keeps its width beside its trend and the secondary
+ * figures wrap rather than disappear behind an ellipsis. Tiles on one row share a height. A
  * tile not chosen answers the pointer with a ground of its own, as a segment of the period does
  * with its ink, and nothing moves.
  */
@@ -17,7 +15,7 @@ for (const locale of ['en', 'ru'] as const)
   test.describe(`in ${locale}`, () => {
     test.use({ locale: locale === 'ru' ? 'ru-RU' : 'en-US' })
 
-    test('the summary tiles stand one height at every width, each cut line whole over itself', async ({
+    test('secondary figures are readable without hover and each row shares one height', async ({
       page,
     }, info) => {
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
@@ -27,20 +25,32 @@ for (const locale of ['en', 'ru'] as const)
         await openReport(page, width)
         const tiles = page.locator('.spending-tiles .segmented-option')
         await expect(tiles).toHaveCount(3)
-        heights[width] = await tiles.evaluateAll((all) =>
-          all.map((tile) => Math.round(tile.getBoundingClientRect().height * 10) / 10),
+        const boxes = await tiles.evaluateAll((all) =>
+          all.map((tile) => {
+            const { top, height } = tile.getBoundingClientRect()
+            return { top, height }
+          }),
         )
-        // Each line under a figure is one line high, however long its words at this width.
-        const lines = await tiles
+        heights[width] = boxes.map(({ height }) => height)
+        for (const top of new Set(boxes.map((box) => box.top))) {
+          const row = boxes.filter((box) => box.top === top)
+          expect(new Set(row.map((box) => box.height)).size).toBe(1)
+        }
+        await expect(tiles.locator('.tile-change')).toHaveCount(3)
+        await expect(tiles.locator('.tile-rate')).toHaveCount(2)
+        const tokens = tiles.filter({ has: page.locator('[data-measure="tokens"]') })
+        await expect(tokens.locator('.tile-note')).toHaveCount(2)
+        const clipped = await tiles
           .locator('.tile-change, .tile-rate, .tile-note')
           .evaluateAll((all) =>
-            all.map(
-              (line) =>
-                line.getBoundingClientRect().height /
-                Number.parseFloat(getComputedStyle(line).lineHeight),
-            ),
+            all
+              .filter(
+                (line) =>
+                  line.scrollWidth > line.clientWidth || line.scrollHeight > line.clientHeight,
+              )
+              .map((line) => line.textContent),
           )
-        for (const line of lines) expect(line).toBeLessThan(1.5)
+        expect(clipped, 'all rates, comparisons and token counts fit').toEqual([])
         // The trend beside a figure gives way first: no figure is cut for it, by any fraction of a
         // pixel, which whole-pixel `scrollWidth` would not see.
         const figures = await shortfalls(page, '.spending-tiles .tile-figure')
@@ -49,30 +59,7 @@ for (const locale of ['en', 'ru'] as const)
           expect(figure.short, `«${figure.text}» at ${width}px`).toBeLessThanOrEqual(0.01)
       }
       await record(info, `tiles-heights ${locale}`, heights)
-      const widest = heights[1920] ?? []
-      expect(new Set(widest).size, 'the three tiles at 1920px').toBe(1)
-      for (const width of WIDTHS) expect(heights[width], `the tiles at ${width}px`).toEqual(widest)
-
-      // At the narrowest width the tokens' notes are cut, and each says itself whole over its place.
-      await openReport(page, 1280)
-      const tokens = page.locator('.spending-tiles .segmented-option', {
-        has: page.locator('[data-measure="tokens"]'),
-      })
-      const texts = await tokens.locator('.tile-note').allTextContents()
-      const notes = texts.map((note) => note.trim())
-      expect(notes).toHaveLength(2)
-      const cut = await tokens.locator('.tile-note').evaluateAll((all) =>
-        all
-          .map((note, index) => ({ index, cut: note.scrollWidth > note.clientWidth }))
-          .filter((note) => note.cut)
-          .map((note) => note.index),
-      )
-      expect(cut.length, 'the tokens notes cut at 1280px').toBeGreaterThan(0)
-      const whole = page.locator('.whole-text')
-      for (const index of cut) {
-        await tokens.locator('.tile-note').nth(index).hover()
-        await expect(whole, `the cut note ${index + 1}`).toHaveText(notes[index] ?? '')
-      }
+      expect(new Set(heights[1920]).size, 'the three tiles at 1920px').toBe(1)
     })
   })
 

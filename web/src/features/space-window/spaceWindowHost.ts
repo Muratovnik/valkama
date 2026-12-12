@@ -17,14 +17,15 @@ import type { SpaceWindowOutcome } from '@/features/space-window/useSpaceWindowF
 
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 
-export type SpaceWindowTarget = { kind: 'create' } | { kind: 'edit'; space: PlanningSpaceRef }
+export type SpaceWindowTarget =
+  { kind: 'create' } | { kind: 'edit'; space: PlanningSpaceRef; focus?: 'projects' }
 
 export interface SpaceWindowOpener {
   readonly saves: Readonly<Ref<number>>
   /** Whether a space can be created here: the main store is known and writable. */
   creatable: () => boolean
   create: () => void
-  edit: (space: PlanningSpaceRef) => void
+  edit: (space: PlanningSpaceRef, focus?: 'projects') => void
   /** Whether the space is one of the main store's, which the window edits. */
   editable: (space: PlanningSpaceRef) => boolean
 }
@@ -54,8 +55,9 @@ export function provideSpaceWindow(
     create: () => {
       if (primary() !== null) target.value = { kind: 'create' }
     },
-    edit: (space) => {
-      if (opener.editable(space)) target.value = { kind: 'edit', space }
+    edit: (space, focus) => {
+      if (opener.editable(space))
+        target.value = { kind: 'edit', space, ...(focus ? { focus } : {}) }
     },
     editable: (space) => primary() !== null && space.data_scope_id === primary(),
     creatable: () => primary() !== null,

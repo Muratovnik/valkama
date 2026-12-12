@@ -223,6 +223,7 @@ const open = (reference: string) =>
       </div>
       <TimelineTracks
         v-if="data || reading"
+        :key="identity"
         :label="t('analytics.timeline.label')"
         :scope="scope"
         :now="now"

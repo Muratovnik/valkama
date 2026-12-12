@@ -9,6 +9,9 @@
  * bar is in its hue of the page (`rankedSlots`, over the period without the page's filters,
  * `useColourPlaces`), the one its tile and charts draw it in.
  *
+ * Task titles get two lines above the bar and its figure, as in the task section. Giving them
+ * only what the figure left could hide even the task number. Short identifiers share a line.
+ *
  * The heading opens that section. A row acts as a bar of the breakdown does (`useRankedLines`):
  * a value the read can filter by opens its side panel, sent out as `inspect`, and a task is a
  * link to its card as well. A card whose values are being read for the first time, or could not be, says so in
@@ -59,6 +62,8 @@ const headingAs = useHeadingUnder()
 const FIRST = 5
 
 const heading = computed(() => overviewWords.cardTitle(props.dimension))
+/** Task names are prose. The identifiers in the other two cards share a line with the figure. */
+const taskNames = computed(() => props.dimension === 'work_item')
 
 /** The values read, or null while they are read for the first time or could not be. */
 const values = computed(() => (Array.isArray(props.read) ? props.read : null))
@@ -146,7 +151,8 @@ const barWords = computed(() => ({
       :label="heading"
       :rows="rows"
       :words="barWords"
-      dense
+      :dense="!taskNames"
+      :free-text="taskNames"
       @follow="follow"
       @select="select"
     />

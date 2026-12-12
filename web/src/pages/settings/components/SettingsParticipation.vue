@@ -114,6 +114,7 @@ const placeOptions = computed(() =>
         <PlatformStatePanel
           :state="panelState"
           compact
+          reason-as-title
           @retry="load"
         />
       </div>

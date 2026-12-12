@@ -7,6 +7,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import { copiedTexts } from './pageClipboard.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
+import { heldBy } from './served/cards.ts'
 import { test } from './test.ts'
 
 /**
@@ -19,7 +20,10 @@ const COPY_REFERENCE = `Copy ${workItemRef.reference}`
 
 async function openLongCard(page: Page) {
   await page.setViewportSize({ width: 1024, height: 844 })
-  await installBackend(page, { longRead: true })
+  await installBackend(page, {
+    longRead: true,
+    card: (read) => ({ ...read, claim_ref: 'user', claim: null, claim_state: 'unconfirmed' }),
+  })
   await page.goto(
     serializePlatformRoute({
       module_id: 'planning',
@@ -137,8 +141,12 @@ test('the action coming into the bar takes no press until it is there to see', a
   const drawer = await openLongCard(page)
   const bar = drawer.locator('.drawer-frame-bar')
   const slot = bar.locator('.drawer-frame-action')
-  const action = slot.getByRole('button', { name: 'Take over', exact: true })
-  const question = drawer.locator('.confirm-strip')
+  const action = slot.getByRole('button', { name: 'Release', exact: true })
+  const releases: unknown[] = []
+  await page.route('**/api/planning/work-item/claim', async (route) => {
+    releases.push(route.request().postDataJSON())
+    await route.fulfill({ json: heldBy('') })
+  })
   await page.evaluate(() => {
     const reached: boolean[] = []
     addEventListener(
@@ -159,7 +167,7 @@ test('the action coming into the bar takes no press until it is there to see', a
   const at = await centreOf(action)
   await page.mouse.click(at.x, at.y)
   expect(await reached()).toEqual([false])
-  await expect(question).toHaveCount(0)
+  expect(releases).toHaveLength(0)
 
   // Come in, the same press takes it.
   await bar.evaluate((node) => {
@@ -167,7 +175,9 @@ test('the action coming into the bar takes no press until it is there to see', a
   })
   await page.mouse.click(at.x, at.y)
   expect(await reached()).toEqual([false, true])
-  await expect(question).toBeVisible()
+  await expect
+    .poll(() => releases)
+    .toEqual([{ author: 'user', id: workItemRef.reference, release: true }])
 })
 
 test('a press held on the bar keeps its control through the scroll, and the bar answers after', async ({

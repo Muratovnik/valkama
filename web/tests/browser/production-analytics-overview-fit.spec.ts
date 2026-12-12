@@ -14,10 +14,56 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { pageAt, record } from './analyticsPage.ts'
+import { pageAt, record, serve } from './analyticsPage.ts'
 import { serveLive } from './liveDouble.ts'
+import { openOverview, WORLD } from './overviewPage.ts'
 import { WEEK_AND_HOUR } from './served/analyticsOverviewFit.ts'
 import { test } from './test.ts'
+for (const [width, rows] of [
+  [320, 4],
+  [1440, 2],
+  [1920, 1],
+] as const)
+  test(`task titles use their column and keep values clear at ${width}px`, async ({
+    page,
+  }, info) => {
+    await serve(page, WORLD)
+    const panel = await openOverview(
+      page,
+      width,
+      900,
+      pageAt(width < 1200 ? { open: 'section' } : {}),
+    )
+    const tops = await panel
+      .locator('.overview-changes, [data-card]')
+      .evaluateAll((all) => all.map((card) => Math.round(card.getBoundingClientRect().top)))
+    expect(tops).toHaveLength(4)
+    expect(new Set(tops).size).toBe(rows)
+    const tasks = panel.locator('[data-card="work_item"] .ranked-line')
+    await expect(tasks).toHaveCount(5)
+    const shown = await tasks.evaluateAll((lines) =>
+      lines.map((line) => {
+        const name = line.querySelector('.ranked-label')
+        const value = line.querySelector('.ranked-value')
+        if (!name || !value) throw new Error('missing task name or figure')
+        const title = name.getBoundingClientRect()
+        const amount = value.getBoundingClientRect()
+        return {
+          name: name.textContent,
+          fullWidth: title.width >= line.getBoundingClientRect().width - 17,
+          clear: title.bottom <= amount.top && title.right >= amount.right - 1,
+          clipped:
+            value.scrollWidth > value.clientWidth ||
+            amount.right > line.getBoundingClientRect().right,
+        }
+      }),
+    )
+    await record(info, 'overview task titles', { tops, shown })
+    expect(
+      shown.filter(({ fullWidth, clear, clipped }) => !fullWidth || !clear || clipped),
+    ).toEqual([])
+  })
+
 /** How far the panel scrolls, how far its content reaches past its visible edge, the field. */
 const panelFit = (page: Page) =>
   page.evaluate(() => {
@@ -50,7 +96,7 @@ const settle = (page: Page) =>
  * The window height at which the field comes down to its floor of 200, from a window `opened` that
  * high where the field stands over its floor.
  */
-async function floorHeight(page: Page, opened = 900) {
+async function floorHeight(page: Page, opened: number) {
   const { field } = await panelFit(page)
   expect(Math.round(field), 'the field over its floor where the walk starts').toBeGreaterThan(200)
   return opened - Math.round(field - 200)
@@ -118,12 +164,11 @@ for (const period of ['now', 'week'])
     page,
   }, info) => {
     await serveLive(page, WEEK_AND_HOUR)
-    await page.setViewportSize({ width: 1440, height: 1000 })
+    await page.setViewportSize({ width: 1440, height: 1400 })
     await openPeriod(page, period)
     // The window height at which the field comes down to its floor, and every height under it
-    // to well past the air; the week's walk covers 878 to 924 pixels, where its content reaches
-    // past the air by half a pixel at one of them.
-    const floor = await floorHeight(page, 1000)
+    // to well past the air. Start above the cards' second row even with long task names.
+    const floor = await floorHeight(page, 1400)
     const seen = await walkHeights(page, floor + 12, floor - 40)
     await record(info, `overview-fit heights, ${period}`, { floor, seen })
     expect(Object.keys(seen)).toHaveLength(53)
@@ -137,9 +182,9 @@ test('a panel scrolled to its end keeps the field at its floor when its box chan
   page,
 }, info) => {
   await serveLive(page, WEEK_AND_HOUR)
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize({ width: 1440, height: 1400 })
   await openPeriod(page, 'now')
-  const floor = await floorHeight(page)
+  const floor = await floorHeight(page, 1400)
   // Well under the floor: the panel scrolls to its cards.
   await page.setViewportSize({ width: 1440, height: floor - 120 })
   await settle(page)

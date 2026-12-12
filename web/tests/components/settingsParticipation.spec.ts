@@ -134,7 +134,10 @@ describe('the Participation tab', () => {
     const { wrapper } = mountTab({}, null, { failReads: 1 })
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Could not read the participation settings.')
+    expect(wrapper.get('[role="alert"] h2').text()).toBe(
+      'Could not read the participation settings.',
+    )
+    expect(wrapper.find('[role="alert"] .platform-state-reason').exists()).toBe(false)
     expect(wrapper.find('[data-participation-row]').exists()).toBe(false)
 
     await wrapper.get('.platform-state-retry').trigger('click')
@@ -414,6 +417,8 @@ describe('the launch place', () => {
     })
     await flushPromises()
 
+    expect(wrapper.text()).toContain('Agent launch')
+    expect(row(wrapper, 'launch').text()).toContain('Working folder')
     expect(checked(wrapper, 'launch')).toEqual(['From the space'])
     await radio(wrapper, 'launch', 'From the card’s project').trigger('click')
     await flushPromises()

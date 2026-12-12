@@ -6,7 +6,7 @@
  * The line says the numbers and a press goes to the Agents tab, where what they are stands in
  * words. It has no hover hint: three to five sentences about the method stood over the card at
  * every pass of the pointer, and the tab says them. A screen reader hears them as the line's
- * description. The first number is the clock's, «Work on the clock»; where agents worked side by
+ * description. The first number is the clock's, «Time spent»; where agents worked side by
  * side, the sum of what each spent stands beside it as «Agent time», the words Analytics gives
  * the same sum, so the two figures are never read as one.
  */

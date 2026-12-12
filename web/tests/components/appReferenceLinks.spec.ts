@@ -11,13 +11,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAppReferenceLinks } from '@/app/composables/useAppReferenceLinks.ts'
 
+import { usePlanningReferenceLinks } from '@/pages/planning/composables/usePlanningReferenceLinks.ts'
+
+import { workItemAddress } from '@/entities/work-item/utils/workItemAddress.ts'
+
 import { fetchSessionContext } from '@/shared/api/api.ts'
 import { searchGlobalPlanningWorkItems } from '@/shared/api/planningGlobalSearchApi.ts'
 import type { GlobalPlanningSearch } from '@/shared/api/planningGlobalSearchApi.ts'
+import { validateReadModel } from '@/shared/api/planningModel.ts'
 import { messages } from '@/shared/i18n/index.ts'
 import type { ResolvedRef } from '@/shared/types/reference.ts'
 import RichText from '@/shared/ui/RichText.vue'
 
+import { planningReadModel } from '../browser/planningFixtures.ts'
 import { hintOf } from '../support/hint.ts'
 
 vi.mock('@/shared/api/api.ts', () => ({ fetchSessionContext: vi.fn() }))
@@ -29,34 +35,43 @@ const space = { data_scope_id: '123e4567-e89b-42d3-a456-426614174000', space_key
 const session = '0f8fad5b-d9cb-469f-a165-70867728950e'
 const target = { space_ref: space, reference: 'MAIN-12', writable: true }
 
-function mountShell(source: string) {
+function mountShell(source: string, extra: (typeof space)[] = [], board?: typeof space) {
   const current = ref(0)
   const openTarget = vi.fn()
   const openSession = vi.fn()
   const say = vi.fn()
   const wrapper = mount(
     {
-      components: { RichText },
+      components: {
+        Content: {
+          components: { RichText },
+          props: { source: { type: String, required: true } },
+          setup() {
+            if (board)
+              usePlanningReferenceLinks(board, validateReadModel(planningReadModel), false, vi.fn())
+          },
+          template: '<RichText :source="source" />',
+        },
+      },
       props: { source: { type: String, required: true } },
       setup() {
         useAppReferenceLinks({
           source: () => current.value,
           primaryScope: () => space.data_scope_id,
-          spaces: () => [
-            {
-              ...space,
+          spaces: () =>
+            [space, ...extra].map((currentSpace) => ({
+              ...currentSpace,
               name: 'Example',
               default_project: 'example',
               projects: [{ project_id: 'example', display_name: 'Example' }],
               other_space_projects: [],
-            },
-          ],
+            })),
           openTarget,
           openSession,
           say,
         })
       },
-      template: '<RichText :source="source" />',
+      template: '<Content :source="source" />',
     },
     {
       props: { source },
@@ -98,6 +113,117 @@ describe('the shell layer of reference links', () => {
   beforeEach(() => {
     vi.mocked(fetchSessionContext).mockReset()
     vi.mocked(searchGlobalPlanningWorkItems).mockReset()
+  })
+
+  it('resolves explicit short addresses globally even inside a same-key attached board', async () => {
+    const attached = { ...space, data_scope_id: '123e4567-e89b-42d3-a456-426614174005' }
+    const { wrapper, openTarget } = mountShell(
+      'MAIN-264 [primary](/open/MAIN-264) [missing here](/open/MAIN-12)',
+      [attached],
+      attached,
+    )
+    const links = wrapper.findAll('a')
+    expect(links.map((link) => link.attributes('href'))).toEqual([
+      workItemAddress('', 'MAIN-264', {
+        space_ref: attached,
+        reference: 'MAIN-264',
+        writable: false,
+      }),
+      '/open/MAIN-264',
+      '/open/MAIN-12',
+    ])
+    vi.mocked(searchGlobalPlanningWorkItems).mockResolvedValue(search([found('MAIN-264')]))
+    await wrapper.get('a[href="/open/MAIN-264"]').trigger('click')
+    await flushPromises()
+    expect(openTarget).toHaveBeenCalledExactlyOnceWith({ ...target, reference: 'MAIN-264' })
+  })
+
+  it('keeps the original code span when the addressed space is unknown', () => {
+    const url = 'http://localhost:8642/open/OTHER-12'
+    const { wrapper } = mountShell(`\`${url}\``)
+    expect(wrapper.get('code').text()).toBe(url)
+  })
+
+  it('routes local task addresses through the same owner as numbers, including Markdown labels', async () => {
+    const local = `${location.origin}/open/MAIN-12`
+    const { wrapper, openTarget } = mountShell(
+      `[**Review**](http://127.0.0.1:8642/open/MAIN-12) [relative](/open/main-12) ${local} [other](https://example.org/open/MAIN-12) [wrong](http://127.0.0.1.example.org:8642/open/MAIN-12)`,
+    )
+    vi.mocked(searchGlobalPlanningWorkItems).mockResolvedValue(search([found('MAIN-12')]))
+    const links = wrapper.findAll('a[href]')
+    expect(links.map((link) => link.text())).toEqual([
+      'Review',
+      'relative',
+      local,
+      'other',
+      'wrong',
+    ])
+    expect(links[0].get('strong').text()).toBe('Review')
+    for (const link of links.slice(0, 3)) {
+      expect(link.attributes('href')).toBe('/open/MAIN-12')
+      expect(link.attributes('target')).toBeUndefined()
+      await link.trigger('click')
+      await flushPromises()
+    }
+    expect(openTarget).toHaveBeenCalledTimes(3)
+    expect(openTarget).toHaveBeenLastCalledWith(target)
+    expect(links.slice(3).map((link) => link.attributes('target'))).toEqual(['_blank', '_blank'])
+  })
+
+  it('distinguishes written task paths from remote links and unsafe schemes', () => {
+    const { wrapper } = mountShell(
+      '/open/main-12 and `http://localhost:8642/open/MAIN-12` [bad](javascript:/open/MAIN-12) [other](http://127.0.0.1:8888/open/MAIN-12)',
+    )
+    expect(
+      wrapper.findAll('a[href]').map((link) => [link.text(), link.attributes('href')]),
+    ).toEqual([
+      ['/open/main-12', '/open/MAIN-12'],
+      ['http://localhost:8642/open/MAIN-12', '/open/MAIN-12'],
+      ['other', 'http://127.0.0.1:8888/open/MAIN-12'],
+    ])
+  })
+
+  it('keeps the store of a copied card address even when the primary has the same number', async () => {
+    const attached = { ...space, data_scope_id: '123e4567-e89b-42d3-a456-426614174005' }
+    const card = { ...target, writable: false, space_ref: attached }
+    const path = workItemAddress('', card.reference, card)
+    const { wrapper, openTarget } = mountShell(
+      `[attached](${location.origin}${path}) [remote](https://example.org${path})`,
+      [attached],
+    )
+    const [local, remote] = wrapper.findAll('a[href]')
+    expect(local.attributes('href')).toBe(path)
+    expect(local.attributes('target')).toBeUndefined()
+    await local.trigger('click')
+    expect(openTarget).toHaveBeenCalledExactlyOnceWith(card)
+    expect(searchGlobalPlanningWorkItems).not.toHaveBeenCalled()
+    expect(remote.attributes('target')).toBe('_blank')
+  })
+
+  it('reports an incomplete or failed lookup separately from a missing task', async () => {
+    const { wrapper, openTarget, say } = mountShell('MAIN-12')
+    const incomplete: GlobalPlanningSearch = {
+      ...search([]),
+      coverage: [{ status: 'unavailable', space_ref: space, reason: 'store_unreadable' }],
+    }
+    vi.mocked(searchGlobalPlanningWorkItems)
+      .mockResolvedValueOnce(incomplete)
+      .mockRejectedValueOnce(new Error('untrusted failure'))
+      .mockResolvedValueOnce({ ...incomplete, items: [found('MAIN-12')] })
+    const link = wrapper.get('a[href="/open/MAIN-12"]')
+    await link.trigger('click')
+    await flushPromises()
+    expect(say).toHaveBeenCalledExactlyOnceWith(
+      'Some sources were unavailable. Try opening MAIN-12 again.',
+      'refused',
+    )
+    await link.trigger('click')
+    await flushPromises()
+    expect(say).toHaveBeenLastCalledWith('Could not look up MAIN-12. Try again.', 'refused')
+    expect(openTarget).not.toHaveBeenCalled()
+    await link.trigger('click')
+    await flushPromises()
+    expect(openTarget).toHaveBeenCalledExactlyOnceWith(target)
   })
 
   it('discards late links after a second press or a change of reader', async () => {

@@ -39,6 +39,7 @@ const WORDS = {
     sessions: 'Sessions',
     timeline: 'Timeline',
     quota: 'Weekly quota',
+    breakdown: 'Usage breakdown',
     percent: `≈${NB}10% of the week`,
   },
   ru: {
@@ -47,6 +48,7 @@ const WORDS = {
     sessions: 'Сессии',
     timeline: 'Шкала',
     quota: 'Недельная квота',
+    breakdown: 'Разбивка расходов',
     percent: `≈${NB}10${NB}% недели`,
   },
 } as const
@@ -185,6 +187,7 @@ for (const size of SIZES) {
       await page.screenshot({ path: info.outputPath(`card-${tag}.png`), animations: 'disabled' })
 
       await drawer.locator('.usage-line').click()
+      await drawer.getByRole('button', { name: words.breakdown }).click()
       await expect(drawer.getByText(words.quota, { exact: true })).toBeVisible()
       await expect(drawer.locator('[data-week] [data-part="percent"]')).toHaveText(words.percent)
       await expect(drawer.locator('.work-usage-figures')).toContainText(`${words.sessions} 3`)

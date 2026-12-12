@@ -27,8 +27,8 @@ export const volumesMessages = {
     refresh: 'Refresh',
     refreshFailed: 'Could not refresh.',
     failed: 'Could not read the volumes.',
-    empty: 'There is no work in this scope',
-    emptyDescription: 'Choose another space or project in the context bar, or a longer period.',
+    empty: 'No work matches these filters',
+    emptyDescription: 'Change the filters or date range.',
     incomplete: 'Choose the first and the last day of the period.',
     ownStore:
       'Goals, work outside goals, the flow and the estimates count the main store’s spaces only.',
@@ -167,9 +167,8 @@ export const volumesMessages = {
     refresh: 'Обновить',
     refreshFailed: 'Не удалось обновить.',
     failed: 'Не удалось прочитать объёмы.',
-    empty: 'В этом охвате нет работы',
-    emptyDescription:
-      'Выберите другое пространство или проект в строке контекста или период длиннее.',
+    empty: 'По этим условиям задач нет',
+    emptyDescription: 'Измените фильтры или период.',
     incomplete: 'Выберите первый и последний день периода.',
     ownStore:
       'Цели, работа вне целей, поток и оценки считают только пространства основного хранилища.',

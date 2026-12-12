@@ -50,7 +50,7 @@ export const workItemHeadMessages = {
       undoConflict: 'Задачу уже изменили. Более поздняя правка сохранена.',
       goal: 'Цель — возьмите задачу из неё',
       stage: 'Этап — возьмите задачу из него',
-      holder: 'Исполняет',
+      holder: 'Исполнитель',
       subscribers: 'Подписаны',
     },
   },

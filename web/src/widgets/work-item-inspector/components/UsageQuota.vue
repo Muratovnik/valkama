@@ -16,9 +16,11 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { agentIdStart } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
+import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
 import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import WhyWords from '@/shared/ui/WhyWords.vue'
 
 type Quota = ItemUsage['quota']
 type Week = Quota['weeks'][number]
@@ -26,8 +28,7 @@ type Week = Quota['weeks'][number]
 const props = defineProps<{ quota: Quota }>()
 const { locale, t } = useI18n()
 
-const percentOf = (value: number) =>
-  new Intl.NumberFormat(locale.value, { style: 'percent', maximumFractionDigits: 1 }).format(value)
+const { usagePercent } = useUsageWords()
 
 /** The day a week resets, in the reader's calendar. */
 const dayOf = (moment: string) =>
@@ -43,11 +44,14 @@ function figureOf(week: Week): { hint: string; text: string } {
       text: '—',
       hint: t(week.share === null ? 'workItem.usage.quotaNoCost' : 'workItem.usage.quotaNoReading'),
     }
+  // The API rounds the product to hundredths. Its factors can still tell
+  // a small positive estimate apart from an unused week.
+  const points = week.percent || week.share * week.week_used_percent
   return {
-    text: t('workItem.usage.quotaPercent', { percent: percentOf(week.percent / 100) }),
+    text: t('workItem.usage.quotaPercent', { percent: usagePercent(points, 'quota') }),
     hint: t('workItem.usage.quotaShare', {
-      share: percentOf(week.share),
-      used: percentOf(week.week_used_percent / 100),
+      share: usagePercent(week.share * 100, 'factor'),
+      used: usagePercent(week.week_used_percent, 'factor'),
     }),
   }
 }
@@ -67,7 +71,9 @@ const weeks = computed(() =>
 
 const unknown = computed(() => {
   const share = props.quota.unknown_share
-  return share ? t('workItem.usage.quotaUnknown', { share: percentOf(share) }) : ''
+  return share
+    ? t('workItem.usage.quotaUnknown', { share: usagePercent(share * 100, 'quota') })
+    : ''
 })
 </script>
 
@@ -77,7 +83,11 @@ const unknown = computed(() => {
     class="usage-quota"
     data-hint-walk
   >
-    <span class="usage-quota-caption">{{ t('workItem.usage.quota') }}</span>
+    <WhyWords
+      class="usage-quota-caption"
+      :text="t('workItem.usage.quota')"
+      :why="t('workItem.usage.quotaNote')"
+    />
     <ul
       v-if="weeks.length"
       class="usage-quota-weeks"
@@ -104,7 +114,6 @@ const unknown = computed(() => {
         >
       </li>
     </ul>
-    <p class="usage-quota-note">{{ t('workItem.usage.quotaNote') }}</p>
     <p
       v-if="unknown"
       class="usage-quota-note"
@@ -118,8 +127,9 @@ const unknown = computed(() => {
 <style scoped>
 .usage-quota {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
+  margin-block-start: var(--space-4);
 }
 
 .usage-quota-caption {
@@ -130,7 +140,7 @@ const unknown = computed(() => {
 /* An account, its week and its percent on a line that wraps between them, never inside one. */
 .usage-quota-weeks {
   display: grid;
-  gap: var(--space-half);
+  gap: var(--space-2);
   padding: 0;
   margin: 0;
   font: var(--font-detail);
@@ -141,7 +151,7 @@ const unknown = computed(() => {
 .usage-quota-week {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--space-3);
+  gap: var(--space-1) var(--space-3);
   color: var(--color-text-muted);
 }
 
@@ -152,6 +162,7 @@ const unknown = computed(() => {
 }
 
 .usage-quota-figure {
+  margin-inline-start: auto;
   color: var(--color-text);
   font-weight: 500;
 }

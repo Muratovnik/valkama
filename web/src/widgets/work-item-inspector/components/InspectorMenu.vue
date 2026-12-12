@@ -33,7 +33,7 @@ import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import VMenu from '@/shared/ui/VMenu.vue'
 
-const props = defineProps<{ reference: string }>()
+const props = defineProps<{ reference: string; takeover?: MenuEntry | null }>()
 
 const { t } = useI18n()
 const store = useLiveWorkStore()
@@ -84,7 +84,11 @@ const pinEntries = computed<MenuEntry[]>(() =>
         },
       ],
 )
-const entries = computed(() => [...dividing.value, ...pinEntries.value])
+const entries = computed(() => [
+  ...dividing.value,
+  ...(props.takeover ? [props.takeover] : []),
+  ...pinEntries.value,
+])
 </script>
 
 <template>

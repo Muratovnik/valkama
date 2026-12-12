@@ -68,6 +68,25 @@ export function usePlanningRouteSelection(inputs: RouteInputs) {
     () => projectId.value ?? listedSpace.value?.default_project ?? '',
   )
 
+  const externalProject = computed(() => {
+    const source = listedSpace.value
+    const project = source?.other_space_projects.find(
+      (one) => one.project_id === workspaceProject.value,
+    )
+    if (!project || !source) return null
+    // A key alone can also name an attached store's space. Only a binding in
+    // this store can move a standalone task out of the current space.
+    const local = inputs
+      .context?.()
+      ?.spaces.some(
+        (candidate) =>
+          candidate.data_scope_id === source.data_scope_id &&
+          candidate.space_key === project.space_key &&
+          candidate.projects.some((one) => one.project_id === project.project_id),
+      )
+    return local ? project : { ...project, space_key: null }
+  })
+
   /** Which item the route names. */
   const open = computed(() =>
     selection.value.status === 'ready' ? (selection.value.work_item_ref?.reference ?? null) : null,
@@ -87,6 +106,7 @@ export function usePlanningRouteSelection(inputs: RouteInputs) {
   })
 
   return {
+    externalProject,
     listedSpace,
     open,
     openIdentity,

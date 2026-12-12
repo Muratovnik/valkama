@@ -27,8 +27,8 @@ export const analyticsMessages = {
       empty: {
         title: 'Nothing was spent in this period',
         description:
-          'No agent work was recorded in this period with these filters. Choose a longer period or clear a filter.',
-        unfiltered: 'No agent work was recorded in this period. Choose a longer period.',
+          'No agent work was recorded in this period with these filters. Clear a filter to include more work.',
+        unfiltered: 'No agent work was recorded in this period.',
       },
       period: {
         label: 'Period',
@@ -195,8 +195,8 @@ export const analyticsMessages = {
       empty: {
         title: 'За этот период ничего не потрачено',
         description:
-          'За этот период с этими фильтрами работа агентов не записана. Выберите период длиннее или снимите фильтр.',
-        unfiltered: 'За этот период работа агентов не записана. Выберите период длиннее.',
+          'За этот период с этими фильтрами работа агентов не записана. Снимите фильтр, чтобы расширить выборку.',
+        unfiltered: 'За этот период работа агентов не записана.',
       },
       period: {
         label: 'Период',

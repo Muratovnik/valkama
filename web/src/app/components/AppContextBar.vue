@@ -20,7 +20,7 @@
  * the same word twice, and it was taking a grid track from the value that has to
  * ellipsize. The word survives as the accessible name.
  *
- * After the choices the menu «⋯» opens the space window: «New space…», which waits while the
+ * The settings menu manages the active space and its projects: «New space…», which waits while the
  * main store cannot be written, and «Configure space…» while a space of the main store is
  * chosen. It stands from the first frame, so the controls never move once the spaces are
  * read. The selectors stay as they are.
@@ -145,9 +145,10 @@ const projectChoices = computed<ChoiceOption[]>(() => {
       value: projectValue(project.project_id),
       label: project.display_name,
       icon: 'client' as const,
-      ...(project.space_key === null
-        ? { title: t('platform.scope.otherSpace') }
-        : { description: project.space_key }),
+      description:
+        project.space_key === null
+          ? t('platform.scope.otherSpace')
+          : t('platform.scope.fromSpace', { key: project.space_key }),
     })),
   ]
 })
@@ -182,7 +183,12 @@ const projectChoiceShown = computed(
 )
 
 const projectOptions = computed<ChoiceOption[]>(() => [
-  { value: ALL_PROJECTS, label: t('platform.scope.allProjects'), icon: 'client' },
+  {
+    value: ALL_PROJECTS,
+    label: t('platform.scope.allProjects'),
+    description: t('platform.scope.inSpace', { key: openSpace.value?.space_key ?? '' }),
+    icon: 'filters',
+  },
   ...projectChoices.value,
   ...missingProject.value,
 ])
@@ -242,14 +248,24 @@ const spaceEntries = computed<MenuEntry[]>(() => {
   ]
   if (scope?.kind === 'space' && openSpace.value && opener.editable(scope.space_ref)) {
     const space = scope.space_ref
-    entries.push({
-      key: 'configure-space',
-      kind: 'action',
-      label: t('spaceWindow.configureEntry'),
-      icon: 'settings',
-      opens: true,
-      select: () => opener.edit(space),
-    })
+    entries.unshift(
+      {
+        key: 'configure-space',
+        kind: 'action',
+        label: t('spaceWindow.configureEntry'),
+        icon: 'settings',
+        opens: true,
+        select: () => opener.edit(space),
+      },
+      {
+        key: 'add-project',
+        kind: 'action',
+        label: t('spaceWindow.addEntry'),
+        icon: 'plus',
+        opens: true,
+        select: () => opener.edit(space, 'projects'),
+      },
+    )
   }
   return entries
 })
@@ -285,7 +301,7 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
           :options="spaceOptions"
           :label="t('platform.scope.label')"
           :searchable="spaceSearchable"
-          :search-label="t('settings.searchOptions')"
+          :search-label="t('platform.scope.searchSpaces')"
           :empty-label="t('settings.noOptions')"
           @update:model-value="chooseSpace"
         />
@@ -300,7 +316,7 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
           :options="projectOptions"
           :label="t('platform.scope.project')"
           :searchable="projectSearchable"
-          :search-label="t('settings.searchOptions')"
+          :search-label="t('platform.scope.searchProjects')"
           :empty-label="t('settings.noOptions')"
           @update:model-value="chooseProject"
         />
@@ -312,6 +328,7 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
         :class="{ 'is-unknown': !scopeKnown }"
       >
         <VMenu
+          icon="settings"
           :entries="spaceEntries"
           :label="t('spaceWindow.menu')"
         />

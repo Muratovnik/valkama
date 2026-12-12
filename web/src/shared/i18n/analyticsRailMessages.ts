@@ -7,11 +7,10 @@
  */
 export const analyticsRailMessages = {
   en: {
-    reorder: 'Reorder sections',
-    done: 'Done',
-    instructions: 'Drag the handle or use the arrows.',
-    earlier: 'Move {name} up',
-    later: 'Move {name} down',
+    move: 'Move {name}',
+    earlier: 'Move up',
+    later: 'Move down',
+    reset: 'Restore default order',
     position: '{name}, position {position} of {total}',
     values: '{count} value | {count} values',
     noData: 'No data',
@@ -23,11 +22,10 @@ export const analyticsRailMessages = {
     rest: 'the rest',
   },
   ru: {
-    reorder: 'Порядок разделов',
-    done: 'Готово',
-    instructions: 'Перетащите раздел за значок слева или используйте стрелки.',
-    earlier: 'Выше: {name}',
-    later: 'Ниже: {name}',
+    move: 'Переместить раздел «{name}»',
+    earlier: 'Выше',
+    later: 'Ниже',
+    reset: 'Вернуть исходный порядок',
     position: '{name}, позиция {position} из {total}',
     values: '{count} значение | {count} значения | {count} значений',
     noData: 'Нет данных',

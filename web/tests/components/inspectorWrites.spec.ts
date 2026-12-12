@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
+import VMenu from '@/shared/ui/VMenu.vue'
 
 import { getButton, stateOf, workItemFixture } from '../fixtures/workItem.ts'
 import { hintOf } from '../support/hint.ts'
@@ -39,6 +40,21 @@ vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
   fetchWorkItem: vi.fn(),
 }))
+
+/** Choose through the card menu. The browser spec exercises its portalled buttons. */
+function takeoverEntry(wrapper: ReturnType<typeof mountInspector>) {
+  const menu = wrapper.getComponent({ name: 'InspectorMenu' }).getComponent(VMenu)
+  const entry = menu.props('entries').find((option) => option.label === 'Take over')
+  if (entry?.kind !== 'action') throw new Error('No takeover in More')
+  return entry
+}
+
+async function selectTakeover(wrapper: ReturnType<typeof mountInspector>) {
+  const entry = takeoverEntry(wrapper)
+  expect(entry.disabled).toBeFalsy()
+  entry.select()
+  await flushPromises()
+}
 
 const SUMMARY_REFUSAL =
   '[summary] QA-320 has no closing summary; record what was done and what comes next before closing it'
@@ -266,11 +282,10 @@ describe('inspector writes and their refusals', () => {
     const wrapper = mountInspector(item)
     await flushPromises()
 
-    expect(wrapper.findAll('.write-actions button').map((button) => button.text())).toEqual([
-      'Take over',
-    ])
-    await getButton(wrapper, 'Take over').trigger('click')
+    expect(wrapper.findAll('.write-actions button')).toHaveLength(0)
+    await selectTakeover(wrapper)
     expect(wrapper.get('.confirm-strip').text()).toContain('claude holds this work')
+    expect(takeoverEntry(wrapper).disabled).toBe(true)
     expect(writes).toHaveLength(0)
 
     vi.mocked(fetchWorkItem).mockResolvedValue({ ...item, claim_ref: 'user', revision: 3 })
@@ -288,6 +303,28 @@ describe('inspector writes and their refusals', () => {
     expect(wrapper.findAll('.write-actions button').map((button) => button.text())).toEqual([
       'Claim',
     ])
+    wrapper.unmount()
+  })
+
+  it('drops the old question and a delayed menu selection when the holder changes', async () => {
+    const item = { ...workItemFixture('Changing hands', 2), claim_ref: 'claude' }
+    const writes = serveWrites({})
+    const wrapper = mountInspector(item)
+    await flushPromises()
+    const previous = takeoverEntry(wrapper)
+    await selectTakeover(wrapper)
+    expect(wrapper.get('.confirm-strip').text()).toContain('claude holds this work')
+
+    vi.mocked(fetchWorkItem).mockResolvedValue({ ...item, claim_ref: 'codex', revision: 3 })
+    await wrapper.setProps({ refreshToken: 1 })
+    await flushPromises()
+    expect(wrapper.find('.confirm-strip').exists()).toBe(false)
+    previous.select()
+    await flushPromises()
+    expect(wrapper.find('.confirm-strip').exists()).toBe(false)
+    await selectTakeover(wrapper)
+    expect(wrapper.get('.confirm-strip').text()).toContain('codex holds this work')
+    expect(writes).toHaveLength(0)
     wrapper.unmount()
   })
 
@@ -324,9 +361,7 @@ describe('inspector writes and their refusals', () => {
       'Claim: Stale — the session behind it is gone',
     )
     expect(tooltipOf(wrapper.get('.card-holder-name').element)?.words).toBe('codex')
-    expect(wrapper.findAll('.write-actions button').map((button) => button.text())).toEqual([
-      'Take over',
-    ])
+    expect(wrapper.findAll('.write-actions button')).toHaveLength(0)
 
     vi.mocked(fetchWorkItem).mockResolvedValue({
       ...item,
@@ -344,7 +379,7 @@ describe('inspector writes and their refusals', () => {
       },
       revision: 4,
     })
-    await getButton(wrapper, 'Take over').trigger('click')
+    await selectTakeover(wrapper)
     await flushPromises()
     expect(wrapper.find('.confirm-strip').exists()).toBe(false)
     expect(writes.map((write) => write.body)).toEqual([{ author: 'user', id: 'QA-320' }])
@@ -384,7 +419,7 @@ describe('inspector writes and their refusals', () => {
       /^Claim: Live — until .*, unless the session shows a sign of life$/u,
     )
     expect(holder.text()).toContain('unless the session shows a sign of life')
-    await getButton(wrapper, 'Take over').trigger('click')
+    await selectTakeover(wrapper)
     expect(wrapper.get('.confirm-strip').text()).toContain('codex holds this work')
     expect(writes).toHaveLength(0)
     wrapper.unmount()

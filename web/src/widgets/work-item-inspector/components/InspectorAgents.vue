@@ -173,6 +173,7 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
         v-if="group.session"
         class="agent-group-head"
       >
+        <span class="agent-session-name">{{ t('reference.session') }}</span>
         <OpenAction
           v-if="group.executor?.session"
           :session="group.executor.session"
@@ -244,7 +245,6 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
               :client="agent.executor?.family"
               :agent="agent.agent_id"
               :label="agent.label || agent.agent_type || agent.agent_id"
-              compact
             />
           </div>
           <UsageFacts
@@ -338,7 +338,13 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
 <style scoped>
 .agents {
   display: grid;
-  gap: var(--space-8);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+/* Separate sessions without interrupting the rows of agents within one session. */
+.agent-group + .agent-group {
+  padding-block-start: var(--space-4);
 }
 
 /* Where the group's figures stand in columns they are the grid's, so that they compare down the
@@ -365,6 +371,10 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
   gap: var(--space-1) var(--space-2);
   align-items: center;
   min-width: 0;
+}
+
+.agent-session-name {
+  font: var(--font-field-label);
 }
 
 .agent-group-id {

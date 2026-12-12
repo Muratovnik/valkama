@@ -23,7 +23,10 @@ const CARD = serializePlatformRoute({
 async function openLongCard(page: Page, width: number) {
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
   await page.setViewportSize({ width, height: 844 })
-  await installBackend(page, { longRead: true })
+  await installBackend(page, {
+    longRead: true,
+    card: (read) => ({ ...read, claim_ref: 'user', claim: null, claim_state: 'unconfirmed' }),
+  })
   await page.goto(CARD)
   const drawer = page.locator('.drawer')
   await expect(drawer.locator('.card-facts')).toBeVisible()
@@ -401,7 +404,10 @@ test('in a window too short to show the facts, they have not gone anywhere yet',
 }) => {
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
   await page.setViewportSize({ width: 1024, height: 240 })
-  await installBackend(page, { longRead: true })
+  await installBackend(page, {
+    longRead: true,
+    card: (read) => ({ ...read, claim_ref: 'user', claim: null, claim_state: 'unconfirmed' }),
+  })
   await page.goto(CARD)
   const drawer = page.locator('.drawer')
   await expect(drawer.locator('.card-facts')).toBeAttached()

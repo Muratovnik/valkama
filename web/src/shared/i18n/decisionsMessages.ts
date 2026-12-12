@@ -20,8 +20,8 @@ export const decisionsMessages = {
     refresh: 'Refresh',
     refreshFailed: 'Could not refresh.',
     failed: 'Could not read the decisions.',
-    empty: 'The agents decided nothing on their own in this period',
-    emptyDescription: 'Choose a longer period or another point.',
+    empty: 'No decisions match these filters',
+    emptyDescription: 'Change the date range or participation point.',
     incomplete: 'Choose the first and the last day of the period.',
     table: {
       label: 'Decisions of the period',
@@ -53,8 +53,8 @@ export const decisionsMessages = {
     refresh: 'Обновить',
     refreshFailed: 'Не удалось обновить.',
     failed: 'Не удалось прочитать решения.',
-    empty: 'За период агенты ничего не решали сами',
-    emptyDescription: 'Выберите период длиннее или другую точку.',
+    empty: 'По этим условиям решений нет',
+    emptyDescription: 'Измените период или точку участия.',
     incomplete: 'Выберите первый и последний день периода.',
     table: {
       label: 'Решения за период',

@@ -86,8 +86,8 @@ export const participationMessages = {
       removeName: 'Remove the rule of {label}',
     },
     launch: {
-      title: 'Launch place',
-      label: 'Launch place',
+      title: 'Agent launch',
+      label: 'Working folder',
       loadFailed: 'Could not read the space’s launch place.',
       places: { space: 'From the space', item_project: 'From the card’s project' },
       hints: {
@@ -182,8 +182,8 @@ export const participationMessages = {
       removeName: 'Убрать правило метки {label}',
     },
     launch: {
-      title: 'Место запуска',
-      label: 'Место запуска',
+      title: 'Запуск агентов',
+      label: 'Рабочая папка',
       loadFailed: 'Не удалось прочитать место запуска пространства.',
       places: { space: 'Из пространства', item_project: 'Из проекта карточки' },
       hints: {

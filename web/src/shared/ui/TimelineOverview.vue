@@ -7,7 +7,8 @@
  * The frame is a slider of where the tracks stand in the scope. It is dragged with a mouse, a pen
  * or a finger, and a press beside it brings it there, centred on the press; ← and → move it a
  * tenth of its width, Page Up and Page Down a whole one, Home and End to the scope's ends. It says
- * the moments it shows.
+ * the moments it shows. At full width a drag selects the interval to inspect; Shift starts a
+ * new selection even when zoomed in. The zoom buttons provide the same reach without a drag.
  */
 import { computed, ref } from 'vue'
 
@@ -15,6 +16,7 @@ import { useElementSize } from '@vueuse/core'
 
 import type {
   OverviewColumn,
+  Span,
   TimeField,
   TimelineTrack,
   TimeView,
@@ -45,6 +47,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** The tracks' view moved to stand `offset` pixels into their scale. */
   pan: [offset: number]
+  select: [span: Span]
 }>()
 
 const box = ref<HTMLElement | null>(null)
@@ -77,7 +80,10 @@ const FRAME_LEAST = 8
 
 /** The frame's two ends on the overview, in pixels; one narrower than `FRAME_LEAST` is drawn
     that wide about its start, kept inside the overview. */
+const selection = ref<{ size: number; start: number } | null>(null)
+const full = computed(() => props.view.perMs <= fitPerMs(props.field))
 const frame = computed(() => {
+  if (selection.value) return selection.value
   const shown = shownSpan(props.view, props.field)
   const start = xAt(own.value, shown.start)
   const size = Math.max(xAt(own.value, shown.end) - start, FRAME_LEAST)
@@ -95,27 +101,45 @@ function offsetAt(x: number) {
   return xAt(scaleOf(props.field, props.view), timeAt(own.value, Math.max(0, x)))
 }
 
-let grip: { from: number; pointer: number } | null = null
+let grip: { from: number; pointer: number; select: boolean } | null = null
+
+function position(event: PointerEvent) {
+  const left = box.value?.getBoundingClientRect().left ?? 0
+  return Math.min(measured.value, Math.max(0, event.clientX - left))
+}
 
 function press(event: PointerEvent) {
-  if (event.button !== 0 || !box.value) return
-  const left = box.value.getBoundingClientRect().left
-  const at = event.clientX - left
+  if (event.button !== 0 || !box.value || grip) return
+  const at = position(event)
   const inside = at >= frame.value.start && at <= frame.value.start + frame.value.size
   const start = inside ? frame.value.start : at - frame.value.size / 2
-  if (!inside) emit('pan', offsetAt(start))
-  grip = { from: event.clientX - start, pointer: event.pointerId }
+  const select = full.value || event.shiftKey
+  if (!select && !inside) emit('pan', offsetAt(start))
+  grip = { from: select ? at : at - start, pointer: event.pointerId, select }
   box.value.setPointerCapture(event.pointerId)
   event.preventDefault()
 }
 
 function drag(event: PointerEvent) {
   if (!grip || event.pointerId !== grip.pointer) return
-  emit('pan', offsetAt(event.clientX - grip.from))
+  const at = position(event)
+  if (grip.select) {
+    const size = Math.abs(at - grip.from)
+    selection.value = size >= FRAME_LEAST ? { start: Math.min(at, grip.from), size } : null
+  } else emit('pan', offsetAt(at - grip.from))
 }
 
 function release(event: PointerEvent) {
-  if (grip?.pointer === event.pointerId) grip = null
+  if (grip?.pointer !== event.pointerId) return
+  if (event.type === 'pointerup' && grip.select) {
+    drag(event)
+    if (selection.value) {
+      const { start, size } = selection.value
+      emit('select', { start: timeAt(own.value, start), end: timeAt(own.value, start + size) })
+    }
+  }
+  grip = null
+  selection.value = null
 }
 
 const STEPS: Readonly<Record<string, number>> = {
@@ -147,6 +171,7 @@ function key(event: KeyboardEvent) {
     @pointermove="drag"
     @pointerup="release"
     @pointercancel="release"
+    @lostpointercapture="release"
   >
     <span
       v-for="column in columns"
@@ -171,6 +196,7 @@ function key(event: KeyboardEvent) {
       aria-valuemax="100"
       aria-orientation="horizontal"
       data-region="frame"
+      :class="{ 'overview-select': full || selection }"
       :aria-label="label"
       :aria-valuenow="share"
       :aria-valuetext="valueText"
@@ -228,6 +254,10 @@ function key(event: KeyboardEvent) {
     0 0 0 1px var(--color-surface-recess),
     inset 0 0 0 1px var(--color-surface-recess);
   cursor: grab;
+
+  &.overview-select {
+    cursor: crosshair;
+  }
 
   &:focus-visible {
     outline-offset: calc(-1 * var(--size-focus-ring));

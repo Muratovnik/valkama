@@ -422,7 +422,11 @@ const levelStyle = computed(() => ({
 }
 
 .columns-fit > .level-body {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--level-column-min)), 1fr));
+  /* A host with room for every column can give a longer one more of the remaining space. */
+  grid-template-columns: var(
+    --level-fit-columns,
+    repeat(auto-fit, minmax(min(100%, var(--level-column-min)), 1fr))
+  );
 }
 
 @container (width >= 48rem) {

@@ -4,11 +4,18 @@ import { useI18n } from 'vue-i18n'
 
 import { transcriptDetail } from '@/shared/api/sessionTranscriptApi.ts'
 import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
-import RichText from '@/shared/ui/RichText.vue'
+import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 
-const props = defineProps<{ entry: TranscriptEntry; target: TranscriptTarget; toolName?: string }>()
+const props = defineProps<{
+  entry: TranscriptEntry
+  followsCall: boolean
+  target: TranscriptTarget
+  toolName?: string
+}>()
 const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement] }>()
 const { t, d } = useI18n()
 const opened = ref(false)
@@ -16,6 +23,20 @@ const detail = shallowRef<Awaited<ReturnType<typeof transcriptDetail>> | null>(n
 const failed = ref(false)
 const retry = ref(0)
 const userMessage = computed(() => props.entry.kind === 'user')
+const toolMessage = computed(() => props.entry.kind === 'tool' || props.entry.kind === 'result')
+const adjacentTool = computed(() =>
+  props.followsCall && (!props.entry.name || props.entry.name === props.toolName)
+    ? props.toolName
+    : undefined,
+)
+const speaker = computed(() => {
+  if (adjacentTool.value) return t('transcript.result')
+  const name = props.entry.name || t(`transcript.${props.entry.kind}`)
+  return props.toolName && props.toolName !== name ? `${name} · ${props.toolName}` : name
+})
+const detailLabel = computed(() =>
+  props.entry.kind === 'tool' ? t('transcript.input') : t('transcript.output'),
+)
 const pair = computed(() => props.entry.pair_id?.slice(0, 8))
 const timestamp = computed(() => {
   const value = new Date(props.entry.at ?? '')
@@ -42,39 +63,70 @@ function openChild(event: MouseEvent) {
 <template>
   <li
     class="transcript-row"
-    :class="{ 'user-message': userMessage }"
+    :aria-description="adjacentTool"
+    :class="{
+      'user-message': userMessage,
+      'tool-message': toolMessage,
+    }"
   >
     <div class="transcript-byline">
-      <strong class="transcript-speaker"
-        >{{ entry.name || t(`transcript.${entry.kind}`)
-        }}<template v-if="toolName"> · {{ toolName }}</template></strong
+      <CollapsibleText
+        v-if="toolMessage && speaker.length > 36"
+        class="transcript-speaker"
+        :reset-key="speaker"
+        :lines="1"
+        ><strong>{{ speaker }}</strong></CollapsibleText
       >
+      <strong
+        v-else
+        class="transcript-speaker"
+        >{{ speaker }}</strong
+      >
+      <VButton
+        v-if="entry.child"
+        v-tooltip.name="t('transcript.child')"
+        variant="ghost"
+        size="inline"
+        :aria-label="t('transcript.child')"
+        icon
+        @click="openChild"
+      >
+        <VIcon
+          name="message-square"
+          :size="16"
+        />
+      </VButton>
       <span v-if="pair">#{{ pair }}</span>
       <span v-if="entry.status">{{ t(`transcript.${entry.status}`) }}</span>
       <time
         v-if="timestamp"
+        class="transcript-time"
         :datetime="entry.at"
         >{{ timestamp }}</time
       >
     </div>
-    <RichText
+    <CollapsibleText
       v-if="
         entry.text &&
         (entry.kind === 'user' || entry.kind === 'assistant' || entry.kind === 'subagent')
       "
       class="transcript-text"
-      :source="entry.text"
+      :text="entry.text"
+      :lines="16"
     />
-    <small v-if="entry.truncated">{{ t('transcript.clipped') }}</small>
+    <small v-if="entry.truncated && !detail?.truncated">{{ t('transcript.clipped') }}</small>
     <VDisclosure
       v-if="entry.detail_token"
       v-model:open="opened"
     >
-      <template #summary>{{ t('transcript.output') }}</template>
+      <template #summary>{{ detailLabel }}</template>
       <template v-if="opened">
         <pre
           v-if="detail"
           class="transcript-output"
+          role="region"
+          tabindex="0"
+          :aria-label="detailLabel"
           >{{ detail.text }}</pre>
         <small v-if="detail?.truncated">{{ t('transcript.clipped') }}</small>
         <p
@@ -97,13 +149,6 @@ function openChild(event: MouseEvent) {
         >
       </template>
     </VDisclosure>
-    <VButton
-      v-if="entry.child"
-      variant="text"
-      size="inline"
-      @click="openChild"
-      >{{ t('transcript.child') }}</VButton
-    >
   </li>
 </template>
 <style scoped>
@@ -112,24 +157,35 @@ function openChild(event: MouseEvent) {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   min-width: 0;
-  padding: var(--space-3) var(--space-4);
+  padding-block: var(--space-2);
   overflow-wrap: anywhere;
 
   &.user-message {
+    padding: var(--space-3);
     background: var(--color-surface-sheet);
     border-radius: var(--radius-card);
+  }
+
+  &.tool-message {
+    gap: var(--space-1);
+    padding-block: 0;
   }
 }
 
 .transcript-byline {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
   align-items: baseline;
   color: var(--color-text-muted);
   font: var(--font-note);
 
+  & .transcript-time {
+    margin-inline-start: auto;
+  }
+
   & .transcript-speaker {
+    min-width: 0;
     color: var(--color-text);
   }
 }
@@ -140,12 +196,16 @@ function openChild(event: MouseEvent) {
 
 .transcript-output {
   max-width: 100%;
+  max-height: min(18lh, 38dvh);
   padding: var(--space-3);
   margin: 0;
+  font: var(--font-note);
   font-family: var(--font-family-mono);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   background: var(--color-surface-recess);
+  overflow: auto;
   border-radius: var(--radius-control);
+  scrollbar-gutter: stable;
 }
 </style>

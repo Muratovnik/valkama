@@ -125,8 +125,8 @@ export const OTHER_TITLES = new Map([
     `a side panel's heading: the interface's words, ${ONE_LINE}`,
   ],
   [
-    'widgets/app-nav/components/NavWorkLink.vue {{ title }} in span.nav-row-title.trimmed-word.one-line',
-    `a session's row of the Work list is ${ONE_LINE}; an item's title is drawn through the directive`,
+    'widgets/app-nav/components/NavWorkLink.vue v-slash-breaks="title" in span.nav-row-title',
+    'the session glyph marks a session without a task. The other branch draws a task through v-work-item-title',
   ],
   [
     'widgets/work-item-inspector/components/InspectorActivity.vue {{ title(entry) }} in span.entry-title',

@@ -12,7 +12,7 @@
  * the panel's and not as the window's foot. It is drawn while it is open, and starts empty each
  * time. It is `data-part="folder"`, its Add `add-folder`.
  */
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import {
@@ -23,6 +23,7 @@ import {
 } from '@/features/space-window/spaceDraft.ts'
 import type { SpaceDraft } from '@/features/space-window/spaceDraft.ts'
 
+import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
@@ -33,6 +34,16 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>()
 const draft = defineModel<SpaceDraft>({ required: true })
 const { t } = useI18n()
+
+const folderField = useTemplateRef<{ control: () => HTMLInputElement | null }>('folderField')
+onMounted(() => placeFocus(folderField.value?.control()))
+
+/** Enter inside a project field adds to the draft. Buttons keep their native behavior. */
+function enter(event: KeyboardEvent) {
+  if (event.key !== 'Enter' || event.isComposing) return
+  event.preventDefault()
+  add()
+}
 
 const folder = ref('')
 const name = ref('')
@@ -94,11 +105,13 @@ function add() {
   >
     <legend class="folder-legend">{{ t('spaceWindow.fromFolder') }}</legend>
     <VTextInput
+      ref="folderField"
       autocomplete="off"
       :model-value="folder"
       :label="t('spaceWindow.folder')"
       :hint="t('spaceWindow.folderHint')"
       :spellcheck="false"
+      @keydown="enter"
       @update:model-value="typeFolder"
     />
     <div class="folder-names">
@@ -106,6 +119,7 @@ function add() {
         autocomplete="off"
         :model-value="name"
         :label="t('spaceWindow.projectName')"
+        @keydown="enter"
         @update:model-value="typeName"
       />
       <VTextInput
@@ -114,11 +128,12 @@ function add() {
         :label="t('spaceWindow.projectId')"
         :spellcheck="false"
         :error="idError"
+        @keydown="enter"
         @update:model-value="typeId"
       />
     </div>
     <div class="folder-actions">
-      <VButton @click="emit('close')">{{ t('spaceWindow.cancel') }}</VButton>
+      <VButton @click="emit('close')">{{ t('spaceWindow.cancelAdd') }}</VButton>
       <VButton
         data-part="add-folder"
         :disabled="!ready"

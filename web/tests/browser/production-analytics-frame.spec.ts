@@ -264,9 +264,10 @@ test('another module keeps the frame scrolling it', async ({ page }, info) => {
   await serve(page)
   await page.setViewportSize({ width: 1024, height: 480 })
   await page.goto(serializePlatformRoute({ module_id: 'settings', scope: globalScope }))
-  await expect(page.locator('.module-frame .module-settings')).toBeVisible()
+  await expect(page.locator('.module-frame .module-settings .settings-general')).toBeVisible()
   const before = await scrolling(page)
   await record(info, 'settings frame 1024x480', before)
+  expect(before.document.scrollHeight).toBe(before.document.clientHeight)
   expect(before.frame?.overflowY).toBe('auto')
   expect(before.frame?.scrollHeight).toBeGreaterThan(before.frame?.clientHeight ?? 0)
   await wheelOver(page, '.module-frame', 400)
@@ -279,7 +280,7 @@ test('a section chosen on the rail is the address, and a reload keeps it', async
   const current = rail.locator('[aria-current="page"] .analytics-rail-name')
   // The plain address is the overview.
   await expect(current).toHaveText('Overview')
-  await rail.getByRole('button', { name: 'Model' }).click()
+  await rail.getByRole('button', { name: 'Model', exact: true }).click()
   await expect.poll(() => path(page)).toBe(pageAt({ by: 'model' }))
   await expect(page.locator('.spending-bars h3')).toHaveText('Agent time by model')
   await page.reload()
@@ -287,16 +288,16 @@ test('a section chosen on the rail is the address, and a reload keeps it', async
   await expect(page.locator('.spending-bars h3')).toHaveText('Agent time by model')
 
   // From the keyboard: the task section, named in the address as every dimension is.
-  await rail.getByRole('button', { name: 'Task' }).focus()
+  await rail.getByRole('button', { name: 'Task', exact: true }).focus()
   await page.keyboard.press('Enter')
   await expect.poll(() => path(page)).toBe(pageAt({ by: 'work_item' }))
   await expect(page.locator('.spending-bars h3')).toHaveText('Agent time by task')
 
   // And back to the overview, the plain address, which shows the period at a glance.
-  await rail.getByRole('button', { name: 'Overview' }).focus()
+  await rail.getByRole('button', { name: 'Overview', exact: true }).focus()
   await page.keyboard.press('Enter')
   await expect.poll(() => new URL(page.url()).search).toBe('')
-  await expect(rail.getByRole('button', { name: 'Overview' })).toHaveAttribute(
+  await expect(rail.getByRole('button', { name: 'Overview', exact: true })).toHaveAttribute(
     'aria-current',
     'page',
   )
@@ -345,7 +346,7 @@ test('a phone shows the list or a section, and Back returns to the list', async 
   expect(list.document.scrollHeight).toBe(list.document.clientHeight)
   await page.screenshot(shot(info, 'analytics-frame-list-390.png'))
 
-  await rail.getByRole('button', { name: 'Role' }).click()
+  await rail.getByRole('button', { name: 'Role', exact: true }).click()
   await expect.poll(() => path(page)).toBe(pageAt({ by: 'role', open: 'section' }))
   await expect(rail).toBeHidden()
   await expect(panel.locator('.spending-tiles')).toBeVisible()
@@ -361,7 +362,7 @@ test('a phone shows the list or a section, and Back returns to the list', async 
   await expect.poll(() => path(page)).toBe(pageAt({ by: 'model' }))
   await expect(rail).toBeVisible()
   await expect(panel).toBeHidden()
-  await expect(rail.getByRole('button', { name: 'Model' })).toBeFocused()
+  await expect(rail.getByRole('button', { name: 'Model', exact: true })).toBeFocused()
 
   // Forward and a reload keep the section in place of the list.
   await page.goForward()

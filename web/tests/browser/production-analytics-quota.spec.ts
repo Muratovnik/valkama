@@ -139,6 +139,17 @@ for (const colorScheme of ['light', 'dark'] as const)
       await choose(page, 'quota_five_hour')
       await settled(page)
       await expect(page.locator('.quota-panel h2')).toHaveText('Five hours')
+      // The credits line spans the account. A single window above it needs all
+      // that width too, including where a second window would fit.
+      const work = page.locator('[data-account="Work"]')
+      await expect(work.locator('[data-window]')).toHaveCount(1)
+      await expect(work.locator('.quota-account-others')).toContainText('Usage credits')
+      const windowWidth = await work.locator('[data-window]').evaluate((box) => box.clientWidth)
+      const creditsWidth = await work
+        .locator('.quota-account-others')
+        .evaluate((box) => box.clientWidth)
+      expect(windowWidth).toBeGreaterThan(0)
+      expect(Math.abs(windowWidth - creditsWidth)).toBeLessThanOrEqual(1)
       // What used a window is a block of its own under the readings
       // (`production-analytics-quota-spent.spec.ts`); nothing that says a share names money.
       const shares = await page

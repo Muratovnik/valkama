@@ -50,6 +50,7 @@ const GOAL: WorkItemBrief = {
 }
 
 type Props = {
+  externalProject?: { display_name: string; project_id: string; space_key: string }
   items?: readonly WorkItemBrief[]
   project?: string
   projects?: typeof PROJECTS | null
@@ -154,6 +155,33 @@ describe('the kind of new work', () => {
 })
 
 describe('the project of new work', () => {
+  it('creates in the project’s home unless a parent keeps the task here', async () => {
+    const externalProject = { project_id: 'other-tools', display_name: 'Tools', space_key: 'SIDE' }
+    const props = { projects: PROJECTS, project: externalProject.project_id, externalProject }
+    const standalone = mountComposer(props)
+    expect(await create(standalone)).toMatchObject({ space: 'SIDE', projects: ['other-tools'] })
+    const child = mountComposer(props)
+    await chooseParent(child, 'Parser')
+    expect(await create(child)).toMatchObject({ space: SPACE, projects: ['other-tools'] })
+  })
+
+  it('distinguishes a same-named external project from the local one and sends the chosen id', async () => {
+    const wrapper = mountComposer({
+      projects: PROJECTS,
+      project: 'other-tools',
+      externalProject: { project_id: 'other-tools', display_name: 'Tools', space_key: 'SIDE' },
+    })
+    expect(trigger('Project').textContent?.trim()).toBe('Tools · From SIDE')
+    await choose('Project', 'Tools')
+    expect(await create(wrapper)).toMatchObject({ space: SPACE, projects: ['tools'] })
+  })
+
+  it('shows a project outside the local list before sending its id', async () => {
+    const wrapper = mountComposer({ projects: [], project: 'external-tools' })
+    expect(trigger('Project').textContent?.trim()).toBe('external-tools')
+    expect(await create(wrapper)).toMatchObject({ projects: ['external-tools'] })
+  })
+
   it('starts on the project the workspace stands on, and sends none for the default', async () => {
     mountComposer({ projects: PROJECTS, project: 'main' })
     expect(trigger('Project').textContent?.trim()).toBe('Main')

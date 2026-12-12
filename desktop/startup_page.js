@@ -213,8 +213,12 @@ function renderSkeletonPage(view, navWidth) {
   const c = PAGE_COLORS
   const chosen = Number(navWidth)
   const width = Number.isFinite(chosen) && chosen > 0 ? ` --sk-chosen: ${Math.round(chosen)}px;` : ''
-  const delay = view.title === text.restarting ? 0 : STATUS_DELAY_MS
   const lines = view.lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('')
+  const restarting = view.title === text.restarting
+  const delay = restarting ? 0 : STATUS_DELAY_MS
+  const status = restarting
+    ? `<h1>${escapeHtml(view.title)}</h1>${lines}`
+    : `<svg class="sk-loading-mark" aria-hidden="true" width="56" height="56" viewBox="0 0 96 96"><path d="${MARK_BODY}"/><path d="${MARK_ACCENT}"/></svg>`
   return `<!doctype html>
 <html lang="${view.locale}">
 <head>
@@ -267,17 +271,17 @@ body { overflow: hidden; color: ${c.text}; font: 400 14px/1.5 'Inter Variable', 
 .sk-status { display: grid; gap: 8px; justify-items: center; max-width: 440px; padding: 24px; text-align: center; animation: appear 160ms ease-out ${delay}ms both; }
 @keyframes appear { from { opacity: 0; } }
 h1 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.35; display: flex; align-items: center; gap: 8px; }
-h1::before { content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid ${c.rule}; border-top-color: ${c.info}; animation: spin 0.9s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
+.sk-loading-mark { fill: currentColor; animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.4; } }
 p { margin: 0; color: ${c.muted}; }
 @media (prefers-reduced-motion: reduce) {
   .sk-status { animation-duration: 1ms; }
-  h1::before { animation: none; border-color: ${c.info}; }
+  .sk-loading-mark { animation: none; }
 }
 </style>
 </head>
 <body>
-<main class="sk" role="status" aria-busy="true" aria-label="${escapeHtml(text.status)}">
+<main class="sk" role="status" aria-busy="true" aria-label="${escapeHtml(restarting ? text.status : view.title)}">
 <div class="sk-rail" aria-hidden="true">
 <div class="sk-head"><svg class="sk-mark" width="30" height="30" viewBox="0 0 96 96"><path d="${MARK_BODY}"/><path d="${MARK_ACCENT}"/></svg></div>
 <div class="sk-list"><i class="sk-entry"></i><i class="sk-entry"></i><i class="sk-entry sk-work"></i></div>
@@ -285,7 +289,7 @@ p { margin: 0; color: ${c.muted}; }
 </div>
 <div class="sk-main">
 <div class="sk-bar" aria-hidden="true"><div class="sk-title-row"><i class="sk-title"></i></div><span class="sk-scope"><i class="sk-choice"></i><i class="sk-menu"></i></span></div>
-<div class="sk-panel"><div class="sk-status"><h1>${escapeHtml(view.title)}</h1>${lines}</div></div>
+<div class="sk-panel"><div class="sk-status">${status}</div></div>
 </div>
 </main>
 </body>

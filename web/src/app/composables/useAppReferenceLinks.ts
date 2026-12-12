@@ -6,6 +6,7 @@ import { useReadWorkItemPreview } from '@/entities/work-item/composables/useWork
 
 import { fetchSessionContext } from '@/shared/api/api.ts'
 import { searchGlobalPlanningWorkItems } from '@/shared/api/planningGlobalSearchApi.ts'
+import { coverageIncomplete } from '@/shared/api/planningTarget.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { ShellSpace } from '@/shared/api/platformApiTypes.ts'
 import { sameSpace } from '@/shared/api/platformPlanningRefs.ts'
@@ -93,9 +94,12 @@ export function useAppReferenceLinks(options: {
       if (request.signal.aborted) return
       const entry = found.items.find((candidate) => candidate.item.reference === reference)
       if (entry) options.openTarget(entry.target)
+      else if (coverageIncomplete(found.coverage))
+        options.say(t('textLinks.incomplete', { reference }), 'refused')
       else options.say(t('textLinks.notFound', { reference }), 'refused')
     } catch {
-      if (!request.signal.aborted) options.say(t('textLinks.notFound', { reference }), 'refused')
+      if (!request.signal.aborted)
+        options.say(t('textLinks.lookupFailed', { reference }), 'refused')
     } finally {
       if (resolving === request) resolving = null
     }
@@ -103,6 +107,23 @@ export function useAppReferenceLinks(options: {
 
   provideReferenceLinks((reference) => {
     const { kind, value } = reference
+    if (kind === 'scoped-item') {
+      const { space, href } = reference
+      if (!options.spaces().some((held) => sameSpace(held, space))) return null
+      return {
+        title: t('textLinks.openItem', { reference: value }),
+        href,
+        open: () => {
+          cancelOpening()
+          options.openTarget({
+            reference: value,
+            space_ref: space,
+            writable: options.primaryScope() === space.data_scope_id,
+          })
+        },
+        preview: previewRead(value, [{ space_ref: space }]),
+      }
+    }
     if (kind === 'work-item') {
       const candidates = spaces.value.get(referenceSpaceKey(value))
       return candidates

@@ -17,6 +17,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { requestedShot } from './keptShots.ts'
 import { test } from './test.ts'
+import { heldPlaces, rect } from './timelineMeasurements.ts'
 
 const harness = (kase: string, lang = 'ru') =>
   `/tests/browser/harness.html?surface=timeline&case=${kase}&lang=${lang}`
@@ -75,10 +76,6 @@ async function markEnd(mark: Locator) {
 /** What each element of a set names in one of its data attributes, in order. */
 const named = (set: Locator, key: string) =>
   set.evaluateAll((all, name) => all.map((one) => (one as HTMLElement).dataset[name]), key)
-
-async function rect(locator: Locator) {
-  return (await locator.boundingBox()) ?? { height: 0, width: 0, x: 0, y: 0 }
-}
 
 const stretch = (lane: Locator, index: number) =>
   lane.locator(`rect[data-stretch="${index}"][tabindex]`)
@@ -247,6 +244,34 @@ test.describe('the keyboard', () => {
     await expect.poll(() => markWidth(stretch(lane, 3))).toBeCloseTo(whole.width, 0)
   })
 
+  test('dragging over the whole span selects an interval and the header moves it', async ({
+    page,
+  }) => {
+    await open(page, 'ready')
+    const head = page.locator('[data-region="head"]')
+    const bar = head.locator('[data-region="overview"]')
+    const slider = bar.getByRole('slider')
+    await expect(bar).toBeVisible()
+    const area = await rect(bar)
+    expect(area.width).toBeGreaterThan(0)
+    const y = area.y + area.height / 2
+    await expect.poll(() => widthOf(slider)).toBeCloseTo(area.width, 0)
+    await page.mouse.move(area.x + area.width * 0.25, y)
+    await page.mouse.down()
+    await page.mouse.move(area.x + area.width * 0.65, y, { steps: 5 })
+    await page.mouse.up()
+    await expect.poll(() => widthOf(slider)).toBeLessThan(area.width * 0.5)
+    await expect.poll(() => widthOf(slider)).toBeGreaterThan(area.width * 0.3)
+    const previous = head.getByRole('button', { name: 'Предыдущий интервал' })
+    await expect(previous).toBeEnabled()
+    await previous.click()
+    await expect(slider).toHaveAttribute('aria-valuenow', '0')
+    await slider.press('End')
+    await expect(slider).toHaveAttribute('aria-valuenow', '100')
+    await head.locator('[data-zoom="whole"]').click()
+    await expect.poll(() => widthOf(slider)).toBeCloseTo(area.width, 0)
+  })
+
   test("the overview's frame moves the view to the scope's ends", async ({ page }) => {
     await open(page, 'ready')
     const { lane } = await laneOf(page, 'main')
@@ -336,47 +361,6 @@ test.describe('layouts', () => {
     })
   }
 })
-
-const toHalf = (value = 0) => Math.round(value * 2) / 2
-
-/** The parts a read in progress holds the place of, as it stands loading and once read. */
-const HELD = {
-  lane: [
-    '[data-placeholder="row"] >> nth=0 >> .timeline-placeholder-lane',
-    'tbody tr >> nth=0 >> td',
-  ],
-  overview: ['.timeline-placeholder-overview', '[data-region="overview"]'],
-  rows: ['[data-placeholder="row"]', 'tbody tr[data-id]'],
-} as const
-
-/** How many rows a read in progress holds the place of. */
-const HELD_ROWS = 3
-
-/** Where those parts stand, read or not, to half a pixel: the overview's band whole, the axis's
-    top, where the first row's lane starts and the top of each of the first three rows. */
-async function heldPlaces(page: Page) {
-  const read =
-    (await page.locator('figure[data-state]').getAttribute('data-state')) === 'loading' ? 0 : 1
-  const rows = page.locator(HELD.rows[read])
-  expect(await rows.count()).toBeGreaterThanOrEqual(HELD_ROWS)
-  const [axis, lane, overview] = await Promise.all(
-    ['[data-region="axis"]', HELD.lane[read], HELD.overview[read]].map((part) =>
-      rect(page.locator(part)),
-    ),
-  )
-  const tops = await rows.evaluateAll(
-    (all, count) => all.slice(0, count).map((row) => row.getBoundingClientRect().top),
-    HELD_ROWS,
-  )
-  return {
-    axisTop: toHalf(axis?.y),
-    laneStart: toHalf(lane?.x),
-    overview: [overview?.x, overview?.y, overview?.width, overview?.height].map((value) =>
-      toHalf(value),
-    ),
-    rowTops: tops.map((top) => toHalf(top)),
-  }
-}
 
 test.describe('states', () => {
   test('loading holds the place with empty lanes under the one loading panel', async ({ page }) => {

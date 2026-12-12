@@ -144,7 +144,7 @@ for (const width of [1280, 390]) {
 
     await page.getByRole('combobox', { name: 'Scope', exact: true }).click()
     await page.getByRole('option', { name: 'Goal', exact: true }).click()
-    await page.getByRole('textbox', { name: 'Card references' }).fill('MAIN-401')
+    await page.getByRole('textbox', { name: 'Goal reference' }).fill('MAIN-401')
     await page.getByRole('button', { name: 'Show waits' }).click()
     const table = page.getByRole('table', { name: 'Ranked waits' })
     await expect(table).toBeVisible()

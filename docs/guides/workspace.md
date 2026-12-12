@@ -14,6 +14,23 @@ Server-Sent Events. The question inbox also refreshes every 30 seconds while
 visible and when the window regains focus. What the board shows and how it is
 worked is in [Kanban planning](planning.md).
 
+## Choosing a project
+
+Choose a space in the top bar. **All projects** includes work without a
+project in that space. A project marked **From SIDE**, for example, belongs
+to SIDE. Selecting it filters the current space without switching to SIDE.
+When creating work, check the project in the form. A task for an external
+project opens in that project's home space, shown in the dialog title.
+Choosing a parent keeps the task in its parent's space instead.
+
+In a writable space in the main store, open the gear menu and choose
+**Add project…**. Search for a registered project or choose **New project
+from folder…**. Enter the full local path, check the name and identifier,
+then choose **Add to the space**. The project joins the draft. Select the
+default project and **Save** to apply the changes. Check the source space
+before moving a registered project. If it is the default there and other
+projects remain, choose another default in that space first.
+
 ## Reading reports
 
 - **Decisions** connects events in time order. Sort by another column to
@@ -21,8 +38,9 @@ worked is in [Kanban planning](planning.md).
 - **Volumes** starts with goals when the period has any. Select another
   section to focus on it or show them all to compare. Switching sections
   keeps the current period and filters.
-- In **Analytics**, open the section order controls. Drag by the handle or
-  use the up and down buttons. Valkama remembers the order on this device.
+- In **Analytics**, drag a section by its handle. You can also select the
+  handle with a click, a tap or Enter, then move the section up or down
+  or restore the original order. Valkama remembers the order on this device.
   In **Pauses**, compare request counts in the chart and switch to the
   table for the cache figures.
 

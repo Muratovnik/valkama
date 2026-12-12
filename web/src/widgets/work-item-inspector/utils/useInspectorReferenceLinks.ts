@@ -84,7 +84,8 @@ export function useInspectorReferenceLinks(options: {
   provideReferenceLinks((reference, parent) => {
     if (reference.kind === 'session' && !local()) return null
     if (reference.kind === 'document') return documents(reference)
-    if (reference.kind === 'work-item') return workItem(reference.value, parent(reference))
+    if (reference.kind === 'work-item' && !reference.written)
+      return workItem(reference.value, parent(reference))
     if (reference.kind === 'commit') return written(reference.value)
     if (reference.kind === 'memory') return memory(reference.value)
     return parent(reference)

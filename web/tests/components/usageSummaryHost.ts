@@ -14,7 +14,7 @@ import { provideInspectorUsage } from '@/widgets/work-item-inspector/utils/useIn
 import type { InspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
 
 import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
-import { messages, pluralRules } from '@/shared/i18n/index.ts'
+import { i18n as appI18n, messages, pluralRules } from '@/shared/i18n/index.ts'
 
 const settled = () => Promise.resolve()
 export function mountSummary(
@@ -50,6 +50,10 @@ export function mountSummary(
     locale: options.locale ?? 'en',
     messages,
     pluralRules,
+    datetimeFormats: {
+      en: appI18n.global.getDateTimeFormat('en'),
+      ru: appI18n.global.getDateTimeFormat('ru'),
+    },
   })
   return mount(Host, { attachTo: document.body, global: { plugins: [i18n] } })
 }

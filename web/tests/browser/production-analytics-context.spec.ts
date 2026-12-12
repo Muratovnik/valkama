@@ -282,7 +282,11 @@ test('the notes of runs still read again and of an open session, and their rows'
   await expect(rowsOf(page, 'unattributed').locator('[data-part="detail"]')).toHaveText(
     said.reasons.not_reread,
   )
-  await expect(panelOf(page).locator('[data-note="provisional"]')).toHaveText(said.provisional)
+  await expect(panelOf(page)).not.toContainText(said.provisional)
+  const help = panelOf(page).locator('.level-about-press').first()
+  await help.click()
+  await expect(page.getByRole('tooltip')).toContainText(said.provisional)
+  await page.keyboard.press('Escape')
   await openAll(page)
   const running = panelOf(page).locator('tbody tr[data-role="source"]', {
     has: page.locator('[data-part="detail"]', { hasText: said.running }),
@@ -298,6 +302,9 @@ test('the notes of runs still read again and of an open session, and their rows'
   await expect(panelOf(page).locator('[data-note]')).toHaveCount(0)
   await expect(rowsOf(page, 'class')).toHaveCount(6)
   await expect(running).toHaveCount(0)
+  await help.click()
+  await expect(page.getByRole('tooltip')).toBeVisible()
+  await expect(page.getByRole('tooltip')).not.toContainText(said.provisional)
   await expect(rowsOf(page, 'unattributed').locator('[data-part="detail"]')).toHaveCount(0)
 })
 

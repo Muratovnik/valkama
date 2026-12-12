@@ -46,7 +46,9 @@ export async function serve(page: Page, item: ItemUsage | null, session = sessio
 }
 
 export async function openAgents(page: Page) {
-  const tab = page.locator('.drawer .inspector-tabs').getByRole('tab', { name: /^Agents \d+$/u })
+  const tab = page
+    .locator('.drawer .inspector-tabs')
+    .getByRole('tab', { name: /^(?:Agents|Агенты) \d+$/u })
   await tab.click()
   return page.locator('.drawer .agents')
 }

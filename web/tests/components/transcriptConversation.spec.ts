@@ -85,10 +85,15 @@ it('resumes a retry interrupted by session details and ignores its late answer',
 it('preserves the reader position across earlier pages and new entries and clears replaced data', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   let replaced = false
-  const get = vi.fn(async (url: string) => {
+  const get = vi.fn(async (url: string, init?: RequestInit) => {
     const params = new URL(url, 'http://localhost').searchParams
     if (replaced) return Response.json({ ...page([], null, ''), state: 'reset' })
-    if (params.has('before')) return Response.json(page([message('earlier')], null, 'old-after'))
+    if (params.get('before') === 'oldest')
+      return new Promise<Response>((resolve) => {
+        init?.signal?.addEventListener('abort', () => resolve(Response.json(page([], null, ''))))
+      })
+    if (params.has('before'))
+      return Response.json(page([message('earlier')], 'oldest', 'old-after'))
     if (params.has('after'))
       return Response.json(page([message('recent'), message('new')], null, 'next'))
     return Response.json(page([message('recent')], 'older', 'head'))
@@ -107,7 +112,7 @@ it('preserves the reader position across earlier pages and new entries and clear
       scrollHeight: { get: () => 200 * wrapper.findAll('li').length },
     })
     feed.scrollTop = 6
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('[role="region"]').trigger('scroll')
     await flushPromises()
     expect(wrapper.findAll('li')).toHaveLength(2)
     expect(feed.scrollTop).toBe(206)
@@ -118,13 +123,86 @@ it('preserves the reader position across earlier pages and new entries and clear
     expect(
       get.mock.calls.map(([url]) => new URL(url, 'http://localhost').searchParams.get('after')),
     ).toEqual([null, null, 'head'])
+    feed.scrollTop = 0
+    await wrapper.get('[role="region"]').trigger('scroll')
+    const priorRead = get.mock.calls.at(-1)?.[1]?.signal
+    expect(priorRead?.aborted).toBe(false)
     await wrapper.get('button').trigger('click')
+    expect(priorRead?.aborted).toBe(true)
     expect(feed.scrollTop).toBe(600)
     replaced = true
     await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()
     expect(wrapper.get('[role="status"]').text()).toBe(i18n.global.t('transcript.reset'))
     expect(wrapper.findAll('li')).toHaveLength(0)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('keeps the conversation on a failed prepend and resumes from the same cursor', async () => {
+  let release = (_answer: Response) => {}
+  const delayed = new Promise<Response>((resolve) => {
+    release = resolve
+  })
+  const get = vi
+    .fn<(url: string) => Promise<Response>>()
+    .mockResolvedValueOnce(Response.json(page([message('recent')], 'previous', 'head', false)))
+    .mockReturnValueOnce(delayed)
+    .mockResolvedValueOnce(Response.json(page([message('older')], null, 'mid', false)))
+  vi.stubGlobal('fetch', get)
+  const wrapper = mount(TranscriptConversation, {
+    props: { target: identity, active: true },
+    global: { plugins: [i18n] },
+  })
+  try {
+    await flushPromises()
+    const region = wrapper.get('[role="region"]')
+    Object.defineProperties(region.element, {
+      clientHeight: { value: 200 },
+      scrollHeight: { value: 800 },
+    })
+    await region.trigger('scroll')
+    await region.trigger('scroll')
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('li').text()).toContain('recent')
+    release(new Response('{}', { status: 503 }))
+    await flushPromises()
+    await region.trigger('scroll')
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('li').text()).toContain('recent')
+    const retry = wrapper.get('button')
+    expect(retry.text()).toBe(i18n.global.t('transcript.retry'))
+    await retry.trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('li p').map((p) => p.text())).toEqual(['older', 'recent'])
+    expect(
+      get.mock.calls.map(([url]) => new URL(url, 'http://localhost').searchParams.get('before')),
+    ).toEqual([null, 'previous', 'previous'])
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('fills a short feed without scrolling and stops on a stalled history cursor', async () => {
+  const get = vi
+    .fn<(url: string) => Promise<Response>>()
+    .mockResolvedValueOnce(Response.json(page([message('recent')], 'previous', 'head', false)))
+    .mockResolvedValueOnce(Response.json(page([], 'previous', 'mid', false)))
+  vi.stubGlobal('fetch', get)
+  const wrapper = mount(TranscriptConversation, {
+    props: { target: identity, active: false },
+    global: { plugins: [i18n] },
+  })
+  try {
+    const feed = wrapper.get('[role="region"]')
+    Object.defineProperty(feed.element, 'clientHeight', { value: 300 })
+    expect(get).not.toHaveBeenCalled()
+    await wrapper.setProps({ active: true })
+    await flushPromises()
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('li').text()).toContain('recent')
+    expect(wrapper.get('button').text()).toBe(i18n.global.t('transcript.retry'))
   } finally {
     wrapper.unmount()
   }
@@ -219,7 +297,9 @@ it('bounds a long live tail and keeps the backward cursor of its replacement pag
     }
     expect(first).toBe(2)
     expect(wrapper.findAll('li')).toHaveLength(30)
-    await wrapper.get('button').trigger('click')
+    const region = wrapper.get('[role="region"]')
+    Object.defineProperty(region.element, 'clientHeight', { value: 100 })
+    await region.trigger('scroll')
     await flushPromises()
     expect(before).toBe('start-2')
     expect(wrapper.get('li').text()).toContain('read-back')
@@ -309,15 +389,19 @@ it('matches reversed results to calls on an earlier page by identity', async () 
     await flushPromises()
     expect(wrapper.findAll('li')).toHaveLength(2)
     expect(wrapper.get('li').text()).toContain('#bbbbbbbb')
-    await wrapper.get('button').trigger('click')
+    const region = wrapper.get('[role="region"]')
+    Object.defineProperty(region.element, 'clientHeight', { value: 100 })
+    await region.trigger('scroll')
     await flushPromises()
     const rows = wrapper.findAll('li').map((row) => row.text())
     expect(rows).toHaveLength(4)
     expect(rows[2]).toContain(i18n.global.t('transcript.error'))
+    expect(rows[2]).not.toContain('Search')
+    expect(wrapper.findAll('li')[2]?.attributes('aria-description')).toBe('Search')
     for (const [index, name, pair] of [
       [0, 'Read', '#aaaaaaaa'],
       [1, 'Search', '#bbbbbbbb'],
-      [2, 'Search', '#bbbbbbbb'],
+      [2, i18n.global.t('transcript.result'), '#bbbbbbbb'],
       [3, 'Read', '#aaaaaaaa'],
     ] as const) {
       expect(rows[index]).toContain(name)

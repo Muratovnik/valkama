@@ -124,7 +124,7 @@ export const workItemChainMessages = {
         table: 'Состав {reference}',
         work: 'Работа',
         state: 'Состояние',
-        holder: 'Исполняет',
+        holder: 'Исполнитель',
       },
       stat: {
         total: 'Под корнем',

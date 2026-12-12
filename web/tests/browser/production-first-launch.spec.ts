@@ -305,7 +305,13 @@ for (const size of SIZES) {
         panelChildren: app.querySelector('.sk-panel')?.childElementCount ?? -1,
         entries: app.querySelectorAll('.sk-entry').length,
       }))
-      expect(drawn).toEqual({ children: ['sk'], text: '', panelChildren: 0, entries: 4 })
+      expect(drawn).toEqual({ children: ['sk'], text: '', panelChildren: 1, entries: 4 })
+      const mark = page.locator('.sk-panel > .sk-status > .sk-loading-mark')
+      await expect(mark).toBeVisible()
+      await expect(mark.locator('use')).toHaveAttribute('href', '#startup-symbol')
+      expect(
+        await mark.locator('use').evaluate((node) => node.getBoundingClientRect().width),
+      ).toBeGreaterThan(0)
       // The route release lets the requests proceed. The bundle stays held while the browser
       // applies its stylesheets, including the box sizing the skeleton shares with the shell.
       releaseStyles()
@@ -358,11 +364,13 @@ test('with reduced motion nothing in either skeleton moves', async ({ page }) =>
         .map((animation) => (animation as CSSAnimation).animationName ?? 'animation'),
     )
 
-  // The window's page spins its wait by default, which is what reduced motion stops.
+  // The window's page pulses its mark by default, which is what reduced motion stops.
   const startup = startupPageUrl({ phase: 'starting', locale: 'ru', port: 8642 })
   await page.goto(startup)
   await expect(page.locator('.sk-rail')).toBeVisible()
-  expect(await running()).toContain('spin')
+  await expect(page.locator('.sk-loading-mark')).toBeVisible()
+  await expect(page.getByRole('status')).toHaveAccessibleName('Запускаем Valkama…')
+  expect(await running()).toContain('pulse')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto(startup)
   await expect(page.locator('.sk-rail')).toBeVisible()

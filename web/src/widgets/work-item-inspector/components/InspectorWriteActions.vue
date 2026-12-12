@@ -5,13 +5,8 @@
  * Who holds the item decides it. Nobody: «Взять», unless the item is a goal or a
  * stage, whose work is its tasks, or waits on an open blocker — then the reason stands
  * where the action would, so the head never offers a take its own facts argue
- * against. This client: «Отпустить». Another holder: a takeover, and the host asks
- * once before the override is sent; release on someone else's claim was a button
- * the server refused on every press.
- *
- * A stale claim has nobody behind it, and the server releases it before it
- * takes the claim, so taking it over is an ordinary claim with no override to
- * confirm. A finished item offers nothing.
+ * against. This client: «Отпустить». Taking work from someone else lives
+ * in the card menu. A finished item offers nothing.
  *
  * A refusal of any of these is the host's to show, in the band that stays in
  * view while the card scrolls.
@@ -25,7 +20,7 @@
  * after it comes back: disabling it, or swapping it for the next offer's, dropped focus
  * to the page, and the keyboard reader started the card over.
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { openBlockers } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
@@ -43,21 +38,22 @@ const props = withDefaults(
   defineProps<{
     busy: boolean
     item: WorkItem
+    /** The other copy owns the action at the current scroll position. */
+    inactive?: boolean
     /** Whether a reason stands where there is no action to offer. */
     reasons?: boolean
   }>(),
-  { reasons: true },
+  { inactive: false, reasons: true },
 )
 
 const emit = defineEmits<{
-  'claim': []
-  'release': []
-  'take-over': []
+  claim: []
+  release: []
 }>()
 
 const { t } = useI18n()
 
-type Action = 'claim' | 'release' | 'takeover' | 'stale' | 'container' | 'waiting'
+type Action = 'claim' | 'release' | 'container' | 'waiting'
 
 /** The reference of an open item this one waits on, or null for none. */
 const waitingOn = computed(() => openBlockers(props.item)[0]?.reference ?? null)
@@ -65,10 +61,7 @@ const waitingOn = computed(() => openBlockers(props.item)[0]?.reference ?? null)
 const action = computed<Action | null>(() => {
   const { item } = props
   if (!item.open) return null
-  if (item.claim_ref) {
-    if (isWebAuthor(item.claim_ref)) return 'release'
-    return item.claim_state === 'stale' ? 'stale' : 'takeover'
-  }
+  if (item.claim_ref) return isWebAuthor(item.claim_ref) ? 'release' : null
   if (WORK_ITEM_TREE.isContainer(item)) return 'container'
   return waitingOn.value ? 'waiting' : 'claim'
 })
@@ -91,27 +84,19 @@ const waitingText = computed(() =>
 const containerText = computed(() =>
   t(props.item.kind === 'stage' ? 'workItem.head.stage' : 'workItem.head.goal'),
 )
-/** A stale claim is taken as a plain claim, but it is still a takeover to the reader. */
-const claimLabel = computed(() =>
-  action.value === 'stale' ? t('workItem.lease.takeOver') : t('workItem.claim'),
-)
-const label = computed(() => {
-  if (action.value === 'takeover') return t('workItem.takeOver')
-  return action.value === 'release' ? t('workItem.release') : claimLabel.value
-})
-/**
- * A claim is the action the head offers first, so at rest it reads in the text ink, and a
- * takeover or a release reads in the quiet one. Both are bare until the pointer is on them.
- */
-const claims = computed(() => action.value !== 'takeover' && action.value !== 'release')
+const label = computed(() => t(action.value === 'release' ? 'workItem.release' : 'workItem.claim'))
 /** Absent rather than false, because `aria-disabled="false"` is a claim and not a default. */
 const held = computed(() => props.busy || undefined)
+const claims = computed(() => action.value === 'claim')
+
+/** A scroll must not take focus away. Once Tab moves on, only the visible copy remains. */
+const focused = ref(false)
+const inert = computed(() => props.inactive && !focused.value)
 
 function press() {
   if (props.busy) return
-  if (action.value === 'takeover') emit('take-over')
-  else if (action.value === 'release') emit('release')
-  else emit('claim')
+  if (action.value === 'release') emit('release')
+  else if (action.value === 'claim') emit('claim')
 }
 </script>
 
@@ -157,6 +142,9 @@ function press() {
       variant="text"
       :class="{ 'write-action-claim': claims }"
       :aria-disabled="held"
+      :inert="inert"
+      @blur="focused = false"
+      @focus="focused = true"
       @click="press"
     >
       {{ label }}

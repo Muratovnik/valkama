@@ -1,15 +1,4 @@
-/**
- * The Analytics bar's button that a short bar leaves its icon names itself, in the built app.
- * Where the bar has no room for words, «Refresh» says itself by its icon and keeps its words for
- * a reader, hidden from sight; its hint then names it under it, and none of its words are laid
- * over the icon. At a wide window the words stand beside the icon and the button shows no hint.
- * The filter's field gives up no words to an icon: a short bar gives it its short placeholder.
- *
- * Before, the button had no hint at all: a person who did not know the icon had nothing to read
- * it by. The headings of a section's table, which sort it, say their whole name while
- * they cut it; their template wrote that hint without the directive that draws it, and the built
- * app drew none.
- */
+/** Refresh always names its icon. A clipped table heading still reveals its whole label. */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
@@ -23,9 +12,6 @@ interface Box {
   top: number
 }
 
-/** The bar's buttons that give their words up, with the words each holds. */
-const BUTTONS = [{ control: '.analytics-refresh', words: '.analytics-refresh-words' }] as const
-
 const boxOf = (locator: Locator): Promise<Box> =>
   locator.evaluate((node) => {
     const { bottom, left, right, top } = node.getBoundingClientRect()
@@ -36,13 +22,6 @@ const boxOf = (locator: Locator): Promise<Box> =>
 const overlaps = (one: Box, other: Box) =>
   Math.min(one.right, other.right) - Math.max(one.left, other.left) > 1 &&
   Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > 1
-
-/** Whether `words` are hidden from sight: kept in a box no larger than a pixel. */
-const hiddenWords = (words: Locator) =>
-  words.evaluate((node) => {
-    const { height, width } = node.getBoundingClientRect()
-    return width <= 1 && height <= 1
-  })
 
 /** Rests the pointer on `on`, from a corner of the window, until a hint would have shown. */
 async function rest(page: Page, on: Locator) {
@@ -61,36 +40,20 @@ async function openAt(page: Page, width: number) {
   await openReport(page, width)
 }
 
-test('at 390px, a button the short bar leaves its icon names itself under it', async ({ page }) => {
-  await openAt(page, 390)
-  for (const { control, words } of BUTTONS) {
-    const button = page.locator(control)
-    expect(await hiddenWords(button.locator(words)), `${control}: its words hidden`).toBe(true)
-    const said = await button.locator(words).textContent()
+for (const width of [390, 1440]) {
+  test(`at ${width}px, Refresh names its icon under the button`, async ({ page }) => {
+    await openAt(page, width)
+    const button = page.getByRole('button', { name: 'Refresh', exact: true })
+    await expect(button).toHaveText('')
     await rest(page, button)
-    await expect(page.locator('.whole-text'), `${control}: no words laid over it`).toHaveCount(0)
-    const hint = page.locator('.tooltip-hint')
-    // The hint is its own tooltip and says the button's words once.
-    await expect(hint, control).toHaveAttribute('role', 'tooltip')
-    await expect(hint, control).toHaveText(said?.trim() ?? '')
+    await expect(page.locator('.whole-text')).toHaveCount(0)
+    const hint = page.getByRole('tooltip')
+    await expect(hint).toHaveText('Refresh')
     const [own, shown] = await Promise.all([boxOf(button), boxOf(hint)])
-    expect(overlaps(own, shown), `${control}: over its own button`).toBe(false)
-    expect(shown.top, `${control}: under it`).toBeGreaterThanOrEqual(own.bottom)
-  }
-})
-
-test('at 1440px, where the words stand beside the icons, the buttons show no hint', async ({
-  page,
-}) => {
-  await openAt(page, 1440)
-  for (const { control, words } of BUTTONS) {
-    const button = page.locator(control)
-    expect(await hiddenWords(button.locator(words)), `${control}: its words shown`).toBe(false)
-    await rest(page, button)
-    await expect(page.locator('.whole-text'), control).toHaveCount(0)
-    await expect(page.locator('.tooltip-hint'), control).toHaveCount(0)
-  }
-})
+    expect(overlaps(own, shown)).toBe(false)
+    expect(shown.top).toBeGreaterThanOrEqual(own.bottom)
+  })
+}
 
 test('a table heading that sorts its column says its whole name while it cuts it', async ({
   page,

@@ -4,8 +4,10 @@ import { contextSourceMessages } from '@/shared/i18n/contextSourceMessages.ts'
 export const workItemUsageMessages = {
   en: {
     usage: {
-      work: 'Work on the clock',
-      workTree: 'Work with its contents, on the clock',
+      work: 'Time spent',
+      breakdown: 'Usage breakdown',
+      calculation: 'How usage is calculated',
+      workTree: 'Time spent including subtasks',
       allAgents: 'Agent time',
       cost: 'Cost',
       tokensLabel: 'Tokens',
@@ -14,11 +16,11 @@ export const workItemUsageMessages = {
       noPrice: 'no price',
       onTheSide: 'on the side',
       lineMeaning:
-        'Work on the clock is the time that passed: waiting for a script within a turn counts; waiting for background work after a turn, for a person or a computer that was off does not.',
+        'Time spent includes waiting for a script within a turn. It excludes waiting for background work after a turn, for a person or for a computer to come back online.',
       lineChildren: 'With the work of its items.',
       lineDetails: 'Details are on the Agents tab.',
       parallel:
-        'Agents worked in parallel: Work on the clock is the time that passed, Agent time adds up what each of them spent.',
+        'Agents worked in parallel. Time spent counts overlapping work once. Agent time adds up each agent’s time.',
       costNote:
         'The cost is an estimate at API prices and not a bill: a subscription is priced differently.',
       estimated:
@@ -28,7 +30,7 @@ export const workItemUsageMessages = {
       unpriced: 'The cost is incomplete: no price for {models}.',
       unknownCost: 'The cost is unknown: no price for {models}.',
       processedNote: 'Input, cache writes and output. Reads from the cache are counted apart.',
-      ownRun: 'The session itself',
+      ownRun: 'Main agent',
       wholeSession: 'Whole session',
       background: 'Background',
       noBackground: 'no background',
@@ -41,7 +43,7 @@ export const workItemUsageMessages = {
       accountUnknown: 'Unknown organization',
       accountShare: '{share} of the time',
       accountStart: 'From the start',
-      accountChanges: 'Where the organization changed',
+      accountChanges: 'Organization changes',
       inAnalytics: 'Open in Analytics',
       inAnalyticsOwn: 'Open its own work in Analytics',
       roles: 'Who did the work',
@@ -53,14 +55,14 @@ export const workItemUsageMessages = {
         'Every session that spent on the work or wrote to it, each once. Sessions that only spent on it count too, so this can be more than the sessions the card lists.',
       quota: 'Weekly quota',
       quotaWeek: 'week to {date}',
-      quotaPercent: '≈\u{A0}{percent} of the week',
+      quotaPercent: '{percent} of the week',
       quotaShare:
         'Its share of the account’s cost that week, {share}, times the {used} of the week spent.',
       quotaNoReading: 'No reading of this week says how much of it is spent.',
       quotaNoCost: 'The account’s work that week had no cost.',
       quotaNote:
         'Assumes a quota is spent in proportion to the API price, which no published formula confirms. It leans high: the week’s percent holds work no stretch here records.',
-      quotaUnknown: '≈\u{A0}{share} of its cost is on no account that can be shown.',
+      quotaUnknown: '{share} of the cost has no identified account.',
       context: {
         caption: 'What the context went to',
         captionTree: 'What the context went to, with the contents',
@@ -78,8 +80,10 @@ export const workItemUsageMessages = {
   },
   ru: {
     usage: {
-      work: 'Работа по часам',
-      workTree: 'Работа вместе с составом, по часам',
+      work: 'Затраченное время',
+      breakdown: 'Разбивка расходов',
+      calculation: 'Как считали показатели',
+      workTree: 'Затраченное время с подзадачами',
       allAgents: 'Время агентов',
       cost: 'Стоимость',
       tokensLabel: 'Токены',
@@ -88,11 +92,11 @@ export const workItemUsageMessages = {
       noPrice: 'нет цены',
       onTheSide: 'попутно',
       lineMeaning:
-        'Работа по часам — прошедшее время: ожидание скриптов внутри хода входит; ожидание фоновой работы после конца хода, человека и выключенный компьютер не входят.',
+        'В затраченное время входит ожидание скриптов в ходе работы. Паузы до ответа человека, время при выключенном компьютере и ожидание фоновой работы после завершения хода не учитываются.',
       lineChildren: 'Вместе с работой над составом.',
       lineDetails: 'Подробности на вкладке «Агенты».',
       parallel:
-        'Агенты работали параллельно: «Работа по часам» — прошедшее время, «Время агентов» — сумма времени каждого.',
+        'Агенты работали параллельно. В «Затраченном времени» общие минуты учтены один раз. «Время агентов» складывается из времени каждого.',
       costNote: 'Стоимость — оценка по ценам API, а не счёт: подписка оплачивается иначе.',
       estimated:
         'Время — оценка: история восстановлена из транскриптов, живых отметок времени за ней нет.',
@@ -101,7 +105,7 @@ export const workItemUsageMessages = {
       unpriced: 'Стоимость неполная: нет цены у {models}.',
       unknownCost: 'Стоимость неизвестна: нет цены у {models}.',
       processedNote: 'Ввод, запись в кэш и вывод. Чтение из кэша считается отдельно.',
-      ownRun: 'Сама сессия',
+      ownRun: 'Основной агент',
       wholeSession: 'Вся сессия',
       background: 'Фон',
       noBackground: 'нет фона',
@@ -114,7 +118,7 @@ export const workItemUsageMessages = {
       accountUnknown: 'Неизвестная организация',
       accountShare: '{share} времени',
       accountStart: 'С начала',
-      accountChanges: 'Где сменилась организация',
+      accountChanges: 'Смена организаций',
       inAnalytics: 'Открыть в аналитике',
       inAnalyticsOwn: 'Открыть в аналитике свою работу',
       roles: 'Кто работал',
@@ -123,21 +127,20 @@ export const workItemUsageMessages = {
       classUnknown: 'класс запуска неизвестен',
       sessions: 'Сессии',
       sessionsNote:
-        'Каждая сессия, которая тратила на работу или писала в неё, по одному разу. Считаются и сессии, которые только тратили, поэтому число может быть больше списка сессий в карточке.',
+        'Учтены все сессии, в которых были расходы по задаче или записи в ней. Сессии без записей могут отсутствовать в списке.',
       quota: 'Недельная квота',
       quotaWeek: 'неделя до {date}',
-      quotaPercent: '≈\u{A0}{percent} недели',
+      quotaPercent: '{percent} недели',
       quotaShare:
-        'Её доля в цене работы аккаунта за неделю, {share}, умноженная на израсходованные {used} недели.',
-      quotaNoReading: 'Ни одно чтение этой недели не говорит, сколько её израсходовано.',
+        'Доля задачи в расходах аккаунта за неделю — {share}. Всего потрачено {used} недельной квоты.',
+      quotaNoReading: 'Нет данных о расходе квоты за эту неделю.',
       quotaNoCost: 'Работа аккаунта на этой неделе ничего не стоила.',
       quotaNote:
-        'Считается, что квота тратится пропорционально цене по API; опубликованной формулы, которая это подтверждает, нет. Число завышено: процент недели включает работу, которой здесь нет.',
-      quotaUnknown:
-        '≈\u{A0}{share} её цены приходится на работу без аккаунта, который можно показать.',
+        'Расход квоты оценён по стоимости API. Формула расчёта не опубликована. Оценка может быть завышена, если часть работы за неделю не попала в отчёт.',
+      quotaUnknown: '{share} стоимости не удалось связать с аккаунтом.',
       context: {
         caption: 'На что ушёл контекст',
-        captionTree: 'На что ушёл контекст, с содержимым',
+        captionTree: 'Контекст задачи и подзадач',
         under: '<\u{A0}{percent}',
         rest: 'Остальное',
         unattributed: 'Не разнесено',

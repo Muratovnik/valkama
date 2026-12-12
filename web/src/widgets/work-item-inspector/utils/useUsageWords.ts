@@ -64,6 +64,20 @@ export function useUsageWords() {
     return `${ESTIMATE}${money(usd)}${incomplete ? INCOMPLETE : ''}`
   }
 
+  /** Percentage points, not a ratio. A share that rounds to an endpoint must not look
+   * absent or complete. A weekly reading can go past 100. As for cost, a bound
+   * replaces the approximation sign. */
+  function usagePercent(points: number, kind: 'time' | 'quota' | 'factor'): string {
+    const formatter = new Intl.NumberFormat(locale.value, {
+      style: 'percent',
+      maximumFractionDigits: kind === 'time' && points >= 1 && points <= 99 ? 0 : 1,
+    })
+    if (points > 0 && points < 0.1) return `<\u{A0}${formatter.format(0.001)}`
+    if (points > 99.9 && points < 100) return `>\u{A0}${formatter.format(0.999)}`
+    if (points > 100 && points < 100.1) return `>\u{A0}${formatter.format(1)}`
+    return `${kind === 'quota' ? ESTIMATE : ''}${formatter.format(points / 100)}`
+  }
+
   /** The tokens processed anew with their word; empty when no request reported any. */
   function tokens(spent: UsageTokens): string {
     const anew = tokensAnew(spent)
@@ -159,5 +173,6 @@ export function useUsageWords() {
     time,
     tokenFigure,
     tokens,
+    usagePercent,
   }
 }

@@ -135,19 +135,20 @@ function refresh() {
         :options="points"
         @update:model-value="choosePoint"
       />
-      <template #end="{ short }">
+      <template #end>
         <VButton
-          v-tooltip.clipped="t('decisions.refresh')"
+          v-tooltip.name="t('decisions.refresh')"
           class="decisions-refresh"
           size="compact"
-          :class="{ 'decisions-refresh-short': short }"
+          :aria-label="t('decisions.refresh')"
+          :disabled="read.pending.value"
+          icon
           @click="refresh"
         >
           <VIcon
             name="refresh"
             :size="16"
           />
-          <span class="decisions-refresh-words">{{ t('decisions.refresh') }}</span>
         </VButton>
       </template>
     </PeriodBar>
@@ -236,15 +237,5 @@ function refresh() {
   .decisions-refresh {
     grid-area: 2 / 4 / 3 / 5;
   }
-}
-
-/* A short bar says the refresh by its icon; its words stay for assistive technology. */
-.decisions-refresh-short .decisions-refresh-words {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  white-space: nowrap;
-  overflow: hidden;
-  clip-path: inset(50%);
 }
 </style>

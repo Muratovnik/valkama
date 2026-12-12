@@ -268,19 +268,20 @@ function refresh() {
           @update:model-value="chooseLabel"
         />
       </div>
-      <template #end="{ short }">
+      <template #end>
         <VButton
-          v-tooltip.clipped="t('volumes.refresh')"
+          v-tooltip.name="t('volumes.refresh')"
           class="volumes-refresh"
           size="compact"
-          :class="{ 'volumes-refresh-short': short }"
+          :aria-label="t('volumes.refresh')"
+          :disabled="read.pending.value"
+          icon
           @click="refresh"
         >
           <VIcon
             name="refresh"
             :size="16"
           />
-          <span class="volumes-refresh-words">{{ t('volumes.refresh') }}</span>
         </VButton>
       </template>
     </PeriodBar>
@@ -426,15 +427,5 @@ function refresh() {
   .volumes-refresh {
     grid-area: 2 / 4 / 3 / 5;
   }
-}
-
-/* A short bar says the refresh by its icon; its words stay for assistive technology. */
-.volumes-refresh-short .volumes-refresh-words {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  white-space: nowrap;
-  overflow: hidden;
-  clip-path: inset(50%);
 }
 </style>

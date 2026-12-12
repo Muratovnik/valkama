@@ -311,7 +311,7 @@ describe('WorkItemInspector resource state', () => {
     { terminal: true, writable: true, holder: 'claude', action: [] },
     { terminal: true, writable: true, holder: '', action: [] },
     { terminal: true, writable: false, holder: 'claude', action: [] },
-    { terminal: false, writable: true, holder: 'claude', action: ['Take over'] },
+    { terminal: false, writable: true, holder: 'claude', action: [] },
     { terminal: false, writable: true, holder: 'user', action: ['Release'] },
     { terminal: false, writable: true, holder: '', action: ['Claim'] },
     { terminal: false, writable: false, holder: 'claude', action: [] },

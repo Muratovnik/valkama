@@ -45,6 +45,9 @@ export function usePlanningReferenceLinks(
       toValue(model) !== null &&
       referenceSpaceKey(reference.value) === bound.space_key
     if (!owned) return parent(reference)
+    // Explicit /open addresses look in the primary store first, even on an attached board.
+    if (reference.written && (!toValue(writable) || !held.value.has(reference.value)))
+      return parent(reference)
     if (!held.value.has(reference.value)) return null
     const target = { space_ref: bound, reference: reference.value, writable: toValue(writable) }
     return {

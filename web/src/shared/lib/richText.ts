@@ -35,7 +35,9 @@ import { Lexer } from 'marked'
 import type { Token, Tokens } from 'marked'
 
 import { servedImage } from '@/shared/lib/pastedImages.ts'
+import { frontMatter, lineBreaks, placeOf } from '@/shared/lib/richDocumentSource.ts'
 import {
+  addressedItem,
   crossesEscape,
   documentLink,
   splitIdentifiers,
@@ -130,17 +132,30 @@ export function safeHref(href: string): string | null {
   }
 }
 
+function referenceNode(reference: TextReference, code: boolean): RichInline {
+  const node = { kind: 'reference', code, reference } as const
+  return 'written' in reference && reference.written
+    ? { ...node, caption: [{ kind: 'text', text: reference.written }] }
+    : node
+}
+
 function runNodes(runs: readonly TextRun[]): RichInline[] {
-  return runs.map((run) =>
-    typeof run === 'string'
-      ? { kind: 'text', text: run }
-      : { kind: 'reference', reference: run, code: false },
-  )
+  return runs.map((run) => {
+    return typeof run === 'string' ? { kind: 'text', text: run } : referenceNode(run, false)
+  })
 }
 
 /** Plain text with its candidate references cut out; `around` is what the lexer cut off it. */
 function textRuns(text: string, around?: Around): RichInline[] {
   return runNodes(splitReferences(text, around))
+}
+
+function codeSpan(text: string, inLink: boolean): RichInline {
+  if (!inLink) {
+    const reference = addressedItem(text) ?? wholeReference(text) ?? wholeDocument(text)
+    if (reference) return referenceNode(reference, true)
+  }
+  return { kind: 'code', text }
 }
 
 const ESCAPED = /\\([!-/:-@[-`{-~])/gu
@@ -163,7 +178,7 @@ function pathsAcrossEscapes(tokens: readonly Token[], outside: Around): RichInli
       nodes.push(...textRuns(around.replaceAll(ESCAPED, '$1')), ...runNodes([run]))
       around = ''
     } else {
-      around += typeof run === 'string' ? run : run.value
+      around += typeof run === 'string' ? run : ('written' in run && run.written) || run.value
     }
   }
   return [...nodes, ...textRuns(around.replaceAll(ESCAPED, '$1'))]
@@ -241,11 +256,7 @@ function inline(
       return []
     }
     case 'codespan': {
-      const value = (token as Tokens.Codespan).text
-      const reference = inLink ? null : (wholeReference(value) ?? wholeDocument(value))
-      return [
-        reference ? { kind: 'reference', reference, code: true } : { kind: 'code', text: value },
-      ]
+      return [codeSpan((token as Tokens.Codespan).text, inLink)]
     }
     case 'br': {
       return [{ kind: 'break' }]
@@ -302,6 +313,8 @@ function link(
   const sha256 = token.type === 'image' && !reading && !inLink && servedImage(token.href)
   if (sha256) return [{ kind: 'image', sha256, children: token.text ? children : [] }]
   const href = safeHref(token.href)
+  const item = inLink ? null : addressedItem(href ?? token.href)
+  if (item) return [{ kind: 'reference', caption: children, code: false, reference: item }]
   if (href !== null && !inLink) return [{ kind: 'link', href, children }]
   const reference = inLink ? null : documentLink(writtenAddress(token), reading?.from)
   if (reference) return [{ kind: 'reference', caption: children, code: false, reference }]
@@ -424,41 +437,6 @@ export function parseRichText(source: string): RichBlock[] {
 /** A markdown text that must stay on its line, such as a label or a short preview. */
 export function parseRichInline(source: string): RichInline[] {
   return inlines(Lexer.lexInline(source, { gfm: true, breaks: true }), null)
-}
-
-/**
- * The front matter a file opens with, and the Markdown after it. The rule VS Code
- * and micromark share: line 0, no indent, exactly `---` before any trailing
- * spaces, and a closing `---`, which `...` is not. Without one it is Markdown.
- * The lines are counted after the same normalising the lexer does.
- */
-function frontMatter(source: string): { body: string; facts: string[]; lines: number } {
-  const body = source.replaceAll(/\r\n|\r/gu, '\n')
-  const lines = body.split('\n')
-  const opens = lines[0]?.trimEnd() === '---'
-  const close = opens ? lines.findIndex((line, index) => index > 0 && line.trimEnd() === '---') : -1
-  if (close === -1) return { body, facts: [], lines: 0 }
-  return {
-    body: lines.slice(close + 1).join('\n'),
-    facts: lines.slice(1, close).filter((line) => line.trim()),
-    lines: close + 1,
-  }
-}
-
-function lineBreaks(text: string): number {
-  return text.split('\n').length - 1
-}
-
-/**
- * Where a top token stands, reading on from `cursor`. Together the tokens' `raw`
- * is the normalised text but for one thing: the lexer keeps no token for a link
- * definition that repeats an earlier one, so its lines are skipped to the next
- * line start that holds what comes after.
- */
-function placeOf(body: string, raw: string, cursor: number): number {
-  if (body.startsWith(raw, cursor)) return cursor
-  const after = body.indexOf(`\n${raw}`, cursor)
-  return after === -1 ? cursor : after + 1
 }
 
 /**

@@ -118,6 +118,7 @@ defineExpose({ createPlace, openCardId, openComposer, refresh })
     @connection="(state) => emit('connection', state)"
     @entity="(entity) => emit('entity', entity)"
     @find="(text) => emit('find', text)"
+    @go="(next) => emit('go', next)"
     @state="(state) => emit('state', state)"
     @notice="(message) => emit('notice', message)"
     @open-space="(space) => emit('open-space', space)"

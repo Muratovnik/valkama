@@ -5,9 +5,7 @@
  * the most of either way, each its name on a line of its own and under it an arrow, the amount in
  * the measure's own units, «+6 h 11 min», and words where a side had nothing at all, «Nothing
  * before», beside the amount or, where they do not fit there, whole on a line of their own under
- * it. Two lines an entry and four entries stand as high as a card's five rows, so the name has the
- * card's whole width; an entry whose words take their own line is three, and the card may then
- * stand taller than the others of its row, which grows with it. Work on no task is among them, by
+ * it. Each name has the card's whole width. An entry's third line, where needed, grows the card. Work on no task is among them, by
  * its name, as it is a large part of what a period spends. Narrowed to accounts, a task whose work
  * on no account of their organizations outweighed their own before moved by nothing anybody can
  * say (`LineChange`), and is not among them. The arrow says the way; the headings of the ways are for a screen reader.
@@ -223,11 +221,11 @@ function pressAside(key: string, event: MouseEvent) {
               <span
                 v-if="line.runs"
                 v-text-runs="line.runs"
-                class="overview-changes-name one-line"
+                class="overview-changes-name two-lines"
               />
               <span
                 v-else
-                class="overview-changes-name one-line"
+                class="overview-changes-name two-lines"
                 >{{ line.name }}</span
               >
               <span class="overview-changes-by">
@@ -286,17 +284,17 @@ function pressAside(key: string, event: MouseEvent) {
   list-style: none;
 }
 
-/* An entry: the name on its line, cut to it, and under it the arrow, the amount in tabular
+/* An entry: the name on up to two lines, and under it the arrow, the amount in tabular
    figures and the words for a side with nothing, which go whole onto a line of their own when
    they do not fit beside the amount: the line wraps rather than cut them. A control
-   is the line it stands for, across the card's width and as tall as its two lines: a button's
-   floor of a control's row made work with no task a pixel taller than a task's link, and the card
-   taller than a card of five rows. */
+   takes the same inset as a ranked task, so the name starts level with the heading and a
+   change is closer to its own name than to the next one. */
 .overview-changes-line {
   display: grid;
-  inline-size: 100%;
+  inline-size: calc(100% + 2 * var(--space-fill-inset));
   min-block-size: 0;
-  padding: 0 var(--space-2);
+  padding: var(--space-1) var(--space-fill-inset);
+  margin-inline: calc(-1 * var(--space-fill-inset));
   border: 0;
   color: var(--color-text);
   font: var(--font-detail);
@@ -321,6 +319,19 @@ function pressAside(key: string, event: MouseEvent) {
         text-decoration-color: currentcolor;
       }
     }
+  }
+}
+
+/* Paired cards have space under the four changes beside five ranked tasks.
+   In a single row of four cards, expanding that row would take space from the chart. */
+.overview-changes-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@container (width >= 71rem) {
+  .overview-changes-name {
+    -webkit-line-clamp: 1;
   }
 }
 

@@ -90,6 +90,10 @@ describe('MCP activity', () => {
     async (locale) => {
       i18n.global.locale.value = locale
       let response = structuredClone(envelope)
+      response.activity.tools = [
+        { tool: 'add_note', writes: 2 },
+        { tool: 'move_item', writes: 1 },
+      ]
       vi.stubGlobal(
         'fetch',
         vi.fn(async () => Response.json(response)),
@@ -103,6 +107,11 @@ describe('MCP activity', () => {
             .findAll('dd')
             .map((row) => row.text()),
         ).toEqual(['3', '1', '1', '1', '1', '0', '1', '0 / 1'])
+        const bars = () =>
+          part
+            .findAll<HTMLElement>('[data-part="tool-writes"]')
+            .map((bar) => bar.element.style.inlineSize)
+        expect(bars()).toEqual(['100%', '50%'])
         expect(part.text()).toContain(messages[locale].mcpActivity.noSession)
         expect(part.text()).toContain(messages[locale].mcpActivity.noItem)
         expect(part.text()).toContain(messages[locale].mcpActivity.noUsage)
@@ -128,6 +137,7 @@ describe('MCP activity', () => {
             .findAll('dd')
             .map((row) => row.text()),
         ).toEqual(['3', '1', '1', '1', '0', '0', '1', '1 / 1'])
+        expect(bars()).toEqual(['100%'])
         expect(part.text()).toContain(messages[locale].mcpActivity.usage)
         response.activity.rows[0].pairs = 2
         response.activity.rows[0].partial_sessions = 1

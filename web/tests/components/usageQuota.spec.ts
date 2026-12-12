@@ -77,9 +77,11 @@ describe('the sessions and the quota of an item’s work', () => {
       ['—', 'The account’s work that week had no cost.'],
     ])
     const text = document.body.textContent
-    expect(text).toContain('Assumes a quota is spent in proportion to the API price')
+    const hint = document.querySelector('.usage-quota-caption')
+    expect(hint?.textContent).toContain('Assumes a quota is spent in proportion to the API price')
+    expect(text).toContain('Weekly quota')
     expect(document.querySelector('[data-part="unknown"]')?.textContent.trim()).toBe(
-      '≈\u{A0}10% of its cost is on no account that can be shown.',
+      '≈\u{A0}10% of the cost has no identified account.',
     )
   })
 
@@ -87,6 +89,36 @@ describe('the sessions and the quota of an item’s work', () => {
     mountSummary(usage, { locale: 'ru' })
     await flushPromises()
     expect(weeks()[0]?.[0]).toBe('≈\u{A0}10\u{A0}% недели')
+  })
+
+  it('keeps tiny nonzero shares and distinguishes overspending from a full week', async () => {
+    const sample = [0, 0.01, 0.1, 99.99, 100, 100.01, 120.5].map((used, index) =>
+      week(`week:2030-0${9 - index}-11T09:00Z`, `2030-0${9 - index}-11T09:00:00Z`, 1, used),
+    )
+    sample.push(week('week:2030-03-04T09:00Z', '2030-03-04T09:00:00Z', 0.0001, 10))
+    mountSummary(
+      validateItemUsageAnswer(
+        usageAnswer(
+          richUsage({
+            quota: { weeks: sample, unknown_share: 0.0001 },
+          }),
+        ),
+      ),
+    )
+    await flushPromises()
+    expect(weeks().map(([text]) => text?.replaceAll(/\s+/gu, ' '))).toEqual([
+      '≈ 0% of the week',
+      '< 0.1% of the week',
+      '≈ 0.1% of the week',
+      '> 99.9% of the week',
+      '≈ 100% of the week',
+      '> 100% of the week',
+      '≈ 120.5% of the week',
+      '< 0.1% of the week',
+    ])
+    expect(
+      document.querySelector('[data-part="unknown"]')?.textContent.replaceAll(/\s+/gu, ' '),
+    ).toBe('< 0.1% of the cost has no identified account.')
   })
 
   it('draws no quota for work on no week', async () => {

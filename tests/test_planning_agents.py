@@ -12,13 +12,14 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import sqlite3
 import tempfile
 import unittest
 from datetime import UTC, datetime
 from unittest import mock
 
-from server import mcp_surface, store
+from server import http_surface, mcp_surface, store
 from server.hooks import ingest, normalize
 from server.planning import agents, calls, service
 
@@ -460,6 +461,51 @@ class RowFactsTests(AgentsCase):
         found = self.one()
         self.assertEqual("2026-10-31T10:30:15Z", found["last_activity_at"])
         self.assertEqual("2026-10-31T10:05:00Z", found["started_at"])
+
+    def test_the_stream_detects_a_recent_file_write_without_another_hook(self) -> None:
+        self.known_transcript()
+        self.started(5)
+        with mock.patch.object(agents, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime.fromisoformat(at(31))
+            before = agents.signal(self.conn)
+            self.agent_file(30)
+            self.assertEqual("2026-10-31T10:30:00Z", self.one()["last_activity_at"])
+            changed = agents.signal(self.conn)
+            self.assertNotEqual(before, changed)
+            self.assertEqual(changed, agents.signal(self.conn))
+            self.stopped(32)
+            stopped = agents.signal(self.conn)
+            self.agent_file(33)
+            self.assertEqual(stopped, agents.signal(self.conn))
+
+    def test_a_file_only_change_sends_one_agent_event_on_a_quiet_stream(self) -> None:
+        self.known_transcript()
+        self.started(5)
+        self.conn.commit()
+        handler = mock.Mock(headers={})
+        handler._open_store.return_value = store.connect()
+        ticks = iter([0, 1, 2])
+
+        def wait(*, timeout: float) -> None:
+            tick = next(ticks, None)
+            if tick is None:
+                raise BrokenPipeError
+            if tick == 1:
+                self.agent_file(30)
+            raise queue.Empty
+
+        with (
+            mock.patch.object(agents, "datetime", wraps=datetime) as clock,
+            mock.patch.object(http_surface, "AGENT_FILE_SECONDS", 0.0),
+            mock.patch.object(http_surface.watchers, "WATCHERS") as watchers,
+        ):
+            clock.now.return_value = datetime.fromisoformat(at(31))
+            watchers.subscribe.return_value.get.side_effect = wait
+            http_surface.Handler._stream_events(handler, "AG")
+        frames = b"".join(call.args[0] for call in handler.wfile.write.call_args_list)
+        self.assertEqual(1, frames.count(b"event: agents"))
+        calls = handler.wfile.write.call_args_list
+        self.assertEqual(1, sum(call.args[0].startswith(b"id:") for call in calls))
 
     def test_an_older_transcript_file_does_not_move_the_activity_back(self) -> None:
         self.known_transcript()

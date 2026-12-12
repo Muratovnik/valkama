@@ -19,7 +19,7 @@
  * it. What a state's column stands in across — the open column, the strip, the head over the
  * lanes — carries `data-column-track` with the state's id.
  */
-import { computed, nextTick, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import WorkItemColumn from '@/widgets/work-item-views/components/WorkItemColumn.vue'
@@ -30,6 +30,7 @@ import { useColumnFit } from '@/widgets/work-item-views/composables/useColumnFit
 import { useColumnFolds } from '@/widgets/work-item-views/composables/useColumnFolds.ts'
 import {
   byState,
+  COLUMN_FLOOR,
   FOLDED_COLUMN,
   standsAsTile,
   terminalLast,
@@ -162,11 +163,35 @@ const dragging = ref(false)
 const root = ref<HTMLElement | null>(null)
 /** Flat, the board is its own scroller and its own track; grouped, the lanes size theirs. */
 const flatRoot = computed(() => (grouped.value ? null : root.value))
-const { columnWidth } = useColumnFit(
+const { columnWidth, measured } = useColumnFit(
   flatRoot,
   flatRoot,
   () => columns.value.length,
   () => foldable.value.size > 0,
+)
+
+// When only one column fits the first may look like an empty board. Reveal work
+// on the first measured layout only. Later resizes, filters and live reads must
+// leave a swipe back to an empty drop target alone.
+let openedSpace: string | undefined
+watch(
+  [flatRoot, () => props.spaceId, measured],
+  ([board, space, { available, gap, width }]) => {
+    if (!board || width === null || openedSpace === space) return
+    openedSpace = space
+    if (
+      available >= 2 * COLUMN_FLOOR + gap ||
+      board.scrollLeft ||
+      board.contains(document.activeElement)
+    )
+      return
+
+    const first = columns.value.find(({ items, state }) => items.length && !isFolded(state))
+    if (!first || first === columns.value[0]) return
+    const target = board.querySelector(`[data-column-track="${first.state.state_id}"]`)
+    if (target) showAcross(target)
+  },
+  { flush: 'post' },
 )
 
 /**

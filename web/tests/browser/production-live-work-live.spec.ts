@@ -1,12 +1,12 @@
 /**
  * The list of work going on now follows running work at a glance: in each space what a
  * session is working on or has waited at for a short while, items and sessions in one run,
- * the one changed last first, each on two lines, the second saying the state, how long and
+ * the one changed last first, each with a title above the state, how long and
  * the goal; three folded rows for the rest, each opening in place; the pinned items in a
  * group of their own; and the sessions under no space after the spaces.
  *
  * Measured on the rail at 1280 and in the phone's panel at 390, in English and in Russian:
- * every word keeps one line; a row of one line is as tall as it was (28 on the rail, 44 on a
+ * a title at work may wrap once. A row of one line is as tall as it was (28 on the rail, 44 on a
  * phone) and a row of two lines has the same first line; every sign stands at one x, the
  * second line starts where the title does, and opening a fold moves nothing above it.
  */
@@ -142,7 +142,9 @@ function measure(list: Locator) {
         const left = (selector: string) =>
           node.querySelector(selector)?.getBoundingClientRect().left ?? Number.NaN
         const sign = node.querySelector('.nav-row-lead .session-sign')?.getBoundingClientRect()
-        const title = node.querySelector('.nav-row-title')?.getBoundingClientRect()
+        const label = node.querySelector('.nav-row-title')
+        const title = label?.getBoundingClientRect()
+        const leading = label ? Number.parseFloat(getComputedStyle(label).lineHeight) : 0
         return {
           key:
             node.querySelector('.nav-row-glyph') === null
@@ -161,7 +163,7 @@ function measure(list: Locator) {
           title: left('.nav-row-words'),
           detail: left('.nav-row-detail'),
           center: sign ? sign.left + sign.width / 2 : Number.NaN,
-          firstLine: title ? title.top + title.height / 2 - box.top : Number.NaN,
+          firstLine: title ? title.top + Math.min(title.height, leading) / 2 - box.top : Number.NaN,
         }
       }),
   ) as Promise<Line[]>
@@ -170,7 +172,7 @@ function measure(list: Locator) {
 const near = (one: number, other: number, label: string) =>
   expect(Math.abs(one - other), label).toBeLessThanOrEqual(0.5)
 
-/** Every word on one line; a row of one line as tall as before, a row of two with the same
+/** Every text block inside one box. A compact row as tall as before, a live row with the same
  * first line; every sign at one x, every title at one x and every second line under its title. */
 function holdsTheGrid(lines: Line[], rowHeight: number) {
   const rows = lines.filter((line) => !Number.isNaN(line.title))
@@ -225,6 +227,44 @@ async function openPanel(page: Page) {
   await page.evaluate(() => document.fonts.ready)
   return panel.locator('.side-panel-body')
 }
+
+test('a live title uses two lines and is read whole from the keyboard without moving its neighbours', async ({
+  page,
+}) => {
+  const list = await openRail(page)
+  const row = list.locator('.nav-row', { has: page.locator('[aria-label^="MAIN-12 "]') })
+  const link = row.locator('.nav-row-link')
+  const title = row.locator('.nav-row-title')
+  const text = 'Answer a review in one form from the phone and the desktop app alike'
+  await expect(title).toHaveText(text)
+  const layout = () =>
+    row.evaluate((node) => {
+      const name = node.querySelector('.nav-row-title')
+      const status = node.querySelector('.nav-row-detail')
+      if (!name || !status) throw new Error('missing active title or status')
+      const box = name.getBoundingClientRect()
+      return {
+        lines: box.height / Number.parseFloat(getComputedStyle(name).lineHeight),
+        cut: name.scrollHeight > name.clientHeight + 1,
+        clear: status.getBoundingClientRect().top >= box.bottom,
+        height: node.getBoundingClientRect().height,
+      }
+    })
+  const rest = await layout()
+  expect(rest.lines).toBeCloseTo(2, 1)
+  expect(rest.cut).toBe(true)
+  expect(rest.clear).toBe(true)
+  const neighbour = list.locator('.nav-row', { has: page.locator('[aria-label^="MAIN-5 "]') })
+  const position = () => neighbour.evaluate((node) => node.getBoundingClientRect().top)
+  const top = await position()
+  await link.focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await expect(link).toBeFocused()
+  await expect(page.locator('.whole-text, .tooltip-hint').filter({ hasText: text })).toBeVisible()
+  expect(await layout()).toEqual(rest)
+  expect(await position()).toBe(top)
+})
 
 /** Opening a fold moves nothing down to it and widens nothing; its rows hang under it on
  * one line each, and every fold opened keeps the grid. */
@@ -309,7 +349,7 @@ for (const { locale, words } of [
   test.describe(`the list of work going on now, ${locale}`, () => {
     test.use({ locale })
 
-    test('shows the work at hand on two lines, folds the rest and sets the pinned apart, at 1280', async ({
+    test('shows the work at hand above its status, folds the rest and sets the pinned apart, at 1280', async ({
       page,
     }) => {
       const list = await openRail(page)

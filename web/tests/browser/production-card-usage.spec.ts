@@ -4,7 +4,7 @@
  * there too.
  */
 import { expect } from '@playwright/test'
-import type { Locator, Page, Route } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 
 import { readAddress } from '@/shared/api/analyticsAddress.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
@@ -12,6 +12,7 @@ import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platfor
 
 import { NO_TOKENS, noUsage, richUsage, usageAnswer, whoUsage } from '../fixtures/usage.ts'
 import { deferred } from '../fixtures/workItem.ts'
+import { expectUsageAlignment } from './agentsUsageAlignment.ts'
 import { openAgents, serve as serveAgents } from './agentsUsagePage.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
@@ -57,7 +58,7 @@ test('the line says the time, the estimated cost and the tokens processed anew',
   await page.goto(CARD)
   // The time on the clock, and beside it the agents' time that ran side by side, each named.
   await expect(line(page).locator('[data-fact="time"]')).toHaveText(
-    'Work on the clock ≈\u{A0}7\u{A0}h\u{A0}38\u{A0}min',
+    'Time spent ≈\u{A0}7\u{A0}h\u{A0}38\u{A0}min',
   )
   await expect(line(page).locator('[data-fact="agents"]')).toHaveText(
     'Agent time ≈\u{A0}11\u{A0}h\u{A0}14\u{A0}min',
@@ -98,7 +99,7 @@ test('work under a minute uses the short unit in the card’s usage line', async
     fulfil(richUsage({ elapsed_seconds: 20, agent_seconds: 50, quality: 'observed' })),
   )
   await page.goto(CARD)
-  await expect(line(page).locator('[data-fact="time"]')).toHaveText('Work on the clock <1\u{A0}min')
+  await expect(line(page).locator('[data-fact="time"]')).toHaveText('Time spent <1\u{A0}min')
 })
 
 test('a failed read leaves the card working and says nothing on it', async ({ page }) => {
@@ -279,7 +280,7 @@ test('a goal reads its whole scope, and each member of its chain says its share'
     ),
   )
   await page.goto(CARD)
-  await expect(line(page)).toContainText('Work with its contents')
+  await expect(line(page)).toContainText('Time spent including subtasks')
   // The whole scope for the summary and the chain; the item's own runs for the agents' rows.
   expect(asked.map((url) => url.searchParams.get('scope'))).toEqual(
     expect.arrayContaining(['tree', 'item']),
@@ -360,31 +361,6 @@ function standsInView(element: Element) {
   )
 }
 
-/**
- * Where the text of each line of the head starts: the first figure, the link, the line under them
- * when there is one, the caption and the first row's name. One column: they start at one edge.
- */
-const starts = (head: Element) =>
-  [
-    '.work-usage-figures button',
-    '.work-usage-analytics',
-    '.work-usage-note',
-    '.work-usage-caption',
-    '.work-usage-name',
-  ].flatMap((selector) => {
-    const element = head.querySelector(selector)
-    if (!element) return []
-    const text = document.createRange()
-    text.selectNodeContents(element)
-    return [Math.round(text.getBoundingClientRect().left * 10) / 10]
-  })
-
-async function expectOneEdge(head: Locator, count: number) {
-  const lefts = await head.evaluate(starts)
-  expect(lefts, `the head's lines start at ${lefts.join(', ')}`).toHaveLength(count)
-  expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(1)
-}
-
 test('at 1440×900 the tab shows the figures and the way to Analytics without a scroll', async ({
   page,
 }, info) => {
@@ -418,6 +394,12 @@ test('at 1440×900 the tab shows the figures and the way to Analytics without a 
     from: dayOf(first.started_at),
     to: dayOf(last?.ended_at ?? ''),
   })
+  const toggle = head.getByRole('button', { name: 'Usage breakdown' })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(head.locator('[data-breakdown="roles"]')).toBeHidden()
+  await expect(section.locator('.agent-group').first()).toBeInViewport()
+  await toggle.click()
+  await expect(head.locator('[data-breakdown="roles"]')).toBeVisible()
   // One breakdown: who did the work, no effort, and no row with no minute and no tokens.
   await expect(head.locator('.work-usage-caption').first()).toHaveText('Who did the work')
   await expect(head).not.toContainText('Tokens by kind')
@@ -434,7 +416,7 @@ test('at 1440×900 the tab shows the figures and the way to Analytics without a 
   await expect(head.locator('.work-usage-note')).toHaveText(
     'The cost is incomplete: no price for model-with-no-price.',
   )
-  await expectOneEdge(head, 5)
+  await expectUsageAlignment(head, 5)
   await page.screenshot(shot(info, 'agents-tab-1440.png'))
 })
 
@@ -447,17 +429,22 @@ test.describe('under a finger', () => {
     await serveAgents(page, threeAgents())
     await page.goto(CARD)
     const section = await openAgents(page)
-    const figures = section.locator('.work-usage-figures')
+    const figures = section.locator('.work-usage-totals')
+    await expect(figures).toBeHidden()
+    await expect(section.locator('.work-usage-figures').getByRole('button')).toHaveText(
+      'Sessions 1',
+    )
+    const toggle = section.getByRole('button', { name: 'Usage breakdown' })
+    await toggle.tap()
     await expect(figures.getByRole('button')).toHaveText([
-      'Work on the clock ≈\u{A0}7\u{A0}h\u{A0}38\u{A0}min',
+      'Time spent ≈\u{A0}7\u{A0}h\u{A0}38\u{A0}min',
       'Agent time ≈\u{A0}11\u{A0}h\u{A0}14\u{A0}min',
       'Cost ≈\u{A0}$240.67',
       /^Tokens /u,
-      'Sessions 1',
     ])
     // No line of notes under figures that need none: each says its why on a press.
     await expect(section.locator('.work-usage-note')).toHaveCount(0)
-    await expectOneEdge(section.locator('.work-usage'), 4)
+    await expectUsageAlignment(section.locator('.work-usage'), 4)
     await figures.getByRole('button', { name: /^Cost/u }).tap()
     await expect(page.getByRole('tooltip')).toContainText('not a bill')
     await expectNoSilentClipping(page, 'the agents tab at 390px')

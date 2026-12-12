@@ -144,6 +144,37 @@ test('the tab opens Analytics filtered to the item, over the days of its work', 
   )
 })
 
+test('nearby changes keep both marks and the full history without overlapping digits', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const usage = whoUsage()
+  const [first, next, unknown, last] = usage.account_stretches
+  const seconds = usage.agent_seconds - 2
+  await serve(page, {
+    ...usage,
+    account_stretches: [
+      { ...first, seconds: seconds - last.seconds },
+      { ...next, seconds: 1 },
+      { ...unknown, seconds: 1 },
+      last,
+    ],
+    accounts: usage.accounts.map((entry) => {
+      const duration = entry.account.id === ORG_A ? seconds : 1
+      return { ...entry, seconds: duration, share: duration / usage.agent_seconds }
+    }),
+  })
+  await page.goto(CARD)
+  const section = await openAgents(page)
+  await section.getByRole('button', { name: 'Usage breakdown' }).click()
+  const accounts = section.locator('.usage-accounts')
+  await expect(accounts.locator('.account-mark')).toHaveCount(2)
+  await expect(accounts.locator('.chart-tick')).toHaveCount(1)
+  await accounts.getByRole('button', { name: 'Organization changes' }).click()
+  await expect(accounts.locator('.account-change:visible')).toHaveCount(3)
+  await expectNoSilentClipping(page, 'organization changes')
+})
+
 for (const width of [1440, 1024, 390]) {
   test(`the organizations the work ran under stand whole at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 1000 })
@@ -151,6 +182,7 @@ for (const width of [1440, 1024, 390]) {
     await serve(page, usage)
     await page.goto(CARD)
     const section = await openAgents(page)
+    await section.getByRole('button', { name: 'Usage breakdown' }).click()
     const accounts = section.locator('.usage-accounts')
     await expect(accounts.locator('.account-part')).toHaveCount(4)
     // The work ran under `a`, `b`, one nobody recorded, then `a`: the unknown stretch is drawn and
@@ -160,6 +192,9 @@ for (const width of [1440, 1024, 390]) {
     await expect(accounts.locator('.account-row')).toHaveCount(3)
     await expect(accounts.locator('.account-row').first()).toContainText(ORG_A.slice(0, 8))
     await expect(accounts.locator('.account-change')).toHaveCount(changedAt.length + 1)
+    await expect(accounts.locator('.account-change').first()).toBeHidden()
+    await accounts.getByRole('button', { name: 'Organization changes', exact: false }).click()
+    await expect(accounts.locator('.account-change').first()).toBeVisible()
     await accounts.scrollIntoViewIfNeeded()
     const measured = await accounts.evaluate(measureAccounts)
     const { strip, parts, marks, numbers } = measured
@@ -174,7 +209,7 @@ for (const width of [1440, 1024, 390]) {
     for (const [index, mark] of marks.entries()) {
       const begins = parts[changedAt[index]]
       expect(Math.abs(mark.left + mark.width / 2 - begins.left)).toBeLessThanOrEqual(1)
-      expect(numbers[index].bottom).toBeLessThanOrEqual(strip.top + 0.5)
+      expect(strip.top - numbers[index].bottom).toBeGreaterThanOrEqual(6)
       expect(numbers[index].left).toBeGreaterThanOrEqual(measured.drawer.left)
       expect(numbers[index].right).toBeLessThanOrEqual(measured.drawer.right)
       // Never past the strip's ends, and by its point on its mark unless that would hang past.
@@ -220,6 +255,7 @@ for (const width of [1440, 1024, 390]) {
     await serve(page, whoUsage())
     await page.goto(CARD)
     const section = await openAgents(page)
+    await section.getByRole('button', { name: 'Usage breakdown' }).click()
     const roles = section.locator('[data-breakdown="roles"]')
     await expect(roles.locator('.work-usage-row')).toHaveCount(3)
     await expect(roles.locator('.work-usage-row').last()).toContainText('Adviser')
@@ -262,6 +298,7 @@ for (const width of [1440, 1024, 390]) {
     await serve(page, sixItems(usage))
     await page.goto(CARD)
     const section = await openAgents(page)
+    await section.getByRole('button', { name: 'Usage breakdown' }).click()
     const link = section.getByRole('link', { name: 'Open its own work in Analytics' })
     await link.scrollIntoViewIfNeeded()
     // The list of who did the work, by its name (`AgentsUsageSummary`).

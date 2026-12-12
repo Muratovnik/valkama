@@ -65,22 +65,36 @@ for (const locale of ['ru-RU', 'en-US']) {
     }, info) => {
       await serve(page, LONG_FIGURES)
       const seen: Record<string, unknown> = {}
-      for (const width of WIDTHS) {
+      for (const width of [320, ...WIDTHS]) {
         for (const by of ['overview', 'launch_class']) {
           // A plain address shows the rail: beside the section, or as the list on a narrow screen.
           await page.setViewportSize({ width, height: 1000 })
           await page.goto(pageAt({ by }))
-          // Every entry keeps its count's room; the words in it come with the figures.
-          await expect(page.locator('.analytics-rail-count-words').first()).toBeVisible()
-          await expect(page.locator(`.analytics-rail-entry[data-section="${by}"]`)).toHaveAttribute(
+          // Wait for real figures, since the rail reserves their room during the read.
+          await expect(
+            page.locator('[data-rail-count]').filter({ hasText: /\S/u }).first(),
+          ).toBeVisible()
+          await expect(page.locator(`[data-section="${by}"]`)).toHaveAttribute(
             'aria-current',
             'page',
           )
+          await expect(page.locator('[data-analytics-rail] [aria-busy="true"]')).toHaveCount(0)
           await page.evaluate(() => document.fonts.ready)
-          const names = await shortfalls(page, '.analytics-rail-name')
-          const counts = await shortfalls(page, '.analytics-rail-count')
-          seen[`${width} ${by}`] = { names, counts }
-          for (const name of [...names, ...counts])
+          const names = await shortfalls(page, '[data-rail-name]')
+          const counts = await shortfalls(page, '[data-rail-count]')
+          const accounts = await shortfalls(page, '[data-rail-account="true"]')
+          // Nine fixed sections and the ten dimensions. The overview, pauses, timeline,
+          // waits and MCP activity have no count.
+          expect(names).toHaveLength(19)
+          expect(counts).toHaveLength(14)
+          // The account and both quota windows have room for the account with its reset time.
+          expect(accounts).toHaveLength(3)
+          // The account is the seat dimension. The account dimension names organizations.
+          await expect(
+            page.locator('[data-section="seat"] [data-rail-account="true"]'),
+          ).toBeVisible()
+          seen[`${width} ${by}`] = { names, counts, accounts }
+          for (const name of [...names, ...counts, ...accounts])
             expect(name.short, `«${name.text}» at ${width}px`).toBeLessThanOrEqual(0.01)
         }
       }

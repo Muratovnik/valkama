@@ -16,6 +16,8 @@ const props = withDefaults(
     state: PlatformUiState<T>
     compact?: boolean
     emptyDescription?: string
+    /** A short, complete error can serve as the entire heading. */
+    reasonAsTitle?: boolean
     retryable?: boolean
     /**
      * When the wait began (`Date.now()`), for one that began before this panel was drawn,
@@ -31,6 +33,7 @@ const props = withDefaults(
   }>(),
   {
     compact: false,
+    reasonAsTitle: false,
     retryable: true,
   },
 )
@@ -66,6 +69,12 @@ const waitShown = computed(() => shownState.value.status === 'loading' && presen
 
 const reason = computed(() => ('reason' in shownState.value ? (shownState.value.reason ?? '') : ''))
 const reasonText = computed(() => (te(reason.value) ? t(reason.value) : reason.value))
+const useReason = computed(
+  () => props.reasonAsTitle && shownState.value.status === 'error' && Boolean(reasonText.value),
+)
+const panelTitle = computed(() =>
+  useReason.value ? reasonText.value : t(`platform.states.${shownState.value.status}`),
+)
 /** The wait's own line, a space while it has no words yet; none for a host that gives none. */
 const waitLine = computed(() =>
   shownState.value.status === 'loading' && props.waitDetail !== undefined
@@ -189,10 +198,10 @@ const failed = computed(
         v-if="!pictureWaits"
         class="platform-state-title"
       >
-        {{ t(`platform.states.${shownState.status}`) }}
+        {{ panelTitle }}
       </h2>
       <p
-        v-if="reason"
+        v-if="reason && !useReason"
         class="platform-state-reason"
       >
         {{ reasonText }}

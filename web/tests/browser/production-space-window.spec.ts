@@ -122,12 +122,41 @@ for (const size of SIZES) {
       await expect(page.locator('[data-scope-choice="space"]')).toContainText('ATL')
       await menuBesideChoice(page)
       await menu.click()
-      await expect(page.getByRole('menuitem')).toHaveText([words.createEntry, words.configureEntry])
+      await expect(page.getByRole('menuitem')).toHaveText([
+        words.configureEntry,
+        size.lang === 'ru' ? 'Добавить проект…' : 'Add project…',
+        words.createEntry,
+      ])
+      // A slow or failed read must not revert to the previous creation's title.
+      await page.route('**/api/planning/space/form*', (route) => route.fulfill({ status: 503 }), {
+        times: 1,
+      })
       await page.getByRole('menuitem', { name: words.configureEntry }).click()
       const edited = page.getByRole('dialog', { name: words.editTitle('ATL') })
+      await expect(edited.getByRole('alert')).toBeVisible()
+      await expect(edited.getByRole('button', { name: words.save })).toBeDisabled()
+      await edited.getByRole('alert').getByRole('button').click()
       await expect(edited.locator('[data-project]')).toHaveCount(2)
       await page.keyboard.press('Escape')
       await expect(edited).toBeHidden()
+      await menu.click()
+      await page
+        .getByRole('menuitem', { name: size.lang === 'ru' ? 'Добавить проект…' : 'Add project…' })
+        .click()
+      const search = edited.getByRole('combobox', { name: words.add })
+      await expect(search).toBeFocused()
+      await expect(search).toBeInViewport()
+      await edited.getByLabel(words.name, { exact: true }).fill('Atlas renamed')
+      const fromFolder = edited.locator('[data-part="from-folder"]')
+      await fromFolder.click()
+      const folder = edited.locator('[data-part="folder"] input').first()
+      await expect(folder).toBeFocused()
+      await expect(edited.getByRole('button', { name: words.save })).toBeDisabled()
+      await folder.fill('/work/cobalt')
+      await page.keyboard.press('Enter')
+      await expect(edited.locator('[data-project="cobalt"]')).toHaveCount(1)
+      await expect(fromFolder).toBeFocused()
+      await expect(edited.getByRole('button', { name: words.save })).toBeEnabled()
       expect(state.saves).toEqual([])
     })
 

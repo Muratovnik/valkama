@@ -140,9 +140,9 @@ describe('the one action a card offers', () => {
       says: 'Goal — take a task from it',
     },
     {
-      case: 'another holds the goal',
+      case: 'another holds the item',
       record: item({ claim_ref: 'claude' }),
-      says: 'Take over',
+      says: null,
     },
     { case: 'this client holds it', record: item({ claim_ref: 'user' }), says: 'Release' },
     {
@@ -166,7 +166,6 @@ describe('the one action a card offers', () => {
 describe('the action at rest', () => {
   it.each([
     { case: 'a claim', record: item(), claims: true },
-    { case: 'a takeover', record: item({ claim_ref: 'codex' }), claims: false },
     { case: 'a release', record: item({ claim_ref: 'user' }), claims: false },
   ])(
     'is a bare text action on $case, and only a claim reads in the text ink',

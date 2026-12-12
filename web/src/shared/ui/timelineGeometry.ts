@@ -266,8 +266,8 @@ export interface TimeView {
   perMs: number
 }
 
-/** The most a view zooms in: a pixel a second. */
-export const MOST_PER_MS = 1 / 1000
+/** The most a view zooms in: twenty pixels a second, unless even the full scope is shorter. */
+export const MOST_PER_MS = 20 / 1000
 
 /** The width a fold's mark takes in a field: its own, or less where many folds share a narrow one. */
 export const foldRoom = (folds: number, width: number, wanted: number) =>
@@ -288,9 +288,9 @@ export function fitPerMs(field: TimeField) {
   return live > 0 && room > 0 ? room / live : MOST_PER_MS
 }
 
-/** The view kept inside the scope: no closer than a pixel a second, no farther than the whole. */
+/** The view kept inside the scope: fitting the whole takes precedence over the detail limit. */
 export function clampView(view: TimeView, field: TimeField): TimeView {
-  const perMs = Math.min(MOST_PER_MS, Math.max(fitPerMs(field), view.perMs))
+  const perMs = Math.max(fitPerMs(field), Math.min(MOST_PER_MS, view.perMs))
   const total = scaleWidth(scaleOf(field, { perMs }))
   const offset = Math.min(Math.max(0, view.offset), Math.max(0, total - field.width))
   return { offset, perMs }
@@ -310,8 +310,9 @@ export function zoomView(view: TimeView, factor: number, anchor: number, field: 
 export function viewOfSpan(span: Span, field: TimeField): TimeView {
   const unit = { ...scaleOf(field, { perMs: 1 }), foldWidth: 0 }
   const live = xAt(unit, span.end) - xAt(unit, span.start)
-  const folds = field.folds.filter((fold) => fold.start >= span.start && fold.end <= span.end)
-  const room = field.width - folds.length * field.foldWidth
+  // The reader can start or end inside a fold. Count just the part taken by the selection.
+  const gaps = scaleOf(field, { perMs: 0 })
+  const room = field.width - (xAt(gaps, span.end) - xAt(gaps, span.start))
   const wanted = live > 0 && room > 0 ? room / live : MOST_PER_MS
   const { perMs } = clampView({ offset: 0, perMs: wanted }, field)
   return clampView({ offset: xAt(scaleOf(field, { perMs }), span.start), perMs }, field)
@@ -457,18 +458,9 @@ const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 /** The steps the axis names moments at, the smallest that leaves each name its room. */
 const TICK_STEPS = [
-  MINUTE,
-  2 * MINUTE,
-  5 * MINUTE,
-  10 * MINUTE,
-  15 * MINUTE,
-  30 * MINUTE,
-  HOUR,
-  2 * HOUR,
-  3 * HOUR,
-  6 * HOUR,
-  12 * HOUR,
-  DAY,
+  ...[5, 10, 15, 30].map((seconds) => seconds * 1000),
+  ...[1, 2, 5, 10, 15, 30].map((minutes) => minutes * MINUTE),
+  ...[1, 2, 3, 6, 12, 24].map((hours) => hours * HOUR),
 ]
 
 /** The room one name of the axis needs, in pixels, as a period chart's (`chartGeometry`). */
@@ -491,12 +483,18 @@ export function axisTicks(field: TimeField, view: TimeView): AxisTick[] {
   const shown = shownSpan(view, field)
   const midnight = new Date(shown.start)
   midnight.setHours(0, 0, 0, 0)
-  const first = midnight.getTime() + Math.ceil((shown.start - midnight.getTime()) / step) * step
   const ticks: AxisTick[] = []
-  for (let at = first; at <= shown.end; at += step) {
-    const inFold = field.folds.some((fold) => at > fold.start && at < fold.end)
+  let at = midnight.getTime() + Math.ceil((shown.start - midnight.getTime()) / step) * step
+  while (at <= shown.end) {
+    // At second resolution skip a whole night at once. Its exact edges are valid ticks.
+    const gap = field.folds.find((fold) => at > fold.start && at < fold.end)
+    if (gap) {
+      at += Math.ceil((gap.end - at) / step) * step
+      continue
+    }
     const x = xAt(scale, at) - view.offset
-    if (!inFold && x >= 0 && x <= field.width) ticks.push({ at, x })
+    if (x >= 0 && x <= field.width) ticks.push({ at, x })
+    at += step
   }
   return ticks
 }

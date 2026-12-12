@@ -1,7 +1,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
-import { useEventListener } from '@vueuse/core'
+import { useEventListener, useResizeObserver } from '@vueuse/core'
 
 import { transcriptPage } from '@/shared/api/sessionTranscriptApi.ts'
 import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
@@ -11,6 +11,7 @@ type Read = 'latest' | 'earlier' | 'newer'
 type State = 'loading' | 'ready' | 'failed' | 'unavailable' | 'reset'
 const POLL_MS = 3000
 const FOLLOW_WINDOW = 240
+const PRELOAD_PX = 96
 
 export function useTranscriptHistory(
   target: TranscriptTarget,
@@ -19,7 +20,8 @@ export function useTranscriptHistory(
 ) {
   const entries = shallowRef<TranscriptEntry[]>([])
   const state = ref<State>('loading')
-  const before = ref<string | null>(null)
+  let before: string | null = null
+  const prepending = ref(false)
   const unread = ref(0)
   const verifiedOnly = ref(false)
   const skipped = ref(0)
@@ -41,7 +43,26 @@ export function useTranscriptHistory(
     if (box) box.scrollTop = box.scrollHeight
     unread.value = 0
   }
+  // A short page may have no scrollbar. Check again on resize and when a
+  // request settles, including a live update that was pending at the top.
+  function needsHistory() {
+    const box = feed.value
+    return (
+      mounted &&
+      active() &&
+      !document.hidden &&
+      state.value === 'ready' &&
+      before &&
+      !failed.value &&
+      !busy.value &&
+      box &&
+      box.clientHeight > 0 &&
+      box.scrollTop <= PRELOAD_PX &&
+      (!atEnd() || box.scrollTop <= 0)
+    )
+  }
   function scrolled() {
+    if (needsHistory()) void read('earlier')
     if (!atEnd()) return
     const paused = unread.value >= FOLLOW_WINDOW
     unread.value = 0
@@ -52,6 +73,7 @@ export function useTranscriptHistory(
     controller?.abort()
     controller = null
     busy.value = false
+    prepending.value = false
   }
   function schedule() {
     clearTimeout(timer)
@@ -68,7 +90,7 @@ export function useTranscriptHistory(
     timer = setTimeout(() => void read('newer'), hasNewer.value ? 0 : POLL_MS)
   }
   function cursorFor(direction: Read) {
-    if (direction === 'earlier' && before.value) return { before: before.value }
+    if (direction === 'earlier' && before) return { before }
     if (direction === 'newer' && after) return { after }
     return null
   }
@@ -87,18 +109,20 @@ export function useTranscriptHistory(
     if (page.visibility === 'verified_thread_only') verifiedOnly.value = true
     if (page.state !== 'ready') {
       entries.value = []
-      before.value = null
+      before = null
       unread.value = 0
       skipped.value = 0
     }
   }
 
   async function display(direction: Read, page: Page, signal: AbortSignal) {
+    if (direction === 'earlier' && page.state === 'ready' && page.before && page.before === before)
+      throw new Error('Transcript cursor did not advance')
     updateStatus(direction, page)
     if (page.state !== 'ready') return
     if (direction === 'latest') {
       entries.value = page.entries
-      before.value = page.before
+      before = page.before
       after = page.after
       skipped.value = page.skipped
       await nextTick()
@@ -112,7 +136,7 @@ export function useTranscriptHistory(
       const box = feed.value
       const height = box?.scrollHeight ?? 0
       const top = box?.scrollTop ?? 0
-      before.value = page.before
+      before = page.before
       entries.value = [...fresh, ...entries.value]
       await nextTick()
       if (box && !signal.aborted) box.scrollTop = top + box.scrollHeight - height
@@ -129,6 +153,11 @@ export function useTranscriptHistory(
   function finish(direction: Read) {
     controller = null
     busy.value = false
+    prepending.value = false
+    if (needsHistory()) {
+      void read('earlier')
+      return
+    }
     // At the live edge another tail read supplies a valid backwards cursor for a fresh window.
     if (direction === 'newer' && !failed.value && entries.value.length > FOLLOW_WINDOW && atEnd())
       void read('latest', true)
@@ -145,6 +174,7 @@ export function useTranscriptHistory(
     const request = new AbortController()
     controller = request
     busy.value = true
+    prepending.value = direction === 'earlier'
     try {
       const page = await transcriptPage(target, cursorFor(direction), request.signal)
       if (request.signal.aborted) return
@@ -163,17 +193,23 @@ export function useTranscriptHistory(
     stop()
     if (!active() || document.hidden) return
     if (state.value === 'loading') void read('latest')
+    else if (needsHistory()) void read('earlier')
     else schedule()
   }
 
   function jump() {
+    // Following the tail takes priority over a read started by scrolling up.
+    if (prepending.value) stop()
     if (unread.value >= FOLLOW_WINDOW) void read('latest')
     else {
       scrollEnd()
       schedule()
     }
   }
-  watch(active, resume)
+  useResizeObserver(feed, () => {
+    if (needsHistory()) void read('earlier')
+  })
+  watch(active, resume, { flush: 'post' })
   useEventListener(document, 'visibilitychange', resume)
   onMounted(() => {
     mounted = true
@@ -187,7 +223,7 @@ export function useTranscriptHistory(
     entries,
     state,
     verifiedOnly,
-    before,
+    prepending,
     unread,
     skipped,
     hasNewer,

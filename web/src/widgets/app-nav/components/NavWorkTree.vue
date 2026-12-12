@@ -37,13 +37,13 @@ export const NAME_INDENT_TOUCH = 'calc(var(--size-control-target) + var(--space-
  * which is how Escape finds the one around focus, and the pinned stand in a group of their own
  * (`role="group"`), so the work to follow now is what a space holds outside both.
  */
-import { computed } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import NavWorkFold from '@/widgets/app-nav/components/NavWorkFold.vue'
 import NavWorkRows from '@/widgets/app-nav/components/NavWorkRows.vue'
 import type { NavNode, NavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
-import { liveList, rowNumber } from '@/widgets/app-nav/utils/liveList.ts'
+import { liveList, matchingWork, rowNumber } from '@/widgets/app-nav/utils/liveList.ts'
 import type { LiveEntry, LiveList } from '@/widgets/app-nav/utils/liveList.ts'
 
 import type { LiveSession } from '@/shared/api/liveFrameModel.ts'
@@ -53,6 +53,7 @@ import type { ShownSpace } from '@/shared/lib/liveWorkRows.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
+import VTextInput from '@/shared/ui/VTextInput.vue'
 
 /** Which space and card are on show, so their rows can say so. */
 export interface NavShown {
@@ -77,6 +78,20 @@ const props = defineProps<{
 const emit = defineEmits<{ go: [route: PlatformRoute] }>()
 
 const { t } = useI18n()
+
+/** Search opens matching branches temporarily. Ending it restores the device's folds. */
+const search = useTemplateRef<InstanceType<typeof VTextInput>>('search')
+const words = ref('')
+const query = computed(() => words.value.trim().toLowerCase())
+const folded = ref(new Set<NavNode>())
+watch(query, () => folded.value.clear())
+
+const isOpen = (node: NavNode) => (query.value ? !folded.value.has(node) : props.open.isOpen(node))
+function setOpen(node: NavNode, open: boolean) {
+  if (!query.value) props.open.set(node, open)
+  else if (open) folded.value.delete(node)
+  else folded.value.add(node)
+}
 
 /** A row that folds some of a space's work away, and the rows it folds. */
 interface Fold {
@@ -118,19 +133,19 @@ function foldsOf(list: LiveList, key: string, at: string): Fold[] {
     const node: NavNode = `${kind}:${key}`
     const id = `${props.prefix}-${kind}-${at}`
     const count = list[kind].length
-    const [open, said] = [props.open.isOpen(node), t(words, { count }, count)]
+    const [open, said] = [isOpen(node), t(words, { count }, count)]
     return { entries: list[kind], fold: `${id}-fold`, id, node, open, words: said }
   })
 }
 
-function spaceTree(space: ShownSpace): SpaceTree {
+function spaceTree(space: ShownSpace, ordered: LiveList): SpaceTree {
   const node: NavNode = `space:${space.key}`
   const route = props.target({ key: space.key, reference: null })
-  const list = liveList(space.rows, space.sessions)
+  const list = matchingWork(ordered, query.value, `${space.key} ${space.name}`)
   return {
     branch: `${props.prefix}-space-${space.key}`,
     fold: `${props.prefix}-space-${space.key}-fold`,
-    folded: !props.open.isOpen(node),
+    folded: !isOpen(node),
     folds: foldsOf(list, space.key, space.key),
     href: route === null ? undefined : serializePlatformRoute(route),
     key: space.key,
@@ -146,11 +161,11 @@ function spaceTree(space: ShownSpace): SpaceTree {
 
 /** The sessions under no space, as a space of their own with no board and no items. */
 function elsewhereTree(): SpaceTree {
-  const list = liveList([], props.elsewhere)
+  const list = matchingWork(elsewhere.value, query.value, t('liveWork.elsewhere'))
   return {
     branch: `${props.prefix}-elsewhere`,
     fold: `${props.prefix}-elsewhere-fold`,
-    folded: !props.open.isOpen('elsewhere'),
+    folded: !isOpen('elsewhere'),
     folds: foldsOf(list, '', 'elsewhere'),
     href: undefined,
     key: '',
@@ -164,12 +179,33 @@ function elsewhereTree(): SpaceTree {
   }
 }
 
-const trees = computed<SpaceTree[]>(() => [
-  ...props.spaces.map((space) => spaceTree(space)),
-  ...(props.elsewhere.length > 0 ? [elsewhereTree()] : []),
-])
+/** Ordering is a property of the frame. Typing only filters it. */
+const ordered = computed(() =>
+  props.spaces.map((space) => ({
+    space,
+    list: liveList(space.rows, space.sessions),
+  })),
+)
+const elsewhere = computed(() => liveList([], props.elsewhere))
+const trees = computed<SpaceTree[]>(() =>
+  [
+    ...ordered.value.map(({ space, list }) => spaceTree(space, list)),
+    ...(props.elsewhere.length > 0 ? [elsewhereTree()] : []),
+  ].filter(
+    ({ list, folds }) => !query.value || list.live.length || folds.length || list.pinned.length,
+  ),
+)
 const touch = computed(() => props.size === 'touch')
+const searchSize = computed(() => (touch.value ? 'default' : 'compact'))
 const empty = computed(() => trees.value.length === 0)
+const emptyNote = useTemplateRef<HTMLElement>('emptyNote')
+const showSearch = computed(() => !empty.value || Boolean(words.value))
+watch(showSearch, async (visible) => {
+  if (visible || document.activeElement !== search.value?.control()) return
+  await nextTick()
+  placeFocus(emptyNote.value)
+})
+const emptyLabel = computed(() => t(query.value ? 'liveWork.noMatches' : 'liveWork.empty'))
 /** A number as wide as the list's longest drawn, folded or not, which sizes every number column. */
 const widest = computed(() => {
   const entries = trees.value.flatMap(({ list }) => Object.values(list).flat())
@@ -188,11 +224,11 @@ const spaceCurrent = (entry: SpaceTree) =>
     : undefined
 
 function toggle(entry: SpaceTree) {
-  props.open.set(entry.node, entry.folded)
+  setOpen(entry.node, entry.folded)
 }
 
 function toggleFold(fold: Fold) {
-  props.open.set(fold.node, !fold.open)
+  setOpen(fold.node, !fold.open)
 }
 
 function pressSpace(event: MouseEvent, entry: SpaceTree) {
@@ -204,6 +240,17 @@ function pressSpace(event: MouseEvent, entry: SpaceTree) {
 
 /** Fold the innermost open node around focus, and give focus to its fold. */
 function escape(event: KeyboardEvent) {
+  if (event.isComposing) {
+    event.stopPropagation()
+    return
+  }
+  if (words.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    words.value = ''
+    placeFocus(search.value?.control() ?? null)
+    return
+  }
   if (props.size !== 'rail' || !(event.target instanceof Element)) return
   let group = event.target.closest<HTMLElement>('[data-nav-node]')
   while (group) {
@@ -228,14 +275,31 @@ function escape(event: KeyboardEvent) {
     :class="{ 'nav-tree-touch': touch }"
     @keydown.esc="escape"
   >
+    <VTextInput
+      v-if="showSearch"
+      ref="search"
+      v-model="words"
+      autocomplete="off"
+      type="search"
+      class="nav-tree-search"
+      :label="t('liveWork.search')"
+      :placeholder="t('liveWork.search')"
+      :short-placeholder="t('liveWork.searchShort')"
+      :size="searchSize"
+      :spellcheck="false"
+      hide-label
+    />
     <p
       v-if="empty"
+      ref="emptyNote"
+      role="status"
+      tabindex="-1"
       class="nav-tree-note nav-tree-empty"
     >
       <span
-        v-tooltip.clipped="t('liveWork.empty')"
+        v-tooltip.clipped="emptyLabel"
         class="nav-tree-note-words one-line"
-        >{{ t('liveWork.empty') }}</span
+        >{{ emptyLabel }}</span
       >
     </p>
     <ul
@@ -361,6 +425,18 @@ function escape(event: KeyboardEvent) {
   display: grid;
   gap: var(--space-half);
   min-width: 0;
+}
+
+.nav-tree-search {
+  --color-control-surface: var(--color-navigation-raised);
+  --color-rule-strong: var(--color-navigation-text-muted);
+  --color-text: var(--color-text-on-dark);
+  --color-text-muted: var(--color-navigation-text-muted);
+  --color-action-primary: var(--color-text-on-dark);
+
+  min-width: 0;
+  margin: var(--space-1);
+  color-scheme: dark;
 }
 
 .nav-tree-spaces {

@@ -52,7 +52,7 @@ const props = withDefaults(
     session: string
     /** What the button says of itself where it names no holder: «Открыть сессию». */
     action?: string
-    /** In a reader the button names its destination; the tooltip carries the session metadata. */
+    /** In a reader the icon's accessible name and tooltip identify its destination. */
     destination?: boolean
     /** Another line for a screen reader's description: what this holder is to the item. */
     detail?: string
@@ -138,11 +138,15 @@ const copies = computed(
 const caption = computed(() => {
   if (copies.value) return t('open.action.copy')
   if (explains.value) return t('open.tip.running')
-  if (props.destination && view.value.where) return `${props.action} ${view.value.where}`
+  if (props.destination && view.value.where)
+    return props.action
+      ? `${props.action} ${view.value.where}`
+      : t('open.tip.at', { where: view.value.where })
+  if (props.destination && !props.action) return t('session.open')
   return props.name ?? props.action
 })
 const spoken = computed(() =>
-  explains.value || copies.value
+  props.destination
     ? caption.value
     : openName(t, view.value, { action: props.action, name: props.name }),
 )
@@ -165,6 +169,8 @@ const destinationIcon = computed(() => {
   if (explains.value) return 'info'
   return copies.value ? 'copy' : 'external-link'
 })
+// Only the reader offers a single icon that can stay next to a narrow header's title.
+const inlineHeader = computed(() => props.destination || undefined)
 const nameWhole = computed(() => props.name === undefined)
 /** A bare button stands its words at its fill's inset, which words standing beside it match. */
 const textInset = computed(() => props.variant === 'text')
@@ -218,6 +224,8 @@ watch(
       v-if="view.pressable"
       v-tooltip.detail="{ ...tooltip, words: name }"
       class="open-action"
+      :icon="destination"
+      :data-header-inline="inlineHeader"
       :class="{ named: !nameWhole }"
       :variant="variant"
       :size="size"
@@ -231,14 +239,17 @@ watch(
         :name="destinationIcon"
         :size="16"
       />
-      <span class="open-action-words">
+      <span
+        v-if="!destination"
+        class="open-action-words"
+      >
         <span
           class="open-action-name one-line"
           :class="{ whole: nameWhole }"
           >{{ caption }}</span
         >
         <span
-          v-if="marks.length && !destination"
+          v-if="marks.length"
           class="open-action-marks"
         >
           <span
@@ -317,7 +328,6 @@ watch(
       :client="family"
       :agent="executor?.agent"
       :label="name"
-      compact
     />
     <OpenPanel
       v-if="panel"
@@ -341,7 +351,10 @@ watch(
 }
 
 .open-action {
-  justify-content: flex-start;
+  &:not(.icon-only) {
+    justify-content: flex-start;
+  }
+
   min-width: 0;
   max-width: 100%;
   text-align: start;

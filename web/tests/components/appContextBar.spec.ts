@@ -93,12 +93,12 @@ describe('the scope choice in the context bar', () => {
     expect(
       project?.options.map((option) => [option.label, option.description, option.title]),
     ).toEqual([
-      ['All projects', undefined, undefined],
+      ['All projects', 'In MAIN', undefined],
       ['Alpha', undefined, undefined],
       ['Beta', undefined, undefined],
-      ['Delta', 'SIDE', undefined],
+      ['Delta', 'From SIDE', undefined],
       // A project whose space the registry does not name says so on hover, with no key.
-      ['Loose', undefined, 'A project of another space'],
+      ['Loose', 'A project of another space', undefined],
     ])
     expect(project?.value).toBe(project?.options[0]?.value)
   })

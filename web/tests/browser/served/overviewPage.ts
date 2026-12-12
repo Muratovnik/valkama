@@ -77,7 +77,17 @@ export const NOTHING_ON_A_SIDE = {
   'to nothing, − 18 h 45 min': [...WORLD, worked(3, PART7, ['model-b', 'main', 'gamma'], 18.75)],
 } satisfies Record<string, TimedStretch[]>
 
+// MAIN-2 needs more than two lines on a phone. MAIN-1 still fits beside its shorter title.
+const longTask = task(
+  2,
+  'Rework the import of planning documents from every project in the workspace, including archived documents and their linked tasks, part 2',
+)
+export const LONG_TITLE = WORLD.map((row) =>
+  row.group.work_item === TASKS[1] ? { ...row, group: { ...row.group, work_item: longTask } } : row,
+)
+
 export const served: Served[] = [
+  ...usageServed('served/overviewPage.ts LONG_TITLE', LONG_TITLE),
   ...usageServed('served/overviewPage.ts WORLD', WORLD),
   ...Object.entries(NOTHING_ON_A_SIDE).flatMap(([name, world]) =>
     usageServed(`served/overviewPage.ts NOTHING_ON_A_SIDE ${name}`, world),

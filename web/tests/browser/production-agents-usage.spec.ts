@@ -36,7 +36,7 @@ test('the tab counts the session’s own run with the agents the record names', 
   await expect(rows.nth(0)).toContainText('Build the export')
   await expect(rows.nth(0)).toContainText('≈\u{A0}8\u{A0}h\u{A0}20\u{A0}min')
   await expect(rows.nth(0)).toContainText('≈\u{A0}$180.00')
-  await expect(rows.nth(1)).toContainText('The session itself')
+  await expect(rows.nth(1)).toContainText('Main agent')
   await expect(rows.nth(1)).toContainText('1.5K\u{A0}tokens')
 })
 
@@ -44,22 +44,29 @@ test('the head says the whole, and each figure says what it counts', async ({ pa
   await serve(page, noCacheWriteUsage())
   await page.goto(CARD)
   const section = await openAgents(page)
-  const head = section.locator('.work-usage-figures')
+  const sessions = section.locator('.work-usage-figures').getByRole('button')
+  await expect(sessions).toHaveText('Sessions 1')
+  await expect(sessions).toHaveAccessibleDescription(/each once/u)
+  const head = section.locator('.work-usage-totals')
+  await expect(head).toBeHidden()
+  await section
+    .getByRole('button', { name: /^(?:Usage breakdown|How usage is calculated)$/u })
+    .click()
   const figure = (name: RegExp) => head.getByRole('button', { name })
   await expect(head.getByRole('button')).toHaveText([
-    'Work on the clock ≈\u{A0}7\u{A0}h\u{A0}38\u{A0}min',
+    'Time spent ≈\u{A0}7\u{A0}h\u{A0}38\u{A0}min',
     'Agent time ≈\u{A0}11\u{A0}h\u{A0}14\u{A0}min',
     'Cost ≈\u{A0}$240.67',
     // A kind nobody reported adds nothing, and the cached reads stay apart.
     'Tokens 17.9M',
-    'Sessions 1',
   ])
   // What each figure counts is its description and its why, and not a line under the figures.
-  await expect(figure(/^Work/u)).toHaveAccessibleDescription(/history is rebuilt from transcripts/u)
+  await expect(figure(/^Time spent/u)).toHaveAccessibleDescription(
+    /history is rebuilt from transcripts/u,
+  )
   await expect(figure(/^Agent time/u)).toHaveAccessibleDescription(/Agents worked in parallel/u)
   await expect(figure(/^Cost/u)).toHaveAccessibleDescription(/at API prices and not a bill/u)
   await expect(figure(/^Tokens/u)).toHaveAccessibleDescription(/Reads from the cache are counted/u)
-  await expect(figure(/^Sessions/u)).toHaveAccessibleDescription(/each once/u)
   await expect(section.locator('.work-usage-note')).toHaveCount(0)
   await figure(/^Cost/u).hover()
   await expect(page.getByRole('tooltip')).toContainText('not a bill')
@@ -72,7 +79,10 @@ test('a cost that leaves models out says which, and is marked incomplete', async
   await serve(page, unpricedUsage())
   await page.goto(CARD)
   const section = await openAgents(page)
-  await expect(section.locator('.work-usage-figures')).toContainText('Cost ≈\u{A0}$240.67+')
+  await section
+    .getByRole('button', { name: /^(?:Usage breakdown|How usage is calculated)$/u })
+    .click()
+  await expect(section.locator('.work-usage-totals')).toContainText('Cost ≈\u{A0}$240.67+')
   await expect(section.locator('.work-usage-note')).toHaveText(
     'The cost is incomplete: no price for model-with-no-price.',
   )
@@ -250,12 +260,15 @@ test('a goal’s tab lists its own agents, and its counter counts only them', as
   await expect(rows).toHaveCount(2)
   await expect(rows.nth(0)).toContainText('Build the export')
   await expect(rows.nth(0)).toContainText('≈\u{A0}8\u{A0}h\u{A0}20\u{A0}min')
-  await expect(rows.nth(1)).toContainText('The session itself')
+  await expect(rows.nth(1)).toContainText('Main agent')
   // The children's runs have no row on the goal, so no short id stands in for them.
   await expect(section).not.toContainText('a3a79fc9')
   await expect(section).not.toContainText('a58241d0')
   // The summary keeps the whole of the goal, the children's time included.
-  await expect(section.locator('.work-usage-figures').getByRole('button').nth(1)).toHaveText(
+  await section
+    .getByRole('button', { name: /^(?:Usage breakdown|How usage is calculated)$/u })
+    .click()
+  await expect(section.locator('.work-usage-totals').getByRole('button').nth(1)).toHaveText(
     'Agent time ≈\u{A0}16\u{A0}h\u{A0}40\u{A0}min',
   )
   expect(asked).toEqual(expect.arrayContaining(['tree', 'item']))

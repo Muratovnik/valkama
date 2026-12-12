@@ -17,7 +17,7 @@
  * The keyboard walks the rows as every tree does (`useListKeys`): ↑ and ↓ between tracks, → into a
  * track's lane and ← back, and in the lane ← and → between its stretches, Home and End to its
  * ends, + and − zoom. Ctrl with the wheel, or a pinch, zooms about the pointer; the wheel sideways
- * or with Shift moves along. Buttons under the tracks zoom out, in and back to the whole scope at
+ * or with Shift moves along. Buttons above the tracks zoom out, in and back to the whole scope at
  * every width, for a reader with neither keys nor a wheel at hand.
  *
  * Besides ready, the tracks stand in four states: waiting for their read, the place held by
@@ -50,9 +50,11 @@ import {
   heightOf,
   idleFolds,
   LOOKS,
+  MOST_PER_MS,
   paintOf,
   scaleOf,
   shownSpan,
+  viewOfSpan,
   xAt,
   zoomView,
 } from '@/shared/ui/timelineGeometry.ts'
@@ -90,7 +92,8 @@ const { d, n, t } = useI18n()
 
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
-const clock = (at: number) => d(at, 'clock')
+const clock = (at: number) =>
+  view.value.perMs * MINUTE >= 144 ? d(at, { key: 'clock', second: '2-digit' }) : d(at, 'clock')
 const length = (milliseconds: number) =>
   milliseconds < MINUTE
     ? t('analytics.time.seconds', { count: Math.max(1, Math.round(milliseconds / 1000)) })
@@ -156,22 +159,34 @@ const field = computed(() => ({
 }))
 /** The reader's zoom and place; none shows the whole scope. */
 const chosen = ref<TimeView | null>(null)
-watch([() => props.scope.start, () => props.scope.end], () => (chosen.value = null))
+// Appending the latest work on refresh must not reset a reader inspecting an earlier moment.
+watch(
+  () => props.scope.start,
+  () => (chosen.value = null),
+)
 const view = computed(() =>
   chosen.value ? clampView(chosen.value, field.value) : { offset: 0, perMs: fitPerMs(field.value) },
 )
 const whole = computed(() => chosen.value === null || view.value.perMs <= fitPerMs(field.value))
 
-function zoom(factor: number, anchor = width.value / 2) {
-  chosen.value = zoomView(view.value, factor, anchor, field.value)
+function choose(next: TimeView) {
+  chosen.value = next.perMs <= fitPerMs(field.value) ? null : next
 }
-const pan = (offset: number) => (chosen.value = clampView({ ...view.value, offset }, field.value))
+
+function select(span: Span) {
+  choose(viewOfSpan(span, field.value))
+}
+
+function zoom(factor: number, anchor = width.value / 2) {
+  choose(zoomView(view.value, factor, anchor, field.value))
+}
+const pan = (offset: number) => choose(clampView({ ...view.value, offset }, field.value))
 
 /** Ctrl with the wheel, which a pinch sends too, zooms about the pointer; sideways moves along. */
 function wheel(event: WheelEvent) {
   const box = (axis.value?.$el as HTMLElement | undefined)?.getBoundingClientRect()
-  if (!box) return
-  if (event.ctrlKey) {
+  if (!box || props.loading || event.clientX < box.left || event.clientX > box.right) return
+  if (event.ctrlKey || event.metaKey) {
     event.preventDefault()
     zoom(Math.exp(-event.deltaY * 0.002), event.clientX - box.left)
     return
@@ -183,10 +198,13 @@ function wheel(event: WheelEvent) {
 }
 
 const shown = computed(() => shownSpan(view.value, field.value))
+const closest = computed(() => view.value.perMs >= MOST_PER_MS)
+const atStart = computed(() => view.value.offset <= 0)
+const atEnd = computed(() => shown.value.end >= props.scope.end)
 const momentX = computed(() => {
   const at = props.moment
   return at !== undefined && at >= shown.value.start && at < shown.value.end
-    ? xAt(scaleOf(field.value, view.value), at)
+    ? xAt(scaleOf(field.value, view.value), at) - view.value.offset
     : undefined
 })
 const shownWords = computed(() =>
@@ -441,7 +459,20 @@ const { height: headHeight } = useElementSize(head)
         ref="head"
         class="timeline-head"
         data-region="head"
+        @wheel="wheel"
       >
+        <TimelineZoom
+          class="timeline-zoom"
+          :class="{ 'timeline-zoom-pending': loading }"
+          :whole="whole"
+          :closest="closest"
+          :start="atStart"
+          :end="atEnd"
+          :span="spanOf(shown.start, shown.end)"
+          @pan="(step) => pan(view.offset + step * width)"
+          @zoom="zoom"
+          @whole="chosen = null"
+        />
         <TimelineOverview
           v-if="!loading"
           class="timeline-lanes-column"
@@ -452,6 +483,7 @@ const { height: headHeight } = useElementSize(head)
           :value-text="shownWords"
           :view="view"
           @pan="pan"
+          @select="select"
         />
         <span
           v-else
@@ -555,13 +587,6 @@ const { height: headHeight } = useElementSize(head)
           </tr>
         </tbody>
       </table>
-      <TimelineZoom
-        v-if="!loading"
-        class="timeline-zoom"
-        :whole="whole"
-        @zoom="zoom"
-        @whole="chosen = null"
-      />
       <ChartLegend
         v-if="!loading"
         class="timeline-legend"

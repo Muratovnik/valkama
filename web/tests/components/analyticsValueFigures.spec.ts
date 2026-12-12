@@ -158,7 +158,7 @@ describe('a task’s figures of all time', () => {
     const line = mountSummary(usage, { part: InspectorUsageLine, locale: 'ru' })
     // The card's line says its figures hold the goal's contents, and so does the panel's heading.
     expect(words(line.get('[data-fact="time"] .usage-fact-label').text())).toBe(
-      'Работа вместе с составом, по часам',
+      'Затраченное время с подзадачами',
     )
     expect(titleOf(host, 'all-time')).toBe('За всё время, вместе с составом')
     const agents = line.get('[data-fact="agents"]')
