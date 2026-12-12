@@ -355,7 +355,7 @@ for (const width of [390, 320])
   test(`at ${width} a name wider than the line wraps between its words and reads whole`, async ({
     page,
   }) => {
-    const drawer = await openCard(page, 'ru', width, [CODEX_AGENT, follower(ONE, ONE_LABEL)])
+    const drawer = await openCard(page, 'ru', { width }, [CODEX_AGENT, follower(ONE, ONE_LABEL)])
     const long = drawer.locator('.card-subscriber').first()
     await expect(long).toHaveText(`codex agent ${CODEX_ID} · 019a3c2e-5b7d,`)
     const drawn = await nameLayout(long)
