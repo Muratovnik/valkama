@@ -135,7 +135,7 @@ const movable = computed(
 
 type MoveField = 'to_check' | 'reason'
 const prompt = shallowRef<{ field: MoveField; key: string; name: string } | null>(null)
-const choice = useTemplateRef<InstanceType<typeof ChoiceSelect>>('choice')
+const choice = useTemplateRef<{ focusTrigger: () => void }>('choice')
 
 function dismissPrompt() {
   prompt.value = null
