@@ -54,7 +54,11 @@ const lines = (page: Page) =>
     return {
       heading: box('.module-title')?.left,
       first: period?.getBoundingClientRect().left,
+      firstEnd: period?.getBoundingClientRect().right,
       entry: box('.analytics-rail-entry[aria-current="page"]')?.left,
+      entryText: box('[aria-current="page"][data-section] [data-rail-name]')?.left,
+      otherEntry: box('[data-section="overview"]')?.left,
+      otherText: box('[data-section="overview"] [data-rail-name]')?.left,
       second: second?.left,
       panelLine:
         panelBox && panelStyle ? panelBox.left + Number.parseFloat(panelStyle.paddingLeft) : 0,
@@ -108,21 +112,29 @@ async function cutNames(page: Page) {
   }
 }
 
-async function open(page: Page, width: number, height: number) {
+async function open(page: Page, width: number, height: number, by = 'launch_class') {
   await page.setViewportSize({ width, height })
-  await page.goto(pageAt({ by: 'launch_class' }))
-  await expect(page.locator('[data-section="launch_class"] .analytics-rail-count')).toHaveText(
-    /\d/u,
-  )
-  await expect(page.locator('.analytics-rail-entry[aria-current="page"]')).toBeVisible()
+  await page.goto(pageAt({ by }))
+  const entry = page.locator(`[data-section="${by}"]`)
+  await expect(entry.locator('[data-rail-count]')).toHaveText(/\d/u)
+  await expect(entry).toHaveAttribute('aria-current', 'page')
 }
 
-for (const [width, height] of SIZES)
-  test(`at ${width}×${height} the heading, the bar and the rail stand on one grid`, async ({
+const GRID_CASES = [
+  ...SIZES.map(([width, height]) => ({ width, height, by: 'launch_class' })),
+  {
+    width: 1670,
+    height: 985,
+    by: 'model',
+  },
+]
+
+for (const { width, height, by } of GRID_CASES)
+  test(`at ${width}×${height} the heading, the bar and the rail stand on one grid for ${by}`, async ({
     page,
   }, info) => {
     await serve(page, EVERY_DIMENSION)
-    await open(page, width, height)
+    await open(page, width, height, by)
     const measured = await lines(page)
     const cut = await cutNames(page)
     await record(info, `analytics lines ${width}x${height}`, { ...measured, cut })
@@ -135,6 +147,17 @@ for (const [width, height] of SIZES)
       off(measured.entry, measured.heading),
       "the chosen entry's box off the heading's line",
     ).toBeLessThanOrEqual(1)
+    const inset = (measured.entryText ?? Number.NaN) - (measured.entry ?? Number.NaN)
+    const otherInset = (measured.otherText ?? Number.NaN) - (measured.otherEntry ?? Number.NaN)
+    expect(inset, 'the chosen name sits inside its box').toBeGreaterThan(0)
+    expect(
+      off(inset, otherInset),
+      'the chosen name keeps the same inset as other names',
+    ).toBeLessThanOrEqual(1)
+    expect(
+      (measured.second ?? Number.NaN) - (measured.firstEnd ?? Number.NaN),
+      'the next group starts clear of the periods in the bar',
+    ).toBeGreaterThan(0)
     expect(
       off(measured.barEnd, measured.panelEnd),
       'the bar and the panel end apart',
