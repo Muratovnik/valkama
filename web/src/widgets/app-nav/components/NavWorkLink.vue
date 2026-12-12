@@ -42,8 +42,6 @@ const props = defineProps<{
   number: string
   tag: 'a' | 'button'
   title: string
-  /** A number as wide as the list's longest, which sizes the number's column. */
-  widest: string
   /** It holds the row's lead, in its default slot, before the number. */
   led?: boolean
 }>()
@@ -73,12 +71,6 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
         v-else
         class="nav-row-number trimmed-word"
         >{{ number }}</span
-      >
-      <span
-        v-if="!glyph"
-        class="nav-row-widest trimmed-word"
-        aria-hidden="true"
-        >{{ widest }}</span
       >
     </span>
     <span
@@ -197,23 +189,14 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
   min-width: 0;
 }
 
-/* The number over an unseen one as long as the list's longest, in figures of one width, so
-   the column is that wide on every row and a title starts at the same x whatever the length
-   of the number before it. It is never narrower than a session's glyph, which stands in it. */
+/* NavWorkTree counts digits for the entire tree. A lone digit still leaves room for
+   the session icon, and no placeholder text leaks into a row's name or a selection. */
 .nav-row-numeral {
   display: inline-grid;
   align-items: center;
-  min-inline-size: 12px;
+  min-inline-size: max(14px, var(--nav-row-digits));
   color: var(--nav-row-aside-ink, var(--color-navigation-text-muted));
   font-variant-numeric: tabular-nums;
-
-  > * {
-    grid-area: 1/1;
-  }
-}
-
-.nav-row-widest {
-  visibility: hidden;
 }
 
 /* Let the title wrap above the status, which keeps the count at its end. Reserve the same

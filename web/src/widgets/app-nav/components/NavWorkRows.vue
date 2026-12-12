@@ -15,8 +15,6 @@ const props = defineProps<{
   entries: readonly LiveEntry[]
   lines: 1 | 2
   size: 'rail' | 'touch'
-  /** A number as wide as the list's longest (`NavWorkTree`). */
-  widest: string
   route: (reference: string) => PlatformRoute | null
 }>()
 
@@ -42,7 +40,6 @@ const routeOf = (entry: LiveEntry) =>
         :size="size"
         :current="isCurrent(entry)"
         :route="routeOf(entry)"
-        :widest="widest"
         @go="(next) => emit('go', next)"
       />
     </li>

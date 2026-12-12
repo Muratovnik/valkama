@@ -206,11 +206,14 @@ watch(showSearch, async (visible) => {
   placeFocus(emptyNote.value)
 })
 const emptyLabel = computed(() => t(query.value ? 'liveWork.noMatches' : 'liveWork.empty'))
-/** A number as wide as the list's longest drawn, folded or not, which sizes every number column. */
-const widest = computed(() => {
+/** Every row shares one column measured in tabular digits, including sessions and folded items. */
+const numberColumn = computed(() => {
   const entries = trees.value.flatMap(({ list }) => Object.values(list).flat())
-  const numbers = entries.map((entry) => (entry.kind === 'item' ? entry.row.reference : '0'))
-  return '0'.repeat(Math.max(1, ...numbers.map((reference) => rowNumber(reference).length)))
+  let digits = 1
+  for (const entry of entries) {
+    if (entry.kind === 'item') digits = Math.max(digits, rowNumber(entry.row.reference).length)
+  }
+  return { '--nav-row-digits': `${digits}ch` }
 })
 
 /** A name cut short says itself beside the rail; the phone's panel has no room beside it. */
@@ -305,6 +308,7 @@ function escape(event: KeyboardEvent) {
     <ul
       v-else
       class="nav-tree-spaces"
+      :style="numberColumn"
       data-hint-walk
     >
       <li
@@ -365,7 +369,6 @@ function escape(event: KeyboardEvent) {
             :lines="2"
             :route="entry.rowRoute"
             :size="size"
-            :widest="widest"
             @go="(next) => emit('go', next)"
           />
           <NavWorkFold
@@ -380,7 +383,6 @@ function escape(event: KeyboardEvent) {
             :current="currentIn(entry)"
             :route="entry.rowRoute"
             :size="size"
-            :widest="widest"
             @toggle="toggleFold(fold)"
             @go="(next) => emit('go', next)"
           />
@@ -402,7 +404,6 @@ function escape(event: KeyboardEvent) {
               :lines="1"
               :route="entry.rowRoute"
               :size="size"
-              :widest="widest"
               @go="(next) => emit('go', next)"
             />
           </div>
@@ -440,6 +441,8 @@ function escape(event: KeyboardEvent) {
 }
 
 .nav-tree-spaces {
+  --nav-row-digits: 1ch;
+
   display: grid;
   gap: var(--space-2);
   padding: 0;

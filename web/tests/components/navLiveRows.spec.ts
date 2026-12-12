@@ -266,6 +266,7 @@ describe('a session’s row', () => {
     // The glyph of a session stands in the number's column, and the row has no card or pin.
     const session = row(wrapper, 'tools')
     expect(session.querySelector('.nav-row-numeral .nav-row-glyph')).not.toBeNull()
+    expect(session.querySelector('.nav-row-numeral')?.textContent?.trim()).toBe('')
     // No number, which an item's row carries (the first test above).
     expect(session.querySelector('.nav-row-number')).toBeNull()
     expect(session.querySelector('a')).toBeNull()

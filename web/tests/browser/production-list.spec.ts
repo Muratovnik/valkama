@@ -13,7 +13,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
 import { boardRoute, openList, serve, shot } from './boardPage.ts'
-import { brief, identity, serveSpace, stateOf, stillFrames } from './longSpace.ts'
+import { serveLongList, stillFrames } from './longSpace.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { test } from './test.ts'
 
@@ -368,64 +368,12 @@ for (const [locale, workable, goal] of [
     await page.screenshot(shot(info, `w-list-wide-${locale}.png`))
   })
 
-/** A state of the space's own workflow, named in a sentence. */
-const CONFIRMING = {
-  state_id: identity(950),
-  key: 'confirming',
-  name: 'Waiting for the owner to confirm',
-  category: 'review',
-  is_terminal: false,
-}
-
-/** Every condition met, which the column says in full. */
-const MET = Array.from({ length: 24 }, (_, at) => ({
-  id: identity(600 + at),
-  text: `Condition ${at + 1}`,
-  done: true,
-  claimed_by: '',
-  done_by: 'worker-a',
-  by_previous_holder: false,
-}))
-
-/**
- * Words as long as a space's own: a state named in a sentence, long holders, a date of
- * last year, a long goal's path. Fixed widths chose the fit before, set for shorter words:
- * beside these the flat list of a 1280px window stood every column but two, left its title
- * a few characters and put its head on two lines.
- */
-function longWords() {
-  const items = [
-    brief(1, stateOf(1), {
-      kind: 'goal',
-      title: 'A goal whose title runs on past what any title column of the list holds',
-    }),
-    brief(2, stateOf(2), {
-      kind: 'stage',
-      parent_id: identity(1),
-      title: 'A stage named at length under that goal',
-    }),
-  ]
-  for (let number = 3; number <= 10; number += 1)
-    items.push(
-      brief(number, stateOf(number), {
-        parent_id: identity(2),
-        ...(number % 2 ? { state: CONFIRMING } : {}),
-        priority: number % 3 ? 'urgent' : 'high',
-        claim_ref: `worker-${number} agent 0123456789abcdef (session ${identity(700 + number)})`,
-        claim_state: 'live',
-        checklist: MET,
-        updated_at: `${new Date().getFullYear() - 1}-11-08T00:40:00Z`,
-      }),
-    )
-  return items
-}
-
 /** The list of long words in a window `width` wide, in `locale`, by `group` or flat. */
 async function openLong(page: Page, locale: string, width: number, group = '') {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
   await page.setViewportSize({ width, height: 800 })
   await installBackend(page)
-  await serveSpace(page, longWords(), [], { states: [{ ...CONFIRMING, position: 6 }] })
+  await serveLongList(page)
   const grouped = group ? { group } : {}
   await page.goto(boardRoute({ view: 'list', sort: 'reference', ...grouped }))
   const list = page.locator('.work-item-list')
@@ -456,7 +404,8 @@ for (const locale of ['en', 'ru'] as const)
 // alone, its name the value assistive technology reads and its hint. Where the heading holds
 // the name, it shows it, in English on a phone too.
 for (const { bare, group, locale, name, width } of [
-  { bare: true, group: 'goal', locale: 'ru', name: 'Порядок', width: 390 },
+  { bare: true, group: 'goal', locale: 'ru', name: 'Порядок', width: 320 },
+  { bare: false, group: 'goal', locale: 'ru', name: 'Порядок', width: 390 },
   { bare: false, group: 'goal', locale: 'ru', name: 'Порядок', width: 620 },
   { bare: false, group: 'goal', locale: 'en', name: 'Order', width: 390 },
   { bare: false, group: '', locale: 'ru', name: 'Порядок', width: 390 },
@@ -469,6 +418,14 @@ for (const { bare, group, locale, name, width } of [
     expect(head?.height, 'the head is one line').toBeLessThanOrEqual(41)
     const choice = list.locator('thead .list-sort-choice')
     const value = choice.locator('.choice-value')
+    const gap = await choice.evaluate((element) => {
+      const title = element.previousElementSibling
+      if (!title) throw new Error('Expected the title sort before the order picker')
+      const text = document.createRange()
+      text.selectNodeContents(title)
+      return element.getBoundingClientRect().left - text.getBoundingClientRect().right
+    })
+    expect(gap, 'space between the two actions').toBeGreaterThanOrEqual(7.5)
     expect(await choice.evaluate((element) => element.classList.contains('bare'))).toBe(bare)
     expect(await value.evaluate((element) => element.getBoundingClientRect().width > 1)).toBe(!bare)
     // Bare or not, the name stays the value assistive technology reads after the label.

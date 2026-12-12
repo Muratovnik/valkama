@@ -114,8 +114,8 @@ describe('destinations and the separate live queue', () => {
     vi.stubGlobal('innerWidth', 390)
     const wrapper = mountRail('connecting')
     expect(wrapper.get('[data-navigation]').attributes('data-navigation')).toBe('top')
-    const menu = wrapper.findAll('button').find((item) => item.text() === 'Product areas')
-    if (!menu) throw new Error('No labelled mobile navigation button')
+    const menu = wrapper.get('button[aria-label="Product areas"]')
+    expect(menu.text()).toBe('Sections')
     await menu.trigger('click')
     await flushPromises()
     const analytics = [...document.querySelectorAll<HTMLButtonElement>('nav button')].find(

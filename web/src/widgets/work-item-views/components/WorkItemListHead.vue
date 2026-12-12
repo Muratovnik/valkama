@@ -239,10 +239,10 @@ function choose(value: string) {
     flex: 0 0 auto;
   }
 
-  /* The choice beside the title's sort is a filled control with an inset of
-     its own, so the sort's inset on that side is spent twice. */
+  /* The title and the adjacent order picker are separate actions. Keep a gap
+     to the filled edge even when the picker shows only its chevron. */
   .choice .list-head-title > .list-sorts > & {
-    padding-inline-end: var(--space-half);
+    padding-inline-end: var(--space-2);
   }
 
   /* The sorts of the folded columns follow the title's own as one run, in the

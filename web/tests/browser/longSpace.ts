@@ -110,3 +110,58 @@ export const stillFrames = (page: Page) =>
         requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 300)))
       }),
   )
+
+/** A state of the space's own workflow, named in a sentence. */
+const CONFIRMING = {
+  state_id: identity(950),
+  key: 'confirming',
+  name: 'Waiting for the owner to confirm',
+  category: 'review',
+  is_terminal: false,
+}
+
+/** Every condition met, which the column says in full. */
+const MET = Array.from({ length: 24 }, (_, at) => ({
+  id: identity(600 + at),
+  text: `Condition ${at + 1}`,
+  done: true,
+  claimed_by: '',
+  done_by: 'worker-a',
+  by_previous_holder: false,
+}))
+
+/**
+ * Words as long as a space's own: a state named in a sentence, long holders, a date of
+ * last year, a long goal's path. Fixed widths chose the fit before, set for shorter words:
+ * beside these the flat list of a 1280px window stood every column but two, left its title
+ * a few characters and put its head on two lines.
+ */
+function longWords() {
+  const items = [
+    brief(1, stateOf(1), {
+      kind: 'goal',
+      title: 'A goal whose title runs on past what any title column of the list holds',
+    }),
+    brief(2, stateOf(2), {
+      kind: 'stage',
+      parent_id: identity(1),
+      title: 'A stage named at length under that goal',
+    }),
+  ]
+  for (let number = 3; number <= 10; number += 1)
+    items.push(
+      brief(number, stateOf(number), {
+        parent_id: identity(2),
+        ...(number % 2 ? { state: CONFIRMING } : {}),
+        priority: number % 3 ? 'urgent' : 'high',
+        claim_ref: `worker-${number} agent 0123456789abcdef (session ${identity(700 + number)})`,
+        claim_state: 'live',
+        checklist: MET,
+        updated_at: `${new Date().getFullYear() - 1}-11-08T00:40:00Z`,
+      }),
+    )
+  return items
+}
+
+export const serveLongList = (page: Page) =>
+  serveSpace(page, longWords(), [], { states: [{ ...CONFIRMING, position: 6 }] })

@@ -68,8 +68,6 @@ const props = defineProps<{
   /** Where an item's row leads; null for a session, and for a space no project binds. */
   route: PlatformRoute | null
   size: 'rail' | 'touch'
-  /** A number as wide as the list's longest, which sizes the number's column. */
-  widest: string
 }>()
 
 const emit = defineEmits<{ go: [route: PlatformRoute] }>()
@@ -233,7 +231,6 @@ function press(event: MouseEvent) {
       :meta="meta"
       :number="number"
       :title="title"
-      :widest="widest"
       @click="press"
     >
       <span

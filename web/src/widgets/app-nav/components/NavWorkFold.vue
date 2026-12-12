@@ -32,7 +32,6 @@ const props = defineProps<{
   node: NavNode
   open: boolean
   size: 'rail' | 'touch'
-  widest: string
   /** What the row says: how many it holds, and what they are. */
   words: string
   route: (reference: string) => PlatformRoute | null
@@ -76,7 +75,6 @@ const touch = computed(() => props.size === 'touch')
       :lines="1"
       :route="route"
       :size="size"
-      :widest="widest"
       @go="(next) => emit('go', next)"
     />
   </div>
