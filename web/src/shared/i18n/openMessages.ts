@@ -165,8 +165,7 @@ export const openMessages = {
       },
       settings: {
         title: 'Opening sessions and files',
-        lastPlaceHint:
-          'Used with the last-client rule if there is no recorded client or it cannot open the session.',
+        lastPlaceHint: 'Used when the last client is unknown or cannot open the session.',
         family: {
           claude: 'Claude Code',
           codex: 'Codex',
@@ -366,8 +365,7 @@ export const openMessages = {
       },
       settings: {
         title: 'Открытие сессий и файлов',
-        lastPlaceHint:
-          'Используется при открытии в последнем клиенте, если он ещё неизвестен или не может открыть сессию.',
+        lastPlaceHint: 'Если последний клиент неизвестен или не может открыть сессию.',
         family: {
           claude: 'Claude Code',
           codex: 'Codex',
