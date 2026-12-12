@@ -46,6 +46,47 @@ class TokenTests(Case):
         self.assertEqual(50, self.tokens("output_tokens"))
         self.assertEqual(10, self.tokens("input_tokens"))
 
+    def test_a_request_that_names_its_model_later_counts_only_growth(self) -> None:
+        run = self.session()
+        self.ticks((0, HOUR))
+        run.prompt(0)
+        spent = advised(run.model)
+        spent["output_tokens"] = spent["iterations"][0]["output_tokens"] = 2
+        message = {"id": "m1", "role": "assistant", "usage": spent}
+        run.reply(1, message=message)
+        run.reply(2, message=message)
+        self.read()
+        self.assertEqual(22, self.tokens("output_tokens"))
+
+        spent["output_tokens"] = spent["iterations"][0]["output_tokens"] = 6
+        run.reply(2.5, request="m2", spent=usage(input_tokens=0, read=0, write_5m=0, output=3))
+        run.reply(3, request="m1", spent=spent)
+        run.end_turn(4, request="m1", spent=spent)
+        self.read()
+        rows = self.segments()
+        for advisor, expected in ((0, (4, 9)), (1, (100, 20))):
+            with self.subTest(advisor=advisor):
+                parts = [row for row in rows if row["advisor"] == advisor]
+                self.assertEqual(expected[0], sum(row["input_tokens"] or 0 for row in parts))
+                self.assertEqual(expected[1], sum(row["output_tokens"] or 0 for row in parts))
+        cost = sum(row["estimated_api_cost_usd"] or 0 for row in rows)
+        self.assertAlmostEqual((104 * 4 + 29 * 20) / 1e6, cost)
+        self.assert_parts_add_up()
+
+    def test_named_models_keep_their_own_usage_within_and_across_requests(self) -> None:
+        run = self.session()
+        self.ticks((0, HOUR))
+        run.prompt(0)
+        run.reply(1, request="m1", spent=usage(output=2))
+        run.reply(2, request="m1", model="claude-sonnet-5-5", spent=usage(output=6))
+        run.end_turn(3, request="m2", model="claude-sonnet-5-5", spent=usage(output=3))
+        self.read()
+        by_model: dict[str, int] = {}
+        for row in self.segments():
+            model = row["model"]
+            by_model[model] = by_model.get(model, 0) + (row["output_tokens"] or 0)
+        self.assertEqual({run.model: 2, "claude-sonnet-5-5": 9}, by_model)
+
     def test_a_resume_writing_old_records_again_adds_nothing(self) -> None:
         run = self.session()
         self.ticks((0, 2 * HOUR))

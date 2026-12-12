@@ -492,8 +492,12 @@ class Ledger:
         if new and self.context is not None:
             self.context.request(key, step.parts, step.edits)
         for index, part in enumerate(step.parts):
+            previous = before.get(part.key)
+            if previous is None and part.model and not part.advisor:
+                # Claude can name the executor after reporting its cumulative usage.
+                previous = before.get("")
             # A new request counts once in its windows, on the row of its first part.
-            self._add(part, before.get(part.key), step.at, key, new and index == 0)
+            self._add(part, previous, step.at, key, new and index == 0)
 
     def _add(
         self, part: Part, before: list | None, at: float, request: str | None, first: bool
