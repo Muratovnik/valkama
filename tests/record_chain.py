@@ -156,6 +156,10 @@ RELEASE_KIT_FILES = frozenset({".github/relkit", ".github/relkit.pin", ".github/
 _UNIT_KINDS = frozenset(
     {"unittest-parallel-whole", "unittest-parallel", "unittest-suite-whole", "unittest-suite"}
 )
+_WEB_STATIC_KINDS = {
+    "web-eslint": frozenset({"lint", "lint:js", "format", "test"}),
+    "web-vue-tsc": frozenset({"build", "typecheck", "test"}),
+}
 _STEP_KINDS = {
     UNITS: _UNIT_KINDS,
     COVERAGE: _UNIT_KINDS,
@@ -171,7 +175,7 @@ _STEP_KINDS = {
         }
     ),
 }
-_KNOWN_KINDS = frozenset({"release-check"}).union(*_STEP_KINDS.values())
+_KNOWN_KINDS = frozenset({"release-check", *_WEB_STATIC_KINDS}).union(*_STEP_KINDS.values())
 WEB_BUILD = "web/dist/"
 #: The file outside `web/` a spec of the browser suite reads: the desktop page one renders.
 BROWSER_READS = ("desktop/startup_page.js",)
@@ -1014,6 +1018,12 @@ def _step_gate_changed(kind: str, entry: Mapping[str, object], changed: frozense
         if "--kind" in wrapper:
             args = wrapper[wrapper.index("--kind") + 1 :]
             return bool(args and args[0] in changed)
+    if kind == WEB and changed.intersection(_WEB_STATIC_KINDS):
+        script = _npm_script(entry)
+        if script is None or any(
+            name in changed and script in scripts for name, scripts in _WEB_STATIC_KINDS.items()
+        ):
+            return True
     return not changed.isdisjoint(_STEP_KINDS.get(kind, ()))
 
 

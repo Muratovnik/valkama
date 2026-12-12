@@ -808,6 +808,29 @@ class CheckLevelTests(unittest.TestCase):
         wrappers = tomllib.loads(heavy_gate.RULES.read_text(encoding="utf-8"))["wrapper"]
         self.assertIn({"commands": ["python tests/run_record.py run"], "cwd": "--cwd"}, wrappers)
 
+    def test_full_static_cli_runs_take_admission_and_short_checks_stay_direct(self) -> None:
+        for command, name in (
+            ("eslint . --fix", "web-eslint"),
+            ("npx eslint . --max-warnings 0", "web-eslint"),
+            ("vue-tsc --build --force", "web-vue-tsc"),
+            ("npx vue-tsc -b", "web-vue-tsc"),
+        ):
+            with self.subTest(command=command):
+                kind = rules_kind(command)
+                self.assertIsNotNone(kind)
+                assert kind is not None
+                self.assertEqual(name, kind["name"])
+                self.assertFalse(kind.get("self_gated"))
+                self.assertNotIn("level", kind)
+        for command in (
+            "npx eslint tests/staticCheck.ts",
+            "eslint . --print-config=tests/staticCheck.ts",
+            "npx vue-tsc -p tsconfig.app.json",
+            "vue-tsc --build --help",
+        ):
+            with self.subTest(command=command):
+                self.assertIsNone(rules_kind(command))
+
     def test_a_kind_a_runner_takes_for_a_targeted_run_too_carries_no_level(self) -> None:
         # The gate writes a kind's level into the history line of every run of it, and
         # these leases are taken for a selection as well as for the whole suite.

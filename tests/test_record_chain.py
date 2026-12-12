@@ -247,6 +247,23 @@ class ConfigurationTests(ChainCase):
         self.assertIn("step browser-specs may read .heavy-gate.toml", said)
         self.assertNotIn("step npm-run-lint", said)
 
+    def test_eslint_gate_settings_touch_only_steps_that_take_that_lease(self) -> None:
+        path = ".heavy-gate.toml"
+        policy = 'project = "test"\n[[kind]]\nname = "web-eslint"\n'
+        self.write(path, policy + "linear = true\n")
+        self.commit("build: declare the lint gate")
+        typecheck: Step = ("npm-run-typecheck", ["npm", "run", "typecheck"], *LINT[2:])
+        full = self.record("full", [BROWSER, LINT, typecheck])
+        self.write(path, policy + "linear = false\n")
+        self.commit("build: change the lint execution settings")
+
+        updated = self.record("updated", [TYPOS])
+        code, said = self.judged(updated, full)
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn("step npm-run-lint may read .heavy-gate.toml", said)
+        self.assertNotIn("step npm-run-typecheck may read", said)
+        self.assertNotIn("step browser-specs may read", said)
+
     def test_vulture_whitelist_reaches_static_analysis_and_not_coverage(self) -> None:
         path = record_chain.VULTURE_WHITELIST
         self.write(path, "old_name\n")

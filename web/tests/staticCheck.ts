@@ -1,0 +1,67 @@
+import { fileURLToPath } from 'node:url'
+
+import { lockAvailable, lockedCommand, spawnInherited } from './heavyLock.ts'
+
+const tools = {
+  'eslint': { cli: 'eslint/bin/eslint.js', kind: 'web-eslint' },
+  'vue-tsc': { cli: 'vue-tsc/bin/vue-tsc.js', kind: 'web-vue-tsc' },
+} as const
+
+type Tool = keyof typeof tools
+
+function command(tool: Tool, args: readonly string[]): string[] {
+  const cli = fileURLToPath(new URL(`../node_modules/${tools[tool].cli}`, import.meta.url))
+  return [process.execPath, cli, ...args]
+}
+
+function shortRun(tool: Tool, args: readonly string[]): boolean {
+  const stop = args.indexOf('--')
+  const options = stop === -1 ? args : args.slice(0, stop)
+  const short = ['--help', '-h', '--version', '-v']
+  short.push(...(tool === 'eslint' ? ['--print-config'] : ['--dry', '--clean']))
+  return options.some((arg) => short.includes(arg))
+}
+
+/** The full check takes its own lease unless it already runs as part of a leased job. */
+export function staticCheck(
+  tool: Tool,
+  args: readonly string[],
+  leased: boolean,
+  canLock: () => boolean,
+): { argv: string[]; note?: string } {
+  const direct = command(tool, args)
+  if (leased || shortRun(tool, args)) return { argv: direct }
+  if (!canLock())
+    return {
+      argv: direct,
+      note: `No Python here runs tests/heavy_gate.py: ${tool} runs without a lease at the heavy-process gate`,
+    }
+
+  // The gate expands {k} in its command. Keep a literal {k} in any npm argument intact.
+  const payload = Buffer.from(JSON.stringify(args)).toString('base64')
+  return {
+    argv: lockedCommand(tools[tool].kind, [
+      process.execPath,
+      fileURLToPath(import.meta.url),
+      '--leased-command',
+      tool,
+      payload,
+    ]),
+  }
+}
+
+function main(args: string[]): Promise<number> {
+  const leasedCommand = args[0] === '--leased-command'
+  const [tool, ...flags] = leasedCommand ? args.slice(1) : args
+  if (tool !== 'eslint' && tool !== 'vue-tsc') throw new Error(`Unknown static check: ${tool}`)
+  const options = { cwd: process.cwd(), env: process.env }
+  if (leasedCommand) {
+    const forwarded = JSON.parse(Buffer.from(flags[0] ?? '', 'base64').toString('utf8')) as string[]
+    return spawnInherited(command(tool, forwarded), options)
+  }
+  const run = staticCheck(tool, flags, Boolean(process.env.HEAVY_GATE_LEASE), lockAvailable)
+  if (run.note) process.stderr.write(`${run.note}\n`)
+  return spawnInherited(run.argv, options)
+}
+
+if (import.meta.main) process.exitCode = await main(process.argv.slice(2))

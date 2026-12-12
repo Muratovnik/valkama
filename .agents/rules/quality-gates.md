@@ -315,9 +315,16 @@ except under `--list`, sized by the files the selected projects take. The runner
 asks for Playwright's configured or requested workers up to the selection's
 capacity and passes the gate's allowance to Playwright. Up to ten ordinary
 files and the real-server project have their own histories. A full real-server
-run goes through `run_record.py run` with `--project=server`. The last kind is
-`browser-targeted`, one spec or a probe. The gate admits a run by what earlier
+run goes through `run_record.py run` with `--project=server`. A direct browser
+run uses `browser-targeted` for one spec or a probe. The gate admits a run by what earlier
 runs of its kind and size used, beside others while the machine has room.
+The web scripts lease `web-eslint` for the full ESLint pass in `lint:js` and
+`format`, and `web-vue-tsc` for the Vue TypeScript check in `typecheck` and
+`build`. The build releases that lease before Vite starts. The server browser
+build runs under its existing browser lease, which reserves for the preceding
+build. Help, version and other short CLI queries go direct. To check a specific
+ESLint file or TypeScript project, run `npx eslint FILE` or `npx vue-tsc -p PROJECT`
+from `web/`.
 In an agent's session a run that finds no room exits 75 at once and says why;
 `HEAVY_GATE_WAIT=1` makes it wait instead, saying why every minute.
 `windows/release.py check` and `tests/isolated.py gates` set it for all stages

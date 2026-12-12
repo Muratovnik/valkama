@@ -26,6 +26,26 @@ project = "valkama"
 commands = ["python tests/run_record.py run"]
 cwd = "--cwd"
 
+# The npm scripts take their own leases through tests/staticCheck.ts.
+# Full direct CLI runs match here too. Individual ESLint files and a TypeScript
+# check of a named project with -p are outside these full-run declarations.
+[[kind]]
+name = "web-eslint"
+commands = ["eslint .", "npx eslint .", "node web/node_modules/eslint/bin/eslint.js ."]
+except = ["--help", "-h", "--version", "-v", "--print-config"]
+seed = { cores = 2.0, memory_gb = 3.0 }
+
+[[kind]]
+name = "web-vue-tsc"
+commands = [
+    "vue-tsc --build", "vue-tsc -b",
+    "npx vue-tsc --build", "npx vue-tsc -b",
+    "node web/node_modules/vue-tsc/bin/vue-tsc.js --build",
+    "node web/node_modules/vue-tsc/bin/vue-tsc.js -b",
+]
+except = ["--help", "-h", "--version", "-v", "--dry", "--clean"]
+seed = { cores = 2.0, memory_gb = 2.5 }
+
 # Hook-only: `npm run test:browser:allowed` with no `--specs`, `--project` or `--list`,
 # the whole browser suite. The runner leases its selected workload separately.
 [[kind]]
