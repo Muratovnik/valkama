@@ -6,6 +6,7 @@
  * server's `detail` is English for its own log, and an error's text is not for the page.
  */
 import { computed, ref, watch } from 'vue'
+import type { Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
@@ -25,6 +26,7 @@ import VTextInput from '@/shared/ui/VTextInput.vue'
 const props = defineProps<{
   context: ResolvedRef
   actor?: TranscriptTarget | null
+  reader?: Component
   transcriptAllowed?: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
@@ -93,7 +95,8 @@ async function attach() {
 </script>
 
 <template>
-  <TranscriptPanel
+  <component
+    :is="reader ?? TranscriptPanel"
     v-if="target"
     :key="transcriptKey"
     :target="target"
@@ -115,7 +118,7 @@ async function attach() {
         />
       </VButton>
     </template>
-  </TranscriptPanel>
+  </component>
   <DialogFrame
     v-if="!target || details"
     :open="true"

@@ -29,7 +29,7 @@ const props = withDefaults(
      * dialog's pane; inside the left edge of the window's end, for a pane folded away; and
      * across the right edge of the rail, which is sized by its end.
      */
-    at?: 'across' | 'inside' | 'gap' | 'end' | 'after'
+    at?: 'across' | 'inside' | 'gap' | 'gap-after' | 'end' | 'after'
     /** What it sizes, when that has an id to name. */
     controls?: string
     /** What it sizes is folded away: that thing's name, and the words for its state. */
@@ -109,6 +109,10 @@ const describedBy = computed(() => (props.folded ? descriptionId : undefined))
 
   &.at-gap {
     inset-inline-start: calc(-1 * var(--space-3));
+  }
+
+  &.at-gap-after {
+    inset-inline: auto calc(-1 * var(--space-3));
   }
 
   &.at-end {

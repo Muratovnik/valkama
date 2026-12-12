@@ -15,15 +15,22 @@ import {
 } from '@/shared/lib/shellLayout.ts'
 import ResizableInspector from '@/shared/ui/ResizableInspector.vue'
 
-const props = defineProps<{ contentKey: string; label: string; open: boolean }>()
+const props = defineProps<{
+  contentKey: string
+  label: string
+  open: boolean
+  embedded?: boolean
+}>()
 const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
-const documentBeside = useDocumentPane('card', () => props.label)
+const documentBeside = props.embedded ? null : useDocumentPane('card', () => props.label)
 </script>
 
 <template>
+  <slot v-if="embedded" />
   <ResizableInspector
+    v-else-if="documentBeside"
     surface-class="drawer"
     :content-key="contentKey"
     :open="open"

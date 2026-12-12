@@ -54,6 +54,7 @@ const props = defineProps<{
   entity: EntityRef | undefined
   primaryWriteScopeId: string | null
   scope: OperatingScope
+  embedded?: boolean
   /** The section a card the page opened shows first; null for the card's own first. */
   opensOn?: InspectorSection | null
   /** An address asked the open card to go to its waiting question. */
@@ -213,12 +214,15 @@ const shownCard = computed((): PlanningCardProps | null =>
     : null,
 )
 
-defineExpose({ selectedId })
+const dirty = computed(() => panel.value?.dirty ?? false)
+const close = () => panel.value?.close()
+defineExpose({ selectedId, dirty, close })
 </script>
 
 <template>
   <PlanningCardPanel
     ref="panel"
+    :embedded="embedded"
     :identity="identity"
     :label="openRecord?.title || open || ''"
     :trail="trail"

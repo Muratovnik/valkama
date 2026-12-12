@@ -103,6 +103,8 @@ const surfaceState = computed(() => ({
   'is-reader': props.reader && props.variant === 'dialog',
   'is-resizing': resizing.value || paneResizing.value,
   'has-pane': Boolean(props.pane),
+  'is-split': Boolean(props.pane?.split),
+  'is-stacked': props.pane?.split?.stacked,
   'is-start': props.variant === 'drawer' && props.edge === 'start',
 }))
 const {
@@ -131,6 +133,7 @@ const { paneFits, paneWidest } = usePaneFit({
   width: () => drawerWidth.value,
 })
 const paneResizing = ref(false)
+const hideMain = computed(() => props.pane?.split?.stacked && !props.pane.split.hidden)
 useSurfaceGlide(surface, () => Boolean(props.pane))
 const { notePaneFocus, walkPanes } = usePaneWalk(() => surface.value)
 const { focusSurface, roundToFirst, roundToLast, stopWaiting, trapFocus } = useOverlayFocus({
@@ -366,6 +369,7 @@ onUnmounted(release)
           >
           <div
             class="overlay-pane-main"
+            :inert="hideMain"
             :style="mainStyle"
             data-overlay-pane
             v-bind="mainRegion"
@@ -380,8 +384,10 @@ onUnmounted(release)
           </div>
           <OverlayPane
             v-if="pane"
+            v-show="!pane.split?.hidden"
             :active="active"
             :label="pane.label"
+            :split="pane.split"
             :folded-label="pane.folded"
             :resize-label="pane.resize"
             :variant="variant"

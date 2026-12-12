@@ -1,0 +1,179 @@
+import { expect } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+
+import { planningSpaceEntity, planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
+import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+
+import { installBackend } from './backend.ts'
+import { shot } from './boardPage.ts'
+import { installDocuments } from './documentBackend.ts'
+import { settledBox } from './editorPage.ts'
+import { enableExecutionTab } from './executionFixtures.ts'
+import { heldCard, openPlanFor, threeAgents } from './openSessionFixtures.ts'
+import { now, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
+import { test } from './test.ts'
+
+const hash = `f123a456${'a'.repeat(32)}`
+const commit = {
+  hash,
+  repository: 'demo',
+  display_name: 'Demo',
+  subject: 'Count the imported rows',
+  committed_at: now,
+  session: '',
+  agent: '',
+  attached_by: 'server',
+  label: '',
+}
+
+async function openReader(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 840 })
+  await enableExecutionTab(page)
+  await installBackend(page, {
+    agents: threeAgents,
+    card: (read) => ({ ...heldCard(read), commits: [commit] }),
+    openPlan: openPlanFor,
+  })
+  await installDocuments(page)
+  await page.route('**/api/session?*', (route) => {
+    const id = new URL(route.request().url()).searchParams.get('id')
+    return route.fulfill({
+      json: {
+        kind: 'session',
+        resolved: true,
+        session: id,
+        value: id,
+        client_family: 'claude',
+        work_item: workItemRef.reference,
+        space_root: { resource_ref: planningSpaceEntity(spaceRef) },
+      },
+    })
+  })
+  await page.route('**/api/commit?*', (route) =>
+    route.fulfill({ json: { base: '', files: ['src/demo.ts'], truncated: false } }),
+  )
+  await page.route('**/api/session-transcript?*', (route) =>
+    route.fulfill({
+      json: {
+        state: 'ready',
+        after: 'latest',
+        before: null,
+        live: false,
+        skipped: 0,
+        entries: [
+          ...Array.from({ length: 18 }, (_, index) => ({
+            id: String(index),
+            kind: 'user',
+            text: `Question ${index}${' on the review of the proposed plan. '.repeat(5)}`,
+          })),
+          {
+            id: 'links',
+            kind: 'assistant',
+            text: 'See docs/plan.md and docs/broken.md for f123a456. Ignore d9999999.',
+          },
+        ],
+      },
+    }),
+  )
+  await page.goto(
+    serializePlatformRoute({
+      module_id: 'planning',
+      scope: spaceScope,
+      entity: planningWorkItemEntity(workItemRef),
+    }),
+  )
+  await page.getByRole('tab', { name: 'Agents 3' }).click()
+  await page
+    .getByRole('button', { name: /Read transcript for/ })
+    .first()
+    .click()
+  return page.getByRole('dialog', { name: 'Session transcript' })
+}
+
+const edge = async (target: Locator, side: 'left' | 'right' | 'width' | 'top') =>
+  target.evaluate((element, property) => element.getBoundingClientRect()[property], side)
+
+test('a pinned document stays open while a commit is inspected, dragged and resized', async ({
+  page,
+}, info) => {
+  const panel = await openReader(page, 1280)
+  const plan = panel.getByRole('link', { name: /docs\/plan\.md/ })
+  const conversation = panel.getByRole('region', { name: 'Conversation', exact: true }).last()
+  const commitLink = panel.getByRole('button', { name: /f123a456/ })
+  await expect(commitLink).toBeVisible()
+  await expect(panel.getByText('Ignore d9999999.', { exact: false })).toBeVisible()
+  await expect(panel.getByRole('button', { name: /d9999999/ })).toHaveCount(0)
+  await plan.click()
+  const reading = panel.getByRole('region', { name: 'docs/plan.md' })
+  const title = reading.getByRole('heading', { name: 'The migration plan', exact: true }).first()
+  await expect(title).toBeVisible()
+  const split = panel.getByRole('separator', { name: 'Linked pane width' })
+  await expect(split).toBeInViewport()
+  await expect
+    .poll(async () => (await edge(reading, 'left')) - (await edge(conversation, 'right')))
+    .toBeGreaterThan(0)
+  const first = await edge(reading, 'width')
+  await split.press('ArrowRight')
+  await expect.poll(async () => edge(reading, 'width')).toBe(first - 16)
+  await page.keyboard.press('F6')
+  await expect(plan).toBeFocused()
+  await page.keyboard.press('Shift+F6')
+  await expect(reading.locator(':focus')).toHaveCount(1)
+  await reading.getByRole('button', { name: 'Pin this tab' }).click()
+  await commitLink.click()
+  await expect(panel.getByText(commit.subject, { exact: true })).toBeInViewport()
+  await expect(panel.getByText('src/demo.ts', { exact: true })).toBeInViewport()
+  const grip = panel.getByRole('button', { name: 'Move pane to the left' })
+  const handle = await settledBox(grip)
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(160, 120, { steps: 10 })
+  await page.mouse.up()
+  const other = panel.getByRole('button', { name: 'Move pane to the right' })
+  await expect(other).toBeInViewport()
+  expect(await edge(other, 'right')).toBeLessThan(await edge(conversation, 'left'))
+  await other.press('Enter')
+  await expect(grip).toBeInViewport()
+  expect(await edge(grip, 'left')).toBeGreaterThan(await edge(conversation, 'right'))
+  await page.screenshot(shot(info, 'linked-commit-1280.png'))
+  await panel.getByRole('tab', { name: 'docs/plan.md', exact: true }).click()
+  await expect(reading.getByRole('button', { name: 'Unpin this tab' })).toBeVisible()
+  await expect(title).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 840 })
+  await expect(split).toBeHidden()
+  await expect(title).toBeInViewport()
+  await panel.getByRole('button', { name: 'Back to conversation' }).click()
+  await expect(plan).toBeFocused()
+  await expect(title).toBeHidden()
+  await panel.getByRole('button', { name: 'docs/plan.md', exact: true }).click()
+  await expect(title).toBeInViewport()
+  await expect(reading.getByRole('button', { name: 'Unpin this tab' })).toBeVisible()
+  await page.setViewportSize({ width: 1280, height: 840 })
+  await expect(split).toBeVisible()
+  expect(await edge(reading, 'width')).toBe(first - 16)
+})
+
+for (const width of [390, 720]) {
+  test(`a failed linked read returns to the same conversation at ${width}px`, async ({
+    page,
+  }, info) => {
+    const panel = await openReader(page, width)
+    const address = page.url()
+    const link = panel.getByRole('link', { name: /docs\/broken\.md/ })
+    await expect(link).toBeInViewport()
+    const before = await settledBox(link)
+    await link.press('Enter')
+    const error = panel.getByText('Could not read the document', { exact: true })
+    await expect(error).toBeInViewport()
+    const back = panel.getByRole('button', { name: 'Back to conversation' })
+    await expect(back).toBeInViewport()
+    expect(await edge(back, 'right')).toBeLessThanOrEqual(width)
+    await page.screenshot(shot(info, `linked-failure-${width}.png`))
+    await page.goBack()
+    await expect(error).toBeHidden()
+    await expect(link).toBeFocused()
+    await expect(link).toBeInViewport()
+    expect(Math.abs((await edge(link, 'top')) - before.y)).toBeLessThan(2)
+    await expect(page).toHaveURL(address)
+  })
+}

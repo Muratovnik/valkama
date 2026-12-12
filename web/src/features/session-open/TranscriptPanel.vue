@@ -9,13 +9,18 @@ import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { sessionStart } from '@/shared/lib/actor.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
+import { DIALOG_ROOM_BESIDE_DOCUMENT } from '@/shared/lib/shellLayout.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
+import type { OverlayPaneNames, PaneFit } from '@/shared/ui/overlayPanes.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
-const props = withDefaults(defineProps<{ target: TranscriptTarget; active?: boolean }>(), {
-  active: true,
-})
-const emit = defineEmits<{ close: [] }>()
+const props = withDefaults(
+  defineProps<{ target: TranscriptTarget; active?: boolean; pane?: OverlayPaneNames | null }>(),
+  {
+    active: true,
+  },
+)
+const emit = defineEmits<{ 'close': []; 'pane-close': []; 'pane-fit': [fit: PaneFit | null] }>()
 const { t } = useI18n()
 const trail = shallowRef([props.target])
 const activePage = (index: number) => index === trail.value.length - 1
@@ -70,10 +75,16 @@ async function back(index: number) {
     :title="t('transcript.title')"
     :context="context"
     :close-label="t('drawer.close')"
+    :pane="pane"
+    :pane-room="DIALOG_ROOM_BESIDE_DOCUMENT"
     reader
+    @pane-close="emit('pane-close')"
+    @pane-fit="(fit) => emit('pane-fit', fit)"
     @close="emit('close')"
   >
+    <template #pane><slot name="pane" /></template>
     <template #actions>
+      <slot name="reader-actions" />
       <slot
         v-if="trail.length === 1"
         name="actions"
