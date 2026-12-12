@@ -475,6 +475,7 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
     <div
       class="workspace-stage"
       :class="{ 'with-board-matches': boardContainers.length }"
+      :data-view="stageView"
     >
       <PlatformStatePanel
         :state="stageState"
@@ -668,6 +669,12 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
   .workspace-stage {
     min-block-size: min(65dvh, 10rem);
     contain: size;
+
+    /* The graph sizes its drawing against its own scrollport. Give that port
+       the room left by the toolbars before the shell itself needs to scroll. */
+    &[data-view='graph'] {
+      min-block-size: min(50dvh, calc(var(--size-control-target) * 2));
+    }
   }
 }
 </style>
