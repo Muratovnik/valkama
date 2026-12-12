@@ -161,6 +161,36 @@ describe('the menu at a quota account’s name', () => {
     expect([actions.draft.value, focused, renamed]).toEqual([null, ['menu'], ['renamed']])
   })
 
+  it('saves a second submitted name without closing its editor on the first answer', async () => {
+    let releaseFirst!: () => void
+    let releaseSecond!: () => void
+    const first = new Promise<void>((resolve) => {
+      releaseFirst = resolve
+    })
+    const second = new Promise<void>((resolve) => {
+      releaseSecond = resolve
+    })
+    const save = vi.spyOn(useAccountNamesStore(), 'save')
+    save.mockReturnValueOnce(first).mockReturnValueOnce(second)
+    const { actions, focused } = actionsOf(ACCOUNT)
+    await actions.rename()
+    actions.type('First name')
+    const writing = actions.save()
+    actions.type('Second name')
+    actions.press(press('Enter'))
+    expect(save).toHaveBeenCalledTimes(1)
+
+    releaseFirst()
+    await writing
+    expect(actions.draft.value).toBe('Second name')
+    expect(focused).toEqual([])
+    expect(save).toHaveBeenLastCalledWith(ID, 'Second name')
+    releaseSecond()
+    await flushPromises()
+    expect(actions.draft.value).toBeNull()
+    expect(focused).toEqual(['menu'])
+  })
+
   it('renames the organization on the card of one no source read', async () => {
     const store = useAccountNamesStore()
     store.names = { [ORGANIZATION]: 'Lab' }

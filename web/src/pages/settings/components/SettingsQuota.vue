@@ -34,6 +34,7 @@ const loadFailed = ref(false)
 const failure = ref('')
 /** Writes go one after another, so an older one cannot land last. */
 let writes: Promise<void> = Promise.resolve()
+let latestWrite = 0
 
 const panelState = computed<PlatformUiState<true>>(() =>
   loadFailed.value ? uiError(t('settings.quotaPoll.loadFailed')) : uiLoading(),
@@ -51,14 +52,16 @@ async function load() {
 
 function setPoll(poll: boolean) {
   if (shown.value === null) return
+  const write = ++latestWrite
   shown.value = { poll }
   failure.value = ''
   writes = writes.then(async () => {
     try {
       saved = await saveQuotaSettings({ poll })
+      if (write === latestWrite) shown.value = saved
     } catch (error) {
       // A later press carries its own write and answers for itself.
-      if (shown.value?.poll !== poll) return
+      if (write !== latestWrite) return
       shown.value = saved
       const message = failureMessage(typedFailure(error))
       failure.value = t('settings.quotaPoll.saveFailed', {

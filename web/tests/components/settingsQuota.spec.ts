@@ -14,7 +14,9 @@ function json({ body, status = 200 }: Answer) {
 }
 
 /** The listener's quota settings route; a test replaces the answer it is about. */
-function serve(options: { read?: () => Answer; write?: (body: unknown) => Answer } = {}) {
+function serve(
+  options: { read?: () => Answer; write?: (body: unknown) => Answer | Promise<Answer> } = {},
+) {
   const writes: unknown[] = []
   vi.stubGlobal(
     'fetch',
@@ -26,7 +28,7 @@ function serve(options: { read?: () => Answer; write?: (body: unknown) => Answer
       if (url === '/api/quota/settings' && method === 'PUT') {
         const body: unknown = JSON.parse(init?.body as string)
         writes.push(body)
-        return json(options.write?.(body) ?? { body })
+        return json((await options.write?.(body)) ?? { body })
       }
       return url === '/api/quota/settings'
         ? json(options.read?.() ?? { body: { poll: false } })
@@ -97,5 +99,33 @@ describe('SettingsQuota', () => {
     await wrapper.get('button').trigger('click')
     await flushPromises()
     expect(wrapper.get('[role="switch"]').attributes('aria-checked')).toBe('true')
+  })
+
+  it('keeps the third choice when the first identical choice fails', async () => {
+    let rejectFirst!: (answer: Answer) => void
+    const first = new Promise<Answer>((resolve) => {
+      rejectFirst = resolve
+    })
+    let saved = false
+    const { writes } = serve({
+      read: () => ({ body: { poll: saved } }),
+      write: (body) => {
+        if (writes.length === 1) return first
+        saved = (body as { poll: boolean }).poll
+        return { body }
+      },
+    })
+    const wrapper = await mountQuota()
+    const toggle = wrapper.get('[role="switch"]')
+    await toggle.trigger('click')
+    await toggle.trigger('click')
+    await toggle.trigger('click')
+    rejectFirst({ body: {}, status: 500 })
+    await flushPromises()
+    expect(writes).toEqual([{ poll: true }, { poll: false }, { poll: true }])
+    expect(toggle.attributes('aria-checked')).toBe('true')
+
+    const reopened = await mountQuota()
+    expect(reopened.get('[role="switch"]').attributes('aria-checked')).toBe('true')
   })
 })

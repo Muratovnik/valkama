@@ -14,10 +14,9 @@
  * Nothing on this machine names most accounts: the name is the owner's, kept in Valkama by the
  * account's id or the organization's (`accountNamesStore.ts`), so every device says the same one.
  * The field keeps what is typed until it is left or Enter is pressed, so a space between two words
- * can be typed; then the name is saved, with its spaces collapsed. Saving, a saved name, a save
- * that failed and a cleared name each say so on the group's status line, as its reads do, with a
- * way to try a failed save again; the field keeps what was typed until the save holds. Clearing
- * leaves the field in focus, as a colour's reset does.
+ * can be typed. Saving, a saved name and a cleared name each say so on the group's status line.
+ * A failed save keeps the input, the reason and a retry on its row. Clearing leaves the field
+ * in focus, as a colour's reset does.
  */
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, useId } from 'vue'
@@ -30,6 +29,7 @@ import { seenAccountRows } from '@/pages/settings/utils/seenAccountRows.ts'
 import type { AccountRow } from '@/pages/settings/utils/seenAccountRows.ts'
 
 import { accountNamesFailure } from '@/shared/api/quotaApi.ts'
+import { failureMessage } from '@/shared/api/typedFailure.ts'
 import { aliasOf, cleanAlias, MAX_ACCOUNT_ALIAS_LENGTH } from '@/shared/lib/accountAliases.ts'
 import type { AccountAliases } from '@/shared/lib/accountAliases.ts'
 import { accountLabel, idStart, resetWords } from '@/shared/lib/accountLabel.ts'
@@ -43,13 +43,15 @@ type Outcome = 'cleared' | 'failed' | 'saved' | 'saving'
 const { t, locale } = useI18n()
 const namesStore = useAccountNamesStore()
 const { names, known, state: namesState } = storeToRefs(namesStore)
-const { organizations, read, state } = useSeenAccounts()
+const { organizations, read, state, failures: readFailures } = useSeenAccounts()
 const id = useId()
 
 /** What is being typed in a field, until its save holds. */
 const drafts = ref<Record<string, string>>({})
 /** What the latest write came to, for the group's status line. */
-const outcome = ref<{ key: string; kind: Outcome; reason?: string } | null>(null)
+const outcome = ref<{ key: string; kind: Outcome } | null>(null)
+const failures = ref(new Map<string, string>())
+const pending = new Map<string, { name: string; typed: string }>()
 /** The latest write, so an earlier one's answer does not speak over it. */
 let latest = 0
 
@@ -114,11 +116,14 @@ const rows = computed(() => {
     const words = wordsOf(row)
     const alias = aliasOf(names.value, row.id)
     const draft = drafts.value[row.id]
+    const reason = failures.value.get(row.id)
     return {
       ...row,
       ...words,
       clearable: alias !== null || Boolean(draft),
       text: draft ?? alias ?? '',
+      failure:
+        reason === undefined ? '' : t(`${words.status}saveFailed`, { short: words.short, reason }),
       fieldId: fieldId(row.id),
       placeholder: t('settings.accountAliases.placeholder', { short: words.shown }),
     }
@@ -140,19 +145,30 @@ async function commit(key: string) {
   const typed = drafts.value[key]
   if (typed === undefined) return
   const said = cleanAlias(typed)
-  if (said === (aliasOf(names.value, key) ?? '')) {
+  const before = pending.get(key)
+  if (before?.name === said) {
+    before.typed = typed
+    return
+  }
+  if (before === undefined && said === (aliasOf(names.value, key) ?? '')) {
+    failures.value.delete(key)
     forget(key, typed)
     return
   }
+  const attempt = { name: said, typed }
+  pending.set(key, attempt)
   const write = ++latest
+  failures.value.delete(key)
   outcome.value = { key, kind: 'saving' }
   try {
     await namesStore.save(key, said)
-    forget(key, typed)
+    if (pending.get(key) === attempt) forget(key, attempt.typed)
     if (write === latest) outcome.value = { key, kind: said ? 'saved' : 'cleared' }
   } catch (error) {
-    if (write === latest)
-      outcome.value = { key, kind: 'failed', reason: accountNamesFailure(error, t) }
+    if (pending.get(key) === attempt) failures.value.set(key, accountNamesFailure(error, t))
+    if (write === latest) outcome.value = { key, kind: 'failed' }
+  } finally {
+    if (pending.get(key) === attempt) pending.delete(key)
   }
 }
 
@@ -166,28 +182,30 @@ function clear(key: string) {
   placeFocus(document.querySelector<HTMLElement>(`#${CSS.escape(fieldId(key))}`))
 }
 
-const retryable = computed(
-  () =>
-    state.value === 'failed' || namesState.value === 'failed' || outcome.value?.kind === 'failed',
-)
+const retryable = computed(() => state.value === 'failed' || namesState.value === 'failed')
 
 function retry() {
   if (state.value === 'failed') void read()
   if (namesState.value === 'failed') void namesStore.read()
-  if (outcome.value?.kind === 'failed') void commit(outcome.value.key)
 }
 
 const status = computed(() => {
-  if (state.value === 'failed') return t('settings.accountAliases.failed')
+  if (state.value === 'failed') {
+    const details = readFailures.value.map(({ source, failure, detail }) => {
+      const message = failureMessage(failure)
+      const reason = detail ?? t(message.key, message.params ?? {})
+      const diagnosis = failure.status === null ? reason : `HTTP ${failure.status}: ${reason}`
+      return t(`settings.accountAliases.sources.${source}`, { reason: diagnosis })
+    })
+    if (namesState.value === 'failed') details.push(t('settings.accountAliases.namesFailed'))
+    return [t('settings.accountAliases.failed'), ...details].join(' ')
+  }
   if (namesState.value === 'failed') return t('settings.accountAliases.namesFailed')
   if (state.value === 'loading' || !known.value) return t('settings.accountAliases.loading')
   const said = outcome.value
   const row = said && rows.value.find((one) => one.id === said.key)
-  if (said && row)
-    return t(`${row.status}${said.kind === 'failed' ? 'saveFailed' : said.kind}`, {
-      short: row.short,
-      reason: said.reason ?? '',
-    })
+  if (said && row && said.kind !== 'failed')
+    return t(`${row.status}${said.kind}`, { short: row.short })
   return rows.value.length ? '' : t('settings.accountAliases.none')
 })
 
@@ -203,6 +221,7 @@ onMounted(() => void namesStore.read())
       :data-account-row="row.kind"
       :label="row.label"
       :hint="row.hint"
+      :failure="row.failure"
     >
       <template #label>
         <span :class="{ 'account-id': row.isId }">{{ row.label }}</span>
@@ -233,6 +252,14 @@ onMounted(() => void namesStore.read())
           {{ t('settings.accountAliases.clear') }}
         </VButton>
       </div>
+      <VButton
+        v-if="row.failure"
+        size="compact"
+        :aria-label="t('settings.accountAliases.retryName', { short: row.short })"
+        @click="commit(row.id)"
+      >
+        {{ t('platform.actions.retry') }}
+      </VButton>
     </SettingsRow>
     <div
       v-if="status"

@@ -11,6 +11,15 @@ import { computed, onMounted, ref } from 'vue'
 
 import { readAccountId } from '@/shared/api/accountIds.ts'
 import { fetchQuota, fetchUsage } from '@/shared/api/analyticsApi.ts'
+import { typedFailure } from '@/shared/api/typedFailure.ts'
+
+type AccountSource = 'usage' | 'quota'
+
+function sourceFailure(source: AccountSource, error: unknown) {
+  const failure = typedFailure(error)
+  const detail = error instanceof Error && 'detail' in error ? error.detail : undefined
+  return { source, failure, detail: typeof detail === 'string' && detail.trim() ? detail : null }
+}
 
 /** How far back an account counts as seen: a year of days, well inside the read's bound. */
 const SEEN_DAYS = 366
@@ -47,82 +56,87 @@ const bySpent = (left: { id: string; share: number | null }, right: typeof left)
 export function useSeenAccounts(now: () => Date = () => new Date()) {
   const organizations = ref<SeenOrganization[]>([])
   const state = ref<'failed' | 'loading' | 'ready'>('loading')
+  const failures = ref<ReturnType<typeof sourceFailure>[]>([])
 
   async function read() {
     state.value = 'loading'
+    failures.value = []
     const today = now()
     const utcOffset = -today.getTimezoneOffset()
     // By the calendar, not by 24 hours, so a change of the clock moves no day.
     const day = (offset: number) =>
       localDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset))
-    try {
-      const [usage, quota] = await Promise.all([
-        fetchUsage({
-          from: day(1 - SEEN_DAYS),
-          to: day(1),
-          utcOffset,
-          groupBy: ['seat'],
-          filters: {},
-          compare: false,
-        }),
-        fetchQuota(utcOffset),
-      ])
-      const whole = usage.total.agent_seconds
-      const found = new Map<string, SeenOrganization>()
-      const organizationOf = (id: string) => {
-        const known = found.get(id)
-        if (known) return known
-        const added: SeenOrganization = { id, share: null, accounts: [] }
-        found.set(id, added)
-        return added
-      }
-      const place = (account: SeenAccount) => {
-        const read = readAccountId(account.id)
-        if (!read) return
-        const organization = organizationOf(read.organization)
-        if (read.kind === 'unplaced') return
-        const listed = organization.accounts.find((one) => one.id === account.id)
-        if (listed) {
-          listed.weeklyReset ??= account.weeklyReset
-          listed.shared ||= account.shared
-        } else organization.accounts.push(account)
-      }
-      for (const row of usage.rows) {
-        const seat = row.group.seat
-        if (!seat?.id) continue
-        const share = whole > 0 ? row.agent_seconds / whole : 0
-        const organization = organizationOf(readAccountId(seat.id)?.organization ?? seat.id)
-        organization.share = (organization.share ?? 0) + share
-        place({
-          id: seat.id,
-          weeklyReset: seat.weekly_reset ?? null,
-          shared: seat.shared ?? false,
-          share,
-        })
-      }
-      for (const account of quota.accounts)
-        place({
-          id: account.account,
-          weeklyReset: account.weekly_reset,
-          shared: account.shared,
-          share: null,
-        })
-      organizations.value = [...found.values()]
-        .map((organization) => ({
-          ...organization,
-          accounts: [...organization.accounts].sort(bySpent),
-        }))
-        .sort(bySpent)
-      state.value = 'ready'
-    } catch {
+    const [usage, quota] = await Promise.allSettled([
+      fetchUsage({
+        from: day(1 - SEEN_DAYS),
+        to: day(1),
+        utcOffset,
+        groupBy: ['seat'],
+        filters: {},
+        compare: false,
+      }),
+      fetchQuota(utcOffset),
+    ])
+    if (usage.status === 'rejected' || quota.status === 'rejected') {
+      if (usage.status === 'rejected') failures.value.push(sourceFailure('usage', usage.reason))
+      if (quota.status === 'rejected') failures.value.push(sourceFailure('quota', quota.reason))
       state.value = 'failed'
+      return
     }
+    const whole = usage.value.total.agent_seconds
+    const found = new Map<string, SeenOrganization>()
+    const organizationOf = (id: string) => {
+      const known = found.get(id)
+      if (known) return known
+      const added: SeenOrganization = { id, share: null, accounts: [] }
+      found.set(id, added)
+      return added
+    }
+    const place = (account: SeenAccount) => {
+      const read = readAccountId(account.id)
+      if (!read) return
+      const organization = organizationOf(read.organization)
+      if (read.kind === 'unplaced') return
+      const listed = organization.accounts.find((one) => one.id === account.id)
+      if (listed) {
+        listed.weeklyReset ??= account.weeklyReset
+        listed.shared ||= account.shared
+      } else organization.accounts.push(account)
+    }
+    for (const row of usage.value.rows) {
+      const seat = row.group.seat
+      if (!seat?.id) continue
+      const share = whole > 0 ? row.agent_seconds / whole : 0
+      const organization = organizationOf(readAccountId(seat.id)?.organization ?? seat.id)
+      organization.share = (organization.share ?? 0) + share
+      place({
+        id: seat.id,
+        weeklyReset: seat.weekly_reset ?? null,
+        shared: seat.shared ?? false,
+        share,
+      })
+    }
+    for (const account of quota.value.accounts)
+      place({
+        id: account.account,
+        weeklyReset: account.weekly_reset,
+        shared: account.shared,
+        share: null,
+      })
+    organizations.value = [...found.values()]
+      .map((organization) => ({
+        ...organization,
+        accounts: [...organization.accounts].sort(bySpent),
+      }))
+      .sort(bySpent)
+    state.value = 'ready'
   }
 
   onMounted(read)
 
   return {
     organizations: computed(() => organizations.value),
+    failures: computed(() => failures.value),
     read,
     state: computed(() => state.value),
   }

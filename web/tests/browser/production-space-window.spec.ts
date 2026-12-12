@@ -47,6 +47,45 @@ async function menuBesideChoice(page: Page) {
   expect(menu.x + menu.width, said).toBeLessThanOrEqual(bar.x + bar.width)
 }
 
+test('requires a new key after editing the name, including when its suggestion fails', async ({
+  page,
+}) => {
+  const state = world()
+  await installSpaceWindowBackend(page, state)
+  let release!: () => void
+  const response = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(
+    (url) => url.pathname === '/api/planning/space/key' && url.searchParams.get('name') === 'Reef',
+    async (route) => {
+      await response
+      await route.fulfill({ status: 503, json: {} })
+    },
+  )
+  const size = { lang: 'en', width: 1280, height: 800 } as const
+  const words = WORDS.en
+  await openPortfolio(page, size)
+  await page.locator('[data-part="new-space"]').click()
+  const dialog = page.getByRole('dialog', { name: words.newSpace })
+  const name = dialog.getByLabel(words.name, { exact: true })
+  const key = dialog.getByLabel(words.key, { exact: true })
+  const create = dialog.getByRole('button', { name: words.create })
+  await name.fill('Aurora')
+  await expect(key).toHaveValue('AUR')
+  await expect(create).toBeEnabled()
+
+  await name.fill('Reef')
+  await expect(key).toHaveValue('')
+  await expect(create).toBeDisabled()
+  release()
+  await expect(key).toHaveAccessibleDescription(/the server did not answer/u)
+  await expect(create).toBeDisabled()
+  await key.fill('REE')
+  await expect(create).toBeEnabled()
+  expect(state.saves).toEqual([])
+})
+
 for (const size of SIZES) {
   const words = WORDS[size.lang]
   const tag = `${size.lang} ${size.width}`

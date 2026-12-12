@@ -107,16 +107,26 @@ function switchValue(on: boolean): Value {
 
 /** What is typed into a number until it is left; null shows the value. */
 const draft = ref<string | null>(null)
+const invalidNumber = ref(false)
+const numberFailure = computed(() => {
+  if (!invalidNumber.value || bounds.value === null) return props.failure
+  const { least, most } = bounds.value
+  return t('settings.participation.invalidNumber', { least, most })
+})
 
-/** A whole number within the bounds is written; anything else gives the field its value back. */
+/** Keep an invalid entry visible with its bounds so the reader can correct it. */
 function commit(value: Value | null, update: (value: Value) => void) {
   const typed = draft.value
-  draft.value = null
   if (typed === null || bounds.value === null) return
   const count = Number(typed)
-  if (!Number.isInteger(count) || count === value) return
-  if (count < bounds.value.least || count > bounds.value.most) return
-  update(count)
+  invalidNumber.value =
+    typed.trim() === '' ||
+    !Number.isInteger(count) ||
+    count < bounds.value.least ||
+    count > bounds.value.most
+  if (invalidNumber.value) return
+  draft.value = null
+  if (count !== value) update(count)
 }
 
 function press(event: KeyboardEvent, value: Value | null, update: (value: Value) => void) {
@@ -132,7 +142,7 @@ function press(event: KeyboardEvent, value: Value | null, update: (value: Value)
     :scope="scope"
     :own="own"
     :inherited="inherited"
-    :failure="failure"
+    :failure="numberFailure"
     :words-of="wordsOf"
     @update:own="(value) => emit('edit', value)"
   >
@@ -164,6 +174,7 @@ function press(event: KeyboardEvent, value: Value | null, update: (value: Value)
         inputmode="numeric"
         :label="label"
         :describedby="names['aria-describedby']"
+        :invalid="invalidNumber"
         :min="String(bounds?.least)"
         :max="String(bounds?.most)"
         :model-value="draft ?? String(value)"

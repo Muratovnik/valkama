@@ -17,6 +17,7 @@ type SettingsSection = 'general' | 'participation' | 'diagnostics'
 
 const props = defineProps<{
   locale: string
+  primaryWriteScopeId: string | null
   section: string
   /** The space chosen in the context bar, whose own values Participation shows; null for all. */
   space: PlanningSpaceRef | null
@@ -100,6 +101,7 @@ const quotaFocused = computed(() => props.query === QUOTA_POLL_FIELD)
       <SettingsParticipation
         v-else-if="activeSection === 'participation'"
         :space="space"
+        :primary-write-scope-id="primaryWriteScopeId"
       />
       <InstallationHealth
         v-else
