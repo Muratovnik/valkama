@@ -35,6 +35,8 @@ export const viewMenuMessages = {
     },
     viewMenu: {
       label: 'View',
+      commands: 'Work commands',
+      columns: 'Columns',
       grouping: 'Grouping',
       groupNone: 'No grouping',
       groupGoal: 'By goal',
@@ -117,6 +119,8 @@ export const viewMenuMessages = {
     },
     viewMenu: {
       label: 'Вид',
+      commands: 'Команды',
+      columns: 'Колонки',
       grouping: 'Группировка',
       groupNone: 'Без группировки',
       groupGoal: 'По цели',

@@ -256,12 +256,10 @@ body { overflow: hidden; color: ${c.text}; font: 400 14px/1.5 'Inter Variable', 
 .sk-menu { display: block; flex: none; width: 40px; }
 .sk-panel { display: grid; flex: 1 1 auto; place-items: center; min-height: 0; background: ${c.canvas}; border-top-left-radius: 12px; }
 @media (width <= 760px) {
-  :root { --sk-rail: 64px; }
-  .sk-head { height: 24px; padding: 0; }
-  .sk-mark { display: none; }
-  .sk-list .sk-work { margin-top: 8px; }
-  .sk-entry::before { left: 10px; }
-  .sk-entry::after { display: none; }
+  .sk { grid-template-rows: 60px minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+  .sk-head { display: flex; justify-content: space-between; align-items: center; height: 60px; padding: 8px 12px 8px 16px; }
+  .sk-head::after { width: 110px; height: 32px; background: ${c.raised}; border-radius: 5px; content: ''; }
+  .sk-list, .sk-foot { display: none; }
 }
 @container sk-main (width <= 586px) {
   .sk-bar { flex-direction: column; gap: 8px; align-items: stretch; height: auto; padding: 8px 12px; }

@@ -229,23 +229,22 @@ for (const { name, address, holds, title, scope } of launches) {
       )
       .toBe(true)
     expect.soft(moved(samples), 'the rail').toEqual({})
-    // What waited for the list is drawn once it came.
+    // The destination is available after the module catalogue loads.
     expect(Object.keys(samples.at(-1)?.rail ?? {}), record).toContain('nav-item:Analytics')
   })
 }
 
-test('a space read late: the groups under the list are drawn long before the board, and stay put', async ({
+test('a space read late: the destinations are drawn long before the board and stay put', async ({
   page,
 }) => {
   await launch(page, BOARD, { board: 2000, context: 300, frame: 400, modules: 300 })
   await expect(page.locator('.work-item-board')).toBeVisible()
   const samples = await samplesOf(page)
   const record = JSON.stringify(samples)
-  const groupsAt =
+  const destinationsAt =
     samples.find((sample) => 'nav-item:Analytics' in sample.rail)?.t ?? Number.POSITIVE_INFINITY
   const boardAt = samples.find((sample) => sample.board)?.t ?? Number.NEGATIVE_INFINITY
-  // The list's frame did not wait for the space's read, so the groups under it did not either.
-  expect(boardAt - groupsAt, record).toBeGreaterThan(1000)
+  expect(boardAt - destinationsAt, record).toBeGreaterThan(1000)
   expect(moved(samples), 'the rail').toEqual({})
 })
 

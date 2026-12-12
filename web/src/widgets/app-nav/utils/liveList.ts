@@ -34,6 +34,8 @@ export interface ItemEntry {
 export interface SessionEntry {
   kind: 'session'
   session: LiveSession
+  /** Distinguishes two names that would otherwise read alike. */
+  identity?: string
 }
 
 export type LiveEntry = ItemEntry | SessionEntry
@@ -97,6 +99,26 @@ function placeOf(list: LiveList, row: ShownRow): ItemEntry[] | LiveEntry[] | und
   }
 }
 
+function appendSessions(list: LiveList, sessions: readonly LiveSession[]) {
+  const displayName = (session: LiveSession) =>
+    (session.title ?? session.folder).toLocaleLowerCase()
+  const nameCounts = new Map<string, number>()
+  for (const session of sessions) {
+    const name = displayName(session)
+    nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
+  }
+  for (const session of sessions) {
+    const sameName = (nameCounts.get(displayName(session)) ?? 0) > 1
+    const entry: SessionEntry = {
+      kind: 'session',
+      session,
+      ...(sameName ? { identity: session.session.slice(-8) } : {}),
+    }
+    if (onView(session)) list.live.push(entry)
+    else list.long.push(entry)
+  }
+}
+
 export function liveList(
   rows: readonly ShownRow[],
   sessions: readonly LiveSession[] = [],
@@ -111,11 +133,7 @@ export function liveList(
     }
     placeOf(list, row)?.push(entry)
   }
-  for (const session of sessions) {
-    const entry: SessionEntry = { kind: 'session', session }
-    if (onView(session)) list.live.push(entry)
-    else list.long.push(entry)
-  }
+  appendSessions(list, sessions)
   list.live.sort(asking)
   list.held.sort(byFreshness)
   list.long.sort(asking)

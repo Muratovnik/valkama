@@ -30,6 +30,7 @@ import { computed, onMounted, useId, useTemplateRef, watch } from 'vue'
 
 import { ListboxContent, ListboxFilter, ListboxItem, ListboxRoot } from 'reka-ui'
 
+import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 import { vTextRuns } from '@/shared/ui/textRuns.ts'
 import type { TextRun } from '@/shared/ui/textRuns.ts'
@@ -53,6 +54,7 @@ const props = withDefaults(
 )
 const emit = defineEmits<{
   'highlight': [key: string]
+  'point': []
   'select': [key: string]
   'submit': []
   'update:query': [value: string]
@@ -61,6 +63,10 @@ const resultsId = useId()
 const busyMark = computed(() => props.loading || undefined)
 const root = useTemplateRef<{ highlightFirstItem: () => void }>('root')
 const field = useTemplateRef<{ $el: unknown }>('field')
+function focusInput() {
+  const input = field.value?.$el
+  if (input instanceof HTMLInputElement) placeFocus(input)
+}
 
 // A list mounts again each time it opens, and the query it kept stays in the
 // field. Selected, the next keystroke replaces it; left at the caret it was
@@ -96,6 +102,8 @@ function submit(event: KeyboardEvent) {
 const disabledMark = (item: Item) => item.disabled || undefined
 const optionLabel = (item: Item) =>
   item.disabled === undefined ? undefined : [item.title, item.detail].filter(Boolean).join(' · ')
+
+defineExpose({ focusInput })
 </script>
 
 <template>
@@ -141,6 +149,7 @@ const optionLabel = (item: Item) =>
         :disabled="item.disabled"
         :aria-disabled="disabledMark(item)"
         :aria-label="optionLabel(item)"
+        @pointermove="emit('point')"
         @select.prevent="!item.disabled && emit('select', item.key)"
       >
         <span class="command-head">

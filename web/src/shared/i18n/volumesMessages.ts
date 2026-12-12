@@ -59,6 +59,7 @@ export const volumesMessages = {
       spent: 'Spent',
       spentAll: 'Including cancelled',
       measures: 'Spend is agent time and new tokens. “Left” uses historical completed tasks.',
+      tokensUnit: '{value} token | {value} tokens',
       remaining: 'Left ≈',
       sortBy: 'Sort by {column}',
       closedOf: '{closed} of {total}',
@@ -221,6 +222,7 @@ export const volumesMessages = {
       spentAll: 'С отменёнными',
       measures:
         'Расход — время агентов и новые токены. Оценка остатка опирается на ранее выполненные задачи.',
+      tokensUnit: '{value} токен | {value} токена | {value} токенов',
       remaining: 'Осталось ≈',
       sortBy: 'Сортировать по столбцу «{column}»',
       closedOf: '{closed} из {total}',

@@ -40,6 +40,19 @@
   container: main / inline-size;
 }
 
+/* The navigation declares its placement. Its top bar leaves the full width to
+   the workspace. The labelled menu opens separately from this grid. */
+.app-shell:has(> [data-navigation='top']) {
+  grid-template:
+    'navigation' auto
+    'main' minmax(0, 1fr)
+    / minmax(0, 1fr);
+
+  > .app-main {
+    grid-area: main;
+  }
+}
+
 /* A label that keeps to one line: what does not fit ends in an ellipsis instead of wrapping
    under itself. Twenty-nine rules wrote these lines each, and a label without one was the one
    that wrapped: «Go to a task» and «Needs my answer» took two lines in the narrowest

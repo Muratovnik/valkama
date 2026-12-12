@@ -16,6 +16,7 @@ import json
 import os
 import tempfile
 import uuid
+from pathlib import Path
 from unittest import mock
 
 from server.planning import executors, live_frame, live_sessions
@@ -245,10 +246,40 @@ class TitleTests(SessionsCase):
     def test_another_clients_transcript_is_not_read(self) -> None:
         path = self.transcript({"type": "ai-title", "aiTitle": "Named"})
         session = self.titled(path)
-        self.conn.execute("UPDATE sessions SET client = 'codex' WHERE id = ?", (session,))
+        self.conn.execute("UPDATE sessions SET client = 'other' WHERE id = ?", (session,))
         with mock.patch.object(live_sessions, "_title") as read:
             self.assertIsNone(self.title())
         read.assert_not_called()
+
+    def test_codex_title_comes_from_its_own_profile_index(self) -> None:
+        profile = Path(self.directory)
+        path = profile / "sessions" / "2024" / "03" / "09" / "rollout.jsonl"
+        path.parent.mkdir(parents=True)
+        self.write(
+            str(path),
+            {
+                "type": "event_msg",
+                "payload": {"type": "user_message", "message": "Do not use the prompt"},
+            },
+        )
+        session = self.titled(str(path))
+        self.conn.execute("UPDATE sessions SET client = 'codex' WHERE id = ?", (session,))
+        self.assertIsNone(self.title())
+
+        index = str(profile / "session_index.jsonl")
+        self.write(
+            index,
+            {"id": session, "thread_name": "First name"},
+            {"id": "different", "thread_name": "Different thread"},
+            {"id": session, "thread_name": "Distinct topic"},
+            {"id": session, "thread_name": " "},
+        )
+        self.assertEqual("Distinct topic", self.title())
+        self.assertEqual({session: "Distinct topic"}, live_sessions.titles(self.conn, [session]))
+        with mock.patch.object(
+            live_sessions.transcript_roots, "read_roots", return_value=(str(path.parent),)
+        ):
+            self.assertIsNone(self.title())
 
     def test_a_file_is_read_again_only_when_it_changed_and_not_sooner_than_the_pause(self) -> None:
         path = self.transcript({"type": "ai-title", "aiTitle": "Before"})

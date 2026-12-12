@@ -2,13 +2,9 @@
  * «Open session» on a row of the list of work going on now whose item a session stands
  * behind: a target as big as the pin beside it, the row's line by the pin's width on the rail
  * at 1280 and a finger's square in the phone's panel at 390, in English and in Russian; named
- * after the item whose session it opens; and on no row with no session behind it. On the rail
- * it has no column at rest: the row's words have the room the pin's column leaves them, as a
- * row with no session does, and give it up only while the control is up, under the pointer or
- * the keyboard, with nothing else in the row moving. «Read transcript» takes its own
- * column on the same rule. A local session's own row reads its conversation,
- * with neither a pin nor «Open session». How the controls come up is
- * `production-reveal-actions.spec.ts`.
+ * after the item whose session it opens. The control and «Read transcript» have stable places
+ * before hover, while navigating with Tab and during an open request. A local session's own
+ * row reads its conversation, with neither a pin nor «Open session».
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -112,8 +108,7 @@ for (const { locale, name } of [
         const row = liveRow(page, 'MAIN-12', within)
         const control = row.getByRole('button', { name, exact: true })
         await expect(control).toHaveCount(1)
-        // On the rail it has its size only while it is up; in the phone's panel it stands.
-        await row.hover()
+        await expect(control).toBeVisible()
         const pin = await size(row.locator('.nav-row-pin'))
         const opens = await size(control)
         test
@@ -127,7 +122,7 @@ for (const { locale, name } of [
       })
     }
 
-    test('on the rail it takes a column only while it is up, and only its row’s words shorten', async ({
+    test('actions keep their places while hovering, tabbing and opening a session', async ({
       page,
     }) => {
       const { within } = await open(page, 1280)
@@ -135,61 +130,45 @@ for (const { locale, name } of [
       await page.mouse.move(1, 1)
       const rest = await rowLayout(row)
       const column = await tokenOf(page, '--size-control-inline')
-      // At rest the row is laid out as before the control had a column: the link, which holds
-      // the lead, and the pin's one column, with a gap between them, across the row's inner width.
-      expect(rest.link).toBeCloseTo(rest.inner - rest.gap - column, 2)
-      expect(rest.open).toBe(0)
-      expect(rest.transcript).toBe(0)
+      expect(rest.link).toBeCloseTo(rest.inner - 3 * (rest.gap + column), 2)
+      expect(rest.open).toBe(column)
+      expect(rest.transcript).toBe(column)
       expect(await size(liveRow(page, 'MAIN-31', within).locator('.nav-row-link'))).toEqual({
-        width: rest.link,
+        width: rest.link + 2 * (rest.gap + column),
         height: rest.linkHeight,
       })
 
-      // Under the pointer both actions take a column and a gap from the words.
       await row.locator('.nav-row-title').hover()
-      const hovered = await rowLayout(row)
+      expect(await rowLayout(row)).toEqual(rest)
       test.info().annotations.push({
         type: 'measured',
-        description: JSON.stringify({ rest, hovered }),
+        description: JSON.stringify(rest),
       })
-      expect(hovered.open).toBe(column)
-      expect(hovered.transcript).toBe(column)
-      expect(hovered.link).toBeCloseTo(rest.link - 2 * (column + rest.gap), 2)
-      expect(hovered.words).toBeCloseTo(rest.words - 2 * (column + rest.gap), 2)
-      expect(hovered.still).toEqual(rest.still)
 
       // Reached from the keyboard in order: link, transcript, open, pin.
       await page.mouse.move(1, 1)
-      await expect.poll(() => rowLayout(row).then(({ open }) => open)).toBe(0)
       // Into the link from the stop before it, so the keyboard, not a script, holds focus.
       await row.locator('.nav-row-link').focus()
       await page.keyboard.press('Shift+Tab')
       await page.keyboard.press('Tab')
       await expect(row.locator('.nav-row-link')).toBeFocused()
-      expect(await rowLayout(row)).toEqual(hovered)
+      expect(await rowLayout(row)).toEqual(rest)
       await page.keyboard.press('Tab')
       await expect(row.locator('.nav-transcript-action')).toBeFocused()
-      expect(await rowLayout(row)).toEqual(hovered)
+      expect(await rowLayout(row)).toEqual(rest)
       await page.keyboard.press('Tab')
       await expect(row.getByRole('button', { name, exact: true })).toBeFocused()
-      expect(await rowLayout(row)).toEqual(hovered)
+      expect(await rowLayout(row)).toEqual(rest)
       await page.keyboard.press('Tab')
       await expect(row.locator('.nav-row-pin')).toBeFocused()
-      expect(await rowLayout(row)).toEqual(hovered)
+      expect(await rowLayout(row)).toEqual(rest)
 
-      // Only the busy action keeps its column when the pointer leaves.
       await page.route('**/api/open-plan?*', () => null)
       const control = row.getByRole('button', { name, exact: true })
-      await row.locator('.nav-row-title').hover()
       await control.click()
       await page.mouse.move(1, 1)
       await expect(control).toHaveAttribute('aria-busy', 'true')
-      expect(await rowLayout(row)).toEqual({
-        ...rest,
-        link: rest.link - column - rest.gap,
-        open: column,
-        words: rest.words - column - rest.gap,
-      })
+      expect(await rowLayout(row)).toEqual(rest)
     })
 
     test('a session’s own row reads its conversation and has neither pin nor a second read button', async ({
@@ -213,3 +192,24 @@ for (const { locale, name } of [
     })
   })
 }
+
+test('a phone distinguishes sessions with the same title and puts the one asking for an answer first', async ({
+  page,
+}) => {
+  const { within, streams } = await open(page, 390)
+  const sharedTitle = 'Проверка рабочего представления и возврат к списку задач'
+  const sameNamed = frame()
+  sameNamed.spaces[0].sessions = [
+    liveSession('00000000-0000-4000-8000-000000000311', { title: sharedTitle }),
+    liveSession('00000000-0000-4000-8000-000000000312', {
+      title: sharedTitle,
+      asks: true,
+      wait_reason: 'question',
+    }),
+  ]
+  await streams.live(sameNamed)
+  const sessions = page.locator(within).getByRole('button', { name: new RegExp(sharedTitle, 'u') })
+  await expect(sessions).toHaveCount(2)
+  await expect(sessions.first()).toHaveAccessibleName(/00000312.*awaiting an answer/u)
+  await expect(sessions.last()).toHaveAccessibleName(/00000311.*turn is over/u)
+})

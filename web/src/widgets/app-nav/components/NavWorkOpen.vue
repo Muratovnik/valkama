@@ -32,8 +32,8 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+const touch = computed(() => props.size === 'touch')
 
-const sized = computed(() => (props.size === 'touch' ? 'nav-row-open-touch' : 'reveal-room'))
 const item = computed(() => `${props.reference} ${props.title}`)
 const client = computed(() => props.executor.family || 'other')
 const clientName = computed(() => t(`workItem.facet.client.${client.value}`))
@@ -62,9 +62,9 @@ function press() {
 <template>
   <button
     v-tooltip.name="`${t('session.open')} · ${clientName}`"
-    class="nav-row-open reveal"
+    class="nav-row-open"
     type="button"
-    :class="sized"
+    :class="{ 'nav-row-open-touch': touch }"
     :aria-label="name"
     :aria-description="clientName"
     :aria-busy="busyMark"
@@ -110,5 +110,3 @@ function press() {
   inline-size: var(--size-control-target);
 }
 </style>
-
-<style scoped src="@/shared/ui/reveal.css"></style>

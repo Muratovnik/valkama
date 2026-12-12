@@ -7,9 +7,9 @@ import { test } from 'vitest'
 
 import {
   NAV_DEFAULT_WIDTH,
-  NAV_ICONS_ONLY_WIDTH,
   NAV_MAX_WIDTH,
   NAV_MIN_WIDTH,
+  NAV_TOP_BAR_WIDTH,
   NAV_WIDTH_STORAGE_KEY,
   NAV_WORKSPACE_ROOM,
 } from '../src/shared/lib/shellLayout'
@@ -143,7 +143,7 @@ test('the window and the index page draw the same parts in the bar', () => {
   assert.equal(barMarkup(index), windowBar)
 })
 
-test('the skeleton’s rail obeys the shell’s width rule and its icons-only form', () => {
+test('the skeleton uses the shell’s rail width and gives narrow windows a top bar', () => {
   for (const [name, css] of [
     [
       'startup_page.js',
@@ -153,8 +153,10 @@ test('the skeleton’s rail obeys the shell’s width rule and its icons-only fo
   ] as const) {
     assert.ok(rules(css).get(':root')?.includes(RAIL), `${name} sizes the rail another way`)
     assert.ok(
-      rules(css).has(`@media (width <= ${NAV_ICONS_ONLY_WIDTH}px) › :root`),
-      `${name} no longer draws the rail as icons where the shell does`,
+      rules(css)
+        .get(`@media (width <= ${NAV_TOP_BAR_WIDTH}px) › .sk`)
+        ?.includes('grid-template-columns: minmax(0, 1fr)'),
+      `${name} must give the workspace the full width under the top bar`,
     )
   }
   // The context bar stacks its title over its controls in one column below a width

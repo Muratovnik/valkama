@@ -37,7 +37,8 @@ const NB = '\u{A0}'
 const WORDS = {
   en: {
     goal: [`Spent 2${NB}h · 30K`, `With cancelled 4${NB}h · 50K`],
-    stage: [`Spent 1${NB}h · 10K`, `With cancelled 1${NB}h · 10K`],
+    listUnit: 'tokens',
+    stage: [`Spent 1${NB}h · 10K tokens`],
     sessions: 'Sessions',
     timeline: 'Timeline',
     quota: 'Weekly quota',
@@ -46,7 +47,8 @@ const WORDS = {
   },
   ru: {
     goal: [`Потрачено 2${NB}ч · 30${NB}тыс.`, `С отменёнными 4${NB}ч · 50${NB}тыс.`],
-    stage: [`Потрачено 1${NB}ч · 10${NB}тыс.`, `С отменёнными 1${NB}ч · 10${NB}тыс.`],
+    listUnit: 'токенов',
+    stage: [`Потрачено 1${NB}ч · 10${NB}тыс. токенов`],
     sessions: 'Сессии',
     timeline: 'Шкала',
     quota: 'Недельная квота',
@@ -109,7 +111,9 @@ for (const size of SIZES) {
   test.describe(`What a goal spent, ${size.lang} at ${size.width}px`, () => {
     test.use({ locale: size.lang === 'ru' ? 'ru-RU' : 'en-US' })
 
-    test('a goal’s and a stage’s rows of the list say both numbers', async ({ page }, info) => {
+    test('a goal’s and a stage’s list rows give units and omit equal totals', async ({
+      page,
+    }, info) => {
       await page.setViewportSize({ width: size.width, height: size.height })
       await installBackend(page)
       await serveSpace(page, ITEMS)
@@ -117,7 +121,9 @@ for (const size of SIZES) {
       await page.goto(boardRoute({ view: 'list', group: 'goal', sort: 'reference' }))
       const row = (reference: string) =>
         page.locator(`.work-item-list tbody tr[data-reference="${reference}"]`)
-      await expect(row('MAIN-1').locator('[data-spend]')).toHaveText([...words.goal])
+      await expect(row('MAIN-1').locator('[data-spend]')).toHaveText(
+        words.goal.map((value) => `${value} ${words.listUnit}`),
+      )
       await expect(row('MAIN-2').locator('[data-spend]')).toHaveText([...words.stage])
       await expect(row('MAIN-3').locator('[data-spend]')).toHaveCount(0)
       await expect(row('MAIN-3')).toBeVisible()
@@ -125,7 +131,7 @@ for (const size of SIZES) {
       // One read for the goal and the stage drawn, and none for a task.
       expect(asked).toEqual([[identity(1), identity(2)]])
       const parts = await shortfalls(page, '.work-item-list [data-spend]')
-      expect(parts).toHaveLength(4)
+      expect(parts).toHaveLength(3)
       expect(parts.filter((part) => part.short > 0.5)).toEqual([])
       expect(await sideways(page)).toBeLessThanOrEqual(0)
       await page.screenshot({ path: info.outputPath(`list-${tag}.png`), animations: 'disabled' })

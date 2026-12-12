@@ -8,7 +8,7 @@ import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
-const props = defineProps<{ timing: NonNullable<WorkItemBrief['timing']> }>()
+const props = defineProps<{ timing: NonNullable<WorkItemBrief['timing']>; compact?: boolean }>()
 const { t, d } = useI18n()
 const wordsOf = useWorkTimingWords()
 const words = computed(() => wordsOf(props.timing))
@@ -24,6 +24,7 @@ const lastActivity = computed(() => d(new Date(props.timing.last_activity_at), '
       {{ words.state }}
     </time>
     <time
+      v-if="!compact || timing.last_activity_at !== timing.state_since"
       v-tooltip.detail="lastActivity"
       class="activity-age"
       :datetime="timing.last_activity_at"

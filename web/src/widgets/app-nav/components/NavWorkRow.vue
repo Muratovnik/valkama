@@ -147,8 +147,6 @@ const opens = computed(() => {
   const executor = row.value?.executor
   return executor?.session && !row.value?.fading ? { ...executor, session: executor.session } : null
 })
-/** The rail keeps the pin's column on every row, filled or not. */
-const pinKept = computed(() => !touch.value && !pinShown.value && !readableSession.value)
 /** A closed item on a phone has no sign, so its lead has nothing to hold: it goes. */
 const leadless = computed(
   () => touch.value && row.value?.is_terminal === true && sign.value === null,
@@ -254,7 +252,6 @@ function press(event: MouseEvent) {
     <TranscriptAction
       v-if="opens"
       class="nav-transcript-action"
-      :class="{ 'reveal reveal-room': !touch }"
       :session="opens.session"
       :client="opens.family"
       :agent="opens.agent"
@@ -273,10 +270,6 @@ function press(event: MouseEvent) {
       :pinned="row.pinned"
       :reference="row.reference"
       :size="size"
-    />
-    <span
-      v-if="pinKept"
-      class="nav-row-end"
     />
   </div>
 </template>
@@ -357,17 +350,6 @@ function press(event: MouseEvent) {
   position: relative;
   z-index: 1;
   align-self: start;
-}
-
-/* The inline button releases its minimum width with the rail's reveal track. */
-.nav-row.reveal-row > .nav-transcript-action.reveal-room {
-  inline-size: var(--nav-row-line);
-  min-inline-size: 0;
-}
-
-/* What the rail keeps where a row has no pin: its column, empty. */
-.nav-row-end {
-  inline-size: var(--size-control-inline);
 }
 
 /* A phone: a finger's row and lead, the reading size, and the pin only where there is one.

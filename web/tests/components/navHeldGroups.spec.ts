@@ -1,14 +1,13 @@
 /**
- * The groups under the list of work going on now wait for its first frame, and only for as
- * long as it can still come: a lost connection, which may bring none, draws them, and so does
- * a folded list, which takes no room. The browser spec `production-startup-chrome.spec.ts`
- * measures the rail itself; this holds the conditions.
+ * The module destinations stay above the independent queue before and after the
+ * queue's first frame. At a narrow width, the same labelled destinations open
+ * from the top bar.
  */
 import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AppNav from '@/widgets/app-nav/components/AppNav.vue'
 
@@ -17,7 +16,7 @@ import { OFFLINE_MODULE_FALLBACK } from '@/shared/api/platformModules.ts'
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 
-import { busyFrame } from '../support/liveFrame.ts'
+import { busyFrame, liveFrame, liveSession } from '../support/liveFrame.ts'
 
 const SCOPE = '123e4567-e89b-42d3-a456-426614174000'
 
@@ -45,43 +44,88 @@ function mountRail(connection: 'connecting' | 'live' | 'reconnecting') {
   })
 }
 
-/** The headings of the groups held back, by the words they show. */
-const held = (wrapper: ReturnType<typeof mountRail>) =>
-  wrapper.findAll('.nav-held .nav-group-heading').map((heading) => heading.text())
+const modulesBeforeQueue = (wrapper: ReturnType<typeof mountRail>) => {
+  const queue = wrapper.get('button[aria-controls][aria-expanded]').element
+  const modules = wrapper.findAll('nav button').filter((item) => item.text() === 'Analytics')
+  expect(modules).toHaveLength(1)
+  const [analytics] = modules
+  if (!analytics) throw new Error('No Analytics destination')
+  return analytics.element.compareDocumentPosition(queue) & Node.DOCUMENT_POSITION_FOLLOWING
+}
 
 beforeEach(() => {
   setActivePinia(createPinia())
   localStorage.clear()
 })
 
-describe('the groups under the list of work going on now', () => {
-  it('wait for the first frame, and are drawn once it comes', async () => {
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('destinations and the separate live queue', () => {
+  it('keeps destinations above the queue before and after the first frame', async () => {
     const wrapper = mountRail('connecting')
-    expect(held(wrapper)).toEqual(['Understand', 'Capabilities'])
+    expect(modulesBeforeQueue(wrapper)).toBeTruthy()
     useLiveWorkStore().accept(busyFrame())
     await flushPromises()
-    expect(held(wrapper)).toEqual([])
+    expect(modulesBeforeQueue(wrapper)).toBeTruthy()
     wrapper.unmount()
   })
 
-  it('are drawn when the connection is lost before any frame', async () => {
+  it('leaves navigation available when the queue loses its connection', async () => {
     const wrapper = mountRail('connecting')
-    expect(held(wrapper)).not.toEqual([])
     await wrapper.setProps({ connection: 'reconnecting' })
-    expect(held(wrapper)).toEqual([])
+    expect(modulesBeforeQueue(wrapper)).toBeTruthy()
     wrapper.unmount()
   })
 
-  it('wait for nothing under a folded list', () => {
+  it('leaves navigation available with the queue folded', () => {
     localStorage.setItem('valkama-nav-open', JSON.stringify({ work: false }))
     const wrapper = mountRail('connecting')
-    expect(held(wrapper)).toEqual([])
+    expect(modulesBeforeQueue(wrapper)).toBeTruthy()
     wrapper.unmount()
   })
 
-  it('leave the groups above the list and «Work» itself drawn', () => {
+  it('distinguishes unnamed sessions from the same folder without using their age', async () => {
+    const wrapper = mountRail('live')
+    useLiveWorkStore().accept(
+      liveFrame(
+        [],
+        [
+          liveSession('00000000-0000-4000-8000-000000000845', { title: null, folder: 'Atlas' }),
+          liveSession('00000000-0000-4000-8000-000000000846', {
+            title: null,
+            folder: 'Atlas',
+            asks: true,
+          }),
+        ],
+      ),
+    )
+    await flushPromises()
+    const labels = wrapper.findAll('.nav-row-link').map((row) => row.attributes('aria-label'))
+    expect(labels).toHaveLength(2)
+    expect(labels[0]).toContain('00000846 · Atlas')
+    expect(labels[0]).toContain('asking')
+    expect(labels[1]).toContain('00000845 · Atlas')
+    wrapper.unmount()
+  })
+
+  it('shows a labelled menu on a phone and closes it when a destination is chosen', async () => {
+    vi.stubGlobal('innerWidth', 390)
     const wrapper = mountRail('connecting')
-    expect(wrapper.find('.nav-live-group').classes()).not.toContain('nav-held')
+    expect(wrapper.get('[data-navigation]').attributes('data-navigation')).toBe('top')
+    const menu = wrapper.findAll('button').find((item) => item.text() === 'Product areas')
+    if (!menu) throw new Error('No labelled mobile navigation button')
+    await menu.trigger('click')
+    await flushPromises()
+    const analytics = [...document.querySelectorAll<HTMLButtonElement>('nav button')].find(
+      (item) => item.textContent?.trim() === 'Analytics',
+    )
+    expect(analytics).toBeDefined()
+    analytics?.click()
+    await flushPromises()
+    expect(wrapper.emitted('navigate')).toEqual([['analytics']])
+    expect(menu.attributes('aria-expanded')).toBe('false')
     wrapper.unmount()
   })
 })

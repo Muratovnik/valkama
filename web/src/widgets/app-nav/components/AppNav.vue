@@ -18,10 +18,10 @@
  *
  * Its width is the reader's: its right edge is a window splitter, dragged or stepped
  * with the arrow keys between the narrowest and the widest the window leaves it, and
- * kept for the next visit (`useDrawerWidth`, as a drawer's edge is). At 760px and
- * narrower it is its icons alone, and has no edge to drag.
+ * kept for the next visit (`useDrawerWidth`, as a drawer's edge is). A narrow
+ * window opens the same labelled destinations from the top bar.
  */
-import { computed, useId, useTemplateRef } from 'vue'
+import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import NavConnectionButton, {
@@ -44,19 +44,23 @@ import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import {
   NAV_DEFAULT_WIDTH,
-  NAV_ICONS_ONLY_WIDTH,
   NAV_MAX_WIDTH,
   NAV_MIN_WIDTH,
+  NAV_TOP_BAR_WIDTH,
   NAV_WIDTH_STORAGE_KEY,
   NAV_WORKSPACE_ROOM,
 } from '@/shared/lib/shellLayout.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import BrandMark from '@/shared/ui/BrandMark.vue'
+import CountBadge from '@/shared/ui/CountBadge.vue'
 import OverlayResizer from '@/shared/ui/OverlayResizer.vue'
 import { overlayAllowsPagePointer } from '@/shared/ui/overlayStack.ts'
 import { vScrimOpening } from '@/shared/ui/scrimOpenings.ts'
+import SidePanel from '@/shared/ui/SidePanel.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { useDrawerWidth } from '@/shared/ui/useDrawerWidth.ts'
+import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -102,8 +106,7 @@ const groupedModules = computed(() =>
       group,
       heading: t(`platform.navigation.groups.${group}`),
       modules,
-      // Work going on now hangs under «Work», wherever the work module is listed.
-      live: props.liveTarget !== null && modules.some((module) => module.module_id === 'planning'),
+      planning: modules.some((module) => module.module_id === 'planning'),
     }
   }).filter((entry) => entry.modules.length > 0),
 )
@@ -112,19 +115,11 @@ const systemModules = computed(() =>
   props.modules.filter((module) => module.navigation_group === 'system'),
 )
 
-/**
- * Work going on now hangs under «Work», which folds it: the entry still goes to the
- * board, and the fold at its end shows or hides the list.
- */
 const navOpen = useNavOpen()
 const liveListId = `nav-live-${useId()}`
-const liveFold = computed(() => ({
-  module: 'planning' as ModuleId,
-  id: `${liveListId}-fold`,
-  controls: liveListId,
-  expanded: navOpen.isOpen('work'),
-  label: t('liveWork.list'),
-}))
+const liveFoldId = `${liveListId}-fold`
+const liveExpanded = computed(() => navOpen.isOpen('work'))
+const queueArrow = computed(() => (liveExpanded.value ? 'chevron-up' : 'chevron-down'))
 const liveStore = useLiveWorkStore()
 /** A row of the list, or its space's name, is the page on show. */
 const liveWithin = computed(() => {
@@ -136,24 +131,13 @@ const liveWithin = computed(() => {
     (shown.reference === null || space.rows.some((row) => row.reference === shown.reference)),
   )
 })
-const withinFor = (live: boolean) => live && liveWithin.value
-/**
- * The groups under the list of work going on now are not drawn until the list has its first
- * frame: they stood under «Work» at once and dropped by the list's height when its rows came,
- * which carried «Analytics» half a rail down in the first second. They keep their place in the
- * flow, so nothing is held open for rows that may not come; a lost connection, which may bring
- * no frame, draws them. A folded list takes no room and holds nothing back.
- */
-const liveIndex = computed(() => groupedModules.value.findIndex((entry) => entry.live))
-const awaitingList = computed(
-  () => liveStore.frame === null && navOpen.isOpen('work') && props.connection !== 'reconnecting',
-)
-const heldFor = (index: number) =>
-  awaitingList.value && liveIndex.value !== -1 && index > liveIndex.value
-const toggleLive = () => navOpen.set('work', !navOpen.isOpen('work'))
-const foldFor = (live: boolean) => (live ? liveFold.value : null)
+const toggleLive = () => navOpen.set('work', !liveExpanded.value)
 
 const railId = `nav-rail-${useId()}`
+const menuId = `${railId}-menu`
+const menuOpen = ref(false)
+const menuBody = useTemplateRef<HTMLElement>('menu-body')
+const menuTarget = computed(() => menuBody.value ?? undefined)
 const {
   beginResize,
   drawerMaximum,
@@ -174,7 +158,12 @@ const {
 })
 restoreDrawerWidth()
 /** The same question the style block's one viewport query asks. */
-const iconsOnly = computed(() => viewportWidth.value <= NAV_ICONS_ONLY_WIDTH)
+const iconsOnly = computed(() => viewportWidth.value <= NAV_TOP_BAR_WIDTH)
+const navPlacement = computed(() => (iconsOnly.value ? 'top' : 'side'))
+const homeLabel = computed(() => (iconsOnly.value ? t('navigation.home') : undefined))
+watch(iconsOnly, (narrow) => {
+  if (!narrow) menuOpen.value = false
+})
 /**
  * The width the reader chose, which only a rail with words stands at. It is handed to the style
  * block rather than set as the width: an inline width outranks the viewport query, and between
@@ -189,16 +178,30 @@ const rail = useTemplateRef<HTMLElement>('rail')
 const railPointerOpen = computed(overlayAllowsPagePointer)
 /** The connection came back under focus: focus goes to the entry on show, else the first one. */
 function settle() {
-  const entries = rail.value?.querySelectorAll<HTMLElement>(
-    '.app-nav-frame button, .app-nav-frame a',
-  )
-  const current = rail.value?.querySelector<HTMLElement>('.app-nav-frame [aria-current]')
+  const nav = menuBody.value ?? rail.value
+  const entries = nav?.querySelectorAll<HTMLElement>('.app-nav-frame button, .app-nav-frame a')
+  const current = nav?.querySelector<HTMLElement>('.app-nav-frame [aria-current]')
   placeFocus(current ?? entries?.[0])
 }
 
 /** A list reports what was chosen; the shell above decides what to do about it. */
 function forwardNavigate(module: ModuleId) {
+  menuOpen.value = false
   emit('navigate', module)
+}
+
+function go(route: PlatformRoute) {
+  menuOpen.value = false
+  emit('go', route)
+}
+
+function openCommand(action: 'find' | 'requests') {
+  menuOpen.value = false
+  if (action === 'find') {
+    emit('find')
+    return
+  }
+  emit('requests')
 }
 
 function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
@@ -214,7 +217,8 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
     v-scrim-opening="railPointerOpen"
     class="app-nav-shell"
     data-hint-list="rows"
-    :class="{ 'is-resizing': resizing }"
+    :class="{ 'is-resizing': resizing, 'nav-across': iconsOnly }"
+    :data-navigation="navPlacement"
     :style="railStyle"
   >
     <div class="nav-head">
@@ -222,6 +226,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
         v-tooltip.detail="t('navigation.home')"
         class="app-brand"
         type="button"
+        :aria-label="homeLabel"
         @click="emit('home')"
       >
         <BrandMark
@@ -234,72 +239,145 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
           >{{ t('app.title') }}</span
         >
       </button>
+      <NavWorkGroup
+        v-if="iconsOnly && liveTarget"
+        :fold-id="liveFoldId"
+        :list-id="liveListId"
+        :open="navOpen"
+        :shown="liveShown"
+        :target="liveTarget"
+        compact
+        @go="go"
+      />
+      <VButton
+        v-if="iconsOnly"
+        size="compact"
+        variant="ghost"
+        :aria-expanded="menuOpen"
+        :aria-controls="menuId"
+        @click="menuOpen = true"
+      >
+        <VIcon
+          name="menu"
+          :size="18"
+        />
+        {{ t('modules.label') }}
+      </VButton>
     </div>
+
+    <SidePanel
+      v-if="iconsOnly"
+      :open="menuOpen"
+      :title="t('modules.label')"
+      :close-label="t('liveWork.close')"
+      @close="menuOpen = false"
+    >
+      <div
+        :id="menuId"
+        ref="menu-body"
+        class="nav-menu-body"
+      />
+    </SidePanel>
 
     <!-- One landmark from the actions down to the foot: Settings stands in the foot, so it
          is still a destination of the navigation wherever the list above it ends. -->
-    <nav
-      class="app-nav-frame"
-      :aria-label="t('modules.label')"
+    <Teleport
+      v-if="!iconsOnly || menuBody"
+      :to="menuTarget"
+      :disabled="!iconsOnly"
     >
-      <div class="app-nav">
-        <NavWorkActions
-          :pending-count="pendingRequestCount"
-          @find="emit('find')"
-          @requests="emit('requests')"
-        />
-        <NavModuleList
-          v-for="(entry, index) in groupedModules"
-          :key="entry.group"
-          :class="{ 'nav-live-group': entry.live, 'nav-held': heldFor(index) }"
-          :active="active"
-          :badges="badges"
-          :heading="entry.heading"
-          :modules="entry.modules"
-          :disclosure="foldFor(entry.live)"
-          :within="withinFor(entry.live)"
-          @fold="toggleLive"
-          @navigate="forwardNavigate"
-          @prefetch="forwardPrefetch"
+      <nav
+        class="app-nav-frame"
+        :aria-label="t('modules.label')"
+      >
+        <div
+          class="app-nav"
+          :class="{ 'app-nav-compact': iconsOnly }"
         >
-          <NavWorkGroup
-            v-if="entry.live && liveTarget"
-            class="nav-live"
-            :fold-id="liveFold.id"
-            :list-id="liveListId"
-            :open="navOpen"
-            :shown="liveShown"
-            :target="liveTarget"
-            @go="(route) => emit('go', route)"
+          <NavWorkActions
+            :pending-count="pendingRequestCount"
+            @find="openCommand('find')"
+            @requests="openCommand('requests')"
           />
-        </NavModuleList>
-      </div>
+          <NavModuleList
+            v-for="entry in groupedModules"
+            :key="entry.group"
+            :active="active"
+            :badges="badges"
+            :heading="entry.heading"
+            :modules="entry.modules"
+            :within="entry.planning && liveWithin"
+            @navigate="forwardNavigate"
+            @prefetch="forwardPrefetch"
+          />
+          <section
+            v-if="liveTarget && !iconsOnly"
+            class="nav-live-group"
+            :aria-labelledby="liveFoldId"
+          >
+            <VButton
+              :id="liveFoldId"
+              class="nav-entry-fold"
+              size="compact"
+              variant="ghost"
+              :aria-label="t('liveWork.open', { count: liveStore.count })"
+              :aria-expanded="liveExpanded"
+              :aria-controls="liveListId"
+              @click="toggleLive"
+            >
+              <VIcon
+                name="live-work"
+                :size="18"
+              />
+              {{ t('liveWork.list') }}
+              <CountBadge
+                v-if="liveStore.count"
+                placement="inline"
+                :value="liveStore.count"
+              />
+              <VIcon
+                :name="queueArrow"
+                :size="16"
+              />
+            </VButton>
+            <NavWorkGroup
+              class="nav-live"
+              :fold-id="liveFoldId"
+              :list-id="liveListId"
+              :open="navOpen"
+              :shown="liveShown"
+              :target="liveTarget"
+              @go="go"
+            />
+          </section>
+        </div>
 
-      <!-- The foot: the connection's state while it is lost, and Settings under it at the
+        <!-- The foot: the connection's state while it is lost, and Settings under it at the
            floor of the rail. Settings stood under the last group, so a long list of work
            going on now carried it down into the middle of the rail and a short one left it
            half way up; at the floor it is where it was the last time, whatever the list holds,
            and a lost connection said above it does not move it. -->
-      <div
-        class="nav-utility"
-        :class="{ 'is-quiet': !troubled }"
-      >
-        <NavConnectionButton
-          :connection="connection"
-          :refreshing="refreshing"
-          @refresh="emit('refresh')"
-          @settled="settle"
-        />
-        <NavModuleList
-          v-if="systemModules.length"
-          :active="active"
-          :badges="badges"
-          :modules="systemModules"
-          @navigate="forwardNavigate"
-          @prefetch="forwardPrefetch"
-        />
-      </div>
-    </nav>
+        <div
+          class="nav-utility"
+          :class="{ 'is-quiet': !troubled }"
+        >
+          <NavConnectionButton
+            :connection="connection"
+            :refreshing="refreshing"
+            @refresh="emit('refresh')"
+            @settled="settle"
+          />
+          <NavModuleList
+            v-if="systemModules.length"
+            :active="active"
+            :badges="badges"
+            :modules="systemModules"
+            @navigate="forwardNavigate"
+            @prefetch="forwardPrefetch"
+          />
+        </div>
+      </nav>
+    </Teleport>
 
     <OverlayResizer
       v-if="!iconsOnly"
@@ -407,13 +485,23 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   }
 }
 
-.nav-live {
-  flex: 0 1 auto;
+.nav-live-group {
+  --nav-label-start: var(--space-3);
+
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-block-start: var(--space-2);
 }
 
-/* Hidden, not removed: a group waiting for the list above it keeps its place in the flow. */
-.nav-held {
-  visibility: hidden;
+.nav-entry-fold {
+  flex: none;
+  justify-content: flex-start;
+  min-inline-size: 0;
+}
+
+.nav-live {
+  flex: 0 1 auto;
 }
 
 /* Its entries start where the middle's do. A rule above it only while it says the
@@ -434,36 +522,33 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   }
 }
 
-/* The one viewport question in this component, and the reason `check:ui-system`
-   names this file among the two that may ask: an element deciding its own width
-   cannot ask a container about it, because the container is itself. Its number is
-   `NAV_ICONS_ONLY_WIDTH`, which takes the width the reader chose off the rail. */
-@media (width <= 760px) {
-  .app-nav-shell {
-    --size-navigation-width: 64px;
-  }
+.app-nav-shell.nav-across {
+  --size-navigation-width: auto;
+
+  height: auto;
 }
 
-/* Everything the narrowing does is answered against the container the rail
-   declares, at the same threshold its parts use. A rail with no room for a word
-   keeps the mark out of the way of the destinations and closes the groups up. */
-@container nav (width < 150px) {
-  .app-nav {
-    gap: var(--space-2);
-  }
+.nav-across .nav-head {
+  justify-content: flex-end;
+  min-block-size: calc(var(--size-control-target) + 2 * var(--space-2));
+  padding-block: var(--space-2);
+}
 
-  /* A rail of icons has a button in the list's place, which its rows do not grow. */
-  .nav-held {
-    visibility: visible;
-  }
+.nav-across .app-brand {
+  flex: none;
+  margin-inline-end: auto;
+}
 
-  .app-brand {
-    display: none;
-  }
+.nav-across .brand-name {
+  display: none;
+}
 
-  .nav-head {
-    justify-content: center;
-    padding-inline: var(--space-2);
-  }
+.nav-menu-body {
+  container: nav / inline-size;
+}
+
+.app-nav-compact {
+  gap: var(--space-3);
+  padding-block: var(--space-2);
 }
 </style>

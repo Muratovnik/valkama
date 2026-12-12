@@ -329,7 +329,7 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
         :class="{ 'is-unknown': !scopeKnown }"
       >
         <VMenu
-          icon="settings"
+          icon="more"
           :entries="spaceEntries"
           :label="t('spaceWindow.menu')"
         />

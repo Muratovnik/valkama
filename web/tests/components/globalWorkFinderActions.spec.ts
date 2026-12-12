@@ -44,30 +44,51 @@ describe('task finder commands', () => {
     expect(searchGlobalPlanningWorkItems).not.toHaveBeenCalled()
   })
 
-  it('uses the highlighted search result for actions and restores the original search', async () => {
-    const response = finderResponse()
-    const first = present(response.items[0], 'search result')
-    const second = { ...first.target, reference: 'TASK-8' }
-    response.items.push({
-      item: {
-        ...first.item,
-        reference: 'TASK-8',
-        work_item_id: '55555555-5555-4555-8555-555555555555',
-      },
-      target: second,
-    })
-    vi.mocked(searchGlobalPlanningWorkItems).mockResolvedValue(response)
+  it.each(['keyboard', 'pointer'] as const)(
+    'uses the result highlighted by %s for actions',
+    async (method) => {
+      const response = finderResponse()
+      const first = present(response.items[0], 'search result')
+      const second = { ...first.target, reference: 'TASK-8' }
+      response.items.push({
+        item: {
+          ...first.item,
+          reference: 'TASK-8',
+          work_item_id: '55555555-5555-4555-8555-555555555555',
+        },
+        target: second,
+      })
+      vi.mocked(searchGlobalPlanningWorkItems).mockResolvedValue(response)
+      const wrapper = finder()
+      await search(wrapper)
+      const field = wrapper.get('[role="combobox"]')
+      if (method === 'keyboard') await field.trigger('keydown', { key: 'End' })
+      else {
+        const option = present(wrapper.findAll('[role="option"]')[1], 'second search result')
+        await option.trigger('pointermove', { pointerType: 'mouse' })
+      }
+      await wrapper.get('[role="radio"]:last-child').trigger('click')
+      await field.setValue('>open')
+      expect(wrapper.get('[role="option"]').text()).toContain('TASK-8')
+      await field.trigger('keydown', { key: 'Enter' })
+      expect(wrapper.emitted('select')).toEqual([[second]])
+      await wrapper.findAll('[role="radio"]')[0]?.trigger('click')
+      expect((field.element as HTMLInputElement).value).toBe('needle')
+      await wrapper.get('[role="radio"]:last-child').trigger('click')
+      expect((field.element as HTMLInputElement).value).toBe('>open')
+    },
+  )
+
+  it('does not make the automatically highlighted first result a command target', async () => {
+    vi.mocked(searchGlobalPlanningWorkItems).mockResolvedValue(finderResponse())
     const wrapper = finder()
     await search(wrapper)
+    expect(wrapper.findAll('[role="option"]')).toHaveLength(1)
     const field = wrapper.get('[role="combobox"]')
-    await field.trigger('keydown', { key: 'End' })
-    await wrapper.get('[role="radio"]:last-child').trigger('click')
     await field.setValue('>open')
-    expect(wrapper.get('[role="option"]').text()).toContain('TASK-8')
+    expect(wrapper.get('[role="option"]').attributes('aria-disabled')).toBe('true')
     await field.trigger('keydown', { key: 'Enter' })
-    expect(wrapper.emitted('select')).toEqual([[second]])
-    await wrapper.findAll('[role="radio"]')[0]?.trigger('click')
-    expect((field.element as HTMLInputElement).value).toBe('needle')
+    expect(wrapper.emitted('select')).toBeUndefined()
   })
 
   it('copies the selected store even when two hits have the same number', async () => {

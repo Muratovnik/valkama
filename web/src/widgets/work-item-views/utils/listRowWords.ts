@@ -41,6 +41,8 @@ export interface RowReading {
   fit: Fit
   /** When the row last moved, as the list says it. */
   updated: string
+  /** The timestamp with its label, where the column folds. */
+  updatedFact: string
   words: MarkWords
   /**
    * What «Goal and stage» prints: in its column the path or a dash, folded the path
@@ -73,7 +75,7 @@ const marksOf = (item: WorkItemBrief, facets: readonly FacetId[], asked: FacetCo
  * first; then on a wide list an open blocker and the labels, else the folded columns.
  */
 function underTitle(item: WorkItemBrief, reading: RowReading): string[] {
-  const { context, fit, goal, project, updated, words } = reading
+  const { context, fit, goal, project, updatedFact, words } = reading
   const said = goal?.path && isFolded(fit, 'goal') ? [goal.path] : []
   if (project?.named && isFolded(fit, 'project')) said.push(project.named)
   if (labelsUnder(fit))
@@ -83,7 +85,7 @@ function underTitle(item: WorkItemBrief, reading: RowReading): string[] {
   if (holderRef(item)) said.push(...runWords(marksOf(item, ROW_FACETS.HOLDER), words))
   if (isFolded(fit, 'checklist') && item.checklist.length)
     said.push(...runWords(marksOf(item, ROW_FACETS.STEPS), words))
-  if (isFolded(fit, 'updated')) said.push(updated)
+  if (isFolded(fit, 'updated')) said.push(updatedFact)
   return said
 }
 

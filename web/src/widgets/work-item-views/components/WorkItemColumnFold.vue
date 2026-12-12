@@ -12,7 +12,6 @@ import { useI18n } from 'vue-i18n'
 
 import type { WorkflowState } from '@/shared/api/planningModel.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
-import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
@@ -51,14 +50,13 @@ const countId = `${useId()}-count`
       name="chevron-right"
       :size="16"
     />
-    <SemanticState
+    <span
       v-if="!props.compact"
-      class="fold-name"
+      v-tooltip.clipped="name"
+      class="fold-name one-line"
       aria-hidden="true"
-      dimension="work-item-state"
-      :state="props.state.category"
-      :label="name"
-    />
+      >{{ name }}</span
+    >
     <span
       :id="countId"
       class="fold-count"
@@ -120,9 +118,10 @@ const countId = `${useId()}-count`
   flex: 0 0 auto;
 }
 
-/* The name runs down the strip, read from the top, as a spine reads. */
 .fold-name {
-  writing-mode: vertical-rl;
+  max-inline-size: 100%;
+  padding-inline: var(--space-1);
+  font: var(--font-detail);
 }
 
 .fold-count {

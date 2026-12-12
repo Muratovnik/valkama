@@ -65,8 +65,11 @@ export function useListFit(
   }
 
   useResizeObserver(root, ([entry]) => {
-    width.value = entry.contentRect.width
-    widening = true
+    const next = entry.contentRect.width
+    if (next !== width.value) {
+      width.value = next
+      widening = true
+    }
     settle()
   })
   watch(measured, settle, { flush: 'post' })

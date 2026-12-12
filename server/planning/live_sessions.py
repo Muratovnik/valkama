@@ -32,6 +32,8 @@ and never into the store, a log line or a diagnostic. A file is read again only 
 changed, and then at most once in `_REREAD_SECONDS`, so a session at work costs the
 status of its file on most frames, and a read naming many sessions costs one status
 each. Another client's transcript is not read.
+Codex writes its thread names to the session index beside its rollout directory.
+The same bounds apply there. No prompt text is read.
 """
 
 from __future__ import annotations
@@ -42,6 +44,8 @@ import sqlite3
 import time
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 
 from .. import sessions, transcript_roots
 from . import live_work
@@ -150,12 +154,60 @@ def _title(path: str) -> str | None:
     return title
 
 
-def _session_title(client: str, transcript_path: str | None) -> str | None:
-    """A session's name, read only from a Claude Code transcript."""
+@lru_cache(maxsize=16)
+def _codex_names(path: Path, size: int, _modified: int) -> dict[str, str]:
+    """The latest usable name for each thread within the bounded end of one index."""
 
-    if sessions.client_family(client) != "claude":
+    with path.open("rb") as handle:
+        handle.seek(max(0, size - _TAIL_BYTES))
+        lines = handle.read(_TAIL_BYTES).splitlines()
+    names: dict[str, str] = {}
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError, RecursionError:
+            continue
+        if not isinstance(record, dict):
+            continue
+        identifier = record.get("id")
+        name = _cleaned(record.get("thread_name"))
+        if isinstance(identifier, str) and name:
+            names[identifier] = name
+    return names
+
+
+def _codex_title(session: str, transcript_path: str) -> str | None:
+    """Find the index of the exact Codex profile that wrote this rollout."""
+
+    path = Path(transcript_path)
+    roots = transcript_roots.read_roots()
+    if not path.is_absolute() or not transcript_roots.readable(transcript_path, roots):
         return None
-    return _title(str(transcript_path or ""))
+    # A local rollout is under sessions/YYYY/MM/DD inside the client's home.
+    parents = path.parents
+    if len(parents) < 5 or parents[3].name != "sessions":
+        return None
+    index = parents[4] / "session_index.jsonl"
+    if not transcript_roots.readable(str(index), roots):
+        return None
+    try:
+        index = index.resolve(strict=True)
+        if not transcript_roots.readable(str(index), roots):
+            return None
+        status = index.stat()
+        return _codex_names(index, status.st_size, status.st_mtime_ns).get(session)
+    except OSError, ValueError:
+        return None
+
+
+def _session_title(client: str, transcript_path: str | None, session: str) -> str | None:
+    """A session's name in the client that opened it."""
+
+    family = sessions.client_family(client)
+    path = str(transcript_path or "")
+    if family == "claude":
+        return _title(path)
+    return _codex_title(session, path) if family == "codex" else None
 
 
 def titles(conn: sqlite3.Connection, session_ids: Iterable[str]) -> dict[str, str | None]:
@@ -165,7 +217,7 @@ def titles(conn: sqlite3.Connection, session_ids: Iterable[str]) -> dict[str, st
     if not named:
         return {}
     return {
-        str(row["id"]): _session_title(row["client"], row["transcript_path"])
+        str(row["id"]): _session_title(row["client"], row["transcript_path"], str(row["id"]))
         for row in conn.execute(_SESSIONS, (json.dumps(named),))
     }
 
@@ -203,7 +255,7 @@ def listed(
                 folder,
                 {
                     "session": session,
-                    "title": _session_title(row["client"], row["transcript_path"]),
+                    "title": _session_title(row["client"], row["transcript_path"], session),
                     "folder": _folder_name(folder),
                     "state": work.state,
                     "long": work.long,

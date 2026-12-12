@@ -278,6 +278,27 @@ function fold(state: WorkflowState) {
 }
 
 const nameOf = useStateName()
+const columnChoices = computed(() => {
+  const counts = new Map<string, number>()
+  for (const lane of lanes.value) {
+    for (const item of lane.items) {
+      const state = item.state?.state_id
+      if (state) counts.set(state, (counts.get(state) ?? 0) + 1)
+    }
+  }
+  return columns.value.map(({ state, items }) => ({
+    key: state.state_id,
+    label: `${nameOf(state)} · ${grouped.value ? (counts.get(state.state_id) ?? 0) : items.length}`,
+  }))
+})
+
+/** Reach the same state in either the flat board or the lanes' shared header. */
+function showColumn(stateId: string) {
+  const selector = `[data-column-track="${CSS.escape(stateId)}"]`
+  const track = root.value?.querySelector(selector)
+  if (track) showAcross(track)
+}
+
 function stateName(key: string): string {
   const state = props.workflow.states.find((entry) => entry.key === key)
   return state ? nameOf(state) : key
@@ -302,6 +323,8 @@ function placed(move: BoardMove, landing: StackLanding) {
   )
   emit('place', move)
 }
+
+defineExpose({ columnChoices, showColumn })
 </script>
 
 <template>

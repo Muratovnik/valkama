@@ -63,7 +63,7 @@ const { at, close, input, open, searching, step, total, type } = useListFind<Wor
     class="work-item-list-frame"
     :style="room"
   >
-    <slot />
+    <slot :finding="open" />
     <WorkItemListFindBar
       v-if="open"
       ref="bar"

@@ -247,6 +247,7 @@ const describedBy = computed(() => {
     <WorkItemTiming
       v-if="item.timing"
       :timing="item.timing"
+      compact
     />
     <component
       :is="drawMarks(factRun, { surface: 'tile', words })"

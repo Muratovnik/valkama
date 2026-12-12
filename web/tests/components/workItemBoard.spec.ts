@@ -437,7 +437,7 @@ describe('a chain narrows the board and the list', () => {
       expect(shown).toEqual(new Set([...root, 'MAIN-10', 'MAIN-13']))
       // The list's row of the root says what it spent; the board draws it as no tile to say it on.
       const spent = wrapper.findAll('[data-spend="spent"]').map((part) => part.text())
-      expect(spent).toEqual(view === 'list' ? ['Spent 2\u{A0}h · 30K'] : [])
+      expect(spent).toEqual(view === 'list' ? ['Spent 2\u{A0}h · 30K tokens'] : [])
       const chip = wrapper.get('.workspace-chip')
       expect(chip.text()).toBe('Chain MAIN-1 · 3')
       expect(chip.attributes('aria-label')).toBe('Leave chain MAIN-1 and show the whole space')

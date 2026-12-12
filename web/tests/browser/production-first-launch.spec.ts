@@ -187,11 +187,9 @@ function unmatched(part: string, drawn: Box | null, real: Box | null, hidden: bo
   return real === null ? `${part}: only the skeleton draws it` : null
 }
 
-/**
- * The parts a window this wide hides: at 760px and under the rail is icons only and keeps no
- * mark, in the shell (`AppNav`), the skeleton (`index.html`) and the desktop window's page.
- */
-const hiddenAt = (width: number): readonly string[] => (width <= 760 ? ['mark'] : [])
+/** On the top bar the mark stays visible and the destinations start in a closed menu. */
+const hiddenAt = (width: number): readonly string[] =>
+  width <= 760 ? ENTRIES.map(({ part }) => part) : []
 
 /** Every edge that stands further than the tolerance from the shell's, said in full. */
 function mismatches(skeleton: Measured, shell: Measured, hidden: readonly string[]): string[] {

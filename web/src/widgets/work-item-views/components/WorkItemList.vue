@@ -261,7 +261,7 @@ const underTitle = listUnderTitle({
   goal: (item) => (drawsGoal && folded('goal') ? goalOf(item) : ''),
   project: (item) => (drawsProject && folded('project') ? projectOf(item) : ''),
   runs,
-  updated: updatedOf,
+  updated: words.updatedFactOf,
 })
 
 /** A row's words for the list's find, as the template below draws them. */
@@ -272,6 +272,7 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
 
 <template>
   <WorkItemListFind
+    v-slot="{ finding }"
     :list="list"
     :root="root"
     :rows="rows"
@@ -304,7 +305,7 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
             v-for="entry in entries"
             :key="entry.key"
             :ref="list.measure"
-            v-memo="memo(entry)"
+            v-memo="[...memo(entry), finding]"
             v-bind="rowAttrs(entry)"
             :data-index="entry.index"
             :class="rowClass(entry)"
@@ -330,8 +331,9 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
                 <span
                   :id="nameId(entry.row)"
                   v-work-item-title="entry.row.title"
+                  v-tooltip.clipped="entry.row.title"
                   class="list-name"
-                  :class="{ 'list-name-path': isPath(entry.row) }"
+                  :class="{ 'list-name-path': isPath(entry.row), 'two-lines': narrow && !finding }"
                 />
                 <WorkItemListTreeWords
                   v-if="tree.isTree"

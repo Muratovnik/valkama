@@ -123,8 +123,8 @@ and only fades the end of a strip that scrolls on past it.
 
 ## System rules
 
-- Navigation stays on the left, expands to 260px, collapses to 64px, and can
-  accept more destinations without becoming a horizontal game menu.
+- Navigation starts as a 260px rail on wide windows. A narrow window has a
+  labelled top bar that opens the destinations and live queue separately.
 - Spacing stays on the four-pixel grid: label/value gaps are 8px, heading/content
   gaps are 12px and panel spacing is 16px. What a module lays out stands at four
   levels, each with its own gap: sections 36px apart, the groups of a section
@@ -949,11 +949,9 @@ context bar's title stands empty on its line; until the spaces are read and the
 place a launch comes back to is restored, the space choice keeps its box and paints
 nothing, and the rail marks no entry as current. At launch it once said the module's id,
 then «Global» and «Work» as current, and then wherever the app actually came back to.
-The groups under the list of work going on now are drawn once the list has its first
-frame, or once the connection is lost: they used to stand under «Work» at once and drop
-by the list's height a second later. They keep their place in the flow while they wait,
-so no room is held for rows that may not come; a folded list and a rail of icons hold
-nothing back. The wait is short because the list's frame does not wait for the space:
+The module destinations stand above their own separate live queue. They keep
+their place whether the queue is loading, disconnected, expanded or folded.
+The list's frame does not wait for the space:
 the shell opens a stream of its own for the frame as it starts, and closes it once the
 space's stream has delivered its own, so a tab holds two streams only for that moment.
 
@@ -962,7 +960,9 @@ drawer is resized by: dragged, or stepped 16px by the arrow keys, Home and End t
 its narrowest and widest. It starts at 260px, goes no narrower than 200px and no wider than
 480px or than leaves the workspace 500px, and keeps the width chosen across a reload. A
 name the rail still cuts short says itself whole over its own place, reading on past the
-rail's edge from where it stands (Hints); a name it does not cut shows none. At 760px and narrower the rail is its icons alone and has no edge to drag.
+rail's edge from where it stands (Hints). At 760px and narrower the top bar
+leaves the workspace its full width. Its two labelled controls open the
+product destinations and the live queue in separate panels.
 
 The connection's state shows in the foot only while the connection is lost. Connected, the
 streams bring every change as it happens, so a green dot and a refresh nobody needed stood at
@@ -970,10 +970,10 @@ the foot of every page; connecting is the moment a page opens, and showing it wo
 flash. Lost, the foot holds the state, the reason in its hint and the refresh above Settings,
 with a rule over them; connected, it holds Settings alone and draws no rule.
 
-Search under «Work» matches tasks and sessions in the loaded frame, including
+The live queue's filter matches tasks and sessions in the loaded frame, including
 collapsed groups. Clearing it restores the previous expansion state.
 
-The Work list under «Work» is there to follow running work across spaces at a glance: what
+The live queue is there to follow running work across spaces at a glance: what
 each session is doing now, and which of them waits for a person. Each space shows, first,
 the work to follow now in one run: the items a session is working on or has waited at for
 less than four hours, and the sessions that work or wait on no item. A row that asks a
@@ -2246,7 +2246,10 @@ in both directions. «Direction» names what comes first for the selected order.
 Sorting the list from a column header also selects that column in the menu. The
 address records the order in `sort` and `desc`, omitting both for the default.
 
-«Keyboard shortcuts» opens the guide for the current view, including the graph.
+«Work commands» offers bulk editing where available and opens the keyboard
+guide for the current view, including the graph. The view menu keeps layout,
+ordering and saved views. On the board, «Columns» names every state with its
+visible count and reveals the chosen column.
 Pressing `?` while a task has focus opens the same guide.
 «Save view…» keeps the address's state —
 the view, its grouping, its order and the filter — under a name, per space, in the interface's

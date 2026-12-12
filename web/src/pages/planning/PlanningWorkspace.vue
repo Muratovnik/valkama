@@ -367,6 +367,13 @@ const triageQueue = computed(() =>
     : null,
 )
 const bar = useTemplateRef<InstanceType<typeof PlanningWorkspaceBar>>('bar')
+const board = useTemplateRef<InstanceType<typeof WorkItemBoard>>('board')
+const boardColumns = computed(() =>
+  stageView.value === 'kanban' && matchedItems.value.length
+    ? board.value?.columnChoices
+    : undefined,
+)
+const showBoardColumn = (state: string) => board.value?.showColumn(state)
 const listView = useTemplateRef<InstanceType<typeof WorkItemList>>('listView')
 const visit = shallowRef<ListVisit | null>(null)
 function openFromList(reference: string) {
@@ -420,6 +427,7 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
       :categories="categories"
       :chain="chipReference"
       :counts="counts"
+      :columns="boardColumns"
       :exclusion="barExclusion"
       :filter="filter"
       :filtered="filtered"
@@ -433,6 +441,7 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
       :view="view"
       :writable="writable"
       @bulk="bulkOpen = true"
+      @column="showBoardColumn"
       @update:filter="setFilter"
       @create="emit('create')"
       @help="keyHelp = true"
@@ -527,6 +536,7 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
         <WorkItemBoard
           v-if="stageView === 'kanban' && model.workflow"
           v-show="matchedItems.length > boardContainers.length"
+          ref="board"
           :workflow="model.workflow"
           :items="visibleItems"
           :scope-items="scopeItems"

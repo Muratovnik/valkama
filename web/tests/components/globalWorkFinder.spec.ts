@@ -7,6 +7,7 @@ import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
+import { deferred } from '../fixtures/workItem.ts'
 import { inAnotherStore } from '../support/anotherStore.ts'
 import { finderResponse, finderTarget, SKIPPED_SOURCE_CODES } from '../support/globalFinder.ts'
 import { setupFinder } from '../support/mountFinder.ts'
@@ -151,7 +152,7 @@ describe('global task finder', () => {
     expect(wrapper.text()).toContain('No matching tasks in the projects that were searched.')
     expect(wrapper.text()).toContain('Not every project was searched')
     expect(wrapper.text()).toContain('Could not be read: TASK')
-    expect(wrapper.text()).toContain('More matches are available.')
+    expect(wrapper.text()).toContain('Show more matches')
     expect(wrapper.text()).not.toContain('No matching tasks.')
     expect(wrapper.text()).not.toContain('database.sqlite')
   })
@@ -166,13 +167,37 @@ describe('global task finder', () => {
     await search(wrapper)
     expect(wrapper.text()).toContain('Not every project was searched')
     expect(wrapper.findAll('[role="option"]')).toHaveLength(1)
-    expect(wrapper.text()).not.toContain('More matches are available.')
+    expect(wrapper.text()).not.toContain('Show more matches')
     source.status = 'searched'
     source.reason = null
     response.has_more = true
     await search(wrapper, 'refined')
-    expect(wrapper.text()).toContain('More matches are available.')
+    expect(wrapper.text()).toContain('Show more matches')
     expect(wrapper.text()).not.toContain('Not every project was searched')
+  })
+
+  it('expands a truncated result without discarding its current matches', async () => {
+    const response = { ...finderResponse(), has_more: true }
+    const pending = deferred<typeof response>()
+    vi.mocked(searchGlobalPlanningWorkItems)
+      .mockResolvedValueOnce(response)
+      .mockReturnValueOnce(pending.promise)
+    const wrapper = finder()
+    await search(wrapper)
+    const button = wrapper.findAll('button').find((entry) => entry.text() === 'Show more matches')
+    if (!button) throw new Error('No action to expand the matches')
+    await button.trigger('click')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(searchGlobalPlanningWorkItems).toHaveBeenLastCalledWith(
+      'needle',
+      expect.any(AbortSignal),
+      100,
+    )
+    expect(wrapper.findAll('[role="option"]')).toHaveLength(1)
+    pending.resolve({ ...response, limit: 100 })
+    await flushPromises()
+    expect(wrapper.text()).toContain('More matches are available.')
+    expect(wrapper.text()).not.toContain('Show more matches')
   })
 
   it('names each source it could not search and why, above the results', async () => {
