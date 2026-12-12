@@ -52,7 +52,9 @@ const found = (reference: string, space: typeof OTHER, open: boolean) => ({
 })
 
 /** The server of the commits: their list, the search and the attach, each call kept. */
-function commitsServer(options: { listFails?: boolean; refuse?: string } = {}) {
+function commitsServer(
+  options: { listFails?: boolean; refuse?: string; waitForAttach?: Promise<void> } = {},
+) {
   const items = [commit('abcdef0123', 'Fix the parser'), commit('1234567890', '', null)]
   const lists: URLSearchParams[] = []
   const attaches: unknown[] = []
@@ -78,11 +80,14 @@ function commitsServer(options: { listFails?: boolean; refuse?: string } = {}) {
     if (url.pathname === '/api/planning/work-item/commit') {
       const body = JSON.parse(init?.body as string) as { hash: string; reference: string }
       attaches.push(body)
-      if (options.refuse)
-        return json({ error: { code: 'invalid_request', message: options.refuse } }, 400)
-      const index = items.findIndex((one) => one.hash === body.hash)
-      items.splice(index, 1)
-      return json({ reference: body.reference, revision: 4, commit: null, changed: true })
+      const respond = () => {
+        if (options.refuse)
+          return json({ error: { code: 'invalid_request', message: options.refuse } }, 400)
+        const index = items.findIndex((one) => one.hash === body.hash)
+        items.splice(index, 1)
+        return json({ reference: body.reference, revision: 4, commit: null, changed: true })
+      }
+      return options.waitForAttach ? options.waitForAttach.then(respond) : respond()
     }
     return null
   }
@@ -207,6 +212,58 @@ describe('commits on no card on the Volumes page', () => {
     )
     expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('2')
   })
+
+  it.each(['success', 'refusal'] as const)(
+    'keeps the delayed attach %s on its original row when another row is opened',
+    async (outcome) => {
+      const reason = 'The commit is not in the repository.'
+      const pending = Promise.withResolvers<void>()
+      const server = commitsServer({
+        waitForAttach: pending.promise,
+        refuse: outcome === 'refusal' ? reason : undefined,
+      })
+      const { page } = pageOf(server, GLOBAL)
+      await openList(page)
+      await chooseCard(page, 'abcdef0123', 'parser', 'MAIN-41')
+      const first = page.get('[data-commit="abcdef0123"]')
+      const second = page.get('[data-commit="1234567890"]')
+      expect(first.get<HTMLInputElement>('input[role="combobox"]').element.value).toContain(
+        'MAIN-41',
+      )
+      await first.get('form').trigger('submit')
+      expect(server.attaches).toEqual([
+        { reference: 'MAIN-41', hash: 'abcdef0123', repository: 'alpha' },
+      ])
+
+      await chooseCard(page, '1234567890', 'card', 'ALPHA-42')
+      const field = second.get<HTMLInputElement>('input[role="combobox"]').element
+      expect(field.value).toContain('ALPHA-42')
+      field.focus()
+      expect(document.activeElement).toBe(field)
+      pending.resolve()
+      await flushPromises()
+
+      expect(document.activeElement).toBe(field)
+      expect(second.get('form').element.contains(field)).toBe(true)
+      expect(field.value).toContain('ALPHA-42')
+      expect(second.text()).not.toContain(reason)
+      if (outcome === 'success') {
+        expect(page.find('[data-commit="abcdef0123"]').exists()).toBe(false)
+        expect(page.get('[role="status"]').text()).toBe('abcdef01 attached to MAIN-41')
+        expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('1')
+      } else {
+        expect(first.text()).toContain(`abcdef01 not attached to MAIN-41: ${reason}`)
+        expect(page.get('[role="status"]').text()).toContain(reason)
+        expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('2')
+        expect(first.find('form').exists()).toBe(false)
+        await first.get('button[aria-expanded]').trigger('click')
+        expect(first.get<HTMLInputElement>('input[role="combobox"]').element.value).toContain(
+          'MAIN-41',
+        )
+        expect(first.text()).toContain(reason)
+      }
+    },
+  )
 
   it('says a list that cannot be read, its number «—», and reads it again on retry', async () => {
     const server = commitsServer({ listFails: true })

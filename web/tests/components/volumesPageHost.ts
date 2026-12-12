@@ -38,7 +38,7 @@ export function json(body: unknown, status = 200) {
 }
 
 /** Another route of the server: its answer, or null where it is not one of its paths. */
-export type Route = (url: URL, init?: RequestInit) => Response | null
+export type Route = (url: URL, init?: RequestInit) => Response | Promise<Response> | null
 
 /** The server: the double's read, failed for the first `fail` reads, and `other` routes. */
 function serve(double: Double, fail = 0, other: Route = () => null) {
