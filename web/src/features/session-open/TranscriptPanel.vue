@@ -11,6 +11,7 @@ import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import VButton from '@/shared/ui/VButton.vue'
+import VMenu from '@/shared/ui/VMenu.vue'
 const props = withDefaults(defineProps<{ target: TranscriptTarget; active?: boolean }>(), {
   active: true,
 })
@@ -30,6 +31,8 @@ const family = computed(() => {
   return client ? sessionFamilyOf(client) : undefined
 })
 const panel = useTemplateRef<HTMLElement>('panel')
+const pages = useTemplateRef<InstanceType<typeof TranscriptConversation>[]>('pages')
+const jumps = computed(() => pages.value?.find((page) => page.isActive())?.jumps ?? [])
 const triggers: (HTMLElement | null)[] = []
 function same(a: TranscriptTarget, b: TranscriptTarget) {
   return (
@@ -74,6 +77,13 @@ async function back(index: number) {
         v-if="trail.length === 1"
         name="actions"
       />
+      <VMenu
+        v-if="jumps.length"
+        icon="format-list"
+        size="compact"
+        :entries="jumps"
+        :label="t('transcript.navigate')"
+      />
       <OpenAction
         size="compact"
         variant="ghost"
@@ -91,6 +101,7 @@ async function back(index: number) {
       <TranscriptConversation
         v-for="(at, index) in trail"
         v-show="activePage(index)"
+        ref="pages"
         :key="index"
         :data-transcript-active="activePage(index)"
         :target="at"

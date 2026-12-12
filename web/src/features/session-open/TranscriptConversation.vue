@@ -1,9 +1,15 @@
 <script setup lang="ts">
+/**
+ * One page of the transcript. Each data-transcript-entry identifies a row in this page only.
+ * The header lets the reader move to a loaded message or failed tool and back to the row
+ * at the reading edge, without expanding details, changing the order or losing a parent page.
+ */
 import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import TranscriptRow from '@/features/session-open/TranscriptRow.vue'
 import { useTranscriptHistory } from '@/features/session-open/useTranscriptHistory.ts'
+import { useTranscriptJumps } from '@/features/session-open/useTranscriptJumps.ts'
 
 import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -26,6 +32,9 @@ const {
   scrolled,
 } = useTranscriptHistory(props.target, () => props.active, feed)
 
+// Each mounted page keeps its own reading position while a child conversation is on top.
+const jumps = useTranscriptJumps(feed, entries, t)
+
 // A result can arrive before the reader has paged back to its tool call.
 const toolNames = computed(() => {
   const names = new Map<string, string | undefined>()
@@ -43,6 +52,8 @@ function followsCall(entry: TranscriptEntry, index: number) {
   const previous = entries.value[index - 1]
   return entry.kind === 'result' && previous?.kind === 'tool' && previous.pair_id === entry.pair_id
 }
+
+defineExpose({ jumps, isActive: () => props.active })
 </script>
 <template>
   <div class="transcript-conversation">
@@ -79,6 +90,8 @@ function followsCall(entry: TranscriptEntry, index: number) {
         <TranscriptRow
           v-for="(entry, index) in entries"
           :key="entry.id"
+          tabindex="-1"
+          :data-transcript-entry="entry.id"
           :entry="entry"
           :tool-name="resultTool(entry)"
           :follows-call="followsCall(entry, index)"
