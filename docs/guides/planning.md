@@ -212,10 +212,18 @@ and return to the same conversation.
 
 The viewer formats Markdown in messages and keeps tool output as text.
 It opens at the latest messages in a Claude Code or Codex journal. Scroll
-up to load earlier entries. Expand a tool entry for more text. A child session
-opens in the same panel, with a way back to the parent. An active session
+up to load earlier entries. Expand a tool entry for more text. Choose a child
+under **Subagents** to open its conversation in the same panel. Use **Back to
+parent conversation** to return to the message you were reading. An active session
 receives updates while you read. Opening the transcript never resumes the client
 or runs the commands in it.
+
+The **Agents** tab groups subagents by their parent session. The last activity
+shows when Valkama saw a sign of work. An agent may have stopped without
+reporting an end. For visible agents with an active session record, the tab can
+show up to three recent tool names and their descriptions. These previews are
+on by default. Turn off **Settings → General → Subagent tool activity** in each
+browser or desktop app where you want to stop automatic reads.
 
 Missing files, unverified session identities and files outside the allowed
 roots can make a transcript unavailable. Individual records can be skipped

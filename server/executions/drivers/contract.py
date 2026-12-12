@@ -190,6 +190,7 @@ class ExecutionDriver(Protocol):
         agent_id: str | None = None,
         thread_only: bool = False,
         first_owned_ordinal: int | None = None,
+        tools_only: bool = False,
     ) -> list[dict]: ...
 
 

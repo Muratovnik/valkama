@@ -231,6 +231,10 @@ export const DETAIL_TOOLTIPS = new Map([
     'the complete identifier behind the abbreviated text when the conversation cannot be opened',
   ],
   [
+    'features/session-open/TranscriptChildren.vue <VButton> v-tooltip.detail="row.target.agent_id"',
+    'the full subagent identifier behind its short form in the parent conversation',
+  ],
+  [
     'entities/work-item/components/WorkItemTiming.vue <time> v-tooltip.detail="lastActivity"',
     'the date and clock time of the last event behind its relative age',
   ],

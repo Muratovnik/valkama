@@ -13,11 +13,9 @@ Everything a row says is what the record shows. A session row does not prove a
 process is alive and a subagent cut off by a restart leaves no end, so a row gives
 the last sign of activity Valkama saw, and an end only when one was recorded. A
 running agent's own tool calls reach no hook here, so between its start and its
-end its writes to Planning move that sign, and so does the time its transcript
-file was last written, read when the card is read. Only that file's time is read:
-its content is never opened, and a missing or unreadable file counts for nothing.
-
-Claude Code only for now: `_LISTED_FAMILY` is where that is decided.
+end its writes to Planning move that sign. For Claude Code the file's modification
+time also counts. This projection opens no journal. The local transcript reader
+alone handles requests for tool names and descriptions from visible agent rows.
 """
 
 from __future__ import annotations
@@ -35,9 +33,7 @@ from . import calls, executors
 EXACT = "exact"
 CLAIM = "claim"
 
-_LISTED_FAMILY = "claude"
-#: The name a Claude Code holder opens with; see `calls.holder_label`.
-_HOLDER_NAME = "claude"
+_LISTED_FAMILIES = {"claude", "codex"}
 
 _OPENS_A_HOLD = ("claimed", "taken_over")
 
@@ -247,10 +243,12 @@ def _agents_of(conn: sqlite3.Connection, session_id: str) -> dict[str, _Agent]:
             agent.started_at = agent.started_at or moment
             agent.last_activity = max(agent.last_activity, moment)
     for row in conn.execute(
-        "SELECT agent_id, client, label, started_at, last_seen, ended_at FROM sessions"
+        "SELECT id, agent_id, client, label, started_at, last_seen, ended_at FROM sessions"
         " WHERE parent_session_id = ? AND agent_id != ''",
         (session_id,),
     ):
+        if row["id"] != sessions.subagent_session_id(session_id, row["agent_id"]):
+            continue
         agent = found.setdefault(str(row["agent_id"]), _Agent(str(row["agent_id"]), session_id))
         agent.client = str(row["client"] or "") or agent.client
         agent.label = str(row["label"] or "")
@@ -274,8 +272,26 @@ def _writers(conn: sqlite3.Connection, session_id: str) -> set[str]:
     }
 
 
-def _steps_held(session_id: str, agent_id: str, checklist: Iterable[Mapping]) -> list[dict]:
-    held = calls.holder_label(_HOLDER_NAME, session_id, agent_id)
+def session_children(conn: sqlite3.Connection, parent: str, client: str) -> list[dict]:
+    """Children linked by a session row or a confirmed call, independent of card attribution."""
+
+    children = _agents_of(conn, parent)
+    return [
+        {
+            "agent_id": agent.agent_id,
+            "label": agent.label or agent.agent_type,
+            "last_activity_at": _stamp(agent.last_activity),
+            "ended_at": _stamp(agent.ended_at),
+        }
+        for agent in children.values()
+        if sessions.client_family(agent.client) == client
+    ]
+
+
+def _steps_held(agent: _Agent, checklist: Iterable[Mapping]) -> list[dict]:
+    held = calls.holder_label(
+        sessions.client_family(agent.client), agent.session_id, agent.agent_id
+    )
     return [
         {"id": step["id"], "text": step["text"]}
         for step in checklist
@@ -292,7 +308,7 @@ def _present(agent: _Agent, checklist: Iterable[Mapping]) -> dict:
         "started_at": _stamp(agent.started_at),
         "last_activity_at": _stamp(agent.last_activity),
         "ended_at": _stamp(agent.ended_at),
-        "steps": _steps_held(agent.session_id, agent.agent_id, checklist),
+        "steps": _steps_held(agent, checklist),
         "link": agent.link,
         "coordinator_items": agent.coordinator_items,
     }
@@ -369,10 +385,12 @@ def _on_item(
             chosen[key] = agent
 
     listed = [
-        agent for agent in chosen.values() if sessions.client_family(agent.client) == _LISTED_FAMILY
+        agent
+        for agent in chosen.values()
+        if sessions.client_family(agent.client) in _LISTED_FAMILIES
     ]
     for agent in listed:
-        if not agent.ended_at:
+        if not agent.ended_at and sessions.client_family(agent.client) == "claude":
             written = transcript_moment(
                 transcript_of(agent.session_id), agent.session_id, agent.agent_id
             )
@@ -403,7 +421,7 @@ def _recent_writes(conn: sqlite3.Connection) -> dict[tuple[str, str], str]:
     roots = transcript_roots.read_roots()
     writes = {}
     for parent, agent, client, last_seen, path in rows:
-        if sessions.client_family(client) != _LISTED_FAMILY:
+        if sessions.client_family(client) != "claude":
             continue
         if not transcript_roots.readable(path, roots):
             continue

@@ -4,116 +4,9 @@ import type { Page } from '@playwright/test'
 import { shot } from './boardPage.ts'
 import { settledBox } from './editorPage.ts'
 import { openCard, openedLinks } from './openSessionPage.ts'
-import { workItem, workItemRef } from './planningFixtures.ts'
+import { workItemRef } from './planningFixtures.ts'
+import { sampleOutput, toolName, transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
-
-const toolName = `List files ${'path_'.repeat(36)}`
-const sampleOutput = [
-  '<img src=x onerror=alert(1)>',
-  'x'.repeat(800),
-  ...Array.from({ length: 200 }, (_, index) => `Line ${index}`),
-].join('\n')
-
-async function transcriptFixture(page: Page, navigation = false) {
-  const calls: URLSearchParams[] = []
-  await page.route('**/api/modules/planning/search?*', (route) =>
-    route.fulfill({
-      json: {
-        interface_version: 'valkama-planning-search',
-        query: workItemRef.reference,
-        limit: 50,
-        has_more: false,
-        coverage: [{ space_ref: workItemRef.space_ref, status: 'searched', reason: null }],
-        items: [
-          {
-            target: { ...workItemRef, writable: true },
-            item: {
-              work_item_id: workItem.work_item_id,
-              planning_space_id: workItem.planning_space_id,
-              reference: workItemRef.reference,
-              title: workItem.title,
-              state: { name: 'Dev', category: 'active', is_terminal: false },
-              open: true,
-              container_state: null,
-              claim_ref: '',
-            },
-          },
-        ],
-      },
-    }),
-  )
-  await page.route('**/api/session-transcript?**', async (route) => {
-    const params = new URL(route.request().url()).searchParams
-    calls.push(params)
-    const call = {
-      id: 'call',
-      kind: 'tool',
-      name: toolName,
-      pair_id: 'a'.repeat(24),
-    }
-    const result = {
-      id: 'result',
-      kind: 'result',
-      pair_id: call.pair_id,
-      status: 'ok',
-      detail_token: 'sample-output',
-    }
-    const child = {
-      id: 'child',
-      kind: 'subagent',
-      name: 'Review',
-      child: { client: 'claude', session_id: params.get('session_id'), agent_id: 'sample-child' },
-    }
-    const messages = Array.from({ length: 27 }, (_, index) => ({
-      id: `message-${index}`,
-      kind: 'user',
-      text: index === 0 ? 'Long example. '.repeat(180) : `Fictional message ${index}`,
-    }))
-    let entries: object[] = [...messages, call, result, child]
-    if (navigation) {
-      entries = [
-        { id: 'question', kind: 'user', text: 'Which check failed?' },
-        { id: 'old', kind: 'result', status: 'error', name: 'Previous error' },
-        { ...result, id: 'failed', status: 'error', name: 'Check the title' },
-        ...messages.map((item) => ({ ...item, kind: 'assistant' })),
-        call,
-        result,
-        child,
-      ]
-    }
-    if (params.get('agent_id'))
-      entries = [
-        ...(navigation ? [{ id: 'check', kind: 'user', text: 'Which files changed?' }] : []),
-        { id: 'review', kind: 'assistant', text: '**Fictional child response** with `code`.' },
-      ]
-    else if (params.has('before'))
-      entries = [{ id: 'earlier', kind: 'user', text: 'Fictional earlier page' }]
-    else if (params.get('after') === 'following')
-      entries = [{ id: 'next', kind: 'assistant', text: 'New fictional message' }]
-    else if (params.get('after') === 'more')
-      entries = [
-        {
-          id: 'last',
-          kind: 'assistant',
-          text: `Final fictional message [Inspect card](http://127.0.0.1:8642/open/${workItemRef.reference})`,
-        },
-      ]
-    await route.fulfill({
-      json: params.has('detail')
-        ? { text: sampleOutput, truncated: false }
-        : {
-            state: 'ready',
-            entries,
-            before: params.has('before') || params.has('agent_id') ? null : 'preceding',
-            after: params.get('after') === 'following' ? 'more' : 'following',
-            live: !navigation && !params.has('agent_id') && !params.has('after'),
-            has_newer: params.get('after') === 'following',
-            skipped: 0,
-          },
-    })
-  })
-  return calls
-}
 
 const conversations = [
   {
@@ -124,6 +17,8 @@ const conversations = [
     feed: 'Conversation',
     output: 'Tool output',
     child: 'Read subagent transcript',
+    children: 'Subagents (2)',
+    ended: 'Ended',
     parent: 'Back to parent conversation',
     agents: 'Agents 3',
     navigate: 'Jump within conversation',
@@ -141,6 +36,8 @@ const conversations = [
     feed: 'Разговор',
     output: 'Вывод инструмента',
     child: 'Читать переписку субагента',
+    children: 'Субагенты (2)',
+    ended: 'Завершён',
     parent: 'К разговору родительской сессии',
     agents: /Агент.*3/u,
     navigate: 'Перейти в переписке',
@@ -151,6 +48,57 @@ const conversations = [
     back: 'Вернуться к месту чтения',
   },
 ]
+
+for (const setup of conversations.flatMap((labels) =>
+  [390, 720, 1280].map((width) => ({ ...labels, width })),
+)) {
+  test(`picks a named subagent and returns to the same parent line in ${setup.locale} at ${setup.width}`, async ({
+    page,
+  }, info) => {
+    await openCard(page, setup)
+    await page.setViewportSize({ width: setup.width, height: 844 })
+    const calls = await transcriptFixture(page, true)
+    await page.getByRole('tab', { name: setup.agents }).click()
+    await expect(page.getByText('Check the menu labels').first()).toBeInViewport()
+    await page.screenshot(shot(info, `tools-${setup.locale}-${setup.width}.png`))
+    await page
+      .getByRole('tabpanel', { name: setup.agents })
+      .getByRole('button', { name: setup.read })
+      .first()
+      .click()
+    const panel = page.getByRole('dialog', { name: setup.panel })
+    const list = panel.getByRole('navigation', { name: setup.children })
+    const choices = list.getByRole('button')
+    await expect(choices).toHaveCount(2)
+    const chosen = list.getByRole('button', { name: /Review labels/u })
+    await expect(chosen).toContainText(setup.ended)
+    await expect(chosen).toBeInViewport()
+    const line = panel.getByText('Fictional message 12', { exact: true })
+    await line.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    const before = await settledBox(line)
+    const geometry = await choices.evaluateAll((buttons) =>
+      buttons.map((button) => ({
+        left: button.getBoundingClientRect().left,
+        spill: button.scrollWidth - button.clientWidth,
+      })),
+    )
+    expect(geometry).toHaveLength(2)
+    expect(Math.abs(geometry[0].left - geometry[1].left)).toBeLessThanOrEqual(1)
+    expect(Math.max(...geometry.map((row) => row.spill))).toBeLessThanOrEqual(1)
+    await page.screenshot(shot(info, `children-${setup.locale}-${setup.width}.png`))
+    await chosen.press('Enter')
+    await expect(panel.getByText('All labels reviewed')).toBeInViewport()
+    const childReads = calls.filter((query) => query.has('agent_id') && !query.has('progress'))
+    expect(childReads.map((query) => query.get('agent_id'))).toEqual(['another-child'])
+    await panel.getByRole('button', { name: setup.parent }).click()
+    await expect(chosen).toBeFocused()
+    const after = await settledBox(line)
+    expect(Math.abs(after.y - before.y)).toBeLessThan(2)
+    await panel.getByRole('button', { name: setup.children }).click()
+    await expect(list).toBeHidden()
+    await expect(line).toBeInViewport()
+  })
+}
 
 for (const setup of conversations) {
   const width = setup.locale === 'ru' ? 390 : 1280

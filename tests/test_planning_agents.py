@@ -334,12 +334,29 @@ class ClaimLinkTests(AgentsCase):
         self.launched("Name it")
         self.assertEqual("claim", self.one()["link"])
 
-    def test_only_claude_is_read_for_now(self) -> None:
-        """Codex reports its agents differently, and the card promises nothing for it."""
-
+    def test_codex_agents_follow_the_parent_claim_and_their_own_confirmed_work(self) -> None:
         self.claim(self.item, 1, coordinator(client="codex"))
         self.hook("subagent-start", at(5), client="codex", agent_type="worker")
+        found = self.one()
+        self.assertEqual(
+            (AGENT, "claim", "worker"), (found["agent_id"], found["link"], found["agent_type"])
+        )
+        reference = self.new_item("Codex steps", checklist=["first"])
+        (step,) = service.get_work_item(self.conn, reference)["checklist"]
+        identity = calls.Identity(
+            state=calls.CONFIRMED,
+            source=calls.CODEX_META,
+            client="codex",
+            session_id=PARENT,
+            agent_id=AGENT,
+            tool_use_id="c",
+        )
+        with calls.bind(identity, "claim_work_item_checklist_item"):
+            service.claim_checklist_item(self.conn, reference, step["id"])
         self.assertEqual([], self.on_card())
+        exact = self.one(reference)
+        self.assertEqual("exact", exact["link"])
+        self.assertEqual([{"id": step["id"], "text": "first"}], exact["steps"])
 
 
 class RowFactsTests(AgentsCase):

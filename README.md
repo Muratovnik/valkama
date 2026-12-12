@@ -222,6 +222,13 @@ record subscription quota through the status line or Valkama's Claude Code mod,
 tell a working agent what you did on its items, and archive transcripts locally.
 → [Client hooks](docs/guides/client-hooks.md)
 
+In a [session transcript](docs/guides/planning.md#reading-a-session), select a
+subagent to read its conversation and return to your place. The **Agents** tab
+of a card also previews recent tool names and descriptions from local journals
+by default. Descriptions can contain private information. Turn off
+**Settings → General → Subagent tool activity** to stop automatic previews in
+that browser or desktop app. You can still open a conversation yourself.
+
 ### Find and label work in the workspace
 
 A live local UI in English or Russian, a task finder on Ctrl/Cmd+K across mapped

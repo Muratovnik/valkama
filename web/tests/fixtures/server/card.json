@@ -319,7 +319,28 @@
             "since": "2026-01-02T03:04:05Z"
           }
         ],
-        "agents": [],
+        "agents": [
+          {
+            "agent_id": "c6f4e0a3b2d1c519",
+            "session_id": "00000000-0000-4000-8000-000000000009",
+            "agent_type": "",
+            "label": "",
+            "started_at": "2026-01-02T03:04:05Z",
+            "last_activity_at": "2026-01-02T03:04:05Z",
+            "ended_at": null,
+            "steps": [],
+            "link": "exact",
+            "coordinator_items": null,
+            "executor": {
+              "session": "00000000-0000-4000-8000-000000000009",
+              "agent": "c6f4e0a3b2d1c519",
+              "opened_in": "",
+              "opened_host": "",
+              "family": "codex",
+              "state": "live"
+            }
+          }
+        ],
         "last_claim_executor": {
           "session": null,
           "agent": null,

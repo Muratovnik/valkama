@@ -90,6 +90,18 @@ def block(
     return item
 
 
+def tool_summary(name: object, arguments: object) -> list[dict]:
+    """Only these fields may leave a tool call on an automatic card read."""
+    if not isinstance(name, str) or not _NAME.fullmatch(name):
+        return []
+    tool = {"name": name}
+    description = arguments.get("description") if isinstance(arguments, dict) else None
+    if isinstance(description, str) and description.strip():
+        text = " ".join(description.split())
+        tool["description"] = text[:240] + ("…" if len(text) > 240 else "")
+    return [tool]
+
+
 def command_text(arguments: object) -> Iterable[str]:
     """The command itself, without its environment, tool credentials or other input."""
     if not isinstance(arguments, dict):

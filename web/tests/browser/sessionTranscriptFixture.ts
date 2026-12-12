@@ -1,0 +1,141 @@
+import type { Page } from '@playwright/test'
+
+import { workItem, workItemRef } from './planningFixtures.ts'
+
+export const toolName = `List files ${'path_'.repeat(36)}`
+export const sampleOutput = [
+  '<img src=x onerror=alert(1)>',
+  'x'.repeat(800),
+  ...Array.from({ length: 200 }, (_, index) => `Line ${index}`),
+].join('\n')
+
+export async function transcriptFixture(page: Page, navigation = false) {
+  const calls: URLSearchParams[] = []
+  await page.route('**/api/modules/planning/search?*', (route) =>
+    route.fulfill({
+      json: {
+        interface_version: 'valkama-planning-search',
+        query: workItemRef.reference,
+        limit: 50,
+        has_more: false,
+        coverage: [{ space_ref: workItemRef.space_ref, status: 'searched', reason: null }],
+        items: [
+          {
+            target: { ...workItemRef, writable: true },
+            item: {
+              work_item_id: workItem.work_item_id,
+              planning_space_id: workItem.planning_space_id,
+              reference: workItemRef.reference,
+              title: workItem.title,
+              state: { name: 'Dev', category: 'active', is_terminal: false },
+              open: true,
+              container_state: null,
+              claim_ref: '',
+            },
+          },
+        ],
+      },
+    }),
+  )
+  await page.route('**/api/session-transcript?**', async (route) => {
+    const params = new URL(route.request().url()).searchParams
+    calls.push(params)
+    if (params.get('progress') === 'tools') {
+      await route.fulfill({
+        json: {
+          state: 'ready',
+          tools: [{ name: 'Inspect', description: 'Check the menu labels' }],
+        },
+      })
+      return
+    }
+    const call = {
+      id: 'call',
+      kind: 'tool',
+      name: toolName,
+      pair_id: 'a'.repeat(24),
+    }
+    const result = {
+      id: 'result',
+      kind: 'result',
+      pair_id: call.pair_id,
+      status: 'ok',
+      detail_token: 'sample-output',
+    }
+    const child = {
+      id: 'child',
+      kind: 'subagent',
+      name: 'Review',
+      child: { client: 'claude', session_id: params.get('session_id'), agent_id: 'sample-child' },
+    }
+    const children = [
+      {
+        target: child.child,
+        label: 'Review menu',
+        last_activity_at: '2026-07-14T08:32:00Z',
+        ended_at: null,
+      },
+      {
+        target: { ...child.child, agent_id: 'another-child' },
+        label: 'Review labels',
+        last_activity_at: '2026-07-14T08:30:00Z',
+        ended_at: '2026-07-14T08:31:00Z',
+      },
+    ]
+    const messages = Array.from({ length: 27 }, (_, index) => ({
+      id: `message-${index}`,
+      kind: 'user',
+      text: index === 0 ? 'Long example. '.repeat(180) : `Fictional message ${index}`,
+    }))
+    let entries: object[] = [...messages, call, result, child]
+    if (navigation) {
+      entries = [
+        { id: 'question', kind: 'user', text: 'Which check failed?' },
+        { id: 'old', kind: 'result', status: 'error', name: 'Previous error' },
+        { ...result, id: 'failed', status: 'error', name: 'Check the title' },
+        ...messages.map((item) => ({ ...item, kind: 'assistant' })),
+        call,
+        result,
+        child,
+      ]
+    }
+    const agent = params.get('agent_id')
+    if (agent) entries = childEntries(agent, navigation)
+    else if (params.has('before'))
+      entries = [{ id: 'earlier', kind: 'user', text: 'Fictional earlier page' }]
+    else if (params.get('after') === 'following')
+      entries = [{ id: 'next', kind: 'assistant', text: 'New fictional message' }]
+    else if (params.get('after') === 'more')
+      entries = [
+        {
+          id: 'last',
+          kind: 'assistant',
+          text: `Final fictional message [Inspect card](http://127.0.0.1:8642/open/${workItemRef.reference})`,
+        },
+      ]
+    await route.fulfill({
+      json: params.has('detail')
+        ? { text: sampleOutput, truncated: false }
+        : {
+            state: 'ready',
+            entries,
+            children: params.has('agent_id') ? [] : children,
+            before: params.has('before') || params.has('agent_id') ? null : 'preceding',
+            after: params.get('after') === 'following' ? 'more' : 'following',
+            live: !navigation && !params.has('agent_id') && !params.has('after'),
+            has_newer: params.get('after') === 'following',
+            skipped: 0,
+          },
+    })
+  })
+  return calls
+}
+
+function childEntries(agent: string, navigation: boolean) {
+  if (agent === 'another-child')
+    return [{ id: 'labels', kind: 'assistant', text: 'All labels reviewed' }]
+  return [
+    ...(navigation ? [{ id: 'check', kind: 'user', text: 'Which files changed?' }] : []),
+    { id: 'review', kind: 'assistant', text: '**Fictional child response** with `code`.' },
+  ]
+}
