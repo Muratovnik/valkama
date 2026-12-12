@@ -225,6 +225,29 @@ describe('one population above the stage', () => {
     expect(figures(wrapper)).toEqual(['5 of 5 open · 1 parent as a row · Reset'])
   })
 
+  it.each(['goal', 'stage'] as const)(
+    'opens a matching %s with no matching work in a Kanban column',
+    async (kind) => {
+      const emptyGoal = boardGoal(71)
+      const stage = boardItem(72, 'todo', {
+        kind: 'stage',
+        state: null,
+        parent_id: emptyGoal.work_item_id,
+      })
+      const wrapper = workspace({ model: { ...model, work_items: [...space, emptyGoal, stage] } })
+      const reference = kind === 'goal' ? emptyGoal.reference : stage.reference
+      await wrapper.get('input[role="combobox"]').setValue(reference)
+      const results = wrapper
+        .findAll('button')
+        .filter((button) => button.text().startsWith(reference))
+      expect(results).toHaveLength(1)
+      await results[0]?.trigger('click')
+      expect(wrapper.emitted('open')).toEqual([[reference]])
+      await wrapper.setProps({ view: 'list' })
+      expect(wrapper.get(`button[data-reference="${reference}"]`).isVisible()).toBe(true)
+    },
+  )
+
   it('promises no groups for the whole-space graph, which draws its parents as frames', () => {
     const wrapper = workspace({ view: 'graph' })
     expect(countsLine(wrapper)).toBe('5 open of 7')

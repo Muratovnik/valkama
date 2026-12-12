@@ -3,6 +3,7 @@ import { computed, readonly, ref, shallowRef, watch } from 'vue'
 import {
   EMPTY_WORK_FILTER,
   readWorkFilter,
+  saveWorkFilter,
   toggleToken,
   WORK_FILTER_STATE_KEYS,
   writeWorkFilter,
@@ -44,16 +45,24 @@ export function usePlanningFilter(route: FilterRoute) {
   /** The route states this filter wrote that the route has not answered with yet. */
   let pending: string[] = []
 
-  function set(next: WorkFilter) {
+  function write(next: WorkFilter, replacement?: RouteState) {
     filter.value = next
-    const { complete, state } = writeWorkFilter(route.state(), next, route.maxBytes())
+    const { complete, state } = writeWorkFilter(
+      replacement ?? route.state(),
+      next,
+      route.maxBytes(),
+    )
     stored.value = complete
     const address = addressOf(state)
     // Compared with what the route will hold once it has answered, not with
     // what it holds now: undoing a write still on its way is a write too.
-    if (address === (pending.at(-1) ?? addressOf(route.state()))) return
-    pending.push(address)
-    route.write(state)
+    const changed = address !== (pending.at(-1) ?? addressOf(route.state()))
+    if (changed) pending.push(address)
+    if (changed || replacement) route.write(state)
+  }
+
+  function set(next: WorkFilter) {
+    write(next)
   }
 
   watch(
@@ -75,6 +84,8 @@ export function usePlanningFilter(route: FilterRoute) {
     filter: computed(() => filter.value),
     stored: readonly(stored),
     set,
+    savedState: computed(() => saveWorkFilter(route.state(), filter.value)),
+    restore: (state: RouteState) => write(readWorkFilter(state), state),
     /** A mark clicked on a view: in it goes, or out if it was in. */
     toggle: (token: WorkFilterToken) => set(toggleToken(filter.value, token)),
     reset: () => set(EMPTY_WORK_FILTER),

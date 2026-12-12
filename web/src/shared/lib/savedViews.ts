@@ -172,7 +172,9 @@ export function activeView(
   views: SavedViews,
   place: string,
   state: ViewState | undefined,
+  preferred?: string,
 ): string | null {
   const key = stateKey(state)
-  return viewsOf(views, place).find((view) => stateKey(view.state) === key)?.name ?? null
+  const matches = viewsOf(views, place).filter((view) => stateKey(view.state) === key)
+  return matches.find((view) => view.name === preferred)?.name ?? matches[0]?.name ?? null
 }

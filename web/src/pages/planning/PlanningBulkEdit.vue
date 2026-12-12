@@ -163,7 +163,10 @@ async function refresh(row: Entry) {
 function markShown() {
   for (const item of shown.value) mark(item, true)
 }
-const clearPicked = () => picked.value.clear()
+function clearPicked() {
+  picked.value.clear()
+  anchor = ''
+}
 const isPicked = (item: SelectableItem) => picked.value.has(item.work_item_id)
 const fieldValue = computed(() =>
   field.value === 'priority' ? t(`priority.${value.value}`) : value.value,

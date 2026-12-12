@@ -55,6 +55,8 @@ export interface RowReading {
   project?: { cell: string; named: string }
   /** What a goal's or a stage's row spent, under the lines under its title (`useListGoalSpend`). */
   spend?: readonly string[]
+  /** Visible time in state and time since activity, where the waiting order draws them. */
+  timing?: readonly string[]
   /**
    * What a tree prints after the title (`WorkItemListTreeWords.vue`): how much
    * under the row matched and the parent the indent no longer shows; none in a
@@ -101,6 +103,7 @@ export function rowWords(item: WorkItemBrief, reading: RowReading): string[] {
     drawnText(titleRuns(item.title)),
     ...tree,
     ...underTitle(item, reading),
+    ...(reading.timing ?? []),
     ...(reading.spend ?? []),
     ...(goal?.cell && shown('goal') ? [goal.cell] : []),
     ...(project && shown('project') ? [project.cell] : []),

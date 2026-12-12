@@ -2,24 +2,16 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useWorkTimingWords } from '@/entities/work-item/composables/useWorkTimingWords.ts'
+
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
-import { agoWords, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
-import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{ timing: NonNullable<WorkItemBrief['timing']> }>()
 const { t, d } = useI18n()
-const now = useMinuteClock()
-const words = computed(() => spanWordsOf(t))
-const duration = computed(() =>
-  props.timing.state_since
-    ? spanWords(now.value - Date.parse(props.timing.state_since), words.value)
-    : '',
-)
-const age = computed(() =>
-  agoWords(Date.parse(props.timing.last_activity_at), now.value, words.value),
-)
+const wordsOf = useWorkTimingWords()
+const words = computed(() => wordsOf(props.timing))
 const lastActivity = computed(() => d(new Date(props.timing.last_activity_at), 'activity'))
 </script>
 
@@ -29,7 +21,7 @@ const lastActivity = computed(() => d(new Date(props.timing.last_activity_at), '
       v-if="timing.state_since"
       :datetime="timing.state_since"
     >
-      {{ t('workTiming.state', { duration: duration }) }}
+      {{ words.state }}
     </time>
     <time
       v-tooltip.detail="lastActivity"
@@ -40,8 +32,8 @@ const lastActivity = computed(() => d(new Date(props.timing.last_activity_at), '
         name="clock"
         :size="14"
       />
-      <span class="visually-hidden">{{ t('workTiming.activity', { age }) }}</span>
-      <span aria-hidden="true">{{ age }}</span>
+      <span class="visually-hidden">{{ t('workTiming.activity', { age: words.age }) }}</span>
+      <span aria-hidden="true">{{ words.age }}</span>
     </time>
   </span>
 </template>

@@ -1,11 +1,12 @@
 import { storeToRefs } from 'pinia'
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import {
   activeView,
   deleteView,
   keepReadViews,
   saveView,
+  viewName,
   viewsOf,
   viewState,
   withDropped,
@@ -53,8 +54,12 @@ export function useSavedViews(
     )
 
   const views = computed(() => viewsOf(saved(), place()))
-  /** The view whose state the address holds now, which the list marks as chosen. */
-  const active = computed(() => activeView(saved(), place(), state()))
+  /** The view matching the current state, preferring the one most recently chosen or saved. */
+  const preferred = ref<string>()
+  watch(place, () => {
+    preferred.value = undefined
+  })
+  const active = computed(() => activeView(saved(), place(), state(), preferred.value))
   const dropped = computed(() => settings.value.droppedViews[place()] ?? [])
 
   return {
@@ -69,10 +74,17 @@ export function useSavedViews(
         droppedViews: withoutDropped(settings.value.droppedViews, place()),
       }
     },
-    /** The address state now, under this name; a name already saved takes the new state. */
-    save: (name: string) => write(saveView(saved(), place(), name, state() ?? {})),
+    /** The current state under this name; a name already saved takes the new state. */
+    save: (name: string) => {
+      write(saveView(saved(), place(), name, state() ?? {}))
+      preferred.value = viewName(name)
+    },
     remove: (name: string) => write(deleteView(saved(), place(), name)),
     /** The state to write back for the view of this name, or null if there is none. */
-    stateOf: (name: string) => viewState(saved(), place(), name),
+    choose: (name: string) => {
+      const target = viewState(saved(), place(), name)
+      if (target) preferred.value = name
+      return target
+    },
   }
 }

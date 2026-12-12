@@ -13,6 +13,8 @@ import type { useListWords } from '@/widgets/work-item-views/composables/useList
 import type { Fit } from '@/widgets/work-item-views/utils/listColumns.ts'
 import { rowWords } from '@/widgets/work-item-views/utils/listRowWords.ts'
 
+import { useWorkTimingWords } from '@/entities/work-item/composables/useWorkTimingWords.ts'
+
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 
 type ListWords = ReturnType<typeof useListWords>
@@ -28,6 +30,7 @@ interface FindList {
   spend: Pick<ReturnType<typeof useListGoalSpend>, 'wordsOf'>
   tree: Pick<ReturnType<typeof useListTreeRows>, 'isGroup' | 'matchingOf' | 'underOf'>
   words: Pick<ListWords, 'goalCellOf' | 'goalOf' | 'projectCellOf' | 'projectOf' | 'updatedOf'>
+  showsTiming: () => boolean
 }
 
 /** Says a row's words for the find of a list drawn as these say. */
@@ -37,22 +40,26 @@ export function listFindWords({
   fit,
   runs,
   spend,
+  showsTiming,
   tree,
   words,
 }: FindList) {
-  return (item: WorkItemBrief): string[] =>
-    tree.isGroup(item)
-      ? [item.title, tree.matchingOf(item)].filter(Boolean)
-      : rowWords(item, {
-          context: runs.context(item),
-          fit: fit.value,
-          goal: drawsGoal ? { cell: words.goalCellOf(item), path: words.goalOf(item) } : undefined,
-          project: drawsProject
-            ? { cell: words.projectCellOf(item), named: words.projectOf(item) }
-            : undefined,
-          spend: spend.wordsOf(item),
-          tree: [tree.matchingOf(item), tree.underOf(item)].filter(Boolean),
-          updated: words.updatedOf(item),
-          words: runs.words,
-        })
+  const timingWords = useWorkTimingWords()
+  return (item: WorkItemBrief): string[] => {
+    if (tree.isGroup(item)) return [item.title, tree.matchingOf(item)].filter(Boolean)
+    const timing = item.timing && showsTiming() ? timingWords(item.timing) : null
+    return rowWords(item, {
+      context: runs.context(item),
+      fit: fit.value,
+      goal: drawsGoal ? { cell: words.goalCellOf(item), path: words.goalOf(item) } : undefined,
+      project: drawsProject
+        ? { cell: words.projectCellOf(item), named: words.projectOf(item) }
+        : undefined,
+      timing: timing ? [timing.state, timing.age].filter(Boolean) : undefined,
+      spend: spend.wordsOf(item),
+      tree: [tree.matchingOf(item), tree.underOf(item)].filter(Boolean),
+      updated: words.updatedOf(item),
+      words: runs.words,
+    })
+  }
 }

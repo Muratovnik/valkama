@@ -388,8 +388,17 @@ export function useGraphProjection(
     const workable = new Set(frontier(source.value).map((node) => node.work_item_id))
     return scopedOpen.value.filter((node) => workable.has(node.work_item_id))
   })
-  const hiddenDone = computed(() => (source.value ? doneCount(source.value, scope.value) : 0))
-  const openTotal = computed(() => scopedOpen.value.length)
+  const openTotal = computed(() =>
+    scope.value.kind === 'all'
+      ? (source.value?.nodes.filter((node) => node.open).length ?? 0)
+      : scopedOpen.value.length,
+  )
+  const hiddenDone = computed(() => {
+    if (!source.value) return 0
+    return scope.value.kind === 'all'
+      ? source.value.nodes.length - openTotal.value
+      : doneCount(source.value, scope.value)
+  })
 
   /**
    * Focus keeps the complete transitive lineage, including every branch and
@@ -418,10 +427,18 @@ export function useGraphProjection(
   })
 
   const emptySpace = computed(
-    () => Boolean(source.value) && openTotal.value + hiddenDone.value === 0,
+    () =>
+      Boolean(source.value) &&
+      !projection.value?.frames.length &&
+      openTotal.value + hiddenDone.value === 0,
   )
   const emptyOpen = computed(
-    () => Boolean(source.value) && !emptySpace.value && !showDone.value && openTotal.value === 0,
+    () =>
+      Boolean(source.value) &&
+      !projection.value?.frames.length &&
+      !emptySpace.value &&
+      !showDone.value &&
+      openTotal.value === 0,
   )
 
   function applyFocus(event: GraphFocusEvent) {

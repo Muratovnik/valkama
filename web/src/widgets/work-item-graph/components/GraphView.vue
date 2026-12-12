@@ -250,16 +250,6 @@ provideGraphLineCrowd(() => drawnField.value?.edges, inHand)
 
 /** The chain has closed members, so the key keeps the place «Done» comes and goes from. */
 const keepDone = computed(() => inChain.value && hiddenDone.value > 0)
-/**
- * What the open-or-all switch counts. The whole space draws every item, as a card or as
- * the frame it heads, so the switch counts the items the counts line above counts; a
- * chain counts the nodes it draws.
- */
-const switchCounts = computed(() => {
-  if (props.scopeKind !== 'all') return { open: openTotal.value, done: hiddenDone.value }
-  const open = props.items.filter((item) => item.open).length
-  return { open, done: props.items.length - open }
-})
 const { anyMoving, hasEdges, holds, keepEdges, keptHolds, keptSigns, moving, signs, workingIn } =
   useGraphKey({
     drawn: drawnField,
@@ -393,8 +383,8 @@ function toggleFrame(frameId: string) {
       v-model:show-done="showDone"
       :chain="chainChip"
       :branch="branchChip"
-      :open-total="switchCounts.open"
-      :hidden-done="switchCounts.done"
+      :open-total="openTotal"
+      :hidden-done="hiddenDone"
       :ready-count="ready.length"
       :keyed="keyed"
       @exit-chain="emit('exit-chain')"

@@ -196,6 +196,28 @@ const choice = (wrapper: ReturnType<typeof ordered>, key: string) => {
 const labels = (wrapper: ReturnType<typeof ordered>, key: string) =>
   choice(wrapper, key).options.map((option) => option.label)
 
+it('marks and offers to delete the chosen view among two with equal state', async () => {
+  const state = { view: 'kanban' }
+  store({
+    [PLACE]: [
+      { name: 'First', state },
+      { name: 'Second', state },
+    ],
+  })
+  const wrapper = menu()
+  expect(choice(wrapper, 'views').value).toBe('First')
+  choice(wrapper, 'views').select('Second')
+  await wrapper.vm.$nextTick()
+  expect(wrapper.emitted('state')).toEqual([[state]])
+  expect(choice(wrapper, 'views').value).toBe('Second')
+  const remove = entriesOf(wrapper).find((entry) => entry.key === 'delete')
+  expect(remove?.label).toContain('Second')
+  if (remove?.kind !== 'action') throw new Error('No delete action')
+  remove.select()
+  await wrapper.vm.$nextTick()
+  expect(stored()[PLACE]?.map((view) => view.name)).toEqual(['First'])
+})
+
 describe('the view menu’s grouping and order', () => {
   it('offers every grouping the view has, and the one in force chosen', () => {
     const wrapper = ordered({ key: 'queue', descending: false })
