@@ -247,11 +247,15 @@ export function validateUsageAnswer(payload: unknown): Usage {
   return parseContract(answerSchema, payload, 'analytics.usage', invalid).usage
 }
 
-async function readAnalytics(path: string, signal?: AbortSignal): Promise<unknown> {
-  const { response, payload } = await readJsonResponse(path, { signal })
+async function readAnalytics(
+  path: string,
+  query: URLSearchParams,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  const { response, payload } = await readJsonResponse(`${path}?${query}`, { signal })
   if (response.ok) return payload
   const refusal = readRefusal(payload)?.error
-  throw Object.assign(new Error(`HTTP ${response.status}`), {
+  throw Object.assign(new Error(`${path}: HTTP ${response.status}`), {
     code: refusal?.code ?? 'request_failed',
     detail: refusal?.message,
     status: response.status,
@@ -260,7 +264,7 @@ async function readAnalytics(path: string, signal?: AbortSignal): Promise<unknow
 
 export async function fetchUsage(query: UsageQuery, signal?: AbortSignal): Promise<Usage> {
   return validateUsageAnswer(
-    await readAnalytics(`/api/analytics/usage?${usageParameters(query)}`, signal),
+    await readAnalytics('/api/analytics/usage', usageParameters(query), signal),
   )
 }
 
@@ -489,7 +493,7 @@ export async function fetchQuota(
   const path = '/api/analytics/quota'
   const query = new URLSearchParams({ utc_offset: String(utcOffset) })
   if (from !== null) query.set('from', from)
-  return validateQuotaAnswer(await readAnalytics(`${path}?${query}`, signal))
+  return validateQuotaAnswer(await readAnalytics(path, query, signal))
 }
 
 /** The past window's answer, or a refusal naming what does not fit the contract. */
