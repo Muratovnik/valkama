@@ -51,11 +51,11 @@ export const analyticsContextMessages = {
     watch: {
       title: 'Skill watch',
       about:
-        'Names come from session records and may be incomplete. Listing shares are estimated, load records may include reinsertions after compaction, and activity windows overlap. Pins are saved in this browser.',
+        'Names come from session records and may be incomplete. Loads can include reinsertions after compaction. Activity windows overlap. Pins stay in this browser.',
       search: 'Search skill names',
       onlyUnloaded: 'Listed, no load or activity observed',
       results: 'Observed and pinned skills',
-      listing: 'Share of the skill list',
+      listing: 'Estimated share of the skill list',
       load: 'Skill load records',
       window: 'Requests during activity',
       listingFigures: '{share} · {tokens} tokens · {cost}',
@@ -139,11 +139,11 @@ export const analyticsContextMessages = {
     watch: {
       title: 'Наблюдение за навыками',
       about:
-        'Имена берутся из записей сессий и могут быть неполными. Доли списка рассчитаны приблизительно, среди записей о загрузке возможны повторные вставки после сжатия контекста, а интервалы активности пересекаются. Закрепления сохраняются в этом браузере.',
+        'Имена из записей сессий могут быть неполными. Записи загрузки могут включать повторные вставки после сжатия. Окна активности пересекаются. Закрепления хранятся в этом браузере.',
       search: 'Поиск по именам навыков',
       onlyUnloaded: 'В списке, без замеченной загрузки или активности',
       results: 'Замеченные и закреплённые навыки',
-      listing: 'Доля списка навыков',
+      listing: 'Расчётная доля списка навыков',
       load: 'Записи о загрузке навыка',
       window: 'Запросы во время активности',
       listingFigures: '{share} · токены: {tokens} · {cost}',

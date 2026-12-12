@@ -140,23 +140,27 @@ test('refresh and period transitions keep pins available without carrying metric
   const pin = panel.getByRole('button', { name: 'Pin release-notes', exact: true })
   await pin.click()
   const unpin = panel.getByRole('button', { name: 'Unpin release-notes', exact: true })
+  const pinnedWindow = panel
+    .getByRole('listitem')
+    .filter({ has: unpin })
+    .getByText(said.window, { exact: true })
   await expect(unpin).toBeVisible()
-  await expect(panel.getByText(said.window, { exact: true })).toBeVisible()
+  await expect(pinnedWindow).toBeVisible()
 
   answer('hold')
   await refresh.click()
   await expect(panel.getByText(said.refreshing)).toBeVisible()
-  await expect(panel.getByText(said.window, { exact: true })).toBeVisible()
+  await expect(pinnedWindow).toBeVisible()
   answer('failed')
   await refresh.click()
   await expect(panel.getByText(said.stale)).toBeVisible()
-  await expect(panel.getByText(said.window, { exact: true })).toBeVisible()
+  await expect(pinnedWindow).toBeVisible()
 
   answer('hold')
   await page.getByRole('radio', { name: 'Today', exact: true }).click()
   await expect(panel.getByText(said.loading)).toBeVisible()
   await expect(unpin).toBeVisible()
-  await expect(panel.getByText(said.window, { exact: true })).toHaveCount(0)
+  await expect(pinnedWindow).toHaveCount(0)
   answer(noContext())
   await refresh.click()
   await expect(panel.getByText(said.noObserved)).toBeVisible()
@@ -173,7 +177,7 @@ test('refresh and period transitions keep pins available without carrying metric
 
 async function blockWatchWrites(page: Page) {
   await page.addInitScript(() => {
-    const write = Storage.prototype.setItem
+    const write = Reflect.get(Storage.prototype, 'setItem') as Storage['setItem']
     Storage.prototype.setItem = function (key, value) {
       if (key === 'valkama-context-skill-watch')
         throw new DOMException('Storage full', 'QuotaExceededError')

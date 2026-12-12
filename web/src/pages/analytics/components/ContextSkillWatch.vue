@@ -290,6 +290,7 @@ function figure(key: (typeof measures)[number], skill: ObservedSkill) {
 
 .skill-watch-filter {
   max-inline-size: 100%;
+  padding-block: var(--space-2);
   white-space: normal;
 }
 
