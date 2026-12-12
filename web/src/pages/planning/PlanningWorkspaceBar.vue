@@ -120,7 +120,7 @@ const commands = computed<MenuEntry[]>(() => [
         {
           kind: 'action' as const,
           key: 'bulk',
-          label: t('workItem.bulk.title'),
+          label: t('workItem.bulk.open'),
           opens: true,
           select: () => emit('bulk'),
         },

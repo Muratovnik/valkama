@@ -85,6 +85,7 @@ const loading = ref(false)
 const PAGE_SIZE = 50
 let searchController: AbortController | null = null
 const pageState = ref<'loading' | 'failed' | 'added' | null>(null)
+const resultsShifted = ref(false)
 /** Why the whole search failed, as a code; null while it has not. */
 const failure = ref<string | null>(null)
 /** Enter was pressed before the rows arrived: open the first one when they do. */
@@ -169,6 +170,14 @@ function waitFeedback() {
   if (!waitShown.value) return ''
   return t(pendingOpen.value ? 'finder.opening' : 'platform.states.loading')
 }
+
+function missingFeedback(reference: string) {
+  const mentions = Boolean(result.value?.items.length)
+  if (skipped.value.length)
+    return t(mentions ? 'finder.partialMissingWithMatches' : 'finder.partialMissing', { reference })
+  return t(mentions ? 'finder.missingWithMatches' : 'finder.missing', { reference })
+}
+
 /** The one sentence that says where the search stands, or nothing once rows speak for it. */
 const feedback = computed(() => {
   if (actions.value) return note.value || (commands.value.length ? '' : t('finder.noActions'))
@@ -178,12 +187,7 @@ const feedback = computed(() => {
     return t(`finder.failures.${known}`)
   }
   if (!hasQuery.value) return t('finder.prompt')
-  if (missingReference.value) {
-    const reference = missingReference.value
-    return result.value?.items.length
-      ? t('finder.missingWithMatches', { reference })
-      : t('finder.missing', { reference })
-  }
+  if (missingReference.value) return missingFeedback(missingReference.value)
   if (result.value && !result.value.items.length)
     return t(skipped.value.length ? 'finder.partialEmpty' : 'finder.empty')
   return ''
@@ -195,6 +199,18 @@ const pageControl = computed(() => ({
   label: t(pageState.value === 'failed' ? 'finder.retryMore' : 'finder.expand'),
 }))
 const commandList = useTemplateRef<{ focusInput: () => void }>('command-list')
+const canRetry = computed(() =>
+  Boolean(
+    failure.value || resultsShifted.value || (missingReference.value && skipped.value.length),
+  ),
+)
+
+function retrySearch() {
+  aimedKey.value = ''
+  commandList.value?.focusInput()
+  retry.value++
+}
+
 const hasQuery = computed(() => Boolean(query.value.trim()))
 type Found = GlobalPlanningSearch['items'][number]
 const foundKey = ({ target, item }: Found) =>
@@ -213,7 +229,8 @@ async function expand(event: MouseEvent) {
     const items = new Map(previous.items.map((entry) => [foundKey(entry), entry]))
     for (const entry of page.items) {
       const key = foundKey(entry)
-      if (!items.has(key)) items.set(key, entry)
+      if (items.has(key)) resultsShifted.value = true
+      items.set(key, entry)
     }
     const coverageKey = ({ space_ref }: GlobalPlanningSearch['coverage'][number]) =>
       `${space_ref.data_scope_id}:${space_ref.space_key}`
@@ -407,6 +424,7 @@ watch(
     failure.value = null
     loading.value = false
     pageState.value = null
+    resultsShifted.value = false
     pendingOpen.value = false
     searchController = null
     if (!open || !text.trim() || actions.value) return
@@ -558,6 +576,7 @@ function select(target: PlanningTarget) {
           <p v-else-if="pageState === 'added'">
             {{ t('finder.matchesShown', { count: result?.items.length ?? 0 }) }}
           </p>
+          <p v-if="resultsShifted">{{ t('finder.resultsShifted') }}</p>
         </div>
         <VButton
           v-if="canExpand"
@@ -567,10 +586,10 @@ function select(target: PlanningTarget) {
           >{{ pageControl.label }}</VButton
         >
         <VButton
-          v-if="failure"
+          v-if="canRetry"
           class="finder-retry"
           variant="secondary"
-          @click="retry++"
+          @click="retrySearch"
           >{{ t('finder.retry') }}</VButton
         >
       </template>

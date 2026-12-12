@@ -54,7 +54,7 @@ it('previews explicit local rows, keeps partial results and reviews one fresh re
     await clear.trigger('click')
     await boxes[1]?.trigger('click', { shiftKey: true })
     expect(boxes.map((box) => box.element.checked)).toEqual([false, true])
-    await getButton(wrapper, 'Select shown (2)').trigger('click')
+    await getButton(wrapper, 'Select all matches (2)').trigger('click')
     await getButton(wrapper, 'Preview (2)').trigger('click')
     expect(wrapper.findAll('.bulk-preview')).toHaveLength(2)
     expect(wrapper.text()).not.toContain('ABC-1')
@@ -93,6 +93,74 @@ it('previews explicit local rows, keeps partial results and reviews one fresh re
       'review',
     )
     expect(wrapper.get('.bulk-rows').text().match(/Saved/gu)).toHaveLength(2)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it.each([
+  {
+    locale: 'en',
+    title: 'Bulk edit tasks',
+    showing: 'Showing 50 of 51',
+    selected: 'Selected: 51',
+    more: 'Show more (1)',
+    select: 'Select all matches (51)',
+    preview: 'Preview (51)',
+    back: 'Edit selection',
+  },
+  {
+    locale: 'ru',
+    title: 'Массовое редактирование задач',
+    showing: 'Показано 50 из 51',
+    selected: 'Выбрано: 51',
+    more: 'Показать ещё (1)',
+    select: 'Выбрать все совпадения (51)',
+    preview: 'Предпросмотр (51)',
+    back: 'Изменить выбор',
+  },
+])('names the full selection and previews the hidden match in $locale', async (words) => {
+  vi.mocked(updateReviewedField).mockClear()
+  const first = workItemFixture('Task', 2)
+  const items = Array.from({ length: 51 }, (_, index) => {
+    const number = 321 + index
+    return {
+      ...first,
+      reference: `QA-${number}`,
+      title: `Task ${number}`,
+      work_item_id: `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`,
+    }
+  })
+  const wrapper = mount(PlanningBulkEdit, {
+    props: {
+      items: [...items, { ...first, reference: 'OTHER-1', title: 'Outside this space' }],
+      space: { space_key: 'QA', data_scope_id: '11111111-1111-4111-8111-111111111111' },
+    },
+    global: {
+      plugins: [createI18n({ legacy: false, locale: words.locale, messages })],
+      stubs: { teleport: true },
+    },
+    attachTo: document.body,
+  })
+  try {
+    const checks = () => wrapper.findAll('input[type=checkbox]')
+    expect(wrapper.text()).toContain(words.title)
+    expect(wrapper.get('[role=status]').text()).toContain(words.showing)
+    expect(checks()).toHaveLength(50)
+    expect(wrapper.get('.bulk-tools').text()).toContain(words.more)
+
+    await getButton(wrapper, words.select).trigger('click')
+    expect(wrapper.get('[role=status]').text()).toContain(words.selected)
+    await wrapper.getComponent(VTextInput).get('input').setValue('review')
+    await getButton(wrapper, words.preview).trigger('click')
+    expect(wrapper.findAll('.bulk-preview')).toHaveLength(51)
+    expect(wrapper.get('.bulk-rows').text()).toContain('QA-371')
+    expect(wrapper.get('.bulk-rows').text()).not.toContain('OTHER-1')
+    expect(updateReviewedField).not.toHaveBeenCalled()
+
+    await getButton(wrapper, words.back).trigger('click')
+    await getButton(wrapper, words.more).trigger('click')
+    expect(checks()).toHaveLength(51)
   } finally {
     wrapper.unmount()
   }

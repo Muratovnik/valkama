@@ -53,6 +53,7 @@ test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
 const WORDS = {
   'ru-RU': {
     open: 'Новая работа',
+    create: 'Создать работу',
     dialog: 'Новая работа',
     title: 'Название',
     description: 'Описание',
@@ -61,6 +62,7 @@ const WORDS = {
   },
   'en-US': {
     open: 'New work item',
+    create: 'Create work item',
     dialog: 'New work',
     title: 'Title',
     description: 'Description',
@@ -111,7 +113,11 @@ async function openComposer(page: Page, width: number, locale: Locale) {
   const dialog = page.getByRole('dialog', { name: words.dialog })
   await expect(dialog).toHaveCSS('transform', 'none')
   await dialog.getByRole('textbox', { name: words.title }).fill('Rehearse the restore')
-  return { dialog, release, create: dialog.getByRole('button', { name: words.open, exact: true }) }
+  return {
+    dialog,
+    release,
+    create: dialog.getByRole('button', { name: words.create, exact: true }),
+  }
 }
 
 /**

@@ -3,6 +3,20 @@ import type { Page } from '@playwright/test'
 import { workItem, workItemRef } from './planningFixtures.ts'
 
 export const toolName = `List files ${'path_'.repeat(36)}`
+export const transcriptCall = {
+  id: 'call',
+  kind: 'tool',
+  name: toolName,
+  pair_id: 'a'.repeat(24),
+  at: '2026-07-14T08:32:01Z',
+}
+export const transcriptResult = {
+  id: 'result',
+  kind: 'result',
+  pair_id: transcriptCall.pair_id,
+  status: 'ok',
+  detail_token: 'sample-output',
+}
 export const sampleOutput = [
   '<img src=x onerror=alert(1)>',
   'x'.repeat(800),
@@ -49,19 +63,6 @@ export async function transcriptFixture(page: Page, navigation = false) {
       })
       return
     }
-    const call = {
-      id: 'call',
-      kind: 'tool',
-      name: toolName,
-      pair_id: 'a'.repeat(24),
-    }
-    const result = {
-      id: 'result',
-      kind: 'result',
-      pair_id: call.pair_id,
-      status: 'ok',
-      detail_token: 'sample-output',
-    }
     const child = {
       id: 'child',
       kind: 'subagent',
@@ -87,15 +88,15 @@ export async function transcriptFixture(page: Page, navigation = false) {
       kind: 'user',
       text: index === 0 ? 'Long example. '.repeat(180) : `Fictional message ${index}`,
     }))
-    let entries: object[] = [...messages, call, result, child]
+    let entries: object[] = [...messages, transcriptCall, transcriptResult, child]
     if (navigation) {
       entries = [
         { id: 'question', kind: 'user', text: 'Which check failed?' },
         { id: 'old', kind: 'result', status: 'error', name: 'Previous error' },
-        { ...result, id: 'failed', status: 'error', name: 'Check the title' },
+        { ...transcriptResult, id: 'failed', status: 'error', name: 'Check the title' },
         ...messages.map((item) => ({ ...item, kind: 'assistant' })),
-        call,
-        result,
+        transcriptCall,
+        transcriptResult,
         child,
       ]
     }

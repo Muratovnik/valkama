@@ -38,6 +38,7 @@ const PATH = 'MAIN-1001 › MAIN-1002 › MAIN-1003 › MAIN-1004'
 const WORDS = {
   'ru-RU': {
     open: 'Новая работа',
+    create: 'Создать работу',
     dialog: 'Новая работа',
     title: 'Название',
     kind: 'Тип',
@@ -55,6 +56,7 @@ const WORDS = {
   },
   'en-US': {
     open: 'New work item',
+    create: 'Create work item',
     dialog: 'New work',
     title: 'Title',
     kind: 'Kind',
@@ -159,7 +161,7 @@ for (const { width, locale } of [
 
       await page.keyboard.press('Enter')
       await expect(parent).toHaveValue(DEEPEST)
-      await dialog.getByRole('button', { name: words.open, exact: true }).click()
+      await dialog.getByRole('button', { name: words.create, exact: true }).click()
       await expect(dialog).toHaveCount(0)
       expect(sent).toEqual([
         expect.objectContaining({ title: 'Rehearse the restore', parent: 'MAIN-1005' }),
@@ -200,7 +202,7 @@ for (const { width, locale } of [
       }
       await shoot(page, info, `new-work-${width}-stage-${locale}`)
 
-      await dialog.getByRole('button', { name: words.open, exact: true }).click()
+      await dialog.getByRole('button', { name: words.create, exact: true }).click()
       await expect(dialog).toHaveCount(0)
       expect(sent).toHaveLength(1)
       expect(sent[0]).toMatchObject({ kind: 'goal', parent: 'MAIN-1005', state: 'backlog' })
@@ -216,7 +218,7 @@ for (const { width, locale } of [
       await expect(page.getByRole('option')).toHaveText(['Example Project', 'Tools'])
       await shoot(page, info, `new-work-${width}-project-${locale}`)
       await page.getByRole('option', { name: 'Tools', exact: true }).click()
-      await dialog.getByRole('button', { name: words.open, exact: true }).click()
+      await dialog.getByRole('button', { name: words.create, exact: true }).click()
       await expect(dialog).toHaveCount(0)
       expect(sent).toEqual([expect.objectContaining({ kind: 'task', projects: ['tools'] })])
       expect(sent[0]).not.toHaveProperty('state')
@@ -246,7 +248,7 @@ for (const { width, locale } of [
       await page.keyboard.type('Stage 1005')
       await page.keyboard.press('Enter')
       await dialog.locator('textarea').fill('Steps in the runbook.')
-      await dialog.getByRole('button', { name: words.open, exact: true }).click()
+      await dialog.getByRole('button', { name: words.create, exact: true }).click()
 
       const reason = dialog.getByRole('alert')
       await expect(reason).toHaveText(words.noAnswer)
@@ -271,7 +273,7 @@ for (const { width, locale } of [
       const { dialog, words } = await openWindow(page, width, locale, { answer: 503, height: 480 })
       const title = dialog.getByRole('textbox', { name: words.title })
       await title.fill('Rehearse the restore')
-      await dialog.getByRole('button', { name: words.open, exact: true }).click()
+      await dialog.getByRole('button', { name: words.create, exact: true }).click()
       await expect(dialog.getByRole('alert')).toHaveText(words.noAnswer)
       // The form is longer than the window, so the reason over the buttons stands over some of it.
       expect(await bodyOverflows(dialog)).toBe(true)
@@ -292,7 +294,7 @@ test('a pending create keeps the same draft through every way of dismissing the 
   )
   const title = dialog.getByRole('textbox', { name: words.title, exact: true })
   const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true })
-  const create = dialog.getByRole('button', { name: words.open, exact: true })
+  const create = dialog.getByRole('button', { name: words.create, exact: true })
   await expect(title).toBeFocused()
   await expect(cancel).toHaveCount(2)
   await expect(cancel.first()).toBeEnabled()
@@ -327,7 +329,7 @@ test('a dropped answer keeps the draft and asks for a check before another write
   const { dialog, words } = await openWindow(page, 720, 'en-US')
   const write = await heldWrites(page, '/api/planning/work-items', (route) => route.abort())
   const title = dialog.getByRole('textbox', { name: words.title, exact: true })
-  const create = dialog.getByRole('button', { name: words.open, exact: true })
+  const create = dialog.getByRole('button', { name: words.create, exact: true })
   const description = dialog.getByRole('textbox', { name: 'Description', exact: true })
   await title.fill('Check whether this was filed')
   await description.fill('Keep this draft.')

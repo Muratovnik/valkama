@@ -235,11 +235,23 @@ const page = ref<HTMLElement | null>(null)
 const rail = ref<InstanceType<typeof AnalyticsRail> | null>(null)
 const { narrow: narrowScreen, beside } = usePanelRoom(page, rail)
 const retainedForResize = ref(false)
-watch(beside, (wide, wasWide) => {
+watch(beside, async (wide, wasWide) => {
   if (!wasWide || wide || !narrowScreen.value || view.value.open || overview.value) return
+  const focused = document.activeElement
+  const keepsRow =
+    focused instanceof HTMLElement &&
+    panelBox.value?.contains(focused) &&
+    focused.closest('[data-region="table-frame"]')
   // The same report must stay visible while the router writes the narrow layout.
   retainedForResize.value = true
   change({ open: true }, 'replace')
+  if (!keepsRow) return
+  await nextTick()
+  requestAnimationFrame(() => {
+    // At the new width the charts above the table and the rows can be taller.
+    if (focused === document.activeElement && narrowScreen.value)
+      focused.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  })
 })
 watch(
   [() => view.value.open, () => view.value.by],
