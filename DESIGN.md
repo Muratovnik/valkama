@@ -1903,11 +1903,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   kept the chosen by the browser's nearest edge. A segment not
   pressed takes the hovered ground and the main ink under the pointer, a step
   under the pressed one's ground; the ink alone was a step of grey a reader
-  pointing at a two-segment row did not see. A row of choices wider than half a
-  settings row is a wide row (`SettingsRow`'s `wide`): the choice stands beside
-  the name in the half every row's control stands in where its words fit there,
-  and under the name, as every row of a narrow workspace does, where they do not;
-  it wraps only where that line cannot hold it either. Wrapped, a row of
+  pointing at a two-segment row did not see. Settings rows in one group share a
+  single control edge. Participation gives the whole group enough room for its
+  longer choices. When a narrow panel puts the choices below their labels,
+  all rows move together. Wrapped, a row of
   segments (`SegmentedControl`'s `wrap`) stands in columns of one width on the
   fewest lines the room allows, and in the fewest columns that keep to that many
   lines (`segmentColumns`): every line but the last is full, and the last, short
