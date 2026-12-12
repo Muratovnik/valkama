@@ -95,9 +95,8 @@ test('the frontend consumes only the frozen Platform API endpoints', () => {
 })
 
 test('the inspector reads no extension registry', () => {
-  // Relations between work items are Planning's own; nothing outside Valkama is
-  // attached or opened from the inspector, and attached memory is a pointer
-  // shown by label and id rather than a provider the inspector resolves.
+  // The card holds the pointer and label. The server alone resolves the
+  // selected attachment, so the inspector needs no provider registry.
   assert.doesNotMatch(inspector, /KernelRelationsPanel|registry|kernel/i)
   assert.doesNotMatch(inspector, /groupReferences|relatedMemories|AgentMemory|agentmemory/i)
   assert.doesNotMatch(inspectorMemory, /registry|referenceProvider|agentmemory/i)

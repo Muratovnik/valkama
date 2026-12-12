@@ -37,6 +37,7 @@ import { validateLiveFrame } from '@/shared/api/liveFrameModel.ts'
 import {
   linksSchema as memoryLinksSchema,
   providersSchema as memoryProvidersSchema,
+  recordSchema as memoryRecordSchema,
   searchSchema as memorySearchSchema,
 } from '@/shared/api/memoryApi.ts'
 import { validateOpenPlaces, validateOpenPlan } from '@/shared/api/openPlanModel.ts'
@@ -125,6 +126,7 @@ const GET: Record<string, Check> = {
   '/api/documents/read': (body) => validateDocument(body),
   '/api/memory/search': parsed(memorySearchSchema, 'memory.search'),
   '/api/memory/providers': parsed(memoryProvidersSchema, 'memory.providers'),
+  '/api/memory/record': parsed(memoryRecordSchema, 'memory.record'),
   '/api/memory/linked': parsed(memoryLinksSchema, 'memory.links'),
   '/api/alerts/settings': parsed(alertSettingsSchema, 'alerts.settings'),
   '/api/alerts/status': parsed(alertStatusSchema, 'alerts.status'),

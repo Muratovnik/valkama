@@ -253,3 +253,43 @@ lineage-takeover, arbitrary-browser-payload, AgentMemory direct-read, and
 provider-specific-core-branch failures. A second provider must pass the same
 black-box contract without edits to shell, route owner, CardDrawer, or common
 relation components.
+
+## Owner amendment for reading an attached record (2026-12-12)
+
+The product owner requested that opening a memory reference show its text
+inside the work item. This grants one exception to the Phase 0 restriction
+above. The [current product model](../product-model.md) retains the work
+item's pointer and label. Opening the item, listing its references and
+searching project documents grant no permission to fetch memory content.
+
+When a reader opens an attached id or selects **Retry**, the same-origin
+inspector can request `GET /api/memory/record` with exactly one
+`work_item_id` and one `id`. The server checks the exact `memory` attachment
+in the primary store before the call and again before returning the text.
+Other stores, free text without an attachment and arbitrary URLs do not
+authorize a read. No general search, export, reverse link or write is granted.
+
+The server trusts the local AgentMemory listener at `127.0.0.1:3111`.
+It reads the service's key from `~/.agentmemory/secret` per request. The key
+also authorizes writes in AgentMemory, so it stays on the server and travels
+only to that listener, without proxies or redirects. The adapter uses two
+[AgentMemory 0.9.33 routes](https://github.com/rohitg00/agentmemory/blob/v0.9.33/src/triggers/api.ts).
+It fetches a `mem_` id from `GET /agentmemory/memories/{id}` or looks up a
+`lsn_` id with `POST /agentmemory/lessons/get`. A lesson's project key is
+the lowercase directory name of the space's default project. On a miss the
+adapter can also use the item's sole named project. Both come from the local
+registry. Without either binding only an unscoped lesson can match.
+
+Each call has a two-second socket timeout and a 128 KiB response limit.
+The adapter checks the returned identity and accepts only the record's text.
+It suppresses private key material, masks absolute paths, and removes lines
+with the local key, recognizable credentials or inline media. This filter
+cannot recognize every secret written in free prose. Treat the displayed
+text as private. The result carries the two ids, the interface version, up
+to 10,000 characters and a truncation flag. Errors carry a local code.
+
+The browser renders plain text with no active markup. The response is
+`no-store`. Valkama keeps the text out of its store, logs, URLs and browser
+storage. Closing the dialog, losing the attachment or changing tasks drops
+the visible result and cancels the browser read. A late reply cannot replace
+another record. Removing this read requires no data migration.

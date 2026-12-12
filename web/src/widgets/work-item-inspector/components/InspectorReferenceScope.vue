@@ -36,7 +36,8 @@ const openItem = computed(() => props.item ?? undefined)
   <article class="inspector-scope">
     <slot />
     <InspectorRefPeek
-      v-if="peeked"
+      v-if="item && peeked"
+      :item-id="item.work_item_id"
       :record="peeked"
       @close="peeked = null"
     />

@@ -40,15 +40,17 @@ export const richTextMessages = {
       openItem: 'Open task {reference}',
       openSession: 'Open session',
       showCommit: 'Show commit',
-      showMemory: 'Show memory pointer',
+      showMemory: 'Read memory',
       incomplete: 'Some sources were unavailable. Try opening {reference} again.',
       lookupFailed: 'Could not look up {reference}. Try again.',
       notFound: 'Task {reference} was not found.',
       failed: 'Git could not be asked. Try again later.',
       commitMissing:
         "Git did not find this commit in the task's project, the configured document roots or any other registered project.",
-      memoryPointer:
-        'This points at an AgentMemory record. Its text lives there; Valkama keeps only the pointer.',
+      memoryMissing: 'AgentMemory could not find this record for the task.',
+      memoryDisconnected: 'Check the local AgentMemory access key.',
+      memoryUnavailable: 'Could not load the text from AgentMemory.',
+      memoryTruncated: 'Only the beginning of this record is shown.',
     },
   },
   ru: {
@@ -84,15 +86,17 @@ export const richTextMessages = {
       openItem: 'Открыть задачу {reference}',
       openSession: 'Открыть сессию',
       showCommit: 'Показать коммит',
-      showMemory: 'Показать ссылку на память',
+      showMemory: 'Прочитать запись',
       incomplete: 'Часть источников недоступна. Попробуйте открыть {reference} ещё раз.',
       lookupFailed: 'Не удалось выполнить поиск по номеру {reference}. Попробуйте ещё раз.',
       notFound: 'Задача {reference} не найдена.',
       failed: 'Не удалось спросить git. Попробуйте ещё раз позже.',
       commitMissing:
         'Git не нашёл этот коммит ни в проекте задачи, ни в настроенных корнях документов, ни в других зарегистрированных проектах.',
-      memoryPointer:
-        'Это указатель на запись в AgentMemory. Её текст хранится там, Valkama хранит только ссылку.',
+      memoryMissing: 'В AgentMemory не нашлось такой записи для этой задачи.',
+      memoryDisconnected: 'Проверьте ключ доступа к локальной службе AgentMemory.',
+      memoryUnavailable: 'Не удалось прочитать текст из AgentMemory.',
+      memoryTruncated: 'Показано только начало записи.',
     },
   },
 } as const

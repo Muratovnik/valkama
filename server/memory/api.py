@@ -1,16 +1,4 @@
-"""The memory boundary: search a project's knowledge, and read one document.
-
-Transport-free, like Planning's and the execution module's. Four reads and no
-writes, because the provider behind them has no write capability — and a
-boundary that offered one anyway would be the interface pretending a read-only
-source is something else, which is exactly what §16.7 says this module must not
-do.
-
-Only one of the four asks a provider anything. `linked` reads Valkama's own
-attached pointers and `providers` reads the registry, so both still answer when
-every knowledge root on the machine is gone — which is the state a reader most
-needs a page for.
-"""
+"""Project documents, stored pointers and an explicit private read of one attachment."""
 
 from __future__ import annotations
 
@@ -18,9 +6,42 @@ import sqlite3
 from collections.abc import Callable, Mapping
 
 from .. import query_params
-from . import contracts, service
+from ..platform.transports import TransportError
+from ..store_identity.primitives import ContractError
+from . import agentmemory, contracts, service
 
 MEMORY_API_INTERFACE = "valkama-memory-api"
+RECORD_PATH = "/api/memory/record"
+
+
+def read_record(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> tuple[int, dict]:
+    """Only the same-origin, uncached HTTP boundary dispatches this route."""
+    if parameters.keys() != {"work_item_id", "id"} or any(
+        len(values) != 1 for values in parameters.values()
+    ):
+        return 400, {"error": {"code": "invalid_memory_query"}}
+    item = parameters["work_item_id"][0]
+    identifier = parameters["id"][0]
+    if len(item) != 36 or not identifier:
+        return 400, {"error": {"code": "invalid_memory_query"}}
+    try:
+        result = agentmemory.read_attached(conn, item, identifier)
+    except ContractError, sqlite3.Error:
+        return 503, {"error": {"code": "memory_unavailable"}}
+    except TransportError as error:
+        if error.status in (401, 403) or error.code == "memory_disconnected":
+            return 503, {"error": {"code": "memory_disconnected"}}
+        if error.status != 404:
+            return 502, {"error": {"code": "memory_unavailable"}}
+        result = None
+    if result is None:
+        return 404, {"error": {"code": "memory_missing"}}
+    return 200, {
+        "interface_version": MEMORY_API_INTERFACE,
+        "work_item_id": item,
+        "id": identifier,
+        **result,
+    }
 
 
 class MemoryHttpError(Exception):
@@ -119,4 +140,12 @@ _STORE_READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], 
 
 READ_PATHS = tuple(sorted(_READS | _STORE_READS))
 
-__all__ = ["MEMORY_API_INTERFACE", "READ_PATHS", "MemoryHttpError", "error_response", "handle_get"]
+__all__ = [
+    "MEMORY_API_INTERFACE",
+    "READ_PATHS",
+    "RECORD_PATH",
+    "MemoryHttpError",
+    "error_response",
+    "handle_get",
+    "read_record",
+]

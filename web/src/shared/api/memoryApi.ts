@@ -1,16 +1,6 @@
 /**
- * The knowledge a project points at, searched through whichever provider answers.
- *
- * Four reads and no write, because the provider behind them has none. An
- * interface that offered one would be pretending a read-only source is a
- * different kind of source, which is the one thing §16.7 says this module must
- * not do — so the capability list travels with every answer and the view offers
- * exactly what it names.
- *
- * Only `searchMemory` needs a provider to be reachable. The provider listing
- * and the attached pointers read the registry and Valkama's own rows, so both
- * still answer when every knowledge root on the machine is gone — which is the
- * state a reader most needs a page for.
+ * Project documents and attached pointers load independently of the private
+ * record that a reader can open from the inspector.
  */
 
 import { parseContract, strictObject, z } from '@/shared/api/contract.ts'
@@ -88,6 +78,20 @@ export interface MemoryLinks {
 }
 
 const text = (max = 4096) => z.string().max(max)
+export const recordSchema = strictObject({
+  interface_version: z.literal('valkama-memory-api'),
+  work_item_id: text(36),
+  id: text(256),
+  text: text(20_000).min(1),
+  truncated: z.boolean(),
+})
+const recordFailure = strictObject({
+  error: strictObject({
+    code: z.enum(['memory_missing', 'memory_disconnected', 'memory_unavailable']),
+  }),
+})
+export type MemoryRecord = z.infer<typeof recordSchema>
+
 const reasonSchema = strictObject({ code: text(120), message: text(1000) }).nullable()
 const capabilitySchema = z.array(text(120)).max(50)
 const resultSchema = strictObject({
@@ -176,6 +180,24 @@ async function read(input: string): Promise<unknown> {
   const { response, payload } = await readJsonResponse(input)
   if (!response.ok) throw new Error(`${response.status} ${JSON.stringify(payload)}`)
   return payload
+}
+
+/** Private text lives only as long as the panel that requested this exact attachment. */
+export async function fetchMemoryRecord(itemId: string, id: string, signal: AbortSignal) {
+  const parameters = new URLSearchParams({ work_item_id: itemId, id })
+  const { response, payload } = await readJsonResponse(
+    `/api/memory/record?${parameters.toString()}`,
+    {
+      cache: 'no-store',
+      redirect: 'error',
+      signal,
+    },
+  )
+  if (!response.ok) return parse(recordFailure, payload, 'memory.record').error.code
+  const record = parse(recordSchema, payload, 'memory.record')
+  if (record.work_item_id !== itemId || record.id !== id)
+    invalid('memory.record', 'does not match requested attachment')
+  return record
 }
 
 /** What this project's knowledge provider has for a query, and what it can do. */

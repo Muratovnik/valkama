@@ -85,7 +85,14 @@ there once.
 
 ## Memory on a work item
 
-Memory points rather than copies. Each project's knowledge is searched through
-whichever provider answers for it, and what is attached to a work item is a
-pointer with a stored label — so it still reads when the source behind it cannot
-be reached. How a provider answers is in [the product model](../product-model.md).
+In a task in the primary store, select an attached `mem_` record or `lsn_`
+lesson in **Memory**, under **Evidence** in **Relations** or in the task text.
+The dialog reads the text from AgentMemory on this machine. Closing it
+discards the text.
+Valkama keeps the id and label on the task even when AgentMemory is offline.
+
+If the dialog asks for an access key, check that the local AgentMemory
+service has set up `~/.agentmemory/secret` for the user running Valkama.
+Once the service is available, choose **Retry** in the dialog. A deleted
+record or a lesson outside the task's project scope may still be missing.
+Searching project documents is separate from reading these attachments.
