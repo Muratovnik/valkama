@@ -9,13 +9,14 @@ import { computed } from 'vue'
 import OpenAction from '@/features/session-open/OpenAction.vue'
 
 import type { Executor } from '@/shared/api/executorModel.ts'
-import { holderName } from '@/shared/lib/actor.ts'
+import { actorName, actorSession, holderName } from '@/shared/lib/actor.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = withDefaults(
   defineProps<{
     /** The holder as it was written. */
     holder: string
+    activity?: boolean
     detail?: string
     executor?: Executor | null
     size?: 'compact' | 'inline'
@@ -25,6 +26,10 @@ const props = withDefaults(
 )
 
 const name = computed(() => holderName(props.holder))
+const actor = computed(() =>
+  actorSession(props.holder) === props.executor?.session ? actorName(props.holder) : undefined,
+)
+const activity = computed(() => props.activity && !props.executor?.agent)
 /** The holder as it was written, where the line shortens it; nothing where it says it all. */
 const whole = computed(() => (props.holder === name.value ? undefined : props.holder))
 /** The holder as it was written, which the line shortens, and what they are to the item. */
@@ -37,6 +42,8 @@ const lines = computed(() => [props.holder, props.detail].filter(Boolean).join('
     :session="executor.session"
     :executor="executor"
     :name="name"
+    :actor="actor"
+    :activity="activity"
     :detail="lines"
     :size="size"
     :variant="variant"

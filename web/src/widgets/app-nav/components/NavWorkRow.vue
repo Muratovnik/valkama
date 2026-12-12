@@ -103,16 +103,26 @@ const muted = computed(() => {
 /** What the session is doing, while the frame still has the row. */
 const sign = computed(() => {
   const live = row.value ?? session.value
-  return live === null || row.value?.fading ? null : liveSign(live.state, live.asks)
+  return store.stale || live === null || row.value?.fading ? null : liveSign(live.state, live.asks)
 })
 
 const title = computed(() => rowTitle(t, props.entry))
 const goal = computed(() =>
   props.entry.kind === 'item' && props.lines === 1 ? props.entry.goal : null,
 )
-const detail = computed(() => (props.lines === 2 ? secondLine(t, props.entry, now.value) : ''))
-const sentence = computed(() => rowSentence(words, props.entry, now.value))
-const hidden = computed(() => rowHidden(words, props.entry, now.value, props.lines))
+const stale = computed(() => store.stale && !row.value?.fading && row.value?.state !== null)
+const detail = computed(() => {
+  if (props.lines !== 2) return ''
+  return stale.value ? t('liveWork.stale') : secondLine(t, props.entry, now.value)
+})
+const sentence = computed(() =>
+  stale.value
+    ? [row.value?.reference, title.value, t('liveWork.stale')].filter(Boolean).join(' · ')
+    : rowSentence(words, props.entry, now.value),
+)
+const hidden = computed(() =>
+  stale.value ? t('liveWork.stale') : rowHidden(words, props.entry, now.value, props.lines),
+)
 /** The lead's hint beside the rail: what the row does not draw. None where nothing is left out. */
 const stateHint = computed(() =>
   props.size === 'touch' || hidden.value === '' ? null : { text: hidden.value },
@@ -126,7 +136,9 @@ const number = computed(() => (row.value ? rowNumber(row.value.reference) : ''))
 const meta = computed(() => {
   if (row.value?.is_terminal) return { agents: false, word: words.stateName(row.value) }
   const agents = (row.value ?? session.value)?.agents ?? 0
-  return agents > 0 && !row.value?.fading ? { agents: true, word: String(agents) } : null
+  return agents > 0 && !store.stale && !row.value?.fading
+    ? { agents: true, word: String(agents) }
+    : null
 })
 const touch = computed(() => props.size === 'touch')
 const pinShown = computed(() => row.value !== null && (!touch.value || row.value.pinned))
@@ -154,7 +166,7 @@ const rowClass = computed(() => ({
 const opener = useRowOpen()
 const reader = useTranscriptOpening()
 const readableSession = computed(
-  () => session.value && reader.open && reader.local() && session.value.executor.family !== 'other',
+  () => session.value && reader.available(session.value.session, session.value.executor.family),
 )
 /** A session's row as the list's opener knows it. */
 const linkLabel = computed(() =>
@@ -167,6 +179,7 @@ const link = computed(() =>
     ? ({
         'tag': 'button',
         'glyph': clientGlyph(session.value?.executor.family || 'other'),
+        'aria-description': t(`workItem.facet.client.${session.value?.executor.family || 'other'}`),
         'type': 'button',
         'aria-busy': opener.busy(pressKey.value) || undefined,
       } as const)

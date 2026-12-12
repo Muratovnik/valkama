@@ -3528,6 +3528,7 @@ transcript or falling silent, and with a session's title. Attached stores are no
 | `rows` | the space's rows, in the order they are drawn |
 | `sessions` | the sessions under this space that work or wait on no row, freshest first |
 | `elsewhere` | the same list for sessions whose folder lies under no space |
+| `turns` | optional map keyed by a session id already in the frame. Each entry describes that session’s own turn, independently of its subagents. `state` is `working` during an observed turn or `waiting` after a recorded turn end or while a notice needs a reply. Only the notice includes `wait_reason`. `since` dates the session’s last turn event. With no entry, the session’s own activity is unknown. |
 | `reference`, `title`, `kind` | the item |
 | `parent` | the reference of the item's parent, which is then a row of the same space, or `null` |
 | `state` | the live state: `working`, `held`, `waiting`, `quiet`, or `null` for a row with no live work |

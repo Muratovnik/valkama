@@ -49,6 +49,15 @@ describe('the live-work frame', () => {
     expect(validateLiveFrame(contractExample)).toEqual(contractExample)
   })
 
+  it('accepts a separate parent turn without tool details or contradictory states', () => {
+    const turn = { state: 'working', since: '2026-11-03T18:02:11Z' }
+    const frame = (value: object) => ({ ...contractExample, turns: { [session.session]: value } })
+    expect(validateLiveFrame(frame(turn)).turns?.[session.session]).toEqual(turn)
+    expect(() => validateLiveFrame(frame({ ...turn, name: 'private' }))).toThrow()
+    expect(() => validateLiveFrame(frame({ ...turn, wait_reason: 'permission' }))).toThrow()
+    expect(() => validateLiveFrame(frame({ ...turn, since: 'unknown' }))).toThrow()
+  })
+
   it('reads a space no project binds, a session under no space, and an empty frame', () => {
     const unbound = {
       spaces: [{ ...space, projects: [], default_project: null, rows: [] }],

@@ -152,7 +152,9 @@ test('with "always open in" on, the head says where and that the setting chose i
 }) => {
   await openCard(page, { always: 'cursor' })
   const head = page.locator('.drawer .card-holder-value button.open-action')
-  await expect.poll(() => markNames(head)).toEqual(['Claude Code', 'running', 'by your setting'])
+  await expect
+    .poll(() => markNames(head))
+    .toEqual(['Claude Code', 'Session open · current activity unknown', 'by your setting'])
   await expect(head).toHaveAttribute('aria-label', /in Cursor — by your setting/u)
 })
 

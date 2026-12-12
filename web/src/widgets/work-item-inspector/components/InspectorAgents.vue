@@ -182,6 +182,7 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
           :action="t('open.action.parent')"
           :transcript="false"
           :detail="t('open.hint.parent')"
+          activity
         />
         <TranscriptAction
           class="agent-group-id agent-id"

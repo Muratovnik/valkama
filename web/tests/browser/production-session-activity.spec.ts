@@ -1,0 +1,170 @@
+/** A parent's own turn while its agents keep the item moving. All messages are synthetic. */
+import { expect } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+
+import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
+import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
+import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+
+import { liveFrame, liveRow, liveSession, liveSpace } from '../support/liveFrame.ts'
+import { installBackend } from './backend.ts'
+import { shot } from './boardPage.ts'
+import { frames, motionsEnded } from './frames.ts'
+import { installLiveStreams } from './liveWorkPage.ts'
+import { IN_VSCODE, openPlanFor, shortHolderCard, threeAgents } from './openSessionFixtures.ts'
+import { spaceScope, workItemRef } from './planningFixtures.ts'
+import { test } from './test.ts'
+
+const card = serializePlatformRoute({
+  module_id: 'planning',
+  scope: spaceScope,
+  entity: planningWorkItemEntity(workItemRef),
+})
+const languages = [
+  {
+    locale: 'ru',
+    read: 'Читать переписку · ',
+    panel: 'Переписка сессии',
+    activity: 'Выполняет запрос',
+    tool: 'Читает файл',
+    waiting: 'ждёт разрешения',
+    done: 'Ход завершён',
+    agents: /Агент.*3/u,
+  },
+  {
+    locale: 'en',
+    read: 'Read transcript for ',
+    panel: 'Session transcript',
+    activity: 'Working on the request',
+    tool: 'Reading a file',
+    waiting: 'awaiting permission',
+    done: 'Turn complete',
+    agents: 'Agents 3',
+  },
+] as const
+
+async function session(page: Page, locale: string, width: number) {
+  await page.setViewportSize({ width, height: 800 })
+  await page.addInitScript((language) => localStorage.setItem('valkama-locale', language), locale)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await installBackend(page, { card: shortHolderCard, agents: threeAgents, openPlan: openPlanFor })
+  const stream = await installLiveStreams(page)
+  const since = new Date(Date.now() - 1000).toISOString()
+  const entries = [
+    { id: 'one', kind: 'user', text: 'Read the project guide.' },
+    { id: 'two', kind: 'tool', name: 'Read', text: 'guide.md', at: since },
+  ]
+  await page.route('**/api/session-transcript?**', (route) => {
+    const params = new URL(route.request().url()).searchParams
+    const ours = params.get('session_id') === IN_VSCODE && !params.has('agent_id')
+    return route.fulfill({
+      json: {
+        state: ours ? 'ready' : 'unavailable',
+        entries: ours && !params.has('after') ? entries : [],
+        before: null,
+        after: 'tail',
+        live: true,
+        skipped: 0,
+      },
+    })
+  })
+  await page.goto(card)
+  const holder = page.locator('[data-fact="holder"]')
+  await expect(holder).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  await motionsEnded(holder)
+
+  const row = liveRow(workItemRef.reference, {
+    state: 'working',
+    since,
+    agents: 3,
+    executor: liveSession(IN_VSCODE).executor,
+  })
+  const frame = liveFrame([liveSpace('MAIN', [row])])
+  const show = (turn?: SessionTurn) =>
+    stream.live(turn ? { ...frame, turns: { [IN_VSCODE]: turn } } : frame)
+  return { holder, show, since }
+}
+
+const middle = (target: Locator) =>
+  target.evaluate((node) => {
+    const box = node.getBoundingClientRect()
+    return box.top + box.height / 2
+  })
+
+const motion = (target: Locator) =>
+  target.evaluate((node) => node.getAnimations({ subtree: true }).length)
+
+for (const words of languages)
+  for (const width of [390, 720, 1280]) {
+    const at = `${words.locale}-${width}`
+
+    test(`session activity follows its own turn from the card to the conversation at ${at}`, async ({
+      page,
+    }, info) => {
+      const { holder, show, since } = await session(page, words.locale, width)
+      const id = holder.getByRole('button', {
+        name: `${words.read}claude · 6f1c2a8e-0000`,
+        exact: true,
+      })
+      await expect(id).toHaveText('6f1c2a8e-0000')
+      await expect(holder.getByRole('img', { name: 'Claude Code' })).toBeVisible()
+      const activity = holder.locator('[data-session-activity]')
+      await expect(activity).toHaveCount(0)
+      await show({ state: 'working', since })
+      await expect(activity).toHaveText(words.activity)
+      await expect(activity).toBeInViewport({ ratio: 1 })
+      await expect(id).toBeInViewport({ ratio: 1 })
+      // Even at the narrowest width, the long step holder's glyph stays on the name's line.
+      const long = /a-coordinator-with-a-name-long-enough-to-run-out-of-a-phone/u
+      const mark = page
+        .getByRole('button', { name: long })
+        .getByRole('img', { name: 'Claude Code' })
+      const actor = page.getByText(long)
+      await expect(mark).toHaveCount(1)
+      await expect(actor).toHaveCount(1)
+      expect(Math.abs((await middle(mark)) - (await middle(actor)))).toBeLessThan(3)
+      await page.screenshot(shot(info, `holder-${at}.png`))
+
+      await id.click()
+      const dialog = page.getByRole('dialog', { name: words.panel })
+      const status = dialog.locator('[data-session-activity]')
+      await expect(status).toHaveText(words.tool)
+      await motionsEnded(dialog)
+      await expect(status).toBeInViewport({ ratio: 1 })
+      const text = status.getByText(words.tool, { exact: true })
+      await expect.poll(() => motion(text)).toBe(1)
+      const light = text.locator('[aria-hidden="true"]')
+      const edge = () => light.evaluate((node) => getComputedStyle(node).clipPath)
+      const start = await edge()
+      await frames(text)
+      await expect.poll(edge).not.toBe(start)
+      await page.screenshot(shot(info, `activity-${at}.png`))
+
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await expect.poll(() => motion(status)).toBe(0)
+      await expect(status).toHaveText(words.tool)
+      await page.emulateMedia({ reducedMotion: 'no-preference', forcedColors: 'active' })
+      await expect.poll(() => motion(text)).toBe(0)
+      await expect(text).not.toHaveCSS('color', 'rgba(0, 0, 0, 0)')
+      await page.emulateMedia({ forcedColors: 'none' })
+      await show({ state: 'waiting', since, wait_reason: 'permission' })
+      await expect(status).toHaveText(words.waiting)
+      await expect.poll(() => motion(status)).toBe(0)
+      await page.keyboard.press('Escape')
+      await expect(id).toBeFocused()
+      await expect(activity).toHaveText(words.waiting)
+      await show({ state: 'waiting', since })
+      await expect(activity).toHaveText(words.done)
+      await expect.poll(() => motion(activity)).toBe(0)
+      await show()
+      await expect(activity).toHaveCount(0)
+
+      await page.getByRole('tab', { name: words.agents }).click()
+      await show({ state: 'working', since })
+      const parent = page.getByRole('button', { name: `${words.read}${IN_VSCODE}`, exact: true })
+      await expect(parent).toHaveText('6f1c2a8e-0000')
+      await parent.click()
+      await expect(status).toHaveText(words.tool)
+    })
+  }

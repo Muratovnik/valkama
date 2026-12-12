@@ -276,7 +276,7 @@ export const DETAIL_TOOLTIPS = new Map([
     "the holder's whole session id, where the card prints its start, and the lease behind the claim; the name only while it is cut",
   ],
   [
-    'widgets/work-item-inspector/components/InspectorHolderRows.vue <span> v-tooltip.detail="nameHint(follower.label)"',
+    'widgets/work-item-inspector/components/InspectorHolderRows.vue <InspectorSessionName> v-tooltip.detail="nameHint(follower.label)"',
     "the follower's whole session id, where the card prints its start; never the name the card prints",
   ],
   [
@@ -284,7 +284,7 @@ export const DETAIL_TOOLTIPS = new Map([
     'why a figure of what a goal spent is «—» or not whole, which the figure does not say',
   ],
   [
-    'widgets/work-item-inspector/components/InspectorHolderRows.vue <span> v-tooltip.detail="participant.hint"',
+    'widgets/work-item-inspector/components/InspectorHolderRows.vue <InspectorSessionName> v-tooltip.detail="participantHint(participant)"',
     "a goal's participant's whole session id, where the card prints its start, and the tasks it holds",
   ],
   [

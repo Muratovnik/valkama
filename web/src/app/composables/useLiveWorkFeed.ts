@@ -63,6 +63,7 @@ export function useLiveWorkFeed(page: {
       const close = subscribeLive({
         connection: (state) => {
           connection.value = state
+          if (state === 'reconnecting') store.disconnect()
         },
         frame: (frame) => store.accept(frame),
         invalid: (error) => {
@@ -78,5 +79,8 @@ export function useLiveWorkFeed(page: {
     { immediate: true, flush: 'post' },
   )
 
-  return { connection }
+  function turn(session: string) {
+    return store.stale ? undefined : store.frame?.turns?.[session]
+  }
+  return { connection, turn }
 }

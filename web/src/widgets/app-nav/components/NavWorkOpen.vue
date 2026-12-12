@@ -17,6 +17,8 @@ import { useI18n } from 'vue-i18n'
 
 import { useRowOpen } from '@/widgets/app-nav/composables/useRowOpen.ts'
 
+import { clientGlyph } from '@/entities/work-item/utils/facetExecutor.ts'
+
 import type { Executor } from '@/shared/api/executorModel.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -33,6 +35,8 @@ const { t } = useI18n()
 
 const sized = computed(() => (props.size === 'touch' ? 'nav-row-open-touch' : 'reveal-room'))
 const item = computed(() => `${props.reference} ${props.title}`)
+const client = computed(() => props.executor.family || 'other')
+const clientName = computed(() => t(`workItem.facet.client.${client.value}`))
 const name = computed(() =>
   t('liveWork.openSession', { reference: props.reference, title: props.title }),
 )
@@ -57,16 +61,17 @@ function press() {
 
 <template>
   <button
-    v-tooltip.name="t('session.open')"
+    v-tooltip.name="`${t('session.open')} · ${clientName}`"
     class="nav-row-open reveal"
     type="button"
     :class="sized"
     :aria-label="name"
+    :aria-description="clientName"
     :aria-busy="busyMark"
     @click="press"
   >
     <VIcon
-      name="terminal"
+      :name="clientGlyph(client)"
       :size="14"
     />
   </button>

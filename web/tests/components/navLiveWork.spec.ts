@@ -205,28 +205,28 @@ describe('finding work in the rail', () => {
 describe('the folds', () => {
   it('names each fold by what it holds, in Russian with each plural form', () => {
     expect(folds(rail(folded(1, 1, 1), 'ru').wrapper)).toEqual([
-      'ещё 1\u{A0}у работающей сессии',
+      'ещё 1\u{A0}у сессии',
       'ещё 1\u{A0}давно ждёт',
       'ещё 1\u{A0}молчит больше суток',
     ])
     fresh()
     expect(folds(rail(folded(2, 3, 4), 'ru').wrapper)).toEqual([
-      'ещё 2\u{A0}у работающих сессий',
+      'ещё 2\u{A0}у сессий',
       'ещё 3\u{A0}давно ждут',
       'ещё 4\u{A0}молчат больше суток',
     ])
     fresh()
-    expect(folds(rail(folded(5, 0, 0), 'ru').wrapper)).toEqual(['ещё 5\u{A0}у работающих сессий'])
+    expect(folds(rail(folded(5, 0, 0), 'ru').wrapper)).toEqual(['ещё 5\u{A0}у сессий'])
   })
 
   it('names each fold in English, one and many, and draws none that would hold nothing', () => {
     expect(folds(rail(folded(1, 0, 1)).wrapper)).toEqual([
-      '1 more with a working session',
+      '1 more held by a session',
       '1 more silent for over a day',
     ])
     fresh()
     expect(folds(rail(folded(2, 2, 2)).wrapper)).toEqual([
-      '2 more with working sessions',
+      '2 more held by sessions',
       '2 more waiting for hours',
       '2 more silent for over a day',
     ])

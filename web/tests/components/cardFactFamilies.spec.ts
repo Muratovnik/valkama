@@ -124,7 +124,7 @@ describe('a card’s facts, each where the record gives it', () => {
       }),
     )
     const working = row(wrapper, 'participants')
-    expect(working.get('.card-row-label').text()).toBe('Working: 2')
+    expect(working.get('.card-row-label').text()).toBe('Participants: 2')
     const names = working.findAll('[data-participant]')
     expect(names).toHaveLength(2)
     // Each by its client and the start of its session, as a holder is named.

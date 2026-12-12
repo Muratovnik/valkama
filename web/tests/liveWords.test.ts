@@ -171,7 +171,7 @@ describe('the accessible name of a row', () => {
       }),
     }
     expect(rowSentence(words, entry, NOW)).toBe(
-      'Session “Compare two exports” in example-project: waiting for 2\u{A0}h — the session’s turn is over',
+      'Session “Compare two exports” in example-project: waiting for 2\u{A0}h — no current activity detected',
     )
   })
 })

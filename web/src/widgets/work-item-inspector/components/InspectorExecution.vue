@@ -22,6 +22,7 @@ import {
 } from '@/widgets/work-item-inspector/utils/historyRecords.ts'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
+import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 
 import { isLiveAttempt } from '@/shared/api/executionModel.ts'
 import type { Execution } from '@/shared/api/executionModel.ts'
@@ -323,7 +324,12 @@ function evidence(attempt: Execution): string {
                 :key="entry.session_id"
                 class="attempt-shape"
               >
-                {{ entry.session_id }} · {{ entry.status }} · {{ entry.attention }}
+                <TranscriptAction
+                  :session="entry.session_id"
+                  :client="sessionFamilyOf(entry.client)"
+                  :short-id="entry.session_id"
+                />
+                · {{ entry.status }} · {{ entry.attention }}
               </p>
             </VDisclosure>
 

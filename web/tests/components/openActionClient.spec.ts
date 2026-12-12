@@ -69,7 +69,7 @@ describe("the executor's sign is its client's, as a tile draws it", () => {
     wrapper.unmount()
   })
 
-  it('a session running in a terminal says the terminal in its hint, not as its sign', async () => {
+  it('a session open in a terminal names the place in its hint and leaves activity unknown', async () => {
     answerPlans(
       plan(
         terminal,
@@ -82,10 +82,10 @@ describe("the executor's sign is its client's, as a tile draws it", () => {
     await flushPromises()
     const button = wrapper.get('button.open-action')
     const marks = button.findAll('.open-action-mark').map((mark) => mark.attributes('aria-label'))
-    expect(marks).toEqual(['Claude Code', 'идёт'])
+    expect(marks).toEqual(['Claude Code', 'Сессия открыта · текущая активность неизвестна'])
     expect(button.find('[data-mark="place"]').exists()).toBe(false)
     expect(button.attributes('aria-label')).toContain('в терминале')
-    expect(tooltipOf(button.element)?.note).toBe('Claude Code · идёт в терминале')
+    expect(tooltipOf(button.element)?.note).toBe('Claude Code · открыта в терминале')
     wrapper.unmount()
   })
 })

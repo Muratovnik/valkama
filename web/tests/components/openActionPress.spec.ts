@@ -227,12 +227,12 @@ describe('a session long silent', () => {
     return wrapper
   }
 
-  it('still says it runs, and the panel warns before anything can be pressed', async () => {
+  it('shows no current activity and warns before anything can be pressed', async () => {
     answerPlans(silentInBrowser)
     const wrapper = await openPanel()
     expect(
       wrapper.findAll('button.open-action .open-action-mark').map((mark) => hintOf(mark)),
-    ).toEqual(['Claude Code', 'running'])
+    ).toEqual(['Claude Code', 'Session open · current activity unknown'])
     const panel = document.querySelector('[role="dialog"]')?.textContent ?? ''
     expect(panel).toContain('Last sign of it:')
     // In the units every span of the app takes; the exact span is the browser spec's, on its clock.

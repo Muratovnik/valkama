@@ -10,8 +10,8 @@
  *
  * The sentence says what the row is, where it belongs, the state with what it means, how long
  * and the agents on it: asking is a session stopped in the middle of a turn for a permission or
- * an answer, waiting is one whose turn is over, held is one at work on another item, and quiet
- * is one silent since a date.
+ * an answer. Waiting means no current work is detected. Held means no work is detected on
+ * this item despite session activity. Quiet means no signal since a date.
  */
 import type { ItemEntry, LiveEntry, SessionEntry } from '@/widgets/app-nav/utils/liveList.ts'
 

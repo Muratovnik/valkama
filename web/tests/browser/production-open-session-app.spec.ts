@@ -246,7 +246,12 @@ test.describe('the notice of what a press did', () => {
       page,
     }) => {
       const button = await openInApp(page, answerToPress, locale)
-      const name = (await button.locator('.open-action-name').textContent()) ?? ''
+      const holder = page.locator('[data-fact="holder"]')
+      const actor = await button.locator('.open-action-name').textContent()
+      const id = await holder
+        .getByRole('button', { name: /Read transcript for|Читать переписку/u })
+        .textContent()
+      const name = `${actor ?? ''} · ${id ?? ''}`
       const region = page.locator('#app > [role="status"]')
 
       await button.click()

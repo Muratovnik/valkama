@@ -15,13 +15,13 @@ const props = defineProps<{
   shortId?: string
 }>()
 const { t } = useI18n()
-const { open, local } = useTranscriptOpening()
+const { open, available } = useTranscriptOpening()
 const weight = computed(() => (props.shortId ? 'text' : 'ghost'))
 const words = computed(() =>
   t('transcript.readFor', { name: props.label || props.agent || props.session }),
 )
 function show() {
-  if (local())
+  if (available(props.session, props.client))
     open?.({
       session_id: props.session,
       ...(props.client ? { client: props.client } : {}),
@@ -32,7 +32,7 @@ function show() {
 
 <template>
   <VButton
-    v-if="open && local() && session && client !== 'other'"
+    v-if="available(session, client)"
     v-tooltip.name="words"
     size="inline"
     :variant="weight"

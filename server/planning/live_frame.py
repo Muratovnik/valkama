@@ -325,4 +325,16 @@ def frame(conn: sqlite3.Connection) -> dict:
         }
         for key in sorted(set(by_space) | set(sessions))
     ]
-    return {"spaces": spaces, "elsewhere": elsewhere}
+    # A row can move solely because a child is working. Expose a parent's own
+    # turn separately, once per session whose identity this frame already shows.
+    visible = {
+        row["executor"]["session"] for space in spaces for row in space["rows"] if row["executor"]
+    }
+    visible.update(row["session"] for group in sessions.values() for row in group)
+    visible.update(row["session"] for row in elsewhere)
+    turns = {
+        session: work.turn
+        for session, work in placement.sessions.items()
+        if work.turn and session in visible
+    }
+    return {"spaces": spaces, "elsewhere": elsewhere, **({"turns": turns} if turns else {})}

@@ -99,6 +99,24 @@ describe('the second line', () => {
     expect(first.querySelector('.nav-row-number')?.textContent).toContain('1')
   })
 
+  it('keeps destinations on a dropped connection but retires their current activity', async () => {
+    const { wrapper, store } = rail(states())
+    const session = row(wrapper, 'Compare two exports')
+    const link = session.querySelector('button')
+    expect(link?.getAttribute('aria-description')).toBe('Claude Code')
+    expect(link?.getAttribute('aria-label')).toContain('working')
+    expect(session.querySelector('.session-sign-working')).not.toBeNull()
+    store.disconnect()
+    await flushPromises()
+    expect(link?.isConnected).toBe(true)
+    expect(link?.getAttribute('aria-label')).toContain('Activity unavailable')
+    expect(session.querySelector('.session-sign-working')).toBeNull()
+    expect(detailOf(row(wrapper, 'MAIN-1'))).toBe('Activity unavailable')
+    store.accept(states())
+    await flushPromises()
+    expect(session.querySelector('.session-sign-working')).not.toBeNull()
+  })
+
   it('says each state in English', () => {
     const { wrapper } = rail(states())
     expect(
@@ -166,7 +184,7 @@ describe('the sentence a row says', () => {
       'MAIN-2 Work MAIN-2: asking for 3\u{A0}min — the session stopped in the middle of a turn for a permission or an answer',
     )
     expect(named('MAIN-3')).toBe(
-      'MAIN-3 Work MAIN-3: waiting for 2\u{A0}h — the session’s turn is over, 2 agents',
+      'MAIN-3 Work MAIN-3: waiting for 2\u{A0}h — no current activity detected, 2 agents',
     )
     expect(named('MAIN-1')).toBe(
       'MAIN-1 Work MAIN-1, part of Structured answers: working for 5\u{A0}min',
@@ -189,7 +207,7 @@ describe('the sentence a row says', () => {
     const session = row(wrapper, 'Compare two exports')
     expect(session.querySelector('.nav-row-detail')?.textContent).toBe('ждёт 2\u{A0}ч')
     expect(session.querySelector('.nav-row-link')?.getAttribute('aria-label')).toBe(
-      'Сессия «Compare two exports»: ждёт уже 2\u{A0}ч — ход сессии закончен',
+      'Сессия «Compare two exports»: ждёт уже 2\u{A0}ч — нет признаков работы',
     )
   })
 })
@@ -300,6 +318,7 @@ describe('«Open session» on an item’s row', () => {
     )
     const control = row(wrapper, 'MAIN-1').querySelector('.nav-row-open')
     expect(control?.getAttribute('aria-label')).toBe('Открыть сессию MAIN-1 Work MAIN-1')
+    expect(control?.getAttribute('aria-description')).toBe('Claude Code')
     expect(row(wrapper, 'MAIN-2').querySelector('.nav-row-open')).toBeNull()
   })
 

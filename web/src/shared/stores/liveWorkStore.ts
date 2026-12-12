@@ -3,7 +3,7 @@ import { computed, ref, shallowRef } from 'vue'
 
 import type { LiveFrame } from '@/shared/api/liveFrameModel.ts'
 import { pinWorkItem } from '@/shared/api/planningApi.ts'
-import { departures, liveCount, shownSpaces } from '@/shared/lib/liveWorkRows.ts'
+import { departures, liveCount, shownSessions, shownSpaces } from '@/shared/lib/liveWorkRows.ts'
 import type { DepartedRow } from '@/shared/lib/liveWorkRows.ts'
 
 /** How long a row the frame dropped stays, muted, before it goes. */
@@ -32,6 +32,7 @@ export const useLiveWorkStore = defineStore('liveWork', () => {
    * as it starts lives until then, so the list never stands without a source at the handover.
    */
   const spaceDelivered = ref(false)
+  const stale = ref(false)
   const fading = ref<Fading[]>([])
   /** How many surfaces hold each row: the pointer over it, focus in it. */
   const held = new Map<string, number>()
@@ -39,7 +40,7 @@ export const useLiveWorkStore = defineStore('liveWork', () => {
 
   const spaces = computed(() => shownSpaces(frame.value, fading.value))
   /** The sessions whose folder lies under no space; one that leaves goes at once. */
-  const elsewhere = computed(() => frame.value?.elsewhere ?? [])
+  const elsewhere = computed(() => shownSessions(frame.value, frame.value?.elsewhere ?? []))
   const count = computed(() => liveCount(frame.value))
 
   function forget(reference: string) {
@@ -63,6 +64,7 @@ export const useLiveWorkStore = defineStore('liveWork', () => {
     const back = new Set(next.spaces.flatMap((space) => space.rows.map((row) => row.reference)))
     for (const entry of fading.value) if (back.has(entry.reference)) forget(entry.reference)
     frame.value = next
+    stale.value = false
     if (left.length === 0) return
     fading.value = [
       ...fading.value,
@@ -73,6 +75,11 @@ export const useLiveWorkStore = defineStore('liveWork', () => {
         reference,
         setTimeout(() => expire(reference), FADING_MS),
       )
+  }
+
+  /** Keep destinations usable on a dropped stream, without claiming their activity is current. */
+  function disconnect() {
+    stale.value = true
   }
 
   /** A frame from a space's stream, which ends the shell's start. */
@@ -109,6 +116,7 @@ export const useLiveWorkStore = defineStore('liveWork', () => {
     accept,
     acceptFromSpace,
     count,
+    disconnect,
     elsewhere,
     frame,
     hold,
@@ -116,5 +124,6 @@ export const useLiveWorkStore = defineStore('liveWork', () => {
     pinned,
     spaceDelivered,
     spaces,
+    stale,
   }
 })

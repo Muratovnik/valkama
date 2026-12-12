@@ -106,7 +106,7 @@ test('an item a session holds without working on it stands still, and the key sa
   expect(keySigns).toEqual(drawnSigns)
   const entryOf = (sign: string) => page.locator(`.graph-legend-on-field [data-sign="${sign}"]`)
   await expect(entryOf('working')).toHaveText('a session working on it')
-  await expect(entryOf('held')).toHaveText('held by a session, not worked on now')
+  await expect(entryOf('held')).toHaveText('held, no work detected on this item')
   // The key's samples stand still: they say what a sign means, not that work goes on. Each
   // entry draws its sign; one without it would be an entry left unmeasured.
   expect(

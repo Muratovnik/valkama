@@ -9,6 +9,16 @@ export const liveWorkMessages = {
   en: {
     liveWork: {
       title: 'Work',
+      stale: 'Activity unavailable',
+      turn: {
+        working: 'Working on the request',
+        waiting: 'Turn complete',
+        tool: 'Using a tool',
+        command: 'Running a command',
+        read: 'Reading a file',
+        edit: 'Editing files',
+        search: 'Searching',
+      },
       list: 'Work going on now',
       group: 'Work under {name}',
       space: '{key} · {name}',
@@ -16,7 +26,7 @@ export const liveWorkMessages = {
       searchShort: 'Find in list',
       noMatches: 'No matches',
       empty: 'Nobody is working right now',
-      heldMore: '{count} more with a working session | {count} more with working sessions',
+      heldMore: '{count} more held by a session | {count} more held by sessions',
       longMore: '{count} more waiting for hours',
       quietMore: '{count} more silent for over a day',
       elsewhere: 'Sessions outside any space',
@@ -41,7 +51,7 @@ export const liveWorkMessages = {
       means: {
         working: '{state}',
         asks: '{state} — the session stopped in the middle of a turn for a permission or an answer',
-        waiting: '{state} — the session’s turn is over',
+        waiting: '{state} — no current activity detected',
         held: '{state} — session active, no work detected on this card',
       },
       quiet: 'silent since {since}',
@@ -66,6 +76,16 @@ export const liveWorkMessages = {
   ru: {
     liveWork: {
       title: 'Работа',
+      stale: 'Нет свежих данных',
+      turn: {
+        working: 'Выполняет запрос',
+        waiting: 'Ход завершён',
+        tool: 'Вызывает инструмент',
+        command: 'Выполняет команду',
+        read: 'Читает файл',
+        edit: 'Редактирует файлы',
+        search: 'Ищет',
+      },
       list: 'Работа сейчас',
       group: 'Работа в {name}',
       space: '{key} · {name}',
@@ -73,8 +93,7 @@ export const liveWorkMessages = {
       searchShort: 'Поиск в списке',
       noMatches: 'Совпадений нет',
       empty: 'Сейчас никто не работает',
-      heldMore:
-        'ещё {count}\u{A0}у работающей сессии | ещё {count}\u{A0}у работающих сессий | ещё {count}\u{A0}у работающих сессий',
+      heldMore: 'ещё {count}\u{A0}у сессии | ещё {count}\u{A0}у сессий | ещё {count}\u{A0}у сессий',
       longMore:
         'ещё {count}\u{A0}давно ждёт | ещё {count}\u{A0}давно ждут | ещё {count}\u{A0}давно ждут',
       quietMore:
@@ -101,7 +120,7 @@ export const liveWorkMessages = {
       means: {
         working: '{state}',
         asks: '{state} — сессия остановилась посреди хода: ей нужно разрешение или ответ',
-        waiting: '{state} — ход сессии закончен',
+        waiting: '{state} — нет признаков работы',
         held: '{state} — сессия активна, по этой задаче нет признаков работы',
       },
       quiet: 'молчит с {since}',

@@ -8,7 +8,7 @@
  * it fades. A space that left with its last row comes back at its key, as the frame
  * orders spaces.
  */
-import type { LiveFrame } from '@/shared/api/liveFrameModel.ts'
+import type { LiveFrame, LiveSession } from '@/shared/api/liveFrameModel.ts'
 
 type LiveSpace = LiveFrame['spaces'][number]
 type LiveRow = LiveSpace['rows'][number]
@@ -66,6 +66,21 @@ function spaceAt(spaces: ShownSpace[], departed: DepartedRow): ShownSpace {
   return space
 }
 
+/**
+ * A session's row reports its own turn when known. The server's aggregate can be
+ * working solely because of a child, whose presence the row counts separately.
+ */
+export function shownSessions(frame: LiveFrame | null, sessions: LiveSession[]) {
+  const turns = frame?.turns
+  if (!turns) return sessions
+  return sessions.map((session) => {
+    const turn = turns[session.session]
+    return turn?.state === 'waiting' && session.state === 'working'
+      ? { ...session, ...turn, asks: Boolean(turn.wait_reason) }
+      : session
+  })
+}
+
 /** The frame with the rows that left put back where they stood, muted. */
 export function shownSpaces(
   frame: LiveFrame | null,
@@ -73,6 +88,7 @@ export function shownSpaces(
 ): ShownSpace[] {
   const spaces: ShownSpace[] = (frame?.spaces ?? []).map((space) => ({
     ...space,
+    sessions: shownSessions(frame, space.sessions),
     rows: space.rows.map((row) => ({ ...row, fading: false })),
   }))
   for (const entry of departed) {

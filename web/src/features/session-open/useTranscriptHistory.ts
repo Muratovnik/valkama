@@ -1,10 +1,11 @@
-import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 
 import { transcriptPage } from '@/shared/api/sessionTranscriptApi.ts'
 import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import { MINUTE_MS, useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 
 type Page = Awaited<ReturnType<typeof transcriptPage>>
 type Read = 'latest' | 'earlier' | 'newer'
@@ -29,6 +30,24 @@ export function useTranscriptHistory(
   const hasNewer = ref(false)
   const busy = ref(false)
   const failed = ref<Read | null>(null)
+  const now = useMinuteClock()
+  const tailReadAt = ref(0)
+  // A partial, skipped or paused tail cannot establish that the call still has no result.
+  const tool = computed(() => {
+    if (
+      !tailReadAt.value ||
+      failed.value ||
+      hasNewer.value ||
+      skipped.value ||
+      unread.value >= FOLLOW_WINDOW
+    )
+      return null
+    const entry = entries.value.at(-1)
+    if (entry?.kind !== 'tool' || entry.status || !entry.at) return null
+    const at = Date.parse(entry.at)
+    const age = Math.max(now.value, tailReadAt.value) - at
+    return age >= 0 && age < MINUTE_MS ? { at, name: entry.name ?? '' } : null
+  })
   let after = ''
   let controller: AbortController | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -103,6 +122,7 @@ export function useTranscriptHistory(
         throw new Error('Transcript cursor did not advance')
       hasNewer.value = page.has_newer
       live.value = page.live
+      tailReadAt.value = Date.now()
     }
     state.value = page.state
     if (direction === 'latest' || page.state !== 'ready') verifiedOnly.value = false
@@ -190,6 +210,8 @@ export function useTranscriptHistory(
   }
   function resume() {
     if (!mounted) return
+    // Do not revive a stale tool label while returning from a hidden or covered page.
+    tailReadAt.value = 0
     stop()
     if (!active() || document.hidden) return
     if (state.value === 'loading') void read('latest')
@@ -221,6 +243,8 @@ export function useTranscriptHistory(
   })
   return {
     entries,
+    live,
+    tool,
     state,
     verifiedOnly,
     prepending,

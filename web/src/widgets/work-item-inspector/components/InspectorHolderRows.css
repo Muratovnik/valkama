@@ -43,20 +43,6 @@
   align-items: baseline;
 }
 
-.card-subscriber {
-  flex: 0 1 auto;
-  min-width: 0;
-  color: var(--color-text);
-  font: var(--font-detail);
-}
-
-/* A word moves to the next line whole; only one wider than the line breaks inside itself. */
-.card-subscriber-word {
-  display: inline-block;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
 /* Who works on a goal or a stage wraps between the sessions, as the followers do. */
 .card-working {
   flex-wrap: wrap;

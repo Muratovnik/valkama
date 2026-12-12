@@ -1,0 +1,95 @@
+import { defineComponent, h, nextTick, ref } from 'vue'
+
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, expect, it, vi } from 'vitest'
+
+import TranscriptConversation from '@/features/session-open/TranscriptConversation.vue'
+
+import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
+import { i18n } from '@/shared/i18n/index.ts'
+import { provideTranscriptOpening, provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+const openLabel = () => 'Open session'
+const identity = { client: 'claude', session_id: 'fiction-session', agent_id: 'fiction-review' }
+
+it('only describes a fresh tool in a confirmed turn and clears the action on a wait or end', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const since = '2026-11-01T09:00:00Z'
+  vi.setSystemTime(new Date(since))
+  const turn = ref<SessionTurn>()
+  const local = ref(true)
+  const child = ref<{ agent_id?: string; via?: string }>({})
+  let live = true
+  const call = { id: 'tool', kind: 'tool', name: 'Bash', at: since, text: 'private argument' }
+  let entries: object[] = [call]
+  vi.stubGlobal('fetch', async () => {
+    const answer = Response.json({
+      state: 'ready',
+      entries,
+      before: null,
+      after: 'head',
+      live,
+      skipped: 0,
+    })
+    entries = []
+    return answer
+  })
+  const wrapper = mount(
+    defineComponent({
+      setup() {
+        provideTranscriptOpening(vi.fn(), openLabel, () => turn.value)
+        provideTranscriptScope(() => local.value)
+      },
+      render() {
+        return h(TranscriptConversation, {
+          target: { session_id: identity.session_id, client: identity.client, ...child.value },
+          active: true,
+        })
+      },
+    }),
+    { global: { plugins: [i18n] } },
+  )
+  const status = () => wrapper.find('[data-session-activity]')
+  try {
+    await flushPromises()
+    expect(status().exists()).toBe(false)
+    turn.value = { state: 'working', since }
+    await nextTick()
+    expect(status().text()).toBe('Running a command')
+    child.value = { agent_id: identity.agent_id }
+    await nextTick()
+    expect(status().exists()).toBe(false)
+    child.value = { via: 'verified-parent' }
+    await nextTick()
+    expect(status().exists()).toBe(false)
+    child.value = {}
+    local.value = false
+    await nextTick()
+    expect(status().exists()).toBe(false)
+    local.value = true
+    turn.value = { state: 'waiting', since, wait_reason: 'permission' }
+    await nextTick()
+    expect(status().text()).toBe('awaiting permission')
+    turn.value = { state: 'working', since: '2026-11-01T09:00:01Z' }
+    await nextTick()
+    expect(status().text()).toBe('Working on the request')
+    entries = [{ ...call, id: 'new', name: 'private-name', at: '2026-11-01T09:00:02Z' }]
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(status().text()).toBe('Using a tool')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(status().text()).toBe('Working on the request')
+    turn.value = { state: 'waiting', since }
+    await nextTick()
+    expect(status().text()).toBe('Turn complete')
+    live = false
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(status().exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
+})
