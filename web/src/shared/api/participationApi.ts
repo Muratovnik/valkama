@@ -16,6 +16,7 @@ import { readRefusal } from '@/shared/api/planningRefusal.ts'
 import { LAUNCH_PLACES, SPACE_KEY } from '@/shared/api/planningSpaceModel.ts'
 import { serverText } from '@/shared/api/planningText.ts'
 import { enumField } from '@/shared/api/platformApiGuards.ts'
+import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
 import { WEB_AUTHOR } from '@/shared/api/webAuthor.ts'
 
@@ -122,8 +123,8 @@ export type ParticipationEdit =
   | { key: ParticipationKey; value: string | number | null }
   | { set: ParticipationSet | null }
   | { description: string | null; label: string; ready: boolean | null }
-/** An edit with the scope it is made in: a space's key, or null for the shared values. */
-export type ParticipationChange = { space: string | null } & ParticipationEdit
+/** An edit with the scope it is made in: a space's full reference, or null for the shared values. */
+export type ParticipationChange = { space: PlanningSpaceRef | null } & ParticipationEdit
 
 /** The server said no, in its own words, or the answer broke the contract. */
 class ParticipationError extends Error {
@@ -175,9 +176,9 @@ export function validateSpaceRecord(value: unknown) {
   return parseContract(spaceRecordSchema, value, 'space', invalid)
 }
 
-/** One scope: a space by its key, or the shared values. */
-export async function fetchParticipation(space: string | null): Promise<Participation> {
-  const query = space === null ? '' : `?${new URLSearchParams({ space })}`
+/** One scope: a space by its full reference, or the shared values. */
+export async function fetchParticipation(space: PlanningSpaceRef | null): Promise<Participation> {
+  const query = space === null ? '' : `?${new URLSearchParams(space)}`
   return validateParticipation(await request(`/api/planning/participation${query}`))
 }
 
@@ -188,7 +189,10 @@ export async function writeParticipation(change: ParticipationChange): Promise<P
 }
 
 /** Choose where a launch from the space's items runs; answers with the place now kept. */
-export async function writeLaunchPlace(space: string, place: LaunchPlace): Promise<LaunchPlace> {
+export async function writeLaunchPlace(
+  space: PlanningSpaceRef,
+  place: LaunchPlace,
+): Promise<LaunchPlace> {
   const answer = await post('/api/planning/space/settings', {
     author: WEB_AUTHOR,
     space,

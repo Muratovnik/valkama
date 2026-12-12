@@ -1,102 +1,11 @@
-import { createI18n } from 'vue-i18n'
-
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import SettingsParticipation from '@/pages/settings/components/SettingsParticipation.vue'
-
-import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 
 import readModel from '../fixtures/server/planning-read-model.json'
-import { participationDouble } from '../support/participationDouble.ts'
-import type { ParticipationDoubleState, Write } from '../support/participationDouble.ts'
-
-type Answer = { body: unknown; status: number }
-type Double = ReturnType<typeof participationDouble>
-/** `failReads`: how many participation reads fail before one is answered. */
-type ServeOptions = { failReads?: number; hold?: boolean; launch?: () => Answer }
-
-const SPACE = { data_scope_id: '00000000-0000-4000-8000-000000000001', space_key: 'MAIN' }
-const REFUSED = (message: string): Answer => ({
-  status: 400,
-  body: { error: { code: 'invalid', message } },
-})
-
-function json({ body, status }: Answer) {
-  return new Response(JSON.stringify(body), { status })
-}
-
-/**
- * The server: participation from the double, the space's read from the server's own answer,
- * and its settings write answering with the space's record. With `hold` a participation write
- * waits until the test releases it, with the double's answer or another.
- */
-function serve(double: Double, options: ServeOptions = {}) {
-  let failedReads = 0
-  const held: { release: (answer?: Answer) => void }[] = []
-  const launches: unknown[] = []
-  /** Every participation write, as it was sent. */
-  const writes: Write[] = []
-  const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
-    const url = new URL(input as string, 'http://valkama.test')
-    const method = init?.method ?? 'GET'
-    if (url.pathname === '/api/security/bootstrap')
-      return json({ status: 200, body: { session_token: 'x'.repeat(64) } })
-    const body = method === 'POST' ? (JSON.parse(init?.body as string) as Write) : null
-    if (url.pathname === '/api/planning/participation' && body !== null) {
-      writes.push(body)
-      if (!options.hold) return json(double.write(body))
-      return new Promise<Response>((resolve) => {
-        held.push({ release: (given) => resolve(json(given ?? double.write(body))) })
-      })
-    }
-    if (url.pathname === '/api/planning/participation') {
-      if (failedReads < (options.failReads ?? 0)) {
-        failedReads += 1
-        return json({ status: 503, body: { error: { code: 'unavailable', message: 'busy' } } })
-      }
-      return json({ status: 200, body: double.read(url.searchParams.get('space')) })
-    }
-    if (url.pathname === '/api/planning/space/settings' && body !== null) {
-      launches.push(body)
-      const record = { ...readModel.planning_space, workflow: readModel.workflow }
-      const answer = options.launch?.() ?? {
-        status: 200,
-        body: { ...record, launch_place: body.launch_place },
-      }
-      return json(answer)
-    }
-    return url.pathname === '/api/planning'
-      ? json({ status: 200, body: readModel })
-      : new Response('{}', { status: 404 })
-  })
-  vi.stubGlobal('fetch', fetchMock)
-  return { held, launches, writes }
-}
-
-function mountTab(
-  state: ParticipationDoubleState,
-  space: typeof SPACE | null = SPACE,
-  options: ServeOptions = {},
-) {
-  const double = participationDouble(state)
-  const served = serve(double, options)
-  const i18n = createI18n({
-    legacy: false,
-    locale: 'en',
-    fallbackLocale: 'en',
-    messages,
-    pluralRules,
-  })
-  const wrapper = mount(SettingsParticipation, {
-    props: { space },
-    global: { plugins: [i18n] },
-    attachTo: document.body,
-  })
-  return { double, wrapper, ...served }
-}
+import { ATTACHED, mountTab, REFUSED, SPACE } from '../support/participationTab.ts'
 
 const row = (wrapper: VueWrapper, key: string) => wrapper.get(`[data-participation-row="${key}"]`)
 const checked = (wrapper: VueWrapper, key: string) =>
@@ -129,6 +38,25 @@ afterEach(() => {
 })
 
 describe('the Participation tab', () => {
+  it('distinguishes attached settings from the same key in the writable store', async () => {
+    const { wrapper, writes, launches } = mountTab({})
+    await flushPromises()
+    expect(ownSwitch(wrapper, 'goal_close').attributes('aria-checked')).toBe('false')
+    expect(checked(wrapper, 'launch')).toEqual(['From the space'])
+
+    await wrapper.setProps({ space: ATTACHED })
+    await flushPromises()
+    expect(ownSwitch(wrapper, 'goal_close').attributes('aria-checked')).toBe('true')
+    expect(checked(wrapper, 'goal_close')).toEqual(['Person'])
+    expect(checked(wrapper, 'launch')).toEqual(['From the card’s project'])
+    expect(wrapper.get('[role="status"]').text()).toContain('read-only')
+
+    await ownSwitch(wrapper, 'goal_close').trigger('click')
+    await radio(wrapper, 'launch', 'From the space').trigger('click')
+    expect(writes).toEqual([])
+    expect(launches).toEqual([])
+  })
+
   it('says a failed read with no rows, and shows the rows once a retry reads them', async () => {
     const { wrapper } = mountTab({}, null, { failReads: 1 })
     await flushPromises()
@@ -214,9 +142,9 @@ describe('the Participation tab', () => {
     await flushPromises()
     expect(row(wrapper, 'finding').text()).toContain('Shared: Person')
     expect(writes).toEqual([
-      { space: 'MAIN', key: 'finding', value: 'human' },
-      { space: 'MAIN', key: 'finding', value: 'agent' },
-      { space: 'MAIN', key: 'finding', value: null },
+      { space: SPACE, key: 'finding', value: 'human' },
+      { space: SPACE, key: 'finding', value: 'agent' },
+      { space: SPACE, key: 'finding', value: null },
     ])
     expect(double.read('MAIN').values.find((value) => value.key === 'finding')?.own).toBe(false)
   })
@@ -254,18 +182,50 @@ describe('the Participation tab', () => {
     await field.trigger('keydown', { key: 'Enter' })
     await flushPromises()
     expect(writes).toEqual([])
-    expect((field.element as HTMLInputElement).value).toBe('3')
+    expect((field.element as HTMLInputElement).value).toBe('0')
+    expect(field.attributes('aria-invalid')).toBe('true')
+    expect(row(wrapper, 'lease_quiet_days').get('[role="alert"]').text()).toBe(
+      'Enter a whole number from 1 to 60.',
+    )
 
     await field.setValue('5')
     await field.trigger('focusout')
     await flushPromises()
     expect(writes).toEqual([{ space: null, key: 'lease_quiet_days', value: 5 }])
+    expect(field.attributes('aria-invalid')).toBeUndefined()
     expect(row(wrapper, 'lease_quiet_days').text()).toContain('silent 5 days')
   })
 })
 
 describe('label rules', () => {
   const FLOW = { labels: { '': { flow: { ready: true, description: 'The main line of work' } } } }
+
+  it('keeps a refused new label and its reason and can retry the same label', async () => {
+    const { wrapper, held, writes } = mountTab(FLOW, null, { hold: true })
+    await flushPromises()
+    wrapper.getComponent(SearchCombobox).vm.$emit('update:modelValue', ['docs'])
+    await flushPromises()
+    held[0]?.release(REFUSED('The store is busy.'))
+    await flushPromises()
+
+    const failed = wrapper.get('[data-participation-label="docs"]')
+    expect(failed.text()).toContain('docs')
+    expect(failed.get('[role="alert"]').text()).toBe('Not saved: The store is busy.')
+    await failed.get('button').trigger('click')
+    await flushPromises()
+    expect(writes).toEqual([
+      { space: null, label: 'docs', ready: true, description: null },
+      { space: null, label: 'docs', ready: true, description: null },
+    ])
+    held[1]?.release()
+    await flushPromises()
+    expect(
+      wrapper
+        .get('[data-participation-label="docs"]')
+        .get('[role="switch"]')
+        .attributes('aria-checked'),
+    ).toBe('true')
+  })
 
   it('keeps an existing rule when its name is entered again', async () => {
     const { wrapper, writes } = mountTab(FLOW, null)
@@ -346,9 +306,9 @@ describe('label rules', () => {
 
     // Owning the answer leaves the description to the shared rule: it is written null.
     expect(writes).toEqual([
-      { space: 'MAIN', label: 'flow', ready: true, description: null },
-      { space: 'MAIN', label: 'flow', ready: false, description: null },
-      { space: 'MAIN', label: 'flow', ready: null, description: null },
+      { space: SPACE, label: 'flow', ready: true, description: null },
+      { space: SPACE, label: 'flow', ready: false, description: null },
+      { space: SPACE, label: 'flow', ready: null, description: null },
     ])
     expect(flow().text()).toContain('Shared: Ready at once')
   })
@@ -363,7 +323,7 @@ describe('label rules', () => {
     await flow().get('[role="switch"][aria-label^="Ready at once"]').trigger('click')
     await flushPromises()
 
-    expect(writes).toEqual([{ space: 'MAIN', label: 'flow', ready: false, description: null }])
+    expect(writes).toEqual([{ space: SPACE, label: 'flow', ready: false, description: null }])
     // After the answer the space holds the answer and still reads the shared description.
     expect(
       flow().get('[role="switch"][aria-label^="Ready at once"]').attributes('aria-checked'),
@@ -377,7 +337,7 @@ describe('label rules', () => {
     await flow().get('input').trigger('focusout')
     await flushPromises()
     expect(writes.at(-1)).toEqual({
-      space: 'MAIN',
+      space: SPACE,
       label: 'flow',
       ready: false,
       description: 'Ours',
@@ -396,7 +356,7 @@ describe('label rules', () => {
     await flushPromises()
 
     expect(writes).toEqual([
-      { space: 'MAIN', label: 'flow', ready: null, description: 'Ours, and more' },
+      { space: SPACE, label: 'flow', ready: null, description: 'Ours, and more' },
     ])
     expect(
       flow().get('[role="switch"][aria-label^="Ready at once"]').attributes('aria-checked'),
@@ -421,7 +381,7 @@ describe('the launch place', () => {
     expect(checked(wrapper, 'launch')).toEqual(['From the space'])
     await radio(wrapper, 'launch', 'From the card’s project').trigger('click')
     await flushPromises()
-    expect(launches).toEqual([{ author: 'user', space: 'MAIN', launch_place: 'item_project' }])
+    expect(launches).toEqual([{ author: 'user', space: SPACE, launch_place: 'item_project' }])
     expect(checked(wrapper, 'launch')).toEqual(['From the card’s project'])
 
     refusing.now = true

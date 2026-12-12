@@ -35,7 +35,7 @@ export function useSpacePlace(space: () => PlanningSpaceRef | null) {
           labels.value = byUse(model.work_items.flatMap((item) => item.labels))
         return model.planning_space.launch_place
       },
-      write: (place) => writeLaunchPlace(ref.space_key, place),
+      write: (place) => writeLaunchPlace(ref, place),
       failureText,
     })
     return { ...record, labels }

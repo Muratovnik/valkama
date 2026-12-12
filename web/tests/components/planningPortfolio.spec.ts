@@ -86,6 +86,21 @@ describe('«All spaces»', () => {
     expect(card?.get('button.open-space').text()).toBe('Открыть пространство')
   })
 
+  it('shows different store markers for copies of a space name and key', () => {
+    const [main] = spaces
+    if (!main) throw new Error('expected the primary space')
+    const attached = {
+      ...main,
+      space_ref: { ...main.space_ref, data_scope_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' },
+    }
+    const cards = portfolio('en', [main, attached]).findAll('.portfolio-space')
+    expect(cards.map((card) => card.get('.space-title').text())).toEqual(['Main work', 'Main work'])
+    expect(cards.map((card) => card.get('.space-key').text())).toEqual([
+      'MAIN · aaaaaa…',
+      'MAIN · bbbbbb…',
+    ])
+  })
+
   it('shows no count for a space whose store could not be read', () => {
     const unread = {
       space_ref: { data_scope_id: STORE, space_key: 'FAR' },

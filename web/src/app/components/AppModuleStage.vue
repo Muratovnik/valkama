@@ -196,6 +196,7 @@ defineExpose({ createPlace, openCardId, openComposer, refresh })
       :section="stateValue('section', 'general')"
       :query="stateValue('query')"
       :space="scopeSpace"
+      :primary-write-scope-id="primaryWriteScopeId"
       @locale="(value) => emit('locale', value)"
       @state="(state, mode) => emit('state', state, mode)"
     />

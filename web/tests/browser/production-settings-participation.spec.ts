@@ -14,7 +14,7 @@ import { participationDouble } from '../support/participationDouble.ts'
 import type { ParticipationDoubleState, Write } from '../support/participationDouble.ts'
 import { installBackend } from './backend.ts'
 import { expectNoSilentClipping } from './overflow.ts'
-import { globalScope, planningReadModel, spaceScope } from './planningFixtures.ts'
+import { globalScope, planningReadModel, spaceRef, spaceScope } from './planningFixtures.ts'
 import { missesOf, segmentLines } from './segmentLines.ts'
 import { test } from './test.ts'
 
@@ -41,26 +41,27 @@ async function installParticipation(
   refuse: (write: Write) => string | null = () => null,
 ) {
   const double = participationDouble(given, refuse)
-  const writes: Write[] = []
-  const launches: Write[] = []
+  type ScopedWrite = Omit<Write, 'space'> & { space: typeof spaceRef | null }
+  const writes: ScopedWrite[] = []
+  const launches: ScopedWrite[] = []
   await page.route(
     (url) => url.pathname === '/api/planning/participation',
     (route) => {
       const request = route.request()
       if (request.method() !== 'POST') {
-        const space = new URL(request.url()).searchParams.get('space')
+        const space = new URL(request.url()).searchParams.get('space_key')
         return route.fulfill({ json: double.read(space) })
       }
-      const body = request.postDataJSON() as Write
+      const body = request.postDataJSON() as ScopedWrite
       writes.push(body)
-      const answer = double.write(body)
+      const answer = double.write({ ...body, space: body.space?.space_key ?? null })
       return route.fulfill({ status: answer.status, json: answer.body })
     },
   )
   await page.route(
     (url) => url.pathname === '/api/planning/space/settings',
     (route) => {
-      const body = route.request().postDataJSON() as Write
+      const body = route.request().postDataJSON() as ScopedWrite
       launches.push(body)
       return route.fulfill({
         json: {
@@ -133,10 +134,10 @@ for (const width of WIDTHS) {
     await expect(ownSwitch(page, 'decision')).toBeFocused()
     await expectNoSilentClipping(page, `Participation, refused save, at ${width}px`)
     expect(writes).toEqual([
-      { space: 'MAIN', key: 'finding', value: 'human' },
-      { space: 'MAIN', key: 'finding', value: 'agent' },
-      { space: 'MAIN', key: 'finding', value: null },
-      { space: 'MAIN', key: 'decision', value: 'human' },
+      { space: spaceRef, key: 'finding', value: 'human' },
+      { space: spaceRef, key: 'finding', value: 'agent' },
+      { space: spaceRef, key: 'finding', value: null },
+      { space: spaceRef, key: 'decision', value: 'human' },
     ])
   })
 
@@ -162,7 +163,7 @@ for (const width of WIDTHS) {
     )
     await expect
       .poll(() => writes)
-      .toEqual([{ space: 'MAIN', label: 'platform', ready: true, description: null }])
+      .toEqual([{ space: spaceRef, label: 'platform', ready: true, description: null }])
 
     const launch = row(page, 'launch')
     await expect(checked(launch)).toHaveText('From the space')
@@ -171,7 +172,7 @@ for (const width of WIDTHS) {
     await expect(launch).toContainText('the card’s one project')
     await expect
       .poll(() => launches)
-      .toEqual([{ author: 'user', space: 'MAIN', launch_place: 'item_project' }])
+      .toEqual([{ author: 'user', space: spaceRef, launch_place: 'item_project' }])
     await expectNoSilentClipping(page, `Participation, labels and launch place, at ${width}px`)
   })
 
@@ -235,7 +236,7 @@ for (const width of WIDTHS) {
       'The main line of work',
     )
     await expectNoSilentClipping(page, `Participation, a space rule's own answer, at ${width}px`)
-    expect(writes).toEqual([{ space: 'MAIN', label: 'flow', ready: false, description: null }])
+    expect(writes).toEqual([{ space: spaceRef, label: 'flow', ready: false, description: null }])
   })
 }
 

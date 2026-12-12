@@ -4,6 +4,7 @@ export const participationMessages = {
   en: {
     loadFailed: 'Could not read the participation settings.',
     saveFailed: 'Not saved: {reason}',
+    invalidNumber: 'Enter a whole number from {least} to {most}.',
     set: {
       label: 'Set',
       hint: 'Every row as the «{name}» set has it.',
@@ -100,6 +101,7 @@ export const participationMessages = {
   ru: {
     loadFailed: 'Не удалось прочитать настройки участия.',
     saveFailed: 'Не сохранено: {reason}',
+    invalidNumber: 'Введите целое число от {least} до {most}.',
     set: {
       label: 'Набор',
       hint: 'Значения всех строк набора «{name}».',

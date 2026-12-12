@@ -276,7 +276,7 @@ describe('the accounts in Settings', () => {
     await input.setValue('Desk')
     await input.trigger('focusout')
     await flushPromises()
-    expect(statusOf(wrapper).text()).toBe(
+    expect(wrapper.get('[role="alert"]').text()).toBe(
       `Could not save the name of account 9c0de5b1 · resets ${SIDE_RESET}: the name is too long`,
     )
     expect(valueOf(accountField(wrapper, WEEKLY))).toBe('Desk')
@@ -287,6 +287,46 @@ describe('the accounts in Settings', () => {
     expect(statusOf(wrapper).text()).toBe(
       `Saved the name of account 9c0de5b1 · resets ${SIDE_RESET}.`,
     )
+  })
+
+  it('commits a clear made before the first name is confirmed', async () => {
+    const wrapper = await mountAccounts()
+    names.hold()
+    const input = accountField(wrapper, A)
+    await input.setValue('Desk')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    await clearOf(wrapper, A).trigger('click')
+    names.release()
+    await flushPromises()
+
+    expect(names.writes).toEqual([
+      { names: { [A]: 'Desk' }, replace: true },
+      { names: { [A]: '' }, replace: true },
+    ])
+    expect(names.stored).toEqual({})
+    expect(valueOf(accountField(wrapper, A))).toBe('')
+    wrapper.unmount()
+    expect(valueOf(accountField(await mountAccounts(), A))).toBe('')
+  })
+
+  it('keeps one row’s failed name and retry when another row saves', async () => {
+    const wrapper = await mountAccounts()
+    names.hold()
+    names.refuse({ status: 400, message: 'the first name was refused' })
+    await accountField(wrapper, A).setValue('Desk')
+    await accountField(wrapper, A).trigger('focusout')
+    await accountField(wrapper, B).setValue('Laptop')
+    await accountField(wrapper, B).trigger('focusout')
+    names.release()
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('the first name was refused')
+    expect(valueOf(accountField(wrapper, A))).toBe('Desk')
+    expect(names.stored).toEqual({ [B]: 'Laptop' })
+    await retryOf(wrapper).trigger('click')
+    await flushPromises()
+    expect(names.stored).toEqual({ [A]: 'Desk', [B]: 'Laptop' })
   })
 
   it('clears a name, says so, leaves the others and keeps the field in focus', async () => {
@@ -321,13 +361,30 @@ describe('the accounts in Settings', () => {
   })
 
   it('says when the accounts could not be read, by either read, and reads both again on request', async () => {
-    serve(() => ({ status: 503 }))
+    let usageFailed = true
+    const unavailable = {
+      status: 503,
+      body: { error: { code: 'busy', message: 'Usage history is being rebuilt' } },
+    }
+    serve((query) => (usageFailed ? unavailable : serveUsage(STRETCHES, query)), {
+      [A]: 'Desk',
+    })
     const failed = await mountAccounts()
-    expect(statusOf(failed).text()).toBe('Could not load the accounts work was billed to.')
-    serve((query) => serveUsage(STRETCHES, query))
+    const issue = 'Usage history could not be read (HTTP 503: Usage history is being rebuilt).'
+    expect(statusOf(failed).text()).toContain(issue)
+    expect(reads.quotaAsked).toHaveLength(1)
+    await retryOf(failed).trigger('click')
+    await flushPromises()
+    expect(statusOf(failed).text()).toContain(issue)
+    expect(reads.grouped('seat')).toHaveLength(2)
+    expect(names.writes).toEqual([])
+    usageFailed = false
     await retryOf(failed).trigger('click')
     await flushPromises()
     expect(rowsOf(failed)).toHaveLength(6)
+    expect(valueOf(accountField(failed, A))).toBe('Desk')
+    expect(names.stored).toEqual({ [A]: 'Desk' })
+    expect(names.writes).toEqual([])
     expect(statusOf(failed).exists()).toBe(false)
     failed.unmount()
 
@@ -337,7 +394,7 @@ describe('the accounts in Settings', () => {
       () => ({ status: 503 }),
     )
     const unread = await mountAccounts()
-    expect(statusOf(unread).text()).toBe('Could not load the accounts work was billed to.')
+    expect(statusOf(unread).text()).toContain('Accounts seen in quota could not be read (HTTP 503')
     expect(rowsOf(unread)).toEqual([])
   })
 

@@ -26,12 +26,14 @@ import UnplacedProjects from '@/features/space-window/UnplacedProjects.vue'
 
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformPlanningReady } from '@/shared/api/platformPlanningTypes.ts'
+import { spaceKeyLabel } from '@/shared/lib/spaceNames.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
-defineProps<{ spaces: PlatformPlanningReady['spaces'] }>()
+const props = defineProps<{ spaces: PlatformPlanningReady['spaces'] }>()
 const emit = defineEmits<{ 'open-space': [space: PlanningSpaceRef] }>()
+const spaceRefs = computed(() => props.spaces.map((space) => space.space_ref))
 const { t } = useI18n()
 const spaceWindow = useSpaceWindow()
 /** Whether a space can be created here, which only the main store's writer can. */
@@ -92,7 +94,7 @@ function projectsLine(space: PortfolioSpace): string {
     >
       <header class="space-head">
         <strong class="space-title">{{ space.title }}</strong>
-        <small class="space-key">{{ space.space_ref.space_key }}</small>
+        <small class="space-key">{{ spaceKeyLabel(spaceRefs, space.space_ref) }}</small>
       </header>
       <dl
         class="space-numbers metric-group"

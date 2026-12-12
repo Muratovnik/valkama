@@ -15,6 +15,7 @@ import type {
   ParticipationChange,
   ParticipationEdit,
 } from '@/shared/api/participationApi.ts'
+import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
@@ -46,11 +47,11 @@ export function useSettingFailureText() {
  * the record it was made in. A scope is read again each time it comes on show, since a space
  * inherits the shared values and they may have changed meanwhile.
  */
-export function useParticipation(space: () => string | null) {
+export function useParticipation(space: () => PlanningSpaceRef | null) {
   const failureText = useSettingFailureText()
   const records = new Map<string, ScopeRecord>()
 
-  function scopeRecord(scope: string | null): ScopeRecord {
+  function scopeRecord(scope: PlanningSpaceRef | null): ScopeRecord {
     return useStoredRecord<Participation, ParticipationRow, ParticipationChange>({
       read: () => fetchParticipation(scope),
       write: writeParticipation,
@@ -61,8 +62,8 @@ export function useParticipation(space: () => string | null) {
     })
   }
 
-  function recordOf(scope: string | null) {
-    const name = scope ?? ''
+  function recordOf(scope: PlanningSpaceRef | null) {
+    const name = scope === null ? '' : `${scope.data_scope_id}/${scope.space_key}`
     let found = records.get(name)
     if (found === undefined) {
       found = scopeRecord(scope)
@@ -78,7 +79,7 @@ export function useParticipation(space: () => string | null) {
     return participation.value === null ? uiLoading() : uiReady(PANEL_PAYLOAD)
   })
 
-  watch(space, () => void stored.value.load(), { immediate: true })
+  watch(stored, () => void stored.value.load(), { immediate: true })
 
   /** Write one change of the scope on show. */
   function change(edit: ParticipationEdit) {
@@ -90,6 +91,9 @@ export function useParticipation(space: () => string | null) {
     panelState,
     load: () => stored.value.load(),
     change,
+    failedLabels: computed(() =>
+      stored.value.failedChanges.value.filter((edit) => 'label' in edit),
+    ),
     failureOf: (row: ParticipationRow) => stored.value.failureOf(row),
   }
 }

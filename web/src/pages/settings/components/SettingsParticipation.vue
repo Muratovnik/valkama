@@ -27,14 +27,21 @@ import { useSpacePlace } from '@/pages/settings/composables/useSpacePlace.ts'
 import { presetOf } from '@/pages/settings/utils/settingPresets.ts'
 
 import { PARTICIPATION_POINTS, PARTICIPATION_SETS } from '@/shared/api/participationApi.ts'
-import type { ParticipationSet } from '@/shared/api/participationApi.ts'
+import type {
+  LaunchPlace,
+  ParticipationEdit,
+  ParticipationSet,
+} from '@/shared/api/participationApi.ts'
 import { LAUNCH_PLACES } from '@/shared/api/planningSpaceModel.ts'
+import { inPrimaryStore } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
+import { spaceKeyLabel, useSpaceNames } from '@/shared/lib/spaceNames.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
+  primaryWriteScopeId: string | null
   /** The space chosen in the context bar; null for all spaces. */
   space: PlanningSpaceRef | null
 }>()
@@ -42,10 +49,32 @@ const props = defineProps<{
 const { t } = useI18n()
 const choice = ref<'global' | 'space'>('space')
 const scope = computed(() => (props.space === null ? 'global' : choice.value))
-const scopeKey = () => (scope.value === 'space' ? (props.space?.space_key ?? null) : null)
+const spaces = useSpaceNames()
+const scopeSpace = () => (scope.value === 'space' ? props.space : null)
+const spaceLabel = computed(() =>
+  props.space === null ? null : spaceKeyLabel(spaces.value, props.space),
+)
+const readOnly = computed(
+  () =>
+    scope.value === 'space' &&
+    !inPrimaryStore(props.primaryWriteScopeId, props.space?.data_scope_id),
+)
+const scopeKey = computed(() => {
+  const selected = scopeSpace()
+  return selected === null ? '' : `${selected.data_scope_id}/${selected.space_key}`
+})
 
-const { participation, panelState, load, change, failureOf } = useParticipation(scopeKey)
+const { participation, panelState, load, change, failedLabels, failureOf } =
+  useParticipation(scopeSpace)
 const spacePlace = useSpacePlace(() => props.space)
+
+function changeParticipation(edit: ParticipationEdit) {
+  if (!readOnly.value) change(edit)
+}
+
+function choosePlace(place: LaunchPlace) {
+  if (!readOnly.value) spacePlace.choose(place)
+}
 
 const points = computed(
   () =>
@@ -93,6 +122,7 @@ const placeOptions = computed(() =>
   LAUNCH_PLACES.map((value) => ({
     value,
     label: t(`settings.participation.launch.places.${value}`),
+    disabled: readOnly.value,
   })),
 )
 </script>
@@ -105,8 +135,15 @@ const placeOptions = computed(() =>
     <SettingsSheet>
       <SettingsScopeChoice
         v-model="choice"
-        :space="space?.space_key ?? null"
+        :space="spaceLabel"
       />
+      <p
+        v-if="readOnly"
+        class="settings-participation-readonly"
+        role="status"
+      >
+        {{ t('settings.scoped.scope.readOnly') }}
+      </p>
       <div
         v-if="!participation || panelState.status === 'error'"
         class="settings-participation-panel"
@@ -118,7 +155,12 @@ const placeOptions = computed(() =>
           @retry="load"
         />
       </div>
-      <template v-if="participation">
+      <fieldset
+        v-if="participation"
+        :key="scopeKey"
+        class="settings-participation-fields"
+        :disabled="readOnly"
+      >
         <SettingsScopedRow
           data-participation-row="set"
           scope="global"
@@ -127,7 +169,7 @@ const placeOptions = computed(() =>
           :own="preset.preset"
           :failure="failureOf('set')"
           wide
-          @update:own="(set) => change({ set: set as ParticipationSet | null })"
+          @update:own="(set) => changeParticipation({ set: set as ParticipationSet | null })"
         >
           <template #default="{ names, value, update }">
             <SegmentedControl
@@ -148,7 +190,7 @@ const placeOptions = computed(() =>
             :row="row"
             :scope="scope"
             :failure="failureOf(`key:${row.key}`)"
-            @edit="(value) => change({ key: row.key, value })"
+            @edit="(value) => changeParticipation({ key: row.key, value })"
           />
         </SettingsGroup>
         <SettingsGroup :title="t('settings.participation.timing.title')">
@@ -158,18 +200,18 @@ const placeOptions = computed(() =>
             :row="row"
             :scope="scope"
             :failure="failureOf(`key:${row.key}`)"
-            @edit="(value) => change({ key: row.key, value })"
+            @edit="(value) => changeParticipation({ key: row.key, value })"
           />
         </SettingsGroup>
         <ParticipationLabels
-          :key="scopeKey() ?? ''"
           :rules="participation.labels"
           :scope="scope"
           :known="spacePlace.labels.value"
+          :failed-labels="failedLabels"
           :failure-of="(label) => failureOf(`label:${label}`)"
-          @edit="change"
+          @edit="changeParticipation"
         />
-      </template>
+      </fieldset>
       <SettingsGroup
         v-if="scope === 'space'"
         :title="t('settings.participation.launch.title')"
@@ -187,7 +229,7 @@ const placeOptions = computed(() =>
             :model-value="spacePlace.place.value"
             :options="placeOptions"
             wrap
-            @update:model-value="spacePlace.choose"
+            @update:model-value="choosePlace"
           />
           <VButton
             v-if="spacePlace.loadFailed.value"
@@ -210,6 +252,14 @@ const placeOptions = computed(() =>
   min-width: 0;
 }
 
+.settings-participation-fields {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.settings-participation-readonly,
 .settings-participation-panel {
   padding: var(--space-4);
 }

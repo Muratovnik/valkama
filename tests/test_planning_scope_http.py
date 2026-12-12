@@ -22,7 +22,7 @@ from urllib.parse import urlencode
 
 from server import http_surface, mcp_surface, store
 from server.hooks import ingest, normalize
-from server.planning import calls, interactions, model, requests, service, tools
+from server.planning import api, calls, interactions, model, requests, service, tools
 from server.planning.routing import PlanningRouting
 from server.projects import project_registry, scopes
 from server.store_identity.metadata import read_store_metadata
@@ -111,6 +111,60 @@ class PlanningScopeHttpTests(unittest.TestCase):
             return response.status, json.loads(response.read())
         finally:
             client.close()
+
+    def test_settings_follow_the_full_space_reference(self) -> None:
+        participation_path = "/api/planning/participation"
+        launch_path = "/api/planning/space/settings"
+
+        # Give the attached store different settings before we exercise the primary listener.
+        with (
+            mock.patch.dict(os.environ, {"VALKAMA_DB": str(self.attached)}),
+            contextlib.closing(store.connect()) as conn,
+            calls.bind(calls.browser(), "participation"),
+        ):
+            api.handle_post(
+                conn,
+                participation_path,
+                {"space": self.refs["attached"], "key": "finding", "value": "agent"},
+            )
+            api.handle_post(
+                conn,
+                launch_path,
+                {"space": self.refs["attached"], "launch_place": "item_project"},
+            )
+            conn.commit()
+
+        def value(source: str) -> str:
+            status, body = self.request(participation_path + "?" + urlencode(self.refs[source]))
+            self.assertEqual(200, status, body)
+            return next(row["value"] for row in body["values"] if row["key"] == "finding")
+
+        def place(source: str) -> str:
+            status, body = self.request("/api/planning?" + urlencode(self.refs[source]))
+            self.assertEqual(200, status, body)
+            return body["planning_space"]["launch_place"]
+
+        for path, edit in (
+            (participation_path, {"key": "finding", "value": "agent"}),
+            (launch_path, {"launch_place": "item_project"}),
+        ):
+            status, body = self.request(path, {"space": self.refs["attached"], **edit})
+            self.assertEqual(409, status, body)
+            self.assertEqual("not_main_store", body["error"]["code"])
+        self.assertEqual(("human", "space"), (value("primary"), place("primary")))
+        self.assertEqual(("agent", "item_project"), (value("attached"), place("attached")))
+
+        status, body = self.request(
+            participation_path,
+            {"space": self.refs["primary"], "key": "finding", "value": "agent"},
+        )
+        self.assertEqual(200, status, body)
+        status, body = self.request(
+            launch_path,
+            {"space": self.refs["primary"], "launch_place": "item_project"},
+        )
+        self.assertEqual(200, status, body)
+        self.assertEqual(("agent", "item_project"), (value("primary"), place("primary")))
 
     def test_goal_cancel_preview_retries_without_writing_after_its_last_child_closes(self) -> None:
         create = "/api/planning/work-items"

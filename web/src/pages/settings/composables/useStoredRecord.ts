@@ -50,7 +50,7 @@ export function useStoredRecord<R, Row extends string, C = R>(store: RecordStore
   const saved = shallowRef<R | null>(null)
   const shown = shallowRef<R | null>(null)
   const loadFailed = ref(false)
-  const failures = shallowRef<ReadonlyMap<Row, string>>(new Map())
+  const failures = shallowRef<ReadonlyMap<Row, { change: C; text: string }>>(new Map())
   // A successful write supersedes every in-flight read of the old record.
   let revision = 0
   let waiting: Change<C, Row>[] = []
@@ -66,10 +66,10 @@ export function useStoredRecord<R, Row extends string, C = R>(store: RecordStore
     shown.value = record
   }
 
-  function tell(row: Row, text: string | null) {
+  function tell(row: Row, failure: { change: C; text: string } | null) {
     const next = new Map(failures.value)
-    if (text === null) next.delete(row)
-    else next.set(row, text)
+    if (failure === null) next.delete(row)
+    else next.set(row, failure)
     failures.value = next
   }
 
@@ -98,7 +98,7 @@ export function useStoredRecord<R, Row extends string, C = R>(store: RecordStore
         loadFailed.value = false
       } catch (error) {
         if (!waiting.some(({ slot }) => slot === first.slot))
-          tell(first.row, store.failureText(error))
+          tell(first.row, { change: first.change, text: store.failureText(error) })
       }
       sending = null
       reshow()
@@ -117,13 +117,14 @@ export function useStoredRecord<R, Row extends string, C = R>(store: RecordStore
 
   /** Why the last change of `row` did not hold, or nothing. */
   function failureOf(row: Row): string {
-    return failures.value.get(row) ?? ''
+    return failures.value.get(row)?.text ?? ''
   }
 
   return {
     /** The record as shown: null until it has been read. */
     record: computed(() => shown.value),
     loadFailed: computed(() => loadFailed.value),
+    failedChanges: computed(() => [...failures.value.values()].map(({ change }) => change)),
     load,
     put,
     failureOf,

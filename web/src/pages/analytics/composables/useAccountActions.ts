@@ -68,7 +68,8 @@ export function useAccountActions(options: {
   const draft = ref<string | null>(null)
   /** Why the last save failed, in words; empty otherwise. */
   const failure = ref('')
-  let saving = false
+  let sending: string | null = null
+  let saveAgain = false
 
   function type(value: string | number) {
     draft.value = String(value)
@@ -84,29 +85,40 @@ export function useAccountActions(options: {
   function close() {
     draft.value = null
     failure.value = ''
+    saveAgain = false
     options.focusMenu()
   }
 
   /** Saves what the field holds where it differs from the name kept; Enter and leaving it. */
   async function save() {
     const typed = draft.value
-    if (typed === null || saving) return
+    if (typed === null) return
+    if (sending !== null) {
+      saveAgain = typed !== sending
+      return
+    }
     const said = cleanAlias(typed)
     if (said === kept()) {
       close()
       return
     }
-    saving = true
+    sending = typed
+    failure.value = ''
     try {
       await namesStore.save(key(), said)
-      close()
+      if (draft.value === typed) close()
       options.renamed()
     } catch (error) {
-      failure.value = t('analytics.quota.actions.renameFailed', {
-        reason: accountNamesFailure(error, t),
-      })
+      if (draft.value === typed)
+        failure.value = t('analytics.quota.actions.renameFailed', {
+          reason: accountNamesFailure(error, t),
+        })
     } finally {
-      saving = false
+      sending = null
+      if (saveAgain) {
+        saveAgain = false
+        void save()
+      }
     }
   }
 

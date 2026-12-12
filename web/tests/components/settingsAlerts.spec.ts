@@ -35,6 +35,7 @@ function json({ body, status = 200 }: Answer) {
 /** The server this screen talks to; a test replaces the answers it is about. */
 function serve(
   options: {
+    holdSettings?: boolean
     holdTest?: boolean
     holdWrites?: boolean
     settings?: () => Answer
@@ -67,7 +68,10 @@ function serve(
       writes.push(body)
       return options.holdWrites ? holdable(body, () => ({ body })) : json({ body })
     }
-    if (url === '/api/alerts/settings') return json(options.settings?.() ?? { body: STORED })
+    if (url === '/api/alerts/settings') {
+      const answer = options.settings ?? (() => ({ body: STORED }))
+      return options.holdSettings ? holdable(null, answer) : json(answer())
+    }
     if (url === '/api/alerts/status') return json(options.status?.() ?? { body: STATUS_READY })
     if (url === '/api/alerts/test') {
       const answer = options.test ?? (() => ({ body: TRIAL_SHOWN }))
@@ -95,6 +99,17 @@ afterEach(() => {
 })
 
 describe('SettingsAlerts settings', () => {
+  it('saves a language change made while alert settings are still loading', async () => {
+    const { held, writes } = serve({ holdSettings: true })
+    const wrapper = await mountAlerts()
+    await wrapper.setProps({ locale: 'ru' })
+    expect(writes).toEqual([])
+
+    held[0]?.release()
+    await flushPromises()
+    expect(writes).toEqual([{ ...STORED, locale: 'ru' }])
+  })
+
   it('writes the whole record with the interface language when one box changes', async () => {
     const { writes } = serve()
     const wrapper = await mountAlerts('ru')

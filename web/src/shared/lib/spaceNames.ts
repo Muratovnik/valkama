@@ -47,6 +47,25 @@ export function spaceName(
   return listed(spaces, space)?.name ?? space.space_key
 }
 
+/** A key shared by different stores includes a distinguishing part of its store ID. */
+export function spaceKeyLabel(
+  spaces: readonly Pick<SpaceName, 'data_scope_id' | 'space_key'>[],
+  scope: Pick<SpaceName, 'data_scope_id' | 'space_key'>,
+): string {
+  const { data_scope_id: id, space_key: key } = scope
+  const stores = spaces
+    .filter((space) => space.space_key === key && space.data_scope_id !== id)
+    .map((space) => space.data_scope_id)
+  if (stores.length === 0) return key
+  for (let length = 6; length < id.length; length += 1) {
+    const start = id.slice(0, length)
+    if (!stores.some((other) => other.startsWith(start))) return `${key} · ${start}…`
+    const end = id.slice(-length)
+    if (!stores.some((other) => other.endsWith(end))) return `${key} · …${end}`
+  }
+  return `${key} · ${id}`
+}
+
 /** Same-named spaces in the finder keep their key; repeated keys also need the store. */
 export function distinguishedSpaceName(
   spaces: readonly SpaceName[],
@@ -59,16 +78,8 @@ export function distinguishedSpaceName(
       (item.space_key !== space.space_key || item.data_scope_id !== space.data_scope_id),
   )
   if (!others.length) return name
-  const label = name === space.space_key ? name : `${name} · ${space.space_key}`
-  const repeated = others.filter((item) => item.space_key === space.space_key)
-  if (!repeated.length) return label
-  let length = 6
-  while (
-    length < space.data_scope_id.length &&
-    repeated.some((item) => item.data_scope_id.startsWith(space.data_scope_id.slice(0, length)))
-  )
-    length += 1
-  return `${label} · ${space.data_scope_id.slice(0, length)}`
+  const key = spaceKeyLabel(others, space)
+  return name === space.space_key ? key : `${name} · ${key}`
 }
 
 /**

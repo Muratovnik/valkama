@@ -461,6 +461,25 @@ if ($SelfTest) {
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
+$TrayWords = if ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq "ru") {
+    @{
+        Tooltip = "Valkama: сессия открыта"
+        Open = "Открыть Valkama"
+        Restart = "Перезапустить сервер"
+        Hide = "Скрыть значок"
+        ConfirmRestart = "Перезапустить сейчас? Сессии агентов продолжат работу."
+    }
+}
+else {
+    @{
+        Tooltip = "Valkama - a session is open"
+        Open = "Open Valkama"
+        Restart = "Restart the server"
+        Hide = "Hide this icon"
+        ConfirmRestart = "Restart it now? Agent sessions are not affected."
+    }
+}
+
 function Show-TrayProblem([string]$Message) {
     # A balloon is the wrong channel here: notification settings may drop it,
     # which is the failure this whole file exists to end. An explicit click
@@ -474,7 +493,7 @@ function Show-TrayProblem([string]$Message) {
 
 function Confirm-Restart([string]$Message) {
     $answer = [System.Windows.Forms.MessageBox]::Show(
-        "$Message`n`nRestart it now? Agent sessions are not affected.",
+        "$Message`n`n$($TrayWords.ConfirmRestart)",
         "Valkama",
         [System.Windows.Forms.MessageBoxButtons]::YesNo,
         [System.Windows.Forms.MessageBoxIcon]::Warning)
@@ -619,15 +638,15 @@ function New-TrayIcon([string]$Path) {
 
 $script:Notify = New-Object System.Windows.Forms.NotifyIcon
 $script:Notify.Icon = New-TrayIcon $IconPath
-$script:Notify.Text = "Valkama - a session is open"
+$script:Notify.Text = $TrayWords.Tooltip
 $script:Notify.Visible = $true
 
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
-$open = $menu.Items.Add("Open Valkama")
+$open = $menu.Items.Add($TrayWords.Open)
 $open.add_Click({ Invoke-Open })
-$restart = $menu.Items.Add("Restart the server")
+$restart = $menu.Items.Add($TrayWords.Restart)
 $restart.add_Click({ Invoke-MenuRestart })
-$hide = $menu.Items.Add("Hide this icon")
+$hide = $menu.Items.Add($TrayWords.Hide)
 $hide.add_Click({ [System.Windows.Forms.Application]::Exit() })
 $script:Notify.ContextMenuStrip = $menu
 
