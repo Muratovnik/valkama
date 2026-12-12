@@ -56,12 +56,21 @@ const FIVE = Array.from({ length: 5 }, (_, index) => {
 const CODEX_ID = '019a3c2e-6c8e-7d22-8f1a-3b5c7d9e2f4a'
 const CODEX_AGENT = follower(ONE, `codex agent ${CODEX_ID} (session ${ONE})`, 'codex', CODEX_ID)
 
-async function openCard(page: Page, locale: 'en' | 'ru', width: number, followers: object[]) {
+async function openCard(
+  page: Page,
+  locale: 'en' | 'ru',
+  { width, waiting = true }: { width: number; waiting?: boolean },
+  followers: object[],
+) {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width, height: 900 })
   await installBackend(page, {
-    card: (read) => ({ ...shortHolderCard(read), subscribers: followers }),
+    card: (read) => ({
+      ...shortHolderCard(read),
+      links: waiting ? read.links : [],
+      subscribers: followers,
+    }),
     openPlan: openPlanFor,
   })
   await page.goto(CARD)
@@ -112,41 +121,43 @@ for (const locale of ['ru', 'en'] as const)
   for (const width of [1280, 390]) {
     const at = `${locale} at ${width}`
 
-    test(`${at}: one follower stands under the holder, its words on the head's left edge`, async ({
-      page,
-    }) => {
-      const drawer = await openCard(page, locale, width, [follower(ONE, ONE_LABEL)])
-      const line = drawer.locator('.card-subscriber-list')
-      await expect(line).toBeVisible()
-      const label = drawer.locator('.card-subscribers .card-row-label')
-      await expect(label).toHaveText(LABEL[locale])
-      const names = line.locator('.card-subscriber')
-      // The holder's own spelling: the client, then the start of the session.
-      await expect(names).toHaveText(['codex · 019a3c2e-5b7d'])
-      // Its hint is what the line does not say, the session's whole id, never the name again.
-      await expect(names.first()).toHaveAttribute('data-tooltip', ONE)
+    for (const waiting of [false, true])
+      test(`${at}, ${waiting ? 'waiting' : 'ordinary'}: one follower stands under the holder on the head's left edge`, async ({
+        page,
+      }) => {
+        const drawer = await openCard(page, locale, { width, waiting }, [follower(ONE, ONE_LABEL)])
+        const line = drawer.locator('.card-subscriber-list')
+        await expect(line).toBeVisible()
+        const label = drawer.locator('.card-subscribers .card-row-label')
+        await expect(label).toHaveText(LABEL[locale])
+        const names = line.locator('.card-subscriber')
+        // The holder's own spelling: the client, then the start of the session.
+        await expect(names).toHaveText(['codex · 019a3c2e-5b7d'])
+        // Its hint is what the line does not say, the session's whole id, never the name again.
+        await expect(names.first()).toHaveAttribute('data-tooltip', ONE)
 
-      const block = await box(drawer.locator('.card-facts-block'))
-      const [holderWords] = await drawnLines(drawer.locator('.card-holder-label'))
-      const [labelWords] = await drawnLines(label)
-      // The drawn words, not the boxes: both names start where the head's column starts.
-      expect(labelWords.left, `${at}: the name against the holder's`).toBeCloseTo(
-        holderWords.left,
-        0,
-      )
-      expect(labelWords.left, `${at}: the name against the column`).toBeCloseTo(block.x, 0)
-      // Under the holder's row, which follows the labels' in the registry's order.
-      const holder = await box(drawer.locator('.card-holder-value'))
-      const labels = await box(drawer.locator('.card-labels'))
-      expect(labelWords.top).toBeGreaterThanOrEqual(holder.bottom - 1)
-      expect(holder.y).toBeGreaterThan(labels.bottom)
-      // The followers and their name share a line, the followers on the values' edge.
-      const [nameWords] = await drawnLines(names.first())
-      expect(Math.abs(nameWords.top - labelWords.top)).toBeLessThanOrEqual(1.5)
-      expect(nameWords.left, `${at}: the names against the values`).toBeCloseTo(holder.x, 0)
-      expect(await surround(line)).toEqual(BARE)
-      expect(await surround(names.first())).toEqual(BARE)
-    })
+        const block = await box(drawer.locator('.card-facts-block'))
+        const [holderWords] = await drawnLines(drawer.locator('.card-holder-label'))
+        const [labelWords] = await drawnLines(label)
+        // The drawn words, not the boxes: both names start where the head's column starts.
+        expect(labelWords.left, `${at}: the name against the holder's`).toBeCloseTo(
+          holderWords.left,
+          0,
+        )
+        expect(labelWords.left, `${at}: the name against the column`).toBeCloseTo(block.x, 0)
+        // Only a blocker brings the holder and subscribers ahead of priority and labels.
+        const holder = await box(drawer.locator('.card-holder-value'))
+        const labels = await box(drawer.locator('.card-labels'))
+        expect(labelWords.top).toBeGreaterThanOrEqual(holder.bottom - 1)
+        expect(labelWords.bottom < labels.y).toBe(waiting)
+        expect(holder.y > labels.bottom).toBe(!waiting)
+        // The followers and their name share a line, the followers on the values' edge.
+        const [nameWords] = await drawnLines(names.first())
+        expect(Math.abs(nameWords.top - labelWords.top)).toBeLessThanOrEqual(1.5)
+        expect(nameWords.left, `${at}: the names against the values`).toBeCloseTo(holder.x, 0)
+        expect(await surround(line)).toEqual(BARE)
+        expect(await surround(names.first())).toEqual(BARE)
+      })
 
     // The holder following its own item is already named on the row above.
     for (const [who, followers] of [
@@ -157,7 +168,7 @@ for (const locale of ['ru', 'en'] as const)
       ],
     ] as const)
       test(`${at}: where ${who}, there is no line and no room for one`, async ({ page }) => {
-        const drawer = await openCard(page, locale, width, [...followers])
+        const drawer = await openCard(page, locale, { width }, [...followers])
         await expect(drawer.locator('.card-holder-value')).toBeVisible()
         await expect(drawer.locator('.card-subscribers')).toHaveCount(0)
         const holder = await box(drawer.locator('.card-holder-value'))
@@ -185,7 +196,7 @@ test('a subscriber is named by its label, and the holder among them by it too', 
   page,
 }) => {
   const digest = 'codex agent 3f2a9c4e1b7d6a05 (session 0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e)'
-  const drawer = await openCard(page, 'en', 1280, [
+  const drawer = await openCard(page, 'en', { width: 1280 }, [
     follower(IN_VSCODE, `claude (session ${IN_VSCODE})`, 'gemini-cli'),
     follower(ONE, ONE_LABEL, 'gemini-cli'),
     follower('0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e', digest, 'codex', 'a'.repeat(60)),
@@ -323,7 +334,7 @@ for (const locale of ['ru', 'en'] as const)
     test(`${at}: a name that fits a line moves to it whole, a wider one wraps at its words`, async ({
       page,
     }) => {
-      const drawer = await openCard(page, locale, width, MIXED)
+      const drawer = await openCard(page, locale, { width }, MIXED)
       const line = drawer.locator('.card-subscriber-list')
       await expect(line.locator('.card-subscriber')).toHaveCount(5)
       const names = await namesOf(line)

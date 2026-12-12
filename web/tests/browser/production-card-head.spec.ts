@@ -24,6 +24,8 @@ const REFUSAL =
 
 const ownCard = (read: Record<string, unknown>) => ({
   ...read,
+  // No incoming blocker here: the action and Tab sequence follow the regular fact order.
+  links: [],
   claim_ref: 'user',
   claim: null,
   claim_state: 'unconfirmed',
@@ -427,7 +429,9 @@ for (const width of [1440, 390]) {
         value: row.querySelector('.card-row-value')?.getBoundingClientRect().width ?? 0,
       })),
     )
-    expect(rows.map(({ fact }) => fact)).toEqual(['priority', 'state', 'labels', 'holder'])
+    // The long read still waits for another task. The reason and the holder lead the facts.
+    await expect(drawer.locator('[data-hindrance="link"]')).toContainText('MAIN-265')
+    expect(rows.map(({ fact }) => fact)).toEqual(['state', 'holder', 'priority', 'labels'])
     for (const { fact, value } of rows) expect(value, `the ${fact} row's value`).toBeGreaterThan(0)
   })
 }
