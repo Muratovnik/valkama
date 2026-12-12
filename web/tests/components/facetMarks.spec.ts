@@ -362,7 +362,7 @@ describe("a tile's executor", () => {
     [
       { state: 'held' },
       'session-sign-held',
-      'Held by claude · 5937aa01-1234 · work detected on other cards',
+      'Held by claude · 5937aa01-1234 · session active, no work detected on this card',
     ],
   ])('draws %o as its client and the session’s sign, named in words', (live, sign, words) => {
     const wrapper = executor(live)
