@@ -631,10 +631,12 @@ class DesktopAppProcessTests(LinkedStoreCase):
         self.release = self.local / "release"
         self.child = self.local / "child.py"
         self.child.write_text(
-            "import json, os, sys, time\n"
+            "import ctypes, json, os, sys, time\n"
             "report, release = sys.argv[1:3]\n"
             "with open(report + '.tmp', 'w', encoding='utf-8') as out:\n"
             "    json.dump({'argv': sys.argv[3:], 'cwd': os.getcwd(),\n"
+            "               'pid': os.getpid(),\n"
+            "               'console': bool(ctypes.windll.kernel32.GetConsoleWindow()),\n"
             "               'run_as_node': os.environ.get('ELECTRON_RUN_AS_NODE'),\n"
             "               'port': os.environ.get('VALKAMA_PORT')}, out)\n"
             "os.replace(report + '.tmp', report)\n"
@@ -656,8 +658,12 @@ class DesktopAppProcessTests(LinkedStoreCase):
         real_start = processes.start_detached
 
         def start_child_instead(argv: list[str], **options: Any) -> int:
-            command = [sys.executable, str(self.child), str(self.report), str(self.release)]
+            # A Windows venv redirector starts another console interpreter without
+            # DETACHED_PROCESS. Run the stand-in directly, as the real GUI app runs.
+            python = getattr(sys, "_base_executable", sys.executable)
+            command = [python, str(self.child), str(self.report), str(self.release)]
             pid = real_start([*command, *argv[1:]], **options)
+            self.child_pid = pid
             self.addCleanup(self.let_child_finish, _winapi.OpenProcess(SYNCHRONIZE, False, pid))
             return pid
 
@@ -684,6 +690,8 @@ class DesktopAppProcessTests(LinkedStoreCase):
         while not self.report.exists() and time.monotonic() < deadline:
             time.sleep(0.05)
         seen = json.loads(self.report.read_text(encoding="utf-8"))
+        self.assertEqual(self.child_pid, seen["pid"])
+        self.assertFalse(seen["console"])
         self.assertEqual([f"--open-path={route.getheader('Location')}"], seen["argv"])
         self.assertIsNone(seen["run_as_node"])
         self.assertEqual(str(self.server.server_port), seen["port"])
