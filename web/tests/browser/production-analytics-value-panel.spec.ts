@@ -11,6 +11,8 @@
  * with a modifier on a task is the browser's. «All N» opens every value of the section, found by
  * name, each opening its own panel in its place. Each run prints what it measured.
  */
+import { readFile } from 'node:fs/promises'
+
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
@@ -19,67 +21,15 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { messages } from '@/shared/i18n/index.ts'
 import { DRAWER_DEFAULT_WIDTH, DRAWER_NARROW_BREAKPOINT } from '@/shared/lib/shellLayout.ts'
 
-import { noTask, task, unknownTask, value } from '../fixtures/analytics.ts'
-import type { TimedStretch } from '../fixtures/analytics.ts'
-import { NIGHT_GROUP as NIGHT, WORK_GROUP as WORK } from '../fixtures/quotaSpent.ts'
+import { task } from '../fixtures/analytics.ts'
 import { NARROW_FRAME, pageAt, record, serve, serveTask, shortfalls } from './analyticsPage.ts'
+import { IMPORT, IMPORT_NAME, TASKS, VALUES, WORLD } from './analyticsPanelUsage.ts'
 import { drawLined } from './drawnViews.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { globalScope, workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
 type Locale = 'en' | 'ru'
-
-const on = (day: number) => new Date(2026, 10, day, 10)
-
-/** The task the backend holds, whose card opens, under two models and two accounts. */
-const IMPORT = task(264, workItem.title)
-const IMPORT_NAME = `MAIN-264 ${workItem.title}`
-
-/**
- * This week: the task above, thirteen more under model-b, so the section's list leaves some to
- * «All N», work with no task and work nobody can place; the task again the week before. Sixteen
- * values in all: fourteen tasks, no task and unknown work.
- */
-const WORLD: TimedStretch[] = [
-  {
-    at: on(10),
-    group: { work_item: IMPORT, model: value('model-a'), ...WORK },
-    spend: { seconds: 7200, tokens: 2_000_000, cost: 20 },
-  },
-  {
-    at: on(9),
-    group: { work_item: IMPORT, model: value('model-b'), ...NIGHT },
-    spend: { seconds: 3600, tokens: 800_000, cost: 8 },
-  },
-  ...Array.from({ length: 13 }, (_, index) => ({
-    at: on(9 + (index % 3)),
-    group: {
-      work_item: task(index + 2, `Write the release notes, part ${index + 1}`),
-      model: value('model-b'),
-      ...(index % 2 ? WORK : NIGHT),
-    },
-    spend: { seconds: 1800 + index * 60, tokens: 100_000, cost: 1 },
-  })),
-  {
-    at: on(9),
-    group: { work_item: noTask, model: value('model-a'), ...WORK },
-    spend: { seconds: 5400, tokens: 300_000, cost: 3 },
-  },
-  {
-    at: on(11),
-    group: { work_item: unknownTask, model: { id: null, unknown: true } },
-    spend: { seconds: 900, tokens: 10_000, cost: 1 },
-  },
-  {
-    at: on(2),
-    group: { work_item: IMPORT, model: value('model-a'), ...WORK },
-    spend: { seconds: 3600, tokens: 500_000, cost: 5 },
-  },
-]
-const VALUES = 16
-/** The values «All N» counts, as the rail's tile does: the fourteen tasks, no row apart. */
-const TASKS = 14
 
 const path = (page: Page) => page.url().slice(new URL(page.url()).origin.length)
 
@@ -469,6 +419,46 @@ test('in Russian, work with no task opens a panel with no card, and «Добав
   await expect(page.locator('.analytics-bar-chips [data-filter-chip]')).toHaveText([
     'Задача: Без задачи',
   ])
+})
+
+/** In this fixture, the task reference precedes the title, whose only comma is in «notes, part». */
+async function downloadedTasks(page: Page, panel: Locator) {
+  const offered = page.waitForEvent('download')
+  await panel.getByRole('button', { name: 'Download CSV' }).click()
+  const download = await offered
+  const file = await readFile(await download.path(), 'utf8')
+  return file
+    .trimEnd()
+    .split('\r\n')
+    .slice(1)
+    .map((line) => [line.split(',')[2], line.match(/,category,(\d+),/u)?.[1]])
+}
+
+test('«All N» downloads just the matches and restores the entire file when the search clears', async ({
+  page,
+}) => {
+  await serve(page, WORLD)
+  const bars = await openList(page, 1440, { by: 'work_item' })
+  await bars.locator('[data-all]').click()
+  const panel = await panelNamed(page, 'Details: Task: every value')
+  const input = panel.getByRole('textbox', { name: 'Find by name' })
+  await input.fill('part 1')
+  await expect(panel.locator('[data-detail="all"] tbody').getByRole('row')).toHaveCount(5)
+  expect(await downloadedTasks(page, panel)).toEqual([
+    ['MAIN-14', '2520'],
+    ['MAIN-13', '2460'],
+    ['MAIN-12', '2400'],
+    ['MAIN-11', '2340'],
+    ['MAIN-2', '1800'],
+  ])
+  await input.fill('part 13')
+  expect(await downloadedTasks(page, panel)).toEqual([['MAIN-14', '2520']])
+  await input.fill('no matching title')
+  await expect(panel.getByRole('button', { name: 'Download CSV' })).toBeDisabled()
+  await input.clear()
+  const all = await downloadedTasks(page, panel)
+  expect(all).toHaveLength(VALUES)
+  expect(all).toContainEqual(['MAIN-264', '10800'])
 })
 
 test('«All N» opens every value of the section, found by its name, and a value pressed there opens its own panel in its place, which Back returns from', async ({

@@ -17,7 +17,11 @@ import { fileURLToPath } from 'node:url'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { contextComposition, LISTING_SHOWN } from '@/pages/analytics/utils/contextLines.ts'
+import {
+  contextComposition,
+  LISTING_SHOWN,
+  observedSkills,
+} from '@/pages/analytics/utils/contextLines.ts'
 import type { ContextFigures, ContextLine } from '@/pages/analytics/utils/contextLines.ts'
 
 import { fetchContextUsage, validateContextAnswer } from '@/shared/api/analyticsContextApi.ts'
@@ -216,6 +220,48 @@ describe('the listing’s shares past the first five', () => {
     expect(rest[0]?.count).toBe(2)
     expect(rest[0]?.figures.tokens).toBe(2 * (shares[0]?.figures.tokens ?? Number.NaN))
     expect(rest[0]?.share).toBeCloseTo(2 / (LISTING_SHOWN + 2))
+  })
+})
+
+describe('skill listing, loads and activity', () => {
+  it('keeps the three token totals and the listing share separate', () => {
+    const skill = observedSkills(validateContextAnswer(answer)).get('release-notes')
+    expect(skill).toMatchObject({
+      listing: { tokens: 230, share: 0.5 },
+      load: { tokens: 240, count: 1 },
+      window: { tokens: 1590, count: 3 },
+    })
+  })
+
+  it('counts unnamed listing tokens and preserves zero and unknown shares', () => {
+    const usage = validateContextAnswer(answer)
+    const [sample] = usage.listing
+    if (!sample) throw new Error('The made-up context needs a listing share')
+    usage.listing = [
+      { skill: 'dominant', count: 99_998, share: 1 },
+      { skill: 'tiny', count: 1, share: 0 },
+      { skill: null, count: 1, share: 0 },
+      { skill: 'zero', count: 0, share: 0 },
+      { skill: 'unknown-share', count: 0, share: null },
+    ].map(({ skill, count, share }) => ({
+      ...sample,
+      skill,
+      share,
+      tokens: { ...sample.tokens, input: count, cache_write_5m: 0, cached_read: 0 },
+    }))
+    const watched = observedSkills(usage)
+    const tree = contextComposition(usage).lines
+    for (const [skill, share] of [
+      ['dominant', 0.99998],
+      ['tiny', 0.00001],
+      ['zero', 0],
+      ['unknown-share', null],
+    ] as const) {
+      expect(watched.get(skill)?.listing?.share).toBe(share)
+      expect(tree.find((line) => line.role === 'share' && line.subject === skill)?.share).toBe(
+        share,
+      )
+    }
   })
 })
 

@@ -879,7 +879,11 @@ def _window(
         # A report made current says so itself; only selecting an old one is news.
         if action not in KINDS or (action == "summarized" and int(row[4]) in reports):
             continue
-        found.append(((int(row[4]), 2, int(row[0])), _event_entry(conn, row, work_item_id)))
+        entry = _event_entry(conn, row, work_item_id)
+        # An addressed request goes through tree_since to the requested session only.
+        # It is never general news or words waiting for a future holder.
+        if entry.get("addressee") is None:
+            found.append(((int(row[4]), 2, int(row[0])), entry))
     return [(order[0], entry) for order, entry in sorted(found, key=lambda pair: pair[0])]
 
 

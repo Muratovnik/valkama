@@ -1,15 +1,28 @@
 /**
- * The writes that close work or put it off from a card: put off until a day or a card's close,
- * cancel with a reason, cancel a goal or a stage with the list of what it closes, and confirm the
- * close of one that awaits confirmation.
+ * Read what a goal's or stage's cancellation would close, and submit the writes that close
+ * work or put it off from a card.
  *
- * Each answers with nothing a card reads: the card reads its item again after any of them, and
+ * The writes answer with nothing a card reads: the card reads its item again after any of them, and
  * their answers carry fields of a write (`cancelled`, `released` as a list, `brought_back`)
  * that the record's own read does not. A refusal comes as the planning boundary throws it, a
  * cancel whose list is not confirmed as `CancelListError` with that list.
  */
 
-import { write } from '@/shared/api/planningApi.ts'
+import type { CancelList } from '@/shared/api/inputRequestAction.ts'
+import { cancelListSchema } from '@/shared/api/inputRequestAction.ts'
+import { request, write } from '@/shared/api/planningApi.ts'
+
+/** What would close or be unblocked, even when the goal or stage has nothing open under it. */
+export async function fetchCancelPreview(id: string): Promise<CancelList> {
+  const query = new URLSearchParams({ id })
+  const payload = await request(`/api/planning/work-item/cancel-preview?${query}`, {
+    cache: 'no-store',
+  })
+  const parsed = cancelListSchema.safeParse(payload)
+  if (!parsed.success)
+    throw Object.assign(new Error('Invalid cancel preview'), { code: 'contract_invalid' })
+  return parsed.data
+}
 
 /**
  * Put work off until `until`, a day such as `2026-12-01` or the reference of the open card whose
@@ -40,10 +53,16 @@ export async function cancelWorkItem(input: {
   state: string
   summary: ClosingSummary
   cancels?: string
+  expectedRevision?: number
   reason?: string
 }): Promise<void> {
-  const { id, summary, ...transition } = input
-  await write('/api/planning/work-item/apply', { id, summary, transition })
+  const { id, summary, expectedRevision, ...transition } = input
+  await write('/api/planning/work-item/apply', {
+    id,
+    summary,
+    expected_revision: expectedRevision,
+    transition,
+  })
 }
 
 /**

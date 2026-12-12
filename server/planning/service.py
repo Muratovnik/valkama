@@ -2526,6 +2526,17 @@ def _transition(
     current = read_model.state_by_id(conn, str(row["state_id"]))
     target = _destination(conn, row, states.resolve(conn, str(row["workflow_id"]), state))
     cancel = target["category"] == "cancelled" and current["category"] != "cancelled"
+    confirms_preview = (
+        gated
+        and calls.by_person()
+        and cancels is not None
+        and row["kind"] == model.CONTAINER_KIND
+        and target["category"] == "cancelled"
+    )
+    if confirms_preview and current["is_terminal"]:
+        raise model.WorkflowGuardError(
+            f"[transition] {read_model.reference(conn, row)} was already closed"
+        )
     followed = _following(conn, row, following, cancel)
     gate = _cancel_point(conn, row, followed) if gated and cancel else None
     opened = target["category"] == model.SERVICE_CATEGORY
@@ -2563,7 +2574,9 @@ def _transition(
     refusals = [finding for finding in refusals if finding[0] not in spared]
     transitions.refuse(refusals, force)
     # Past every other refusal, so the list it hands over is the last thing in the way.
-    cancelling = _cancel_listing(conn, row, current, target, cancels)
+    cancelling = _cancel_listing(
+        conn, row, current, target, cancels, confirms_preview=confirms_preview
+    )
     if gate is not None and (gate.mode == participation.HUMAN or gate.busy):
         # Checked as the cancel would be made now, it is the owner's to make, or the
         # sessions' whose work it ends to hear first: it waits.
@@ -3273,16 +3286,17 @@ def _cancel_listing(
     current: sqlite3.Row,
     target: sqlite3.Row,
     cancels: object,
+    *,
+    confirms_preview: bool,
 ) -> _Cancelling | None:
     """The list a cancel of a goal or stage closes, once `cancels` confirms it; else None.
 
     A goal or stage with open work under it is refused with the list until `cancels`
     is the token of the list the server builds now: none sent, or one of a list that
     changed since, and the refusal hands over the list as it stands. One with nothing
-    open under it is cancelled alone, as a task is, and a token sent for it confirms
-    a list that has emptied. An item under it whose workflow cannot be cancelled from
-    where it stands refuses the whole cancel, before any list is handed over. Sent
-    with any other move, `cancels` is refused rather than dropped.
+    open under it can be cancelled alone. A direct confirmation of a browser preview
+    must match even if the list has emptied. An item under it that cannot be cancelled
+    from where it stands refuses the whole cancel. Other moves refuse `cancels`.
     """
 
     cancelling = (
@@ -3301,6 +3315,10 @@ def _cancel_listing(
     sent = None if cancels is None else model.text_field(cancels, "cancels", limit=CANCELS_LIMIT)
     listing = closing.cancel_list(conn, row)
     if listing is None:
+        if confirms_preview:
+            empty = closing.empty_cancel_list(conn, row)
+            if sent != empty.token:
+                raise empty.refusal(stale=True)
         return None
     targets = []
     for found in listing.rows:

@@ -1,6 +1,8 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { shot } from './boardPage.ts'
+import { settledBox } from './editorPage.ts'
 import { openCard, openedLinks } from './openSessionPage.ts'
 import { workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
@@ -12,7 +14,7 @@ const sampleOutput = [
   ...Array.from({ length: 200 }, (_, index) => `Line ${index}`),
 ].join('\n')
 
-async function transcriptFixture(page: Page) {
+async function transcriptFixture(page: Page, navigation = false) {
   const calls: URLSearchParams[] = []
   await page.route('**/api/modules/planning/search?*', (route) =>
     route.fulfill({
@@ -68,8 +70,20 @@ async function transcriptFixture(page: Page) {
       text: index === 0 ? 'Long example. '.repeat(180) : `Fictional message ${index}`,
     }))
     let entries: object[] = [...messages, call, result, child]
+    if (navigation) {
+      entries = [
+        { id: 'question', kind: 'user', text: 'Which check failed?' },
+        { id: 'old', kind: 'result', status: 'error', name: 'Previous error' },
+        { ...result, id: 'failed', status: 'error', name: 'Check the title' },
+        ...messages.map((item) => ({ ...item, kind: 'assistant' })),
+        call,
+        result,
+        child,
+      ]
+    }
     if (params.get('agent_id'))
       entries = [
+        ...(navigation ? [{ id: 'check', kind: 'user', text: 'Which files changed?' }] : []),
         { id: 'review', kind: 'assistant', text: '**Fictional child response** with `code`.' },
       ]
     else if (params.has('before'))
@@ -92,7 +106,7 @@ async function transcriptFixture(page: Page) {
             entries,
             before: params.has('before') || params.has('agent_id') ? null : 'preceding',
             after: params.get('after') === 'following' ? 'more' : 'following',
-            live: !params.has('agent_id') && !params.has('after'),
+            live: !navigation && !params.has('agent_id') && !params.has('after'),
             has_newer: params.get('after') === 'following',
             skipped: 0,
           },
@@ -112,6 +126,12 @@ const conversations = [
     child: 'Read subagent transcript',
     parent: 'Back to parent conversation',
     agents: 'Agents 3',
+    navigate: 'Jump within conversation',
+    loaded: 'In loaded entries',
+    user: 'Last user message',
+    error: 'Last tool error',
+    assistant: 'Last assistant message',
+    back: 'Back to reading position',
   },
   {
     locale: 'ru' as const,
@@ -123,8 +143,74 @@ const conversations = [
     child: 'Читать переписку субагента',
     parent: 'К разговору родительской сессии',
     agents: /Агент.*3/u,
+    navigate: 'Перейти в переписке',
+    loaded: 'Среди загруженных записей',
+    user: 'Последнее сообщение пользователя',
+    error: 'Последняя ошибка инструмента',
+    assistant: 'Последний ответ ассистента',
+    back: 'Вернуться к месту чтения',
   },
 ]
+
+for (const setup of conversations) {
+  const width = setup.locale === 'ru' ? 390 : 1280
+
+  test(`jump to a loaded message or failed tool and back across a prepend at ${width}`, async ({
+    page,
+  }, info) => {
+    await openCard(page, { ...setup, width })
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 720 })
+    const calls = await transcriptFixture(page, true)
+    await page.getByRole('tab', { name: setup.agents }).click()
+    await page.locator('.drawer .agents').getByRole('button', { name: setup.read }).first().click()
+    const panel = page.getByRole('dialog', { name: setup.panel })
+    const trigger = panel.getByRole('button', { name: setup.navigate })
+    const item = (name: string) => page.getByRole('menuitem', { name, exact: true })
+    const row = (text: string) => panel.getByRole('listitem').filter({ hasText: text })
+    const tail = panel.getByRole('button', { name: setup.child })
+    await expect(tail).toBeInViewport()
+    const reading = row('Fictional message 12')
+    await reading.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    const start = await settledBox(reading)
+    const distance = () =>
+      reading.evaluate((entry, y) => Math.abs(entry.getBoundingClientRect().top - y), start.y)
+    await expect(tail).not.toBeInViewport()
+    await trigger.press('Enter')
+    await expect(page.getByText(setup.loaded, { exact: true })).toBeVisible()
+    await expect(item(setup.back)).toBeDisabled()
+    await expect(item(setup.error)).toBeInViewport()
+    await page.screenshot(shot(info, `jumps-${width}.png`))
+    await item(setup.user).press('Enter')
+    await expect(row('Fictional earlier page')).toBeAttached()
+    await expect(row('Which check failed?')).toBeFocused()
+    await expect(row('Which check failed?')).toBeInViewport()
+    await trigger.click()
+    await item(setup.error).click()
+    await expect(row('Check the title')).toBeFocused()
+    await expect(row('Check the title')).toBeInViewport()
+    expect(calls.filter((query) => query.has('detail'))).toHaveLength(0)
+    await trigger.click()
+    await item(setup.assistant).click()
+    await expect(row('Fictional message 26')).toBeFocused()
+    await tail.click()
+    await expect(panel.getByText('Fictional child response')).toBeVisible()
+    await trigger.click()
+    await expect(item(setup.error)).toBeDisabled()
+    await expect(item(setup.back)).toBeDisabled()
+    await item(setup.user).click()
+    await expect(row('Which files changed?')).toBeFocused()
+    await panel.getByRole('button', { name: setup.parent }).click()
+    await expect.poll(distance).toBeGreaterThan(100)
+    await trigger.press('Enter')
+    await item(setup.back).press('Enter')
+    await expect.poll(distance).toBeLessThan(2)
+    await trigger.click()
+    await expect(item(setup.back)).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
+    await expect(panel).toBeVisible()
+  })
+}
 
 for (const setup of conversations.flatMap((labels) =>
   [390, 1024, 1280, 1440].map((width) => ({ ...labels, width })),
@@ -146,6 +232,11 @@ for (const setup of conversations.flatMap((labels) =>
     expect(dialogBox?.width).toBeGreaterThan(Math.min(setup.width * 0.9, 800))
     expect(dialogBox?.height).toBeGreaterThan((viewport?.height ?? 0) * 0.8)
     await expect(panel.getByRole('listitem')).toHaveCount(30)
+    const navigate = panel.getByRole('button', { name: setup.navigate })
+    await navigate.click()
+    await expect(page.getByRole('menuitem', { name: setup.error })).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(navigate).toBeFocused()
     const open = panel.getByRole('button', { name: setup.destination, exact: true })
     await expect(open).toHaveText('')
     const heading = panel.getByRole('heading', { name: setup.panel })

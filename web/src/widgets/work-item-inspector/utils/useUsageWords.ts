@@ -60,8 +60,9 @@ export function useUsageWords() {
    */
   function cost(usd: number | null, incomplete = false): string {
     if (usd === null) return ''
-    if (usd > 0 && usd < LEAST_COST) return `<\u{A0}${money(LEAST_COST)}`
-    return `${ESTIMATE}${money(usd)}${incomplete ? INCOMPLETE : ''}`
+    const amount =
+      usd > 0 && usd < LEAST_COST ? `<\u{A0}${money(LEAST_COST)}` : `${ESTIMATE}${money(usd)}`
+    return `${amount}${incomplete ? INCOMPLETE : ''}`
   }
 
   /** Percentage points, not a ratio. A share that rounds to an endpoint must not look
@@ -78,12 +79,14 @@ export function useUsageWords() {
     return `${kind === 'quota' ? ESTIMATE : ''}${formatter.format(points / 100)}`
   }
 
+  function tokenCount(count: number) {
+    return t('workItem.usage.tokens', { count: compact(count) }, Math.min(count, COMPACT_FROM))
+  }
+
   /** The tokens processed anew with their word; empty when no request reported any. */
   function tokens(spent: UsageTokens): string {
     const anew = tokensAnew(spent)
-    return anew
-      ? t('workItem.usage.tokens', { count: compact(anew) }, Math.min(anew, COMPACT_FROM))
-      : ''
+    return anew ? tokenCount(anew) : ''
   }
 
   /** The tokens processed anew alone, for a place that already names them. */
@@ -171,6 +174,7 @@ export function useUsageWords() {
     sideBySide,
     span,
     time,
+    tokenCount,
     tokenFigure,
     tokens,
     usagePercent,

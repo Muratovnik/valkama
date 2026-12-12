@@ -142,39 +142,46 @@ const row = (n: number, title: string, holder: string[], state = 'Dev') => ({
   holder,
 })
 
-/** The refusal a goal's cancel answers with until `cancels` is this list's token, as worded. */
-export const cancelList = (token: string, cancels: ReturnType<typeof row>[]) => ({
+const remaining = Array.from({ length: 10 }, (_, index) =>
+  row(300 + index, `Review the deployment configuration for channel ${index + 1}`, []),
+)
+const dependents = [
+  {
+    reference: 'MAIN-280',
+    title: 'Release notes',
+    kind: 'task',
+    waits_on: 'MAIN-272',
+    how: 'blocks',
+  },
+]
+
+/** The long list as the window first reads it. */
+export const FIRST_LIST = {
+  cancels: [
+    row(272, 'Tray delivery', ['worker-a']),
+    row(273, 'Retry after a lost connection', [], 'Backlog'),
+    ...remaining,
+  ],
+  dependents,
+  list_token: '0123456789abcdef',
+}
+
+/** The refusal once a holder changed on one row and a task was filed under the goal. */
+export const CHANGED_LIST = {
   error: {
     code: 'cancel_list',
-    message:
-      `transition: [cancel_list] MAIN-264 has ${cancels.length} open item(s) under it, and` +
-      ' cancelling it cancels them all: read the list, then send the same transition with' +
-      ` cancels set to list_token ${token}`,
-    cancels,
-    dependents: [
-      {
-        reference: 'MAIN-280',
-        title: 'Release notes',
-        kind: 'task',
-        waits_on: 'MAIN-272',
-        how: 'blocks',
-      },
+    message: 'transition: [cancel_list] the work under MAIN-264 changed since that list_token',
+    cancels: [
+      row(272, 'Tray delivery', ['worker-b']),
+      row(273, 'Retry after a lost connection', [], 'Backlog'),
+      row(274, 'Alert sound settings', []),
+      ...remaining,
     ],
-    list_token: token,
+    dependents,
+    list_token: 'fedcba9876543210',
     step: STEP,
   },
-})
-/** The list as the window first reads it. */
-export const FIRST_LIST = cancelList('0123456789abcdef', [
-  row(272, 'Tray delivery', ['worker-a']),
-  row(273, 'Retry after a lost connection', [], 'Backlog'),
-])
-/** The list once a holder changed on one row and a task was filed under the goal. */
-export const CHANGED_LIST = cancelList('fedcba9876543210', [
-  row(272, 'Tray delivery', ['worker-b']),
-  row(273, 'Retry after a lost connection', [], 'Backlog'),
-  row(274, 'Alert sound settings', []),
-])
+}
 
 export const routes: DrivenRoutes[] = [
   backendRoutes('{ space: closingSpace }', { space: closingSpace }),

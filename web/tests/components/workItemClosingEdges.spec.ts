@@ -12,6 +12,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import CancelGoalDialog from '@/features/work-item-closing/CancelGoalDialog.vue'
+import CancelReasonStrip from '@/features/work-item-closing/CancelReasonStrip.vue'
 import ConfirmCloseDialog from '@/features/work-item-closing/ConfirmCloseDialog.vue'
 import DeferDialog from '@/features/work-item-closing/DeferDialog.vue'
 
@@ -144,36 +145,21 @@ describe('a goal confirmed while work opened under it', () => {
   })
 })
 
+const PREVIEW = '/api/planning/work-item/cancel-preview'
+const APPLY = '/api/planning/work-item/apply'
+const { cancels, dependents, list_token } = cancelRefused.error
+const cancelPreview = { cancels, dependents, list_token }
+
 describe("a goal's cancel whose list could not be read", () => {
   it('leaves the press with nothing to send and reads the list again on Retry', async () => {
     let reads = 0
+    const empty = { cancels: [], dependents: [], list_token: '0123456789abcdef' }
     const sent = serve({
-      '/api/planning/work-item/apply': () => {
+      [PREVIEW]: () => {
         reads += 1
-        return reads === 1
-          ? new Response('', { status: 503 })
-          : json(
-              {
-                error: {
-                  code: 'cancel_list',
-                  message: 'Cancelling QA-1 closes 1 open item under it.',
-                  cancels: [
-                    {
-                      reference: 'QA-2',
-                      title: 'Tray',
-                      kind: 'task',
-                      state: { key: 'dev', name: 'Dev', category: 'active' },
-                      container_state: null,
-                      holder: [],
-                    },
-                  ],
-                  dependents: [],
-                  list_token: '0123456789abcdef',
-                },
-              },
-              409,
-            )
+        return reads === 1 ? new Response('', { status: 503 }) : json(empty)
       },
+      [APPLY]: () => json({}),
     })
     const wrapper = mountOf(CancelGoalDialog, {
       item: goal({ container_state: 'in_progress' }),
@@ -192,20 +178,48 @@ describe("a goal's cancel whose list could not be read", () => {
     expect(sent).toHaveLength(1)
 
     const retry = wrapper.findAll('button').find((button) => button.text() === 'Retry')
+    expect(retry).toBeDefined()
     await retry?.trigger('click')
     await flushPromises()
-    expect(sent).toHaveLength(2)
-    expect(sent[1].body?.transition).toEqual({ state: 'dropped', reason: 'The plan changed' })
+    expect(sent).toEqual([
+      { path: PREVIEW, body: null },
+      { path: PREVIEW, body: null },
+    ])
+    expect(wrapper.text()).toContain('Only this goal will be cancelled.')
+    expect(wrapper.get('button[type="submit"]').text()).toBe('Cancel goal')
     expect(wrapper.text()).not.toContain('What closes could not be read.')
-    expect(
-      wrapper.findAll('[data-reference]').map((row) => row.attributes('data-reference')),
-    ).toEqual(['QA-2'])
+    expect(wrapper.emitted('done')).toBeUndefined()
+
+    const keep = wrapper.findAll('button').findLast((button) => button.text() === 'Keep goal')
+    expect(keep).toBeDefined()
+    await keep?.trigger('click')
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(sent).toHaveLength(2)
+
+    wrapper.unmount()
+    const reopened = mountOf(CancelGoalDialog, {
+      item: goal({ container_state: 'in_progress' }),
+      state: 'dropped',
+    })
+    await flushPromises()
+    await reopened.get('form').trigger('submit')
+    expect(reopened.get('[role="alert"]').text()).toContain('Say why it is cancelled')
+    expect(sent.map(({ path }) => path)).toEqual([PREVIEW, PREVIEW, PREVIEW])
+    await reopened.get('textarea').setValue('The plan changed')
+    await reopened.get('form').trigger('submit')
+    await flushPromises()
+    expect(sent[3]).toMatchObject({
+      path: APPLY,
+      body: {
+        transition: { state: 'dropped', reason: 'The plan changed', cancels: empty.list_token },
+      },
+    })
+    expect(reopened.emitted('done')).toHaveLength(1)
   })
 
   it('says an answer it cannot read is one this build cannot read, and what to do', async () => {
     serve({
-      '/api/planning/work-item/apply': () =>
-        json({ error: { code: 'cancel_list', message: 'Cancelling QA-1', cancels: 'all' } }, 409),
+      [PREVIEW]: () => json({ ...cancelPreview, cancels: 'all' }),
     })
     const wrapper = mountOf(CancelGoalDialog, {
       item: goal({ container_state: 'in_progress' }),
@@ -220,12 +234,10 @@ describe("a goal's cancel whose list could not be read", () => {
   })
 
   it('says a cancel the connection lost in the catalogue’s words, under the list', async () => {
-    let calls = 0
-    serve({
-      '/api/planning/work-item/apply': () => {
-        calls += 1
-        if (calls > 1) throw new TypeError('Failed to fetch')
-        return json(cancelRefused, 409)
+    const sent = serve({
+      [PREVIEW]: () => json(cancelPreview),
+      [APPLY]: () => {
+        throw new TypeError('Failed to fetch')
       },
     })
     const wrapper = mountOf(CancelGoalDialog, {
@@ -236,7 +248,7 @@ describe("a goal's cancel whose list could not be read", () => {
     await flushPromises()
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(calls).toBe(2)
+    expect(sent.map(({ path }) => path)).toEqual([PREVIEW, APPLY])
     expect(wrapper.get('[role="alert"]').text()).toBe(
       'The local service did not complete the request.',
     )
@@ -245,10 +257,21 @@ describe("a goal's cancel whose list could not be read", () => {
 })
 
 describe("a goal's cancel as the real server refuses it", () => {
-  it('lists what closes and what waits on it from the refusal of its batch step', async () => {
-    // The server's own answer (`tests/test_web_contract_fixtures.py`): the batch names its step.
-    serve({
-      '/api/planning/work-item/apply': () => json(cancelRefused, 409),
+  it('keeps the reason and shows the new empty list from the refusal of its batch step', async () => {
+    const changed = {
+      error: {
+        ...cancelRefused.error,
+        cancels: [],
+        dependents: [],
+        list_token: '2222222222222222',
+      },
+    }
+    const sent = serve({
+      [PREVIEW]: () => json(cancelPreview),
+      [APPLY]: (body) =>
+        (body.transition as { cancels: string }).cancels === list_token
+          ? json(changed, 409)
+          : json({}),
     })
     const wrapper = mountOf(CancelGoalDialog, {
       item: goal({ reference: 'MAIN-31', container_state: 'in_progress' }),
@@ -261,7 +284,62 @@ describe("a goal's cancel as the real server refuses it", () => {
     ).toEqual(['MAIN-32', 'MAIN-33'])
     expect(wrapper.text()).toContain('waits on MAIN-32')
     expect(wrapper.get('button[type="submit"]').text()).toBe('Cancel 1 card')
+
+    await wrapper.get('textarea').setValue('The plan changed')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"].cancel-changed').text()).toContain('The list changed')
+    expect(wrapper.get('button[type="submit"]').text()).toBe('Cancel goal')
+    expect(wrapper.findAll('[data-reference]')).toHaveLength(0)
+    expect(wrapper.emitted('done')).toBeUndefined()
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(sent[2]).toMatchObject({
+      path: APPLY,
+      body: { transition: { cancels: changed.error.list_token, reason: 'The plan changed' } },
+    })
+    expect(wrapper.emitted('done')).toHaveLength(1)
   })
+})
+
+it('submits the revision shown before asking why an empty goal is cancelled', async () => {
+  const sent = serve({
+    [APPLY]: () =>
+      json(
+        {
+          error: {
+            code: 'revision_conflict',
+            message: 'work item is at revision 8, not 7',
+            expected: 7,
+            actual: 8,
+          },
+        },
+        409,
+      ),
+  })
+  const wrapper = mount(CancelReasonStrip, {
+    props: { item: goal({ revision: 7 }), state: { key: 'dropped', name: 'Dropped' } },
+    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+  })
+  await wrapper.get('textarea').setValue('No longer needed')
+  await wrapper.setProps({ item: goal({ revision: 8 }) })
+  await wrapper.get('button.confirm-go').trigger('click')
+  await flushPromises()
+
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toMatchObject({
+    path: APPLY,
+    body: {
+      id: 'QA-1',
+      expected_revision: 7,
+      transition: { state: 'dropped', reason: 'No longer needed' },
+    },
+  })
+  expect(wrapper.get('[role="alert"]').text()).toBe(
+    'The card changed. Reopen it before trying again.',
+  )
+  expect(wrapper.emitted('done')).toBeUndefined()
 })
 
 /** The space the card waits in, which the search answers for. */

@@ -40,6 +40,7 @@ import InspectorAgents from '@/widgets/work-item-inspector/components/InspectorA
 import InspectorChain from '@/widgets/work-item-inspector/components/InspectorChain.vue'
 import InspectorControls from '@/widgets/work-item-inspector/components/InspectorControls.vue'
 import InspectorExecution from '@/widgets/work-item-inspector/components/InspectorExecution.vue'
+import InspectorExecutorQuestions from '@/widgets/work-item-inspector/components/InspectorExecutorQuestions.vue'
 import InspectorFacts from '@/widgets/work-item-inspector/components/InspectorFacts.vue'
 import InspectorIdentity from '@/widgets/work-item-inspector/components/InspectorIdentity.vue'
 import InspectorMemory from '@/widgets/work-item-inspector/components/InspectorMemory.vue'
@@ -517,6 +518,15 @@ defineExpose({ close, openFrom })
             :tabs="tabs"
             :value="section"
           >
+            <InspectorExecutorQuestions
+              v-if="writable && target"
+              v-show="section === 'overview'"
+              :key="`${target.space_ref.data_scope_id}:${target.space_ref.space_key}:${payload.work_item_id}`"
+              :item="payload"
+              :target="target"
+              :refresh-token="refreshToken"
+              @refresh="load"
+            />
             <InspectorOverview
               v-show="section === 'overview'"
               ref="overview"

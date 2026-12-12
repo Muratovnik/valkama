@@ -31,7 +31,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
-const editing = ref(false)
+type EditSource = 'published' | 'draft'
+const editSource = ref<EditSource | null>(null)
+const editing = computed(() => editSource.value !== null)
 // Only an exact match lets a restored draft skip comparison, even after another reload.
 const revision = computed(() => String(props.item.revision))
 const compared = ref('')
@@ -43,13 +45,11 @@ const draft = ref('')
 const mentions = useCommentMentions(props, draft)
 const saved = useTabDraft(() => props.item.work_item_id, 'description')
 const recovered = ref(saved.read())
+let recoveryWrite: ReturnType<typeof saved.writeTracked>
+const cancelFailed = ref(false)
 function forget() {
   recovered.value = {}
   saved.forget()
-}
-function resume() {
-  draft.value = recovered.value.text ?? props.item.description
-  void edit(recovered.value.revision ?? '')
 }
 let seeded = ''
 watch(
@@ -58,8 +58,10 @@ watch(
     recovered.value = saved.read()
     draft.value = props.item.description
     seeded = props.item.description
-    editing.value = false
+    editSource.value = null
     previewing.value = false
+    recoveryWrite = undefined
+    cancelFailed.value = false
     mentions.forget()
   },
   { immediate: true },
@@ -75,9 +77,19 @@ const { pending, error, submit } = useInspectorMutation(
   () => props.item.work_item_id,
   () => props.reread(),
 )
+const editorError = computed(
+  () => error.value || (cancelFailed.value ? t('workItem.versions.storageError') : ''),
+)
 // An open editor whose text differs from what is saved is work a close would lose.
 useDraftSource('description', () => editing.value && draft.value !== props.item.description, {
-  save: () => saved.write({ text: draft.value, revision: compared.value }),
+  save: () => {
+    const value = { text: draft.value, revision: compared.value }
+    if (editSource.value !== 'published') return saved.write(value)
+    const written = saved.writeTracked(value, recoveryWrite)
+    if (!written) return false
+    recoveryWrite = written
+    return true
+  },
   forget,
 })
 const editLabel = computed(() =>
@@ -86,16 +98,23 @@ const editLabel = computed(() =>
 /** Edit what is written, or add the first words: the icon the action is drawn as. */
 const editGlyph = computed(() => (props.item.description ? 'edit' : 'plus'))
 /** The button that opened the editor is gone with it, so focus goes where the writing is. */
-async function edit(base: string) {
-  compared.value = base
-  editing.value = true
+async function edit(source: EditSource) {
+  if (source === 'draft') {
+    draft.value = recovered.value.text ?? props.item.description
+    compared.value = recovered.value.revision ?? ''
+  } else {
+    compared.value = revision.value
+  }
+  editSource.value = source
   await nextTick()
   editor.value?.focusAtTop()
 }
 /** The editor goes with focus inside it, and the button that opened it is back to take that. */
 function closeEditor() {
-  editing.value = false
+  editSource.value = null
   previewing.value = false
+  recoveryWrite = undefined
+  cancelFailed.value = false
   void nextTick(() => {
     const button = opener.value?.$el as HTMLElement | undefined
     if (document.activeElement === document.body) button?.focus({ preventScroll: true })
@@ -121,7 +140,14 @@ function save() {
   )
 }
 function cancel() {
-  forget()
+  if (editSource.value === 'draft') forget()
+  else if (recoveryWrite) {
+    if (!saved.undoWrite(recoveryWrite)) {
+      cancelFailed.value = true
+      return
+    }
+    recovered.value = saved.read()
+  }
   draft.value = props.item.description
   seeded = props.item.description
   mentions.forget()
@@ -153,7 +179,7 @@ const draftTitle = computed(() =>
           :size="size"
           :aria-label="editLabel"
           icon
-          @click="edit(revision)"
+          @click="edit('published')"
         >
           <VIcon :name="editGlyph" />
         </VButton>
@@ -187,7 +213,7 @@ const draftTitle = computed(() =>
         :rows="6"
         :maxlength="20000"
         :disabled="pending"
-        :error="error"
+        :error="editorError"
         hide-label
         @chose="mentions.chose"
         @submit="save"
@@ -246,7 +272,7 @@ const draftTitle = computed(() =>
       </p>
       <VButton
         size="compact"
-        @click="resume"
+        @click="edit('draft')"
         >{{ t('workItem.versions.resume') }}</VButton
       >
       <VButton

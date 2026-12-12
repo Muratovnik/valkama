@@ -23,24 +23,26 @@ import {
   cancelWorkItem,
   confirmWorkItemClose,
   deferWorkItem,
+  fetchCancelPreview,
 } from '@/shared/api/planningClosingApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 
-import { workItemFixture } from '../fixtures/workItem.ts'
+import { deferred, workItemFixture } from '../fixtures/workItem.ts'
 import { withSecurityBootstrap } from '../support/request.ts'
 
 vi.mock('@/shared/api/planningClosingApi.ts', () => ({
   cancelWorkItem: vi.fn(),
   confirmWorkItemClose: vi.fn(),
   deferWorkItem: vi.fn(),
+  fetchCancelPreview: vi.fn(),
 }))
 vi.mock('@/shared/api/planningGlobalSearchApi.ts', () => ({
   searchGlobalPlanningWorkItems: vi.fn(),
 }))
 
 const dialogStub = {
-  props: ['error', 'open', 'title'],
+  props: ['closeLabel', 'error', 'open', 'title'],
   emits: ['submit', 'close'],
   template:
     '<form v-if="open" @submit.prevent="$emit(\'submit\')"><h2>{{ title }}</h2><slot/><p role="alert">{{ error }}</p><slot name="footer"/></form>',
@@ -219,17 +221,11 @@ const cancelGoal = (locale = 'en') =>
 
 describe("a goal's cancel", () => {
   it('reads the list as it opens, closing nothing, and names the count on the press', async () => {
-    vi.mocked(cancelWorkItem).mockRejectedValue(
-      new CancelListError(listOf('t1', [row(2), row(3, ['worker-a'])])),
-    )
+    vi.mocked(fetchCancelPreview).mockResolvedValue(listOf('t1', [row(2), row(3, ['worker-a'])]))
     const wrapper = cancelGoal()
     await flushPromises()
-    expect(cancelWorkItem).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(cancelWorkItem).mock.calls[0][0]).toMatchObject({
-      id: 'QA-1',
-      state: 'dropped',
-      cancels: undefined,
-    })
+    expect(fetchCancelPreview).toHaveBeenCalledExactlyOnceWith('QA-1')
+    expect(cancelWorkItem).not.toHaveBeenCalled()
     expect(wrapper.findAll('.cancel-row[data-reference]').map((li) => li.text())).toEqual([
       expect.stringContaining('QA-2'),
       expect.stringContaining('QA-3'),
@@ -241,25 +237,30 @@ describe("a goal's cancel", () => {
   })
 
   it('asks again with the new list marked when it changed, and closes only the one confirmed', async () => {
-    vi.mocked(cancelWorkItem)
-      .mockRejectedValueOnce(new CancelListError(listOf('t1', [row(2), row(3, ['worker-a'])])))
-      .mockRejectedValueOnce(
-        new CancelListError(listOf('t2', [row(2), row(3, ['worker-b']), row(4)])),
-      )
-      .mockResolvedValueOnce()
+    vi.mocked(fetchCancelPreview).mockResolvedValue(listOf('t1', [row(2), row(3, ['worker-a'])]))
+    const response = deferred<void>()
+    vi.mocked(cancelWorkItem).mockReturnValueOnce(response.promise).mockResolvedValueOnce()
     const wrapper = cancelGoal()
     await flushPromises()
 
     // The press waits for the reason every card it closes keeps.
     await press(wrapper)
-    expect(cancelWorkItem).toHaveBeenCalledTimes(1)
+    expect(cancelWorkItem).not.toHaveBeenCalled()
     expect(wrapper.get('[role="alert"]').text()).toContain('Say why it is cancelled')
 
     await wrapper.get('.cancel-reason textarea').setValue('The plan changed')
     expect(wrapper.text()).not.toContain('Say why it is cancelled')
     await press(wrapper)
+    const frame = wrapper.getComponent(dialogStub)
+    expect(frame.props('closeLabel')).toBe('')
+    expect(wrapper.get('button[type="button"][disabled]').text()).toBe('Keep goal')
+    expect(submitButton(wrapper).text()).toBe('Cancelling…')
+    frame.vm.$emit('close')
+    expect(wrapper.emitted('close')).toBeUndefined()
+    response.reject(new CancelListError(listOf('t2', [row(2), row(3, ['worker-b']), row(4)])))
     await flushPromises()
-    expect(vi.mocked(cancelWorkItem).mock.calls[1][0]).toEqual({
+    expect(frame.props('closeLabel')).toBe('Keep goal')
+    expect(vi.mocked(cancelWorkItem).mock.calls[0][0]).toEqual({
       id: 'QA-1',
       state: 'dropped',
       cancels: 't1',
@@ -282,13 +283,13 @@ describe("a goal's cancel", () => {
 
     await press(wrapper)
     await flushPromises()
-    expect(vi.mocked(cancelWorkItem).mock.calls[2][0]).toMatchObject({ cancels: 't2' })
+    expect(vi.mocked(cancelWorkItem).mock.calls[1][0]).toMatchObject({ cancels: 't2' })
     expect(wrapper.emitted('done')).toHaveLength(1)
   })
 
   it('names the count in each Russian form', async () => {
-    vi.mocked(cancelWorkItem).mockRejectedValue(
-      new CancelListError(listOf('t1', [row(2), row(3), row(4), row(5), row(6)])),
+    vi.mocked(fetchCancelPreview).mockResolvedValue(
+      listOf('t1', [row(2), row(3), row(4), row(5), row(6)]),
     )
     const wrapper = cancelGoal('ru')
     await flushPromises()

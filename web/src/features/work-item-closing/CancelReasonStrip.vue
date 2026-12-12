@@ -14,9 +14,10 @@ import { useI18n } from 'vue-i18n'
 
 import { cancelSummary } from '@/features/work-item-closing/cancelSummary.ts'
 
+import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
-import { CancelListError } from '@/shared/api/planningApi.ts'
+import { CancelListError, planningRefusal } from '@/shared/api/planningApi.ts'
 import { cancelWorkItem } from '@/shared/api/planningClosingApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { NamedState } from '@/shared/lib/stateNames.ts'
@@ -45,6 +46,8 @@ const CONFIRM: Partial<Record<WorkItem['kind'], string>> = {
 const stateName = useStateName()
 const busy = ref(false)
 const failure = ref('')
+// The card shown when the reason was asked, even if a live update replaces the props.
+const expectedRevision = props.item.revision
 
 async function confirm(why: string) {
   if (busy.value) return
@@ -56,10 +59,13 @@ async function confirm(why: string) {
       state: props.state.key,
       reason: why,
       summary: cancelSummary(props.item, why),
+      ...(WORK_ITEM_TREE.isContainer(props.item) ? { expectedRevision } : {}),
     })
     emit('done')
   } catch (error_) {
     if (error_ instanceof CancelListError) emit('list', why)
+    else if (planningRefusal(error_)?.code === 'revision_conflict')
+      failure.value = t('workItem.closeActions.cancelTask.reopen')
     else failure.value = writeFailure(error_, t)
   } finally {
     busy.value = false
