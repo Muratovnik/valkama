@@ -112,6 +112,7 @@ export function usePlatformNavigation(
   const documentPage = shallowRef<DocumentPageAddress | null>(null)
   const entryRestorePending = ref(false)
   const pendingSession = ref('')
+  let navigationVersion = 0
   /** How many times an address has asked for the panel of questions, which the shell holds. */
   const questionsAsked = ref(0)
   /**
@@ -238,6 +239,7 @@ export function usePlatformNavigation(
    * a move the guard refused, or a newer one overtook, leaves it as it was.
    */
   async function navigate(next: PlatformRoute, mode: 'push' | 'replace' = 'push') {
+    navigationVersion += 1
     const href = serializePlatformRoute(next)
     const failure = await (mode === 'push' ? router.push(href) : router.replace(href))
     if (
@@ -315,14 +317,23 @@ export function usePlatformNavigation(
    * out. Its redirect says where the card is. An address it does not redirect is left
    * to the shell, which reads it and says what is wrong, as it does on any other load.
    */
-  async function followWorkItemAddress(address: URL) {
+  async function followWorkItemAddress(address: URL, request: number) {
+    const from = router.currentRoute.value
+    const stillCurrent = () => request === navigationVersion && router.currentRoute.value === from
     try {
       const response = await secureFetch(address)
-      if (response.ok && response.redirected && moveToAddress(new URL(response.url))) return
+      if (
+        stillCurrent() &&
+        response.ok &&
+        response.redirected &&
+        moveToAddress(new URL(response.url))
+      ) {
+        return
+      }
     } catch {
       // The shell asks again below, and says what it finds.
     }
-    void router.push(`${address.pathname}${address.search}`)
+    if (stillCurrent()) void router.push(`${address.pathname}${address.search}`)
   }
 
   /**
@@ -334,6 +345,7 @@ export function usePlatformNavigation(
    * listen: its saying so would tell the app that the main window's page is ready.
    */
   ;(documentPage.value === null ? window.valkamaDesktop : undefined)?.onOpenRoute?.((href) => {
+    const request = ++navigationVersion
     try {
       const address = new URL(href, location.origin)
       if (withoutQuestionsAsk(address) !== null) {
@@ -341,7 +353,7 @@ export function usePlatformNavigation(
         return
       }
       if (workItemLinkText(address.pathname) !== null) {
-        void followWorkItemAddress(address)
+        void followWorkItemAddress(address, request)
         return
       }
       moveToAddress(address)

@@ -1736,11 +1736,11 @@ takes the argument at first start and on a second launch, ignores any other shap
 raises its window. A window already showing a current page hands the route to it over
 the preload bridge and its router moves, so nothing reloads and a draft is asked about
 as on any other departure; a page older than the app gets a load, which its own
-`beforeunload` refuses while it holds a draft. The page the listener answers is `no-store`, says the item opened in the app,
-links to `/open/<reference>?in=browser` and closes its own tab. A browser lets a script
-close only a tab with a single history entry, and some let it close none; such a tab
-stays open on that page. Its address has already been replaced by the link, so a
-reload or a restored session shows the card instead of starting the app again.
+`beforeunload` refuses while it holds a draft. The listener returns a `no-store` page
+when it starts the app. It reports the request and keeps a link to
+`/open/<reference>?in=browser` available if the app cannot show the card. The page
+replaces its address with that link, so a reload or a restored session shows the
+card in the browser.
 
 If the app cannot be started the answer is the `302`. A child that starts and then
 fails is not seen, and a Desktop build older than the listener opens without moving to

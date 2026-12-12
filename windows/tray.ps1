@@ -29,8 +29,9 @@ question and its restart included. This script used to run the same checks
 first, synchronously on the icon's thread, which held the click for seconds,
 queued a second click behind it, and let two deciders read the port at
 different moments of one startup -- a click during startup was offered a
-restart of the server the app had just started. Only without the app does this
-script decide anything, and then off the icon's thread.
+restart of the server the app had just started. An explicit tray restart
+replaces and verifies the listener off the icon's thread before opening the app
+or browser; an already-running app may only raise its existing window.
 
 -PrintPlan resolves that decision from supplied identities and prints it,
 touching no network and no process, which is what tests/test_tray_contract.py
@@ -334,6 +335,20 @@ function Restart-Server($Launcher) {
     throw "the old server on port $Port did not stop"
 }
 
+function Start-ManagedServer($Launcher, $Expected) {
+    Start-Process -FilePath $Launcher.Python -ArgumentList "`"$($Launcher.Shim)`"", "serve", "--port", $Port -WindowStyle Hidden
+    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        Start-Sleep -Milliseconds 300
+        $listener = Get-ListenerRuntime
+        $ownership = Get-ListenerOwnership $Launcher
+        if ($ownership.state -eq "managed" -and (Test-RuntimeMatch $Expected $listener)) {
+            return
+        }
+        if ($ownership.state -eq "foreign") { throw $ownership.detail }
+    }
+    throw "The Valkama server did not become ready on port $Port. The tray log is $LogPath."
+}
+
 function Measure-Step([System.Collections.Generic.List[string]]$Steps, [string]$Name, [scriptblock]$Work) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     try { return & $Work }
@@ -376,20 +391,9 @@ function Open-ValkamaWithoutApp {
                 return New-TrayResult "opened" "opened Valkama in a browser; no app at $AppPath" (& $trace)
             }
             "start-server" {
-                Start-Process -FilePath $launcher.Python -ArgumentList "`"$($launcher.Shim)`"", "serve", "--port", $Port -WindowStyle Hidden
-                for ($attempt = 0; $attempt -lt 20; $attempt++) {
-                    Start-Sleep -Milliseconds 300
-                    $listener = Get-ListenerRuntime
-                    $ownership = Get-ListenerOwnership $launcher
-                    if ($ownership.state -eq "managed" -and (Test-RuntimeMatch $expected $listener)) {
-                        Start-Process "http://127.0.0.1:$Port/"
-                        return New-TrayResult "opened" "started the server and opened Valkama in a browser" (& $trace)
-                    }
-                    if ($ownership.state -eq "foreign") {
-                        return New-TrayResult "failed" $ownership.detail (& $trace)
-                    }
-                }
-                return New-TrayResult "failed" "The Valkama server did not start. Its log is $LogPath." (& $trace)
+                Measure-Step $steps "start-server" { Start-ManagedServer $launcher $expected }
+                Start-Process "http://127.0.0.1:$Port/"
+                return New-TrayResult "opened" "started the server and opened Valkama in a browser" (& $trace)
             }
             "in-transition" {
                 return New-TrayResult "starting" "Valkama is starting or stopping on port $Port right now. Click again in a moment. If this keeps happening, use Restart the server from this icon's menu." (& $trace)
@@ -411,14 +415,27 @@ function Open-Valkama {
 }
 
 function Invoke-RestartWork {
+    $steps = [System.Collections.Generic.List[string]]::new()
     try {
-        $launcher = Get-ManagedLauncher
-        Restart-Server $launcher
-        $result = Open-Valkama
-        return New-TrayResult $result.outcome $result.message "after restart: $($result.steps)"
+        $launcher = Measure-Step $steps "launcher" { Get-ManagedLauncher }
+        $expected = Measure-Step $steps "runtime" { Get-ExpectedRuntime $launcher }
+        Measure-Step $steps "stop" { Restart-Server $launcher }
+        Measure-Step $steps "start-server" { Start-ManagedServer $launcher $expected }
     }
     catch {
-        return New-TrayResult "failed" "Could not restart the Valkama server.`n`n$($_.Exception.Message)"
+        return New-TrayResult "failed" "Could not restart the Valkama server.`n`n$($_.Exception.Message)" ($steps -join " ")
+    }
+    if (Test-Path -LiteralPath $AppPath) {
+        $result = Open-App
+        $steps.Add($result.steps)
+        return New-TrayResult $result.outcome $result.message ($steps -join " ")
+    }
+    try {
+        Start-Process "http://127.0.0.1:$Port/"
+        return New-TrayResult "opened" "restarted the server and opened Valkama in a browser" ($steps -join " ")
+    }
+    catch {
+        return New-TrayResult "failed" "The Valkama server restarted, but the browser could not be opened.`n`n$($_.Exception.Message)" ($steps -join " ")
     }
 }
 
