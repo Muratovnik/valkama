@@ -317,7 +317,7 @@ for (const width of [1280, 390])
     const sent = await servePins(page, () => busyFrame())
     // The link's box is stretched over the row; the pin stands above it, not under.
     await liveRow(page, 'MAIN-20', within).locator('.nav-row-pin').click({ timeout: 3000 })
-    await expect.poll(() => sent).toEqual([{ id: 'MAIN-20', pinned: false }])
+    await expect.poll(() => sent).toEqual([{ id: 'MAIN-20', pinned: false, turns: true }])
   })
 
 const signCentre = (row: RowBoxes) => (row.sign ? (row.sign.left + row.sign.right) / 2 : null)

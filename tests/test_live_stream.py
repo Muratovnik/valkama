@@ -173,6 +173,17 @@ class LiveStreamTests(unittest.TestCase):
         self.assertEqual(["message", "live"], [name for name, _data in events])
         self.assertIn(self.reference, json.dumps(events[1][1]))
 
+    def test_only_readers_asking_for_turns_receive_the_extended_frame(self) -> None:
+        old = {"spaces": [], "elsewhere": []}
+        extended = {**old, "turns": {"one": {"state": "working"}}}
+        with mock.patch.object(http_surface.live_frame, "frame", return_value=extended):
+            for view in ("live", "planning&space=LIVE"):
+                for option, expected in (("", old), ("&turns=1", extended)):
+                    with self.subTest(view=view, option=option):
+                        response = self.open(f"/api/events?view={view}{option}")
+                        self.assertEqual(expected, dict(self.events(response, 0.4))["live"])
+                        response.close()
+
     def test_a_reread_sends_the_frame_only_when_it_changed(self) -> None:
         said = {"spaces": [], "elsewhere": 0}
         with (

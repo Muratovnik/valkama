@@ -60,7 +60,7 @@ it('opens the live view as the shell starts and closes it once the space stream 
   const page = shell()
   await nextTick()
   // Before the route, the module list or the projects are known.
-  expect(open().map((source) => source.url)).toEqual(['/api/events?view=live'])
+  expect(open().map((source) => source.url)).toEqual(['/api/events?view=live&turns=1'])
   const [early] = sources
   early.dispatchEvent(new MessageEvent('live', { data: JSON.stringify(busyFrame()) }))
   expect(useLiveWorkStore().frame).toEqual(busyFrame())
@@ -95,7 +95,7 @@ it('does not open the live view again when the space stream drops and comes back
   // A page with no space stream still has the live view, as it always had.
   page.spaceStream.value = false
   await nextTick()
-  expect(open().map((source) => source.url)).toEqual(['/api/events?view=live'])
+  expect(open().map((source) => source.url)).toEqual(['/api/events?view=live&turns=1'])
   expect(sources).toHaveLength(2)
   page.stop()
 })

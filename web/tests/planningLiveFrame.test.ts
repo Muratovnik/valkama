@@ -108,7 +108,7 @@ describe('the live-work frame', () => {
 })
 
 describe('a pin', () => {
-  it('sends only the item and the pin, and reads the frame it answers with', async () => {
+  it('sends the item, the pin and its choice of frame, and reads the frame it answers with', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockImplementation(
@@ -118,7 +118,11 @@ describe('a pin', () => {
     await expect(pinWorkItem({ id: 'MAIN-20', pinned: true })).resolves.toEqual(contractExample)
     const call = fetchMock.mock.calls.find(([url]) => requestUrl(url) !== '/api/security/bootstrap')
     expect(requestUrl(call?.[0] ?? '')).toBe('/api/planning/work-item/pin')
-    expect(JSON.parse(requestBody(call?.[1]?.body))).toEqual({ id: 'MAIN-20', pinned: true })
+    expect(JSON.parse(requestBody(call?.[1]?.body))).toEqual({
+      id: 'MAIN-20',
+      pinned: true,
+      turns: true,
+    })
   })
 
   it('refuses an answer that is not a frame', async () => {

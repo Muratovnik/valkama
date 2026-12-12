@@ -71,7 +71,7 @@ test.describe('one stream for the tab', () => {
     await shown(page, streams)
     await page.locator('.nav-item.module-settings').click()
     await expect(page).toHaveURL(/\/modules\/settings\//u)
-    await expect.poll(() => streams.open()).toEqual(['/api/events?view=live'])
+    await expect.poll(() => streams.open()).toEqual(['/api/events?view=live&turns=1'])
     // The list stays drawn across the change of stream.
     await expect(liveRow(page, 'MAIN-12')).toBeVisible()
     await page.locator('.nav-item.module-planning').click()
@@ -176,7 +176,7 @@ test('pins from a row under the pointer, and the pinned row keeps its pin in sig
   await expect(pin).toHaveCSS('opacity', '1')
   await expect(pin).toHaveAccessibleName('Pin to Work')
   await pin.click()
-  await expect.poll(() => sent).toEqual([{ id: 'MAIN-12', pinned: true }])
+  await expect.poll(() => sent).toEqual([{ id: 'MAIN-12', pinned: true, turns: true }])
   await page.mouse.move(900, 600)
   await expect(pin).toHaveCSS('opacity', '1')
   await expect(pin).toHaveAccessibleName('Pinned to Work: press to remove the pin')

@@ -60,6 +60,15 @@ class PinCase(unittest.TestCase):
 
 
 class WriteTests(PinCase):
+    def test_a_pin_answers_in_the_format_of_the_requesting_page(self) -> None:
+        item = self.item()
+        old = {"spaces": [], "elsewhere": []}
+        extended = {**old, "turns": {"one": {"state": "working"}}}
+        payload = {"id": item, "pinned": True}
+        with mock.patch.object(api.live_frame, "frame", return_value=extended):
+            self.assertEqual((200, old), self.post(payload))
+            self.assertEqual((200, extended), self.post({**payload, "turns": True}))
+
     def test_a_pin_answers_with_the_frame_that_now_has_its_row(self) -> None:
         reference = self.item()
         status, answer = self.post({"id": reference, "pinned": True})

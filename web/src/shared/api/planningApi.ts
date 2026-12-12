@@ -192,7 +192,9 @@ export function subscribePlanning(
   since?: string,
 ): () => void {
   callbacks.connection('connecting')
-  const source = new EventSource(`/api/events${query({ view: 'planning', ...target, since })}`)
+  const source = new EventSource(
+    `/api/events${query({ view: 'planning', ...target, since, turns: '1' })}`,
+  )
   let closed = false
   const firstSnapshotDeadline = setTimeout(() => {
     if (!closed) callbacks.connection('reconnecting')
@@ -265,7 +267,7 @@ export function subscribeLive(callbacks: {
   invalid?: (error: unknown) => void
 }): () => void {
   callbacks.connection('connecting')
-  const source = new EventSource(`/api/events${query({ view: 'live' })}`)
+  const source = new EventSource(`/api/events${query({ view: 'live', turns: '1' })}`)
   let closed = false
   function close() {
     if (closed) return
@@ -523,7 +525,7 @@ export async function pinWorkItem(input: { id: string; pinned: boolean }): Promi
     await request('/api/planning/work-item/pin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: input.id, pinned: input.pinned }),
+      body: JSON.stringify({ id: input.id, pinned: input.pinned, turns: true }),
     }),
   )
 }

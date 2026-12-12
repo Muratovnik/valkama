@@ -254,6 +254,14 @@ def _shown(items: Iterable[_Item], live: Mapping[str, dict]) -> set[str]:
 
 
 @read_model.whole_store_read()
+def for_reader(conn: sqlite3.Connection, *, turns: bool) -> dict:
+    """Keep the original strict frame for pages open across a service update."""
+    data = frame(conn)
+    if turns or "turns" not in data:
+        return data
+    return {key: value for key, value in data.items() if key != "turns"}
+
+
 def frame(conn: sqlite3.Connection) -> dict:
     """The live-work frame of the primary store `conn` opens; see the module's rule."""
 

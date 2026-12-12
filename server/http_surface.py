@@ -1515,13 +1515,16 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(400, {"error": "since names one revision of a Planning view"})
                 return
             scoped = {
-                key: value for key, value in parameters.items() if key not in ("view", "since")
+                key: value
+                for key, value in parameters.items()
+                if key not in ("view", "since", "turns")
             }
             self._stream_events(
                 _first_value(parameters, "space"),
                 view=view,
                 exact_parameters=scoped if exact else None,
                 since=None if since is None else since[0],
+                turns=parameters.get("turns") == ["1"],
             )
         else:
             self._send(404, b"not found", "text/plain")
@@ -1663,6 +1666,7 @@ class Handler(BaseHTTPRequestHandler):
         view: str = "planning",
         exact_parameters: Mapping[str, list[str]] | None = None,
         since: str | None = None,
+        turns: bool = False,
     ) -> None:
         """Push one live read model on every database change; clients never poll.
 
@@ -1728,7 +1732,9 @@ class Handler(BaseHTTPRequestHandler):
                     return False
                 chunk = live.frame(
                     lambda: json.dumps(
-                        live_frame.frame(conn), ensure_ascii=False, separators=(",", ":")
+                        live_frame.for_reader(conn, turns=turns),
+                        ensure_ascii=False,
+                        separators=(",", ":"),
                     )
                 )
                 if chunk is not None:

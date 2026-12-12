@@ -3454,6 +3454,11 @@ when that frame says what the page has.
 
 ### The live-work frame
 
+The browser asks for the session's own turn with `turns=1` on both the
+`live` and `planning` streams and with `"turns": true` in a pin request.
+Without that opt-in the server omits the optional `turns` field. Pages open
+across an upgrade can keep reading the original strict frame.
+
 One small read says where work is going on now, across every space of the primary
 store. The interface's side panel draws it, and the picker of
 [mentions](#mentions) offers its rows first. It reads every open item and every

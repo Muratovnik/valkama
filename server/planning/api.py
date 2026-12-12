@@ -1129,7 +1129,7 @@ def _pin(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     if not isinstance(pinned, bool):
         raise PlanningHttpError(400, "invalid_request", "pinned must be a boolean")
     service.pin_work_item(conn, _text(payload, "id"), pinned)
-    return live_frame.frame(conn)
+    return live_frame.for_reader(conn, turns=payload.get("turns") is True)
 
 
 def _summary(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:

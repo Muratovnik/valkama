@@ -85,7 +85,11 @@ describe('the pin in a card’s «…»', () => {
     await flushPromises()
     const [input, init] = fetch.mock.calls[0]
     expect(requestUrl(input)).toBe('/api/planning/work-item/pin')
-    expect(JSON.parse(requestBody(init?.body))).toEqual({ id: 'MAIN-20', pinned: false })
+    expect(JSON.parse(requestBody(init?.body))).toEqual({
+      id: 'MAIN-20',
+      pinned: false,
+      turns: true,
+    })
     expect(say).toHaveBeenCalledWith('Pin removed from MAIN-20', 'done')
     expect(pin().checked).toBe(false)
   })

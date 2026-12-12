@@ -258,7 +258,7 @@ test('the stream the shell starts with closes once the space’s stream has deli
   const streams = await installLiveStreams(page, { sendOnOpen: false })
   await holdSpaceRead(page, 1000)
   await page.goto(BOARD)
-  await expect.poll(() => streams.open()).toEqual(['/api/events?view=live'])
+  await expect.poll(() => streams.open()).toEqual(['/api/events?view=live&turns=1'])
   await streams.live(busyFrame())
   await expect(page.locator('.nav-work-list .nav-row').first()).toBeVisible()
   // The space's stream opens after the read; until it delivers, the start's stream stays.
@@ -267,7 +267,7 @@ test('the stream the shell starts with closes once the space’s stream has deli
   await expect.poll(() => streams.open()).toEqual([expect.stringContaining('view=planning')])
   await expect(page.locator('.nav-work-list .nav-row').first()).toBeVisible()
   expect(await streams.made()).toEqual([
-    '/api/events?view=live',
+    '/api/events?view=live&turns=1',
     expect.stringContaining('view=planning'),
   ])
 })
