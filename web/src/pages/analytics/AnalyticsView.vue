@@ -240,31 +240,59 @@ const page = ref<HTMLElement | null>(null)
 const rail = ref<InstanceType<typeof AnalyticsRail> | null>(null)
 const { narrow: narrowScreen, beside } = usePanelRoom(page, rail)
 const retainedForResize = ref(false)
+let focusedWhileRetaining: HTMLElement | null = null
 watch(beside, async (wide, wasWide) => {
-  if (!wasWide || wide || !narrowScreen.value || view.value.open || overview.value) return
+  if (!wasWide || wide || (!view.value.open && overview.value)) return
   const focused = document.activeElement
-  const keepsRow =
-    focused instanceof HTMLElement &&
-    panelBox.value?.contains(focused) &&
-    focused.closest('[data-region="table-frame"]')
-  // The same report must stay visible while the router writes the narrow layout.
-  retainedForResize.value = true
-  change({ open: true }, 'replace')
-  if (!keepsRow) return
+  const row = focused instanceof HTMLElement && panelBox.value?.contains(focused) ? focused : null
+  if (!view.value.open) {
+    // The same report must stay visible while the router writes the narrow layout.
+    retainedForResize.value = true
+    focusedWhileRetaining = row
+    change({ open: true }, 'replace')
+  }
   await nextTick()
-  requestAnimationFrame(() => {
-    // At the new width the charts above the table and the rows can be taller.
-    if (focused === document.activeElement && narrowScreen.value)
-      focused.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  })
+  if (row) showResizedRow(row)
 })
 watch(
   [() => view.value.open, () => view.value.by],
   () => {
+    const row = focusedWhileRetaining
+    focusedWhileRetaining = null
     retainedForResize.value = false
+    if (row && view.value.open) showResizedRow(row)
   },
   { flush: 'post' },
 )
+
+/** A narrowed chart can move the table down, and the shorter scrollport can cover a row. */
+function showResizedRow(row: HTMLElement) {
+  requestAnimationFrame(() => {
+    const panel = panelBox.value
+    const frame = row.closest<HTMLElement>('[data-region="table-frame"]')
+    if (!narrowScreen.value || row !== document.activeElement || !panel || !frame) return
+
+    const report = panel.getBoundingClientRect()
+    const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(frame)
+    const head = Number.parseFloat(scrollPaddingTop) || 0
+    const foot = Number.parseFloat(scrollPaddingBottom) || 0
+    const tableBox = frame.getBoundingClientRect()
+    const rowBox = row.getBoundingClientRect()
+    if (
+      rowBox.top >= Math.max(report.top, tableBox.top + head) &&
+      rowBox.bottom <= Math.min(report.bottom, tableBox.bottom - foot)
+    )
+      return
+
+    // Reveal the table inside the report before positioning its row inside both scrollports.
+    panel.scrollTop += tableBox.top - report.top
+    const table = frame.getBoundingClientRect()
+    const top = Math.max(report.top, table.top + head)
+    const bottom = Math.min(report.bottom, table.bottom - foot)
+    const target = row.getBoundingClientRect()
+    frame.scrollTop += (target.top + target.bottom - top - bottom) / 2
+  })
+}
 const sectionOpen = computed(() => view.value.open || retainedForResize.value)
 const showsRail = computed(() => !narrowScreen.value || !sectionOpen.value)
 const showsPanel = computed(() => !narrowScreen.value || sectionOpen.value)
