@@ -218,6 +218,17 @@ def handle_get(
     return 200, reader(conn, parameters)
 
 
+CANCEL_PREVIEW_PATH = "/api/planning/work-item/cancel-preview"
+
+
+def cancel_preview(
+    conn: sqlite3.Connection, parameters: Mapping[str, list[str]]
+) -> tuple[int, dict]:
+    """What would close with one goal or stage, without calling a writer."""
+
+    return 200, read_model.cancel_preview(conn, _required(parameters, "id"))
+
+
 def _spaces(conn: sqlite3.Connection, _parameters: Mapping[str, list[str]]) -> dict:
     return {
         "interface_version": PLANNING_API_INTERFACE,

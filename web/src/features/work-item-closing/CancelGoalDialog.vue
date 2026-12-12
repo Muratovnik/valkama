@@ -3,8 +3,8 @@
  * «Cancel goal»: everything open under a goal or a stage closes with it, so the window shows that
  * list before anything closes, and the press names how many cards it cancels.
  *
- * The list is the server's: the cancel's first call, sent as the window opens, is refused with
- * it and its token, and closes nothing. The press sends the same cancel with that token. When the
+ * Opening or retrying reads the server's list, including an empty one, without writing.
+ * Only confirmation sends the cancel with the token of the list shown. When the
  * work under it changed in between, a task filed, a holder or a state changed, the server refuses
  * again with the new list: the window shows that one, marks the rows that are new or changed, and
  * asks again, the press naming the new count. Nothing closes until a list read in the window is
@@ -14,9 +14,8 @@
  * until it: they come back or are freed when it closes. A list that could not be read leaves the
  * press unavailable and offers to read it again.
  *
- * A close needs a summary, so every call carries the one the cancel writes (`cancelSummary`), and
- * the reason under the list is its `why` and the `why` of every card it closes: the press waits
- * for one. The first call carries none yet; it is refused before anything is written.
+ * The write carries its closing summary. The reason is its why and the why of every card
+ * it closes.
  */
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -28,7 +27,7 @@ import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
 import { CancelListError } from '@/shared/api/planningApi.ts'
-import { cancelWorkItem } from '@/shared/api/planningClosingApi.ts'
+import { cancelWorkItem, fetchCancelPreview } from '@/shared/api/planningClosingApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { holderName } from '@/shared/lib/actor.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
@@ -62,7 +61,11 @@ const reason = ref('')
 const asked = ref(false)
 const error = computed(() =>
   asked.value && !reason.value.trim()
-    ? t('workItem.closeActions.cancelGoal.reasonMissing')
+    ? t(
+        list.value?.cancels.length
+          ? 'workItem.closeActions.cancelGoal.reasonMissing'
+          : 'workItem.closeActions.cancelGoal.reasonMissingEmpty',
+      )
     : failure.value,
 )
 const field = useTemplateRef<{ control: () => HTMLInputElement | null }>('field')
@@ -70,43 +73,58 @@ const field = useTemplateRef<{ control: () => HTMLInputElement | null }>('field'
 const said = (row: Row) =>
   JSON.stringify([row.state?.key ?? row.container_state, [...row.holder].sort()])
 
-/** The first call: refused with the list, or, with nothing open under it, the cancel itself. */
-async function send(cancels?: string) {
+let readSequence = 0
+
+async function readList() {
+  const sequence = ++readSequence
+  busy.value = true
+  readFailed.value = ''
+  try {
+    const preview = await fetchCancelPreview(props.item.reference)
+    if (sequence === readSequence) list.value = preview
+  } catch (error_) {
+    if (sequence === readSequence) readFailed.value = writeFailure(error_, t)
+  } finally {
+    if (sequence === readSequence) busy.value = false
+  }
+}
+
+async function confirm(current: CancelList, why: string) {
+  const sequence = readSequence
   busy.value = true
   failure.value = ''
-  const why = reason.value.trim()
   try {
     await cancelWorkItem({
       id: props.item.reference,
       state: props.state,
-      cancels,
-      reason: why || undefined,
+      cancels: current.list_token,
+      reason: why,
       summary: cancelSummary(props.item, why),
     })
-    emit('done')
+    if (sequence === readSequence) emit('done')
   } catch (error_) {
+    if (sequence !== readSequence) return
     if (error_ instanceof CancelListError) {
-      if (cancels !== undefined && list.value)
-        before.value = new Map(list.value.cancels.map((row) => [row.reference, said(row)]))
+      before.value = new Map(current.cancels.map((row) => [row.reference, said(row)]))
       list.value = error_.list
-      readFailed.value = ''
-    } else if (cancels === undefined) readFailed.value = writeFailure(error_, t)
-    else failure.value = writeFailure(error_, t)
+    } else failure.value = writeFailure(error_, t)
   } finally {
-    busy.value = false
+    if (sequence === readSequence) busy.value = false
   }
 }
 
 watch(
-  () => props.open,
-  (open) => {
+  [() => props.open, () => props.item.reference],
+  ([open]) => {
+    readSequence += 1
+    busy.value = false
     list.value = null
     before.value = null
     readFailed.value = ''
     failure.value = ''
     asked.value = false
     reason.value = props.given ?? ''
-    if (open) void send()
+    if (open) void readList()
   },
   { immediate: true },
 )
@@ -121,12 +139,6 @@ function change(row: Row): 'new' | 'changed' | undefined {
   if (was === undefined) return 'new'
   return was === said(row) ? undefined : 'changed'
 }
-const changed = computed(
-  () =>
-    before.value !== null &&
-    (list.value?.cancels.some((row) => change(row) !== undefined) ?? false),
-)
-
 const stateName = useStateName()
 const stateWord = (row: Row) => {
   if (row.state) return stateName(row.state)
@@ -156,14 +168,24 @@ const intro = computed(() =>
   t(`workItem.closeActions.cancelGoal.${stage.value ? 'introStage' : 'intro'}`),
 )
 
+const keepLabel = computed(() =>
+  t(`workItem.closeActions.cancelGoal.${stage.value ? 'keepStage' : 'keep'}`),
+)
+const confirmLabel = computed(() =>
+  count.value
+    ? t('workItem.closeActions.cancelGoal.confirm', { n: count.value }, count.value)
+    : title.value,
+)
+
 function submit() {
   if (busy.value || !list.value) return
-  if (!reason.value.trim()) {
+  const why = reason.value.trim()
+  if (!why) {
     asked.value = true
     placeFocus(field.value?.control())
     return
   }
-  void send(list.value.list_token)
+  void confirm(list.value, why)
 }
 </script>
 
@@ -172,7 +194,7 @@ function submit() {
     :open="open"
     :title="title"
     :context="`${item.reference} · ${item.title}`"
-    :close-label="t('workItem.closeActions.cancelGoal.keep')"
+    :close-label="keepLabel"
     :busy="busy"
     :error="error"
     steady-scroll
@@ -180,7 +202,7 @@ function submit() {
     @submit="submit"
   >
     <p
-      v-if="changed"
+      v-if="before"
       class="cancel-changed"
       role="alert"
     >
@@ -204,10 +226,13 @@ function submit() {
       <p class="cancel-note">
         {{ t('workItem.closeActions.cancelGoal.readFailed') }} {{ readFailed }}
       </p>
-      <VButton @click="send()">{{ t('workItem.closeActions.cancelGoal.retry') }}</VButton>
+      <VButton @click="readList">{{ t('workItem.closeActions.cancelGoal.retry') }}</VButton>
     </div>
     <template v-if="list">
-      <section class="cancel-part">
+      <section
+        v-if="count"
+        class="cancel-part"
+      >
         <h3 class="cancel-heading">
           {{ intro }}
         </h3>
@@ -240,6 +265,12 @@ function submit() {
           </li>
         </ul>
       </section>
+      <p
+        v-else
+        class="cancel-note"
+      >
+        {{ t(`workItem.closeActions.cancelGoal.${stage ? 'emptyStage' : 'empty'}`) }}
+      </p>
       <section
         v-if="list.dependents.length"
         class="cancel-part"
@@ -272,12 +303,12 @@ function submit() {
       />
     </template>
     <template #footer>
-      <VButton @click="emit('close')">{{ t('workItem.closeActions.cancelGoal.keep') }}</VButton>
+      <VButton @click="emit('close')">{{ keepLabel }}</VButton>
       <VButton
         variant="danger"
         type="submit"
         :disabled="!list"
-        >{{ t('workItem.closeActions.cancelGoal.confirm', { n: count }, count) }}</VButton
+        >{{ confirmLabel }}</VButton
       >
     </template>
   </DialogFrame>

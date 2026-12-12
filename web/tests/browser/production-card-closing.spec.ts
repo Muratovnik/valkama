@@ -49,8 +49,8 @@ const CARD = serializePlatformRoute({
 const shot = (path: string) => ({ path, animations: 'disabled' as const })
 type Sent = Record<string, unknown>
 
-async function openCard(page: Page, width: number, options: BackendOptions) {
-  await page.setViewportSize({ width, height: 900 })
+async function openCard(page: Page, width: number, options: BackendOptions, height = 900) {
+  await page.setViewportSize({ width, height })
   await installBackend(page, options)
   await page.goto(CARD)
   const drawer = page.locator('.drawer')
@@ -256,17 +256,22 @@ test('a task is put off until a card of its space closes', async ({ page }, info
     ])
 })
 
-for (const width of [1280, 620, 390]) {
+const cancelViewports = [
+  [1280, 720],
+  [620, 844],
+  [390, 844],
+] as const
+const inProgressGoal = { space: closingSpace, card: goalCard('in_progress') }
+for (const [width, height] of cancelViewports) {
   test(`a goal's cancel shows what closes, and asks again when that changed, at ${width}px`, async ({
     page,
   }, info) => {
-    const drawer = await openCard(page, width, {
-      space: closingSpace,
-      card: goalCard('in_progress'),
-    })
-    const lists = [FIRST_LIST, CHANGED_LIST]
+    const drawer = await openCard(page, width, inProgressGoal, height)
+    await page.route('**/api/planning/work-item/cancel-preview?*', (route) =>
+      route.fulfill({ json: FIRST_LIST }),
+    )
     const sent = await writes(page, '/api/planning/work-item/apply', (index) =>
-      index < lists.length ? { status: 409, json: lists[index] } : {},
+      index === 0 ? { status: 409, json: CHANGED_LIST } : {},
     )
     const menu = await openStateMenu(page, drawer)
     await expect(menu.getByRole('option')).toHaveText(['In progress', 'Put off…', 'Cancel…'])
@@ -275,39 +280,36 @@ for (const width of [1280, 620, 390]) {
 
     const dialog = page.getByRole('dialog', { name: 'Cancel goal' })
     const press = dialog.locator('button[type="submit"]')
-    const rows = dialog.locator('.cancel-row')
-    await expect(rows).toHaveCount(3)
-    await expect(rows.nth(0)).toContainText('held by worker-a')
-    await expect(rows.nth(2)).toContainText('waits on MAIN-272')
-    await expect(press).toHaveText('Cancel 2 cards')
+    const rows = dialog.locator('[data-reference]')
+    await expect(rows).toHaveCount(13)
+    await expect(rows.first()).toContainText('held by worker-a')
+    await expect(rows.last()).toContainText('waits on MAIN-272')
+    await expect(press).toHaveText('Cancel 12 cards')
+    await expect(press).toBeInViewport()
+    expect(sent).toEqual([])
     await fitsWindow(page, dialog)
     await page.screenshot(shot(info.outputPath(`dialogs-${width}-cancel-goal-list.png`)))
 
     await dialog.getByLabel('Reason').fill('The plan changed')
     await press.click()
     await expect(dialog.locator('.cancel-changed')).toContainText('The list changed')
-    await expect(dialog.locator('[data-change="changed"]')).toHaveAttribute(
-      'data-reference',
-      'MAIN-272',
+    await expect(dialog.locator('[data-change="changed"][data-reference="MAIN-272"]')).toHaveCount(
+      1,
     )
-    await expect(dialog.locator('[data-change="new"]')).toHaveAttribute(
-      'data-reference',
-      'MAIN-274',
-    )
+    await expect(dialog.locator('[data-change="new"][data-reference="MAIN-274"]')).toHaveCount(1)
     await expect(dialog.locator('[data-change]')).toHaveCount(2)
-    await expect(press).toHaveText('Cancel 3 cards')
+    await expect(press).toHaveText('Cancel 13 cards')
+    await expect(press).toBeInViewport()
     await fitsWindow(page, dialog)
     await page.screenshot(shot(info.outputPath(`dialogs-${width}-cancel-goal-changed.png`)))
 
     await press.click()
     await expect(dialog).toBeHidden()
-    const transitions = sent.map((body) => body.transition as Sent)
-    expect(transitions).toEqual([
-      { state: 'dropped' },
-      { state: 'dropped', reason: 'The plan changed', cancels: FIRST_LIST.error.list_token },
+    expect(sent.map((body) => body.transition)).toEqual([
+      { state: 'dropped', reason: 'The plan changed', cancels: FIRST_LIST.list_token },
       { state: 'dropped', reason: 'The plan changed', cancels: CHANGED_LIST.error.list_token },
     ])
-    expect(sent[2]).toMatchObject({ summary: { why: 'The plan changed' } })
+    expect(sent[1]).toMatchObject({ summary: { why: 'The plan changed' } })
   })
 }
 

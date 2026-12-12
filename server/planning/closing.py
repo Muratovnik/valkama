@@ -767,7 +767,7 @@ class CancelList:
 
 
 def cancel_list(conn: sqlite3.Connection, row: sqlite3.Row) -> CancelList | None:
-    """What cancelling the goal or stage `row` would close; None with nothing open under it.
+    """What cancelling the goal or stage would close; None when there is no cascade.
 
     At most six statements, however much is under it: the items under it, the goal's
     or stage's reference, the tree that says what each goal or stage under it derives,
@@ -795,6 +795,14 @@ def cancel_list(conn: sqlite3.Connection, row: sqlite3.Row) -> CancelList | None
             found, key=lambda entry: (-depth[str(entry["work_item_id"])], int(entry["number"]))
         ),
     )
+
+
+def empty_cancel_list(conn: sqlite3.Connection, row: sqlite3.Row) -> CancelList:
+    """The preview when only the goal or stage itself closes."""
+
+    identity = str(row["work_item_id"])
+    dependents = _dependents(conn, {identity})
+    return CancelList(_reference_of(conn, identity), [], dependents, token([], dependents), [])
 
 
 def token(cancels: list[dict], dependents: list[dict]) -> str:

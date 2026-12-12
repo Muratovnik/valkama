@@ -89,6 +89,21 @@ def item_row(conn: sqlite3.Connection, reference: object) -> sqlite3.Row:
     return row
 
 
+def cancel_preview(conn: sqlite3.Connection, reference: str) -> dict:
+    """The list a browser can review before deciding whether to cancel a container."""
+
+    row = item_row(conn, reference)
+    state = state_by_id(conn, str(row["state_id"]))
+    if row["kind"] != model.CONTAINER_KIND or state["is_terminal"]:
+        raise model.WorkflowGuardError("a cancel preview requires an open goal or stage")
+    listing = closing_rules.cancel_list(conn, row) or closing_rules.empty_cancel_list(conn, row)
+    return {
+        "cancels": listing.cancels,
+        "dependents": listing.dependents,
+        "list_token": listing.token,
+    }
+
+
 def item_by_id(conn: sqlite3.Connection, work_item_id: str) -> sqlite3.Row:
     row = conn.execute(
         "SELECT * FROM work_items WHERE work_item_id = ?", (work_item_id,)

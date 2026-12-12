@@ -3279,9 +3279,9 @@ def _cancel_listing(
     A goal or stage with open work under it is refused with the list until `cancels`
     is the token of the list the server builds now: none sent, or one of a list that
     changed since, and the refusal hands over the list as it stands. One with nothing
-    open under it is cancelled alone, as a task is, and a token sent for it confirms
-    a list that has emptied. An item under it whose workflow cannot be cancelled from
-    where it stands refuses the whole cancel, before any list is handed over. Sent
+    open under it is cancelled alone, as a task is. An explicit browser confirmation
+    with a token must match even if the list has emptied. An item under it that cannot
+    be cancelled from where it stands refuses the whole cancel. Sent
     with any other move, `cancels` is refused rather than dropped.
     """
 
@@ -3301,6 +3301,10 @@ def _cancel_listing(
     sent = None if cancels is None else model.text_field(cancels, "cancels", limit=CANCELS_LIMIT)
     listing = closing.cancel_list(conn, row)
     if listing is None:
+        if sent is not None and calls.by_person():
+            empty = closing.empty_cancel_list(conn, row)
+            if sent != empty.token:
+                raise empty.refusal(stale=True)
         return None
     targets = []
     for found in listing.rows:

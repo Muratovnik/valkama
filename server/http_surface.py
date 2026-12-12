@@ -491,6 +491,18 @@ def _publishes(notify: _Notify | None, path: str) -> bool:
 # it belongs to `_dispatch`.
 
 
+def _planning_cancel_preview(call: _Call) -> _Answer:
+    # A preview must not initialize a store, even if none exists. Read the rows and
+    # their token from one snapshot while other requests may change the composition.
+    try:
+        with contextlib.closing(open_read_only()) as conn:
+            conn.row_factory = sqlite3.Row
+            conn.execute("BEGIN")
+            return planning_api.cancel_preview(conn, call.parameters)
+    except sqlite3.OperationalError:
+        return _generic_failure(503)
+
+
 def _planning_read(call: _Call) -> _Answer | None:
     # A read that names its scope exactly answers it itself; the rest take the read model's.
     exact = {"data_scope_id", "space_key"} & call.parameters.keys()
@@ -760,6 +772,12 @@ def _execution_lifecycle_error(error: Exception) -> _Answer:
 
 
 _GET_BOUNDARIES: tuple[_Boundary, ...] = (
+    _Boundary(
+        exact=frozenset({planning_api.CANCEL_PREVIEW_PATH}),
+        handler=_planning_cancel_preview,
+        errors=_planning_read_error,
+        commit=_Commit.NO_STORE,
+    ),
     _Boundary(
         prefix="/api/planning",
         handler=_planning_read,
