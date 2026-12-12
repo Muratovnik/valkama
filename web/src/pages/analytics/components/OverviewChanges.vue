@@ -280,6 +280,7 @@ function pressAside(key: string, event: MouseEvent) {
   margin: 0;
   color: var(--color-text-muted);
 }
+
 /* A card of the row: its heading stands as a card's does, and its entries under it. */
 .overview-changes {
   display: grid;
