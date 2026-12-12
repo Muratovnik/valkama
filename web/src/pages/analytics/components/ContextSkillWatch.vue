@@ -78,7 +78,7 @@ const matches = computed(() => {
       const skill = observed.value.get(name)
       return (
         !onlyUnloaded.value ||
-        (skill ? skill.listing && !skill.load?.count : pinned.value.has(name))
+        (skill?.listing !== undefined && !skill.window && (!skill.load || skill.load.count === 0))
       )
     })
     .sort((left, right) => left.localeCompare(right, locale.value))

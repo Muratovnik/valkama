@@ -53,7 +53,7 @@ export const analyticsContextMessages = {
       about:
         'Names come from session records and may be incomplete. Listing shares are estimated, load records may include reinsertions after compaction, and activity windows overlap. Pins are saved in this browser.',
       search: 'Search skill names',
-      onlyUnloaded: 'Listed with no loads observed',
+      onlyUnloaded: 'Listed, no load or activity observed',
       results: 'Observed and pinned skills',
       listing: 'Share of the skill list',
       load: 'Skill load records',
@@ -141,7 +141,7 @@ export const analyticsContextMessages = {
       about:
         'Имена берутся из записей сессий и могут быть неполными. Доли списка рассчитаны приблизительно, среди записей о загрузке возможны повторные вставки после сжатия контекста, а интервалы активности пересекаются. Закрепления сохраняются в этом браузере.',
       search: 'Поиск по именам навыков',
-      onlyUnloaded: 'В списке, без замеченных загрузок',
+      onlyUnloaded: 'В списке, без замеченной загрузки или активности',
       results: 'Замеченные и закреплённые навыки',
       listing: 'Доля списка навыков',
       load: 'Записи о загрузке навыка',

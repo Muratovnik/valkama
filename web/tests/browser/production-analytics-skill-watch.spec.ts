@@ -8,6 +8,8 @@ import { test } from './test.ts'
 
 const TAIL = `zz-pack:proof-${'long-skill-name-'.repeat(10)}end`
 const WINDOW_ONLY = 'zz-pack:window-only'
+const LISTED_WINDOW = 'zz-pack:listed-window'
+const UNKNOWN_LOAD_COUNT = 'zz-pack:unknown-count'
 const WIDTHS = [
   { width: 1280, height: 720 },
   { width: 390, height: 844 },
@@ -17,10 +19,24 @@ function manySkills() {
   const answer = contextAnswer()
   const [sample] = answer.usage.listing
   const [window] = answer.usage.skill_windows
-  if (!sample || !window) throw new Error('The made-up context needs a listing and a window')
+  const load = answer.usage.rows.find((row) => row.group.context_source.subject === 'release-notes')
+  if (!sample || !window || !load) throw new Error('The made-up context needs all three measures')
   const extra = Array.from({ length: 14 }, (_, index) => `extra-tool-${index}`)
-  for (const skill of [...extra, TAIL]) answer.usage.listing.push({ ...sample, skill, share: 0 })
-  answer.usage.skill_windows.push({ ...window, skill: WINDOW_ONLY })
+  for (const skill of [...extra, TAIL, LISTED_WINDOW, UNKNOWN_LOAD_COUNT])
+    answer.usage.listing.push({ ...sample, skill, share: 0 })
+  for (const skill of [WINDOW_ONLY, LISTED_WINDOW])
+    answer.usage.skill_windows.push({ ...window, skill })
+  answer.usage.rows.push({
+    ...load,
+    calls: null,
+    group: {
+      context_source: {
+        ...load.group.context_source,
+        id: `skill/${UNKNOWN_LOAD_COUNT}`,
+        subject: UNKNOWN_LOAD_COUNT,
+      },
+    },
+  })
   return answer
 }
 
@@ -64,6 +80,10 @@ for (const locale of LOCALES) {
       await expect(rows).toHaveCount(0)
       await expect(panel.getByText(said.noMatches)).toBeVisible()
 
+      await search.fill('zz-pack:')
+      await expect(rows).toHaveCount(1)
+      await expect(rows.getByText(TAIL, { exact: true })).toBeVisible()
+
       await search.fill('ZZ-PACK:PROOF')
       await expect(rows).toHaveCount(1)
       await expect(results.getByText(TAIL, { exact: true })).toBeVisible()
@@ -91,6 +111,10 @@ for (const locale of LOCALES) {
       await disclosure.click()
       await expect(unpin).toBeVisible()
       await expect(unpin).toHaveAccessibleName(said.unpinName.replace('{name}', TAIL))
+      await search.fill('zz-pack:')
+      await expect(rows).toHaveCount(4)
+      await expect(rows.getByText(LISTED_WINDOW, { exact: true })).toBeVisible()
+      await expect(rows.getByText(UNKNOWN_LOAD_COUNT, { exact: true })).toBeVisible()
       await search.fill(WINDOW_ONLY)
       await expect(rows).toHaveCount(1)
       await expect(rows.getByText(said.unobserved, { exact: true })).toHaveCount(2)
@@ -137,6 +161,11 @@ test('refresh and period transitions keep pins available without carrying metric
   await refresh.click()
   await expect(panel.getByText(said.noObserved)).toBeVisible()
   await expect(panel.getByText(said.notInView)).toBeVisible()
+  const filter = panel.getByRole('button', { name: said.onlyUnloaded })
+  await filter.click()
+  await expect(unpin).toHaveCount(0)
+  await filter.click()
+  await expect(unpin).toBeVisible()
   await unpin.press('Enter')
   await expect(unpin).toHaveCount(0)
   await expect(panel.getByRole('searchbox', { name: said.search })).toBeFocused()
