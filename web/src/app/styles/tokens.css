@@ -463,6 +463,11 @@
   --color-find-match: var(--color-yellow-24);
   --color-find-current: var(--color-yellow-300);
   --color-text-on-find: var(--color-gray-1000);
+
+  /* Patch signs and the ground of their lines describe the two revisions.
+     Removing a line can be the intended change, just as adding one can be a mistake. */
+  --color-diff-added: var(--color-green-500);
+  --color-diff-removed: var(--color-red-500);
   --shadow-overlay: 0 20px 56px rgb(0 0 0 / 55%);
 
   /* What a modal drops on the window, and what a floating surface casts. The

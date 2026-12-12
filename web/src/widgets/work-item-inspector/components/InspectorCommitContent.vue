@@ -86,7 +86,7 @@ const finding = computed(() => {
   >
     <p
       v-if="commit.subject && !subjectInHead"
-      v-tooltip.clipped="browsable && commit.subject"
+      v-tooltip.clipped="commit.subject"
       class="peek-subject"
       :class="{ 'one-line': browsable }"
     >

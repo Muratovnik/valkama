@@ -224,7 +224,7 @@ const canMark = computed(() => {
               size="compact"
               class="file-toggle"
               variant="text"
-              :aria-pressed="fileSelected(file)"
+              :aria-expanded="fileSelected(file)"
               :tabindex="tabStop(index)"
               @focus="focused = index"
               @keydown="step"
@@ -387,8 +387,7 @@ const canMark = computed(() => {
   max-width: 100%;
   padding-block: var(--space-1);
 
-  &[aria-pressed='true'] {
-    border-inline-start: 3px solid var(--color-accent);
+  &[aria-expanded='true'] {
     color: var(--color-text);
     font-weight: 700;
     background: var(--color-surface-active);
@@ -420,7 +419,6 @@ const canMark = computed(() => {
 
 .working {
   padding-block-end: var(--space-2);
-  border-bottom: 1px solid var(--color-rule);
 }
 
 .reviewed {

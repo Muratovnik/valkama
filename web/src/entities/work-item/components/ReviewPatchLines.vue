@@ -274,18 +274,18 @@ const emptyNote = computed(() => !entered.value.trim())
   }
 
   &[data-change='added'] {
-    background: color-mix(in srgb, var(--color-success) 14%, var(--color-surface-recess));
+    background: color-mix(in srgb, var(--color-diff-added) 17%, var(--color-surface-recess));
 
     & .sign {
-      color: var(--color-success);
+      color: var(--color-diff-added);
     }
   }
 
   &[data-change='removed'] {
-    background: color-mix(in srgb, var(--color-danger) 14%, var(--color-surface-recess));
+    background: color-mix(in srgb, var(--color-diff-removed) 13%, var(--color-surface-recess));
 
     & .sign {
-      color: var(--color-danger);
+      color: var(--color-diff-removed);
     }
   }
 
