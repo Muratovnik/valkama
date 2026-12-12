@@ -1,8 +1,8 @@
 import { defineComponent, h, onMounted, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
 
 import SettingsScopeChoice from '@/pages/settings/components/SettingsScopeChoice.vue'
 import SettingsScopedRow from '@/pages/settings/components/SettingsScopedRow.vue'
@@ -61,8 +61,6 @@ function mountRow(props: Partial<RowProps>) {
 
 const checkedRadios = (wrapper: ReturnType<typeof mount>) =>
   wrapper.findAll('[role="radio"][aria-checked="true"]').map((radio) => radio.text())
-
-enableAutoUnmount(afterEach)
 
 describe('SettingsScopedRow', () => {
   it('is a plain setting in the shared scope: the choice, named by the label and described by the hint', () => {

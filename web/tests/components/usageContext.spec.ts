@@ -6,7 +6,7 @@
  * expected figure is the fixture's own (`contextUsage`): shares of 31, 14, 9, 7, 6, 30 and 3 per
  * cent and costs that add up to $240.67.
  */
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { shareOut } from '@/widgets/work-item-inspector/utils/contextRows.ts'
 
@@ -30,8 +30,6 @@ function rowsOf(wrapper: Wrapper) {
 const block = (wrapper: Wrapper) => wrapper.find('[data-breakdown="context"]')
 
 describe('what the context went to', () => {
-  afterEach(() => document.body.replaceChildren())
-
   it('names the first five sources, the rest and the unattributed, by share and cost', () => {
     const wrapper = mountSummary(richUsage({ context: contextUsage() }))
     expect(rowsOf(wrapper)).toEqual([
@@ -194,7 +192,7 @@ describe('what the context went to', () => {
     const none = mountSummary(richUsage())
     expect(none.find('.work-usage').exists()).toBe(true)
     expect(block(none).exists()).toBe(false)
-    document.body.replaceChildren()
+    none.unmount()
     const empty = mountSummary(noUsage({ context: contextUsage() }))
     expect(empty.find('.work-usage').exists()).toBe(false)
     expect(block(empty).exists()).toBe(false)

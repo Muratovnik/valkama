@@ -104,7 +104,6 @@ afterEach(() => {
   delete window.valkamaDesktop
   unmountAll()
   vi.unstubAllGlobals()
-  document.body.replaceChildren()
 })
 
 describe('a reference to a place', () => {

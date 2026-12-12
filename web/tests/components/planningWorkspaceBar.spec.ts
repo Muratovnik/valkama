@@ -10,7 +10,7 @@ import { defineComponent } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import PlanningWorkspaceBar from '@/pages/planning/PlanningWorkspaceBar.vue'
 
@@ -74,9 +74,6 @@ function viewMenu(wrapper: ReturnType<typeof bar>) {
 beforeEach(() => {
   localStorage.clear()
   setActivePinia(createPinia())
-})
-afterEach(() => {
-  document.body.innerHTML = ''
 })
 
 describe('the work bar', () => {

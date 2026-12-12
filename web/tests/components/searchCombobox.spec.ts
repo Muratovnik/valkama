@@ -84,7 +84,6 @@ async function press(input: ReturnType<typeof host>['input'], key: string) {
 
 afterEach(() => {
   for (const wrapper of mounted.splice(0)) wrapper.unmount()
-  document.body.innerHTML = ''
 })
 
 describe('SearchCombobox with one value', () => {

@@ -53,7 +53,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  document.body.innerHTML = ''
 })
 
 describe('a quota window’s state by the panel’s clock', () => {

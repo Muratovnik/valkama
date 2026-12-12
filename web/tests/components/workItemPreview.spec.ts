@@ -21,10 +21,6 @@ import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPrese
 import { boardItem } from '../fixtures/board.ts'
 import { present } from '../support/present.ts'
 
-afterEach(() => {
-  document.body.innerHTML = ''
-})
-
 const i18n = (locale: 'en' | 'ru') =>
   createI18n({
     legacy: false,

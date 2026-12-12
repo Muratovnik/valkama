@@ -40,7 +40,6 @@ beforeEach(() => {
 afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
   vi.unstubAllGlobals()
-  document.body.replaceChildren()
 })
 
 function asked(fields: InputRequestField[] = reviewFields): InputRequestEntry {

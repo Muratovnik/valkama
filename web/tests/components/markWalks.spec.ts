@@ -7,7 +7,7 @@ import { nextTick } from 'vue'
 
 import { mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import type { PeriodSeries, RankedRow, RankedWords } from '@/shared/ui/chartGeometry.ts'
 import ChartLegend from '@/shared/ui/ChartLegend.vue'
@@ -34,10 +34,6 @@ async function press(key: string) {
 
 const focus = (chart: VueWrapper, key: string) =>
   (chart.get(`[data-walk="${key}"]`).element as HTMLElement).focus()
-
-afterEach(() => {
-  document.body.innerHTML = ''
-})
 
 const rankedWords: RankedWords = { category: 'Project', value: 'Time', empty: 'No time.' }
 const rows: RankedRow[] = [

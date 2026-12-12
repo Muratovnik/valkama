@@ -63,7 +63,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.clearAllMocks()
-  document.body.innerHTML = ''
 })
 
 /** A read the test answers when it chooses. */

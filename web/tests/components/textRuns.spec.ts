@@ -156,7 +156,6 @@ function copied(host: HTMLElement, select: (range: Range) => void) {
 describe('a selection copied from a title drawn in runs', () => {
   afterEach(() => {
     document.getSelection()?.removeAllRanges()
-    document.body.innerHTML = ''
   })
 
   it('is the title as written, backticks round each piece of code it holds whole', () => {

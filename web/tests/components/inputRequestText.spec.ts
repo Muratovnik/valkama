@@ -52,7 +52,6 @@ afterEach(async () => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
   await flushPromises()
   vi.useRealTimers()
-  document.body.replaceChildren()
 })
 
 describe('a text answer to a question', () => {

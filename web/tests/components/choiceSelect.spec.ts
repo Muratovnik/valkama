@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 
@@ -15,10 +15,6 @@ function optionNamed(label: string) {
 }
 
 describe('ChoiceSelect as an action select', () => {
-  afterEach(() => {
-    document.body.innerHTML = ''
-  })
-
   // A parent that answers a choice by leaving its model empty — the state move
   // the server refused — must get the same choice again. Reka decides at mount
   // whether it follows the model; mounted on an unset value it used to keep its
@@ -93,10 +89,6 @@ describe('ChoiceSelect as an action select', () => {
 // what a press or a key would do (`aria-disabled`, not Reka's `disabled`): disabled, the button
 // took no focus and the arrows passed the option by, and neither hint was read from the keyboard.
 describe('ChoiceSelect refuses a choice it cannot make, and keeps it in reach', () => {
-  afterEach(() => {
-    document.body.innerHTML = ''
-  })
-
   const options = [
     { value: 'open', label: 'Open' },
     { value: 'review', label: 'Review', disabled: true, title: 'Needs a reviewer first' },

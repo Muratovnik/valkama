@@ -61,7 +61,6 @@ const cells = (hint: Element | null, selector: string) =>
 afterEach(() => {
   mounted?.unmount()
   mounted = null
-  document.body.innerHTML = ''
 })
 
 describe('a hint drawn as a grid', () => {

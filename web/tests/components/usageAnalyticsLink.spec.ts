@@ -8,7 +8,7 @@
  * item id, so five ids fit and six do not. Past that the link opens the goal's own work, and its
  * words say so.
  */
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { DEFAULT_VIEW, readAddress } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
@@ -94,8 +94,6 @@ const filteredTo = (items: string[]): AnalyticsView => ({
 })
 
 describe('the way to Analytics', () => {
-  afterEach(() => document.body.replaceChildren())
-
   it('opens the page filtered to an item without children, over the days its work spans', () => {
     const usage = tabUsage()
     expect(follow(usage)).toEqual({

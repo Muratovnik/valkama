@@ -57,7 +57,6 @@ const BY_REFERENCE = { key: 'reference', descending: false } as const
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  document.body.innerHTML = ''
   localStorage.clear()
 })
 

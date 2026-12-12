@@ -6,7 +6,7 @@
 import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import WorkItemBoard from '@/widgets/work-item-views/components/WorkItemBoard.vue'
 
@@ -62,9 +62,6 @@ const tracks = (wrapper: ReturnType<typeof board>) =>
   (wrapper.get('.work-item-board').element as HTMLElement).style.getPropertyValue('--board-tracks')
 
 beforeEach(() => localStorage.clear())
-afterEach(() => {
-  document.body.innerHTML = ''
-})
 
 describe('the column of work put off', () => {
   it('starts folded to a strip that says its name and count and draws no tile', () => {

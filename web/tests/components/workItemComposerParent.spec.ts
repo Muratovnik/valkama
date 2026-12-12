@@ -3,8 +3,8 @@
  *
  * The parent is chosen from the space's goals and stages at any depth, laid out by the tree's
  * model: a stage five levels down can be chosen, found by its title or by the number of a goal
- * above it. A failed write keeps everything typed and says, in the dialog's own words, that
- * the work was not created and why. The planning client runs for real and only `fetch` is a
+ * above it. A failed write keeps everything typed and distinguishes a definite refusal
+ * from a write with an unknown outcome. The planning client runs for real and only `fetch` is a
  * double, so a refusal reaches the dialog the way the server words it.
  */
 import { createI18n } from 'vue-i18n'
@@ -122,7 +122,6 @@ async function openParents(wrapper: ReturnType<typeof mountComposer>, typed = ''
 
 afterEach(() => {
   for (const wrapper of mounted.splice(0)) wrapper.unmount()
-  document.body.innerHTML = ''
   vi.unstubAllGlobals()
 })
 
@@ -220,16 +219,16 @@ describe('WorkItemComposer failed write', () => {
     expect(wrapper.get('.dialog-frame-error').text()).toBe(`The work was not created: ${reason}`)
   })
 
-  it('says the server did not answer, never a bare status, when it is away', async () => {
+  it('keeps the form and asks to check an uncertain write before retrying', async () => {
     for (const answer of [
       async () => new Response('', { status: 503 }),
       async () => Promise.reject(new TypeError('Failed to fetch')),
     ]) {
       const wrapper = await failWith(answer)
       kept(wrapper)
-      const error = wrapper.get('.dialog-frame-error').text()
+      const error = wrapper.get('[role="alert"]').text()
       expect(error).toBe(
-        'The work was not created: the server did not answer. What you typed is kept; try again.',
+        'The result is unknown. Your entries are still here. Check whether the change took effect before trying again.',
       )
       expect(error).not.toMatch(/HTTP|fetch/u)
       wrapper.unmount()
@@ -240,8 +239,8 @@ describe('WorkItemComposer failed write', () => {
 
   it('says it in Russian', async () => {
     const wrapper = await failWith(async () => new Response('', { status: 503 }), 'ru')
-    expect(wrapper.get('.dialog-frame-error').text()).toBe(
-      'Работа не создана: сервер не ответил. Введённое сохранено — попробуйте ещё раз.',
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      'Результат неизвестен. Введённое сохранено. Проверьте, вступило ли изменение в силу, прежде чем отправлять снова.',
     )
   })
 
@@ -249,6 +248,6 @@ describe('WorkItemComposer failed write', () => {
     const wrapper = await failWith(async () => new Response('', { status: 503 }))
     await wrapper.setProps({ open: false })
     await wrapper.setProps({ open: true })
-    expect(wrapper.find('.dialog-frame-error').exists()).toBe(false)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 })

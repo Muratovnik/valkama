@@ -1,6 +1,6 @@
 import { createI18n } from 'vue-i18n'
 
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -124,7 +124,6 @@ const POINT_KEYS = [
   'goal_defer',
 ]
 
-enableAutoUnmount(afterEach)
 afterEach(() => {
   vi.unstubAllGlobals()
 })

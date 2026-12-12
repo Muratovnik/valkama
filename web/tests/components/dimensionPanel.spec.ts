@@ -72,7 +72,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  document.body.innerHTML = ''
 })
 
 const text = (page: VueWrapper, selector: string) =>

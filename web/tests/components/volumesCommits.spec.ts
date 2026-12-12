@@ -7,7 +7,7 @@
  * the server refuses keeps the row and says the server's reason; a list that cannot be read says
  * so, and its number says «—». The oracle is DESIGN.md («Volumes»).
  */
-import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
@@ -16,7 +16,6 @@ import { VOLUMES_STORE, volumesAnswer, volumesDouble } from '../support/volumesD
 import { GLOBAL, json, mountPage, SPACE } from './volumesPageHost.ts'
 import type { Page, Route } from './volumesPageHost.ts'
 
-enableAutoUnmount(afterEach)
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()

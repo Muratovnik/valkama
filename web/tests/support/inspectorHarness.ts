@@ -144,6 +144,5 @@ export function useInspectorHarness() {
   })
   afterEach(() => {
     vi.unstubAllGlobals()
-    document.body.innerHTML = ''
   })
 }

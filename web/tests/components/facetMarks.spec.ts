@@ -7,7 +7,7 @@ import { createI18n } from 'vue-i18n'
  */
 import { Asterisk } from '@lucide/vue'
 import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import FacetMarks from '@/entities/work-item/components/FacetMarks.vue'
 import LabelChip from '@/entities/work-item/components/LabelChip.vue'
@@ -19,10 +19,6 @@ import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
 import { boardItem } from '../fixtures/board.ts'
 import { hintOf } from '../support/hint.ts'
-
-afterEach(() => {
-  document.body.innerHTML = ''
-})
 
 const i18n = (locale: 'en' | 'ru' = 'en') =>
   createI18n({ legacy: false, locale, messages, pluralRules })

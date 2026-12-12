@@ -21,7 +21,6 @@ import { i18n } from '../support/workItemBoardHarness.ts'
 
 afterEach(() => {
   vi.restoreAllMocks()
-  document.body.innerHTML = ''
   localStorage.clear()
 })
 

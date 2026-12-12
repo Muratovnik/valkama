@@ -40,7 +40,6 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
-  document.body.replaceChildren()
 })
 
 // A source that could not be read may hold more questions, so the known number

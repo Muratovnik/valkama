@@ -7,7 +7,7 @@
  * is asked for matching tasks alone; and the page's states — empty, failed, spending not counted,
  * a count at acceptance unknown, a space without goals, a project without spending.
  */
-import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
@@ -15,7 +15,6 @@ import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import { goalRow, spentOf, volumesAnswer, volumesDouble } from '../support/volumesDouble.ts'
 import { figure, forgetShell, mountPage, PROJECT, SPACE } from './volumesPageHost.ts'
 
-enableAutoUnmount(afterEach)
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()

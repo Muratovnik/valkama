@@ -1,5 +1,5 @@
 import { flushPromises } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import WorkItemLaneCell from '@/widgets/work-item-views/components/WorkItemLaneCell.vue'
 
@@ -7,9 +7,6 @@ import { boardItem } from '../fixtures/board.ts'
 import { board, goal, tile } from '../support/workItemBoardHarness.ts'
 
 beforeEach(() => localStorage.clear())
-afterEach(() => {
-  document.body.innerHTML = ''
-})
 
 const doneCell = (wrapper: ReturnType<typeof board>) => wrapper.get('.lane-cell[data-state="done"]')
 

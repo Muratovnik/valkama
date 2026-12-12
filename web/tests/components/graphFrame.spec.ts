@@ -6,7 +6,7 @@
 import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import GraphFrame from '@/widgets/work-item-graph/components/GraphFrame.vue'
 import { NO_PARENT_FRAME, spaceFrameId } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
@@ -15,10 +15,6 @@ import type { FrameProgress, PlacedFrame } from '@/widgets/work-item-graph/utils
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 
 import { boardItem } from '../fixtures/board.ts'
-
-afterEach(() => {
-  document.body.innerHTML = ''
-})
 
 const GOAL = boardItem(12, 'dev', {
   kind: 'goal',

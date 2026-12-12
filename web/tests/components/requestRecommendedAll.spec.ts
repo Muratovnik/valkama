@@ -118,7 +118,6 @@ beforeEach(() => {
 })
 afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
-  document.body.replaceChildren()
 })
 
 describe('accepting what is recommended in all the blocks', () => {

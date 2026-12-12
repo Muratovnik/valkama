@@ -1,8 +1,8 @@
 import { createPinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import PlanningModuleSurface from '@/pages/planning/PlanningModuleSurface.vue'
 import { inspectorView } from '@/pages/planning/utils/inspectorView.ts'
@@ -142,14 +142,11 @@ beforeEach(() => {
         }),
     ) as never,
   )
+  // Restore the test environment after the shared afterEach hook has unmounted the page.
+  return () => {
+    vi.unstubAllGlobals()
+  }
 })
-
-afterEach(() => {
-  vi.unstubAllGlobals()
-  document.body.innerHTML = ''
-})
-// After hooks run last first: the wrappers go before the page is emptied.
-enableAutoUnmount(afterEach)
 
 async function render(
   primaryWriteScopeId: string | null,

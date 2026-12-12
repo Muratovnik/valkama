@@ -15,7 +15,6 @@ import { boardItem } from '../fixtures/board.ts'
 import { i18n } from '../support/workItemBoardHarness.ts'
 
 afterEach(() => {
-  document.body.innerHTML = ''
   localStorage.clear()
 })
 

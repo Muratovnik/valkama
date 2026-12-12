@@ -1,6 +1,15 @@
 import { createPinia, setActivePinia } from 'pinia'
 
-import { beforeEach } from 'vitest'
+import { enableAutoUnmount } from '@vue/test-utils'
+import { afterEach, beforeEach } from 'vitest'
+
+// Removing nodes leaves watchers, teleports and document listeners alive in the next test.
+enableAutoUnmount((unmount) => {
+  afterEach(() => {
+    unmount()
+    document.body.replaceChildren()
+  })
+})
 
 // happy-dom draws nothing, so nothing is under way.
 document.getAnimations = () => []

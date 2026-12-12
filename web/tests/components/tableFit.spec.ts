@@ -131,7 +131,6 @@ describe('how a table stands in its frame', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
-    document.body.innerHTML = ''
   })
 
   it('stands at its first step whose columns fit, at whatever width the window is', async () => {

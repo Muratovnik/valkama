@@ -8,7 +8,7 @@
  * goals says the sections under the numbers count the main store's spaces alone, and with no
  * such store nothing is said.
  */
-import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { goalRow, volumesAnswer, volumesDouble } from '../support/volumesDouble.ts'
@@ -16,7 +16,6 @@ import type { VolumesInput } from '../support/volumesDouble.ts'
 import { forgetShell, GLOBAL, mountPage } from './volumesPageHost.ts'
 import type { Page } from './volumesPageHost.ts'
 
-enableAutoUnmount(afterEach)
 afterEach(() => {
   vi.unstubAllGlobals()
   forgetShell()

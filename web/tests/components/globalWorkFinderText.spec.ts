@@ -21,7 +21,6 @@ vi.mock('@/shared/api/planningGlobalSearchApi.ts', () => ({
 
 afterEach(() => {
   vi.useRealTimers()
-  document.body.replaceChildren()
 })
 
 it('opens on the text another search hands it, and keeps it like one typed', async () => {

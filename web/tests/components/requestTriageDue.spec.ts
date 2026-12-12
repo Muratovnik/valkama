@@ -86,7 +86,6 @@ afterEach(async () => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
   await flushPromises()
   vi.useRealTimers()
-  document.body.replaceChildren()
 })
 
 describe('the line «time to triage»', () => {

@@ -315,7 +315,6 @@ describe('an account whose model week and credits nothing reads now', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
-    document.body.innerHTML = ''
   })
 
   it('says so in the model week’s card and row and on the credits’ line, the week read as before', async () => {

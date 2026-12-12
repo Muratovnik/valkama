@@ -29,7 +29,6 @@ beforeEach(() => {
 afterEach(() => {
   unmountRails()
   vi.useRealTimers()
-  document.body.innerHTML = ''
 })
 
 /** What a part of the list draws, an item by its reference and a session by its title. */

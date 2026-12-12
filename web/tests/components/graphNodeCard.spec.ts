@@ -7,7 +7,7 @@
 import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import GraphNodeCard from '@/widgets/work-item-graph/components/GraphNodeCard.vue'
 import {
@@ -22,10 +22,6 @@ import { messages, pluralRules } from '@/shared/i18n/index.ts'
 
 import { boardItem, boardState } from '../fixtures/board.ts'
 import type { BoardStateKey } from '../fixtures/board.ts'
-
-afterEach(() => {
-  document.body.innerHTML = ''
-})
 
 const node = (
   state: BoardStateKey = 'backlog',

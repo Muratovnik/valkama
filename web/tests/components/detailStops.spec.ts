@@ -41,7 +41,6 @@ beforeEach(() => {
 afterEach(() => {
   rule.stop()
   vi.restoreAllMocks()
-  document.body.innerHTML = ''
 })
 
 describe('a detail on a text that is no control', () => {

@@ -44,7 +44,6 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   localStorage.clear()
-  document.body.innerHTML = ''
 })
 
 describe('a quota window’s step line over the page’s period', () => {

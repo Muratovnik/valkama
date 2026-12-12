@@ -9,7 +9,7 @@
 import { defineComponent, h } from 'vue'
 import type { PropType } from 'vue'
 
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
 
@@ -128,10 +128,7 @@ export function pressEachTest() {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
-    document.body.innerHTML = ''
   })
-  // Release the open panel and its document listeners before the test removes its nodes.
-  enableAutoUnmount(afterEach)
 }
 
 /** The side panel over the page, once its address stands: its content, by the hook it documents. */

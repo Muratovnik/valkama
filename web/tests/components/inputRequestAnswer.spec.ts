@@ -130,7 +130,6 @@ beforeEach(() => {
 })
 afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
-  document.body.replaceChildren()
 })
 
 // The owner's rule: one «Comment» per field with options, in place of a row for your own option

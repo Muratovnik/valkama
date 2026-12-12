@@ -101,7 +101,6 @@ describe('SessionContext', () => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     Reflect.deleteProperty(window, 'valkamaDesktop')
-    document.body.replaceChildren()
   })
 
   it.each([true, false])(

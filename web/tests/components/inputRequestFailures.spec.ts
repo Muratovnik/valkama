@@ -66,7 +66,6 @@ afterEach(async () => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
   await flushPromises()
   vi.useRealTimers()
-  document.body.replaceChildren()
 })
 
 // A failed read or write used to disable the control that held focus, which

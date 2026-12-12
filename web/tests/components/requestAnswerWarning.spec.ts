@@ -119,7 +119,6 @@ beforeEach(() => {
 })
 afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
-  document.body.replaceChildren()
 })
 
 describe('an answer that carried nothing out', () => {

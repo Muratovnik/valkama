@@ -64,7 +64,6 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
-  document.body.replaceChildren()
 })
 
 // A question and an unread source are named by the space the app lists them under,

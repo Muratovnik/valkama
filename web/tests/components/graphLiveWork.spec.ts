@@ -19,7 +19,6 @@ import { boardItem } from '../fixtures/board.ts'
 import { hintOf } from '../support/hint.ts'
 
 afterEach(() => {
-  document.body.innerHTML = ''
   i18n.global.locale.value = 'en'
 })
 

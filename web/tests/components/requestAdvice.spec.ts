@@ -46,7 +46,6 @@ function described(control: Element) {
 
 afterEach(() => {
   vi.useRealTimers()
-  document.body.innerHTML = ''
 })
 
 describe('the why of a recommended option', () => {

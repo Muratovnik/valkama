@@ -67,7 +67,6 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   localStorage.clear()
-  document.body.innerHTML = ''
 })
 
 describe('the pauses section', () => {

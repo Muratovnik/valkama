@@ -3,7 +3,7 @@
  * pretence of an order that a hand could change. A drag is the browser suite's
  * to prove; the keyboard and the drawn order are tested here.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 
@@ -11,9 +11,6 @@ import { boardItem } from '../fixtures/board.ts'
 import { board, closedGoal, tile } from '../support/workItemBoardHarness.ts'
 
 beforeEach(() => localStorage.clear())
-afterEach(() => {
-  document.body.innerHTML = ''
-})
 
 /**
  * Finished work in the order a read lists it, which is the order of work and

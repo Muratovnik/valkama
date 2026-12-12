@@ -8,7 +8,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import AppNav from '@/widgets/app-nav/components/AppNav.vue'
 
@@ -52,10 +52,6 @@ const held = (wrapper: ReturnType<typeof mountRail>) =>
 beforeEach(() => {
   setActivePinia(createPinia())
   localStorage.clear()
-})
-
-afterEach(() => {
-  document.body.innerHTML = ''
 })
 
 describe('the groups under the list of work going on now', () => {

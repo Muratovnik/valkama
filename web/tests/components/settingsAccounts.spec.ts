@@ -163,7 +163,6 @@ describe('the accounts in Settings', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
-    document.body.innerHTML = ''
   })
 
   it('reads the past year by account and the quota, and lists each organization with its accounts under it', async () => {

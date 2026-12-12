@@ -19,7 +19,6 @@ beforeEach(() => {
 
 afterEach(() => {
   unmountRails()
-  document.body.innerHTML = ''
 })
 
 /** The sign a row draws in its lead, by the class that names it; null for none. */

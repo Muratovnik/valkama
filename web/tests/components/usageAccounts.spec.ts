@@ -11,7 +11,7 @@
 import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import UsageAccounts from '@/widgets/work-item-inspector/components/UsageAccounts.vue'
 
@@ -119,8 +119,6 @@ function expectClose(actual: readonly number[], expected: readonly number[]) {
 }
 
 describe('the organizations an item ran under', () => {
-  afterEach(() => document.body.replaceChildren())
-
   it('keeps the chronology reachable without listing every change on opening', async () => {
     const wrapper = mountAccounts(
       usageOf([

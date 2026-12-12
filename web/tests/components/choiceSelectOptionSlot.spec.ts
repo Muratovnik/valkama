@@ -8,7 +8,7 @@ import { computed, defineComponent, h } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
 import { useFacetChoices } from '@/entities/work-item/composables/useFacetChoices.ts'
@@ -21,10 +21,6 @@ import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 import { present } from '../support/present.ts'
 
 const LONG = 'Waiting for the release owner to sign off the installer build'
-
-afterEach(() => {
-  document.body.innerHTML = ''
-})
 
 /** A state and a priority menu as the card builds one: each value drawn by its mark. */
 const Menu = defineComponent({

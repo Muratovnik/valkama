@@ -1,6 +1,6 @@
 import { defineComponent, h, ref } from 'vue'
 
-import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAlertPresence, visibleQuestionIds } from '@/app/composables/useAlertPresence.ts'
@@ -60,8 +60,6 @@ beforeEach(() => {
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
   vi.spyOn(document, 'hasFocus').mockImplementation(() => focused)
 })
-
-enableAutoUnmount(afterEach)
 
 afterEach(() => {
   vi.useRealTimers()

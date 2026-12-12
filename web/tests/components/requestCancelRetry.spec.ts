@@ -139,7 +139,6 @@ beforeEach(() => {
 })
 afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
-  document.body.replaceChildren()
 })
 
 describe.each(KINDS)('the $kind question’s $word over work it did not ask about', (one) => {

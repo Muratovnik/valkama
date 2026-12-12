@@ -10,7 +10,6 @@ import { placeFocus, showAcross } from '@/shared/lib/scriptedFocus.ts'
 const native = vi.spyOn(HTMLElement.prototype, 'focus')
 
 afterEach(() => {
-  document.body.replaceChildren()
   native.mockClear()
 })
 

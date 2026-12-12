@@ -121,7 +121,6 @@ describe('MarkdownEditor', () => {
   })
   afterEach(() => {
     vi.useRealTimers()
-    document.body.innerHTML = ''
   })
 
   it('sends on Ctrl+Enter and on Cmd+Enter, and a plain Enter is a new line', async () => {

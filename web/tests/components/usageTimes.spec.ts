@@ -6,16 +6,12 @@
  * them alike. Where the two say one figure, the agents' time is not said again.
  */
 import type { VueWrapper } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import InspectorUsageLine from '@/widgets/work-item-inspector/components/InspectorUsageLine.vue'
 
 import { richUsage } from '../fixtures/usage.ts'
 import { mountSummary } from './usageSummaryHost.ts'
-
-afterEach(() => {
-  document.body.innerHTML = ''
-})
 
 const words = (text: string) => text.replaceAll(/\s+/gu, ' ').trim()
 

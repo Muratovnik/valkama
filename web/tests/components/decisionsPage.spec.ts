@@ -8,7 +8,7 @@ import { defineComponent, h, ref } from 'vue'
  */
 import { createI18n } from 'vue-i18n'
 
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import DecisionsView from '@/pages/decisions/DecisionsView.vue'
@@ -105,7 +105,6 @@ function decisionAt(at: Date, event: number): Decision {
   return { ...one, event_id: event, item: { ...one.item, reference: `MAIN-${event}` } }
 }
 
-enableAutoUnmount(afterEach)
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()

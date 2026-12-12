@@ -5,7 +5,7 @@
  * list's folded orders as one choice.
  */
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
 import WorkItemListHead from '@/widgets/work-item-views/components/WorkItemListHead.vue'
@@ -27,10 +27,6 @@ interface ChoiceProps {
   modelValue: string
   options: readonly ChoiceOption[]
 }
-
-afterEach(() => {
-  document.body.innerHTML = ''
-})
 
 // Sorted by number for the reader's sake: the list sorts by Updated, and these
 // were updated in the order of their numbers, so the newest leads.

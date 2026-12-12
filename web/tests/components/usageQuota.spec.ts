@@ -7,16 +7,12 @@
  * across weeks; and the part of the cost on no account that can be shown.
  */
 import { flushPromises } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { validateItemUsageAnswer } from '@/shared/api/planningUsageApi.ts'
 
 import { richUsage, usageAnswer } from '../fixtures/usage.ts'
 import { mountSummary } from './usageSummaryHost.ts'
-
-afterEach(() => {
-  document.body.innerHTML = ''
-})
 
 const week = (seat: string, ends: string, share: number | null, used: number | null) => ({
   account: { organization: 'org-alpha-0000', account_uuid: 'acct-beta-11111111' },

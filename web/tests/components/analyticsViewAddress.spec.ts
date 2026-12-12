@@ -5,9 +5,9 @@
  * (240 characters a state string) is refused with words under the filters and to a screen
  * reader, and the address, the reads and the values already chosen stay as they were.
  */
-import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { serveUsage, task, value } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
@@ -50,15 +50,12 @@ async function press(page: VueWrapper, values: string[]) {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+  // Restore the test environment after the shared afterEach hook has unmounted the page.
+  return () => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
 })
-afterEach(() => {
-  vi.useRealTimers()
-  vi.unstubAllGlobals()
-})
-// Registered after the restore, so it runs before it: a page left open reads again once its view
-// changes, and a read asked after the stand-in is gone goes to the DOM's own fetch, which the
-// environment aborts at teardown with a trace.
-enableAutoUnmount(afterEach)
 
 describe('the address of a view', () => {
   it('resets the report for a new section or period but preserves position when details open', async () => {

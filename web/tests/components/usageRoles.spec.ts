@@ -6,7 +6,7 @@
  * tokens says nothing and is left out. «None» and «unknown» are rows apart and say which they
  * are. The rows add up to the tab's own totals.
  */
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
 
@@ -61,8 +61,6 @@ function headFigure(wrapper: ReturnType<typeof mountSummary>, label: string) {
 }
 
 describe('who did the work', () => {
-  afterEach(() => document.body.replaceChildren())
-
   it('ranks the rows, keeps the adviser apart and tells none from unknown', () => {
     const wrapper = mountSummary(
       usageOf([

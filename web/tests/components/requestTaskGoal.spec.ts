@@ -146,7 +146,6 @@ beforeEach(() => {
 })
 afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
-  document.body.replaceChildren()
 })
 
 it('keeps the review decision available with the full outcome folded', async () => {

@@ -1,7 +1,7 @@
 import { nextTick } from 'vue'
 
 import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { statePresentation } from '@/shared/lib/uiSystem.ts'
 import CountBadge from '@/shared/ui/CountBadge.vue'
@@ -39,10 +39,6 @@ function closedStateTypeOracle() {
 }
 
 void closedStateTypeOracle
-
-afterEach(() => {
-  document.body.innerHTML = ''
-})
 
 /** A switch that is on, with its state's word shown or not. */
 const toggle = (showStateLabel: boolean) =>

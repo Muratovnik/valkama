@@ -58,7 +58,6 @@ describe('WorkItemComposer description', () => {
   })
   afterEach(() => {
     vi.useRealTimers()
-    document.body.innerHTML = ''
   })
 
   it.each(['en', 'ru'])('inserts one editable bug outline on demand in %s', async (locale) => {
@@ -160,10 +159,6 @@ describe('WorkItemComposer description', () => {
 })
 
 describe('WorkItemComposer priority', () => {
-  afterEach(() => {
-    document.body.innerHTML = ''
-  })
-
   it('shows each level as one line, its mark and word, and names the chosen one on hover, in both languages', async () => {
     const cases = [
       {
@@ -232,7 +227,6 @@ describe('WorkItemComposer goal and labels', () => {
   }
   afterEach(() => {
     for (const wrapper of mounted.splice(0)) wrapper.unmount()
-    document.body.innerHTML = ''
   })
 
   const items = [
@@ -248,7 +242,7 @@ describe('WorkItemComposer goal and labels', () => {
   // A goal or a stage holds others, at any depth, so the field offers them and says so; a
   // task holds none, whatever was filed under it before.
   // (`workItemComposerParent.spec.ts` reads the tree they are laid out in.)
-  it('offers the parents and the labels the space has, in the order they are reached for', async () => {
+  it('offers only open parents and the labels of the space in their usual order', async () => {
     const wrapper = open()
     const [labels, goal] = wrapper.findAll('input[role="combobox"]')
     await goal?.trigger('keydown', { key: 'ArrowDown' })
@@ -257,7 +251,6 @@ describe('WorkItemComposer goal and labels', () => {
       'No goal',
       'MAIN-20 · NestedIn progress',
       'MAIN-12 · ParserIn progress',
-      'MAIN-3 · Old releaseDone',
     ])
     await goal?.trigger('keydown', { key: 'Escape' })
     await labels?.trigger('keydown', { key: 'ArrowDown' })
@@ -311,10 +304,6 @@ const fieldNames = () =>
   )
 
 describe('WorkItemComposer field order', () => {
-  afterEach(() => {
-    document.body.innerHTML = ''
-  })
-
   it('asks for the facts in the card’s order and for the description last', () => {
     const wrapper = mountComposer()
     // The decision: the title, the kind and the priority, the labels and the parent, then the

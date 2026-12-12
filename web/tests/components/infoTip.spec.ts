@@ -8,7 +8,7 @@
  */
 import { defineComponent, nextTick, ref } from 'vue'
 
-import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import InfoTip from '@/shared/ui/InfoTip.vue'
@@ -28,7 +28,6 @@ function host() {
 }
 
 const panel = () => document.querySelector('.info-tip-panel')
-enableAutoUnmount(afterEach)
 
 describe('Escape on an InfoTip', () => {
   it('replaces a lingering explanation even if the pointer moved before focus', async () => {

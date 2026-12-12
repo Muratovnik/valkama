@@ -15,7 +15,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.removeItem(orderKey)
-  document.body.replaceChildren()
 })
 
 async function chooseMove(page: Awaited<ReturnType<typeof mountAnalytics>>, action: string) {

@@ -66,7 +66,6 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   localStorage.clear()
-  document.body.innerHTML = ''
 })
 
 describe('a quota window’s line at a period no longer than its window', () => {

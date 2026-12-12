@@ -132,7 +132,6 @@ beforeEach(() => {
 })
 afterEach(() => {
   for (const wrapper of mounted.splice(0)) wrapper.unmount()
-  document.body.innerHTML = ''
 })
 
 describe('the kind of new work', () => {

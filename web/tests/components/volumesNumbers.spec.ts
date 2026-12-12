@@ -7,7 +7,7 @@
  * either scope with the page's kind and label, so it lists what the number counts, and a number
  * that opens nothing — every category in every space — is a figure whose hint says why.
  */
-import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { readWorkFilter } from '@/entities/work-item/utils/workFilter.ts'
@@ -25,7 +25,6 @@ import {
   went,
 } from './volumesPageHost.ts'
 
-enableAutoUnmount(afterEach)
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()

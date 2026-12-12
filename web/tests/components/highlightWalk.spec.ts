@@ -30,7 +30,6 @@ let listening: AbortController | null = null
 
 afterEach(() => {
   listening?.abort()
-  document.body.innerHTML = ''
 })
 
 describe('a key that moves a list’s highlight walks its rows (`walkHighlight`)', () => {

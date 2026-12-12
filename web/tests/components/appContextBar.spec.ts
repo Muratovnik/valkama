@@ -61,7 +61,6 @@ function mountBar(
 
 afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
-  document.body.replaceChildren()
 })
 
 /** The choice a selector offers, by the box that holds it. */

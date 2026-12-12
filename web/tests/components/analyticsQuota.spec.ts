@@ -74,7 +74,6 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   localStorage.clear()
-  document.body.innerHTML = ''
 })
 
 describe('the quota tiles', () => {

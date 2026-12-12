@@ -1,6 +1,6 @@
 import { createI18n } from 'vue-i18n'
 
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import SettingsAlerts from '@/pages/settings/components/SettingsAlerts.vue'
@@ -89,8 +89,6 @@ async function mountAlerts(locale = 'en') {
   await flushPromises()
   return wrapper
 }
-
-enableAutoUnmount(afterEach)
 
 afterEach(() => {
   vi.unstubAllGlobals()

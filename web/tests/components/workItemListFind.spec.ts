@@ -53,7 +53,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  document.body.innerHTML = ''
 })
 
 describe('Ctrl+F on the list', () => {
@@ -72,11 +71,11 @@ describe('Ctrl+F on the list', () => {
   })
 
   it('opens it on ⌘F as well, and leaves Ctrl+Shift+F to the browser', async () => {
-    await list()
+    const first = await list()
     expect(findKeys({ ctrlKey: false, metaKey: true }).defaultPrevented).toBe(true)
     await flushPromises()
     expect(bar()).not.toBeNull()
-    document.body.innerHTML = ''
+    first.unmount()
     await list()
     expect(findKeys({ shiftKey: true }).defaultPrevented).toBe(false)
   })
@@ -133,7 +132,7 @@ describe('Ctrl+F on the list', () => {
   // Dvorak types F where QWERTY has Y and U where QWERTY has F; a Russian layout
   // types «а» in F's place, and no Latin letter at all.
   it('takes the key that types F, and the key in F’s place only where it types no Latin letter', async () => {
-    await list()
+    const english = await list()
     expect(findKeys({ code: 'KeyF', key: 'u' }).defaultPrevented).toBe(false)
     await flushPromises()
     expect(bar()).toBeNull()
@@ -141,13 +140,13 @@ describe('Ctrl+F on the list', () => {
     await flushPromises()
     expect(bar()).not.toBeNull()
 
-    document.body.innerHTML = ''
-    await list('ru')
+    english.unmount()
+    const russian = await list('ru')
     expect(findKeys({ code: 'KeyF', key: 'а' }).defaultPrevented).toBe(true)
     await flushPromises()
     expect(bar()).not.toBeNull()
 
-    document.body.innerHTML = ''
+    russian.unmount()
     await list()
     // Caps Lock on: the letter is still F.
     expect(findKeys({ code: 'KeyF', key: 'F' }).defaultPrevented).toBe(true)

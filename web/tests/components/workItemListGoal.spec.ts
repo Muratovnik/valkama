@@ -17,7 +17,6 @@ import { listHeads as heads } from '../support/listHeads.ts'
 import { i18n } from '../support/workItemBoardHarness.ts'
 
 afterEach(() => {
-  document.body.innerHTML = ''
   localStorage.clear()
 })
 

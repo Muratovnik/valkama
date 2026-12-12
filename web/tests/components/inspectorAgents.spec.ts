@@ -96,7 +96,6 @@ describe('a row', () => {
   })
   afterEach(() => {
     vi.useRealTimers()
-    document.body.replaceChildren()
   })
 
   it('says what it is for, when it started, its last sign and the span between', () => {
@@ -214,10 +213,6 @@ describe('the whole list', () => {
   const many = Array.from({ length: 94 }, (_, index) =>
     agent({ agent_id: `agent-${String(index).padStart(3, '0')}` }),
   )
-
-  afterEach(() => {
-    document.body.replaceChildren()
-  })
 
   it('shows every row at once, in the order given, with no toggle', () => {
     const wrapper = mountAgents(many)

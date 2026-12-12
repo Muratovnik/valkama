@@ -1,7 +1,7 @@
 /**
  * Five hours that last to their reset draw the share they will have spent by then, as five hours
  * that run out and a week's range do (DESIGN.md, `WindowBar` and the quota's sections): a hatched
- * tail on the bar and the tile from the share spent to the share the answer names at the reset, a
+ * tail on the detailed bar from the share spent to the share the answer names at the reset, a
  * corridor on the step line to it, and the forecast's line, words with no swatch, that say that
  * share. The figures are `quotaAt`'s: 7e6d5c4b's five hours stand at a fresh 0 % four hours before
  * their reset and last to it with 35 % spent by then.
@@ -35,7 +35,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  document.body.innerHTML = ''
 })
 
 describe('five hours that last to the reset', () => {
@@ -53,13 +52,13 @@ describe('five hours that last to the reset', () => {
     expect(forecastCourses(five, NOW.getTime())).toEqual({ high: course, low: course })
   })
 
-  it('draw a keyed tail to that share on the tile and in the panel, and say it in both languages', async () => {
+  it('name the forecast on the tile and draw it with its key in the panel in both languages', async () => {
     serveNight()
     const page = await mountAnalytics({ routeState: { by: 'quota_five_hour' } })
-    // The tile names the one five hours there are, its tail from the track's start to 35 %.
-    const tileTail = tile(page, 'quota_five_hour').findAll('[data-mark="ahead"]')
-    expect(tileTail).toHaveLength(1)
-    expect(tileTail[0]?.attributes('style')).toContain('inline-size: 35%')
+    // The compact track only marks measured usage. Its full text still includes the forecast.
+    expect(tile(page, 'quota_five_hour').findAll('[data-mark="ahead"], .window-tick')).toHaveLength(
+      0,
+    )
     expect(
       plain(tile(page, 'quota_five_hour').get('.window-track').attributes('aria-label') ?? ''),
     ).toBe(

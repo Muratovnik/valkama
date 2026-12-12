@@ -113,10 +113,6 @@ async function offered(locale: 'en' | 'ru') {
 const needs = (chips: Chips) =>
   chips.emitted<[UsageDimension[]]>('need')?.map(([dimensions]) => dimensions) ?? []
 
-afterEach(() => {
-  document.body.innerHTML = ''
-})
-
 describe('the filter’s menu', () => {
   it.each([
     {

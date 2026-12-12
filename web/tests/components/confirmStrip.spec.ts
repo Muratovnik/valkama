@@ -1,7 +1,7 @@
 import { defineComponent, ref } from 'vue'
 
 import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 
@@ -37,10 +37,6 @@ async function ask() {
 }
 
 describe('ConfirmStrip', () => {
-  afterEach(() => {
-    document.body.innerHTML = ''
-  })
-
   it('takes focus on the way back and returns it to the asker on either answer', async () => {
     const { wrapper, trigger } = await ask()
     const cancel = wrapper.get<HTMLButtonElement>('.confirm-cancel')

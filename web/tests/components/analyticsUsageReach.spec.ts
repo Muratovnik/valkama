@@ -94,7 +94,6 @@ describe('a task’s figures of all time, by the store its card reads', () => {
   })
   afterEach(() => {
     vi.useRealTimers()
-    document.body.replaceChildren()
   })
 
   it('reads them where the primary store takes writes, as the card does', async () => {

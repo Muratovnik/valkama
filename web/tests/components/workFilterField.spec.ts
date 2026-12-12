@@ -5,7 +5,7 @@
 import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { EMPTY_WORK_FILTER, toggleToken } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
@@ -59,10 +59,6 @@ const CONDITIONS_AFTER = [
   'Closed in a period',
 ]
 const FACETS = ['State', 'Kind', 'Priority', 'Assignee', 'Project', 'Label']
-
-afterEach(() => {
-  document.body.innerHTML = ''
-})
 
 /** A `/` pressed with focus on the target, heard by the window as a real key is. */
 const press = (target: EventTarget) =>

@@ -85,7 +85,6 @@ afterEach(() => {
   vi.restoreAllMocks()
   mounted?.unmount()
   mounted = null
-  document.body.innerHTML = ''
 })
 
 describe('a hint that says a cut name over its detail', () => {

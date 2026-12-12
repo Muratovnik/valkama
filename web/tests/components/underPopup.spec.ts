@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { underPopup } from '@/shared/ui/overlayStack.ts'
 
@@ -21,10 +21,6 @@ function outside() {
   document.body.append(element)
   return element
 }
-
-afterEach(() => {
-  document.body.replaceChildren()
-})
 
 describe('an element under an open popup', () => {
   it('is nothing while no popup is open', () => {

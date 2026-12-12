@@ -24,10 +24,6 @@ const described = (element: Element) =>
     .filter(Boolean)
     .map((id) => tooltipDescriptions.get(id))
 
-afterEach(() => {
-  document.body.innerHTML = ''
-})
-
 describe('v-tooltip for assistive technology', () => {
   it('names an icon-only control that nothing else names', () => {
     const { wrapper } = host(

@@ -4,7 +4,7 @@
  * the row, and the mark an element declares. The
  * boxes are laid out by hand, since this DOM lays out nothing.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import { hintListOf, hintPlaceOf, hintRowOf } from '@/shared/ui/hintPlacement.ts'
 
@@ -60,10 +60,6 @@ beforeEach(() => {
     configurable: true,
     value: 1440,
   })
-})
-
-afterEach(() => {
-  document.body.innerHTML = ''
 })
 
 describe('a hint aside of a list', () => {

@@ -23,10 +23,6 @@ const holder = 'reviewer of the night shift'
 const at = (selector: string) => document.querySelector<HTMLElement>(selector) as HTMLElement
 const anchorOf = (selector: string) => focusAnchorOf(at(selector))?.dataset.case ?? null
 
-afterEach(() => {
-  document.body.innerHTML = ''
-})
-
 /** A tree's row, a press holding a cut title, and what holds words that are not its own. */
 function controls() {
   const { wrapper } = host(

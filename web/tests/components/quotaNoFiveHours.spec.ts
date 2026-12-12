@@ -77,7 +77,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  document.body.innerHTML = ''
 })
 
 describe('the five hours of an account in use with no five-hour window', () => {
@@ -108,7 +107,7 @@ describe('the five hours of an account in use with no five-hour window', () => {
   it('name the five hours of the account in use where they stand, as before', async () => {
     const quota = quotaWith([fiveHours(2 * MINUTE, 2 * HOUR), week(2 * MINUTE)])
     const page = await open(quota)
-    expect(says(page, 'quota_five_hour')).toMatchObject({ lead: 'Work', aside: '40%' })
+    expect(says(page, 'quota_five_hour')).toMatchObject({ lead: 'Account Work', aside: '40% used' })
     page.unmount()
     const panel = await open(quota, 'quota_five_hour')
     expect(panel.findAll(NOTE)).toHaveLength(0)

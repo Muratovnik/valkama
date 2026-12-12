@@ -32,7 +32,6 @@ import { figure, forgetShell, json, mountPage } from './volumesPageHost.ts'
 afterEach(() => {
   forgetShell()
   vi.unstubAllGlobals()
-  document.body.innerHTML = ''
   localStorage.clear()
 })
 

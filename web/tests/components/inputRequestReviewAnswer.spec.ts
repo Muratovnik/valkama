@@ -63,7 +63,6 @@ beforeEach(() => {
 afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
   vi.unstubAllGlobals()
-  document.body.replaceChildren()
 })
 function card(entry: InputRequestEntry) {
   const wrapper: VueWrapper = mount(RequestCard, {

@@ -16,7 +16,6 @@ const wrappers: ReturnType<typeof mount>[] = []
 
 afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
-  document.body.replaceChildren()
   vi.unstubAllGlobals()
 })
 

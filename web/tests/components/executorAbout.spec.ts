@@ -36,7 +36,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  document.body.innerHTML = ''
 })
 
 const words = (text: string) => text.replaceAll(/\s+/gu, ' ').trim()
