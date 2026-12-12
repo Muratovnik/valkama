@@ -17,10 +17,13 @@
  * and count (`useColumnFolds`), flat and over the lanes alike, and a press on the strip or
  * on the open column's head brings that column in and moves focus to the control that undoes
  * it. What a state's column stands in across — the open column, the strip, the head over the
- * lanes — carries `data-column-track` with the state's id.
+ * lanes — carries `data-column-track` with the state's id. The root that owns
+ * the track animation carries `data-board-columns`.
  */
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { usePreferredReducedMotion } from '@vueuse/core'
 
 import WorkItemColumn from '@/widgets/work-item-views/components/WorkItemColumn.vue'
 import WorkItemColumnFold from '@/widgets/work-item-views/components/WorkItemColumnFold.vue'
@@ -131,12 +134,16 @@ const foldable = computed(() => idsWhere(folds.foldable))
 const folded = computed(() => idsWhere(folds.folded))
 const isFolded = (state: WorkflowState) => folded.value.has(state.state_id)
 const canFold = (state: WorkflowState) => foldable.value.has(state.state_id)
-/** The tracks of the columns: a folded one is its strip, the others keep their width. */
+const movingColumn = ref<string>()
+const columnIsMoving = (state: WorkflowState) => movingColumn.value === state.state_id
+const renderedWidth = '--board-fold-width'
+/** The track list is shared by the flat board, the grouped header and every lane. */
 const tracks = computed(() =>
   states.value
-    .map((state) =>
-      folded.value.has(state.state_id) ? `${FOLDED_COLUMN}px` : 'var(--column-width)',
-    )
+    .map(({ state_id }) => {
+      if (movingColumn.value === state_id) return `var(${renderedWidth})`
+      return folded.value.has(state_id) ? `${FOLDED_COLUMN}px` : 'var(--column-width)'
+    })
     .join(' '),
 )
 /** What each item waits on, judged against the whole space so a filtered-out blocker still counts. */
@@ -194,16 +201,79 @@ watch(
   { flush: 'post' },
 )
 
+const reduced = usePreferredReducedMotion()
+let motion: Animation | undefined
+let revealFrame = 0
+
+function stopColumnMotion() {
+  motion?.cancel()
+  motion = undefined
+  movingColumn.value = undefined
+  cancelAnimationFrame(revealFrame)
+}
+
+watch([dragging, reduced], stopColumnMotion, { flush: 'sync' })
+watch([grouped, () => props.spaceId], stopColumnMotion, { flush: 'sync' })
+onBeforeUnmount(stopColumnMotion)
+
+const columnTrack = (id: string) => root.value?.querySelector(`[data-column-track="${id}"]`)
+
 /**
- * Fold or open a column, bring it in, and give focus to what undoes it. A narrow strip can
- * open past the viewport edge. Reveal the track before focusing its control.
+ * The fold choice and focus change immediately. The selected track alone eases between its
+ * measured widths, so every grid agrees on its geometry and an interrupted press can start
+ * at the width on screen. Only the focused fold control may ask to keep the track in view.
  */
 function fold(state: WorkflowState) {
+  const board = root.value
+  const id = state.state_id
+  const track = columnTrack(id)
+  const style = track && getComputedStyle(track)
+  const width = Number.parseFloat(style?.getPropertyValue('--column-width') ?? '')
+  const from = track?.getBoundingClientRect().width
+  const to = isFolded(state) ? width : FOLDED_COLUMN
+
+  stopColumnMotion()
   folds.toggle(state)
+  if (
+    board?.animate &&
+    from &&
+    Number.isFinite(width) &&
+    from !== to &&
+    !dragging.value &&
+    reduced.value === 'no-preference' &&
+    typeof CSS.registerProperty === 'function'
+  ) {
+    movingColumn.value = id
+    motion = board.animate(
+      { [renderedWidth]: [`${from}px`, `${to}px`] },
+      {
+        duration: Number.parseFloat(style?.getPropertyValue('--duration-surface') ?? '') * 1000,
+        easing: style?.getPropertyValue('--ease-out'),
+        fill: 'both',
+      },
+    )
+  }
+  const current = motion
   void nextTick(() => {
-    const track = root.value?.querySelector(`[data-column-track="${state.state_id}"]`)
-    if (track) showAcross(track)
-    placeFocus(root.value?.querySelector<HTMLElement>(`[data-column-fold="${state.state_id}"]`))
+    const entered = columnTrack(id)
+    const control = board?.querySelector<HTMLElement>(`[data-column-fold="${id}"]`)
+    if (entered) showAcross(entered)
+    placeFocus(control)
+    if (!current || !entered) return
+
+    const reveal = () => {
+      if (motion !== current) return
+      if (control === document.activeElement) showAcross(entered)
+      revealFrame = requestAnimationFrame(reveal)
+    }
+    revealFrame = requestAnimationFrame(reveal)
+    current.onfinish = () => {
+      if (motion !== current) return
+      stopColumnMotion()
+      void nextTick(() => {
+        if (control === document.activeElement) showAcross(entered)
+      })
+    }
   })
 }
 
@@ -245,6 +315,9 @@ function placed(move: BoardMove, landing: StackLanding) {
       '--column-width': columnWidth,
       '--board-tracks': tracks,
     }"
+    data-board-columns
+    @touchmove.passive="stopColumnMotion"
+    @wheel.passive="stopColumnMotion"
   >
     <WorkItemLanes
       v-if="grouped"
@@ -252,6 +325,8 @@ function placed(move: BoardMove, landing: StackLanding) {
       :states="states"
       :foldable="foldable"
       :folded="folded"
+      :moving-column="movingColumn"
+      :tracks="tracks"
       :waiting="waiting"
       :live="props.live"
       :filter="props.filter"
@@ -288,6 +363,7 @@ function placed(move: BoardMove, landing: StackLanding) {
           :writable="props.writable"
           :empty-label="t('workItem.columnEmpty')"
           :foldable="canFold(column.state)"
+          :moving="columnIsMoving(column.state)"
           @fold="fold(column.state)"
           @dragging="dragging = $event"
           @filter="emit('filter', $event)"
@@ -313,6 +389,13 @@ function placed(move: BoardMove, landing: StackLanding) {
 </template>
 
 <style scoped>
+/* A typed width can interpolate and be inherited by every grid on the board. */
+@property --board-fold-width {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+
 /* One track per state, sized by the workflow rather than by a constant. The
    board scrolls sideways when the workflow is wider than the module; each
    column owns its own vertical scroll, so the header row never leaves. */
@@ -322,6 +405,7 @@ function placed(move: BoardMove, landing: StackLanding) {
      wide rather than zero. */
   --column-count: 1;
   --column-width: minmax(208px, 1fr);
+  --board-fold-width: 0px;
 
   /* One track per column, a folded one at its strip's width: the board says which inline. */
   --board-tracks: repeat(var(--column-count), var(--column-width));

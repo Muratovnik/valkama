@@ -644,6 +644,8 @@ and only fades the end of a strip that scrolls on past it.
   the branch while the rule says the wait is held. While it is not shown, the panel keeps
   its box and its busy mark and paints nothing, and a line keeps a line's height, so the
   place does not collapse and grow back.
+  The shared panel's dots begin their pulse when the wait is shown. Under reduced motion
+  the dots remain still, with the same reserved space and loading announcement.
   The delay is 500 ms because that is the default of the spin-delay library and of
   Turbo's progress bar, and because Primer advises showing no indicator for a wait under
   a second. The minimum of 200 ms is the spin-delay default too; it keeps a read that only
@@ -2455,6 +2457,11 @@ the control that undoes it.
 Folding a column preserves the width of every other open column. Both the board and its
 grouped view size the tracks from the full set of states. On a narrow board a card leaves
 room for a folded strip and the gap beside it.
+An explicit press eases that track alone through `--duration-surface` and `--ease-out`.
+The grouped header and lanes share the changing width. The control already has focus
+while the track moves, and the column comes into view by its nearest edge. Another press
+can reverse it at the width on screen. Under reduced motion or during a drag, the track
+settles immediately. Reads and filters draw their resulting widths directly.
 
 The Done column, and a lane's Done cell, stand newest closed first, by when the
 item last entered its finished state; nothing there is planned, so the order of work

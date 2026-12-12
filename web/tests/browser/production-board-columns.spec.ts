@@ -16,156 +16,10 @@ import type { Page } from '@playwright/test'
 import { planningWorkItemRef } from '@/shared/api/platformPlanningRefs.ts'
 import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { installBackend } from './backend.ts'
 import { boardRoute, cell, drag, lane, shot, sight, tiles } from './boardPage.ts'
-import { identity, now, planningReadModel } from './planningFixtures.ts'
-import { planningReadFor } from './planningReadFixture.ts'
+import { activity, GOAL, serve, STAGE, toggle, WORDS } from './columnFoldFixture.ts'
+import type { Move } from './columnFoldFixture.ts'
 import { test } from './test.ts'
-
-/** The default workflow's eight states, in its order, as a 3.0 space declares them. */
-const STATES = (
-  [
-    ['triage', 'Triage', 'triage', false],
-    ['deferred', 'Deferred', 'deferred', false],
-    ['ready', 'Ready', 'ready', false],
-    ['dev', 'Dev', 'active', false],
-    ['review', 'Review', 'review', false],
-    ['done', 'Done', 'completed', true],
-    ['blocked', 'Blocked', 'blocked', false],
-    ['cancelled', 'Cancelled', 'cancelled', true],
-  ] as const
-).map(([key, name, category, terminal], position) => ({
-  state_id: identity(950 + position),
-  key,
-  name,
-  category,
-  is_terminal: terminal,
-  position,
-}))
-const workflow = {
-  ...planningReadModel.workflow,
-  initial_state_id: identity(950),
-  states: STATES,
-  transitions: STATES.flatMap((from) =>
-    STATES.filter((to) => to !== from).map((to) => ({ from: from.state_id, to: to.state_id })),
-  ),
-}
-const stateOf = (key: string) => {
-  const { state_id, name, category, is_terminal } =
-    STATES.find((entry) => entry.key === key) ?? STATES[0]
-  return { state_id, key, name, category, is_terminal }
-}
-
-/** A work item of the space by its number, standing in `key`, or in none when accepted. */
-function brief(number: number, title: string, key: string | null, extra: Record<string, unknown>) {
-  const state = key === null ? null : stateOf(key)
-  return {
-    ...planningReadModel.work_items[1],
-    work_item_id: identity(number),
-    reference: `MAIN-${number}`,
-    number,
-    title,
-    kind: 'task',
-    priority: 'medium',
-    claim_ref: '',
-    claim_state: null,
-    parent_id: null,
-    state,
-    open: state === null || !state.is_terminal,
-    container_state: null,
-    workable: false,
-    withheld: ['not_ready'],
-    waits_for: [],
-    revision: 1,
-    ...extra,
-  }
-}
-const container = { kind: 'goal', withheld: ['goal_or_stage'] }
-const accepted = { ...container, state: null, acceptance: { basis: 'owner', at: now } }
-const under = (parent: number) => ({ parent_id: identity(parent) })
-const ready = (withheld: string[]) => ({ workable: withheld.length === 0, withheld })
-
-const GOAL = 'Carry the queue into the board'
-const STAGE = 'Mute what the queue holds back'
-
-const space = [
-  brief(601, 'A goal nobody has accepted yet', 'triage', container),
-  brief(602, 'A stage put off', 'deferred', { ...container, kind: 'stage', ...under(601) }),
-  brief(603, GOAL, null, { ...accepted, container_state: 'in_progress' }),
-  brief(604, STAGE, null, {
-    ...accepted,
-    kind: 'stage',
-    container_state: 'in_progress',
-    ...under(603),
-  }),
-  brief(605, 'A closed goal', 'done', { ...container, open: false, closed_at: now }),
-  brief(606, 'Work the queue gives next', 'ready', { ...ready([]), ...under(604) }),
-  brief(607, 'Work that waits for the owner’s answer', 'ready', ready(['question'])),
-  brief(608, 'Work in a space handed out by hand', 'ready', ready(['queue_off'])),
-  brief(609, 'Work a blocker holds', 'ready', { ...ready(['waits']), waits_for: ['MAIN-610'] }),
-  brief(610, 'The blocker, at work', 'dev', { ...under(604), withheld: ['not_ready', 'held'] }),
-  brief(611, 'Work put off', 'deferred', {}),
-]
-const links = [{ from: identity(610), to: identity(609), kind: 'blocks' }]
-
-const activity = { ru: 'Активно 1', en: 'Active now 1' }
-const WORDS = {
-  en: {
-    open: 'Open',
-    unfold: 'Unfold Deferred',
-    fold: 'Fold Deferred',
-    question: 'awaits answer',
-    byHand: 'by hand',
-    questionWhole: 'The queue does not give it: it waits for the owner’s answer',
-    byHandWhole: 'The queue does not give it: the owner hands out work in this space by hand',
-  },
-  ru: {
-    open: 'Открыть',
-    unfold: 'Раскрыть «Отложено»',
-    fold: 'Свернуть «Отложено»',
-    question: 'ждёт ответа',
-    byHand: 'вручную',
-    questionWhole: 'Очередь её не выдаёт: она ждёт ответа владельца',
-    byHandWhole: 'Очередь её не выдаёт: владелец раздаёт работу в этом пространстве вручную',
-  },
-} as const
-
-/** Moves the server was asked for, as `{reference, state}`. */
-type Move = { reference: string; state: string }
-
-const toggle = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-
-async function serve(page: Page, locale: 'en' | 'ru', width: number): Promise<Move[]> {
-  const moves: Move[] = []
-  await page.setViewportSize({ width, height: 900 })
-  await page.addInitScript((language) => localStorage.setItem('valkama-locale', language), locale)
-  await installBackend(page)
-  await page.route('**/api/planning?*', async (route) => {
-    const response = planningReadFor(new URL(route.request().url()).searchParams)
-    if (response.status === 200 && 'work_items' in response.body) {
-      response.body.workflow = workflow as never
-      response.body.work_items = space as never[]
-      response.body.links = links as never[]
-      response.body.stale_claims = []
-      Object.assign(response.body, { live_work: { [identity(610)]: { state: 'working' } } })
-    }
-    await route.fulfill({
-      status: response.status,
-      contentType: 'application/json',
-      body: JSON.stringify(response.body),
-    })
-  })
-  await page.route('**/api/planning/work-item/transition', async (route) => {
-    const body = route.request().postDataJSON() as { id: string; state: string }
-    moves.push({ reference: body.id, state: body.state })
-    await route.fulfill({
-      status: 409,
-      contentType: 'application/json',
-      body: JSON.stringify({ error: { code: 'workflow_guard', message: 'held for the test' } }),
-    })
-  })
-  return moves
-}
 
 const board = (page: Page) => page.locator('.work-item-board')
 const tile = (page: Page, reference: string) =>
@@ -371,12 +225,14 @@ for (const locale of ['en', 'ru'] as const)
         const fold = toggle(page, WORDS[locale].fold)
         await expect(fold).toBeFocused()
         // In whole; a press draws no ring, a key does, and it is in sight.
-        expect(await sight(board(page), 'deferred')).toMatchObject({
-          track: true,
-          focus: true,
-          ring: how === 'key' || null,
-          ...along,
-        })
+        await expect
+          .poll(() => sight(board(page), 'deferred'))
+          .toMatchObject({
+            track: true,
+            focus: true,
+            ring: how === 'key' || null,
+            ...along,
+          })
       })
 
 for (const locale of ['en', 'ru'] as const)
@@ -400,11 +256,13 @@ for (const locale of ['en', 'ru'] as const)
     expect(swiped.across).toBeGreaterThan(0)
     await page.keyboard.press('Enter')
     await expect(toggle(page, WORDS[locale].unfold)).toBeFocused()
-    expect(await sight(board(page), 'deferred')).toMatchObject({
-      track: true,
-      focus: true,
-      ring: true,
-    })
+    await expect
+      .poll(() => sight(board(page), 'deferred'))
+      .toMatchObject({
+        track: true,
+        focus: true,
+        ring: true,
+      })
   })
 
 // The arrows take the board across too: a walk to a column past its edge brings it in.

@@ -211,3 +211,40 @@ test('a page opened on a board whose space is slow says it is loading, for long 
   expect(spans.map((span) => span.where)).toEqual(['workspace-stage'])
   expect(spans[0].to - spans[0].from).toBeGreaterThanOrEqual(LOADING_MIN_SHOWN_MS - FRAME_MS)
 })
+
+for (const [locale, reducedMotion, label] of [
+  ['en', 'no-preference', 'Loading'],
+  ['ru', 'reduce', 'Загрузка'],
+] as const) {
+  test(`the loading mark uses its reserved box and respects motion (${locale})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion })
+    await page.addInitScript((language) => localStorage.setItem('valkama-locale', language), locale)
+    await page.clock.install()
+    await serveTwoSpaces(page)
+    const hold: { resume?: () => void } = {}
+    const answered = new Promise<void>((resolve) => {
+      hold.resume = resolve
+    })
+    await page.route('**/api/planning?*', async (route) => {
+      await answered
+      await route.fallback()
+    })
+    await page.goto(firstSpace())
+    const panel = page.locator('.platform-state-panel[aria-busy="true"]')
+    const mark = panel.locator('[data-part="wait-mark"]')
+    await expect(mark).toHaveCount(1)
+    const height = () => panel.evaluate((node) => node.getBoundingClientRect().height)
+    const reserved = await height()
+    const active = () => mark.evaluate((node) => node.getAnimations({ subtree: true }).length)
+    expect(await active()).toBe(0)
+    await page.clock.runFor(600)
+    await expect(panel.getByRole('heading', { name: label, exact: true })).toBeVisible()
+    expect(await height()).toBe(reserved)
+    await expect.poll(active).toBe(reducedMotion === 'reduce' ? 0 : 3)
+    hold.resume?.()
+    await page.clock.runFor(250)
+    await expect(page.locator('[data-reference]').first()).toBeVisible()
+  })
+}

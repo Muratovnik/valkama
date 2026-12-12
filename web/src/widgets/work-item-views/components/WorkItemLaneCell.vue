@@ -51,6 +51,7 @@ const props = defineProps<{
   waiting: Map<string, string>
   writable: boolean
   hintId?: string
+  moving?: boolean
   /** The stage each tile stands under, by its id, which its second line names. */
   stages?: ReadonlyMap<string, WorkItemBrief>
 }>()
@@ -121,7 +122,7 @@ function walk(event: KeyboardEvent) {
   <div
     ref="cell"
     class="lane-cell"
-    :class="{ empty: !props.items.length, bare, landable: props.landable }"
+    :class="{ empty: !props.items.length, bare, landable: props.landable, moving: props.moving }"
     :data-state="props.state.key"
   >
     <WorkItemStack
@@ -174,6 +175,19 @@ function walk(event: KeyboardEvent) {
   /* A forced palette clears the ground, so a cell that has one takes an edge instead. */
   @media (forced-colors: active) {
     border: 1px solid currentcolor;
+  }
+
+  &.moving {
+    /* Reveal the final stack a piece at a time; the tiles keep their line breaks. */
+    clip-path: inset(0 round var(--radius-card));
+
+    .lane-stack {
+      min-inline-size: calc(var(--column-width) - 2 * var(--space-2));
+    }
+
+    .lane-more {
+      white-space: nowrap;
+    }
   }
 
   &.bare:not(.landable) {

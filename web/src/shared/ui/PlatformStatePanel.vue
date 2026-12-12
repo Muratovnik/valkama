@@ -180,7 +180,9 @@ const failed = computed(
     <span
       v-if="shownState.status === 'loading'"
       class="work-dots"
+      data-part="wait-mark"
       aria-hidden="true"
+      :class="{ pulsing: waitShown }"
       ><i class="work-dot" /><i class="work-dot" /><i class="work-dot"
     /></span>
     <i
@@ -309,14 +311,21 @@ const failed = computed(
   height: 5px;
   background: currentcolor;
   border-radius: 50%;
-  animation: work-pulse 1.15s ease-out infinite;
+}
 
-  &:nth-child(2) {
-    animation-delay: 0.15s;
-  }
+/* An invisible reservation has no motion and the visible phase always starts
+   with the first dot. The static mark and status text are the same in either mode. */
+@media (prefers-reduced-motion: no-preference) {
+  .work-dots.pulsing .work-dot {
+    animation: work-pulse 1.15s var(--ease-out) infinite;
 
-  &:nth-child(3) {
-    animation-delay: 0.3s;
+    &:nth-child(2) {
+      animation-delay: 0.15s;
+    }
+
+    &:nth-child(3) {
+      animation-delay: 0.3s;
+    }
   }
 }
 

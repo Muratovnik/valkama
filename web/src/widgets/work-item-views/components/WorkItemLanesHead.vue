@@ -26,6 +26,7 @@ const props = defineProps<{
   items: ReadonlyMap<string, WorkItemBrief[]>
   live: Readonly<Record<string, LiveWork>>
   states: WorkflowState[]
+  movingColumn?: string
 }>()
 
 const emit = defineEmits<{ fold: [state: WorkflowState] }>()
@@ -36,6 +37,7 @@ const itemsOf = (state: WorkflowState) => props.items.get(state.state_id) ?? []
 const countOf = (state: WorkflowState) => itemsOf(state).length
 const isFoldedState = (state: WorkflowState) => props.folded.has(state.state_id)
 const canFold = (state: WorkflowState) => props.foldable.has(state.state_id)
+const columnIsMoving = (state: WorkflowState) => props.movingColumn === state.state_id
 const foldLabel = (state: WorkflowState) =>
   t('workItem.columnFold.fold', { state: stateName(state) })
 </script>
@@ -56,6 +58,7 @@ const foldLabel = (state: WorkflowState) =>
       <span
         v-else
         class="lanes-state"
+        :class="{ moving: columnIsMoving(state) }"
         :data-column-track="state.state_id"
       >
         <span class="lanes-state-words">
@@ -125,6 +128,26 @@ const foldLabel = (state: WorkflowState) =>
 
 .lanes-fold {
   margin-inline-start: auto;
+}
+
+.lanes-state.moving {
+  position: relative;
+  padding-inline-end: min(
+    100% - var(--space-3),
+    var(--size-control-inline) + var(--space-3) + var(--space-2)
+  );
+
+  .lanes-state-words {
+    overflow: clip;
+  }
+
+  .lanes-fold {
+    position: absolute;
+    inset-inline-end: min(
+      var(--space-3),
+      calc((var(--board-fold-width) - var(--size-control-inline)) / 2)
+    );
+  }
 }
 
 .lanes-state-count {

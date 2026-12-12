@@ -51,6 +51,7 @@ const props = defineProps<{
   /** The column folds to a strip, and its head offers that. */
   foldable?: boolean
   hintId?: string
+  moving?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -85,21 +86,24 @@ useIntersectionObserver(
 <template>
   <section
     class="work-item-column"
+    :class="{ moving: props.moving }"
     :data-column-track="props.state.state_id"
     :data-state="props.state.key"
     :data-category="props.state.category"
   >
     <header class="column-head">
-      <h2 class="column-name">
-        <SemanticState
-          aria-hidden="true"
-          dimension="work-item-state"
-          :state="props.state.category"
-          :label="name"
-        />
-        <span class="visually-hidden">{{ name }}</span>
-      </h2>
-      <span class="column-count">{{ props.items.length }}</span>
+      <div class="column-title">
+        <h2 class="column-name">
+          <SemanticState
+            aria-hidden="true"
+            dimension="work-item-state"
+            :state="props.state.category"
+            :label="name"
+          />
+          <span class="visually-hidden">{{ name }}</span>
+        </h2>
+        <span class="column-count">{{ props.items.length }}</span>
+      </div>
       <ColumnActivity
         v-if="props.state.category === 'active' && props.items.length"
         :items="props.items"
@@ -194,6 +198,13 @@ useIntersectionObserver(
     padding: 0 var(--space-1) var(--space-2) 0;
   }
 
+  .column-title {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    min-width: 0;
+  }
+
   .column-name {
     min-width: 0;
     margin: 0;
@@ -206,7 +217,28 @@ useIntersectionObserver(
   }
 
   .column-fold-button {
+    flex-shrink: 0;
     margin-inline-start: auto;
+  }
+
+  &.moving {
+    /* The button already has focus at strip width. Keep it inside the moving
+       edge while the heading's words fit into the rest of the track. */
+    .column-head {
+      position: relative;
+      min-block-size: calc(var(--size-control-inline) + var(--space-2));
+      padding-inline-end: min(100%, var(--size-control-inline) + var(--space-3));
+    }
+
+    .column-title {
+      overflow: clip;
+    }
+
+    .column-fold-button {
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline-end: var(--space-1);
+    }
   }
 }
 
@@ -223,6 +255,11 @@ useIntersectionObserver(
   overflow-y: auto;
   scrollbar-gutter: stable;
   scroll-padding-block: var(--space-2);
+
+  .moving & {
+    /* Keep tile text at its final measure while the column clips the reveal. */
+    min-inline-size: calc(var(--column-width) - 2 * var(--space-3) + var(--size-scrollbar));
+  }
 }
 
 /* The stack fills the column, so a tile dropped anywhere below the last one

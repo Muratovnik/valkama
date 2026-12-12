@@ -42,7 +42,6 @@ import { useColumnsInView } from '@/widgets/work-item-views/composables/useColum
 import { useLandedCells } from '@/widgets/work-item-views/composables/useLandedCells.ts'
 import { useLaneClearance } from '@/widgets/work-item-views/composables/useLaneClearance.ts'
 import { useLaneCollapse } from '@/widgets/work-item-views/composables/useLaneCollapse.ts'
-import { FOLDED_COLUMN } from '@/widgets/work-item-views/utils/boardColumns.ts'
 import { outOfSight } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardLane, HeldIn } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
@@ -69,10 +68,12 @@ const props = defineProps<{
   /** Whose folded lanes these are: the planning space. */
   spaceId: string
   states: WorkflowState[]
+  tracks: string
   /** Each item's open blocker, by item id. */
   waiting: Map<string, string>
   writable: boolean
   hintId?: string
+  movingColumn?: string
 }>()
 
 const emit = defineEmits<{
@@ -101,14 +102,10 @@ const { columnWidth, measured, visibleWidth } = useColumnFit(
 )
 
 const isFoldedState = (state: WorkflowState) => props.folded.has(state.state_id)
+const columnIsMoving = (state: WorkflowState) => props.movingColumn === state.state_id
 /** The folded columns by index, which a sideways scroll reads as narrow. */
 const narrow = computed(
   () => new Set(props.states.flatMap((state, index) => (isFoldedState(state) ? [index] : []))),
-)
-const tracks = computed(() =>
-  props.states
-    .map((state) => (isFoldedState(state) ? `${FOLDED_COLUMN}px` : 'var(--column-width)'))
-    .join(' '),
 )
 
 const inView = useColumnsInView(
@@ -241,7 +238,7 @@ function laneGroup(lane: BoardLane): string {
       '--column-count': props.states.length,
       '--column-width': columnWidth,
       '--board-visible-width': visibleWidth,
-      '--lane-tracks': tracks,
+      '--lane-tracks': props.tracks,
     }"
   >
     <div
@@ -254,6 +251,7 @@ function laneGroup(lane: BoardLane): string {
         :live="props.live"
         :foldable="props.foldable"
         :folded="props.folded"
+        :moving-column="props.movingColumn"
         @fold="emit('fold', $event)"
       />
       <!-- A press inside keeps focus inside: see `.board-lane`. -->
@@ -313,6 +311,7 @@ function laneGroup(lane: BoardLane): string {
                 :hint-id="props.hintId"
                 :landable="isLanding(lane)"
                 :revealed="isLanded(lane, state)"
+                :moving="columnIsMoving(state)"
                 :writable="props.writable"
                 @collapse="settle(lane, state)"
                 @dragging="(active) => drag(lane, active)"
