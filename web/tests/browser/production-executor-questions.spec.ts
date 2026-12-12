@@ -50,7 +50,18 @@ function assign(item: WorkItem, session: string, lastSeen = now) {
   }
 }
 
-async function setup(page: Page, delayedRetry?: Promise<number>) {
+function delayedResponse<T>() {
+  let release: ((value: T) => void) | undefined
+  const promise = new Promise<T>((resolve) => {
+    release = resolve
+  })
+  return { promise, release: (value: T) => release?.(value) }
+}
+
+async function setup(
+  page: Page,
+  delays: { firstResponse?: Promise<void>; retryResponse?: Promise<number> } = {},
+) {
   const { item } = await installDiscussionBackend(page)
   assign(item, first)
   const attempts: ExecutorQuestion[] = []
@@ -78,9 +89,10 @@ async function setup(page: Page, delayedRetry?: Promise<number>) {
         status: 'pending',
       })
       // The write committed, then the response was lost on the way back.
+      await delays.firstResponse
       return intercepted.abort('failed')
     }
-    const status = (await delayedRetry) ?? 200
+    const status = (await delays.retryResponse) ?? 200
     if (status !== 200)
       return intercepted.fulfill({
         status,
@@ -230,11 +242,8 @@ for (const status of [200, 409]) {
   test(`history confirmation keeps a new draft when the previous retry returns ${status}`, async ({
     page,
   }) => {
-    const delayed: { promise?: Promise<number>; resolve?: (status: number) => void } = {}
-    delayed.promise = new Promise((resolve) => {
-      delayed.resolve = resolve
-    })
-    const backend = await setup(page, delayed.promise)
+    const delayed = delayedResponse<number>()
+    const backend = await setup(page, { retryResponse: delayed.promise })
     const copy = words.en
     await page.goto(route)
     const panel = page.getByRole('region', { name: copy.history })
@@ -256,7 +265,7 @@ for (const status of [200, 409]) {
       (response) =>
         response.url().endsWith('/to-executor') && response.request().method() === 'POST',
     )
-    delayed.resolve?.(status)
+    delayed.release(status)
     const response = await completed
     await response.finished()
     await frames(page.locator(':root'))
@@ -300,4 +309,78 @@ test('a quiet executor leaves the draft visible and blocks sending again', async
   await expect(send).toBeEnabled()
   await expect(draft).toHaveValue(prompt)
   expect(submissions).toBe(1)
+})
+
+for (const order of [
+  ['history', 'drop'],
+  ['drop', 'history'],
+] as const) {
+  test(`reconciling the first write with ${order[0]} before ${order[1]} leaves one accepted question`, async ({
+    page,
+  }) => {
+    const delayed = delayedResponse<void>()
+    const backend = await setup(page, { firstResponse: delayed.promise })
+    const copy = words.en
+    await page.goto(route)
+    const panel = page.getByRole('region', { name: copy.history })
+    await panel.getByRole('button', { name: copy.ask }).click()
+    const draft = panel.getByRole('textbox', { name: copy.prompt })
+    await draft.fill(prompt)
+    await panel.getByRole('button', { name: copy.send }).click()
+    await expect.poll(() => backend.attempts.length).toBe(1)
+
+    const actions = {
+      history: async () => {
+        await panel.getByRole('button', { name: copy.history }).click()
+        await expect(panel.getByRole('status')).toHaveText(copy.accepted)
+      },
+      drop: async () => {
+        const failed = page.waitForEvent('requestfailed', {
+          predicate: (request) =>
+            request.url().endsWith('/to-executor') && request.method() === 'POST',
+        })
+        delayed.release(undefined)
+        await failed
+        await frames(page.locator(':root'))
+      },
+    }
+    for (const step of order) await actions[step]()
+
+    await expect(panel.getByRole('alert')).toHaveCount(0)
+    await expect(draft).toHaveCount(0)
+    await expect(panel.getByText(prompt, { exact: true })).toHaveCount(1)
+    expect(backend.attempts).toHaveLength(1)
+  })
+}
+
+test('a credential failure on retry preserves the id of the unconfirmed question', async ({
+  page,
+}) => {
+  const backend = await setup(page)
+  const denied: ExecutorQuestion[] = []
+  await page.route('**/api/modules/planning/request/to-executor', (intercepted) => {
+    if (backend.attempts.length === 0 || denied.length === 2) return intercepted.fallback()
+    denied.push(intercepted.request().postDataJSON() as ExecutorQuestion)
+    return intercepted.fulfill({
+      status: 401,
+      json: { error: { code: 'invalid_session', message: 'Session credential refused' } },
+    })
+  })
+  const copy = words.en
+  await page.goto(route)
+  const panel = page.getByRole('region', { name: copy.history })
+  await panel.getByRole('button', { name: copy.ask }).click()
+  await panel.getByRole('textbox', { name: copy.prompt }).fill(prompt)
+  await panel.getByRole('button', { name: copy.send }).click()
+  await expect(panel.getByRole('alert')).toContainText(copy.uncertain)
+  const retry = panel.getByRole('button', { name: copy.retry })
+  await retry.click()
+  await expect(panel.getByRole('alert')).toContainText(copy.uncertain)
+  await expect(retry).toBeEnabled()
+  const firstSend = backend.attempts[0]
+  expect(denied).toEqual([firstSend, firstSend])
+  await retry.click()
+  await expect(panel.getByRole('status')).toHaveText(copy.accepted)
+  await expect(panel.getByText(prompt, { exact: true })).toHaveCount(1)
+  expect(backend.attempts).toEqual([firstSend, firstSend])
 })

@@ -66,7 +66,7 @@ const nextOffset = ref<number | null>(null)
 const readBusy = ref(false)
 const readError = ref(false)
 let reader: AbortController | undefined
-let activeSend: symbol | undefined
+let activeSend: { requestId: string } | undefined
 
 async function read(offset = 0) {
   reader?.abort()
@@ -84,11 +84,8 @@ async function read(offset = 0) {
       ...page.items.filter(({ request }) => !known.has(request.request_id)),
     ]
     nextOffset.value = page.next_offset
-    if (
-      attempt.value &&
-      entries.value.some(({ request }) => request.request_id === attempt.value?.request_id)
-    )
-      sent()
+    const requestId = activeSend?.requestId ?? attempt.value?.request_id
+    if (requestId && entries.value.some(({ request }) => request.request_id === requestId)) sent()
   } catch {
     if (!current.signal.aborted) readError.value = true
   } finally {
@@ -130,11 +127,21 @@ function closeDraft() {
 }
 
 function sent() {
-  // History may confirm this question while a retry is still in flight.
+  // History may confirm the question while its write is still in flight.
   activeSend = undefined
   sendBusy.value = false
   closeDraft()
   accepted.value = true
+}
+
+function definitiveRefusal(error: unknown, retrying: boolean): error is InputRequestError {
+  // On a retry, only a refusal made after the server checked the request ID can
+  // settle the previous send. Authentication and routing fail before that check.
+  return (
+    error instanceof InputRequestError &&
+    ((error.status === 409 && ['revision_conflict', 'workflow_guard'].includes(error.code)) ||
+      (!retrying && error.status === 400 && error.code === 'invalid_request'))
+  )
 }
 
 async function send() {
@@ -148,7 +155,8 @@ async function send() {
     request_id: crypto.randomUUID(),
     prompt,
   }
-  const sending = Symbol('send executor question')
+  const retrying = attempt.value !== null
+  const sending = { requestId: body.request_id }
   const seen = lastSeen.value
   activeSend = sending
   sendBusy.value = true
@@ -165,7 +173,7 @@ async function send() {
     void read()
   } catch (error) {
     if (activeSend !== sending) return
-    if (error instanceof InputRequestError && error.status >= 400 && error.status < 500) {
+    if (definitiveRefusal(error, retrying)) {
       attempt.value = null
       unavailableAt.value = seen
       sendError.value = error.reason === 'executor_unavailable' ? 'unavailable' : 'refused'
