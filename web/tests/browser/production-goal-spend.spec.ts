@@ -214,7 +214,7 @@ for (const size of SIZES) {
       await drawer.getByRole('button', { name: words.breakdown }).click()
       await expect(drawer.getByText(words.quota, { exact: true })).toBeVisible()
       await expect(drawer.locator('[data-week] [data-part="percent"]')).toHaveText(words.percent)
-      const sessionTotal = drawer.locator('.work-usage-figure')
+      const sessionTotal = drawer.locator('.work-usage-figures .work-usage-figure')
       await expect(sessionTotal).toContainText(`${words.sessions} 3`)
       await expect(sessionTotal.locator('.work-usage-value')).toHaveText('3')
       await expect(sessionTotal.locator('.work-usage-value')).toBeVisible()

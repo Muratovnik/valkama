@@ -34,10 +34,11 @@ test('work with no task on the card of tasks is added to the filter from its pan
   const aggregate = row.locator('[data-part="aggregate"]')
   await expect(aggregate).toBeVisible()
   await expect(aggregate).toHaveText('Combined total')
-  const task = page.locator('[data-card="work_item"]').getByRole('button', {
-    name: /Details of .*Import the planning documents/u,
+  const task = page.locator('[data-card="work_item"]').getByRole('link', {
+    name: 'Details of MAIN-1 Import the planning documents',
   })
   await expect(task).toBeVisible()
+  await expect(task).toHaveAttribute('href', '/open/MAIN-1')
   await expect(task.locator('[data-part="aggregate"]')).toHaveCount(0)
 
   await row.click()

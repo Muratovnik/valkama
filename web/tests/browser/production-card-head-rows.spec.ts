@@ -65,9 +65,12 @@ async function openHead(page: Page, opened: Opened = {}) {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
   await page.setViewportSize({ width, height: 900 })
   await installBackend(page, {
-    card: goal
-      ? (read) => ({ ...(card?.(read) ?? read), parent_id: blockedWorkItem.work_item_id })
-      : card,
+    card: (read) => {
+      // The base fixture waits on MAIN-265. Only a blocked card puts the reason first.
+      const ordinary = { ...read, links: [] }
+      const item = card?.(ordinary) ?? ordinary
+      return goal ? { ...item, parent_id: blockedWorkItem.work_item_id } : item
+    },
     closedWith: closed ? 'It is done.' : undefined,
     longRead,
     openPlan: openPlanFor,
@@ -120,6 +123,29 @@ const wordsOf = (name: Locator) =>
   })
 
 for (const width of [WIDE, PHONE]) {
+  test(`a blocked card leads with the reason and the responsible person at ${width}px`, async ({
+    page,
+  }) => {
+    const drawer = await openHead(page, {
+      card: (read) => ({ ...shortHolderCard(read), links: workItem.links }),
+      width,
+    })
+    await expect(drawer.locator('.card-row-label')).toHaveText([
+      'Состояние',
+      'Ответственный',
+      'Приоритет',
+      'Метки',
+    ])
+    const reason = drawer.locator('[data-hindrance="link"]')
+    await expect(reason).toContainText(`Ждёт ${blockedWorkItem.reference}`)
+    await expect(reason).toContainText(blockedWorkItem.title)
+    await expect(reason).toBeInViewport({ ratio: 1 })
+    await expect(row(drawer, 'Ответственный').value).toBeInViewport()
+    const priority = await box(row(drawer, 'Приоритет').label)
+    expect(await bottomOf(reason)).toBeLessThanOrEqual(priority.y)
+    await expectNoSilentClipping(page, `the blocked header at ${width}px`)
+  })
+
   test(`with every fact each row is named, stands at one height and apart, at ${width}px`, async ({
     page,
   }) => {
