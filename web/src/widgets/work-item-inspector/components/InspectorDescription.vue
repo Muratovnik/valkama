@@ -45,6 +45,8 @@ const draft = ref('')
 const mentions = useCommentMentions(props, draft)
 const saved = useTabDraft(() => props.item.work_item_id, 'description')
 const recovered = ref(saved.read())
+let recoveryWrite: ReturnType<typeof saved.writeTracked>
+const cancelFailed = ref(false)
 function forget() {
   recovered.value = {}
   saved.forget()
@@ -58,6 +60,8 @@ watch(
     seeded = props.item.description
     editSource.value = null
     previewing.value = false
+    recoveryWrite = undefined
+    cancelFailed.value = false
     mentions.forget()
   },
   { immediate: true },
@@ -73,9 +77,19 @@ const { pending, error, submit } = useInspectorMutation(
   () => props.item.work_item_id,
   () => props.reread(),
 )
+const editorError = computed(
+  () => error.value || (cancelFailed.value ? t('workItem.versions.storageError') : ''),
+)
 // An open editor whose text differs from what is saved is work a close would lose.
 useDraftSource('description', () => editing.value && draft.value !== props.item.description, {
-  save: () => saved.write({ text: draft.value, revision: compared.value }),
+  save: () => {
+    const value = { text: draft.value, revision: compared.value }
+    if (editSource.value !== 'published') return saved.write(value)
+    const written = saved.writeTracked(value, recoveryWrite)
+    if (!written) return false
+    recoveryWrite = written
+    return true
+  },
   forget,
 })
 const editLabel = computed(() =>
@@ -99,6 +113,8 @@ async function edit(source: EditSource) {
 function closeEditor() {
   editSource.value = null
   previewing.value = false
+  recoveryWrite = undefined
+  cancelFailed.value = false
   void nextTick(() => {
     const button = opener.value?.$el as HTMLElement | undefined
     if (document.activeElement === document.body) button?.focus({ preventScroll: true })
@@ -125,6 +141,13 @@ function save() {
 }
 function cancel() {
   if (editSource.value === 'draft') forget()
+  else if (recoveryWrite) {
+    if (!saved.undoWrite(recoveryWrite)) {
+      cancelFailed.value = true
+      return
+    }
+    recovered.value = saved.read()
+  }
   draft.value = props.item.description
   seeded = props.item.description
   mentions.forget()
@@ -190,7 +213,7 @@ const draftTitle = computed(() =>
         :rows="6"
         :maxlength="20000"
         :disabled="pending"
-        :error="error"
+        :error="editorError"
         hide-label
         @chose="mentions.chose"
         @submit="save"

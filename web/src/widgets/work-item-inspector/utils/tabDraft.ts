@@ -4,6 +4,17 @@ import type { InjectionKey } from 'vue'
 
 const SPACE: InjectionKey<() => string> = Symbol('draft-space')
 
+interface DraftWrite {
+  after: string
+  before: string | null
+  key: string
+}
+
+function writeSlot(key: string, value: string | null) {
+  if (value === null) sessionStorage.removeItem(key)
+  else sessionStorage.setItem(key, value)
+}
+
 export function provideDraftSpace(space: () => string) {
   provide(SPACE, space)
 }
@@ -38,12 +49,40 @@ export function useTabDraft(item: () => string, field: 'description' | 'reply' |
     try {
       const storageKey = key()
       if (!storageKey) return false
-      if (Object.keys(value).length) sessionStorage.setItem(storageKey, JSON.stringify(value))
-      else sessionStorage.removeItem(storageKey)
+      writeSlot(storageKey, Object.keys(value).length ? JSON.stringify(value) : null)
       return true
     } catch {
       return false
     }
   }
-  return { key, read, write, forget: () => write({}) }
+
+  /** Remember the displaced slot while the current editor is still able to cancel. */
+  function writeTracked(value: Record<string, string>, prior?: DraftWrite): DraftWrite | undefined {
+    try {
+      const storageKey = key()
+      if (!storageKey) return undefined
+      const current = sessionStorage.getItem(storageKey)
+      if (prior && (prior.key !== storageKey || prior.after !== current)) return undefined
+      const after = JSON.stringify(value)
+      if (after !== current) writeSlot(storageKey, after)
+      return { key: storageKey, before: prior ? prior.before : current, after }
+    } catch {
+      return undefined
+    }
+  }
+
+  /** Restore only this editor's latest successful write in the same slot. */
+  function undoWrite(previous: DraftWrite): boolean {
+    if (previous.key !== key() || previous.before === previous.after) return true
+    try {
+      if (sessionStorage.getItem(previous.key) === previous.after) {
+        writeSlot(previous.key, previous.before)
+      }
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  return { key, read, write, forget: () => write({}), writeTracked, undoWrite }
 }
