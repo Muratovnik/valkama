@@ -310,7 +310,7 @@ for (const { locale, words } of [
   {
     locale: 'en-US',
     words: {
-      held: '1 more with a working session',
+      held: '1 more held by a session',
       long: '1 more waiting for hours',
       quiet: '1 more silent for over a day',
       pinned: 'Pinned',
@@ -320,7 +320,7 @@ for (const { locale, words } of [
   {
     locale: 'ru-RU',
     words: {
-      held: 'ещё 1\u{A0}у работающей сессии',
+      held: 'ещё 1\u{A0}у сессии',
       long: 'ещё 1\u{A0}давно ждёт',
       quiet: 'ещё 1\u{A0}молчит больше суток',
       pinned: 'Закреплённые',

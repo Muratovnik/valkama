@@ -3245,7 +3245,7 @@ state row says the state it derives from them, «Не начато», «В ра�
 подтверждения», and its menu offers only what can be done to it, «Подтвердить закрытие» while it
 awaits that, «Отложить…» and «Отменить…», each where the workflow has a state it leads to;
 «Подтвердить закрытие» stands beside «Ждёт подтверждения» as a button too. Where the read of the item names sessions
-working under it the holder's row is «Работают: N», those sessions printed as the followers
+holding work or following it the holder's row is «Участники: N», those sessions printed as the followers
 are, each with the tasks it holds in its tooltip, and no «Взять». A task waiting to be taken
 in «Не разобрано», «Отложено» or «Готово к работе» that was taken before says «начата»
 beside its state, quieter than it; a goal never does, its start being its first task's.

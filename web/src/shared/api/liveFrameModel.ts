@@ -104,7 +104,19 @@ const liveSpaceSchema = strictObject({
   sessions: boundedList(liveSessionSchema, 500),
 })
 
+/** A parent's own turn can be waiting while its subagents keep a row moving. */
+const sessionTurnSchema = z.union([
+  strictObject({ state: z.literal('working'), since: boundedText(ISO, 96) }),
+  strictObject({
+    state: z.literal('waiting'),
+    since: boundedText(ISO, 96),
+    wait_reason: waitReasonSchema.optional(),
+  }),
+])
+export type SessionTurn = z.infer<typeof sessionTurnSchema>
+
 const liveFrameSchema = strictObject({
+  turns: z.record(boundedText(TITLE, 200), sessionTurnSchema).optional(),
   spaces: boundedList(liveSpaceSchema, 200),
   /** The same list for sessions whose folder lies under no space. */
   elsewhere: boundedList(liveSessionSchema, 500),

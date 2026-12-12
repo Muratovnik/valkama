@@ -11,7 +11,7 @@
  * holder would be and kept whole on its line.
  *
  * A goal or a stage is held by nobody: its work is its tasks. Where the read says who works
- * on it, the row says «Работают: N» and names those sessions, each with the tasks it holds in
+ * on it, the row says «Участники: N» and names those sessions, each with the tasks it holds in
  * its hint, and the action's place says the goal is worked through its tasks.
  *
  * The action ends the holder's row where the drawer is wide and stands at full width under
@@ -21,6 +21,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import InspectorSessionName from '@/widgets/work-item-inspector/components/InspectorSessionName.vue'
 import InspectorWriteActions from '@/widgets/work-item-inspector/components/InspectorWriteActions.vue'
 
 import ExecutorLink from '@/features/session-open/ExecutorLink.vue'
@@ -93,6 +94,7 @@ function nameHint(raw: string, ...more: string[]) {
 const holderHint = computed(() => nameHint(holder.value ?? '', leaseText.value))
 
 /** The session behind the holder: its claim's, or on finished work its last claim's. */
+const showActivity = computed(() => props.item.open && props.item.claim?.state === 'live')
 const holderExecutor = computed(() =>
   props.item.open ? props.item.claim?.executor : props.item.last_claim_executor,
 )
@@ -108,7 +110,9 @@ const working = computed(() => {
 /** The row is the holder's on a task, and says how many work on a goal that has any. */
 const rowFact = computed(() => (working.value ? 'participants' : 'holder'))
 const rowLabel = computed(() =>
-  working.value ? t('workItem.facts.working', { count: working.value.length }) : holderLabel.value,
+  working.value
+    ? t('workItem.facts.participants', { count: working.value.length })
+    : holderLabel.value,
 )
 /** A participant's hint: its whole session, then the tasks it holds where it holds any. */
 function participantHint(participant: NonNullable<WorkItem['participants']>[number]) {
@@ -118,36 +122,14 @@ function participantHint(participant: NonNullable<WorkItem['participants']>[numb
   return nameHint(participant.label, holds)
 }
 
-/** A name cut into its words, the dot kept with the word before it, a comma after all but the last. */
-function namesOf(labels: string[]) {
-  return labels.map((label, index) => {
-    const comma = index < labels.length - 1 ? ',' : ''
-    const words = `${holderName(label)}${comma}`
-      .split(/ (?!·)/)
-      .map((text, at) => ({ before: at ? ' ' : '', text }))
-    return { label, words }
-  })
-}
-
-/**
- * The sessions that follow the item, each by the label the server gives it, which is what a
- * claim of it records, printed as the holder is; the holder's row names its own. A name wider
- * than the line breaks only between its words.
- */
+/** The holder's row names its own session. */
 const followers = computed(() =>
-  namesOf(
-    (props.item.subscribers ?? [])
-      .map(({ label }) => label)
-      .filter((label) => label !== holder.value),
-  ),
+  (props.item.subscribers ?? []).filter(({ label }) => label !== holder.value),
 )
-const participants = computed(() => {
-  const all = working.value ?? []
-  return namesOf(all.map(({ label }) => label)).map((name, at) => ({
-    ...name,
-    hint: participantHint(all[at]),
-  }))
-})
+
+function hasNext(index: number, names: readonly unknown[]) {
+  return index < names.length - 1
+}
 
 function when(value: string): string {
   const date = new Date(value)
@@ -168,18 +150,14 @@ defineExpose({ actionCell })
       class="card-row-value card-holder-value card-working card-subscriber-list"
       data-hint-walk
     >
-      <span
-        v-for="participant in participants"
+      <InspectorSessionName
+        v-for="(participant, index) in working"
         :key="participant.label"
-        v-tooltip.detail="participant.hint"
-        class="card-subscriber"
+        v-tooltip.detail="participantHint(participant)"
+        :person="participant"
+        :comma="hasNext(index, working)"
         data-participant
-        ><template
-          v-for="(word, at) in participant.words"
-          :key="at"
-          >{{ word.before }}<span class="card-subscriber-word">{{ word.text }}</span></template
-        ></span
-      >
+      />
     </p>
     <div
       v-else
@@ -191,6 +169,7 @@ defineExpose({ actionCell })
         class="card-holder-link"
         :holder="holder"
         :executor="holderExecutor"
+        :activity="showActivity"
         :detail="leaseText"
       />
       <span
@@ -243,17 +222,13 @@ defineExpose({ actionCell })
       class="card-row-value card-subscriber-list"
       data-hint-walk
     >
-      <span
-        v-for="follower in followers"
+      <InspectorSessionName
+        v-for="(follower, index) in followers"
         :key="follower.label"
         v-tooltip.detail="nameHint(follower.label)"
-        class="card-subscriber"
-        ><template
-          v-for="(word, at) in follower.words"
-          :key="at"
-          >{{ word.before }}<span class="card-subscriber-word">{{ word.text }}</span></template
-        ></span
-      >
+        :person="follower"
+        :comma="hasNext(index, followers)"
+      />
     </p>
   </div>
 </template>

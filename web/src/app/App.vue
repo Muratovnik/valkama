@@ -170,7 +170,7 @@ const routeRecoveryFailure = computed(
 // A space's stream carries the live-work frame, so the shell opens its own only without one,
 // and at the start until the space's stream has delivered: see the composable. Which spaces
 // there are is known once the context has been read.
-const { connection: liveConnection } = useLiveWorkFeed({
+const { connection: liveConnection, turn } = useLiveWorkFeed({
   shell: () => documentPage.value === null,
   known: () =>
     modulesSettled.value && !entryRestorePending.value && contextState.value.status !== 'loading',
@@ -316,6 +316,7 @@ provideOpenNotice(say)
 const transcript = provideTranscriptOpening(
   (actor) => void openSession(actor.session_id, false, actor),
   () => t('textLinks.openSession'),
+  turn,
 )
 const transcriptKey = computed(() => JSON.stringify(transcript.value))
 const sessionTranscriptAllowed = computed(() => {

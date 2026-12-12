@@ -84,7 +84,7 @@ export const openMessages = {
         'contract-invalid': 'cannot be opened',
       },
       context: {
-        active: 'running',
+        active: 'open',
         ended: 'ended',
         failed: 'failed',
         noFolder: 'folder unknown',
@@ -98,7 +98,7 @@ export const openMessages = {
       missing:
         '{place} is not installed, so the sessions that open in it cannot be opened from here. Another place can be chosen in Settings.',
       state: {
-        live: 'running',
+        live: 'open',
         ended: 'ended',
         gone: 'session gone',
         headless: 'running without a window',
@@ -281,7 +281,7 @@ export const openMessages = {
         'contract-invalid': 'не открыть',
       },
       context: {
-        active: 'идёт',
+        active: 'открыта',
         ended: 'закончилась',
         failed: 'с ошибкой',
         noFolder: 'папка неизвестна',
@@ -296,7 +296,7 @@ export const openMessages = {
       missing:
         '{place} не установлен, поэтому сессии, которые открываются в нём, отсюда не открыть. Другое место можно выбрать в настройках.',
       state: {
-        live: 'идёт',
+        live: 'открыта',
         ended: 'закончилась',
         gone: 'сессии нет',
         headless: 'идёт без окна',

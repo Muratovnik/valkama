@@ -189,6 +189,16 @@ search covers the records loaded for that task.
 Open the conversation from Work, the Agents tab of a card or a session link.
 Use the search field under Work to find a task or session even in a collapsed
 group. Escape clears the search and restores the previous groups.
+A holder's session ID opens the conversation. The name beside it opens
+the client where available. Verified IDs in the participants and subscribers
+rows also lead to their conversations.
+
+The activity beside a session describes its own turn. An open client or a
+claim alone gives no indication that a request is running. A child can keep
+working while its parent awaits permission. A fresh tool call in the open
+conversation can narrow the action to reading a file or running a command.
+The activity label omits arguments and stays still with reduced motion.
+
 In a discussion, an agent's name links to the session that wrote that comment,
 question or answer when the local store can prove the author. An answer can
 come from a different session. A person's name and an unverified name stay

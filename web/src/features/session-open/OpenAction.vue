@@ -7,7 +7,9 @@
  * `OpenPanel`, as does an app that answers with a next step. What came of it is said
  * in the shell's status region.
  *
- * Whose session it is, whether it runs and that a setting chose the place stand after the name
+ * For a confirmed holder the id opens the local conversation, leaving the client's name
+ * as the way to its application. The same applies to a session reference with no label.
+ * The client's mark, its registration and a setting that chose the place stand after the name
  * as glyphs, each named by its words and saying them under the pointer: as words they made
  * a second run of text in another ink and weight beside the name. Whose is the client's sign,
  * as a tile draws the executor; where a press opens it is what the press does, so the hint and
@@ -34,14 +36,18 @@ import {
   openView,
   openWords,
 } from '@/features/session-open/openView.ts'
+import SessionActivity from '@/features/session-open/SessionActivity.vue'
 import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 
 import type { Executor } from '@/shared/api/executorModel.ts'
 import type { OpenPlan } from '@/shared/api/openPlanModel.ts'
-import { sessionName } from '@/shared/lib/actor.ts'
+import { sessionName, sessionStart } from '@/shared/lib/actor.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import type { SessionFamily } from '@/shared/lib/settings.ts'
+import ControlIcon from '@/shared/ui/ControlIcon.vue'
 import InfoTip from '@/shared/ui/InfoTip.vue'
+import { placeIcon } from '@/shared/ui/placeIcon.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -51,6 +57,10 @@ const props = withDefaults(
     session: string
     /** What the button says of itself where it names no holder: «Открыть сессию». */
     action?: string
+    /** Show the parent session’s own turn on a current holder or an Agents group. */
+    activity?: boolean
+    /** The holder's name without its id when that id opens the conversation separately. */
+    actor?: string
     /** In a reader the icon's accessible name and tooltip identify its destination. */
     destination?: boolean
     /** Another line for a screen reader's description: what this holder is to the item. */
@@ -126,6 +136,20 @@ const view = computed(() =>
     plan: plan.value,
   }),
 )
+const reader = useTranscriptOpening()
+/** Whose session it is, as the plan names the client once the caller does not. */
+const client = computed(() => family.value ?? (plan.value?.client || undefined))
+const shortId = computed(() => {
+  if (!props.transcript || !reader.available(props.session, client.value)) return ''
+  if (props.name === props.session) return props.session
+  return props.actor ? sessionStart(props.session) : ''
+})
+const actor = computed(() => (shortId.value ? props.actor || t('session.open') : undefined))
+const ownTurn = computed(() => {
+  const state = plan.value?.state ?? props.executor?.state
+  return state === 'live' || state === 'headless' ? reader.turn(props.session) : undefined
+})
+const turn = computed(() => (props.activity ? ownTurn.value : undefined))
 const explains = computed(() => props.destination && view.value.running)
 const copies = computed(
   () =>
@@ -142,7 +166,7 @@ const caption = computed(() => {
       ? `${props.action} ${view.value.where}`
       : t('open.tip.at', { where: view.value.where })
   if (props.destination && !props.action) return t('session.open')
-  return props.name ?? props.action
+  return actor.value ?? props.name ?? props.action
 })
 const spoken = computed(() =>
   props.destination
@@ -162,8 +186,13 @@ const description = computed(() => [view.value.state, standing.value].filter(Boo
 const told = reportMissingPlace(() => view.value.missing)
 const marked = computed(() => told && Boolean(view.value.missing))
 /** What a session that opens nothing is called on its row: the holder, or the action it would be. */
-const stillName = computed(() => props.name ?? (marked.value ? props.action : undefined))
+const stillName = computed(
+  () => actor.value ?? props.name ?? (marked.value ? props.action : undefined),
+)
 /** An action's words are never cut; a holder's name is, the whole of it in the button's name. */
+const destinationPlace = computed(() =>
+  props.destination && !explains.value && !copies.value ? placeIcon(view.value.place) : null,
+)
 const destinationIcon = computed(() => {
   if (explains.value) return 'info'
   return copies.value ? 'copy' : 'external-link'
@@ -173,10 +202,10 @@ const inlineHeader = computed(() => props.destination || undefined)
 const nameWhole = computed(() => props.name === undefined)
 /** A bare button stands its words at its fill's inset, which words standing beside it match. */
 const textInset = computed(() => props.variant === 'text')
-/** Whose session it is, as the plan names the client once the caller does not. */
-const client = computed(() => family.value ?? (plan.value?.client || undefined))
-/** What stands beside the name: the client's sign, that it runs and that a setting chose it. */
-const marks = computed(() => openMarks(t, view.value, client.value))
+/** A registered session gets the unknown-activity mark only while its own turn is unknown. */
+const marks = computed(() =>
+  openMarks(t, view.value, client.value).filter((mark) => !ownTurn.value || mark.key !== 'live'),
+)
 /** What a press does, and under it what the signs beside the name say, for the keyboard too. */
 const tooltip = computed(() =>
   copies.value
@@ -216,6 +245,7 @@ watch(
   <span
     ref="root"
     class="open-action-root"
+    :class="{ separated: shortId || turn }"
   >
     <VButton
       v-if="view.pressable"
@@ -231,8 +261,13 @@ watch(
       :aria-busy="busyMark"
       @click="press"
     >
+      <ControlIcon
+        v-if="destinationPlace"
+        :name="destinationPlace"
+        :size="16"
+      />
       <VIcon
-        v-if="destination"
+        v-else-if="destination"
         :name="destinationIcon"
         :size="16"
       />
@@ -314,9 +349,15 @@ watch(
     <TranscriptAction
       v-if="transcript"
       :session="session"
-      :client="family"
+      :client="client"
       :agent="executor?.agent"
       :label="name"
+      :short-id="shortId"
+    />
+    <SessionActivity
+      v-if="turn"
+      class="open-turn"
+      :turn="turn"
     />
     <OpenPanel
       v-if="panel"
@@ -337,6 +378,15 @@ watch(
   display: inline-flex;
   min-width: 0;
   max-width: 100%;
+
+  &.separated {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+}
+
+.open-turn {
+  padding-inline-start: var(--space-fill-inset);
 }
 
 .open-action {

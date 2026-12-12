@@ -180,6 +180,7 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
           :session="group.executor.session"
           :executor="group.executor"
           :action="t('open.action.parent')"
+          activity
           :transcript="false"
           :detail="t('open.hint.parent')"
         />

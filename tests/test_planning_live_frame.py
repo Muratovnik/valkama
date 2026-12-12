@@ -374,6 +374,48 @@ class AgentTests(FrameCase):
     def subagent(self, session: str, agent: str) -> None:
         self.hook(session, "subagent-start", ago(minutes=3), agent=agent)
 
+    def test_the_turn_is_the_parents_own_even_while_an_agent_keeps_the_item_moving(self) -> None:
+        item = self.item()
+        session = self.working(item)
+        self.subagent(session, "helper")
+        self.comment(item, session, "helper")
+        self.assertEqual(
+            {"state": "working", "since": second(minutes=10)}, self.frame()["turns"][session]
+        )
+
+        self.hook(session, "notification", ago(minutes=2), notification_type="permission_prompt")
+        frame = self.frame()
+        self.assertEqual("working", frame["spaces"][0]["rows"][0]["state"])
+        self.assertEqual(
+            {"state": "waiting", "since": second(minutes=2), "wait_reason": "permission"},
+            frame["turns"][session],
+        )
+        self.hook(session, "stop", ago(minutes=1))
+        self.assertEqual(
+            {"state": "waiting", "since": second(minutes=1)}, self.frame()["turns"][session]
+        )
+
+    def test_a_session_on_no_item_keeps_its_request_for_input_while_a_child_runs(self) -> None:
+        session = self.coordinator()
+        self.subagent(session, "helper")
+        self.hook(session, "notification", ago(minutes=2), notification_type="permission_prompt")
+        frame = self.frame()
+        row = frame["elsewhere"][0]
+        # The existing row includes agents. The separate turn tells what its parent is doing.
+        self.assertEqual((session, 1, "working"), (row["session"], row["agents"], row["state"]))
+        self.assertEqual(
+            {"state": "waiting", "since": second(minutes=2), "wait_reason": "permission"},
+            frame["turns"][session],
+        )
+
+    def test_an_old_prompt_and_a_claim_do_not_prove_a_turn_is_running(self) -> None:
+        session = self.coordinator(self.item())
+        self.assertNotIn(session, self.frame().get("turns", {}))
+        self.hook(session, "user-prompt-submit", ago(minutes=1))
+        self.assertEqual("working", self.frame()["turns"][session]["state"])
+        self.hook(session, "session-end", ago(seconds=10))
+        self.assertNotIn(session, self.frame().get("turns", {}))
+
     def test_each_live_subagent_counts_once_on_the_item_of_its_latest_write(self) -> None:
         first, second_item, other = self.item(), self.item(), self.item()
         session = self.coordinator(first, second_item, other)

@@ -359,8 +359,8 @@ class _SeenOn:
     items: set[str]
     #: Its live subagents, each spelled as a holder's label spells it.
     agents: set[str]
-    #: Whether a turn of its own runs.
-    turn: bool
+    #: What its own turn says before subagents contribute to the item state.
+    turn: dict[str, str] | None
     #: The item its own latest write since its last prompt named.
     wrote_last: str | None
     #: When what it is doing now began: its turn's last event, or the end of its last turn.
@@ -391,6 +391,8 @@ class SessionWork:
     items: frozenset[str]
     #: How many live subagents it has.
     subagents: int
+    #: Only an observed turn, a pending notice or an explicit turn end.
+    turn: dict[str, str] | None
     wait_reason: str | None = None
 
 
@@ -602,24 +604,32 @@ def _states(
                     )
         turn = _turn(read, transcripts[session], heard[session][:_SECOND], now)
         since = read.last_at if read.turn_kind == "prompt" else read.turn_at
+        stamp = f"{since}Z" if since else heard[session]
+        own = None
+        if turn == _RUNS:
+            own = {"state": WORKING, "since": stamp}
+        elif turn == _ASKS:
+            own = {
+                "state": WAITING,
+                "since": stamp,
+                "wait_reason": _WAIT_REASONS.get(read.notice_type, "unknown"),
+            }
+        elif read.turn_kind == "turn_end":
+            own = {"state": WAITING, "since": stamp}
         seen_on[session] = _SeenOn(
             items=items,
             agents=running,
-            turn=turn == _RUNS,
+            turn=own,
             wrote_last=read.wrote_last,
-            since=f"{since}Z" if since else heard[session],
+            since=stamp,
             prompted=read.prompted,
             unwritten=unwritten,
             last_written=last_written,
         )
         if turn == _RUNS or running:
             live[session] = {"state": WORKING}
-        elif turn == _ASKS:
-            live[session].update(
-                asks=True,
-                wait_reason=_WAIT_REASONS.get(read.notice_type, "unknown"),
-                asked_at=seen_on[session].since,
-            )
+        elif own and "wait_reason" in own:
+            live[session].update(asks=True, wait_reason=own["wait_reason"], asked_at=stamp)
     return live, seen_on
 
 
@@ -792,7 +802,8 @@ def placed(
     for session in at_work:
         seen = seen_on[session]
         moved = set(seen.items)
-        own = _stands(session, seen, holds) if seen.turn else None
+        running = seen.turn is not None and seen.turn["state"] == WORKING
+        own = _stands(session, seen, holds) if running else None
         if own is not None:
             stands[session] = own
             moved.add(own)
@@ -837,6 +848,7 @@ def placed(
             prompted=seen.prompted,
             items=frozenset(work),
             subagents=len(seen.agents),
+            turn=seen.turn,
             wait_reason=state.get("wait_reason"),
         )
     return Placement(

@@ -13,7 +13,7 @@ import { useLiveWorkFeed } from '@/app/composables/useLiveWorkFeed.ts'
 
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 
-import { busyFrame } from './support/liveFrame.ts'
+import { busyFrame, liveFrame, liveRow, liveSession, liveSpace } from './support/liveFrame.ts'
 
 const sources: Source[] = []
 class Source extends EventTarget {
@@ -46,15 +46,51 @@ function shell(initial: { document?: boolean } = {}) {
     spaceStream: ref(false),
   }
   const scope = effectScope()
-  scope.run(() =>
+  const feed = scope.run(() =>
     useLiveWorkFeed({
       known: () => page.known.value,
       shell: () => !page.document.value,
       spaceStream: () => page.spaceStream.value,
     }),
   )
-  return { ...page, stop: () => scope.stop() }
+  return { ...page, feed, stop: () => scope.stop() }
 }
+
+it('shows the parent’s request in standalone sessions while the item still counts its agents', () => {
+  const store = useLiveWorkStore()
+  const session = liveSession('one', { state: 'working', agents: 1 })
+  const elsewhere = liveSession('two', { state: 'working', agents: 1 })
+  const row = liveRow('MAIN-1', { state: 'working', agents: 1 })
+  const turn = { state: 'waiting', wait_reason: 'permission', since: session.since } as const
+  store.accept({
+    ...liveFrame([liveSpace('MAIN', [row], { sessions: [session] })], [elsewhere]),
+    turns: { one: turn, two: turn },
+  })
+  expect(store.spaces[0].rows[0].state).toBe('working')
+  expect(store.spaces[0].sessions[0]).toMatchObject({ ...turn, asks: true, agents: 1 })
+  expect(store.elsewhere[0]).toMatchObject({ ...turn, asks: true, agents: 1 })
+})
+
+it('withdraws a session’s own turn on connection loss and replaces it on the next frame', async () => {
+  const page = shell()
+  await nextTick()
+  const [source] = sources
+  const since = '2026-11-01T09:00:00Z'
+  const session = '00000000-0000-4000-8000-000000000101'
+  const send = (state: string) => {
+    const data = JSON.stringify({ ...busyFrame(), turns: { [session]: { state, since } } })
+    source.dispatchEvent(new MessageEvent('live', { data }))
+  }
+  send('working')
+  expect(page.feed?.turn(session)).toEqual({ state: 'working', since })
+  source.dispatchEvent(new Event('error'))
+  expect(page.feed?.turn(session)).toBeUndefined()
+  send('waiting')
+  expect(page.feed?.turn(session)).toEqual({ state: 'waiting', since })
+  source.dispatchEvent(new MessageEvent('live', { data: JSON.stringify(busyFrame()) }))
+  expect(page.feed?.turn(session)).toBeUndefined()
+  page.stop()
+})
 
 it('opens the live view as the shell starts and closes it once the space stream delivered', async () => {
   const page = shell()

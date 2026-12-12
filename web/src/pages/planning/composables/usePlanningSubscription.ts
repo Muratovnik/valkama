@@ -36,7 +36,12 @@ export function usePlanningSubscription(
               if (current()) agents()
             },
             connection: (state) => {
-              if (current()) connection.value = state
+              if (!current()) return
+              connection.value = state
+              if (state === 'reconnecting') useLiveWorkStore().disconnect()
+            },
+            invalid: () => {
+              if (current()) useLiveWorkStore().disconnect()
             },
             // The tab's one stream carries the side panel's frame too, so the shell opens none,
             // and the one it opened at the start closes once this has come.

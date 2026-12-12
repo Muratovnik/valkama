@@ -7,12 +7,14 @@
 import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import SessionActivity from '@/features/session-open/SessionActivity.vue'
 import TranscriptRow from '@/features/session-open/TranscriptRow.vue'
 import { transcriptRows } from '@/features/session-open/transcriptRows.ts'
 import { useTranscriptHistory } from '@/features/session-open/useTranscriptHistory.ts'
 import { useTranscriptJumps } from '@/features/session-open/useTranscriptJumps.ts'
 
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import VButton from '@/shared/ui/VButton.vue'
 const props = defineProps<{ active: boolean; target: TranscriptTarget }>()
 const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement] }>()
@@ -20,6 +22,8 @@ const { t } = useI18n()
 const feed = useTemplateRef<HTMLElement>('feed')
 const {
   entries,
+  live,
+  tool,
   state,
   verifiedOnly,
   prepending,
@@ -32,6 +36,18 @@ const {
   jump,
   scrolled,
 } = useTranscriptHistory(props.target, () => props.active, feed)
+
+const reader = useTranscriptOpening()
+const turn = computed(() =>
+  props.active &&
+  !props.target.agent_id &&
+  !props.target.via &&
+  live.value &&
+  state.value === 'ready' &&
+  !failed.value
+    ? reader.turn(props.target.session_id)
+    : undefined,
+)
 
 // Each mounted page keeps its own reading position while a child conversation is on top.
 const jumps = useTranscriptJumps(feed, entries, t)
@@ -96,9 +112,23 @@ defineExpose({ jumps })
       >{{ t('transcript.earlier') }}</small
     >
     <div
-      v-if="hasNewer || unread || skipped || failed || state === 'reset' || state === 'unavailable'"
+      v-if="
+        turn ||
+        hasNewer ||
+        unread ||
+        skipped ||
+        failed ||
+        state === 'reset' ||
+        state === 'unavailable'
+      "
       class="transcript-status"
     >
+      <SessionActivity
+        v-if="turn"
+        role="status"
+        :turn="turn"
+        :tool="tool"
+      />
       <span
         v-if="failed && state === 'ready'"
         role="status"

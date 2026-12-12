@@ -126,7 +126,7 @@ test('every parent’s head is called by its action and its session’s state', 
       'Open the parent session in Claude Desktop',
       'Open the parent session — it is running in a terminal: what can be done',
       'session gone',
-      'No window · running',
+      'No window · open',
       'Open the parent session in Codex',
       'session folder unknown',
       'Open the parent session — it is running in a terminal: what can be done',
@@ -162,7 +162,7 @@ test('a press that finds the session gone tells every button of it, and keeps fo
   const firstAgent = page.locator('.drawer .agents .agent-group').first()
   await expect
     .poll(() => markNames(firstAgent.locator('button.open-action')))
-    .toEqual(['Claude Code', 'running'])
+    .toEqual(['Claude Code', 'Session open · current activity unknown'])
   await expect(firstAgent.locator('button.open-action')).toHaveAttribute('aria-label', /VS Code/u)
   lost.add(IN_VSCODE)
 
@@ -196,7 +196,14 @@ for (const locale of ['en', 'ru'] as const)
         .poll(() => markNames(head))
         .toContain(locale === 'en' ? 'by your setting' : 'по настройке')
       const name = head.locator('.open-action-name')
-      await expect(name).toHaveText('claude · 6f1c2a8e-0000')
+      await expect(name).toHaveText('claude')
+      const id = page.locator('.drawer .card-holder-value').getByRole('button', {
+        name:
+          locale === 'en'
+            ? 'Read transcript for claude · 6f1c2a8e-0000'
+            : 'Читать переписку · claude · 6f1c2a8e-0000',
+      })
+      await expect(id).toHaveText('6f1c2a8e-0000')
       const cut = await name.evaluate((node) => node.scrollWidth > node.clientWidth)
       expect(cut, 'the holder’s name is cut').toBe(false)
       // Nothing of the card reaches past the drawer's edge on a phone either.
@@ -300,7 +307,7 @@ for (const [locale, said, parent] of [
       parent,
       parent,
       locale === 'en' ? 'session gone' : 'сессии нет',
-      locale === 'en' ? 'No window · running' : 'Без окна · идёт',
+      locale === 'en' ? 'No window · open' : 'Без окна · открыта',
       parent,
       parent,
       parent,

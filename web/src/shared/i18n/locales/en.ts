@@ -220,8 +220,8 @@ export const en = {
     legendSign: {
       working: 'a session working on it',
       asks: 'asking a person in the middle of a turn',
-      waiting: 'waiting, its turn over',
-      held: 'held by a session, not worked on now',
+      waiting: 'waiting, no current activity detected',
+      held: 'held, no work detected on this item',
       quiet: 'silent for over a day',
     },
     zoom: 'Graph zoom',

@@ -160,7 +160,7 @@ describe('what stands before any press', () => {
       shown: registered,
       glyphs: ['client', 'live'],
       title: 'Show what can be done',
-      note: 'Claude Code · running in a terminal',
+      note: 'Claude Code · open in a terminal',
     })
 
     const pressed = wrapper.get('button.open-action').element as HTMLElement
@@ -252,7 +252,7 @@ describe('what stands before any press', () => {
     const wrapper = mountAction({ executor: executor(terminal, 'live') })
     expect(read(wrapper)).toMatchObject({
       shown: registered,
-      note: 'Claude Code · running in a terminal',
+      note: 'Claude Code · open in a terminal',
     })
     wrapper.unmount()
   })
@@ -263,7 +263,7 @@ describe('what stands before any press', () => {
     const wrapper = mountAction({ executor: executor(headless, 'headless') })
     await flushPromises()
     expect(wrapper.find('button.open-action').exists()).toBe(false)
-    expect(wrapper.text()).toContain('No window · running')
+    expect(wrapper.text()).toContain('No window · open')
     // The words say nothing more on hover than their own whole words, and that only while a
     // narrow line cuts them: the why is the control beside them.
     expect(wrapper.findAll('.open-action-still [data-tooltip]').length).toBeGreaterThan(0)

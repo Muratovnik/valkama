@@ -142,7 +142,7 @@ describe('SessionContext', () => {
   it('says the session in its own words, never the server’s detail', () => {
     answer(planned)
     const wrapper = mountDialog({ ...context, cwd: '', status: 'active' }, 'ru')
-    expect(line()).toBe('claude · идёт · папка неизвестна')
+    expect(line()).toBe('claude · открыта · папка неизвестна')
     expect(document.body.textContent).not.toContain('no directory')
     wrapper.unmount()
   })
