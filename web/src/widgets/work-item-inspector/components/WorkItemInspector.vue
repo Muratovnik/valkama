@@ -563,7 +563,7 @@ defineExpose({ close, openFrom })
               @cancel-watch="cancelWatch"
               @hold-focus="frame?.holdFocus"
               @refresh="load"
-              @resume="(state) => changeFacts({ state })"
+              @resume="(move) => changeFacts(move.change)"
               @tick="tick"
             >
               <template #executor>

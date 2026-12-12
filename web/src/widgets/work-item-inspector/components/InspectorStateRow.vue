@@ -18,7 +18,7 @@
  * Until its space is read the state is the menu it will be, naming only where the item is, so
  * nothing moves when the space answers.
  */
-import { computed } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { injectInspectorClosing } from '@/widgets/work-item-inspector/utils/useInspectorClosing.ts'
@@ -32,9 +32,10 @@ import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
 import { standingOf } from '@/shared/lib/standing.ts'
-import { useStandingName } from '@/shared/lib/useStateName.ts'
+import { useStateName, useStandingName } from '@/shared/lib/useStateName.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import ReasonStrip from '@/shared/ui/ReasonStrip.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -53,6 +54,7 @@ const emit = defineEmits<{ fact: [change: FactChange]; question: [] }>()
 
 const { t } = useI18n()
 const standingName = useStandingName()
+const stateName = useStateName()
 const closing = injectInspectorClosing()
 const here = computed(() => standingName(props.item))
 const standing = computed(() => standingOf(props.item))
@@ -130,7 +132,29 @@ const movable = computed(
       (moves.value.length > 0 || (props.spaceReading && !props.workflow))),
 )
 
-const confirmClose = () => closing?.start('confirm')
+type MoveField = 'to_check' | 'reason'
+const prompt = shallowRef<{ key: string; name: string; field: MoveField } | null>(null)
+
+function dismissPrompt() {
+  prompt.value = null
+}
+
+watch(
+  [() => props.item.work_item_id, () => props.item.state?.state_id, () => props.writable],
+  dismissPrompt,
+)
+
+function submitPrompt(text: string) {
+  const target = prompt.value
+  if (!target || props.busy || !props.writable) return
+  emit('fact', { state: target.key, [target.field]: text })
+}
+
+function confirmClose() {
+  if (props.busy) return
+  dismissPrompt()
+  closing?.start('confirm')
+}
 
 /** Where a state of the workflow leads: putting off and cancelling ask first. */
 function closingOf(key: string): ClosingAction | null {
@@ -146,13 +170,28 @@ function closingOf(key: string): ClosingAction | null {
  */
 function move(value: string) {
   if (props.busy || value === props.item.state?.key || value === HERE) return
+  if (value === prompt.value?.key) return
+  dismissPrompt()
   if (value.startsWith(ACTION)) {
     closing?.start(value.slice(ACTION.length) as ClosingAction)
     return
   }
   const action = closing ? closingOf(value) : null
-  if (action) closing?.start(action, value)
-  else emit('fact', { state: value })
+  if (action) {
+    closing?.start(action, value)
+    return
+  }
+  const target = props.workflow?.states.find((state) => state.key === value)
+  const field =
+    target?.category === 'review' && props.item.state?.category !== 'review'
+      ? 'to_check'
+      : target?.category === 'blocked'
+        ? 'reason'
+        : null
+  if (target && field) {
+    closing?.dismiss()
+    prompt.value = { key: target.key, name: stateName(target), field }
+  } else emit('fact', { state: value })
 }
 </script>
 
@@ -241,6 +280,19 @@ function move(value: string) {
         }}</span>
       </VButton>
     </div>
+    <ReasonStrip
+      v-if="prompt"
+      :key="prompt.key"
+      class="state-move-prompt"
+      :label="t(`workItem.stateMove.${prompt.field}.label`)"
+      :message="t('workItem.stateMove.question', { state: prompt.name })"
+      :missing="t(`workItem.stateMove.${prompt.field}.missing`)"
+      :busy="busy"
+      :confirm-label="t('workItem.stateMove.submit')"
+      :cancel-label="t('workItem.cancel')"
+      @confirm="submitPrompt"
+      @cancel="!busy && dismissPrompt()"
+    />
   </div>
 </template>
 
@@ -263,6 +315,10 @@ function move(value: string) {
 .card-started {
   color: var(--color-text-muted);
   font: var(--font-detail);
+}
+
+.state-move-prompt {
+  grid-column: 1 / -1;
 }
 
 .card-state-action {

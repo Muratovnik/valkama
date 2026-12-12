@@ -346,6 +346,7 @@ export async function transitionWorkItem(input: {
   expected_revision?: number
   force?: boolean
   reason?: string
+  to_check?: string
 }): Promise<MovedItem> {
   return validateMovedItem(await write('/api/planning/work-item/transition', { ...input }))
 }

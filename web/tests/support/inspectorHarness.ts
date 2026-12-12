@@ -85,7 +85,7 @@ export const drawerFrameStub = {
 
 export function mountInspector(
   item: WorkItem,
-  overrides: { returnTo?: InspectorReturn; writable?: boolean } = {},
+  overrides: { returnTo?: InspectorReturn; workflow?: PlanningWorkflow; writable?: boolean } = {},
 ) {
   vi.mocked(fetchWorkItem).mockResolvedValue(item)
   return mount(WorkItemInspector, {
