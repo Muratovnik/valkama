@@ -36,6 +36,8 @@ export function useSectionFocus(options: {
   /** Whether a section stands in place of the list. */
   open: () => boolean
   overview: () => boolean
+  /** The report stayed visible across a resize and should keep its focus and scroll. */
+  retainedForResize: () => boolean
 }) {
   /** The overview card whose heading opened the section on show, given focus back on return. */
   let openedFrom: AnalyticsSection | null = null
@@ -63,7 +65,7 @@ export function useSectionFocus(options: {
   )
 
   watch(options.open, async (opened, was) => {
-    if (opened === was || !options.narrow()) return
+    if (opened === was || !options.narrow() || options.retainedForResize()) return
     await nextTick()
     if (opened) placeFocus(options.back())
     else options.focusList()

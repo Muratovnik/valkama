@@ -24,6 +24,7 @@
  * name given in its two parts (`parts`) that has no room whole there drops the
  * words that say what the value is and shows the value's start: «Задача:» took
  * all of a 320px phone's room and the value showed as its ellipsis alone.
+ * A host can set the named chip's cap with `--size-filter-chip-max-width`.
  */
 import { computed, useId, useTemplateRef, watch } from 'vue'
 
@@ -330,7 +331,7 @@ defineExpose({ focusLast })
   gap: var(--space-1);
   align-items: center;
   min-width: 0;
-  max-width: 22ch;
+  max-width: var(--size-filter-chip-max-width, 22ch);
   min-height: var(--size-control-inline);
   padding: 0 var(--space-1) 0 var(--space-2);
   border: 0;

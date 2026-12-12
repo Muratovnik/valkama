@@ -192,6 +192,25 @@ test('the heading row and total keep to the edges on every path to the table', a
   await record(info, 'table edges on every path', seen)
 })
 
+test('the focused task stays in view when the report replaces the rail', async ({ page }) => {
+  await serve(page, TASKS)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(TASK_REPORT)
+  const table = page.locator('.spending-table')
+  const rows = table.getByRole('rowgroup').nth(1).getByRole('row')
+  await expect(rows).toHaveCount(44)
+  await toTable(page)
+  const task = rows.nth(30).getByRole('rowheader').getByRole('link')
+  await task.focus()
+  await expect(task).toBeInViewport()
+  await expect(task).toBeFocused()
+
+  await page.setViewportSize({ width: 390, height: 760 })
+  await expect(page.getByRole('button', { name: 'All sections' })).toBeVisible()
+  await expect(task).toBeInViewport()
+  await expect(task).toBeFocused()
+})
+
 for (const [width, height] of SIZES)
   test.describe(`at ${width}×${height}`, () => {
     test.beforeEach(async ({ page }) => {

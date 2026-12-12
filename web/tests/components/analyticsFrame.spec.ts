@@ -47,6 +47,7 @@ const RAIL_WIDTH = 240
  * rail beside its panel `RAIL_WIDTH`: the page reads the rail's own width rather than assume it.
  */
 function pageWidth(width = 390) {
+  const measures = new Map<Element, () => void>()
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -55,7 +56,12 @@ function pageWidth(width = 390) {
         this.report = report
       }
       observe(target: Element) {
-        const side = target.matches('.analytics-rail') ? RAIL_WIDTH : width
+        const report = () => this.measure(target)
+        measures.set(target, report)
+        report()
+      }
+      measure(target: Element) {
+        const side = target.matches('[data-analytics-rail]') ? RAIL_WIDTH : width
         const entry = {
           target,
           contentRect: { width: side },
@@ -63,10 +69,16 @@ function pageWidth(width = 390) {
         } as unknown as ResizeObserverEntry
         this.report([entry], this as unknown as ResizeObserver)
       }
-      unobserve() {}
+      unobserve(target: Element) {
+        measures.delete(target)
+      }
       disconnect() {}
     },
   )
+  return (next: number) => {
+    width = next
+    for (const [target, report] of measures) if (!target.matches('[data-analytics-rail]')) report()
+  }
 }
 
 const written = (page: VueWrapper) =>
@@ -210,6 +222,30 @@ describe('a narrow screen', () => {
       expect(shown(page, '.analytics-panel'), `the panel at ${width}`).toBe(side)
       page.unmount()
     }
+  })
+
+  it('keeps the report and its focus while a wide page becomes narrow', async () => {
+    const resize = pageWidth(1000)
+    stubAnalyticsReads((query) => serveUsage(WORLD, query))
+    const page = await mountAnalytics({ routeState: { by: 'work_item' } })
+    const panel = page.get<HTMLElement>('.analytics-panel').element
+    panel.scrollTop = 320
+    panel.focus()
+    expect(document.activeElement).toBe(panel)
+
+    resize(390)
+    await flushPromises()
+    expect(shown(page, '[data-analytics-rail]')).toBe(false)
+    expect(shown(page, '.analytics-panel')).toBe(true)
+    const address = written(page).at(-1)
+    expect(address).toEqual([{ by: 'work_item', open: 'section' }, 'replace'])
+
+    await page.setProps({ routeState: address?.[0] })
+    await flushPromises()
+    expect(page.get('.analytics-panel').element).toBe(panel)
+    expect(panel.scrollTop).toBe(320)
+    expect(document.activeElement).toBe(panel)
+    expect(shown(page, '.analytics-panel')).toBe(true)
   })
 
   it('shows the list alone, and a section chosen there in its place as a new place', async () => {

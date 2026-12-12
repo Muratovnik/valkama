@@ -115,7 +115,7 @@ for (const [width, height] of [
     expect(after.document.scrollTop).toBe(0)
     expect(after.bar?.y).toBe(before.bar?.y)
     expect(after.rail?.y).toBe(before.rail?.y)
-    expect(after.rail?.scrollTop).toBe(0)
+    expect(after.rail?.scrollTop).toBe(before.rail?.scrollTop)
     await page.screenshot(shot(info, `analytics-frame-${width}x${height}.png`))
   })
 
@@ -239,10 +239,11 @@ test('opening a different section starts at its heading and a resize preserves t
   await expect(page.locator('.analytics-panel-back')).toBeVisible()
   await expect(page.locator('.analytics-rail')).toBeHidden()
   await page.locator('.analytics-panel-back').click()
-  await expect(page.locator('.analytics-rail-entry[data-section="token_kind"]')).toHaveAttribute(
-    'aria-current',
-    'page',
-  )
+  const selected = page
+    .getByRole('navigation', { name: 'Sections of the usage' })
+    .locator('[data-section="token_kind"]')
+  await expect(selected).toHaveAttribute('aria-current', 'page')
+  await expect(selected).toBeInViewport({ ratio: 1 })
 })
 
 test('the overview, taller than its panel, scrolls the panel while the document stands still', async ({
