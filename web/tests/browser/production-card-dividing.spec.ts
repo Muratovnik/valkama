@@ -111,6 +111,7 @@ for (const width of [1280, 390]) {
       'Split off a part…',
       'Turn into a stage',
       'Move out of the goal…',
+      'Prepare handoff text',
     ])
     await fitsWindow(page, menu)
     await page.screenshot(shot(info.outputPath(`menu-${width}-dividing.png`)))

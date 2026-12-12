@@ -200,12 +200,13 @@ test('the agents of a card are one stop, their names, dates and ids walked with 
   await expect(hint(page)).toContainText(firstWords)
 
   // The texts the walk holds are what the controls in the list are not: Tab goes on past them.
-  const walked: string[] = [firstWords]
+  // Two rows can describe the same session. Check each focus target, even on repeated words.
+  await expect(texts.first()).toBeFocused()
   for (let step = 1; step < count; step += 1) {
     await page.keyboard.press('ArrowDown')
-    walked.push(await hintWords(section.locator(':focus')))
+    await expect(texts.nth(step)).toBeFocused()
+    expect(await hintWords(texts.nth(step))).toBeTruthy()
   }
-  expect(new Set(walked).size, 'each arrow reached another text').toBeGreaterThan(count / 2)
   await page.keyboard.press('ArrowDown')
   await expect(texts.last(), 'held at the last text').toBeFocused()
   await page.keyboard.press('Home')
