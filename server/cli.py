@@ -11,6 +11,8 @@
   git-hook ...             install, inspect and remove the Git commit hook
   runtime                  canonical backend/static identity for this checkout
   summary [--space KEY]    short planning-space report for session hooks
+  triage export --space KEY
+                           print every unseen triage item as JSON Lines
   signal ITEM NAME [--note TEXT]
                            fire the watches on ITEM that wait for the signal NAME;
                            exits 1 when none waits for it
@@ -70,7 +72,7 @@ from .http_surface import serve_main
 from .mcp_surface import LEGACY_PROTOCOLS, MODERN_PROTOCOL, catalogue, mcp_main
 from .ops import adapter_check, configuration, doctor, export, git_hook, setup, skills
 from .planning import calls as planning_calls
-from .planning import item_projects_map
+from .planning import item_projects_map, triage_export
 from .planning import model as planning_model
 from .planning import service as planning_service
 from .planning import views as planning_views
@@ -283,6 +285,7 @@ def capabilities_main() -> None:
             "serve",
             "runtime",
             "summary",
+            "triage",
             "config",
             "setup",
             "doctor",
@@ -594,6 +597,20 @@ def _export_main(options: argparse.Namespace) -> None:
     except OSError as error:
         raise SystemExit(f"export: cannot write {options.output}: {error}") from error
     print(export.summary(payload, written))
+
+
+def _triage_export_main(space: str) -> None:
+    """Print one snapshot of the unseen stack without bringing up the store."""
+
+    try:
+        with contextlib.closing(open_read_only()) as conn:
+            conn.row_factory = sqlite3.Row
+            conn.execute("BEGIN")
+            rows = triage_export.read(conn, space)
+    except (OSError, sqlite3.Error, planning_model.PlanningError) as error:
+        raise SystemExit(f"triage export: {error}") from error
+    for row in rows:
+        print(json.dumps(row, ensure_ascii=False, separators=(",", ":")))
 
 
 def _map_items(options: argparse.Namespace) -> dict[str, Any]:
@@ -1106,6 +1123,10 @@ def main(argv: list[str] | None = None) -> None:
     )
     summary = commands.add_parser("summary")
     summary.add_argument("--space", default=None)
+    triage_cmd = commands.add_parser("triage", help="read the triage stack")
+    triage_sub = triage_cmd.add_subparsers(dest="triage_command", required=True)
+    triage_export_cmd = triage_sub.add_parser("export", help="print the unseen stack as JSON Lines")
+    triage_export_cmd.add_argument("--space", required=True, metavar="KEY")
     released_cmd = commands.add_parser(
         "released",
         help="list open work items whose commits a release range took in, or with"
@@ -1488,6 +1509,8 @@ def main(argv: list[str] | None = None) -> None:
         )
     elif options.command == "summary":
         summary_main(options.space)
+    elif options.command == "triage":
+        _triage_export_main(options.space)
     elif options.command == "signal":
         signal_main(options.item, options.name, options.note)
     elif options.command == "released":
