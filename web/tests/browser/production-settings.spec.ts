@@ -293,11 +293,12 @@ test('a setting is named at the top of a stack and beside a single control', asy
     }),
   )
   const stacks = rows.filter(({ stack }) => stack)
+  // Session opening belongs to this device. Shared notification settings follow it.
   expect(stacks.map(({ label }) => label)).toEqual([
-    'Events',
     'Claude Code',
     'Codex',
     'Other clients',
+    'Events',
   ])
   expect(stacks.filter(({ fromFirstLine }) => Math.abs(fromFirstLine) > 3)).toEqual([])
   const single = rows.filter(({ stack }) => !stack)

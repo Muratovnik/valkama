@@ -230,10 +230,14 @@ test('a choice wrapped on a phone stands on one line again once the window is wi
   for (const section of ['pauses', 'token_kind']) {
     await page.setViewportSize({ width: 320, height: 900 })
     await open(page, section)
-    // The present control: at 320px the widest choice of the section wraps.
+    // At 320px the compact navigation gives its width back to the report. Check
+    // that width too, then exercise wrapping at the same width with 125% zoom.
+    await expect.poll(async () => everyInside(await measured(page))).toBe(true)
+    const zoomed = 320 / 1.25
+    await page.setViewportSize({ width: zoomed, height: 900 })
     await expect
       .poll(async () => Math.max(...(await choiceLines(page))), {
-        message: `${section} at 320px`,
+        message: `${section} at ${zoomed}px`,
         timeout: 10_000,
       })
       .toBeGreaterThan(1)

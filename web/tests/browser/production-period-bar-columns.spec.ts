@@ -23,7 +23,24 @@ import { test } from './test.ts'
 
 const LABEL = { en: 'Period', ru: 'Период' } as const
 const TRACK = (locale: keyof typeof LABEL) => `[role="radiogroup"][aria-label="${LABEL[locale]}"]`
-const WIDTHS = [390, 430, 480, 600, 768, 1024, 1280, 1024, 768, 600, 480, 430, 390] as const
+const PHONE = 320
+const WIDTHS = [
+  PHONE,
+  390,
+  430,
+  480,
+  600,
+  768,
+  1024,
+  1280,
+  1024,
+  768,
+  600,
+  480,
+  430,
+  390,
+  PHONE,
+] as const
 
 /** Each page with its periods, `Custom` last, and how it is opened against the doubles. */
 const PAGES = {
@@ -96,13 +113,13 @@ for (const [name, { periods, open }] of Object.entries(PAGES))
       page,
     }) => {
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
-      await page.setViewportSize({ width: 390, height: 844 })
+      await page.setViewportSize({ width: PHONE, height: 844 })
       await open(page)
       const track = TRACK(locale)
       const radios = page.locator(`${track} [role="radio"]`)
       await expect(radios).toHaveCount(periods)
       await page.evaluate(() => document.fonts.ready)
-      // The periods do not fit one line of a phone's bar: the case this is about.
+      // Four choices now fit at 390px. Start narrower so every bar exercises its wrapped layout.
       await expect.poll(() => lineCount(page, track)).toBeGreaterThan(1)
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 844 })
