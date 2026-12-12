@@ -120,7 +120,12 @@ async function cutRow(page: Page, width: number) {
   )
   expect(index, 'a row with a cut name and a hint').toBeGreaterThanOrEqual(0)
   const row = rows.nth(index)
-  return { lead: row.locator('.nav-row-lead'), row }
+  // The list scrolls under the destinations. A row inside the viewport can
+  // still be covered by the rail's header or its footer.
+  await row.scrollIntoViewIfNeeded()
+  const lead = row.locator('.nav-row-lead')
+  await expect(lead).toBeInViewport({ ratio: 1 })
+  return { lead, row }
 }
 
 // The hint's grace runs on this clock, which a stroke stops while it moves (`stroke`), so a

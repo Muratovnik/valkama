@@ -5,7 +5,6 @@
  * on one line and wraps beneath them on a narrow panel. Recovery removes the notice and its room.
  */
 import { expect } from '@playwright/test'
-import type { Locator } from '@playwright/test'
 
 import { messages } from '@/shared/i18n/index.ts'
 
@@ -16,6 +15,7 @@ import { NARROW_FRAME, pageAt, record, serve, serveTask } from './analyticsPage.
 import { drawLined } from './drawnViews.ts'
 import { workItem } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { boxOf, expectNoticeFits, placed } from './valuePanelGeometry.ts'
 
 /** The moment the page is read at, the double's own (`serve`). */
 const NOW = new Date(2026, 10, 11, 14, 30)
@@ -38,25 +38,6 @@ const TODAY: TimedStretch[] = [
 
 /** The panel's parts in the order they stand, by the hook each documents (`data-part`). */
 const PARTS = ['actions', 'figures', 'model', 'seat'] as const
-
-/** Where each part of the panel stands, to the hundredth of a pixel. */
-async function placed(panel: Locator) {
-  const boxes: Record<string, number[]> = {}
-  for (const part of PARTS) {
-    const box = await panel.locator(`[data-part="${part}"]`).boundingBox()
-    if (!box) throw new Error(`the panel's ${part} is not laid out`)
-    boxes[part] = [box.x, box.y, box.width, box.height].map(
-      (number) => Math.round(number * 100) / 100,
-    )
-  }
-  return boxes
-}
-
-/** Where a box stands and how large it is, or nothing where it is not laid out. */
-async function boxOf(part: Locator) {
-  const box = await part.boundingBox()
-  return box ?? { x: 0, y: 0, width: 0, height: 0 }
-}
 
 for (const [width, below] of [
   [1440, false],
@@ -95,7 +76,7 @@ for (const [width, below] of [
     await page.evaluate(() => document.fonts.ready)
     const failed = panel.getByRole('status').filter({ hasText: said.frame.refreshFailed })
     await expect(failed).toBeHidden()
-    const before = await placed(panel)
+    const before = await placed(panel, PARTS)
     // The row is as tall as the tallest of what it shows: the card's link and «Add to filter».
     const row = panel.locator('[data-part="actions"]')
     const add = row.getByRole('button', { name: said.filters.add })
@@ -111,20 +92,18 @@ for (const [width, below] of [
     failing = true
     await page.clock.runFor(30_000)
     await expect(failed).toBeVisible()
-    const during = await placed(panel)
+    const during = await placed(panel, PARTS)
+    await expectNoticeFits(failed, below, before, during)
     await expect(add).toBeEnabled()
     await expect(link).toBeVisible()
     const [duringButton, duringAnchor] = [await boxOf(add), await boxOf(link)]
     expect(duringButton).toEqual(button)
     expect(duringAnchor).toEqual(anchor)
-    const words = await boxOf(failed)
-    expect(words.width).toBeGreaterThan(0)
-    expect(words.y >= rest.y + rest.height, 'the notice wraps below the actions').toBe(below)
 
     failing = false
     await failed.getByRole('button', { name: retry }).click()
     await expect(failed).toBeHidden()
-    const after = await placed(panel)
+    const after = await placed(panel, PARTS)
     expect(after, 'the retry answered').toEqual(before)
     await record(info, `value-read-failed-${width}`, { before, during, after })
   })

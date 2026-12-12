@@ -233,9 +233,16 @@ test('«Today» is its hours 0 to 23, the running one hatched, against the same 
   )
 
   // Asked by the hour for the whole day, and beside it yesterday from its midnight to now's time.
-  const day = double.asked.filter((query) => query.get('from') === '2026-11-11')
-  expect(day.at(-1)?.get('to')).toBe('2026-11-12')
-  expect(day.at(-1)?.get('step')).toBe('hour')
+  // The overview reads work by task. Independent lookups for the same dates
+  // can finish in any order and need not request an hourly series.
+  const day = double.asked.filter(
+    (query) => query.get('from') === '2026-11-11' && query.get('group_by') === 'work_item',
+  )
+  expect(day.length, double.asked.map((query) => query.toString()).join('\n')).toBeGreaterThan(0)
+  for (const query of day) {
+    expect(query.get('to')).toBe('2026-11-12')
+    expect(query.get('step'), query.toString()).toBe('hour')
+  }
   const yesterday = double.asked.filter(
     (query) => query.get('from') === new Date(2026, 10, 10).toISOString(),
   )

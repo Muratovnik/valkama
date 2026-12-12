@@ -84,15 +84,20 @@ test('a task’s panel names the period of its figures and says the figures of a
   const agents = allTime.locator('[data-figure="agents"]')
   await expect(agents.locator('dt')).toHaveText('Agent time')
   await expect(agents.locator('dd')).toHaveText('≈\u{A0}11\u{A0}h\u{A0}14\u{A0}min')
-  const cost = allTime.locator('[data-figure="cost"] dd')
+  const costFact = allTime.locator('[data-figure="cost"]')
+  await expect(costFact.locator('dt')).toHaveText('Cost')
+  const cost = costFact.locator('dd')
   await expect(cost).toHaveText('≈\u{A0}$1,234.56')
   const name = await agents.locator('dt').textContent()
   const time = await agents.locator('dd').textContent()
-  const said = { agents: `${name ?? ''} ${time ?? ''}`, cost: await cost.textContent() }
+  const said = {
+    agents: `${name ?? ''} ${time ?? ''}`,
+    cost: `Cost ${(await cost.textContent()) ?? ''}`,
+  }
 
   // The task's card says the same figures in its line, the agents' time by the same name.
   await panel.getByRole('link', { name: 'Open the card' }).click()
-  await expect(page.locator('.drawer [data-fact="cost"]')).toHaveText(said.cost ?? '')
+  await expect(page.locator('.drawer [data-fact="cost"]')).toHaveText(said.cost)
   await expect(page.locator('.drawer [data-fact="agents"]')).toHaveText(said.agents)
 
   // The reader's own days, Tuesday and Wednesday: the panel names them instead.

@@ -1,14 +1,10 @@
 /**
  * A value's side panel whose period before cannot be read, in the real app over the browser double.
- * The oracle is the requirement (`DESIGN.md`, Analytics: nothing moves when a failure is said or
- * when the next answer replaces it): the steps of the period before are read with the panel's
- * answers, and when a read again of them fails the panel keeps what it shows and says so beside its
- * actions, in room their row keeps for it, so none of the panel's parts moves when it is said or
- * when a later answer takes it away. Today is read again every 30 s while it is on show, and the
- * panel with it.
+ * The comparison can fail independently of the current period. The last matching answer
+ * remains visible, and the notice shares the same geometry as any other refresh failure.
+ * Today is read again every 30 s while it is on show, and the panel with it.
  */
 import { expect } from '@playwright/test'
-import type { Locator } from '@playwright/test'
 
 import { messages } from '@/shared/i18n/index.ts'
 
@@ -19,6 +15,7 @@ import { NARROW_FRAME, pageAt, record, serve, serveTask } from './analyticsPage.
 import { drawLined } from './drawnViews.ts'
 import { workItem } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { expectNoticeFits, placed } from './valuePanelGeometry.ts'
 
 /** The moment the page is read at, the double's own (`serve`). */
 const NOW = new Date(2026, 10, 11, 14, 30)
@@ -47,21 +44,11 @@ const WORKED: TimedStretch[] = [
 /** The panel's parts in the order they stand, by the hook each documents (`data-part`). */
 const PARTS = ['actions', 'figures', 'days', 'model', 'seat'] as const
 
-/** Where each part of the panel stands, to the hundredth of a pixel. */
-async function placed(panel: Locator) {
-  const boxes: Record<string, number[]> = {}
-  for (const part of PARTS) {
-    const box = await panel.locator(`[data-part="${part}"]`).boundingBox()
-    if (!box) throw new Error(`the panel's ${part} is not laid out`)
-    boxes[part] = [box.x, box.y, box.width, box.height].map(
-      (number) => Math.round(number * 100) / 100,
-    )
-  }
-  return boxes
-}
-
-for (const width of [1440, 390])
-  test(`at ${width}px a task's panel whose period before cannot be read again says so beside its actions, and nothing in it moves then or when a later answer reads it`, async ({
+for (const [width, below] of [
+  [1440, false],
+  [390, true],
+] as const)
+  test(`at ${width}px a failed comparison keeps both actions in place and recovery restores the panel`, async ({
     page,
   }, info) => {
     const said = messages.en.analytics
@@ -97,19 +84,24 @@ for (const width of [1440, 390])
       .getByText(said.frame.refreshFailed)
       .filter({ visible: true })
     await expect(note).toHaveCount(0)
-    const before = await placed(panel)
+    const before = await placed(panel, PARTS)
 
     failing = true
     await page.clock.runFor(30_000)
     await expect(note).toHaveCount(1)
     expect(refused, 'the period before was asked again and refused').toBeGreaterThan(0)
-    const during = await placed(panel)
-    expect(during, 'the failure said beside the actions').toEqual(before)
+    const during = await placed(panel, PARTS)
+    await expectNoticeFits(
+      panel.getByRole('status').filter({ hasText: said.frame.refreshFailed }),
+      below,
+      before,
+      during,
+    )
 
     failing = false
     await page.clock.runFor(30_000)
     await expect(note).toHaveCount(0)
-    const after = await placed(panel)
+    const after = await placed(panel, PARTS)
     expect(after, 'a later answer read the period before').toEqual(before)
     await record(info, `value-before-failed-${width}`, { before, during, after })
   })

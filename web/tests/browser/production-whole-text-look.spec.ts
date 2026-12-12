@@ -120,11 +120,17 @@ const codesAgainstCut = (page: Page) =>
   page.evaluate(() => {
     const codes = (root: Element | null) =>
       Array.from(root?.querySelectorAll('code') ?? [], (code) => {
-        const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT)
-        const text = walker.nextNode() as Text | null
+        // Inline break opportunities can leave an empty boundary before the
+        // first glyph. Measure the first actual character in both renderings.
+        const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT, {
+          acceptNode: (node) =>
+            node.nodeValue ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+        })
+        const text = walker.nextNode()
+        if (!text) throw new Error('the code chip has no text to measure')
         const range = document.createRange()
-        if (text) range.setStart(text, 0)
-        if (text) range.setEnd(text, 1)
+        range.setStart(text, 0)
+        range.setEnd(text, 1)
         const box = code.getClientRects()[0] ?? code.getBoundingClientRect()
         return { words: code.textContent, left: box.left, letter: range.getBoundingClientRect() }
       })

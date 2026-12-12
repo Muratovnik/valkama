@@ -2,7 +2,7 @@
  * What a goal spent, in the real app: on its row of the Work list grouped by goal and on its
  * card, at 1280px in English and at 390px in English and in Russian. The oracle is DESIGN.md
  * («Work», the list by goal, and the card's line of what work took): a goal's or a stage's row
- * says «Spent» and «With cancelled» under its title, read in one `goal-volumes` read for the
+ * says «Spent» and «Including cancelled» under its title, read in one `goal-volumes` read for the
  * rows drawn and none for a task; a goal's card says the same two numbers under its line of
  * work, and its Agents tab the sessions and the weekly quota. Nothing runs past the page's
  * width and no figure is cut. Each run keeps a picture of each place.
@@ -36,8 +36,7 @@ const SIZES = [
 const NB = '\u{A0}'
 const WORDS = {
   en: {
-    goal: [`Spent 2${NB}h · 30K`, `With cancelled 4${NB}h · 50K`],
-    listUnit: 'tokens',
+    goal: [`Spent 2${NB}h · 30K tokens`, `Including cancelled 4${NB}h · 50K tokens`],
     stage: [`Spent 1${NB}h · 10K tokens`],
     sessions: 'Sessions',
     timeline: 'Timeline',
@@ -46,8 +45,10 @@ const WORDS = {
     percent: `≈${NB}10% of the week`,
   },
   ru: {
-    goal: [`Потрачено 2${NB}ч · 30${NB}тыс.`, `С отменёнными 4${NB}ч · 50${NB}тыс.`],
-    listUnit: 'токенов',
+    goal: [
+      `Потрачено 2${NB}ч · 30${NB}тыс. токенов`,
+      `С отменёнными 4${NB}ч · 50${NB}тыс. токенов`,
+    ],
     stage: [`Потрачено 1${NB}ч · 10${NB}тыс. токенов`],
     sessions: 'Сессии',
     timeline: 'Шкала',
@@ -121,9 +122,7 @@ for (const size of SIZES) {
       await page.goto(boardRoute({ view: 'list', group: 'goal', sort: 'reference' }))
       const row = (reference: string) =>
         page.locator(`.work-item-list tbody tr[data-reference="${reference}"]`)
-      await expect(row('MAIN-1').locator('[data-spend]')).toHaveText(
-        words.goal.map((value) => `${value} ${words.listUnit}`),
-      )
+      await expect(row('MAIN-1').locator('[data-spend]')).toHaveText([...words.goal])
       await expect(row('MAIN-2').locator('[data-spend]')).toHaveText([...words.stage])
       await expect(row('MAIN-3').locator('[data-spend]')).toHaveCount(0)
       await expect(row('MAIN-3')).toBeVisible()

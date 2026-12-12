@@ -299,7 +299,7 @@ for (const locale of ['en', 'ru'] as const)
   test(`the section tabs line their lines up at every width in ${locale}`, async ({ page }) => {
     await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
     await installBackend(page)
-    await openSettings(page, 360)
+    await openSettings(page, 320)
     const track = `[role="tablist"][aria-label="${SECTIONS[locale]}"]`
     await expect(page.locator(`${track} [role="tab"]`)).toHaveCount(3)
     await page.evaluate(() => document.fonts.ready)
@@ -315,7 +315,9 @@ for (const locale of ['en', 'ru'] as const)
         return shape.length
       })
       .toBeGreaterThan(1)
-    for (const width of [360, 380, 390, 430, 480, 600, 768, 1024, 1280, 768, 430, 390, 360]) {
+    for (const width of [
+      320, 360, 380, 390, 430, 480, 600, 768, 1024, 1280, 768, 430, 390, 360, 320,
+    ]) {
       await page.setViewportSize({ width, height: 900 })
       await expect
         .poll(

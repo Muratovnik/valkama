@@ -204,19 +204,24 @@ const wholeAgainstClamp = (page: Page) =>
         line: Number.parseFloat(style.lineHeight),
       }
     }
-    const range = document.createRange()
-    range.selectNodeContents(laid)
-    const tops = new Set(
-      [...range.getClientRects()]
-        .filter((line) => line.width > 0)
-        .map((line) => Math.round(line.top)),
-    )
+    // The browser lays out the hidden lines too. Compare their actual breaks,
+    // independently of the width the board gives each column.
+    const lineCount = (node: HTMLElement) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      return new Set(
+        [...range.getClientRects()]
+          .filter((line) => line.width > 0)
+          .map((line) => Math.round(line.top)),
+      ).size
+    }
     const box = laid.getBoundingClientRect()
     const { clientHeight, clientWidth } = document.documentElement
     return {
       clamp: inner(clamp),
       whole: inner(laid),
-      wholeLines: tops.size,
+      fullLines: lineCount(clamp),
+      wholeLines: lineCount(laid),
       past: Math.max(0, -box.left, -box.top, box.right - clientWidth, box.bottom - clientHeight),
     }
   })
@@ -244,20 +249,19 @@ test.describe('a clamp off the graph', () => {
       await expect(page.locator('.drawer')).toBeVisible()
     })
 
-  // `LONG_TITLE` takes five lines at the width of a board column's tile title in a 1440px
-  // window, 319px, and six at a phone's, 254px; the clamp shows three.
-  for (const [width, lines] of [
-    [1440, 5],
-    [390, 6],
-  ] as const)
-    test(`at ${width}px the whole words of a tile's title cut at its third line keep its column and take its ${lines} lines`, async ({
+  for (const width of [1440, 390, 320])
+    test(`at ${width}px the whole words of a tile's title cut at its third line keep its column and all its lines`, async ({
       page,
     }) => {
       await openBoard(page, width)
       const tile = page.locator(`[data-reference="${workItemRef.reference}"] .work-item-tile`)
       await expectWholeOver(page, tile.locator('.tile-title'), LONG_TITLE)
-      const { clamp, whole, wholeLines, past } = await wholeAgainstClamp(page)
+      const { clamp, whole, fullLines: lines, wholeLines, past } = await wholeAgainstClamp(page)
       expect(Math.round(clamp.height / clamp.line), 'the lines the clamp shows').toBe(3)
+      expect(
+        lines,
+        'the fixture has at least two more lines under the clamp',
+      ).toBeGreaterThanOrEqual(5)
       expect(wholeLines, 'the lines the whole words take at the width the clamp cut them').toBe(
         lines,
       )
