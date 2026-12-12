@@ -223,7 +223,16 @@ describe('the listing’s shares past the first five', () => {
   })
 })
 
-describe('shares at the rounded endpoints', () => {
+describe('skill listing, loads and activity', () => {
+  it('keeps the three token totals and the listing share separate', () => {
+    const skill = observedSkills(validateContextAnswer(answer)).get('release-notes')
+    expect(skill).toMatchObject({
+      listing: { tokens: 230, share: 0.5 },
+      load: { tokens: 240, count: 1 },
+      window: { tokens: 1590, count: 3 },
+    })
+  })
+
   it('counts unnamed listing tokens and preserves zero and unknown shares', () => {
     const usage = validateContextAnswer(answer)
     const [sample] = usage.listing

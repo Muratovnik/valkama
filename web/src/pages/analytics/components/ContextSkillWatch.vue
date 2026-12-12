@@ -128,17 +128,11 @@ function figure(key: (typeof measures)[number], skill: ObservedSkill) {
   const priced = usageWords.cost(part.cost)
   const cost =
     priced && part.unpriced > 0 ? say('partialCost', { cost: priced }) : priced || say('noPrice')
-  const tokens = words.scale('tokens', part.tokens)
-  if (key === 'listing') {
-    const share = skill.listing?.share
-    return say('listingFigures', {
-      tokens,
-      cost,
-      share: share == null ? say('unknownShare') : words.share(share),
-    })
-  }
-  const count = part.count === null ? say('unknownCount') : number.value.format(part.count)
-  return say(`${key}Figures`, { tokens, cost, count })
+  const tokens = usageWords.tokenCount(part.tokens)
+  let value: string
+  if ('share' in part) value = part.share === null ? say('unknownShare') : words.share(part.share)
+  else value = part.count === null ? say('unknownCount') : number.value.format(part.count)
+  return say('figures', { value, tokens, cost })
 }
 </script>
 
