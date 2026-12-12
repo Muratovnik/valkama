@@ -34,7 +34,7 @@ const measure = (page: Page) =>
     const canvas = box('.graph-canvas')
     const key = box('.graph-legend-place')
     const field = box('.graph-flow')
-    const strip = box('.graph-controls')
+    const strip = box('.graph-camera-strip')
     const view = section.getBoundingClientRect()
     const buttons = [...document.querySelectorAll('.graph-controls button')].map((button) => {
       const { left, right, top, bottom } = button.getBoundingClientRect()
@@ -65,6 +65,7 @@ const measure = (page: Page) =>
       section: {
         top: view.top,
         bottom: view.bottom,
+        visibleBottom: Math.min(view.bottom, window.innerHeight),
         scrolls: section.scrollHeight > section.clientHeight,
         scrollsSideways: sideways && section.scrollWidth > section.clientWidth,
       },
@@ -73,16 +74,7 @@ const measure = (page: Page) =>
       canvas: { top: canvas.top, bottom: canvas.bottom },
       key: { bottom: key.bottom },
       field: { top: field.top, bottom: field.bottom, height: field.height },
-      // The strip's row starts at its margin, above its border.
-      strip: {
-        row:
-          strip.top -
-          Number.parseFloat(
-            getComputedStyle(document.querySelector('.graph-controls') as Element).marginTop,
-          ),
-        top: strip.top,
-        bottom: strip.bottom,
-      },
+      strip: { top: strip.top, bottom: strip.bottom },
       buttons,
     }
   })
@@ -147,9 +139,18 @@ function expectButtonsTaken(drawn: Drawn) {
 
 function expectFieldBetweenStrips(drawn: Drawn) {
   expect(drawn.field.top, 'the field starts under the key').toBeCloseTo(drawn.key.bottom, 0)
-  expect(drawn.field.bottom, "the field stops at the strip's row").toBeCloseTo(drawn.strip.row, 0)
+  expect(drawn.field.bottom, "the field stops at the strip's row").toBeCloseTo(drawn.strip.top, 0)
   expect(drawn.strip.bottom, 'the strip inside the canvas').toBeLessThanOrEqual(
     drawn.canvas.bottom + 0.5,
+  )
+}
+
+function expectStripReached(drawn: Drawn) {
+  expect(drawn.strip.top, 'the strip whole under the section top').toBeGreaterThanOrEqual(
+    drawn.section.top - 0.5,
+  )
+  expect(drawn.strip.bottom, 'the strip whole above the visible section end').toBeLessThanOrEqual(
+    drawn.section.visibleBottom + 0.5,
   )
 }
 
@@ -222,12 +223,7 @@ for (const [width, height] of [
     await frames(page.locator(':root'))
     await page.mouse.move(0, 0)
     const end = await measure(page)
-    expect(end.strip.top, 'the strip whole under the section top').toBeGreaterThanOrEqual(
-      end.section.top - 0.5,
-    )
-    expect(end.strip.bottom, 'the strip whole above the section end').toBeLessThanOrEqual(
-      end.section.bottom + 0.5,
-    )
+    expectStripReached(end)
     expectButtonsTaken(end)
     expectFieldBetweenStrips(end)
     expect(end.field.height, 'the field at that floor once scrolled').toBeCloseTo(floorIn(end), 0)
@@ -246,7 +242,27 @@ test('a short phone scrolls the context away before reaching the camera', async 
     section.scrollTop = section.scrollHeight
   })
   await frames(page.locator(':root'))
-  expectButtonsTaken(await measure(page))
+  const end = await measure(page)
+  expectFieldBetweenStrips(end)
+  expectButtonsTaken(end)
+  expectStripReached(end)
+
+  const zoomIn = page.getByRole('button', { name: 'Zoom in', exact: true })
+  const before = await settledCamera(page)
+  await zoomIn.focus()
+  await page.keyboard.press('Enter')
+  await expect
+    .poll(async () => {
+      const current = await camera(page)
+      return current.zoom
+    }, 'the keyboard zoomed in')
+    .toBeGreaterThan(before.zoom)
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Zoom out', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Fit whole graph', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Go to a node', exact: true })).toBeFocused()
 })
 
 /** A finger's drag, moved in ten steps, which `page.touchscreen` cannot give. */
