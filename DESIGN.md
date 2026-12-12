@@ -3847,10 +3847,11 @@ Timeline within the current Analytics view.
 
 Each column has one scroll: the rail scrolls, the panel scrolls, and inside the panel only a
 dimension's table scrolls up and down, in its own frame about the window's height. Only a row
-of periods or a table wider than its column scrolls sideways, in a frame of its own. Held to
-the window, a section once stacked three scrolls in one column — the panel, its charts and its
-table — and left the table eight rows of a 44-row list; held at its full height instead, the
-table's heading row was moved along the panel's scroll and shook behind its rows.
+of periods or a table wider than its column scrolls sideways, in a frame of its own.
+Constraining the section to the window once gave the panel, charts and table each a vertical
+scroll. In one 44-row list, the table frame reached into the eighth row. Only six rows were
+fully visible between the sticky heading and total. Giving the table its full height let its
+heading move with the panel and shake behind the rows.
 
 The bar, the rail and the panel share the page's outer grid. The edge of the rail's entry
 boxes, the bar's first control and the page's heading share one left line. Entry names sit
