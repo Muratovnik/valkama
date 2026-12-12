@@ -40,6 +40,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ChartSection from '@/pages/analytics/components/ChartSection.vue'
+import ContextSkillWatch from '@/pages/analytics/components/ContextSkillWatch.vue'
 import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
 import SectionScope from '@/pages/analytics/components/SectionScope.vue'
 import SpendingTableLink from '@/pages/analytics/components/SpendingTableLink.vue'
@@ -355,6 +356,10 @@ const showTable = () => table.value?.reveal()
       <template #beside>
         <SectionScope />
       </template>
+      <ContextSkillWatch
+        :read="read"
+        :anew="anew"
+      />
       <PlatformStatePanel
         :state="state"
         :empty-description="emptyDescription"

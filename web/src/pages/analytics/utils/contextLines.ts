@@ -169,6 +169,59 @@ function together(parts: readonly ContextFigures[]): ContextFigures {
 
 const sourceOf = (row: ContextRow) => row.group.context_source
 
+interface SkillFigures {
+  cost: number | null
+  count: number | null
+  running: boolean
+  tokens: number
+  unpriced: number
+}
+
+export interface ObservedSkill {
+  listing?: SkillFigures & { share: number | null }
+  load?: SkillFigures
+  window?: SkillFigures
+}
+
+const skillFigures = (
+  part: ContextListing | ContextRow | ContextWindow,
+  count: number | null,
+): SkillFigures => ({
+  tokens: kinds(part.tokens).tokens,
+  cost: part.estimated_api_cost_usd,
+  unpriced: part.unpriced_tokens,
+  count,
+  running: 'running' in part && part.running,
+})
+
+/** Searchable names from the complete answer, joined by exact name across its three views. */
+export function observedSkills(usage: ContextUsage) {
+  const skills = new Map<string, ObservedSkill>()
+
+  function named(name: string | null) {
+    if (name === null || name === LISTING_SUBJECT) return null
+    const skill = skills.get(name) ?? {}
+    skills.set(name, skill)
+    return skill
+  }
+
+  for (const share of usage.listing) {
+    const skill = named(share.skill)
+    if (skill) skill.listing = { ...skillFigures(share, null), share: share.share }
+  }
+  for (const row of usage.rows) {
+    const { class: klass, subject, unknown } = sourceOf(row)
+    if (klass !== 'skill' || unknown) continue
+    const skill = named(subject)
+    if (skill) skill.load = skillFigures(row, row.calls)
+  }
+  for (const window of usage.skill_windows) {
+    const skill = named(window.skill)
+    if (skill) skill.window = skillFigures(window, window.requests)
+  }
+  return skills
+}
+
 /** The shares of the listing under its line: the first by tokens, then the rest as one line. */
 function shareLines(parent: ContextLine, listing: readonly ContextListing[]): ContextLine[] {
   const line = (share: ContextListing, at: number): ContextLine => ({
