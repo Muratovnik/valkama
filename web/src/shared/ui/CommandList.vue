@@ -54,6 +54,7 @@ const props = withDefaults(
 )
 const emit = defineEmits<{
   'highlight': [key: string]
+  'point': []
   'select': [key: string]
   'submit': []
   'update:query': [value: string]
@@ -148,6 +149,7 @@ defineExpose({ focusInput })
         :disabled="item.disabled"
         :aria-disabled="disabledMark(item)"
         :aria-label="optionLabel(item)"
+        @pointermove="emit('point')"
         @select.prevent="!item.disabled && emit('select', item.key)"
       >
         <span class="command-head">

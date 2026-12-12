@@ -120,7 +120,7 @@ test('the phone gives the workspace its full width and opens labelled destinatio
   expect(await railWidth(page)).toBe(390)
   const main = await boxOf(page.locator('.app-main'))
   expect(main.x).toBe(0)
-  expect(main.width).toBe(390)
+  expect(main.right - main.x).toBe(390)
   const menu = page.getByRole('button', { name: 'Product areas' })
   await menu.click()
   const destinations = page.getByRole('dialog', { name: 'Product areas' })

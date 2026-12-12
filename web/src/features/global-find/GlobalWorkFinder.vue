@@ -185,7 +185,7 @@ const feedback = computed(() => {
 })
 const truncated = computed(() => !waitHeld.value && Boolean(result.value?.has_more))
 const canExpand = computed(() => truncated.value && (result.value?.limit ?? 100) < 100)
-const commandList = useTemplateRef<InstanceType<typeof CommandList>>('command-list')
+const commandList = useTemplateRef<{ focusInput: () => void }>('command-list')
 function expand() {
   commandList.value?.focusInput()
   limit.value = 100
@@ -252,10 +252,6 @@ function setMode(mode: string) {
 
 function aimWithKey(event: KeyboardEvent) {
   if (['ArrowDown', 'ArrowUp', 'End', 'Home'].includes(event.key)) aimed.value = true
-}
-
-function aimWithPointer(event: PointerEvent) {
-  if (event.target instanceof Element && event.target.closest('[role="option"]')) aimed.value = true
 }
 
 type Action = {
@@ -437,7 +433,7 @@ function select(target: PlanningTarget) {
       :loading="loading"
       :highlight-first="!missingReference"
       @keydown.capture="aimWithKey"
-      @pointermove.capture="aimWithPointer"
+      @point="aimed = true"
       @update:query="updateQuery"
       @highlight="(key) => (highlighted = key)"
       @select="selectKey"

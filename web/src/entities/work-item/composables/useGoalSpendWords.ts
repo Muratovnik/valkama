@@ -45,7 +45,7 @@ export function useGoalSpendWords(withTokenUnit = false) {
 
   /** Time and tokens of a spend, joined; empty where nothing was counted. */
   function amount(seconds: number, tokens: UsageTokens): string {
-    const anew = tokensAnew(tokens)
+    const anew = tokensAnew(tokens) ?? 0
     const value = anew ? compact(anew) : ''
     const tokenForms = anew >= 1000 ? 5 : anew
     const tokensWord =

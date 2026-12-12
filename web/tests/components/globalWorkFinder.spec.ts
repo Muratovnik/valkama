@@ -7,6 +7,7 @@ import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
+import { deferred } from '../fixtures/workItem.ts'
 import { inAnotherStore } from '../support/anotherStore.ts'
 import { finderResponse, finderTarget, SKIPPED_SOURCE_CODES } from '../support/globalFinder.ts'
 import { setupFinder } from '../support/mountFinder.ts'
@@ -177,7 +178,7 @@ describe('global task finder', () => {
 
   it('expands a truncated result without discarding its current matches', async () => {
     const response = { ...finderResponse(), has_more: true }
-    const pending = Promise.withResolvers<typeof response>()
+    const pending = deferred<typeof response>()
     vi.mocked(searchGlobalPlanningWorkItems)
       .mockResolvedValueOnce(response)
       .mockReturnValueOnce(pending.promise)

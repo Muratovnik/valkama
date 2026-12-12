@@ -197,7 +197,11 @@ function go(route: PlatformRoute) {
 
 function openCommand(action: 'find' | 'requests') {
   menuOpen.value = false
-  action === 'find' ? emit('find') : emit('requests')
+  if (action === 'find') {
+    emit('find')
+    return
+  }
+  emit('requests')
 }
 
 function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
@@ -488,7 +492,6 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   flex-direction: column;
   min-height: 0;
   padding-block-start: var(--space-2);
-  border-top: 1px solid var(--color-rule);
 }
 
 .nav-entry-fold {

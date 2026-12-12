@@ -52,7 +52,8 @@ const countId = `${useId()}-count`
     />
     <span
       v-if="!props.compact"
-      class="fold-name"
+      v-tooltip.clipped="name"
+      class="fold-name one-line"
       aria-hidden="true"
       >{{ name }}</span
     >
@@ -121,9 +122,6 @@ const countId = `${useId()}-count`
   max-inline-size: 100%;
   padding-inline: var(--space-1);
   font: var(--font-detail);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .fold-count {
