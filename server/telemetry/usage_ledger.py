@@ -57,7 +57,7 @@ import hashlib
 import json
 import sqlite3
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from ..planning import ladder
@@ -133,6 +133,22 @@ def _former(held: dict, parts: list[Part]) -> dict:
         else:
             known[part.key] = [part.tokens, part.cost]
     return known
+
+
+def _named_executor(parts: list[Part], before: dict) -> str | None:
+    """The saved executor of an unnamed reply to a request that named one earlier."""
+
+    if parts[0].model or "" in before:
+        return None
+    names = [name for name in before if not name.startswith("advisor:")]
+    return names[0] if len(names) == 1 else None
+
+
+def _grows(part: Part, before: list) -> bool:
+    tokens, cost = before
+    return any(count > tokens.get(kind, 0) for kind, count in part.tokens.items()) or (
+        part.cost is not None and (cost is None or part.cost > cost)
+    )
 
 
 @dataclass(slots=True)
@@ -486,14 +502,45 @@ class Ledger:
                 new = True
             else:
                 before = known
+                executor = _named_executor(step.parts, before) if step.model_from_reply else None
+                if executor is not None:
+                    self._count_unnamed(step, key, before, executor)
+                    self.requests[key] = before
+                    return
             self.requests[key] = {part.key: [part.tokens, part.cost] for part in step.parts}
             for stale in list(self.requests)[:-_OPEN_REQUESTS]:
                 del self.requests[stale]
         if new and self.context is not None:
             self.context.request(key, step.parts, step.edits)
         for index, part in enumerate(step.parts):
+            previous = before.get(part.key)
+            if previous is None and step.model_from_reply and part.model and not part.advisor:
+                # Claude can name the executor after reporting its cumulative usage.
+                previous = before.get("")
             # A new request counts once in its windows, on the row of its first part.
-            self._add(part, before.get(part.key), step.at, key, new and index == 0)
+            self._add(part, previous, step.at, key, new and index == 0)
+
+    def _count_unnamed(self, step: Step, key: str, before: dict, model: str) -> None:
+        """Charge unnamed growth without losing the model or the price last reported."""
+
+        executor, *advisers = step.parts
+        tokens, cost = before[model]
+        growth = {
+            kind: count for kind, count in executor.tokens.items() if count > tokens.get(kind, 0)
+        }
+        added = bool(growth)
+        if growth:
+            total = {**tokens, **growth}
+            self._add(replace(executor, tokens=total), before[model], step.at, key, False)
+            before[model] = [total, cost]
+        for adviser in advisers:
+            previous = before.get(adviser.key)
+            if previous is None or _grows(adviser, previous):
+                self._add(adviser, previous, step.at, key, False)
+                before[adviser.key] = [adviser.tokens, adviser.cost]
+                added = True
+        if not added and self.context is not None:
+            self.context.replayed()
 
     def _add(
         self, part: Part, before: list | None, at: float, request: str | None, first: bool
