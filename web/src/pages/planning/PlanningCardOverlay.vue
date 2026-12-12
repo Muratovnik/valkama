@@ -17,8 +17,8 @@
  * A page may name the section its cards open on, such as the System events of a page of events;
  * the card it opened shows that section first, and a card opened from that card its own first.
  *
- * What only the board has stays there. A chain shown on the graph goes to the board's graph, and
- * a label pressed on the card, which narrows the board, narrows nothing here.
+ * The graph and a label filter open Work in the card's space. Back restores this card
+ * over the report with its route state.
  */
 import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -33,9 +33,17 @@ import type { PlanningCardProps } from '@/pages/planning/PlanningCardPanel.vue'
 import { provideDefaultProject } from '@/widgets/work-item-inspector/utils/memorySource.ts'
 import type { InspectorSection } from '@/widgets/work-item-inspector/utils/useInspectorSections.ts'
 
+import {
+  EMPTY_WORK_FILTER,
+  filterRouteState,
+  toggleToken,
+} from '@/entities/work-item/utils/workFilter.ts'
+import type { WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
+
 import { CutoverPendingError, fetchPlanning } from '@/shared/api/planningApi.ts'
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
+import { planningSpaceRoute } from '@/shared/api/planningTarget.ts'
 import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
 import {
@@ -187,6 +195,15 @@ function showChain(chain: WorkItemChain, branch: string | null) {
   })
 }
 
+function filterFromCard(token: WorkFilterToken) {
+  const at = space.value
+  if (!at) return
+  emit('go', {
+    ...planningSpaceRoute(at),
+    state: filterRouteState(toggleToken(EMPTY_WORK_FILTER, token)),
+  })
+}
+
 /** The work item whose card is on show, by the id a sender of alerts knows it by. */
 const selectedId = computed(() => openRecord.value?.work_item_id ?? null)
 
@@ -208,6 +225,7 @@ const shownCard = computed((): PlanningCardProps | null =>
         opensOn: trail.canGoBack.value ? null : props.opensOn,
         onChanged: readSpace,
         onChain: showChain,
+        onFilter: filterFromCard,
         onQuestionTaken: () => emit('question-taken'),
       }
     : null,

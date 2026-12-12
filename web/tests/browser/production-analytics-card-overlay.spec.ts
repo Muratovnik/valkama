@@ -127,6 +127,33 @@ test('a task pressed on the overview opens its card over the page, which edits a
   expect(after.period).toBe('Past 4 weeks')
 })
 
+test('a label in a report’s card opens filtered Work and Back returns to the report and card', async ({
+  page,
+}) => {
+  await serveStore(page)
+  await serveTask(page)
+  const { row } = await openOverview(page)
+  await row.click()
+  await openCard(page)
+  const drawer = page.getByRole('dialog', { name: workItem.title })
+  const label = drawer.getByRole('button', { name: 'Filter: label platform', exact: true })
+  await expect(label).toBeVisible()
+  const before = path(page)
+
+  await label.click()
+  await expect(page.locator('.work-item-board')).toBeVisible()
+  expect(parsePlatformRoute(new URL(page.url()))).toEqual({
+    module_id: 'planning',
+    scope: { kind: 'space', space_ref: workItemRef.space_ref },
+    state: { labels: 'platform' },
+  })
+
+  await page.goBack()
+  await expect.poll(() => path(page)).toBe(before)
+  await expect(page.locator('.analytics-panel .overview-panel')).toBeVisible()
+  await expect(label).toBeVisible()
+})
+
 for (const width of [1440, 390])
   test(`the card stands over the page at the window's right edge, above everything there, at ${width}px`, async ({
     page,
