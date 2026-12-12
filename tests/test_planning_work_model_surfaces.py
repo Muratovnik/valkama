@@ -51,6 +51,7 @@ from server.planning import (
     calls,
     exact_api,
     held,
+    interactions,
     item_tree,
     leases,
     live_frame,
@@ -437,6 +438,9 @@ EXACT_READS: dict[str, list[Args]] = {
     "/api/modules/planning/search": [lambda _case: _query(q="item")],
     "/api/modules/planning/requests": [_exact_read],
     "/api/modules/planning/request": [lambda case: _exact_read(case, id=case.pending)],
+    interactions.EXECUTOR_QUESTIONS_PATH: [
+        lambda case: _exact_read(case, reference=case.refs["b"])
+    ],
 }
 EXACT_WRITES: dict[str, list[Args]] = {
     "/api/modules/planning/request": [
@@ -469,6 +473,15 @@ EXACT_WRITES: dict[str, list[Args]] = {
     ],
     "/api/modules/planning/request/expire": [
         lambda case: {**_exact(case), "id": case.pending, "expected_revision": 0}
+    ],
+    interactions.EXECUTOR_QUESTIONS_PATH: [
+        lambda case: {
+            **_exact(case),
+            "id": case.refs["b"],
+            "session": "example-executor",
+            "prompt": "What is left?",
+            "request_id": planning_model.new_id(),
+        }
     ],
 }
 
@@ -876,9 +889,25 @@ class Surfaces(unittest.TestCase):
             )
 
         def write(conn: sqlite3.Connection, path: str, payload: dict) -> object:
-            return exact_api.handle_post(
-                conn, os.environ["VALKAMA_DB"], path, payload, registry_reader=lambda: self.registry
-            )
+            if path == interactions.EXECUTOR_QUESTIONS_PATH:
+                holder = calls.Identity(
+                    state=calls.CONFIRMED, source=calls.CODEX_META, session_id=payload["session"]
+                )
+                with calls.bind(holder, "claim_work_item"):
+                    claimed = service.claim_work_item(conn, payload["id"], force=True)
+                payload = {
+                    **payload,
+                    "id": claimed["work_item_id"],
+                    "expected_revision": claimed["revision"],
+                }
+            with calls.bind(calls.browser(), path):
+                return exact_api.handle_post(
+                    conn,
+                    os.environ["VALKAMA_DB"],
+                    path,
+                    payload,
+                    registry_reader=lambda: self.registry,
+                )
 
         self.each(EXACT_READS, read)
         self.each(EXACT_WRITES, write)

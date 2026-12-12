@@ -18,7 +18,16 @@ import type { InjectionKey } from 'vue'
 
 import { registerLeaveCheck } from '@/shared/lib/leaveGuard.ts'
 
-export type DraftKind = 'answer' | 'comment' | 'description' | 'outcome' | 'reply' | 'resolution'
+const DRAFT_KINDS = [
+  'description',
+  'comment',
+  'reply',
+  'resolution',
+  'outcome',
+  'answer',
+  'executorQuestion',
+] as const
+export type DraftKind = (typeof DRAFT_KINDS)[number]
 
 interface Recovery {
   forget: () => void
@@ -56,8 +65,8 @@ export function provideDraftGuard() {
     unregister: (id) => sources.delete(id),
   })
   const unsaved = computed(() =>
-    (['description', 'comment', 'reply', 'resolution', 'outcome', 'answer'] as const).filter(
-      (kind) => [...sources.values()].some((source) => source.kind === kind && source.dirty()),
+    DRAFT_KINDS.filter((kind) =>
+      [...sources.values()].some((source) => source.kind === kind && source.dirty()),
     ),
   )
 

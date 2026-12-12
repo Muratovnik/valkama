@@ -716,6 +716,7 @@ export const en = {
   },
   workItem: {
     agents: workItemAgentMessages.en.agents,
+    executorQuestions: workItemAgentMessages.en.executorQuestions,
     closeActions: workItemClosingMessages.en.closeActions,
     dividing: workItemDividingMessages.en.dividing,
     usage: workItemUsageMessages.en.usage,

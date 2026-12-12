@@ -34,16 +34,20 @@ from . import (
 )
 from .routing import PlanningRouting
 
+EXECUTOR_QUESTIONS_PATH = "/api/modules/planning/request/to-executor"
+
 READ_PATHS = frozenset(
     {
         "/api/modules/planning/search",
         "/api/modules/planning/requests",
         "/api/modules/planning/request",
+        EXECUTOR_QUESTIONS_PATH,
     }
 )
 WRITE_PATHS = frozenset(
     {
         "/api/modules/planning/request",
+        EXECUTOR_QUESTIONS_PATH,
         "/api/modules/planning/request/answer",
         "/api/modules/planning/request/change",
         "/api/modules/planning/request/decline",
@@ -274,6 +278,30 @@ def request_detail(routing: PlanningRouting, parameters: Mapping[str, list[str]]
         "target": _target(routing, space_ref, record["reference"]),
         "request": record,
     }
+
+
+def outgoing_questions(routing: PlanningRouting, parameters: Mapping[str, list[str]]) -> dict:
+    """One exact card's browser-authored questions to a session, in a separate list."""
+
+    space_ref = _exact_parameters(
+        {key: value for key, value in parameters.items() if key != "offset"}, {"reference"}
+    )
+    with routing.planning_store(_store_parameters(space_ref)) as (conn, key):
+        _capability(conn)
+        reference = _one(parameters, "reference")
+        page = requests.list_page(
+            conn,
+            space=key,
+            reference=reference,
+            outgoing=True,
+            limit=requests.ITEM_QUESTIONS,
+            offset=_offset(parameters),
+        )
+        items = [
+            {"target": _target(routing, space_ref, record["reference"]), "request": record}
+            for record in page["requests"]
+        ]
+    return {"items": items, "next_offset": page["next_offset"]}
 
 
 def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) -> dict:
@@ -529,6 +557,8 @@ def _every_request(
 def request_command(routing: PlanningRouting, path: str, payload: dict) -> dict:
     scope_fields = {"data_scope_id", "space_key"}
     base = path == "/api/modules/planning/request"
+    executor = path == EXECUTOR_QUESTIONS_PATH
+    executor_fields = {"id", "expected_revision", "session", "request_id", "prompt"}
     operation_fields = (
         {"id", "kind", "prompt", "fields", "author", "execution_id", "session_id", "expires_at"}
         if base
@@ -541,6 +571,9 @@ def request_command(routing: PlanningRouting, path: str, payload: dict) -> dict:
     required = scope_fields | (
         {"id", "kind", "prompt", "fields"} if base else {"id", "expected_revision"}
     )
+    if executor:
+        operation_fields = executor_fields
+        required |= executor_fields
     if answering:
         required.add("answers")
     if set(payload) - (scope_fields | operation_fields) or not required <= set(payload):
@@ -558,7 +591,19 @@ def request_command(routing: PlanningRouting, path: str, payload: dict) -> dict:
         with routing.planning_store(_store_parameters(space_ref)) as (conn, _key):
             _capability(conn)
             operation = {key: value for key, value in payload.items() if key not in scope_fields}
-            if base:
+            if executor:
+                work_item_id = model.identifier(operation["id"], "id")
+                _request_item(conn, {"work_item_id": work_item_id}, space_ref["space_key"])
+                revision = model.count_field(operation["expected_revision"], "expected_revision")
+                record = requests.ask_executor(
+                    conn,
+                    work_item_id,
+                    expected_revision=revision,
+                    expected_session=operation["session"],
+                    request_id=operation["request_id"],
+                    prompt=operation["prompt"],
+                )
+            elif base:
                 item = service.get_work_item(
                     conn, model.text_field(operation.get("id"), "id", limit=128)
                 )
@@ -571,10 +616,11 @@ def request_command(routing: PlanningRouting, path: str, payload: dict) -> dict:
                 record = requests.get(conn, model.text_field(operation.get("id"), "id", limit=128))
                 _request_item(conn, record, space_ref["space_key"])
                 route = "/api/planning/request/" + path.rsplit("/", 1)[1]
-            answer = api.handle_post(conn, route, operation)
-            if answer is None:
-                raise api.PlanningHttpError(400, "invalid_request", "unknown_request_operation")
-            record = answer[1]
+            if not executor:
+                answer = api.handle_post(conn, route, operation)
+                if answer is None:
+                    raise api.PlanningHttpError(400, "invalid_request", "unknown_request_operation")
+                record = answer[1]
             if conn is routing.conn:
                 author_sessions.enrich(conn, {"request": record})
     return {

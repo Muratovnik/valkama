@@ -716,6 +716,7 @@ export const ru = {
   },
   workItem: {
     agents: workItemAgentMessages.ru.agents,
+    executorQuestions: workItemAgentMessages.ru.executorQuestions,
     closeActions: workItemClosingMessages.ru.closeActions,
     dividing: workItemDividingMessages.ru.dividing,
     usage: workItemUsageMessages.ru.usage,

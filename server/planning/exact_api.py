@@ -259,6 +259,8 @@ def handle_get(
         return 200, interactions.request_list(routing, parameters)
     if path == "/api/modules/planning/request":
         return 200, interactions.request_detail(routing, parameters)
+    if path == interactions.EXECUTOR_QUESTIONS_PATH:
+        return 200, interactions.outgoing_questions(routing, parameters)
     if path == PORTFOLIO_PATH:
         return 200, planning_payload(routing, parameters)
     if item_loader is None:

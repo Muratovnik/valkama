@@ -82,10 +82,14 @@ const keepWork = () => closing?.dismiss()
 const done = () => closing?.done()
 const showList = (reason: string) => closing?.list(reason)
 
+const draftMessage: Partial<Record<(typeof props.unsaved)[number], string>> = {
+  answer: 'requests.answerDraft',
+  executorQuestion: 'workItem.executorQuestions.draft',
+}
 const discardQuestion = computed(() =>
   t('workItem.discard.question', {
     drafts: props.unsaved
-      .map((kind) => t(kind === 'answer' ? 'requests.answerDraft' : `workItem.discard.${kind}`))
+      .map((kind) => t(draftMessage[kind] ?? `workItem.discard.${kind}`))
       .join(', '),
   }),
 )
