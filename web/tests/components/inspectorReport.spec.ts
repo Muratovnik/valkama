@@ -20,7 +20,7 @@ type Report = { done: string; next: string; friction?: string; why?: string }
 const stay = () => {}
 
 /** The report inside a layer that opens every item number, as the card's does. */
-function shown(report: Report, locale = 'en') {
+function shown(report: Report, locale: 'en' | 'ru' = 'en') {
   const Host = defineComponent({
     setup() {
       provideReferenceLinks((reference) => ({
