@@ -168,7 +168,11 @@ const countWords = computed(() => t('liveWork.open', { count: store.count }))
         name="live-work"
         :size="20"
       />
-      <span class="nav-work-rail-label">{{ t('liveWork.list') }}</span>
+      <span
+        v-tooltip.clipped="t('liveWork.queue')"
+        class="nav-work-rail-label one-line"
+        >{{ t('liveWork.queue') }}</span
+      >
       <CountBadge
         v-if="store.count > 0"
         class="nav-work-rail-count"

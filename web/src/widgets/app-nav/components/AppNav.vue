@@ -535,6 +535,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 }
 
 .nav-across .app-brand {
+  flex: none;
   margin-inline-end: auto;
 }
 

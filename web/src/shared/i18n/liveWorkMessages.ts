@@ -10,6 +10,7 @@ export const liveWorkMessages = {
     liveWork: {
       title: 'Work',
       list: 'Work going on now',
+      queue: 'Live queue',
       group: 'Work under {name}',
       space: '{key} · {name}',
       search: 'Filter the live queue',
@@ -67,6 +68,7 @@ export const liveWorkMessages = {
     liveWork: {
       title: 'Работа',
       list: 'Работа сейчас',
+      queue: 'Очередь',
       group: 'Работа в {name}',
       space: '{key} · {name}',
       search: 'Фильтр очереди сессий',

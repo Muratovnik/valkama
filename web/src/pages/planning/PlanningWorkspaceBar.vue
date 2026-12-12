@@ -319,6 +319,7 @@ defineExpose({ focusField })
       </p>
       <VMenu
         v-if="columnEntries.length"
+        class="workspace-columns"
         size="compact"
         icon="layout-dashboard"
         :label="t('workItem.viewMenu.columns')"
@@ -516,6 +517,11 @@ defineExpose({ focusField })
     align-content: center;
     order: 2;
     min-block-size: var(--size-control-inline);
+  }
+
+  .workspace-columns,
+  .workspace-commands {
+    order: 2;
   }
 
   /* The closed items and the goals drawn as rows are facts the wide bar has room
