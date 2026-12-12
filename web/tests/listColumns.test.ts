@@ -182,3 +182,19 @@ describe('the order by project', () => {
     expect(order(true)).toEqual([3, 1, 4, 5, 2])
   })
 })
+
+describe('the order by priority', () => {
+  it('sorts urgency in either direction and keeps the lower number first within each priority', () => {
+    const items = [
+      boardItem(5, 'backlog', { priority: 'high' }),
+      boardItem(1, 'backlog', { priority: 'low' }),
+      boardItem(4, 'backlog', { priority: 'urgent' }),
+      boardItem(3, 'backlog', { priority: 'high' }),
+      boardItem(2, 'backlog', { priority: 'medium' }),
+    ]
+    const orderByPriority = (descending: boolean) =>
+      sortedRows(items, { descending, key: 'priority' }, () => '').map((item) => item.number)
+    expect(orderByPriority(true)).toEqual([4, 3, 5, 2, 1])
+    expect(orderByPriority(false)).toEqual([1, 2, 3, 5, 4])
+  })
+})

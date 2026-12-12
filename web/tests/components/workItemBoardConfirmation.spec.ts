@@ -1,6 +1,8 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { nextSort, QUEUE_ORDER } from '@/widgets/work-item-views/utils/workOrder.ts'
+
 import { boardItem } from '../fixtures/board.ts'
 import { board, goal, live, space, tile } from '../support/workItemBoardHarness.ts'
 
@@ -12,7 +14,7 @@ const settled = [...space.filter((item) => item.work_item_id !== moved.work_item
 
 describe('the board confirms a move aloud', () => {
   it('uses the current priority order and leaves keyboard focus on the tile the reader reached', async () => {
-    const wrapper = board({ sort: { key: 'priority', descending: false } })
+    const wrapper = board({ sort: nextSort(QUEUE_ORDER, 'priority') })
     await wrapper.setProps({ items: settled })
     expect(
       wrapper.findAll('ul[data-state="todo"] li').map((item) => item.attributes('data-reference')),
