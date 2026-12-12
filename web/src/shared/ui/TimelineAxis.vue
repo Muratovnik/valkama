@@ -42,7 +42,7 @@ const rulerWords = computed(() => [
     FOLD_MARK,
   ]),
 ])
-const probes = shallowRef<Element[]>([])
+const probes = shallowRef<HTMLSpanElement[]>([])
 const widths = shallowRef(new Map<string, number>())
 
 function readWidths() {
@@ -54,7 +54,7 @@ function readWidths() {
 watch(
   [ruler, rulerWords],
   () => {
-    probes.value = Array.from(ruler.value?.children ?? [])
+    probes.value = Array.from(ruler.value?.querySelectorAll('span') ?? [])
     readWidths()
   },
   { flush: 'post' },

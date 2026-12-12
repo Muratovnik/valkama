@@ -248,7 +248,7 @@ for (const locale of ['ru', 'en'] as const)
       await record(info, `bar fresh cell ${locale} ${from}`, seen)
 
       for (const state of ['rest', 'aged', 'failed'] as const)
-        for (const width of widths)
+        for (const width of WIDTHS)
           expectState(`${state} at ${width}px`, {
             now: seen[state]?.[width],
             rest: seen.rest?.[width],
