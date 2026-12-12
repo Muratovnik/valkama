@@ -208,7 +208,9 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
       <VButton
         v-if="recipient && !to"
         type="button"
+        size="inline"
         variant="text"
+        flush
         @click="compose"
       >
         {{ message('ask') }}
@@ -216,7 +218,9 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
       <VButton
         type="button"
         variant="text"
+        size="inline"
         :aria-expanded="historyOpen"
+        flush
         @click="toggleHistory"
       >
         {{ message('history') }}
@@ -356,10 +360,6 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
   gap: var(--space-2);
   justify-items: start;
   min-inline-size: 0;
-}
-
-.executor-questions {
-  margin-block: var(--space-3);
 }
 
 .executor-questions-form,

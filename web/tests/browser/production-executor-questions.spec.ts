@@ -179,6 +179,9 @@ for (const viewport of [
       const backend = await setup(page)
       await page.goto(route)
       const panel = page.getByRole('region', { name: copy.history })
+      await expect(
+        page.locator('.discussion').getByRole('region', { name: copy.history }),
+      ).toBeVisible()
       await panel.getByRole('button', { name: copy.ask }).click()
       const draft = panel.getByRole('textbox', { name: copy.prompt })
       await expect(draft).toBeFocused()

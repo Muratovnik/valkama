@@ -44,6 +44,7 @@ export const openMessages = {
         parent: 'The agent’s progress shows in its parent session',
       },
       mark: {
+        registered: 'Session open · current activity unknown',
         setting: 'by your setting',
       },
       name: {
@@ -240,6 +241,7 @@ export const openMessages = {
         parent: 'Ход агента виден в родительской сессии',
       },
       mark: {
+        registered: 'Сессия открыта · текущая активность неизвестна',
         setting: 'по настройке',
       },
       name: {

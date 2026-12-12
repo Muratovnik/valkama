@@ -42,7 +42,6 @@ import { sessionName } from '@/shared/lib/actor.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import type { SessionFamily } from '@/shared/lib/settings.ts'
 import InfoTip from '@/shared/ui/InfoTip.vue'
-import SessionSign from '@/shared/ui/SessionSign.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -259,14 +258,7 @@ watch(
             :aria-label="mark.label"
             :data-mark="mark.key"
           >
-            <SessionSign
-              v-if="mark.key === 'live'"
-              class="open-action-glyph"
-              sign="working"
-              :size="14"
-            />
             <VIcon
-              v-else
               class="open-action-glyph"
               :name="mark.glyph"
               :size="14"

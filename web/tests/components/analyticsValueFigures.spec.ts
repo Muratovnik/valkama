@@ -130,8 +130,8 @@ describe('a task’s figures of all time', () => {
     const host = await mountPage({ by: 'work_item', detail: TASK })
     const line = mountSummary(usage, { part: InspectorUsageLine })
     const fact = line.get('[data-fact="agents"]')
-    const label = words(fact.get('.usage-fact-label').text())
-    const value = words(fact.text()).slice(label.length).trim()
+    const label = words(fact.get('.metric-label').text())
+    const value = words(fact.get('.metric-value').text())
     expect(figures(host).agents).toEqual([label, value])
     // The card's line starts with the time on the clock, another figure by another name.
     expect(words(line.get('[data-fact="time"]').text())).not.toContain(value)
@@ -157,14 +157,12 @@ describe('a task’s figures of all time', () => {
     ])
     const line = mountSummary(usage, { part: InspectorUsageLine, locale: 'ru' })
     // The card's line says its figures hold the goal's contents, and so does the panel's heading.
-    expect(words(line.get('[data-fact="time"] .usage-fact-label').text())).toBe(
-      'Затраченное время с подзадачами',
-    )
+    expect(words(line.get('[data-fact="time"] .metric-label').text())).toBe('Время с подзадачами')
     expect(titleOf(host, 'all-time')).toBe('За всё время, вместе с составом')
     const agents = line.get('[data-fact="agents"]')
-    const label = words(agents.get('.usage-fact-label').text())
-    expect(figures(host).agents).toEqual([label, words(agents.text()).slice(label.length).trim()])
-    expect(figures(host).cost?.[1]).toBe(words(line.get('[data-fact="cost"]').text()))
+    const label = words(agents.get('.metric-label').text())
+    expect(figures(host).agents).toEqual([label, words(agents.get('.metric-value').text())])
+    expect(figures(host).cost?.[1]).toBe(words(line.get('[data-fact="cost"] .metric-value').text()))
   })
 
   it('has none, and asks nothing, for a task whose store the read does not reach', async () => {

@@ -46,6 +46,7 @@ function when(value: string | null): string {
           variant="text"
           size="inline"
           :aria-label="t('commits.show', { commit: commitName(commit) })"
+          flush
           @click="peek(commit)"
         >
           <span class="commit-name-words">{{ commitName(commit) }}</span>
@@ -103,7 +104,6 @@ function when(value: string | null): string {
 .commit-name {
   justify-self: start;
   max-width: 100%;
-  margin-inline-start: calc(-1 * var(--space-fill-inset));
 }
 
 .commit-name-words {

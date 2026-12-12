@@ -140,6 +140,7 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
       size="inline"
       :aria-expanded="showingAll"
       :aria-controls="listId"
+      flush
       @click="toggleAll"
       >{{ toggleLabel }}</VButton
     >
@@ -238,7 +239,6 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
    with the actions above it rather than one more chip among them. */
 .replies-toggle {
   justify-self: start;
-  margin-inline-start: calc(-1 * var(--space-fill-inset));
 }
 
 .replies {

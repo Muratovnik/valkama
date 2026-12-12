@@ -391,6 +391,7 @@ export type IconName =
   | 'refresh'
   | 'search'
   | 'sessions'
+  | 'session-registered'
   | 'skills'
   | 'settings'
   | 'terminal'

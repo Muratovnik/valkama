@@ -39,6 +39,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import AnalyticsMetricGroup from '@/pages/analytics/components/AnalyticsMetricGroup.vue'
 import ChartSection from '@/pages/analytics/components/ChartSection.vue'
 import ContextSkillWatch from '@/pages/analytics/components/ContextSkillWatch.vue'
 import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
@@ -130,6 +131,16 @@ const partialNote = computed(() => {
         share: words.share(reread),
         unattributed: unattributedName.value,
       })
+})
+
+const periodFigures = computed(() => {
+  const total = composition.value?.total
+  return total
+    ? [
+        { key: 'tokens', name: t('analytics.context.tokens'), text: tokens(total.tokens) },
+        { key: 'cost', name: t('analytics.context.cost'), text: cost(total) || ABSENT },
+      ]
+    : []
 })
 
 const totalTokens = computed(() => composition.value?.total.tokens ?? 0)
@@ -378,16 +389,10 @@ const showTable = () => table.value?.reveal()
             >
               {{ partialNote }}
             </p>
-            <p class="context-figures">
-              <span class="context-figure">
-                <span class="context-figure-name">{{ t('analytics.context.tokens') }}</span>
-                <span class="context-figure-value">{{ tokens(composition.total.tokens) }}</span>
-              </span>
-              <span class="context-figure">
-                <span class="context-figure-name">{{ t('analytics.context.cost') }}</span>
-                <span class="context-figure-value">{{ cost(composition.total) }}</span>
-              </span>
-            </p>
+            <AnalyticsMetricGroup
+              class="context-figures"
+              :figures="periodFigures"
+            />
           </PanelLevel>
           <PanelLevel
             class="context-wide"
@@ -602,29 +607,8 @@ const showTable = () => table.value?.reveal()
   font: var(--font-detail);
 }
 
-/* The period's two figures: the word quiet, the figure large. */
 .context-figures {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-6);
-  margin: 0;
-}
-
-.context-figure {
-  display: flex;
-  gap: var(--space-2);
-  align-items: baseline;
-  white-space: nowrap;
-}
-
-.context-figure-name {
-  color: var(--color-text-muted);
-  font: var(--font-name);
-}
-
-.context-figure-value {
-  font: var(--font-section-title);
-  font-variant-numeric: tabular-nums;
+  --metric-column-min: 8rem;
 }
 
 /* As the dimension's charts: the air at the sides holds what a chart reaches past its column. */

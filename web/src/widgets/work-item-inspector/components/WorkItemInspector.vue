@@ -551,15 +551,6 @@ defineExpose({ close, openFrom })
             :tabs="tabs"
             :value="section"
           >
-            <InspectorExecutorQuestions
-              v-if="writable && target"
-              v-show="section === 'overview'"
-              :key="`${target.space_ref.data_scope_id}:${target.space_ref.space_key}:${payload.work_item_id}`"
-              :item="payload"
-              :target="target"
-              :refresh-token="refreshToken"
-              @refresh="load"
-            />
             <InspectorOverview
               v-show="section === 'overview'"
               ref="overview"
@@ -574,7 +565,18 @@ defineExpose({ close, openFrom })
               @refresh="load"
               @resume="(state) => changeFacts({ state })"
               @tick="tick"
-            />
+            >
+              <template #executor>
+                <InspectorExecutorQuestions
+                  v-if="writable && target"
+                  :key="`${target.space_ref.data_scope_id}:${target.space_ref.space_key}:${payload.work_item_id}`"
+                  :item="payload"
+                  :target="target"
+                  :refresh-token="refreshToken"
+                  @refresh="load"
+                />
+              </template>
+            </InspectorOverview>
             <InspectorChain
               v-if="section === 'chain'"
               ref="chainSection"

@@ -52,52 +52,45 @@ const figures = computed(() => {
 </script>
 
 <template>
-  <p
+  <div
     v-if="figures.length"
     class="goal-spend"
     data-part="goal-spend"
     data-hint-walk
   >
-    <span
-      v-for="part in figures"
-      :key="part.key"
-      v-tooltip.detail="part.figure.hint"
-      class="goal-spend-figure"
-      :data-spend="part.key"
-      :aria-description="part.description"
-    >
-      <span class="goal-spend-label">{{ part.label }}</span> <span>{{ part.figure.text }}</span>
-    </span>
+    <dl class="metric-group goal-measures">
+      <div
+        v-for="part in figures"
+        :key="part.key"
+        v-tooltip.detail="part.figure.hint"
+        class="metric"
+        :data-spend="part.key"
+        :aria-description="part.description"
+      >
+        <dt class="metric-label">{{ `${part.label} ` }}</dt>
+        <dd class="metric-value">{{ part.figure.text }}</dd>
+      </div>
+    </dl>
     <ScreenLink
       v-if="timeline"
       :href="timeline"
       >{{ t('analytics.timeline.section') }}</ScreenLink
     >
-  </p>
+  </div>
 </template>
 
+<style scoped src="@/shared/ui/metricGroup.css"></style>
 <style scoped>
-/* Keep each figure intact when the two scopes break onto separate lines. */
 .goal-spend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-5);
-  align-items: baseline;
-  padding-block-start: var(--space-2);
-  margin: 0;
-  color: var(--color-text);
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  margin-block-start: var(--space-4);
   font: var(--font-detail);
-  font-variant-numeric: tabular-nums;
 }
 
-.goal-spend-figure {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  overflow-wrap: anywhere;
-}
-
-.goal-spend-label {
-  color: var(--color-text-muted);
+.goal-measures {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
 }
 </style>

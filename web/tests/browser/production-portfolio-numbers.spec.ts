@@ -113,6 +113,12 @@ for (const size of SIZES) {
       )
       expect(await read(1)).toEqual(words.labels.map((label) => [label, '—']))
       expect(await read(2)).toEqual(words.labels.map((label) => [label, '—']))
+      const tops = await cards
+        .first()
+        .locator('[data-part="figure"]')
+        .evaluateAll((figures) => figures.map((figure) => figure.getBoundingClientRect().top))
+      expect(tops[0]).toBe(tops[1])
+      expect(tops[2]).toBe(tops[3])
       await expect(cards.nth(0).locator('[data-part="absent"]')).toHaveCount(0)
       await expect(cards.nth(1).locator('[data-part="absent"]')).toHaveText(words.oldStore)
       await expect(cards.nth(2).locator('[data-part="absent"]')).toHaveText(words.unreadable)

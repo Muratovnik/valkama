@@ -116,6 +116,7 @@ function wordOf(field: InputRequestField) {
       size="inline"
       :aria-controls="rowsId"
       :aria-expanded="open"
+      flush
       @click="open = !open"
       >{{ toggleLabel }}</VButton
     >
@@ -216,7 +217,6 @@ function wordOf(field: InputRequestField) {
 /* Reading, not acting: bare, its words where the summary's start. */
 .request-summary-toggle {
   justify-self: start;
-  margin-inline-start: calc(-1 * var(--space-fill-inset));
 }
 
 /* The rows read by levels, each step narrower than the one holding it: a group 24px from the

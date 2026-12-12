@@ -268,6 +268,7 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
       :title="t('workItem.discussion')"
       :count="headingCount"
     />
+    <slot name="executor" />
     <SegmentedControl
       v-if="counts.markable"
       v-model="chosenFilter"

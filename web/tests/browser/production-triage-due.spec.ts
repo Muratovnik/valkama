@@ -54,6 +54,7 @@ const AWAITING = { en: 'Awaiting triage', ru: 'Ждёт разбора' } as con
 const CASES = [
   { width: 1280, locale: 'en', under: false },
   { width: 620, locale: 'en', under: false },
+  { width: 720, locale: 'ru', under: false },
   { width: 390, locale: 'en', under: true },
   { width: 390, locale: 'ru', under: true },
 ] as const
@@ -105,7 +106,11 @@ for (const { width, locale, under } of CASES) {
     })
     const lines = dialog.locator('[data-triage-due]')
     await expect(lines.first()).toBeHidden()
-    await dialog.locator('.due-fold .disclosure-toggle').click()
+    const toggle = dialog.locator('.due-fold .disclosure-toggle')
+    const folded = await box(toggle)
+    await toggle.hover()
+    const hovered = await box(toggle)
+    await toggle.click()
     await expect(lines.locator('[data-triage-due-words]')).toHaveText([...WORDS[locale]])
     await expect(lines.getByRole('button')).toHaveText([SHOW[locale], SHOW[locale]])
     const records = dialog.locator('[data-request-waiting]')
@@ -115,6 +120,13 @@ for (const { width, locale, under } of CASES) {
     // over the first question.
     const column = await box(dialog)
     const first = await box(records.first())
+    for (const rect of [folded, hovered, await box(toggle)]) {
+      expect(
+        Math.abs(rect.x - first.x),
+        'the whole toggle starts on the column edge',
+      ).toBeLessThanOrEqual(1)
+      expect(rect.x + rect.width).toBeLessThanOrEqual(first.x + first.width + 1)
+    }
     await expect(lines).toHaveCount(2)
     for (const line of await lines.all()) {
       const { x, y, width: wide, height } = await box(line)

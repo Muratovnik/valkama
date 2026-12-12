@@ -69,6 +69,7 @@ function who({ by_person: person, answered_by: by }: Request['history'][number])
       variant="text"
       size="inline"
       :aria-expanded="open"
+      flush
       @click="open = !open"
       >{{ t('requests.previous', { count: request.history.length }) }}</VButton
     >
@@ -111,11 +112,8 @@ function who({ by_person: person, answered_by: by }: Request['history'][number])
   min-width: 0;
 }
 
-/* Earlier answers are read, not acted on: bare, its words where the answer's lines start,
-   the margin taking back the inset its fill keeps under the pointer. */
 .request-history-toggle {
   justify-self: start;
-  margin-inline-start: calc(-1 * var(--space-fill-inset));
 }
 
 .request-history-list {

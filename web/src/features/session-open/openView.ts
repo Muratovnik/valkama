@@ -194,8 +194,7 @@ export function openView(t: Translate, facts: OpenFacts): OpenView {
 }
 
 /** One thing a button says beside its name, as a glyph named by its words. */
-export type OpenMark =
-  { glyph: IconName; key: 'client' | 'setting'; label: string } | { key: 'live'; label: string }
+export type OpenMark = { glyph: IconName; key: 'client' | 'setting' | 'live'; label: string }
 
 /**
  * What stands beside a button's name: whose session it is, by its client's sign as a tile draws
@@ -212,7 +211,9 @@ export function openMarks(t: Translate, view: OpenView, client?: SessionFamily):
       label: t(`workItem.facet.client.${client}`),
       glyph: clientGlyph(client),
     })
-  if (view.state) marks.push({ key: 'live', label: view.state })
+  // A registered session can be idle. Only activity data warrants the turning work sign.
+  if (view.state)
+    marks.push({ key: 'live', label: t('open.mark.registered'), glyph: 'session-registered' })
   if (view.setting) marks.push({ key: 'setting', label: t('open.mark.setting'), glyph: 'settings' })
   return marks
 }

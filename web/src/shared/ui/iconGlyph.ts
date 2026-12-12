@@ -38,6 +38,7 @@ import {
   CircleAlert,
   CircleCheck,
   CircleDashed,
+  CircleDot,
   CirclePause,
   CircleQuestionMark,
   CircleSlash,
@@ -292,6 +293,7 @@ const ICONS: Record<string, Component> = {
   'session-waiting': CircleCheck,
   'session-held': CirclePause,
   'session-quiet': CircleDashed,
+  'session-registered': CircleDot,
 }
 
 /**

@@ -17,6 +17,8 @@ import { computed } from 'vue'
 const props = withDefaults(
   defineProps<{
     disabled?: boolean
+    /** A text action on the leading edge of a column. Its hover fill stays inside. */
+    flush?: boolean
     /** A square button holding one icon; its name comes from `aria-label`. */
     icon?: boolean
     /**
@@ -42,6 +44,7 @@ const props = withDefaults(
     size: 'default',
     icon: false,
     reach: false,
+    flush: false,
   },
 )
 
@@ -52,7 +55,7 @@ const reaching = computed(() => props.reach || (props.icon && props.size !== 'in
 <template>
   <button
     class="button reach-box"
-    :class="[`variant-${variant}`, `size-${size}`, { 'icon-only': icon, 'reach': reaching }]"
+    :class="[`variant-${variant}`, `size-${size}`, { 'icon-only': icon, 'reach': reaching, flush }]"
     :type="type"
     :disabled="disabled"
   >
@@ -185,6 +188,16 @@ const reaching = computed(() => props.reach || (props.icon && props.size !== 'in
     min-height: var(--size-control-inline);
     padding: 0 var(--space-fill-inset);
     font-size: var(--font-size-dense);
+  }
+
+  &.variant-text.flush {
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 100%;
+    padding-inline-start: 0;
+    text-align: start;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   /* Square at whichever height the size gives it, so an icon sits centred
