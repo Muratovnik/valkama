@@ -50,12 +50,15 @@ def query(
         raise usage.UsageQueryError("client takes nonempty client names")
     if scope is None and references:
         raise usage.UsageQueryError("id requires scope")
+    projects = period.filters.get(usage.PROJECT, frozenset())
+    project = next(iter(projects)) if period.space and len(projects) == 1 else None
     track = timeline.TimelineQuery(
         scope or "all",
         () if scope is None else timeline.scope_references(scope, references),
         timeline.period_window(period.start, period.end),
         timeline.DEFAULT_WIDTH,
         period.space,
+        project,
     )
     return WaitsQuery(period, track, by, limit, frozenset(clients))
 
@@ -260,7 +263,7 @@ def hook_samples(
                 run["agent_id"] or None,
                 first.item if first else item,
                 timeline.stamp(first.interval.start if first else parts[0].start),
-                row["call_id"],
+                timeline.call_key(row),
             ),
             held=math.fsum(span.seconds for span in holding),
             ran=ran,
@@ -292,7 +295,7 @@ def call_samples(
             run["agent_id"] or None,
             first.item if first else item,
             timeline.stamp(at),
-            row["call_id"],
+            timeline.call_key(row),
         )
         whole = end is not None and parts == [interval]
         yield Sample(

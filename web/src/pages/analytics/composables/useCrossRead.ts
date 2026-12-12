@@ -8,7 +8,7 @@
  *
  * It is asked whenever the answer on show is replaced or the second dimension changes, and drops
  * the read it replaces, so a slow one never draws over a later one. While it asks, the last crossed
- * answer of the same two dimensions stays on screen, and a read that fails keeps it there too, and
+ * answer of the same request stays on screen, and a read that fails keeps it there too, and
  * the bar says the read failed with the page's (`usePanelPartFailed`), as a side panel over the
  * bar does in room of its own (`failedAgain`); one with no pairs to keep says so in the table,
  * which may ask again (`retry`). Dropped there, the pairs went from the
@@ -33,9 +33,6 @@ export type CrossRead =
   | { status: 'reading'; usage: Usage | null }
   | { status: 'ready'; usage: Usage }
 
-/** The two dimensions a crossed answer was read by, in order. */
-const pairOf = (usage: Usage) => usage.group_by.join(',')
-
 export function useCrossRead(options: {
   across: () => UsageDimension | null
   /** The filters the answer on show was read with, its scope's project among them. */
@@ -50,6 +47,7 @@ export function useCrossRead(options: {
   const failedAgain = computed(() => state.value.status === 'failed' && state.value.usage !== null)
   usePanelPartFailed(() => failedAgain.value)
   let reading: AbortController | null = null
+  let shownFor: { key: string; basis: Usage } | null = null
 
   async function read() {
     reading?.abort()
@@ -64,30 +62,31 @@ export function useCrossRead(options: {
     const controller = new AbortController()
     reading = controller
     const shown = state.value
-    const pair = `${by},${across}`
-    const kept =
-      'usage' in shown && shown.usage && pairOf(shown.usage) === pair ? shown.usage : null
-    state.value = { status: 'reading', usage: kept }
     const { utc_offset: utcOffset, step } = usage.period
     const filters = options.filters()
-    const ask = ({ from, to }: { from: string; to: string }) =>
-      shared.read(
-        {
-          from,
-          to,
-          utcOffset,
-          step,
-          groupBy: [by, across],
-          filters,
-          compare: false,
-        },
-        controller.signal,
-      )
+    const query = ({ from, to }: { from: string; to: string }) => ({
+      from,
+      to,
+      utcOffset,
+      step,
+      groupBy: [by, across],
+      filters,
+      compare: false,
+    })
     const { comparison } = usage
+    const currentQuery = query(usage.period)
+    const previousQuery = comparison ? query(comparison.period) : null
+    const key = JSON.stringify([
+      shared.key(currentQuery),
+      previousQuery && shared.key(previousQuery),
+    ])
+    const kept =
+      'usage' in shown && shownFor?.key === key && shownFor.basis === usage ? shown.usage : null
+    state.value = { status: 'reading', usage: kept }
     try {
       const [now, before] = await Promise.all([
-        ask(usage.period),
-        comparison ? ask(comparison.period) : null,
+        shared.read(currentQuery, controller.signal),
+        previousQuery ? shared.read(previousQuery, controller.signal) : null,
       ])
       const crossed: Usage = {
         ...now,
@@ -102,13 +101,14 @@ export function useCrossRead(options: {
       }
       if (controller.signal.aborted) return
       places.take([by, across], now, filters)
+      shownFor = { key, basis: usage }
       state.value = { status: 'ready', usage: crossed }
     } catch {
       if (!controller.signal.aborted) state.value = { status: 'failed', usage: kept }
     }
   }
 
-  watch([options.usage, options.across], () => void read(), { immediate: true })
+  watch([options.usage, options.across, options.filters], () => void read(), { immediate: true })
   onScopeDispose(() => reading?.abort())
 
   return { state, failedAgain, retry: read }

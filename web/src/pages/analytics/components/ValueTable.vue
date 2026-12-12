@@ -17,6 +17,9 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
+import VButton from '@/shared/ui/VButton.vue'
+
 import RefreshFailed from '@/pages/analytics/components/RefreshFailed.vue'
 import SpendingTable from '@/pages/analytics/components/SpendingTable.vue'
 import { useCrossRead } from '@/pages/analytics/composables/useCrossRead.ts'
@@ -40,10 +43,13 @@ const props = defineProps<{
   notice: string
   /** The page's answer, by the section's dimension once it stands; null while there is none. */
   page: Usage | null
+  pageFailed?: boolean
+  pageEmpty?: boolean
 }>()
 /** The panel closed; a value pressed to open its panel in place of the table; its name. */
 const emit = defineEmits<{
   close: []
+  retryPage: []
   inspect: [value: string | null, label: string]
   named: [title: string]
 }>()
@@ -100,8 +106,27 @@ const split = computed(() => cross.state.value.status !== 'off')
       class="value-table"
       data-detail="all"
     >
+      <div
+        v-if="pageFailed"
+        role="status"
+      >
+        <DataEmptyState
+          :title="t('analytics.detail.failed')"
+          inline
+        />
+        <VButton
+          size="compact"
+          @click="emit('retryPage')"
+          >{{ t('platform.actions.retry') }}</VButton
+        >
+      </div>
+      <DataEmptyState
+        v-else-if="pageEmpty"
+        :title="t('analytics.detail.empty')"
+        inline
+      />
       <SpendingTable
-        v-if="usage"
+        v-else-if="usage"
         :across="across"
         :by="by"
         :cross="cross.state.value"

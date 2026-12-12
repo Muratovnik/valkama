@@ -17,7 +17,7 @@
  * through the page's shared reads (`useSharedUsage`), so a value opened again takes the answers it
  * had.
  */
-import { computed, onScopeDispose, shallowRef, watch } from 'vue'
+import { onScopeDispose, shallowRef, watch } from 'vue'
 
 import { beforeStepsQuery } from '@/pages/analytics/composables/usePeriodBefore.ts'
 import { useSharedUsage } from '@/pages/analytics/composables/useSharedUsage.ts'
@@ -74,59 +74,64 @@ export function useValueRead(options: {
 }) {
   const shared = useSharedUsage()
   const state = shallowRef<ValueRead>({ status: 'loading' })
-  /** The value the answers on show are of, so another value never shows the last one's. */
-  let shownFor = ''
+  /** The requests and main report the displayed answers belong to. */
+  let shownFor: { key: string; basis: Usage } | null = null
   let reading: AbortController | null = null
-
-  const asked = computed(() => JSON.stringify([options.by(), options.value()]))
 
   async function read() {
     reading?.abort()
     reading = null
     const page = options.page()
-    if (!page) return
+    if (!page) {
+      state.value = { status: 'loading' }
+      return
+    }
     const controller = new AbortController()
     reading = controller
     const by = options.by()
     const filters = valueFilters(options.filters(), by, options.value())
     const { from, to, step, utc_offset: utcOffset } = page.period
-    const value = asked.value
-    const shown = state.value
-    const kept = shown.status === 'ready' && shownFor === value ? shown : null
-    state.value = kept ? { ...kept, refreshing: true, failedAgain: false } : { status: 'loading' }
+    const breakdowns = valueBreakdowns(by)
+    const queries = breakdowns.map((breakdown) => ({
+      from,
+      to,
+      utcOffset,
+      step,
+      groupBy: [by, breakdown],
+      filters,
+      compare: false,
+    }))
     const compared = options.compared()
-    const askingBefore = compared
-      ? shared.read(beforeStepsQuery(compared, filters, step), controller.signal).then(
+    const previousQuery = compared ? beforeStepsQuery(compared, filters, step) : null
+    const key = JSON.stringify([
+      ...queries.map(shared.key),
+      previousQuery && shared.key(previousQuery),
+    ])
+    const shown = state.value
+    const matching = shown.status === 'ready' && shownFor?.key === key ? shown : null
+    const kept = shownFor?.basis === page ? matching : null
+    state.value = kept ? { ...kept, refreshing: true, failedAgain: false } : { status: 'loading' }
+    const askingBefore = previousQuery
+      ? shared.read(previousQuery, controller.signal).then(
           (before) => before.series,
           () => null,
         )
       : null
     try {
-      const breakdowns = valueBreakdowns(by)
-      const read = await Promise.all(
-        breakdowns.map((breakdown) =>
-          shared.read(
-            { from, to, utcOffset, step, groupBy: [by, breakdown], filters, compare: false },
-            controller.signal,
-          ),
-        ),
-      )
+      const read = await Promise.all(queries.map((query) => shared.read(query, controller.signal)))
       const before = askingBefore ? await askingBefore : null
       if (controller.signal.aborted) return
       const beforeFailed = askingBefore !== null && before === null
-      if (kept && beforeFailed) {
-        state.value = { ...kept, refreshing: false, failedAgain: true }
-        return
-      }
+      const historical = beforeFailed ? matching?.before : null
       const answers: ValueAnswers = Object.fromEntries(
         breakdowns.map((breakdown, index) => [breakdown, read[index]]),
       )
-      shownFor = value
+      shownFor = { key, basis: page }
       state.value = {
         status: 'ready',
         answers,
-        before,
-        beforeFailed,
+        before: before ?? historical ?? null,
+        beforeFailed: beforeFailed && !historical,
         refreshing: false,
         failedAgain: beforeFailed,
       }
@@ -136,9 +141,11 @@ export function useValueRead(options: {
     }
   }
 
-  watch([options.page, asked, options.filters, options.compared], () => void read(), {
-    immediate: true,
-  })
+  watch(
+    [options.page, options.by, options.value, options.filters, options.compared],
+    () => void read(),
+    { immediate: true },
+  )
   onScopeDispose(() => reading?.abort())
 
   return { state, retry: read }

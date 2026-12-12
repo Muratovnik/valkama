@@ -6,7 +6,7 @@ import { requestUrl } from './support/request.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
-it('asks for selected cards in one list parameter, as the Analytics read accepts them', async () => {
+it('asks for selected cards and the project within their space', async () => {
   const values = ['DEMO-12', '00000000-0000-4000-8000-000000000034']
   const payload = {
     interface_version: 'valkama-analytics-api',
@@ -37,10 +37,12 @@ it('asks for selected cards in one list parameter, as the Analytics read accepts
     utcOffset: 180,
     width: 384,
     space: 'DEMO',
+    projectId: 'sample',
   })
   const url = new URL(requestUrl(fetchMock.mock.calls[0]?.[0] ?? ''), 'https://example.test')
   expect(url.pathname).toBe('/api/analytics/timeline')
   expect(url.searchParams.getAll('id')).toEqual([values.join(',')])
   expect(url.searchParams.get('space')).toBe('DEMO')
+  expect(url.searchParams.get('project')).toBe('sample')
   expect(answer.scope).toBe('items')
 })

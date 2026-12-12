@@ -70,6 +70,7 @@ import {
   figureOf,
   measureOf,
   spendingLines,
+  spentAnything,
   spentOf,
 } from '@/pages/analytics/utils/usageFigures.ts'
 import type { SpendingLine } from '@/pages/analytics/utils/usageFigures.ts'
@@ -107,6 +108,7 @@ const props = defineProps<{
   page: Usage | null
   /** Whether the page's period spent nothing, so the value has nothing to read. */
   pageEmpty: boolean
+  pageFailed?: boolean
   /** When the page's answer was asked for, which says which step is not over yet. */
   readAt: Date
   /** The value's id, or null for work with no value in the dimension. */
@@ -115,7 +117,12 @@ const props = defineProps<{
   live?: boolean
 }>()
 /** The panel closed; the value added to the page's filter, by its name; the name it heads it by. */
-const emit = defineEmits<{ add: [label: string]; close: []; named: [title: string] }>()
+const emit = defineEmits<{
+  add: [label: string]
+  close: []
+  named: [title: string]
+  retryPage: []
+}>()
 
 const { t } = useI18n()
 const words = useSpendingWords()
@@ -143,8 +150,13 @@ const beforeFailed = computed(() => state.value.status === 'ready' && state.valu
  * no value, while none has named it.
  */
 const named = computed<UsageGroupValue>(() => {
-  const found = steps.value?.rows.find((row) => row.group[props.by])?.group[props.by]
-  return found ?? { id: props.value, unknown: false }
+  const matching = (rows: Usage['rows'] | undefined) =>
+    rows?.map((row) => row.group[props.by]).find((value) => value?.id === props.value)
+  return (
+    matching(steps.value?.rows) ??
+    matching(props.page?.rows) ??
+    matching(props.page?.comparison?.rows) ?? { id: props.value, unknown: false }
+  )
 })
 const name = computed(() => words.valueLabel(props.by, named.value))
 /** The name in runs, where it holds a task's title: its code is drawn as code in the heading. */
@@ -168,7 +180,7 @@ const failedAgain = computed(() => state.value.status === 'ready' && state.value
 
 /** The first read's wait, shown once it has lasted and held for the minimum. */
 const { shown: waiting } = useLoadingPresence(
-  () => state.value.status === 'loading' && !props.pageEmpty,
+  () => state.value.status === 'loading' && !props.pageEmpty && !props.pageFailed,
 )
 useReadWaitReport(waiting)
 /** The wait's words, once it has lasted; the room it holds stays empty until then. */
@@ -176,12 +188,15 @@ const waitWords = computed(() => (waiting.value ? t('platform.states.loading') :
 
 /** What the panel says under its actions: the value's parts, nothing spent, a failure or a wait. */
 const shows = computed(() => {
+  if (props.pageFailed) return 'failed'
   if (props.pageEmpty) return 'empty'
   if (waiting.value) return 'waiting'
   if (state.value.status === 'failed') return 'failed'
   const usage = steps.value
   if (!usage) return 'waiting'
-  return usage.rows.length ? 'spent' : 'empty'
+  return usage.rows.length || before.value?.some((point) => spentAnything(spentOf(point)))
+    ? 'spent'
+    : 'empty'
 })
 
 /** A task's figures of all time, as its card says them (`useTaskAllTime`). */
@@ -388,7 +403,7 @@ const lists = computed(() =>
         />
         <VButton
           size="compact"
-          @click="retry"
+          @click="pageFailed ? emit('retryPage') : retry()"
         >
           {{ t('platform.actions.retry') }}
         </VButton>

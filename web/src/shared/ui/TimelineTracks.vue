@@ -121,6 +121,7 @@ function spanOf(start: number, end: number | null) {
 
 const words = computed<MarkWords>(() => ({
   calls: {
+    background: t('analytics.waits.background'),
     held: t('analytics.timeline.call.held'),
     hook: (event) => t('analytics.timeline.call.hook', { event }),
     ran: t('analytics.timeline.call.ran'),
@@ -267,9 +268,23 @@ function order(left: RowItem, right: RowItem) {
 /** The reader's folds, by row; a track nobody folded is open at the top and folded deeper. */
 const folded = ref(new Map<string, boolean>())
 const itemOf = computed(() => new Map(items.value.map((item) => [item.id, item])))
+const selectedTrack = computed(() => props.tracks.find((track) => track.selected)?.id)
+const selectedPath = computed(() => {
+  const path = new Set<string>()
+  const tracks = new Map(props.tracks.map((track) => [track.id, track]))
+  let track = selectedTrack.value ? tracks.get(selectedTrack.value) : undefined
+  while (track && !path.has(track.id)) {
+    path.add(track.id)
+    track = track.parentId ? tracks.get(track.parentId) : undefined
+  }
+  return path
+})
 function foldedNow(id: string) {
   const item = itemOf.value.get(id)
-  return folded.value.get(id) ?? (item?.kind === 'track' && item.track.parentId !== null)
+  return (
+    folded.value.get(id) ??
+    (item?.kind === 'track' && item.track.parentId !== null && !selectedPath.value.has(id))
+  )
 }
 
 const tree = computed(() =>
@@ -545,6 +560,7 @@ const { height: headHeight } = useElementSize(head)
             v-tooltip.clipped="line.name"
             class="timeline-row row-state"
             v-bind="rowAttrs(line)"
+            :data-selected="line.id === selectedTrack ? '' : undefined"
           >
             <!-- A cell drawn as a grid loses its role in some browsers, so the role stays said. -->
             <!-- eslint-disable-next-line vuejs-accessibility/no-redundant-roles -->
@@ -601,3 +617,9 @@ const { height: headHeight } = useElementSize(head)
 <style scoped src="@/shared/ui/rowStates.css"></style>
 
 <style scoped src="@/shared/ui/timelineTracks.css"></style>
+
+<style scoped>
+.row-state[data-selected] .timeline-name {
+  color: var(--color-focus-ring);
+}
+</style>

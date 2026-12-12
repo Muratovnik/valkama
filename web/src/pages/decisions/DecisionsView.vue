@@ -103,9 +103,11 @@ const read = useDecisionsRead({
 })
 
 /** Read the view again as of now. */
+defineExpose({ refresh })
+
 function refresh() {
   now.value = new Date()
-  void read.refresh()
+  return read.refresh()
 }
 </script>
 
@@ -141,7 +143,7 @@ function refresh() {
           class="decisions-refresh"
           size="compact"
           :aria-label="t('decisions.refresh')"
-          :disabled="read.pending.value"
+          :disabled="read.reading.value"
           icon
           @click="refresh"
         >
@@ -155,7 +157,7 @@ function refresh() {
     <div
       class="decisions-panel"
       :inert="read.pending.value"
-      :aria-busy="read.pending.value"
+      :aria-busy="read.reading.value"
       :class="{ 'decisions-pending': read.pending.value }"
     >
       <PlatformStatePanel

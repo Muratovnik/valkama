@@ -5,6 +5,7 @@
  * the words beside it say why.
  */
 import type { VueWrapper } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { momentAt, serveUsage, task, value } from '../fixtures/analytics.ts'
@@ -166,5 +167,28 @@ describe('the breakdown as a file', () => {
         `${task},model,model-a,,model-a,category,3600,1200,,0,0,0,0,0,${bounds},,600,12000,240,,360,120\r\n` +
         `${task},model,,,Unknown,unknown,1800,400,,0,0,0,0,0,${bounds},,200,4000,80,,120,40\r\n`,
     )
+  })
+
+  it('cannot download an earlier split after the requested period changes and its split fails', async () => {
+    let refuseSplit = false
+    stubAnalyticsReads((query) =>
+      refuseSplit && query.get('group_by') === 'work_item,project'
+        ? { status: 500 }
+        : serveUsage(WORLD, query),
+    )
+    const { names } = catchDownloads()
+    const selected = { by: 'work_item', across: 'project' }
+    const page = await mountAnalytics({ routeState: selected })
+    expect(button(page).attributes('disabled')).toBeUndefined()
+    await button(page).trigger('click')
+    expect(names).toEqual(['agent-usage-2026-11-09-to-2026-11-11-by-work_item-and-project.csv'])
+
+    refuseSplit = true
+    await page.setProps({ routeState: { ...selected, period: 'weeks4' } })
+    await flushPromises()
+    const download = button(page)
+    expect(download.attributes('disabled')).toBeDefined()
+    await download.trigger('click')
+    expect(names).toHaveLength(1)
   })
 })

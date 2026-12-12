@@ -23,9 +23,10 @@ const props = defineProps<{
   refreshes: number
   view: AnalyticsView
   space?: string | null
+  projectId?: string | null
 }>()
 const emit = defineEmits<{ selection: [selection: TimelineSelection | undefined] }>()
-const { d, t } = useI18n()
+const { d, n, t } = useI18n()
 reportAnalyticsUse('timeline_open')
 const resolveReference = useReferenceLinks()
 const heading = computed(() => t('analytics.timeline.section'))
@@ -45,6 +46,7 @@ const identity = computed(() =>
     props.view.from,
     props.view.to,
     props.space,
+    props.projectId,
   ]),
 )
 watch(
@@ -67,7 +69,13 @@ watch(
     reading.value = true
     try {
       const timeline = await fetchTimeline(
-        { ...bounds, selection, width: resolution.value, space: props.space },
+        {
+          ...bounds,
+          selection,
+          width: resolution.value,
+          space: props.space,
+          projectId: props.projectId,
+        },
         controller.signal,
       )
       if (!controller.signal.aborted) data.value = timeline
@@ -99,6 +107,11 @@ const tracks = computed<TimelineTrack[]>(() => {
           id: track.session_id.slice(0, 8),
         }),
     parentId: track.parent_id,
+    selected: Boolean(
+      props.view.timeline?.focus &&
+      track.session_id === props.view.timeline.references[0] &&
+      track.agent_id === props.view.timeline.focus.agentId,
+    ),
     segments: track.segments.map((one) => ({
       start: one.start,
       end: one.end,
@@ -117,6 +130,8 @@ const tracks = computed<TimelineTrack[]>(() => {
       matcher: one.matcher ?? undefined,
       program: one.program,
       held: one.held,
+      heldBackground: one.held_background,
+      selected: one.id === props.view.timeline?.focus?.callId,
       ran: one.ran,
     })),
   }))
@@ -178,6 +193,13 @@ const counted = computed(() =>
     ? data.value.coverage.current / (data.value.coverage.current + waiting.value)
     : null,
 )
+const selectedCall = computed(() =>
+  tracks.value.find((track) => track.selected)?.calls.find((call) => call.selected),
+)
+const omittedCalls = computed(
+  () => data.value?.tracks.reduce((sum, track) => sum + track.calls_outside_resolution, 0) ?? 0,
+)
+const unreadTime = computed(() => data.value?.unread_agent_seconds ?? 0)
 const extra = computed(() => data.value?.more_tracks.count ?? 0)
 const open = (reference: string) =>
   resolveReference({ kind: 'work-item', value: reference })?.open()
@@ -241,6 +263,34 @@ const open = (reference: string) =>
         data-part="timeline-moment"
       >
         {{ t('analytics.waits.moment', { time: d(chosenMoment, 'clock') }) }}
+        <span v-if="selectedCall">
+          · {{ t('analytics.timeline.selectedCall', { tool: selectedCall.tool }) }}</span
+        >
+        <span v-else-if="data && view.timeline?.focus?.callId">
+          · {{ t('analytics.timeline.selectedCallUnavailable') }}</span
+        >
+      </p>
+      <p
+        v-if="waiting"
+        class="timeline-coverage"
+      >
+        {{ t('analytics.timeline.waitingRuns', { count: waiting }, waiting) }}
+      </p>
+      <p
+        v-if="omittedCalls"
+        class="timeline-coverage"
+      >
+        {{ t('analytics.timeline.omittedCalls', { count: omittedCalls }, omittedCalls) }}
+      </p>
+      <p
+        v-if="unreadTime"
+        class="timeline-coverage"
+      >
+        {{
+          t('analytics.timeline.unreadTime', {
+            seconds: n(unreadTime, { maximumFractionDigits: 3 }),
+          })
+        }}
       </p>
       <p
         v-if="unavailable"

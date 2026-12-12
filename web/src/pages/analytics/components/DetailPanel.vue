@@ -68,6 +68,7 @@ const emit = defineEmits<{
   add: [by: UsageDimension, value: string | null, label: string]
   close: []
   inspect: [by: UsageDimension, value: string | null, label: string]
+  retryPage: []
 }>()
 
 const { t } = useI18n()
@@ -91,6 +92,7 @@ const pageUsage = computed(() =>
   props.page.status === 'ready' || props.page.status === 'degraded' ? props.page.payload : null,
 )
 const pageEmpty = computed(() => props.page.status === 'empty')
+const pageFailed = computed(() => props.page.status === 'error')
 
 /** The name of what it shows, as its drawer heads it: the panel's name too. */
 const title = ref('')
@@ -122,6 +124,8 @@ const label = computed(() => t('analytics.detail.label', { title: title.value })
       :notice="notice"
       :page="pageUsage"
       :page-empty="pageEmpty"
+      :page-failed="pageFailed"
+      @retry-page="emit('retryPage')"
       :read-at="readAt"
       :live="live"
       @named="(name) => (title = name)"
@@ -136,6 +140,9 @@ const label = computed(() => t('analytics.detail.label', { title: title.value })
       :measure="measure"
       :notice="notice"
       :page="pageUsage"
+      :page-failed="pageFailed"
+      :page-empty="pageEmpty"
+      @retry-page="emit('retryPage')"
       @named="(name) => (title = name)"
       @close="emit('close')"
       @inspect="(value, name) => shown?.kind === 'all' && emit('inspect', shown.by, value, name)"

@@ -99,6 +99,7 @@ class StoredWaitsTests(UsageStore):
             for entry in waits.read(self.conn, waits.query(report.period, by="hook"))["groups"]
         }
         self.assertEqual(hooks["SessionStart"]["held"], 1)
+        self.assertEqual(hooks["SessionStart"]["longest"][0]["call_id"], "hook:2")
         self.assertEqual(hooks["PostToolUse"]["held"], 0.25)
         self.assertEqual(hooks["PreToolUse"]["held"], 0.125)
         self.assertEqual(hooks["PreToolUse"]["count"], 1)

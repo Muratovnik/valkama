@@ -37,6 +37,7 @@ export interface LaneMark {
   muted?: boolean
   /** Its card may still move: an underline marks it. */
   provisional?: boolean
+  selected?: boolean
   /** The words drawn inside it, on a strip's row. */
   text?: string
   tone?: LookPaint['tone']
@@ -44,7 +45,13 @@ export interface LaneMark {
 
 /** The catalogue's words the marks are told with. */
 export interface MarkWords {
-  calls: { held: string; ran: string; unnamed: string; hook: (event: string) => string }
+  calls: {
+    background?: string
+    held: string
+    ran: string
+    unnamed: string
+    hook: (event: string) => string
+  }
   /** What a pixel that shows one look for several stretches says over them, and under them. */
   column: { head: string; note: string }
   outsideClaim: string
@@ -118,12 +125,20 @@ export function callMarks(track: TimelineTrack, now: number, words: MarkWords): 
     const span = words.span(call.start, call.end)
     const held = words.length(call.held)
     const ran = call.ran === null || call.ran === undefined ? words.running : words.length(call.ran)
+    const background =
+      call.heldBackground && words.calls.background
+        ? [{ name: words.calls.background, figure: words.length(call.heldBackground) }]
+        : []
+    const rows = [
+      { name: words.calls.held, figure: held },
+      ...background,
+      { name: words.calls.ran, figure: ran },
+    ]
     const name = sentence([
       title,
       program,
       span,
-      `${words.calls.held} ${held}`,
-      `${words.calls.ran} ${ran}`,
+      ...rows.map(({ name, figure }) => `${name} ${figure}`),
     ])
     return {
       end: call.end,
@@ -132,13 +147,11 @@ export function callMarks(track: TimelineTrack, now: number, words: MarkWords): 
         body: {
           head: { name: title, figure: words.length(endOf(call, now) - call.start) },
           quiet: [{ name: program }, { name: span }],
-          rows: [
-            { name: words.calls.held, figure: held },
-            { name: words.calls.ran, figure: ran },
-          ],
+          rows,
         },
       },
       key: `${track.id}:call:${call.id}`,
+      selected: track.selected && call.selected,
       look,
       name,
       slot: paint.slot,

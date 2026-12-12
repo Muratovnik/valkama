@@ -139,6 +139,9 @@ export interface TimelineCall {
   matcher?: string
   /** The program a command or a hook ran; null where no name passed. */
   program?: string | null
+  /** Agent time held by this call after it moved to the background. */
+  heldBackground?: number
+  selected?: boolean
   /** How long it ran itself, beside other calls; null while it runs. */
   ran?: number | null
 }
@@ -159,6 +162,7 @@ export interface TimelineTrack {
   name: string
   parentId: string | null
   segments: readonly TimelineSegment[]
+  selected?: boolean
 }
 
 /** A row of a card's strip over its tracks. */

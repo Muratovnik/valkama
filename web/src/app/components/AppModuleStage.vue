@@ -58,8 +58,16 @@ const DecisionsView = decisionsView.component
 const VolumesView = volumesView.component
 const planningSurface = ref<InstanceType<typeof PlanningModuleSurface> | null>(null)
 const cardOverlay = ref<InstanceType<typeof PlanningCardOverlay> | null>(null)
+const analyticsSurface = ref<InstanceType<typeof AnalyticsView> | null>(null)
+const decisionsSurface = ref<InstanceType<typeof DecisionsView> | null>(null)
+const volumesSurface = ref<InstanceType<typeof VolumesView> | null>(null)
 async function refresh() {
-  await planningSurface.value?.refresh()
+  const surface =
+    planningSurface.value ??
+    analyticsSurface.value ??
+    decisionsSurface.value ??
+    volumesSurface.value
+  await surface?.refresh()
 }
 function stateValue(key: string, fallback = '') {
   return String(props.route.state?.[key] ?? fallback)
@@ -130,6 +138,8 @@ defineExpose({ createPlace, openCardId, openComposer, refresh })
     :label="moduleTitle"
   >
     <AnalyticsView
+      ref="analyticsSurface"
+      :route-scope="scope"
       :mcp-readable="mcpReadable"
       :route-state="route.state"
       :space="scopeSpaceKey"
@@ -147,6 +157,7 @@ defineExpose({ createPlace, openCardId, openComposer, refresh })
     :label="moduleTitle"
   >
     <DecisionsView
+      ref="decisionsSurface"
       :route-state="route.state"
       :space="scopeSpaceKey"
       :project-id="scopeProject"
@@ -160,6 +171,7 @@ defineExpose({ createPlace, openCardId, openComposer, refresh })
     :label="moduleTitle"
   >
     <VolumesView
+      ref="volumesSurface"
       :route-state="route.state"
       :scope="scope"
       @go="(next) => emit('go', next)"

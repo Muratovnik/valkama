@@ -42,6 +42,7 @@ export function useVolumesRead(options: {
   const state = shallowRef<PlatformUiState<Volumes>>(uiLoading())
   /** The last view is drawn, dimmed, while another view's answer is on its way. */
   const pending = ref(false)
+  const reading = ref(false)
   let controller: AbortController | null = null
   let shownKey: string | null = null
   onScopeDispose(() => controller?.abort())
@@ -57,6 +58,7 @@ export function useVolumesRead(options: {
     controller = asked
     const wanted = options.query()
     if (wanted === null) {
+      reading.value = false
       pending.value = false
       shownKey = null
       state.value = uiEmpty('volumes.incomplete')
@@ -65,6 +67,7 @@ export function useVolumesRead(options: {
     const key = JSON.stringify(options.view())
     pending.value = drawn() !== null && key !== shownKey
     if (drawn() === null) state.value = uiLoading()
+    reading.value = true
     try {
       const volumes = await readVolumes(wanted, asked.signal)
       if (asked.signal.aborted) return
@@ -78,6 +81,8 @@ export function useVolumesRead(options: {
       state.value = kept
         ? uiDegraded(kept, new Date().toISOString(), 'volumes.refreshFailed')
         : uiError('volumes.failed')
+    } finally {
+      if (!asked.signal.aborted) reading.value = false
     }
   }
 
@@ -85,6 +90,7 @@ export function useVolumesRead(options: {
 
   return {
     pending: computed(() => pending.value),
+    reading: computed(() => reading.value),
     /** Read the view on show again. */
     refresh: read,
     state: computed(() => state.value),

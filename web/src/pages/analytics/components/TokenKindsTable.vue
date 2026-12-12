@@ -61,12 +61,14 @@ const rows = computed(() =>
       before: kindWords.count(before),
       change: words.lineChange(
         'tokens',
-        lineChangeOf(
-          'tokens',
-          now,
-          spent(before),
-          line.unplaced === undefined ? undefined : spent(line.unplaced),
-        ),
+        line.count === null || before === null
+          ? { direction: 'absent', missing: line.count === null ? 'now' : 'before' }
+          : lineChangeOf(
+              'tokens',
+              now,
+              spent(before),
+              line.unplaced === undefined ? undefined : spent(line.unplaced),
+            ),
         now,
         spent(before),
       ),

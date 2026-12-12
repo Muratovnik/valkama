@@ -95,7 +95,7 @@ const state = computed<PlatformUiState<Pauses>>(() => {
   if (read.status === 'failed') return uiError('analytics.pauses.failed')
   if (read.status === 'no-period') return uiEmpty('analytics.pauses.noPeriod')
   const { pauses } = read
-  if (!pauses.rows.length) return uiEmpty('analytics.pauses.none')
+  if (!pauses.rows.length && !pauses.runs.missing) return uiEmpty('analytics.pauses.none')
   return read.refreshing ? uiDegraded(pauses, read.readAt) : uiReady(pauses)
 })
 const failedAgain = computed(
@@ -274,7 +274,13 @@ const tables = (pauses: Pauses) =>
         <DataEmptyState
           v-if="!tables(payload).length"
           data-note="no-requests"
-          :title="t(`analytics.pauses.noneFor.${wait}`)"
+          :title="
+            t(
+              payload.runs.missing
+                ? 'analytics.pauses.incomplete'
+                : `analytics.pauses.noneFor.${wait}`,
+            )
+          "
           compact
         />
         <div

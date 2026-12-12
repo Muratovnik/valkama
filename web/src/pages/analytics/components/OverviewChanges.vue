@@ -29,6 +29,7 @@ import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords
 import { mostMoved } from '@/pages/analytics/utils/overviewFigures.ts'
 import type { MovedLine } from '@/pages/analytics/utils/overviewFigures.ts'
 import { comparedLines, figureOf } from '@/pages/analytics/utils/usageFigures.ts'
+import type { ComparedLine } from '@/pages/analytics/utils/usageFigures.ts'
 
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
 import type { Usage } from '@/shared/api/analyticsApi.ts'
@@ -65,16 +66,27 @@ const label = computed(() =>
 /** How many lines the card names: as many as stand as high as a card's rows. */
 const SHOWN = 4
 
+const lines = computed(() =>
+  comparedLines({
+    before: comparison.value?.rows ?? null,
+    unplaced: comparison.value?.unplaced?.rows ?? null,
+    dimension: 'work_item',
+    measure: props.measure,
+    rows: props.usage.rows,
+    name: (value) => words.valueLabel('work_item', value),
+  }),
+)
+function cannotCompare(line: ComparedLine) {
+  return (
+    line.change?.direction === 'absent' ||
+    line.change?.direction === 'unplaced' ||
+    (props.measure === 'cost' && line.now.unpriced + (line.before?.unpriced ?? 0) > 0)
+  )
+}
+const incomplete = computed(() => lines.value.some(cannotCompare))
 const most = computed(() =>
   mostMoved(
-    comparedLines({
-      before: comparison.value?.rows ?? null,
-      unplaced: comparison.value?.unplaced?.rows ?? null,
-      dimension: 'work_item',
-      measure: props.measure,
-      rows: props.usage.rows,
-      name: (value) => words.valueLabel('work_item', value),
-    }),
+    lines.value.filter((line) => !cannotCompare(line)),
     props.measure,
   ),
 )
@@ -185,7 +197,12 @@ function pressAside(key: string, event: MouseEvent) {
     </div>
     <DataEmptyState
       v-else-if="!groups.length"
-      :title="t('analytics.overview.changes.still', { period })"
+      :title="
+        t(
+          incomplete ? 'analytics.overview.changes.incomplete' : 'analytics.overview.changes.still',
+          { period },
+        )
+      "
       inline
     />
     <div
@@ -245,11 +262,21 @@ function pressAside(key: string, event: MouseEvent) {
           </li>
         </ul>
       </div>
+      <p
+        v-if="incomplete"
+        class="overview-changes-incomplete"
+      >
+        {{ t('analytics.overview.changes.partial') }}
+      </p>
     </div>
   </section>
 </template>
 
 <style scoped>
+.overview-changes-incomplete {
+  margin: 0;
+  color: var(--color-text-muted);
+}
 /* A card of the row: its heading stands as a card's does, and its entries under it. */
 .overview-changes {
   display: grid;
