@@ -116,6 +116,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const {
+  externalProject,
   listedSpace,
   open,
   openIdentity,
@@ -130,12 +131,6 @@ const {
   context: () => props.context,
 })
 provideDefaultProject(() => projectId.value === undefined)
-const externalProject = computed(
-  () =>
-    listedSpace.value?.other_space_projects.find(
-      (one) => one.project_id === workspaceProject.value,
-    ) ?? null,
-)
 
 const view = computed<PlanningViewMode>(() => viewOf(props.route.state))
 const grouping = computed(() => groupingOf(props.route.state))
@@ -194,6 +189,32 @@ const agentsVersion = ref(0)
 const trail = usePlanningCardTrail({ open: () => open.value, show })
 const { closeItem, openItem, reset: resetTrail } = trail
 const composerOpen = ref(false)
+const externalTriage = shallowRef<ReturnType<typeof triageState>>(null)
+watch(
+  () => (composerOpen.value ? externalProject.value?.space_key : null),
+  async (key, _, onCleanup) => {
+    externalTriage.value = null
+    const source = listedSpace.value
+    const project = externalProject.value
+    if (!key || !source || !project) return
+    let active = true
+    onCleanup(() => {
+      active = false
+    })
+    try {
+      const home = await fetchPlanning({
+        data_scope_id: source.data_scope_id,
+        space_key: key,
+        project: project.project_id,
+      })
+      if (active) externalTriage.value = triageState(home.workflow?.states ?? [])
+    } catch (error) {
+      if (!active) return
+      const message = failureMessage(typedFailure(error))
+      emit('notice', t(message.key, message.params ?? {}))
+    }
+  },
+)
 
 const planningKey = computed(() =>
   JSON.stringify([props.scope, boundSpace.value, routeSelection.value.status]),
@@ -593,6 +614,7 @@ defineExpose({ openComposer, refresh, selectedId, writable })
     :items="model.work_items"
     :projects="model.planning_space.projects"
     :external-project="externalProject"
+    :external-triage="externalTriage"
     :project="workspaceProject"
     :triage="triageState(model.workflow?.states ?? [])"
     @close="composerOpen = false"

@@ -107,6 +107,12 @@ function emptySide() {
     ...planningReadModel,
     planning_spaces: [{ ...planningReadModel.planning_spaces[0], ...space }],
     planning_space: space,
+    workflow: {
+      ...planningReadModel.workflow,
+      states: planningReadModel.workflow.states.map((state) =>
+        state.category === 'triage' ? { ...state, key: 'side-inbox', name: 'Side inbox' } : state,
+      ),
+    },
     work_items: [],
     links: [],
     stale_claims: [],
@@ -164,6 +170,7 @@ for (const lang of ['en', 'ru']) {
         exact: true,
       })
       await expect(project).toContainText(`Side project · ${from}`)
+      await dialog.getByRole('switch', { name: /Side inbox/u }).click()
       await dialog
         .getByRole('textbox', { name: lang === 'ru' ? 'Название' : 'Title', exact: true })
         .fill('External work')
@@ -171,6 +178,7 @@ for (const lang of ['en', 'ru']) {
       await expect.poll(() => sent.length).toBe(1)
       expect(sent[0]).toMatchObject({
         space: 'SIDE',
+        state: 'side-inbox',
         title: 'External work',
         projects: ['side-project'],
       })

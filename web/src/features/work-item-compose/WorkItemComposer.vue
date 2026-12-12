@@ -63,6 +63,7 @@ const props = withDefaults(
     open: boolean
     space: string
     externalProject?: { display_name: string; project_id: string; space_key: string | null } | null
+    externalTriage?: WorkflowState | null
     /** The space's work, whose goals and labels the dialog offers. */
     items?: readonly WorkItemBrief[]
     /** The project the field starts on: the one the workspace is narrowed to, else the default. */
@@ -72,7 +73,14 @@ const props = withDefaults(
     /** The workflow's one triage state, or null where it has none to offer. */
     triage?: WorkflowState | null
   }>(),
-  { items: () => [], projects: null, externalProject: null, project: '', triage: null },
+  {
+    items: () => [],
+    projects: null,
+    externalProject: null,
+    externalTriage: null,
+    project: '',
+    triage: null,
+  },
 )
 
 const emit = defineEmits<{ close: []; created: [reference: string] }>()
@@ -187,8 +195,9 @@ const dialogTitle = computed(() =>
     : t('workItem.newTitle'),
 )
 const stateName = useStateName()
+const destinationTriage = computed(() => (externalHome.value ? props.externalTriage : props.triage))
 const triageLabel = computed(() =>
-  props.triage ? t('compose.triage', { state: stateName(props.triage) }) : '',
+  destinationTriage.value ? t('compose.triage', { state: stateName(destinationTriage.value) }) : '',
 )
 const addLabel = (label: string) => t('compose.addLabel', { label })
 const removeLabel = (label: string) => t('compose.removeLabel', { label })
@@ -214,7 +223,7 @@ async function submit() {
       labels: labels.value,
       ...(parent.value ? { parent: parent.value } : {}),
       ...(projectSent.value ? { projects: [projectSent.value] } : {}),
-      ...(props.triage && triaged.value ? { state: props.triage.key } : {}),
+      ...(destinationTriage.value && triaged.value ? { state: destinationTriage.value.key } : {}),
     })
     emit('created', created.reference)
   } catch (error_) {
@@ -348,7 +357,7 @@ async function submit() {
         >{{ t('compose.insertBugExample') }}</VButton
       >
       <ToggleSwitch
-        v-if="triage"
+        v-if="destinationTriage"
         v-model="triaged"
         class="composer-triage"
         :label="triageLabel"
