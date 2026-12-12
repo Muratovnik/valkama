@@ -832,6 +832,10 @@ class LoadNoteTests(GateCase):
         self.assertIsNone(heavy_gate.load_note(self.lock, str(self.entry)))
         self.assertEqual(b"", self.asked())
 
+    def test_missing_login_cannot_replace_the_failure_with_a_diagnostic_error(self) -> None:
+        with mock.patch.object(legacy_lock, "lock_path", side_effect=OSError("no username")):
+            self.assertIsNone(heavy_gate.load_note())
+
     def test_a_run_under_a_lease_or_a_holder_names_no_one(self) -> None:
         self.lease()
         self.assertIsNotNone(heavy_gate.load_note(self.lock, str(self.entry)))

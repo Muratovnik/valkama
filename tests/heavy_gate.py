@@ -876,8 +876,15 @@ def load_note(lock: Path | None = None, gate: str | None = None) -> str | None:
     the run's own.
     """
 
-    lock = lock or legacy_lock.lock_path()
-    if legacy_lock.under_holder(lock) or os.environ.get(LEASE_VARIABLE):
+    if os.environ.get(LEASE_VARIABLE):
+        return None
+    try:
+        lock = lock or legacy_lock.lock_path()
+    except OSError:
+        # A stripped environment can lack a login name. Never mask the original failure
+        # while describing other runs. Actual admission still requires a valid lock path.
+        return None
+    if legacy_lock.under_holder(lock):
         return None
     found = _located(gate, lambda _line: None)
     named = [*(_gate_leases(found) if found else []), *legacy_lock.earlier_runs(lock)]
