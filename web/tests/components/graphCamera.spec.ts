@@ -187,8 +187,11 @@ describe('graph camera ownership', () => {
     expect(camera.setViewport.mock.calls.at(-1)?.[0]).toMatchObject({ zoom: 1.2 })
     // A switch narrows the same way: with work in sight again, it moves nothing.
     viewport.value = camera.setViewport.mock.calls.at(-1)?.[0] as typeof viewport.value
-    graph.findComponent(GraphBar).vm.$emit('update:showUnlinked', true)
+    const bar = graph.getComponent(GraphBar)
+    expect(bar.props('showDone')).toBe(false)
+    bar.vm.$emit('update:showDone', true)
     await laidOut()
+    expect(bar.props('showDone')).toBe(true)
     expect(graph.attributes('aria-busy')).toBeUndefined()
     expect(camera.setViewport).toHaveBeenCalledTimes(2)
     graph.unmount()

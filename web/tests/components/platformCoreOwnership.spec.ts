@@ -247,7 +247,7 @@ describe('planning write ownership', () => {
     expect(inspector().props('reference')).toBe('MAIN-265')
     expect(inspector().props('canGoBack')).toBe(true)
     expect(inspector().props('returnTo')).toBeNull()
-    expect(inspector().vm).not.toBe(firstInspector)
+    expect(inspector().vm === firstInspector, 'the related card has its own inspector').toBe(false)
 
     // Back reopens the first card with where it was left, and only that card.
     inspector().vm.$emit('back')
@@ -284,7 +284,7 @@ describe('planning write ownership', () => {
     await flushPromises()
 
     const secondInspector = wrapper.findComponent({ name: 'WorkItemInspector' })
-    expect(secondInspector.vm).not.toBe(firstInspector)
+    expect(secondInspector.vm === firstInspector, 'each space owns its inspector').toBe(false)
     expect(secondInspector.props('resourceRef')).toEqual(planningSpaceEntity(attached))
   })
 
