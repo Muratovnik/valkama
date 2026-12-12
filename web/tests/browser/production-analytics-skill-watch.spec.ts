@@ -142,7 +142,7 @@ test('refresh and period transitions keep pins available without carrying metric
   const unpin = panel.getByRole('button', { name: 'Unpin release-notes', exact: true })
   const pinnedWindow = panel
     .getByRole('listitem')
-    .filter({ has: unpin })
+    .filter({ has: page.getByRole('button', { name: 'Unpin release-notes', exact: true }) })
     .getByText(said.window, { exact: true })
   await expect(unpin).toBeVisible()
   await expect(pinnedWindow).toBeVisible()
