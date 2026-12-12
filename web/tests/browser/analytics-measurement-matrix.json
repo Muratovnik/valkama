@@ -1,0 +1,124 @@
+{
+  "widths": [1440, 1280, 1024, 390],
+  "height": 900,
+  "launch": {
+    "ignoreDefaultArgs": ["--hide-scrollbars"]
+  },
+  "data": {
+    "path": "web/tests/fixtures/analyticsWorst.ts"
+  },
+  "measure": ["overview"],
+  "states": [
+    {
+      "name": "empty-overview",
+      "widths": [390],
+      "usage": "empty",
+      "enter": [],
+      "measure": ["empty"]
+    },
+    {
+      "name": "open-account-filter",
+      "widths": [1280, 390],
+      "enter": [
+        {
+          "action": "click",
+          "selector": "input[aria-label='Фильтр расхода']"
+        },
+        {
+          "action": "click",
+          "selector": "[role=\"listbox\"] [role=\"option\"] >> text=\"Аккаунт\""
+        }
+      ],
+      "measure": ["filter"]
+    },
+    {
+      "name": "token-kinds-ring",
+      "widths": [1024, 390],
+      "section": "token_kind",
+      "enter": [
+        {
+          "action": "click",
+          "selector": "[role=\"radiogroup\"][aria-label=\"Показать «Токены по видам» как\"] >> text=\"Кольцо\""
+        }
+      ],
+      "measure": ["ring"]
+    },
+    {
+      "name": "token-kinds-table",
+      "widths": [1024],
+      "section": "token_kind",
+      "enter": [
+        {
+          "action": "click",
+          "selector": "[role=\"radiogroup\"][aria-label=\"Показать «Токены по видам» как\"] >> text=\"Кольцо\""
+        },
+        {
+          "action": "wait",
+          "selector": "figure[aria-label=\"Токены по видам\"] [data-sector=\"0\"]"
+        },
+        {
+          "action": "click",
+          "selector": "[role=\"radiogroup\"][aria-label=\"Показать «Токены по видам» как\"] >> text=\"Таблица\""
+        }
+      ],
+      "measure": ["kindTable"]
+    },
+    {
+      "name": "thousand-rows",
+      "widths": [1280],
+      "section": "work_item",
+      "usage": "dense",
+      "enter": [
+        {
+          "action": "click",
+          "selector": "[data-all]"
+        }
+      ],
+      "measure": ["dense"]
+    },
+    {
+      "name": "value-panel-from-table",
+      "widths": [1280, 390],
+      "section": "work_item",
+      "enter": [
+        {
+          "action": "click",
+          "selector": "[data-rows] a:has-text('MAIN-1 Восстановить')"
+        }
+      ],
+      "measure": ["detail"]
+    },
+    {
+      "name": "quota-chart-after-reset",
+      "widths": [1440, 390],
+      "section": "quota_five_hour",
+      "enter": [
+        {
+          "action": "click",
+          "selector": "text=\"График\""
+        }
+      ],
+      "measure": ["quotaChart"]
+    },
+    {
+      "name": "quota-table-after-reset",
+      "widths": [1280, 1024],
+      "section": "quota_five_hour",
+      "enter": [
+        {
+          "action": "click",
+          "selector": "text=\"График\""
+        },
+        {
+          "action": "wait",
+          "selector": "[data-account=\"Work\"] [data-window=\"five_hour\"] [data-lead=\"ended\"]"
+        },
+        {
+          "action": "click",
+          "selector": "text=\"Таблица\""
+        }
+      ],
+      "measure": ["quotaTable"]
+    }
+  ]
+}
