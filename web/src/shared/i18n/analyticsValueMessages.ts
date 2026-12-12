@@ -15,6 +15,8 @@ export const analyticsValueMessages = {
     },
     several: 'Several projects',
     unknown: 'Unknown',
+    unknownClient: 'Unknown client',
+    unknownEnvironment: 'Unknown environment',
     seat: {
       unplaced: '{organization} · account not known',
       weekly: '{organization} · resets {reset}',
@@ -32,6 +34,8 @@ export const analyticsValueMessages = {
     },
     several: 'Несколько проектов',
     unknown: 'Неизвестно',
+    unknownClient: 'Клиент неизвестен',
+    unknownEnvironment: 'Среда неизвестна',
     seat: {
       unplaced: '{organization} · аккаунт не определён',
       weekly: '{organization} · сброс {reset}',
