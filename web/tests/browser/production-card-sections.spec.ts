@@ -269,14 +269,21 @@ for (const [width, height] of [
   })
 }
 
+async function focusEndOfHead(drawer: Locator) {
+  // The head may end in a link, and a pinned action leaves an inert copy behind.
+  const last = drawer
+    .locator('.drawer-frame-lead')
+    .locator('button:enabled, a[href]')
+    .and(drawer.locator(':visible:not([inert], [inert] *, [tabindex="-1"])'))
+    .last()
+  await last.evaluate((node) => (node as HTMLElement).focus({ preventScroll: true }))
+  await expect(last).toBeFocused()
+}
+
 test('from the head, a Tab into the stuck sections leaves the place alone', async ({ page }) => {
   const { body, drawer, edge, place, sections } = await cardReadDown(page, 1680, 700)
   // Focus left behind in the head, which the wheel has read past.
-  await drawer
-    .locator('.drawer-frame-lead')
-    .locator('button')
-    .last()
-    .evaluate((node) => node.focus({ preventScroll: true }))
+  await focusEndOfHead(drawer)
   await page.keyboard.press('Tab')
   await expect(sections.first()).toBeFocused()
   expect(await placeOf(body)).toBe(place)
@@ -294,11 +301,7 @@ test('sections below the fold of a short window are still brought into view for 
   await expect(drawer.locator('.card-facts')).toBeAttached()
   await expect(drawer).toHaveCSS('transform', 'none')
   const sections = drawer.locator('.drawer-frame-tabs').getByRole('tab')
-  await drawer
-    .locator('.drawer-frame-lead')
-    .locator('button')
-    .last()
-    .evaluate((node) => node.focus({ preventScroll: true }))
+  await focusEndOfHead(drawer)
   await expect(sections.first()).not.toBeInViewport()
   await page.keyboard.press('Tab')
   await expect(sections.first()).toBeFocused()
