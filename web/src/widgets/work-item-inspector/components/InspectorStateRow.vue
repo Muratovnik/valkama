@@ -18,7 +18,7 @@
  * Until its space is read the state is the menu it will be, naming only where the item is, so
  * nothing moves when the space answers.
  */
-import { computed } from 'vue'
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { injectInspectorClosing } from '@/widgets/work-item-inspector/utils/useInspectorClosing.ts'
@@ -28,13 +28,15 @@ import type { FactChange } from '@/widgets/work-item-inspector/utils/useInspecto
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
 import { useFacetChoices } from '@/entities/work-item/composables/useFacetChoices.ts'
 import type { FacetChoiceOption } from '@/entities/work-item/composables/useFacetChoices.ts'
+import { stateMovePrompt } from '@/entities/work-item/utils/stateMovePrompt.ts'
 import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
 import { standingOf } from '@/shared/lib/standing.ts'
-import { useStandingName } from '@/shared/lib/useStateName.ts'
+import { useStandingName, useStateName } from '@/shared/lib/useStateName.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import ReasonStrip from '@/shared/ui/ReasonStrip.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -53,6 +55,7 @@ const emit = defineEmits<{ fact: [change: FactChange]; question: [] }>()
 
 const { t } = useI18n()
 const standingName = useStandingName()
+const stateName = useStateName()
 const closing = injectInspectorClosing()
 const here = computed(() => standingName(props.item))
 const standing = computed(() => standingOf(props.item))
@@ -130,13 +133,56 @@ const movable = computed(
       (moves.value.length > 0 || (props.spaceReading && !props.workflow))),
 )
 
-const confirmClose = () => closing?.start('confirm')
+type MoveField = 'to_check' | 'reason'
+const prompt = shallowRef<{ field: MoveField; key: string; name: string } | null>(null)
+const choice = useTemplateRef<{ focusTrigger: () => void }>('choice')
 
-/** Where a state of the workflow leads: putting off and cancelling ask first. */
-function closingOf(key: string): ClosingAction | null {
-  const category = props.workflow?.states.find((state) => state.key === key)?.category
-  if (category === 'deferred') return 'defer'
-  return category === 'cancelled' ? 'cancel' : null
+function dismissPrompt() {
+  prompt.value = null
+}
+
+function cancelPrompt() {
+  if (props.busy) return
+  dismissPrompt()
+  void nextTick(() => choice.value?.focusTrigger?.())
+}
+
+watch(
+  [() => props.item.work_item_id, () => props.item.state?.state_id, () => props.writable],
+  dismissPrompt,
+)
+
+function submitPrompt(text: string) {
+  const target = prompt.value
+  if (!target || props.busy || !props.writable) return
+  emit('fact', { state: target.key, [target.field]: text })
+}
+
+function confirmClose() {
+  if (props.busy) return
+  dismissPrompt()
+  closing?.start('confirm')
+}
+
+function askMove(value: string) {
+  const target = props.workflow?.states.find((state) => state.key === value)
+  const field = stateMovePrompt(props.item.state?.category, target?.category)
+  if (!target || !field || !props.writable || props.busy) return false
+  if (field === 'cancel' || field === 'defer') {
+    if (!closing) return false
+    closing.start(field, value)
+  } else {
+    closing?.dismiss()
+    prompt.value = { key: target.key, name: stateName(target), field }
+  }
+  return true
+}
+
+function requestMove(value: string) {
+  return (
+    value === props.item.state?.key ||
+    (moves.value.some(({ value: allowed }) => allowed === value) && askMove(value))
+  )
 }
 
 /**
@@ -146,14 +192,16 @@ function closingOf(key: string): ClosingAction | null {
  */
 function move(value: string) {
   if (props.busy || value === props.item.state?.key || value === HERE) return
+  if (value === prompt.value?.key) return
+  dismissPrompt()
   if (value.startsWith(ACTION)) {
     closing?.start(value.slice(ACTION.length) as ClosingAction)
     return
   }
-  const action = closing ? closingOf(value) : null
-  if (action) closing?.start(action, value)
-  else emit('fact', { state: value })
+  if (!askMove(value)) emit('fact', { state: value })
 }
+
+defineExpose({ requestMove })
 </script>
 
 <template>
@@ -165,6 +213,7 @@ function move(value: string) {
     <div class="card-row-value">
       <ChoiceSelect
         v-if="movable"
+        ref="choice"
         class="card-state"
         size="compact"
         :model-value="item.state?.key ?? HERE"
@@ -241,6 +290,19 @@ function move(value: string) {
         }}</span>
       </VButton>
     </div>
+    <ReasonStrip
+      v-if="prompt"
+      :key="prompt.key"
+      class="state-move-prompt"
+      :label="t(`workItem.stateMove.${prompt.field}.label`)"
+      :message="t('workItem.stateMove.question', { state: prompt.name })"
+      :missing="t(`workItem.stateMove.${prompt.field}.missing`)"
+      :busy="busy"
+      :confirm-label="t('workItem.stateMove.submit')"
+      :cancel-label="t('workItem.cancel')"
+      @confirm="submitPrompt"
+      @cancel="cancelPrompt"
+    />
   </div>
 </template>
 
@@ -263,6 +325,10 @@ function move(value: string) {
 .card-started {
   color: var(--color-text-muted);
   font: var(--font-detail);
+}
+
+.state-move-prompt {
+  grid-column: 1 / -1;
 }
 
 .card-state-action {

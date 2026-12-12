@@ -48,7 +48,7 @@ const emit = defineEmits<{
   'hold-focus': []
   'refresh': []
   /** The move the outcome was asked for, now that it has one. */
-  'resume': [stateKey: string]
+  'resume': [move: StateMove]
   'tick': [itemId: string, done: boolean]
 }>()
 
@@ -333,7 +333,7 @@ defineExpose({
       @answered="answered"
       @read-questions="readQuestions"
       @refresh="emit('refresh')"
-      @resume="(stateKey) => emit('resume', stateKey)"
+      @resume="(move) => emit('resume', move)"
     >
       <template #executor><slot name="executor" /></template>
     </InspectorDiscussion>

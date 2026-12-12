@@ -835,6 +835,18 @@ export const en = {
       reply: 'reply',
       resolution: 'decision',
     },
+    stateMove: {
+      question: 'Move to “{state}”?',
+      submit: 'Move',
+      to_check: {
+        label: 'What should the owner check?',
+        missing: 'Enter what the owner should check.',
+      },
+      reason: {
+        label: 'External reason for blocking',
+        missing: 'Enter the external reason for blocking.',
+      },
+    },
     refusal: {
       transition: 'Moving to “{state}” was refused',
       claim: 'The claim was refused',
@@ -852,7 +864,7 @@ export const en = {
         summary: 'There is no closing summary: say what was done and what comes next.',
         checklist: 'Some conditions are still open.',
         executor: 'The work has no executor.',
-        blocker: 'Blocking needs a blocking task or a reason.',
+        blocker: 'Moving to Blocked requires an external reason.',
         transition: 'The workflow has no such transition.',
       },
       action: {

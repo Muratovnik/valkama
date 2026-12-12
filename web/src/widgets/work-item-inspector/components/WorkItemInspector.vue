@@ -134,6 +134,7 @@ const props = defineProps<{
    */
   spaceReading?: boolean
   timing?: WorkItemBrief['timing']
+  transitionRequest?: string | null
   triageFocus?: boolean
   triageQueue?: readonly string[] | null
 }>()
@@ -149,6 +150,7 @@ const emit = defineEmits<{
   'open': [reference: string, from: InspectorReturn]
   /** The address's order has reached this card and is spent, whatever it finds. */
   'question-taken': []
+  'transition-request-taken': []
   'triage-next': [reference: string | null]
 }>()
 
@@ -258,6 +260,18 @@ const {
   writable: () => props.writable,
 })
 
+watch(
+  [() => props.transitionRequest, () => props.workflow, () => props.writable, facts, busy],
+  ([state, workflow, writable, row, writing]) => {
+    if (!state || !workflow || !row || !writable || writing) return
+    const accepted = row.requestMove(state)
+    if (accepted === undefined) return
+    if (!accepted) writeError.value = t('workItem.refusal.guard.transition')
+    emit('transition-request-taken')
+  },
+  { flush: 'post' },
+)
+
 // Read for an item the read found, again on every refresh, while the card offers it.
 const { running, submitLaunch, submitStop } = useInspectorExecution({
   busy,
@@ -295,7 +309,11 @@ const { capture, holding, relationsOpened } = useInspectorReturn({
 })
 
 /** Open another card from this one, after the draft guard, saying where this one was left. */
-const openFrom = (to: string) => void leave(() => emit('open', to, capture(to)))
+const openFrom = (to: string, before?: () => void) =>
+  void leave(() => {
+    before?.()
+    emit('open', to, capture(to))
+  })
 
 const title = computed(() => item.value?.title || props.reference)
 const target = computed(() => inspectorTarget(props))
@@ -563,7 +581,7 @@ defineExpose({ close, openFrom })
               @cancel-watch="cancelWatch"
               @hold-focus="frame?.holdFocus"
               @refresh="load"
-              @resume="(state) => changeFacts({ state })"
+              @resume="({ key, to_check, reason }) => changeFacts({ state: key, to_check, reason })"
               @tick="tick"
             >
               <template #executor>

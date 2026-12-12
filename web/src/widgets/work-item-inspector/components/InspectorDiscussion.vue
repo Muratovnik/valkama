@@ -75,7 +75,7 @@ const emit = defineEmits<{
   'answered': [entry: InputRequestEntry]
   'read-questions': []
   'refresh': []
-  'resume': [stateKey: string]
+  'resume': [move: StateMove]
 }>()
 const { t } = useI18n()
 const note = ref('')
@@ -221,13 +221,13 @@ function outcomeSent(move: StateMove | null) {
   held.value = null
   outcome.clear()
   oweFocus()
-  if (move) emit('resume', move.key)
+  if (move) emit('resume', move)
 }
 /** A report made the outcome answers the form's question and leaves what is written in it. */
 function reportSelected(move: StateMove | null) {
   stepAside()
   oweFocus()
-  if (move) emit('resume', move.key)
+  if (move) emit('resume', move)
 }
 function publishOutcome() {
   if (!props.writable) return

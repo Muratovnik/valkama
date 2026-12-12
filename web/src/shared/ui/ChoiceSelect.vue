@@ -14,7 +14,7 @@
  * Reka, the button took no focus and the arrows passed the option by, so the keyboard never read
  * either hint.
  */
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 
 import {
   SelectContent,
@@ -87,6 +87,7 @@ const chevronSize = computed(() => (props.size === 'heading' ? 14 : 18))
 const open = ref(false)
 const query = ref('')
 const searchInput = ref<HTMLInputElement | null>(null)
+const trigger = useTemplateRef<InstanceType<typeof SelectTrigger>>('trigger')
 const codec = computed(() => choiceValueCodec(props.options))
 const selected = computed(() => props.options.find((option) => option.value === props.modelValue))
 // Null rather than undefined when no option is chosen. Reka decides once, at
@@ -135,8 +136,10 @@ function updateOpen(value: boolean) {
   if (props.searchable) void nextTick(() => placeFocus(searchInput.value))
 }
 
-/** Opens the list, for a host whose own action asks for this choice to be made. */
-defineExpose({ show: () => updateOpen(true) })
+defineExpose({
+  focusTrigger: () => placeFocus(trigger.value?.$el as HTMLElement | undefined),
+  show: () => updateOpen(true),
+})
 </script>
 
 <template>
@@ -151,6 +154,7 @@ defineExpose({ show: () => updateOpen(true) })
       @update:open="updateOpen"
     >
       <SelectTrigger
+        ref="trigger"
         v-tooltip.name="bareName"
         class="choice-trigger"
         :class="{ 'has-icon': selected?.icon }"

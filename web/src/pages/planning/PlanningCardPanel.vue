@@ -18,7 +18,7 @@
  * its drafts or to open another through, so the panel closes at once and leaves an opening to the
  * host.
  */
-import { computed, useTemplateRef } from 'vue'
+import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 
 import type { PlanningCardTrail } from '@/pages/planning/composables/usePlanningCardTrail.ts'
 import PlanningCardDrawer from '@/pages/planning/PlanningCardDrawer.vue'
@@ -86,14 +86,37 @@ const close = () => (inspector.value?.close ? inspector.value.close() : props.tr
  * and its Back. False while no card is on show or its code is still on its way, and the host
  * opens it itself.
  */
-function openFrom(reference: string): boolean {
+function openFrom(reference: string, before?: () => void): boolean {
   const departure = inspector.value?.openFrom
   if (!departure) return false
-  if (reference !== props.card?.reference) departure(reference)
+  if (reference === props.card?.reference) before?.()
+  else departure(reference, before)
   return true
 }
 
-defineExpose({ close, openFrom })
+const transitionRequest = shallowRef<{ reference: string; state: string } | null>(null)
+const requestedState = computed(() => {
+  const pending = transitionRequest.value
+  return pending?.reference === props.card?.reference ? pending?.state : null
+})
+watch(
+  () => props.card?.reference,
+  (reference) => {
+    if (reference !== transitionRequest.value?.reference) transitionRequest.value = null
+  },
+)
+
+function requestMove(move: { reference: string; state: string }) {
+  const request = () => {
+    transitionRequest.value = move
+  }
+  if (!openFrom(move.reference, request)) {
+    request()
+    props.trail.openItem(move.reference)
+  }
+}
+
+defineExpose({ close, openFrom, requestMove })
 </script>
 
 <template>
@@ -127,7 +150,9 @@ defineExpose({ close, openFrom })
       :question-asked="card.questionAsked"
       :triage-queue="card.triageQueue"
       :triage-focus="card.triageFocus"
+      :transition-request="requestedState"
       @triage-next="card.onTriageNext"
+      @transition-request-taken="transitionRequest = null"
       @back="trail.goBack"
       @changed="card.onChanged"
       @chain="card.onChain"

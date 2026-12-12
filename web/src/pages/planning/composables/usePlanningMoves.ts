@@ -4,6 +4,8 @@ import type { Ref } from 'vue'
 import { placeLocally } from '@/widgets/work-item-views/utils/boardOrder.ts'
 import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 
+import { stateMovePrompt } from '@/entities/work-item/utils/stateMovePrompt.ts'
+
 import { transitionWorkItem } from '@/shared/api/planningApi.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
 
@@ -14,6 +16,7 @@ interface MoveOptions {
   notice: (message: string) => void
   /** Read the space again; resolves once the read has landed or failed. */
   reload: () => Promise<void>
+  requestMove: (move: BoardMove) => void
   /** Why no move can be sent from here at all, or null when one can. */
   unwritable: () => string | null
 }
@@ -76,6 +79,17 @@ export function usePlanningMoves(options: MoveOptions) {
     const refusal = options.unwritable()
     if (refusal !== null) {
       options.notice(refusal)
+      return
+    }
+    const current = model.value
+    const item = current?.work_items.find((entry) => entry.reference === move.reference)
+    const target = current?.workflow?.states.find((state) => state.key === move.state)
+    if (
+      item &&
+      item.state?.key !== target?.key &&
+      stateMovePrompt(item.state?.category, target?.category)
+    ) {
+      options.requestMove(move)
       return
     }
     pending.value = [...pending.value, move]

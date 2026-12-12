@@ -492,6 +492,7 @@ const setView = (mode: PlanningViewMode) => emit('state', { ...props.route.state
 const { model: shownModel, place: placeItem } = usePlanningMoves({
   model,
   notice: (message) => emit('notice', message),
+  requestMove: (move) => panel.value?.requestMove(move),
   reload: loadPlanning,
   unwritable: () => (writable.value ? null : t('platform.coreWrites.primaryOwnerRequired')),
 })

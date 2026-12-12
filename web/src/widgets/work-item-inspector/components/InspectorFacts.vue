@@ -90,6 +90,9 @@ const emit = defineEmits<{
   usage: []
 }>()
 
+const stateRow = ref<InstanceType<typeof InspectorStateRow>[]>([])
+const requestMove = (state: string) => stateRow.value[0]?.requestMove(state)
+
 /**
  * The facts that stand as rows, in the one order every surface reads an item's facets
  * (`FACET_ORDER`), as the new-task form asks for them: the template draws each row and never
@@ -179,7 +182,7 @@ function when(value: string): string {
 
 const filterLabel = (label: string) => emit('filter', { facet: 'labels', value: label })
 
-defineExpose({ actionCell })
+defineExpose({ actionCell, requestMove })
 </script>
 
 <template>
@@ -191,6 +194,7 @@ defineExpose({ actionCell })
     >
       <InspectorStateRow
         v-if="facet === 'state'"
+        ref="stateRow"
         :asking="asking"
         :busy="busy"
         :item="item"

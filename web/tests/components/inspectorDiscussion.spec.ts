@@ -175,7 +175,7 @@ describe('task description and discussion', () => {
       expected_revision: 4,
     })
     expect(reread).toHaveBeenCalledTimes(1)
-    expect(wrapper.emitted('resume')).toEqual([['done']])
+    expect(wrapper.emitted('resume')).toEqual([[{ key: 'done', name: 'Done' }]])
     // The form has answered its question, and the comment is back.
     expect(wrapper.find('textarea[aria-label="What was done"]').exists()).toBe(false)
     expect(wrapper.find('textarea[aria-label="Comment"]').exists()).toBe(true)
@@ -236,7 +236,7 @@ describe('task description and discussion', () => {
     vi.mocked(selectWorkItemSummary).mockResolvedValueOnce(item)
     await getButton(wrapper, 'Make task outcome').trigger('click')
     await flushPromises()
-    expect(wrapper.emitted('resume')).toEqual([['done']])
+    expect(wrapper.emitted('resume')).toEqual([[{ key: 'done', name: 'Done' }]])
     expect(wrapper.find('textarea[aria-label="What was done"]').exists()).toBe(false)
   })
 

@@ -11,7 +11,7 @@ import { usePlanningMoves } from '@/pages/planning/composables/usePlanningMoves.
 import { transitionWorkItem } from '@/shared/api/planningApi.ts'
 import type { PlanningReadModel, WorkItem } from '@/shared/api/planningModel.ts'
 
-import { boardItem, boardState, boardWorkflow, references } from './fixtures/board.ts'
+import { boardId, boardItem, boardState, boardWorkflow, references } from './fixtures/board.ts'
 import type { BoardStateKey } from './fixtures/board.ts'
 import { deferred, workItemFixture } from './fixtures/workItem.ts'
 
@@ -41,8 +41,15 @@ function setUp(unwritable: string | null = null) {
   const notice = vi.fn<(message: string) => void>()
   const read = deferred<void>()
   const reload = vi.fn(() => read.promise)
-  const moves = usePlanningMoves({ model, notice, reload, unwritable: () => unwritable })
-  return { model, moves, notice, read, reload }
+  const requestMove = vi.fn<(move: { reference: string; state: string }) => void>()
+  const moves = usePlanningMoves({
+    model,
+    notice,
+    reload,
+    requestMove,
+    unwritable: () => unwritable,
+  })
+  return { model, moves, notice, read, reload, requestMove }
 }
 
 const drawn = (moves: ReturnType<typeof setUp>['moves']) =>
@@ -51,6 +58,31 @@ const drawn = (moves: ReturnType<typeof setUp>['moves']) =>
 afterEach(() => vi.resetAllMocks())
 
 describe('a move from the board', () => {
+  it.each(['review', 'blocked', 'deferred', 'cancelled'] as const)(
+    'hands %s to the card for required input, leaving the board unchanged',
+    (category) => {
+      const { model, moves, reload, requestMove } = setUp()
+      const target = {
+        state_id: boardId(905),
+        key: 'checks',
+        name: 'Checks',
+        category,
+        position: 4,
+        is_terminal: category === 'cancelled',
+      }
+      model.value = {
+        ...model.value,
+        workflow: { ...boardWorkflow, states: [...boardWorkflow.states, target] },
+      }
+      const request = { reference: 'MAIN-1', state: target.key }
+      moves.place(request)
+      expect(requestMove).toHaveBeenCalledExactlyOnceWith(request)
+      expect(moves.model.value).toBe(model.value)
+      expect(transition).not.toHaveBeenCalled()
+      expect(reload).not.toHaveBeenCalled()
+    },
+  )
+
   it('is a transition naming only the state, drawn last there until the next read', async () => {
     transition.mockResolvedValue(answer(2, 'todo'))
     const { moves, read, reload } = setUp()

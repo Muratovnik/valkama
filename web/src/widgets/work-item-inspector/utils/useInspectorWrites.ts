@@ -33,14 +33,21 @@ import { isWebAuthor } from '@/shared/api/webAuthor.ts'
 import { holderName } from '@/shared/lib/actor.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 
+interface TransitionFields {
+  reason?: string
+  to_check?: string
+}
+
+type TransitionChange = { state: string } & TransitionFields
+
 /** A move between states, by the key the server takes and the name a reader knows. */
-export interface StateMove {
+export interface StateMove extends TransitionFields {
   key: string
   name: string
 }
 
 /** What the card's head changes in place: the state, by its key, the priority or the labels. */
-export type FactChange = { state: string } | { priority: string } | { labels: string[] }
+export type FactChange = TransitionChange | { priority: string } | { labels: string[] }
 
 /** A refused write as the card shows it: what was refused, why, and any override on offer. */
 export interface RefusalNotice {
@@ -53,6 +60,14 @@ export interface RefusalNotice {
   /** The move that was refused, for a guard whose answer carries it on. */
   move?: StateMove
 }
+
+const OVERRIDABLE_TRANSITION_GUARDS = new Set([
+  'transition',
+  'checklist',
+  'previous_holder',
+  'summary',
+  'person_spoke',
+])
 
 /** How a write is named if it is refused, and how it is carried through if overriding is allowed. */
 interface WriteContext {
@@ -106,7 +121,12 @@ export function useInspectorWrites(options: {
       // Re-read either way: whatever refused the write — a holder who arrived
       // first, a revision someone else wrote — is then what the head shows.
       void options.load()
-      const override = context?.force?.overrides === refusal.code ? context.force : undefined
+      const canForce =
+        context?.force?.overrides === refusal.code &&
+        (!context.move ||
+          (refusal.guards.length > 0 &&
+            refusal.guards.every((guard) => OVERRIDABLE_TRANSITION_GUARDS.has(guard))))
+      const override = canForce ? context.force : undefined
       notice.value = {
         title:
           refusal.code === 'revision_conflict'
@@ -154,19 +174,20 @@ export function useInspectorWrites(options: {
     })
   }
 
-  function moveTo(stateKey: string) {
+  function moveTo(change: TransitionChange) {
+    const { state: stateKey, ...fields } = change
     if (!stateKey) return
     const id = options.reference()
     const target = options.workflow()?.states.find((entry) => entry.key === stateKey)
     const state = target ? nameOf(target) : stateKey
-    void write(() => transitionWorkItem({ id, state: stateKey }), {
+    void write(() => transitionWorkItem({ id, ...change }), {
       title: t('workItem.refusal.transition', { state }),
-      move: { key: stateKey, name: state },
+      move: { key: stateKey, name: state, ...fields },
       force: {
         label: t('workItem.refusal.force.transition'),
         overrides: 'workflow_guard',
         question: t('workItem.refusal.force.transitionQuestion', { state }),
-        run: () => transitionWorkItem({ id, state: stateKey, force: true }),
+        run: () => transitionWorkItem({ id, ...change, force: true }),
       },
     })
   }
@@ -211,7 +232,7 @@ export function useInspectorWrites(options: {
 
   function changeFacts(change: FactChange) {
     if ('state' in change) {
-      moveTo(change.state)
+      moveTo(change)
       return
     }
     const item = options.item.value
