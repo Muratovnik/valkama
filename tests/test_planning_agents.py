@@ -487,6 +487,7 @@ class RowFactsTests(AgentsCase):
         ticks = iter([0, 1, 2])
 
         def wait(*, timeout: float) -> None:
+            self.assertGreater(timeout, 0, "A quiet stream must wait between file checks")
             tick = next(ticks, None)
             if tick is None:
                 raise BrokenPipeError

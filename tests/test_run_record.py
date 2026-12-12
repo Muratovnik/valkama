@@ -966,6 +966,22 @@ class RefusedBeforeStartTests(unittest.TestCase):
         gate = f"heavy-gate: no room for valkama:browser-suite: {lines[0].split(': ', 1)[1]}"
         self.assertEqual(gate, run_record.refused_before_start(code, gate.encode()))
 
+    def test_current_npm_preambles_still_identify_an_interrupted_queue_wait(self) -> None:
+        scripts = json.loads((ROOT / "web/package.json").read_text(encoding="utf-8"))["scripts"]
+        for script, kind in (
+            ("test:browser:allowed", "browser-suite"),
+            ("test:unit", "vitest-suite"),
+        ):
+            with self.subTest(script=script):
+                header = f"> {script}\n> {scripts[script]} --workers=10\n\n"
+                wait = f"heavy-gate: waiting for room for valkama:{kind} (1 min 2 s so far): busy"
+                log = (header + wait).encode()
+                self.assertEqual(wait, run_record.refused_before_start(0xFFFFFFFF, log))
+                for extra in ("Running 2 tests\n", "installation failed\n"):
+                    self.assertIsNone(
+                        run_record.refused_before_start(-1, (header + extra + wait).encode())
+                    )
+
     def test_a_wait_line_is_not_a_queued_cancellation_on_an_ordinary_exit(self) -> None:
         line = b"heavy-gate: waiting for room for valkama:browser-suite (4 s so far): memory"
         for code in (0, 1, 2, 75, 127):
