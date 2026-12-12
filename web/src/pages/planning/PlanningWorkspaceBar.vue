@@ -317,23 +317,23 @@ defineExpose({ focusField })
           ></template
         >
       </p>
-      <VMenu
-        v-if="columnEntries.length"
-        class="workspace-columns"
-        size="compact"
-        icon="layout-dashboard"
-        :label="t('workItem.viewMenu.columns')"
-        :entries="columnEntries"
-        words
-      />
-      <VMenu
-        class="workspace-commands"
-        size="compact"
-        icon="more"
-        :label="t('workItem.viewMenu.commands')"
-        :entries="commands"
-        words
-      />
+      <div class="workspace-commands">
+        <VMenu
+          v-if="columnEntries.length"
+          size="compact"
+          icon="layout-dashboard"
+          :label="t('workItem.viewMenu.columns')"
+          :entries="columnEntries"
+          words
+        />
+        <VMenu
+          size="compact"
+          icon="more"
+          :label="t('workItem.viewMenu.commands')"
+          :entries="commands"
+          words
+        />
+      </div>
       <p
         v-if="!stored"
         class="workspace-left-out"
@@ -407,6 +407,10 @@ defineExpose({ focusField })
 }
 
 .workspace-commands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
   margin-inline-start: auto;
 }
 
@@ -519,7 +523,6 @@ defineExpose({ focusField })
     min-block-size: var(--size-control-inline);
   }
 
-  .workspace-columns,
   .workspace-commands {
     order: 2;
   }
