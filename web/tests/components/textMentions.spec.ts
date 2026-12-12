@@ -22,7 +22,7 @@ import { messages } from '@/shared/i18n/index.ts'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import type { EditorSuggestion } from '@/shared/ui/MarkdownEditor.vue'
 
-import { workItemFixture as record } from '../fixtures/workItem.ts'
+import { getButton, workItemFixture as record } from '../fixtures/workItem.ts'
 
 /** The card read again after a write. */
 const reread = () => Promise.resolve()
@@ -63,7 +63,7 @@ describe('the description editor', () => {
       props: { reread, item, writable: true },
       global: global(),
     })
-    await wrapper.get('button').trigger('click')
+    await getButton(wrapper, 'Edit description').trigger('click')
     choose(wrapper, 'Description', 'MAIN-7')
     await wrapper.get('textarea').setValue('Old words. Ask MAIN-7, see MAIN-8')
     vi.mocked(updateWorkItemDescription).mockResolvedValueOnce(item)
@@ -76,7 +76,7 @@ describe('the description editor', () => {
       mentions: ['MAIN-7'],
     })
     // Saved, the choice is spent: the same words saved again choose nothing.
-    await wrapper.get('button').trigger('click')
+    await getButton(wrapper, 'Edit description').trigger('click')
     await wrapper.get('textarea').setValue('Old words. Ask MAIN-7, see MAIN-8 again')
     vi.mocked(updateWorkItemDescription).mockResolvedValueOnce(item)
     await wrapper.get('form').trigger('submit')
@@ -90,15 +90,12 @@ describe('the description editor', () => {
       props: { reread, item, writable: true },
       global: global(),
     })
-    await wrapper.get('button').trigger('click')
+    await getButton(wrapper, 'Edit description').trigger('click')
     choose(wrapper, 'Description', 'MAIN-7')
     await wrapper.get('textarea').setValue('Ask MAIN-7')
-    await wrapper
-      .findAll('button')
-      .find((button) => button.text() === 'Cancel')
-      ?.trigger('click')
+    await getButton(wrapper, 'Cancel').trigger('click')
     // Opened again, only what is chosen this time is told.
-    await wrapper.get('button').trigger('click')
+    await getButton(wrapper, 'Edit description').trigger('click')
     choose(wrapper, 'Description', 'MAIN-9')
     await wrapper.get('textarea').setValue('Ask MAIN-7 and MAIN-9')
     vi.mocked(updateWorkItemDescription).mockResolvedValueOnce(item)

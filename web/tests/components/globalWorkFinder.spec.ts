@@ -319,9 +319,14 @@ describe('global task finder', () => {
     await search(wrapper)
     expect(wrapper.text()).toContain('The search could not finish.')
     expect(wrapper.text()).not.toContain('C:/private')
-    await wrapper.get('button.button').trigger('click')
+    const retry = wrapper.get('button.finder-retry')
+    expect(retry.text()).toBe('Retry search')
+    await retry.trigger('click')
     await vi.advanceTimersByTimeAsync(251)
     await flushPromises()
+    const calls = vi.mocked(searchGlobalPlanningWorkItems).mock.calls
+    expect(calls).toHaveLength(2)
+    expect(calls[1]?.[0]).toEqual(calls[0]?.[0])
     expect(wrapper.findAll('[role="option"]')).toHaveLength(1)
   })
 
