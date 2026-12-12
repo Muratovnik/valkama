@@ -195,8 +195,14 @@ export const en = {
     reconnecting: 'Reconnecting',
   },
   refresh: {
-    title: 'Refresh boards, activity, and the current view now',
-    done: 'Board data refreshed',
+    title: 'Refresh workspace context and available data in the current view',
+    done: {
+      analytics: 'Refreshed workspace context, usage, context composition and quota.',
+      context: 'Workspace context refreshed.',
+      view: 'Workspace context and the current view refreshed.',
+    },
+    surfaceFailed:
+      'Workspace context refreshed. The report could not be refreshed. Use Refresh on the report to retry.',
   },
   composer: {
     cancel: 'Cancel',

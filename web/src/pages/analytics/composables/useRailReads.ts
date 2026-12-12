@@ -109,7 +109,7 @@ export function useRailReads(options: {
       shownFor = {}
       anew.value = false
       failed.value = false
-      return
+      return null
     }
     const held = reads.value
     /** The figures a tile keeps if its read fails: those it shows of this same view. */
@@ -122,6 +122,7 @@ export function useRailReads(options: {
     reads.value = Object.fromEntries(dimensions.map((one) => [one, waiting(held[one])]))
     const asking = filters.value
     let kept = false
+    let anyFailed = false
     await Promise.all(
       dimensions.map(async (dimension) => {
         const keeping = keeps(dimension)
@@ -136,14 +137,16 @@ export function useRailReads(options: {
           settle(dimension, { status: 'ready', usage, refreshing: false })
         } catch {
           if (signal.aborted) return
+          anyFailed = true
           kept ||= Boolean(keeping)
           settle(dimension, keeping ? { ...keeping, refreshing: false } : { status: 'failed' })
         }
       }),
     )
-    if (signal.aborted) return
+    if (signal.aborted) return null
     anew.value = false
     failed.value = kept
+    return !anyFailed
   }
 
   watch(asked, () => void read(), { immediate: true })

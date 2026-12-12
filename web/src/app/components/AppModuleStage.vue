@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
+import type { SurfaceRefresh } from '@/app/composables/usePlatformLiveFeed.ts'
 import { analyticsView, decisionsView, settingsView, volumesView } from '@/app/moduleViews.ts'
 
 import PlanningCardOverlay from '@/pages/planning/PlanningCardOverlay.vue'
@@ -64,13 +65,17 @@ const cardOverlay = ref<InstanceType<typeof PlanningCardOverlay> | null>(null)
 const analyticsSurface = ref<InstanceType<typeof AnalyticsView> | null>(null)
 const decisionsSurface = ref<InstanceType<typeof DecisionsView> | null>(null)
 const volumesSurface = ref<InstanceType<typeof VolumesView> | null>(null)
-async function refresh() {
-  const surface =
-    planningSurface.value ??
-    analyticsSurface.value ??
-    decisionsSurface.value ??
-    volumesSurface.value
-  await surface?.refresh()
+async function refresh(): Promise<SurfaceRefresh> {
+  if (planningSurface.value) {
+    await planningSurface.value.refresh()
+    return 'view'
+  }
+  const analytics = analyticsSurface.value
+  const refreshed = await (analytics ?? decisionsSurface.value ?? volumesSurface.value)?.refresh()
+  // Settings has separate read and write lifetimes on each tab. Leave its editor mounted.
+  if (refreshed === false) return 'failed'
+  if (!refreshed) return 'context'
+  return analytics ? 'analytics' : 'view'
 }
 function stateValue(key: string, fallback = '') {
   return String(props.route.state?.[key] ?? fallback)

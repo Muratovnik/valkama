@@ -207,7 +207,12 @@ const scopeWords = provideScopeWords({
   title: () => props.projectTitle ?? null,
 })
 /** Whether the view's read failed with nothing to show, which the panel says. */
-const readFailed = computed(() => read.state.value.status === 'error')
+const readFailed = computed(
+  () =>
+    read.state.value.status === 'error' ||
+    context.read.value.status === 'failed' ||
+    (context.read.value.status === 'ready' && context.read.value.failedAgain),
+)
 
 /** The dimensions a person filters on: at a project's scope its project is already chosen. */
 const filterDimensions = computed<UsageDimension[]>(() =>
@@ -394,16 +399,22 @@ const detail = useDetail({
  * itself on its own interval whatever the period (`useQuotaRead`), so a live period's read again
  * leaves it out rather than read it a second time and cut its own read short.
  */
-function readAgain() {
+async function readAgain() {
   shared.renew()
   places.renew()
   refreshes.value += 1
-  return Promise.all([read.retry(), refreshTiles(), context.refresh()])
+  const results = await Promise.all([
+    read.refresh(offered.value),
+    refreshTiles(),
+    context.refresh(),
+  ])
+  return results.includes(false) ? false : results.every(Boolean) || null
 }
 
 /** The bar's refresh also reads the quota. */
-function refresh() {
-  return Promise.all([readAgain(), quota.refresh()])
+async function refresh() {
+  const [usage, quotas] = await Promise.all([readAgain(), quota.refresh()])
+  return usage === false || quotas === false ? false : usage && quotas
 }
 
 /**

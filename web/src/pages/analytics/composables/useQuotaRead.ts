@@ -55,14 +55,16 @@ export function useQuotaRead(options: {
       // `getTimezoneOffset` counts west of UTC as positive; the read counts east.
       const from = options.from()
       const quota = await fetchQuota(-new Date().getTimezoneOffset(), controller.signal, from)
-      if (controller.signal.aborted) return
+      if (controller.signal.aborted) return null
       read.value = { status: 'ready', quota, from, refreshing: false, failedAgain: false }
+      return true
     } catch {
-      if (controller.signal.aborted) return
+      if (controller.signal.aborted) return null
       read.value =
         held.status === 'ready'
           ? { ...held, refreshing: false, failedAgain: true }
           : { status: 'failed' }
+      return false
     } finally {
       if (reading === controller) live.restart()
     }

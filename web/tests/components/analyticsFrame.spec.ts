@@ -19,6 +19,7 @@ import { USAGE_DIMENSIONS } from '@/shared/api/analyticsApi.ts'
 
 import { momentAt, serveUsage, task, value } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
+import { quotaAnswer, quotaAt } from '../fixtures/quota.ts'
 import { menuRows, openDimension, openFilter } from '../support/analyticsFilter.ts'
 import { mountAnalytics, stubAnalyticsReads } from '../support/analyticsReads.ts'
 
@@ -340,6 +341,46 @@ describe('the bar', () => {
     await openDimension(page, 'Model')
     expect(reads.grouped('model')).toHaveLength(1)
     expect(menuRows(page)).toEqual(['Unknown', 'model-a', 'model-b'])
+  })
+
+  it('updates the already-read filter choices, keeping the previous choices if refresh fails', async () => {
+    let world = WORLD
+    let failing = false
+    const reads = stubAnalyticsReads(
+      (query) =>
+        failing && query.get('group_by') === 'model' && !query.has('model')
+          ? { status: 503 }
+          : serveUsage(world, query),
+      () => quotaAnswer(quotaAt(NOW)),
+    )
+    const page = await mountAnalytics({
+      routeState: { by: 'work_item', filters: JSON.stringify({ model: ['model-a'] }) },
+    })
+    await openDimension(page, 'Model')
+    await flushPromises()
+    expect(menuRows(page)).toEqual(['Unknown', 'model-a', 'model-b'])
+    const before = reads.contextAsked.length
+    const refreshNotice = () => page.find('.refresh-failed:not(.refresh-failed-held)')
+    expect(refreshNotice().exists()).toBe(false)
+
+    failing = true
+    expect(await page.vm.refresh()).toBe(false)
+    expect(menuRows(page)).toEqual(['Unknown', 'model-a', 'model-b'])
+    expect(refreshNotice().text()).toContain('Could not refresh')
+
+    failing = false
+    world = [
+      ...WORLD,
+      {
+        at: new Date(2026, 10, 9, 12),
+        group: { work_item: task(3, 'Three'), model: value('model-c') },
+        spend: { seconds: 3600 },
+      },
+    ]
+    expect(await page.vm.refresh()).toBe(true)
+    expect(menuRows(page)).toEqual(['Unknown', 'model-a', 'model-b', 'model-c'])
+    expect(reads.contextAsked).toHaveLength(before + 2)
+    expect(refreshNotice().exists()).toBe(false)
   })
 
   it('says how old the newest record is, and reads the figures again', async () => {

@@ -161,6 +161,8 @@ export function useUsageRead(options: {
   /** The moment the shown answer was asked at, which says which day is not over yet. */
   const askedAt = shallowRef<Date>(now())
   const filterValues = ref<Partial<Record<UsageDimension, FilterValues>>>({})
+  const offersFailed = ref(new Set<UsageDimension>())
+  const offersReading = new Set<UsageDimension>()
   const accounts = shallowRef<AccountsRead>('loading')
   /** The filters the shown answer was read with, its scope's project among them. */
   const readWith = shallowRef<UsageFilters>({})
@@ -195,7 +197,10 @@ export function useUsageRead(options: {
   const partFailed = providePanelParts()
   providePanelStanding({
     anew,
-    failed: computed(() => refreshFailed.value || lateFailed.value || partFailed.value),
+    failed: computed(
+      () =>
+        refreshFailed.value || lateFailed.value || partFailed.value || offersFailed.value.size > 0,
+    ),
   })
 
   /** The scope's own filter: its project, or nothing at the top. */
@@ -304,7 +309,7 @@ export function useUsageRead(options: {
       shownFor = null
       anew.value = false
       state.value = uiEmpty('analytics.period.choose')
-      return
+      return null
     }
     standWhileRead(shown, refresh)
     const by = breakdownOf(view)
@@ -318,13 +323,14 @@ export function useUsageRead(options: {
     try {
       usage = compared(await asking, askingBefore ? await askingBefore : undefined)
     } catch {
-      if (!signal.aborted) fail(kept)
-      return
+      if (signal.aborted) return null
+      fail(kept)
+      return false
     }
-    if (signal.aborted) return
+    if (signal.aborted) return null
     if (kept && losesComparison(kept, usage)) {
       fail(kept)
-      return
+      return false
     }
     options.places.take([by], usage, askedWith)
     const answer = {
@@ -336,6 +342,7 @@ export function useUsageRead(options: {
     }
     const showing = refresh ? showRefreshed : showNew
     await showing(usage, askingAccounts, answer, { kept, overview: view.by === OVERVIEW, signal })
+    return signal.aborted ? null : !refreshFailed.value && !lateFailed.value
   }
 
   /** Shows `usage` as the answer `answer` names, beside the accounts read with it. */
@@ -406,44 +413,76 @@ export function useUsageRead(options: {
    * What each filter can offer, read for the dimensions asked and not yet read, or whose read
    * failed: the whole period within the scope, without the page's filters, so a value chosen does
    * not take its neighbours away. A new period or scope drops what was offered for the last one.
+   * For the same view a refresh keeps the last choices usable until new ones arrive.
    */
-  async function offer(dimensions: readonly UsageDimension[]) {
+  async function offer(dimensions: readonly UsageDimension[], refresh = false) {
     if (offered !== offeredFor.value) {
-      offering?.abort()
-      offering = null
       filterValues.value = {}
+      offersFailed.value.clear()
       offered = offeredFor.value
+      resetOffers()
     }
+    if (refresh) resetOffers()
+
     const period = bounds.value
-    const missing = dimensions.filter((dimension) => {
+    if (!period) return null
+
+    const needed = dimensions.filter((dimension) => {
       const held = filterValues.value[dimension]
-      return !held || held === 'failed'
+      return (
+        !offersReading.has(dimension) &&
+        (refresh || !Array.isArray(held) || offersFailed.value.has(dimension))
+      )
     })
-    if (!period || !missing.length) return
+    if (!needed.length) return true
     offering ??= new AbortController()
     const { signal } = offering
-    for (const dimension of missing) filterValues.value[dimension] = 'loading'
-    await Promise.all(
-      missing.map(async (dimension) => {
+    const scopeForOffer = scope.value
+    const results = await Promise.all(
+      needed.map(async (dimension) => {
+        offersReading.add(dimension)
+        const previous = filterValues.value[dimension]
+        if (!Array.isArray(previous)) filterValues.value[dimension] = 'loading'
         try {
           const usage = await ask(
-            { ...period, groupBy: [dimension], filters: scope.value, compare: false },
+            { ...period, groupBy: [dimension], filters: scopeForOffer, compare: false },
             signal,
           )
-          if (signal.aborted) return
+          if (signal.aborted) return null
           filterValues.value[dimension] = usage.rows
-          options.places.take([dimension], usage, scope.value)
+          offersFailed.value.delete(dimension)
+          options.places.take([dimension], usage, scopeForOffer)
+          return true
         } catch {
-          if (!signal.aborted) filterValues.value[dimension] = 'failed'
+          if (signal.aborted) return null
+          if (Array.isArray(previous)) offersFailed.value.add(dimension)
+          else filterValues.value[dimension] = 'failed'
+          return false
+        } finally {
+          if (!signal.aborted) offersReading.delete(dimension)
         }
       }),
     )
+    return signal.aborted ? null : results.every(Boolean)
+  }
+
+  function resetOffers() {
+    offering?.abort()
+    offering = null
+    offersReading.clear()
   }
 
   /** The dimensions a filter is set on, whose values have to be named on the page. */
   const filtered = computed(() =>
     USAGE_DIMENSIONS.filter((dimension) => options.view().filters[dimension]?.length),
   )
+
+  async function refresh(dimensions: readonly UsageDimension[]) {
+    const refreshed = await read()
+    if (!refreshed) return refreshed
+    const known = USAGE_DIMENSIONS.filter((dimension) => filterValues.value[dimension])
+    return offer([...new Set([...known, ...filtered.value, ...dimensions])], true)
+  }
 
   watch(asked, () => void read().then(() => offer(filtered.value)), { immediate: true })
   onScopeDispose(() => {
@@ -460,6 +499,7 @@ export function useUsageRead(options: {
     lastEventAt,
     offer,
     readWith,
+    refresh,
     retry: read,
     state,
   }

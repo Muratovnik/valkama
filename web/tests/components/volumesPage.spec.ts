@@ -10,6 +10,8 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import VolumesView from '@/pages/volumes/VolumesView.vue'
+
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 
@@ -56,6 +58,29 @@ function goalOfTwoStages() {
     children: [first, second],
   })
 }
+
+it('reports a failed refresh to the shell while keeping the last data available', async () => {
+  let failing = false
+  let active = 4
+  const page = mountPage(
+    volumesDouble(() => {
+      if (failing) throw new Error('volumes unavailable')
+      return volumesAnswer({ categories: { active } })
+    }),
+  )
+  const report = page.getComponent(VolumesView)
+  await flushPromises()
+  expect(page.get('[data-number="active"] [data-part="figure"]').text()).toBe('4')
+  failing = true
+  expect(await report.vm.refresh()).toBe(false)
+  expect(page.get('[data-number="active"] [data-part="figure"]').text()).toBe('4')
+  expect(page.text()).toContain('Could not refresh.')
+
+  failing = false
+  active = 7
+  expect(await report.vm.refresh()).toBe(true)
+  expect(page.get('[data-number="active"] [data-part="figure"]').text()).toBe('7')
+})
 
 describe('the Volumes page’s goals', () => {
   it('isolates a section without losing the scope, figures or the tree', async () => {
