@@ -227,7 +227,7 @@ for (const size of SIZES) {
           return box?.x ?? Number.NaN
         }),
       )
-      expect(Math.abs(markLefts[0] - markLefts[1]), JSON.stringify(markEdges)).toBeLessThanOrEqual(
+      expect(Math.abs(markLefts[0] - markLefts[1]), JSON.stringify(markLefts)).toBeLessThanOrEqual(
         1,
       )
       await record(info, `decisions edges ${tag}`, { page: edges, mark: markLefts })
@@ -351,6 +351,7 @@ for (const size of FIT_SIZES) {
           sideways: element.scrollWidth - element.clientWidth,
           cells: Math.max(...pastRows),
           headings: [...element.querySelectorAll('thead th')].map((one) => past(one)),
+          sortLabel: element.querySelector<HTMLElement>('thead')?.dataset.stackSort ?? null,
           firstLine: stacked ? Math.abs(top('.decisions-point') - at) : 0,
           cardUnder: stacked ? top('.decisions-item') - at : 1,
         }
@@ -365,10 +366,7 @@ for (const size of FIT_SIZES) {
       expect.soft(measured.cardUnder).toBeGreaterThan(0)
       // A phone's frame has no room for five columns of words.
       expect.soft(size.width >= 600 || measured.fit === 'stack', 'stacked on a phone').toBe(true)
-      await expect(frame.locator('thead')).toHaveAttribute(
-        'data-stack-sort',
-        measured.fit === 'stack' ? words.sort : null,
-      )
+      expect(measured.sortLabel).toBe(measured.fit === 'stack' ? words.sort : null)
       const date = rows.first().locator('.decisions-at')
       const marker = () => date.evaluate((node) => getComputedStyle(node, '::after').content)
       expect(await marker()).not.toBe('none')

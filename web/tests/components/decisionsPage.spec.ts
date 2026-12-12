@@ -85,7 +85,7 @@ function mountPage(
       return () =>
         h(DecisionsView, {
           ...scope,
-          eventRoute: (decision: Decision) => {
+          eventRoute: (decision: Decision): PlatformRoute => {
             const space_ref = {
               data_scope_id: '00000000-0000-4000-8000-000000000033',
               space_key: decision.item.space,
@@ -314,7 +314,9 @@ describe('the Agent decisions page', () => {
     await link.trigger('click', { button: 0 })
     expect(opened).toEqual(['MAIN-1'])
     const event = row.get('a[aria-label^="Open the decision event for MAIN-1"]')
-    const address = parsePlatformRoute(new URL(event.attributes('href'), 'http://valkama.test'))
+    const address = parsePlatformRoute(
+      new URL(event.attributes('href') ?? '', 'http://valkama.test'),
+    )
     expect(address).toMatchObject({
       module_id: 'decisions',
       state: { history_event: 'MAIN-1:2' },

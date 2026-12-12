@@ -112,7 +112,7 @@ describe('the Volumes page’s goals', () => {
   it('shows historically completed tasks and identifies a label subset', async () => {
     const distribution = { median: 1, q1: 1, q3: 1, mean: 1 }
     const parent = {
-      project: { id: 'alpha', name: 'Alpha', unknown: false, combinations: null },
+      project: { id: 'alpha', name: 'Alpha', unknown: false as const, combinations: null },
       space: null,
       kind: 'task' as const,
       agent_seconds: distribution,

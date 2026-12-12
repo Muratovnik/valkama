@@ -254,7 +254,8 @@ for (const size of SIZES) {
 
       // No word of a number is cut or broken, and the numbers never scroll sideways.
       const parts = await shortfalls(page, '[data-number] [data-part]')
-      expect(parts).toHaveLength(30)
+      // The ten labels and figures, plus the six ages the fixture supplies.
+      expect(parts).toHaveLength(26)
       expect(parts.filter((part) => part.short > 0.5)).toEqual([])
       expect(await numbersSideways(page)).toBeLessThanOrEqual(0)
       const row = page.locator('tr[data-reference="MAIN-10"]')
