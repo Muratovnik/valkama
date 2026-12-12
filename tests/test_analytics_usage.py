@@ -704,6 +704,139 @@ class ProjectTests(UsageStore):
         self.conn.commit()
 
 
+class ClientEnvironmentTests(UsageStore):
+    def setUp(self) -> None:
+        super().setUp()
+        # The live session is deliberately not the source of the run's client.
+        for session, client, surface, seconds in (
+            ("from-codex", "codex", "app", 60),
+            ("from-claude", "claude", "app", 90),
+            ("surface-only", "", "app", 20),
+            ("client-only", "codex", None, 10),
+            ("neither", "", None, 40),
+            ("recorded-other", "third:party", "terminal@wsl:Example,Test", 30),
+        ):
+            self.session(session)
+            run = self.add_run(session)
+            self.conn.execute("UPDATE usage_runs SET client = ? WHERE id = ?", (client, run))
+            self.segment(session, 0, seconds, environment=surface, organization="org-example")
+        self.segment("from-claude", 100, 145, environment="terminal@wsl:Ubuntu")
+        self.segment("from-claude", -DAY + 60, -DAY + 100, environment="app")
+
+    def period(self, **parameters: str) -> dict:
+        return self.read(**{"from": day(0), "to": day(1), **parameters})
+
+    def test_details_split_only_the_environment_dimension_and_keep_totals(self) -> None:
+        plain = self.period(group_by="environment,model", compare="true")
+        detailed = self.period(
+            group_by="environment,model", compare="true", environment_detail="client"
+        )
+        self.assertEqual(["environment", "model"], detailed["group_by"])
+        self.assertEqual(plain["total"], detailed["total"])
+        self.assertEqual(plain["comparison"]["total"], detailed["comparison"]["total"])
+        self.assertEqual(
+            {
+                ("app", 170.0),
+                (None, 50.0),
+                ("terminal@wsl:Ubuntu", 45.0),
+                ("terminal@wsl:Example,Test", 30.0),
+            },
+            {(row["group"]["environment"]["id"], row["agent_seconds"]) for row in plain["rows"]},
+        )
+        expected = {
+            ("client:codex:app", False, 60.0),
+            ("client:claude:app", False, 90.0),
+            ("client::app", False, 20.0),
+            ("client:codex:", False, 10.0),
+            (None, True, 40.0),
+            ("client:third%3Aparty:terminal@wsl:Example%2CTest", False, 30.0),
+            ("client:claude:terminal@wsl:Ubuntu", False, 45.0),
+        }
+
+        def summary(rows: list[dict]) -> set[tuple]:
+            return {
+                (
+                    row["group"]["environment"]["id"],
+                    row["group"]["environment"]["unknown"],
+                    row["agent_seconds"],
+                )
+                for row in rows
+            }
+
+        self.assertEqual(expected, summary(detailed["rows"]))
+        self.assertEqual(expected, summary(detailed["series"][0]["groups"]))
+        self.assertEqual(
+            {("client:claude:app", False, 40.0)},
+            summary(detailed["comparison"]["rows"]),
+        )
+
+    def test_pair_filters_work_without_detail_and_can_be_mixed_with_plain_surfaces(self) -> None:
+        self.assertEqual(170.0, self.period(environment="app")["total"]["agent_seconds"])
+        read = self.period(
+            environment="client:codex:app,terminal@wsl:Ubuntu", group_by="model", compare="true"
+        )
+        self.assertEqual(105.0, read["total"]["agent_seconds"])
+        self.assertEqual(0.0, read["comparison"]["total"]["agent_seconds"])
+        for value, seconds in (
+            ("client:claude:app", 90.0),
+            ("client::app", 20.0),
+            ("client:codex:", 10.0),
+            ("client:third%3Aparty:terminal@wsl:Example%2CTest", 30.0),
+            ("client:antigravity:app", 0.0),
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(seconds, self.period(environment=value)["total"]["agent_seconds"])
+        self.assertEqual(50.0, self.period(none="environment")["total"]["agent_seconds"])
+
+    def test_client_detail_combines_with_the_seat_dimension(self) -> None:
+        read = self.period(
+            group_by="seat,environment", environment_detail="client", environment="client:codex:app"
+        )
+        self.assertEqual(1, len(read["rows"]))
+        group = read["rows"][0]["group"]
+        self.assertEqual("org-example/", group["seat"]["id"])
+        self.assertEqual("client:codex:app", group["environment"]["id"])
+
+    def test_non_text_and_non_printable_clients_are_unknown(self) -> None:
+        for bad in (b"not-text", "not\x00printable"):
+            with self.subTest(bad=bad):
+                self.conn.execute(
+                    "UPDATE usage_runs SET client = ? WHERE session_id = 'from-codex'", (bad,)
+                )
+                read = self.period(
+                    group_by="environment", environment_detail="client", environment="client::app"
+                )
+                [line] = read["rows"]
+                self.assertEqual("client::app", line["group"]["environment"]["id"])
+                self.assertEqual(80.0, line["agent_seconds"])
+
+    def test_the_run_client_is_only_projected_when_needed(self) -> None:
+        statements: list[str] = []
+        self.conn.set_trace_callback(statements.append)
+        try:
+            for options, reads_client in (
+                ({"group_by": "environment", "environment": "app"}, False),
+                ({"group_by": "environment", "environment_detail": "client"}, True),
+                ({"group_by": "model", "environment": "client:codex:app"}, True),
+            ):
+                statements.clear()
+                self.period(**options)
+                [read] = [sql for sql in statements if sql.startswith("SELECT s.started_at,")]
+                self.assertEqual(reads_client, "r.client" in read)
+        finally:
+            self.conn.set_trace_callback(None)
+
+    def test_client_detail_is_only_valid_with_environment_grouping(self) -> None:
+        for query in (
+            {"group_by": "model", "environment_detail": "client"},
+            {"group_by": "environment", "environment_detail": "other"},
+        ):
+            with self.subTest(query=query):
+                status, body = self.answer(**{"from": day(0), "to": day(1), **query})
+                self.assertEqual(400, status)
+                self.assertIn("environment_detail", body["error"]["message"])
+
+
 class ComparisonTests(UsageStore):
     def test_the_comparison_is_the_preceding_period_of_equal_length(self) -> None:
         self.session("s-1")

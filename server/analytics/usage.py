@@ -76,6 +76,7 @@ import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import quote
 
 from .. import sessions
 from ..planning import executors, item_projects, live_sessions
@@ -125,6 +126,7 @@ _MILLISECOND = 1000
 MAX_GROUPS = 2
 MAX_FILTER_VALUES = 100
 MAX_VALUE_LENGTH = 512
+_CLIENT_ENVIRONMENT = "client:"
 
 _TOKENS = len(item_usage.TOKEN_KINDS)
 #: Where each priced kind sits among the token columns.
@@ -150,20 +152,27 @@ _SEGMENT = _FOLDER + 1
 _PROVISIONAL = _SEGMENT + 1
 #: Where a row carries its seat's value, added to the read's rows when a seat is needed.
 _SEAT = _PROVISIONAL + 1
+#: The recorded run client, selected only for client detail or a paired filter.
+_CLIENT = _SEAT + 1
 #: The token columns stand in `TOKEN_KINDS` order. `i.work_item_id` says whether the store
 #: still holds the item; its projects are read for the items the period holds, in one walk.
-SEGMENTS = (
+_SEGMENT_COLUMNS = (
     "SELECT s.started_at, s.ended_at, s.seconds, s.quality, s.estimated_api_cost_usd, s.model,"
     " s.input_tokens, s.cached_read_tokens, s.cache_write_5m_tokens, s.cache_write_1h_tokens,"
     " s.output_tokens, s.reasoning_tokens,"
     " s.organization, s.work_item_id, s.session_id, r.launch_class, s.effort, s.environment,"
     " i.work_item_id, s.agent_id, s.advisor, json_extract(r.state, '$.folder'), s.id,"
     " s.provisional"
+)
+_SEGMENT_SOURCE = (
     " FROM usage_segments s"
     " LEFT JOIN usage_runs r ON r.id = s.run_id"
     " LEFT JOIN work_items i ON i.work_item_id = s.work_item_id"
     " WHERE s.started_at < ? AND s.ended_at >= ?"
 )
+SEGMENTS = _SEGMENT_COLUMNS + _SEGMENT_SOURCE
+# The NULL keeps the seat slot at the same offset before the optional client column.
+_SEGMENTS_WITH_CLIENT = _SEGMENT_COLUMNS + ", NULL, r.client" + _SEGMENT_SOURCE
 _COLUMN_OF = {
     ACCOUNT: _ORGANIZATION,
     WORK_ITEM: _ITEM,
@@ -208,6 +217,7 @@ class UsageQuery:
     #: read that sets this takes them apart: the context read (`context`), and the period read,
     #: which answers them in `listing`, beside the rows and in none of them.
     listing: bool = False
+    environment_by_client: bool = False
 
 
 def _dimensions(names: Iterable[str], parameter: str) -> list[str]:
@@ -251,6 +261,7 @@ def query(
     compare: bool = False,
     space: str | None = None,
     listing: bool = False,
+    environment_detail: str | None = None,
 ) -> UsageQuery:
     """A request checked whole, or a refusal naming the first thing wrong in it; a space the
     store does not hold is refused when the request is read. `listing` asks for each skill's
@@ -264,6 +275,10 @@ def query(
         raise UsageQueryError(f"group_by takes one of {CONTEXT} and {CONTEXT_SOURCE}, not both")
     if listing and grouped != [CONTEXT_SOURCE]:
         raise UsageQueryError(f"listing is read grouped by {CONTEXT_SOURCE} alone")
+    if environment_detail is not None and (
+        environment_detail != "client" or ENVIRONMENT not in grouped
+    ):
+        raise UsageQueryError("environment_detail takes client when grouping by environment")
     admitted: dict[str, set[Value]] = {}
     for dimension, values in (filters or {}).items():
         _dimensions([dimension], "a filter")
@@ -282,6 +297,7 @@ def query(
         compare=compare,
         space=space,
         listing=listing,
+        environment_by_client=environment_detail == "client",
     )
 
 
@@ -723,7 +739,7 @@ def _with_seats(
         elif row[_ORGANIZATION] is not None:
             value = accounts.unknown_key(str(row[_ORGANIZATION]))
             named.setdefault(value, {**_UNNAMED[SEAT], "organization": str(row[_ORGANIZATION])})
-        seated.append((*row, value))
+        seated.append((*row, value) if len(row) == _SEAT else (*row[:_SEAT], value, row[_CLIENT]))
     return seated, named
 
 
@@ -812,6 +828,38 @@ def _no_value(_row: Sequence) -> Value:
     return None
 
 
+def _is_client_environment(value: Value) -> bool:
+    return (
+        isinstance(value, str)
+        and value.startswith(_CLIENT_ENVIRONMENT)
+        and ":" in value[len(_CLIENT_ENVIRONMENT) :]
+    )
+
+
+def _environment_key_part(value: object, *, safe: str = "") -> str:
+    if isinstance(value, str) and value and not value.isspace() and value.isprintable():
+        return quote(value, safe=safe)
+    return ""
+
+
+def _client_environment(row: Sequence) -> str | None:
+    """The recorded pair, with the delimiter reserved in the client and WSL syntax intact."""
+
+    client = _environment_key_part(row[_CLIENT])
+    surface = _environment_key_part(row[_ENVIRONMENT], safe=":@")
+    if client or surface:
+        key = f"{_CLIENT_ENVIRONMENT}{client}:{surface}"
+        if len(key) <= MAX_VALUE_LENGTH:
+            return key
+    return None
+
+
+def _segment_read(filters: Mapping[str, frozenset[Value]], *, client: bool = False) -> str:
+    if client or any(_is_client_environment(value) for value in filters.get(ENVIRONMENT, ())):
+        return _SEGMENTS_WITH_CLIENT
+    return SEGMENTS
+
+
 def _filters(
     readers: Mapping[str, Callable[[Sequence], Value]],
     project_reads: _ProjectReads | None,
@@ -824,6 +872,11 @@ def _filters(
         if dimension == PROJECT and project_reads is not None:
             return lambda row: project_reads.admits(row, admitted)
         reader = readers[dimension]
+        if dimension == ENVIRONMENT:
+            paired = frozenset(value for value in admitted if _is_client_environment(value))
+            if paired:
+                surfaces = admitted - paired
+                return lambda row: reader(row) in surfaces or _client_environment(row) in paired
         return lambda row: reader(row) in admitted
 
     return [held_in(dimension, admitted) for dimension, admitted in filters.items()]
@@ -852,7 +905,7 @@ def _track_place(row: Sequence) -> TrackPlace:
 
 
 def _track_filter_row(place: Sequence) -> Sequence:
-    row: list[Any] = [None] * (_SEAT + 1)
+    row: list[Any] = [None] * (_CLIENT + 1)
     row[_ITEM], row[_SESSION], row[_AGENT], row[_LAUNCH], row[_FOLDER], row[_ITEM_HELD] = place
     return row
 
@@ -895,7 +948,7 @@ def track_windows(
     readers = _filters(_readers(None, set(dynamic)), None, dynamic)
     rows = [
         row
-        for row in cursor.execute(SEGMENTS, (bounds["end"], bounds["start"]))
+        for row in cursor.execute(_segment_read(dynamic), (bounds["end"], bounds["start"]))
         if _track_place(row) in eligible
     ]
     if SEAT in dynamic:
@@ -1188,7 +1241,8 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
     # Stored to the millisecond: rounded outward, the range holds every stretch that can
     # spend time inside, and `_parts` decides exactly.
     rows = cursor.execute(
-        SEGMENTS, (stored_bound(bounds[-1], up=True), stored_bound(bounds[0], up=False))
+        _segment_read(request.filters, client=request.environment_by_client),
+        (stored_bound(bounds[-1], up=True), stored_bound(bounds[0], up=False)),
     ).fetchall()
     needed = {*request.group_by, *request.filters}
     seat_names: dict[str, dict] = {}
@@ -1200,7 +1254,12 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
     projects = [] if listing is None else listing["projects"]
     project_reads = None if listing is None else _ProjectReads(conn, rows, listing)
     readers = _readers(project_reads, needed)
-    grouping = [readers[dimension] for dimension in request.group_by]
+    grouping = [
+        _client_environment
+        if dimension == ENVIRONMENT and request.environment_by_client
+        else readers[dimension]
+        for dimension in request.group_by
+    ]
     filters = _filters(
         readers,
         project_reads,
