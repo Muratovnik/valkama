@@ -198,7 +198,7 @@ export const OFFLINE_MODULE_FALLBACK: readonly ModuleManifest[] = Object.freeze(
     navigation_group: 'understand',
     title_key: 'platform.modules.decisions',
     icon_key: 'agent',
-    allowed_keys: ['point', 'period', 'from', 'to', 'open'],
+    allowed_keys: ['point', 'period', 'from', 'to', 'open', 'history_event'],
     readGlobal: ['planning.decisions'],
     readSpace: ['planning.decisions'],
     actionGlobal: [],
