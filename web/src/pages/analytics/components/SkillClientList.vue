@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 
 import type { SkillClient, SkillInstallation } from '@/shared/api/skillProfileApi.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
@@ -19,6 +20,7 @@ const say = (key: string, values: Record<string, string> = {}) =>
 const clientName = computed(() => say(`client.${props.client.client}`))
 const preview = shallowRef<SkillInstallation | null>(null)
 const PAGE_SIZE = 6
+const nameBreaks = ':/_'
 const limit = ref(PAGE_SIZE)
 const results = useTemplateRef('results')
 
@@ -68,7 +70,7 @@ const rows = computed(() =>
       action,
       canPreview: state !== 'unknown' && state !== 'shadowed',
       actionLabel: say('action', { action, name, location }),
-      address: `${origin} · ${location}`,
+      origin,
       observation: props.observed ? say(observation) : '',
       change: expanded ? changeLabel(item, label) : '',
       scope: expanded ? say(`target.${target(item)}`, { plugin: item.plugin ?? '' }) : '',
@@ -137,7 +139,10 @@ async function showMore() {
         tabindex="-1"
       >
         <div class="installation-head">
-          <strong class="installation-name">{{ row.item.name }}</strong>
+          <strong
+            v-slash-breaks:[nameBreaks]="row.item.name"
+            class="installation-name"
+          />
           <VButton
             v-if="row.canPreview"
             variant="text"
@@ -149,8 +154,10 @@ async function showMore() {
             >{{ row.action }}</VButton
           >
         </div>
+        <span class="client-note">
+          <strong>{{ row.origin }}</strong> · <span v-slash-breaks="row.item.location" />
+        </span>
         <span>{{ row.description }}</span>
-        <span class="client-note">{{ row.address }}</span>
         <span
           v-if="row.observation"
           class="client-note"
@@ -190,6 +197,7 @@ async function showMore() {
 }
 
 .client-list {
+  gap: var(--space-4);
   padding: 0;
   list-style: none;
 }

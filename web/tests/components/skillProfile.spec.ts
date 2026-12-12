@@ -43,6 +43,17 @@ it.each([
       await panel.get('button[aria-expanded]').trigger('click')
       await flushPromises()
       const claudeList = panel.get('ul[aria-label="Claude Code"]')
+      expect(claudeList.text()).toContain('plugins/cache/examples/handbook/1/skills/write/SKILL.md')
+      expect(claudeList.findAll('.slash-break').map((part) => part.text())).toEqual([
+        'handbook:',
+        'plugins/',
+        'cache/',
+        'examples/',
+        'handbook/',
+        '1/',
+        'skills/',
+        'write/',
+      ])
       await claudeList.get('button').trigger('click')
       expect(claudeList.text()).toContain(manual)
       expect(claudeList.get('[role="status"]').text()).toContain(plugin)
