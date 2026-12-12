@@ -11,15 +11,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAppReferenceLinks } from '@/app/composables/useAppReferenceLinks.ts'
 
+import { usePlanningReferenceLinks } from '@/pages/planning/composables/usePlanningReferenceLinks.ts'
+
 import { workItemAddress } from '@/entities/work-item/utils/workItemAddress.ts'
 
 import { fetchSessionContext } from '@/shared/api/api.ts'
 import { searchGlobalPlanningWorkItems } from '@/shared/api/planningGlobalSearchApi.ts'
 import type { GlobalPlanningSearch } from '@/shared/api/planningGlobalSearchApi.ts'
+import { validateReadModel } from '@/shared/api/planningModel.ts'
 import { messages } from '@/shared/i18n/index.ts'
 import type { ResolvedRef } from '@/shared/types/reference.ts'
 import RichText from '@/shared/ui/RichText.vue'
 
+import { planningReadModel } from '../browser/planningFixtures.ts'
 import { hintOf } from '../support/hint.ts'
 
 vi.mock('@/shared/api/api.ts', () => ({ fetchSessionContext: vi.fn() }))
@@ -31,14 +35,24 @@ const space = { data_scope_id: '123e4567-e89b-42d3-a456-426614174000', space_key
 const session = '0f8fad5b-d9cb-469f-a165-70867728950e'
 const target = { space_ref: space, reference: 'MAIN-12', writable: true }
 
-function mountShell(source: string, extra: (typeof space)[] = []) {
+function mountShell(source: string, extra: (typeof space)[] = [], board?: typeof space) {
   const current = ref(0)
   const openTarget = vi.fn()
   const openSession = vi.fn()
   const say = vi.fn()
   const wrapper = mount(
     {
-      components: { RichText },
+      components: {
+        Content: {
+          components: { RichText },
+          props: { source: { type: String, required: true } },
+          setup() {
+            if (board)
+              usePlanningReferenceLinks(board, validateReadModel(planningReadModel), false, vi.fn())
+          },
+          template: '<RichText :source="source" />',
+        },
+      },
       props: { source: { type: String, required: true } },
       setup() {
         useAppReferenceLinks({
@@ -57,7 +71,7 @@ function mountShell(source: string, extra: (typeof space)[] = []) {
           say,
         })
       },
-      template: '<RichText :source="source" />',
+      template: '<Content :source="source" />',
     },
     {
       props: { source },
@@ -99,6 +113,35 @@ describe('the shell layer of reference links', () => {
   beforeEach(() => {
     vi.mocked(fetchSessionContext).mockReset()
     vi.mocked(searchGlobalPlanningWorkItems).mockReset()
+  })
+
+  it('resolves explicit short addresses globally even inside a same-key attached board', async () => {
+    const attached = { ...space, data_scope_id: '123e4567-e89b-42d3-a456-426614174005' }
+    const { wrapper, openTarget } = mountShell(
+      'MAIN-264 [primary](/open/MAIN-264) [missing here](/open/MAIN-12)',
+      [attached],
+      attached,
+    )
+    const links = wrapper.findAll('a')
+    expect(links.map((link) => link.attributes('href'))).toEqual([
+      workItemAddress('', 'MAIN-264', {
+        space_ref: attached,
+        reference: 'MAIN-264',
+        writable: false,
+      }),
+      '/open/MAIN-264',
+      '/open/MAIN-12',
+    ])
+    vi.mocked(searchGlobalPlanningWorkItems).mockResolvedValue(search([found('MAIN-264')]))
+    await wrapper.get('a[href="/open/MAIN-264"]').trigger('click')
+    await flushPromises()
+    expect(openTarget).toHaveBeenCalledExactlyOnceWith({ ...target, reference: 'MAIN-264' })
+  })
+
+  it('keeps the original code span when the addressed space is unknown', () => {
+    const url = 'http://localhost:8642/open/OTHER-12'
+    const { wrapper } = mountShell(`\`${url}\``)
+    expect(wrapper.get('code').text()).toBe(url)
   })
 
   it('routes local task addresses through the same owner as numbers, including Markdown labels', async () => {

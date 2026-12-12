@@ -169,14 +169,18 @@ const view = computed(() =>
 )
 const whole = computed(() => chosen.value === null || view.value.perMs <= fitPerMs(field.value))
 
+function choose(next: TimeView) {
+  chosen.value = next.perMs <= fitPerMs(field.value) ? null : next
+}
+
 function select(span: Span) {
-  chosen.value = viewOfSpan(span, field.value)
+  choose(viewOfSpan(span, field.value))
 }
 
 function zoom(factor: number, anchor = width.value / 2) {
-  chosen.value = zoomView(view.value, factor, anchor, field.value)
+  choose(zoomView(view.value, factor, anchor, field.value))
 }
-const pan = (offset: number) => (chosen.value = clampView({ ...view.value, offset }, field.value))
+const pan = (offset: number) => choose(clampView({ ...view.value, offset }, field.value))
 
 /** Ctrl with the wheel, which a pinch sends too, zooms about the pointer; sideways moves along. */
 function wheel(event: WheelEvent) {
@@ -200,7 +204,7 @@ const atEnd = computed(() => shown.value.end >= props.scope.end)
 const momentX = computed(() => {
   const at = props.moment
   return at !== undefined && at >= shown.value.start && at < shown.value.end
-    ? xAt(scaleOf(field.value, view.value), at)
+    ? xAt(scaleOf(field.value, view.value), at) - view.value.offset
     : undefined
 })
 const shownWords = computed(() =>

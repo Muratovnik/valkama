@@ -68,6 +68,7 @@ import type { WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 import { CutoverPendingError, fetchPlanning } from '@/shared/api/planningApi.ts'
 import type { PlanningConnectionState } from '@/shared/api/planningApi.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
+import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
@@ -85,6 +86,7 @@ import {
 } from '@/shared/api/resourceState.ts'
 import { historyEventId } from '@/shared/api/turnResultApi.ts'
 import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
+import { referenceSpaceKey } from '@/shared/lib/referenceLinks.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 
 const props = defineProps<{
@@ -104,6 +106,7 @@ const emit = defineEmits<{
   'entity': [entity?: EntityRef]
   /** Search every project for this text: the finder is the app's, not the module's. */
   'find': [text: string]
+  'go': [route: PlatformRoute]
   'notice': [message: string]
   'open-space': [space: PlanningSpaceRef]
   'question-taken': []
@@ -474,6 +477,13 @@ const { model: shownModel, place: placeItem } = usePlanningMoves({
 
 function itemCreated(reference: string) {
   composerOpen.value = false
+  const space = boundSpace.value
+  const key = referenceSpaceKey(reference)
+  if (space && key !== space.space_key) {
+    const target = { reference, space_ref: { ...space, space_key: key }, writable: true }
+    emit('go', planningTargetRoute(target))
+    return
+  }
   void loadPlanning()
   show(reference)
 }

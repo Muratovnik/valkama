@@ -37,7 +37,7 @@ export const NAME_INDENT_TOUCH = 'calc(var(--size-control-target) + var(--space-
  * which is how Escape finds the one around focus, and the pinned stand in a group of their own
  * (`role="group"`), so the work to follow now is what a space holds outside both.
  */
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import NavWorkFold from '@/widgets/app-nav/components/NavWorkFold.vue'
@@ -198,6 +198,13 @@ const trees = computed<SpaceTree[]>(() =>
 const touch = computed(() => props.size === 'touch')
 const searchSize = computed(() => (touch.value ? 'default' : 'compact'))
 const empty = computed(() => trees.value.length === 0)
+const emptyNote = useTemplateRef<HTMLElement>('emptyNote')
+const showSearch = computed(() => !empty.value || Boolean(words.value))
+watch(showSearch, async (visible) => {
+  if (visible || document.activeElement !== search.value?.control()) return
+  await nextTick()
+  placeFocus(emptyNote.value)
+})
 const emptyLabel = computed(() => t(query.value ? 'liveWork.noMatches' : 'liveWork.empty'))
 /** A number as wide as the list's longest drawn, folded or not, which sizes every number column. */
 const widest = computed(() => {
@@ -269,7 +276,7 @@ function escape(event: KeyboardEvent) {
     @keydown.esc="escape"
   >
     <VTextInput
-      v-if="!empty || words"
+      v-if="showSearch"
       ref="search"
       v-model="words"
       autocomplete="off"
@@ -284,6 +291,7 @@ function escape(event: KeyboardEvent) {
     />
     <p
       v-if="empty"
+      ref="emptyNote"
       role="status"
       tabindex="-1"
       class="nav-tree-note nav-tree-empty"

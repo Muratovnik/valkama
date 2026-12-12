@@ -199,16 +199,19 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
             :path="isPath(node)"
             :text="labelOf(node.reference)" /></span></a
       >{{ afterOf(node) }}</template
-    ><RichInlines
-      v-else-if="node.caption"
-      :nodes="node.caption" /><code
+    ><code
       v-else-if="node.code"
       class="rich-code"
       :class="tight(index)"
-      ><ReferenceWords
+      ><RichInlines
+        v-if="node.caption"
+        :nodes="node.caption" /><ReferenceWords
+        v-else
         :path="isPath(node)"
         :text="node.reference.value" /></code
-    ><span
+    ><RichInlines
+      v-else-if="node.caption"
+      :nodes="node.caption" /><span
       v-else-if="isWhole(node)"
       class="rich-whole"
       >{{ node.reference.value }}</span

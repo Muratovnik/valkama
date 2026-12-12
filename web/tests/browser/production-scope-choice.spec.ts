@@ -9,6 +9,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
@@ -134,7 +135,7 @@ for (const lang of ['en', 'ru']) {
       const sent: Record<string, unknown>[] = []
       await page.route('**/api/planning/work-items', (route) => {
         sent.push(route.request().postDataJSON() as Record<string, unknown>)
-        return route.fulfill({ json: workItem })
+        return route.fulfill({ json: { ...workItem, reference: 'SIDE-264' } })
       })
       await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
       await expect(projectChoice(page)).toContainText(all)
@@ -155,6 +156,9 @@ for (const lang of ['en', 'ru']) {
       await expect(reset).toBeVisible()
       await page.getByRole('button', { name: create, exact: true }).click()
       const dialog = page.getByRole('dialog')
+      await expect(dialog).toHaveAccessibleName(
+        lang === 'ru' ? 'Новая работа в SIDE' : 'New work item in SIDE',
+      )
       const project = dialog.getByRole('combobox', {
         name: lang === 'ru' ? 'Проект' : 'Project',
         exact: true,
@@ -165,7 +169,13 @@ for (const lang of ['en', 'ru']) {
         .fill('External work')
       await dialog.getByRole('button', { name: create, exact: true }).click()
       await expect.poll(() => sent.length).toBe(1)
-      expect(sent[0]).toMatchObject({ title: 'External work', projects: ['side-project'] })
+      expect(sent[0]).toMatchObject({
+        space: 'SIDE',
+        title: 'External work',
+        projects: ['side-project'],
+      })
+      const target = { space_ref: SIDE, reference: 'SIDE-264', writable: true }
+      await expect(page).toHaveURL(serializePlatformRoute(planningTargetRoute(target)))
     })
   }
 }

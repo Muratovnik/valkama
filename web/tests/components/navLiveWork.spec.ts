@@ -153,6 +153,21 @@ function folded(held: number, long: number, quiet: number) {
 }
 
 describe('finding work in the rail', () => {
+  it('keeps focus in the rail if the last session leaves during a search', async () => {
+    const session = liveSession('00000000-0000-4000-8000-000000000001', { title: 'Build' })
+    const { wrapper, store } = rail(liveFrame([], [session]))
+    const query = wrapper.get<HTMLInputElement>('input[type="search"]')
+    query.element.focus()
+    await query.setValue('Build')
+    store.accept(liveFrame([]))
+    await flushPromises()
+    await query.trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    const status = wrapper.get('.nav-work-list [role="status"]')
+    expect(status.text()).toBe(EMPTY)
+    expect(document.activeElement).toBe(status.element)
+  })
+
   it('searches inside closed groups without overwriting their saved state', async () => {
     const { wrapper } = rail(folded(1, 1, 1))
     await wrapper.get('.nav-tree-fold').trigger('click')

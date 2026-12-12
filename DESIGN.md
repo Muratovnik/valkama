@@ -853,7 +853,9 @@ second stands only in a space with more than one project to choose, and an addre
 narrows to a project keeps it on show: «All projects» names the current space on its second line. Local projects
 come first. Each external project names its source space, for example «From SIDE».
 Choosing it filters the current space. The new work form shows the same project and
-source and submits the selected identifier. The board, the list and the graph show the work of the scope chosen. Saved views
+source and submits the selected identifier. The form names an external project's home
+in its title when the new task will open there. A task under a parent stays in the parent's
+space. The board, the list and the graph show the work of the scope chosen. Saved views
 belong to the space, so narrowing it to a project keeps them. A space or a project the
 address names and this workstation lacks stands in its choice marked as missing, and
 cannot be chosen. An address in the retired form, which named a project alone, opens

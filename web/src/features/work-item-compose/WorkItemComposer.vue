@@ -176,6 +176,16 @@ const projectSent = computed(() => {
   const fallback = props.projects?.find((one) => one.default)?.project_id
   return container.value || project.value === fallback ? '' : project.value
 })
+const externalHome = computed(() =>
+  !parent.value && projectSent.value === props.externalProject?.project_id
+    ? props.externalProject.space_key
+    : null,
+)
+const dialogTitle = computed(() =>
+  externalHome.value
+    ? t('compose.newInSpace', { key: externalHome.value })
+    : t('workItem.newTitle'),
+)
 const stateName = useStateName()
 const triageLabel = computed(() =>
   props.triage ? t('compose.triage', { state: stateName(props.triage) }) : '',
@@ -196,7 +206,7 @@ async function submit() {
   failure.value = null
   try {
     const created = await createWorkItem({
-      space: props.space,
+      space: externalHome.value ?? props.space,
       title: title.value.trim(),
       kind: kind.value,
       priority: priority.value,
@@ -220,7 +230,7 @@ async function submit() {
     :open="open"
     :busy="busy"
     :error="error"
-    :title="t('workItem.newTitle')"
+    :title="dialogTitle"
     :close-label="t('workItem.cancel')"
     @close="emit('close')"
     @submit="submit"

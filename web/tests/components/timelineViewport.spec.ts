@@ -1,0 +1,46 @@
+import { mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
+
+import { i18n } from '@/shared/i18n/index.ts'
+import TimelineTracks from '@/shared/ui/TimelineTracks.vue'
+
+import { dayTracks, doneAt, scope } from '../browser/timelineFixtures.ts'
+
+vi.mock('@vueuse/core', async (original) => ({
+  ...(await original<typeof import('@vueuse/core')>()),
+  useElementSize: () => ({ width: { value: 600 }, height: { value: 40 } }),
+}))
+
+function timeline() {
+  const moment = (scope.start + scope.end) / 2
+  return mount(TimelineTracks, {
+    props: { label: 'Timeline', tracks: dayTracks('en'), scope, now: doneAt, moment, idle: [] },
+    global: { plugins: [i18n] },
+  })
+}
+
+describe('the visible interval of a timeline', () => {
+  it('keeps a linked instant at the centre when zooming around the centre', async () => {
+    const page = timeline()
+    const marker = () => page.get<HTMLElement>('[data-part="chosen-moment"]').element
+    expect(marker().style.insetInlineStart).toBe('300px')
+    await page.get('[data-zoom="in"]').trigger('click')
+    expect(marker().style.insetInlineStart).toBe('300px')
+    page.unmount()
+  })
+
+  it('follows new work only after zooming back out to the whole scope', async () => {
+    const page = timeline()
+    const whole = () => page.get<HTMLButtonElement>('[data-zoom="whole"]').element.disabled
+    await page.get('[data-zoom="in"]').trigger('click')
+    await page.setProps({ scope: { ...scope, end: scope.end + 60_000 } })
+    expect(whole()).toBe(false)
+    await page.get('[data-zoom="out"]').trigger('click')
+    expect(whole()).toBe(false)
+    await page.get('[data-zoom="out"]').trigger('click')
+    expect(whole()).toBe(true)
+    await page.setProps({ scope: { ...scope, end: scope.end + 120_000 } })
+    expect(whole()).toBe(true)
+    page.unmount()
+  })
+})

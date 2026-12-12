@@ -19,6 +19,9 @@ worked is in [Kanban planning](planning.md).
 Choose a space in the top bar. **All projects** includes work without a
 project in that space. A project marked **From SIDE**, for example, belongs
 to SIDE. Selecting it filters the current space without switching to SIDE.
+When creating work, check the project in the form. A task for an external
+project opens in that project's home space, shown in the dialog title.
+Choosing a parent keeps the task in its parent's space instead.
 
 In a writable space in the main store, open the gear menu and choose
 **Add project…**. Search for a registered project or choose **New project
