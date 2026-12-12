@@ -227,7 +227,7 @@ describe('a session long silent', () => {
     return wrapper
   }
 
-  it('still says it runs, and the panel warns before anything can be pressed', async () => {
+  it('shows no current activity and warns before anything can be pressed', async () => {
     answerPlans(silentInBrowser)
     const wrapper = await openPanel()
     expect(

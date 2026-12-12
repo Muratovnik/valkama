@@ -69,7 +69,7 @@ describe("the executor's sign is its client's, as a tile draws it", () => {
     wrapper.unmount()
   })
 
-  it('a session running in a terminal says the terminal in its hint, not as its sign', async () => {
+  it('a session open in a terminal names the place in its hint and leaves activity unknown', async () => {
     answerPlans(
       plan(
         terminal,

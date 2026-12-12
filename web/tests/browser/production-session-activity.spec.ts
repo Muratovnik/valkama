@@ -86,6 +86,12 @@ async function session(page: Page, locale: string, width: number) {
   return { holder, show, since }
 }
 
+const middle = (target: Locator) =>
+  target.evaluate((node) => {
+    const box = node.getBoundingClientRect()
+    return box.top + box.height / 2
+  })
+
 const motion = (target: Locator) =>
   target.evaluate((node) => node.getAnimations({ subtree: true }).length)
 
@@ -109,6 +115,15 @@ for (const words of languages)
       await expect(activity).toHaveText(words.activity)
       await expect(activity).toBeInViewport({ ratio: 1 })
       await expect(id).toBeInViewport({ ratio: 1 })
+      // Even at the narrowest width, the long step holder's glyph stays on the name's line.
+      const long = /a-coordinator-with-a-name-long-enough-to-run-out-of-a-phone/u
+      const mark = page
+        .getByRole('button', { name: long })
+        .getByRole('img', { name: 'Claude Code' })
+      const actor = page.getByText(long)
+      await expect(mark).toHaveCount(1)
+      await expect(actor).toHaveCount(1)
+      expect(Math.abs((await middle(mark)) - (await middle(actor)))).toBeLessThan(3)
       await page.screenshot(shot(info, `holder-${at}.png`))
 
       await id.click()

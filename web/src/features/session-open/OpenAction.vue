@@ -274,6 +274,7 @@ watch(
       <span
         v-if="!destination"
         class="open-action-words"
+        :class="{ 'with-id': shortId }"
       >
         <span
           class="open-action-name one-line"
@@ -415,6 +416,12 @@ watch(
   align-items: baseline;
   min-width: 0;
   padding-block: var(--space-1);
+
+  /* When the id has its own link, the client can stay with even a clipped name.
+     Otherwise a long name leaves a lone glyph between the name and the id. */
+  &.with-id {
+    flex-wrap: nowrap;
+  }
 }
 
 /* A host whose label stands beside the name can lift it off the button's quiet ink. */
