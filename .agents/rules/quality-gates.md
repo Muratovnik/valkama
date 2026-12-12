@@ -96,10 +96,16 @@ would run on the system clipboard for nothing; on a spec that takes its `test` f
 anywhere but the suite's; and on a configuration that selects a listed spec
 without the variable. `ui-page-clipboard.spec.ts` checks the page's clipboard
 itself, and is the one spec off the list that may write and ask for it.
-No runner checks that a run left the system clipboard alone, since the system's
-count of its writes (on Windows `GetClipboardSequenceNumber`) also moves when
-the person at the machine copies something: whoever runs the suite reads that
-count by hand before and after the run, and the two must be equal.
+On Windows the gated Playwright commands sample `GetClipboardSequenceNumber`
+just before launch and through exit, after the lease and earlier lock waits.
+The report gives the starting and ending sequence. For each single increment
+it checks whether the current owner's process belongs to the run or to an
+external process tree. Sequence gaps, unstable metadata and unconfirmed owners
+are unattributed. Ownership describes the clipboard state when sampled, so
+any change makes an ordinary run fail the unchanged-clipboard check. Explicit
+clipboard runs still report observations. If the sequence is unavailable or
+Playwright runs without the gate wrapper, read the sequence manually at the
+launch boundaries and confirm equality for an ordinary run.
 
 The Analytics sweep (`web/tests/sweep/analyticsSweep.ts`) is not a gate but a
 measurement of a running Valkama: every rail section, period, chart view and the

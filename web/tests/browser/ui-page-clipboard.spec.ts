@@ -10,11 +10,8 @@ import { test } from './test.ts'
  * and is read back from there; it refuses when told to; and a grant of the system clipboard
  * fails.
  *
- * That the system clipboard was left as it was is not something a page can see, and no runner
- * checks it: the system's own count of its writes (on Windows, `GetClipboardSequenceNumber`) also
- * moves when the person at the machine copies anything during a run, so a check of it would refuse
- * runs that did nothing wrong. Whoever runs the suite reads that count by hand before and after a
- * run that touches this fixture, and the two must be equal.
+ * The Windows runner checks the system clipboard sequence around the Playwright run.
+ * See `.agents/rules/quality-gates.md` for the acceptance check and manual fallback.
  *
  * Each test copies only once its page is shown to have the page's clipboard and the listener that
  * keeps the keys from the browser (`beforeEach`), so a test run alone, or after a change that
