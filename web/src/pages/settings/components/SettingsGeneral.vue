@@ -51,88 +51,114 @@ function emitLocale(value: string) {
     class="settings-general"
     :aria-label="t('settings.section.general')"
   >
-    <SettingsSheet>
-      <SettingsGroup
-        class="settings-general-group"
-        :title="t('settings.interface')"
-      >
-        <SettingsRow
-          :label="t('language.label')"
-          :hint="t('settings.languageHint')"
+    <section
+      class="settings-general-scope"
+      :aria-label="t('settings.scope.client')"
+    >
+      <p class="settings-general-scope-label">{{ t('settings.scope.client') }}</p>
+      <SettingsSheet>
+        <SettingsGroup
+          class="settings-general-group"
+          :title="t('settings.interface')"
         >
-          <SelectionControl
-            class="settings-general-control"
-            mode="combobox"
-            :model-value="locale"
-            :options="languageOptions"
+          <SettingsRow
             :label="t('language.label')"
-            @update:model-value="emitLocale"
-          />
-        </SettingsRow>
-        <SettingsRow
-          :label="t('settings.stateNames.label')"
-          :hint="t('settings.stateNames.hint')"
-        >
-          <SelectionControl
-            class="settings-general-control"
-            mode="combobox"
-            :model-value="settings.stateNames"
-            :options="stateNamingOptions"
+            :hint="t('settings.languageHint')"
+          >
+            <SelectionControl
+              class="settings-general-control"
+              mode="combobox"
+              :model-value="locale"
+              :options="languageOptions"
+              :label="t('language.label')"
+              @update:model-value="emitLocale"
+            />
+          </SettingsRow>
+          <SettingsRow
             :label="t('settings.stateNames.label')"
-            @update:model-value="chooseStateNaming"
-          />
-        </SettingsRow>
-        <SettingsRow
-          :label="t('settings.executionTab.label')"
-          :hint="t('settings.executionTab.hint')"
-        >
-          <ToggleSwitch
-            class="settings-general-switch"
-            :model-value="settings.executionTab"
+            :hint="t('settings.stateNames.hint')"
+          >
+            <SelectionControl
+              class="settings-general-control"
+              mode="combobox"
+              :model-value="settings.stateNames"
+              :options="stateNamingOptions"
+              :label="t('settings.stateNames.label')"
+              @update:model-value="chooseStateNaming"
+            />
+          </SettingsRow>
+          <SettingsRow
             :label="t('settings.executionTab.label')"
-            :on-label="t('settings.executionTab.on')"
-            :off-label="t('settings.executionTab.off')"
-            @update:model-value="settings.executionTab = $event"
-          />
-        </SettingsRow>
-        <SettingsRow
-          :label="t('settings.agentProgress.label')"
-          :hint="t('settings.agentProgress.hint')"
-        >
-          <ToggleSwitch
-            v-model="settings.agentProgress"
-            class="settings-general-switch"
+            :hint="t('settings.executionTab.hint')"
+          >
+            <ToggleSwitch
+              class="settings-general-switch"
+              :model-value="settings.executionTab"
+              :label="t('settings.executionTab.label')"
+              :on-label="t('settings.executionTab.on')"
+              :off-label="t('settings.executionTab.off')"
+              @update:model-value="settings.executionTab = $event"
+            />
+          </SettingsRow>
+          <SettingsRow
             :label="t('settings.agentProgress.label')"
-            :on-label="t('settings.agentProgress.on')"
-            :off-label="t('settings.agentProgress.off')"
-          />
-        </SettingsRow>
-      </SettingsGroup>
+            :hint="t('settings.agentProgress.hint')"
+          >
+            <ToggleSwitch
+              v-model="settings.agentProgress"
+              class="settings-general-switch"
+              :label="t('settings.agentProgress.label')"
+              :on-label="t('settings.agentProgress.on')"
+              :off-label="t('settings.agentProgress.off')"
+            />
+          </SettingsRow>
+        </SettingsGroup>
 
-      <SettingsKindColors class="settings-general-group" />
+        <SettingsKindColors class="settings-general-group" />
 
-      <SettingsAlerts
-        class="settings-general-group"
-        :locale="locale"
-      />
-
-      <SettingsOpening class="settings-general-group" />
-
-      <SettingsAccounts class="settings-general-group" />
-      <SettingsQuota
-        class="settings-general-group"
-        :focused="quotaFocused"
-        @writing="(write) => emit('quota-write', write)"
-        @diagnostics="emit('diagnostics')"
-      />
-    </SettingsSheet>
+        <SettingsOpening class="settings-general-group" />
+      </SettingsSheet>
+    </section>
+    <section
+      class="settings-general-scope"
+      :aria-label="t('settings.scope.installation')"
+    >
+      <p class="settings-general-scope-label">{{ t('settings.scope.installation') }}</p>
+      <SettingsSheet>
+        <SettingsAlerts
+          class="settings-general-group"
+          :locale="locale"
+        />
+        <SettingsAccounts class="settings-general-group" />
+        <SettingsQuota
+          class="settings-general-group"
+          :focused="quotaFocused"
+          @writing="(write) => emit('quota-write', write)"
+          @diagnostics="emit('diagnostics')"
+        />
+      </SettingsSheet>
+    </section>
   </section>
 </template>
 
 <style scoped>
 .settings-general {
+  display: grid;
+  gap: var(--space-section);
   width: 100%;
   min-width: 0;
+}
+
+.settings-general-scope {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.settings-general-scope-label {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--font-label);
 }
 
 .settings-general-group + .settings-general-group {

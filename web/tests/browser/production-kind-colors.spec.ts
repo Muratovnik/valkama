@@ -251,18 +251,22 @@ test('a row resets to its default, every row resets at once, and a poor colour i
   await openSettings(page)
   const hint = /hard to read on the dark background/i
   const resetAll = page.getByRole('button', { name: 'Reset all colors', exact: true })
-  await expect(resetAll).toBeDisabled()
+  await expect(resetAll).toHaveCount(0)
+  await expect(page.getByText('#cfa0ff', { exact: true })).toHaveCount(0)
   await expect(page.getByText(hint)).toHaveCount(0)
 
   // The owner's choice stands: the canonical goal purple is too dark and is allowed.
   await picker(page, 'Goal and stage').fill('#a335ee')
   await picker(page, 'Task').fill('#102030')
+  await expect(resetAll).toBeVisible()
+  await expect(page.getByText('#a335ee', { exact: true })).toBeVisible()
   await expect(page.getByText(hint)).toHaveCount(2)
   await expect(page.locator('[data-kind="goal"]').first()).toHaveCSS('color', 'rgb(163, 53, 238)')
   await expect(picker(page, 'Goal and stage')).toHaveAccessibleDescription(hint)
 
   await page.getByRole('button', { name: 'Reset the Goal and stage color', exact: true }).click()
   await expect(picker(page, 'Goal and stage')).toHaveValue('#cfa0ff')
+  await expect(page.getByText('#a335ee', { exact: true })).toHaveCount(0)
   await expect(page.locator('[data-kind="goal"]').first()).toHaveCSS('color', DEFAULTS.goal)
   await expect(page.locator('[data-kind="task"]').first()).toHaveCSS('color', 'rgb(16, 32, 48)')
   await expect(page.getByText(hint)).toHaveCount(1)
@@ -313,9 +317,11 @@ for (const width of [1280, 390])
     await expect(page.getByRole('heading', { name: 'Цвета типов задач' })).toBeVisible()
     const field = page.getByLabel('Цвет типа «Цель и этап»', { exact: true })
     await expect(field).toHaveValue('#cfa0ff')
-    await expect(
-      page.getByRole('button', { name: 'Сбросить цвет типа «Цель и этап»', exact: true }),
-    ).toBeDisabled()
+    const reset = page.getByRole('button', {
+      name: 'Сбросить цвет типа «Цель и этап»',
+      exact: true,
+    })
+    await expect(reset).toHaveCount(0)
     await expect(page.locator('[data-kind="goal"]').first()).toHaveCSS('color', DEFAULTS.goal)
     await expect(page.locator('[data-kind="goal"]').first()).toHaveText('Цель и этап')
     // One row for the two kinds, and nothing of the former kind kept.
@@ -325,6 +331,8 @@ for (const width of [1280, 390])
         () => JSON.parse(localStorage.getItem('valkama-settings') ?? '{}').kindColors,
       ),
     ).toEqual({})
+    await field.fill('#a335ee')
+    await expect(reset).toBeVisible()
     await expectNoSilentClipping(page, `kind colours ru ${width}px`)
   })
 

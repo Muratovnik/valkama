@@ -23,9 +23,7 @@ const CARD = serializePlatformRoute({
 async function openAlerts(page: Page) {
   await page.goto(SETTINGS)
   await expect(page.getByRole('heading', { name: 'Windows notifications' })).toBeVisible()
-  await expect(
-    page.getByRole('switch', { name: 'Notify me when an agent is waiting for me' }),
-  ).toBeVisible()
+  await expect(page.getByRole('switch', { name: 'Show Valkama notifications' })).toBeVisible()
 }
 
 const readiness = (page: Page) => page.locator('.settings-alerts-readiness')
@@ -74,7 +72,7 @@ test('the whole group answers to the keyboard, and keeps focus through every pre
   await page.setViewportSize({ width: 1280, height: 1000 })
   await openAlerts(page)
 
-  const toggle = page.getByRole('switch', { name: 'Notify me when an agent is waiting for me' })
+  const toggle = page.getByRole('switch', { name: 'Show Valkama notifications' })
   await toggle.focus()
 
   // The switch writes, keeps focus, and leaves the boxes out of the Tab order while off.
@@ -155,7 +153,7 @@ for (const colorScheme of ['light', 'dark'] as const)
     await page.setViewportSize({ width: 1280, height: 900 })
     await openAlerts(page)
 
-    const toggle = page.getByRole('switch', { name: 'Notify me when an agent is waiting for me' })
+    const toggle = page.getByRole('switch', { name: 'Show Valkama notifications' })
     const paint = () =>
       toggle.evaluate((node) => {
         const track = getComputedStyle(node.querySelector('.toggle-track') as Element)

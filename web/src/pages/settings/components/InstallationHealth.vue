@@ -374,15 +374,12 @@ const optionalNames = computed(() =>
             </section>
           </div>
         </section>
-        <section
+        <VDisclosure
           v-if="report?.facts.length"
           class="health-facts"
+          heading="h3"
         >
-          <SectionHeading
-            as="h3"
-            rank="group"
-            >{{ t('doctorView.facts') }}</SectionHeading
-          >
+          <template #summary>{{ t('doctorView.facts') }}</template>
           <dl class="health-facts-list">
             <div
               v-for="fact in report.facts"
@@ -393,7 +390,7 @@ const optionalNames = computed(() =>
               <dd class="health-detail">{{ finding(fact, 'detail') }}</dd>
             </div>
           </dl>
-        </section>
+        </VDisclosure>
       </template>
     </PlatformStatePanel>
   </section>

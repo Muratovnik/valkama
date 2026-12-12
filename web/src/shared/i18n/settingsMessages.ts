@@ -16,8 +16,12 @@ export const settingsMessages = {
         diagnostics: 'Diagnostics',
       },
       interface: 'Interface',
+      scope: {
+        client: 'This browser or app',
+        installation: 'This Valkama installation',
+      },
       system: 'System',
-      languageHint: 'Applies to the entire Valkama interface on this device.',
+      languageHint: 'Applies throughout Valkama in this browser or app.',
       executionTab: {
         label: 'Execution tab on a card',
         hint: 'Start agents from this tab. Hiding it leaves running agents active.',
@@ -38,8 +42,8 @@ export const settingsMessages = {
       },
       quotaPoll: {
         title: 'Subscription quota',
-        label: 'Poll the usage endpoint for the quota',
-        hint: "Off by default. While on, Valkama asks the usage endpoint for the quota of the account Claude Code is signed in to on this machine, with that sign-in. The endpoint is undocumented, and Anthropic's terms do not explicitly permit this use: switch it on only if you accept that.",
+        label: 'Check the Claude Code quota automatically',
+        hint: "Valkama uses this machine’s Claude Code sign-in to ask api.anthropic.com for the account’s quota. Usually it checks about every 5 minutes while you work and every 15 minutes otherwise. The endpoint is undocumented, and Anthropic's terms do not explicitly permit this use.",
         on: 'On',
         off: 'Off',
         loadFailed: 'Could not read the quota settings.',
@@ -69,8 +73,12 @@ export const settingsMessages = {
         diagnostics: 'Диагностика',
       },
       interface: 'Интерфейс',
+      scope: {
+        client: 'Этот браузер или приложение',
+        installation: 'Эта установка Valkama',
+      },
       system: 'Система',
-      languageHint: 'Применяется ко всему интерфейсу Valkama на этом устройстве.',
+      languageHint: 'Применяется ко всему интерфейсу Valkama в этом браузере или приложении.',
       executionTab: {
         label: 'Вкладка «Исполнение» в карточке',
         hint: 'Позволяет запускать агента из задачи. Если скрыть вкладку, запущенные агенты продолжат работу.',
@@ -91,8 +99,8 @@ export const settingsMessages = {
       },
       quotaPoll: {
         title: 'Квота подписки',
-        label: 'Опрашивать эндпоинт использования о квоте',
-        hint: 'По умолчанию выключено. Когда включено, Valkama запрашивает у эндпоинта использования квоту аккаунта, под которым на этой машине выполнен вход в Claude Code, с этим входом. Эндпоинт не документирован, и условия Anthropic явно не разрешают такое использование: включайте, только если вы с этим согласны.',
+        label: 'Проверять квоту Claude Code автоматически',
+        hint: 'Valkama использует вход в Claude Code на этой машине, чтобы запросить квоту аккаунта у api.anthropic.com. Обычно запросы идут примерно раз в 5 минут во время работы и раз в 15 минут в остальное время. Эндпоинт не документирован, и условия Anthropic явно не разрешают такое использование.',
         on: 'Включено',
         off: 'Выключено',
         loadFailed: 'Не удалось прочитать настройки квоты.',

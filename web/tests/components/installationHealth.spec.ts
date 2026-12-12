@@ -1,51 +1,16 @@
-import { createI18n } from 'vue-i18n'
-
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-
-import InstallationHealth from '@/pages/settings/components/InstallationHealth.vue'
 
 import { fetchDoctorReport, validateDoctorReport } from '@/shared/api/doctorApi.ts'
 import type { DoctorReport } from '@/shared/api/doctorApi.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
+import { mountHealth, report, reportWithMissingPrices } from '../support/installationHealth.ts'
+
 vi.mock('@/shared/api/doctorApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/doctorApi.ts')>()),
   fetchDoctorReport: vi.fn(),
 }))
-
-const report: DoctorReport = {
-  checked_at: '2026-08-24T08:30:00Z',
-  facts: [],
-  interface_version: 'valkama-doctor',
-  levels: [
-    {
-      checks: [
-        {
-          detail: 'Schema 5 is supported by this build',
-          fix: '',
-          id: 'store-schema',
-          presentation: {
-            code: 'store-schema-supported',
-            parameters: { path: 'C:\\private\\valkama.sqlite3', stored: 5 },
-          },
-          status: 'ok',
-          title: 'Store schema raw title',
-        },
-      ],
-      id: 'installation',
-      status: 'ok',
-      title: 'Installation raw title',
-    },
-  ],
-  status: 'ok',
-  summary: { off: 0, fail: 0, ok: 1, unknown: 0, warn: 0 },
-}
-
-function mountHealth(locale = 'en') {
-  const i18n = createI18n({ legacy: false, locale, fallbackLocale: 'en', messages })
-  return mount(InstallationHealth, { global: { plugins: [i18n] } })
-}
 
 describe('InstallationHealth resource state', () => {
   beforeEach(() => {
@@ -239,8 +204,11 @@ describe('InstallationHealth resource state', () => {
       await flushPromises()
       expect(wrapper.find('.health-attention').exists()).toBe(false)
       expect(wrapper.get('.health-passed-row').isVisible()).toBe(true)
-      expect(wrapper.get('.health-facts').text()).toContain('17')
-      expect(wrapper.get('.health-facts').find('[data-tone]').exists()).toBe(false)
+      const facts = wrapper.get('.health-facts')
+      expect(facts.get('button').attributes('aria-expanded')).toBe('false')
+      await facts.get('button').trigger('click')
+      expect(facts.text()).toContain('17')
+      expect(facts.find('[data-tone]').exists()).toBe(false)
       expect(wrapper.get('h2').text()).toBe(messages[locale as 'ru' | 'en'].health.overall.ok)
     },
   )
@@ -258,8 +226,12 @@ describe('InstallationHealth resource state', () => {
           parameters: { adapter: 'claude-journal-telemetry' },
         },
       }
-      data.levels[0].checks.push(source)
-      data.summary.off = 1
+      data.levels[0].checks.push(source, {
+        ...source,
+        id: 'quota-poll',
+        presentation: { code: 'quota-poll-off', parameters: {} },
+      })
+      data.summary.off = 2
       data.facts = [
         {
           id: 'writes',
@@ -276,7 +248,12 @@ describe('InstallationHealth resource state', () => {
       await flushPromises()
       expect(wrapper.get('.health-result [data-tone]').attributes('data-tone')).toBe('success')
       expect(wrapper.find('.health-attention').exists()).toBe(false)
-      expect(wrapper.get('.health-optional button').attributes('aria-expanded')).toBe('false')
+      const optional = wrapper.get('.health-optional')
+      const quotaOff = locale === 'en' ? 'Quota poll is off' : 'Опрос квоты выключен'
+      expect(optional.get('button').attributes('aria-expanded')).toBe('false')
+      expect(optional.get('button').text()).toContain(quotaOff)
+      expect(wrapper.get('.health-passed').text()).not.toContain(quotaOff)
+      await wrapper.get('.health-facts button').trigger('click')
       expect(wrapper.get('.health-facts').text()).toContain(
         locale === 'en' ? 'No writes' : 'записей не было',
       )
@@ -317,6 +294,18 @@ describe('InstallationHealth resource state', () => {
       wrapper.unmount()
     },
   )
+
+  it('explains incomplete cost estimates and keeps the code remedy in technical details', async () => {
+    vi.mocked(fetchDoctorReport).mockResolvedValueOnce(reportWithMissingPrices())
+    const wrapper = mountHealth()
+    await flushPromises()
+    const prices = wrapper.get('[data-check="usage-prices"]')
+    expect(prices.text()).toContain('The token totals still include that work.')
+    expect(prices.text()).toContain('In Analytics, check your period for unpriced tokens.')
+    expect(prices.text()).not.toContain('PRICE_BOOK')
+    await prices.get('button').trigger('click')
+    expect(prices.text()).toContain('Update PRICE_BOOK.')
+  })
 
   it('keeps the previous counts and its timestamp while the headline reports a recheck', async () => {
     vi.mocked(fetchDoctorReport).mockResolvedValueOnce(report)

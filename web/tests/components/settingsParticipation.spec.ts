@@ -110,6 +110,15 @@ describe('the Participation tab', () => {
 
     expect(checked(wrapper, 'set')).toEqual([])
     expect(row(wrapper, 'set').text()).toContain('Custom set: differs in 1 row')
+    expect(row(wrapper, 'set').text()).toContain('Closest set: Default')
+    expect(wrapper.findAll('[data-preset-difference]')).toHaveLength(1)
+    expect(row(wrapper, 'finding').get('[data-preset-difference]').text()).toBe(
+      'In the closest set: Person',
+    )
+    await radio(wrapper, 'finding', 'Person').trigger('click')
+    await flushPromises()
+    expect(checked(wrapper, 'set')).toEqual(['Default'])
+    expect(wrapper.findAll('[data-preset-difference]')).toHaveLength(0)
   })
 
   it('in a space says of each row whether it inherits the shared value or holds its own', async () => {

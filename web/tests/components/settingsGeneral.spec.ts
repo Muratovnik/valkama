@@ -15,7 +15,8 @@ import VTextInput from '@/shared/ui/VTextInput.vue'
 
 import { groupHeads } from '../support/settingsGroups.ts'
 
-const FALLBACK = 'If the place is unknown or cannot be opened'
+const FALLBACK = 'Fallback client'
+const OPENING_RULE = 'Opening rule'
 
 function mountGeneral() {
   const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages })
@@ -63,16 +64,16 @@ describe('SettingsGeneral opening sessions and files', () => {
 
   it('offers each family only the places that can hold its sessions', () => {
     const wrapper = mountGeneral()
-    // No paragraph stands over the group: which place «the place» is, is the label's hint.
+    // The fallback is explained beside its own control.
     const heads = groupHeads(wrapper)
     expect(heads.length).toBeGreaterThan(0)
     for (const head of heads) expect(head.said).toBe(head.heading)
-    expect(wrapper.text()).not.toContain('A session opens where it was last open')
-    expect(
-      wrapper
-        .findAll('.settings-opening-lane-label')
-        .map((label) => label.attributes('data-tooltip')),
-    ).toContain('A session opens where it was last open; this place takes it otherwise.')
+    expect(wrapper.findAll('.settings-opening-fallback').map((hint) => hint.text())).toEqual(
+      Array.from(
+        { length: 2 },
+        () => 'Used when the last client is unknown or cannot open the session.',
+      ),
+    )
     expect(values(wrapper, `Claude Code: ${FALLBACK}`)).toEqual([
       'vscode',
       'vscode-insiders',
@@ -83,7 +84,7 @@ describe('SettingsGeneral opening sessions and files', () => {
     ])
     expect(values(wrapper, `Codex: ${FALLBACK}`)).toContain('codex-app')
     expect(values(wrapper, `Codex: ${FALLBACK}`)).not.toContain('claude-desktop')
-    expect(values(wrapper, 'Other clients: Always open in')).toEqual(['', 'custom'])
+    expect(values(wrapper, `Other clients: ${OPENING_RULE}`)).toEqual(['', 'custom'])
     expect(select(wrapper, 'Editor for files').props('modelValue')).toBe('vscode')
   })
 
@@ -99,7 +100,7 @@ describe('SettingsGeneral opening sessions and files', () => {
       expect(icon, value).toBeDefined()
       expect(icon, value).toBe(placeIcon(value))
     }
-    const always = select(wrapper, 'Other clients: Always open in').props(
+    const always = select(wrapper, `Other clients: ${OPENING_RULE}`).props(
       'options',
     ) as ChoiceOption[]
     expect(always.find(({ value }) => value === 'custom')?.icon).toBe(placeIcon('custom'))
@@ -152,18 +153,24 @@ describe('SettingsGeneral opening sessions and files', () => {
 
   it('says beside the family when a place replaces the rule, and keeps it', async () => {
     const wrapper = mountGeneral()
-    select(wrapper, 'Codex: Always open in').vm.$emit('update:modelValue', 'terminal')
+    select(wrapper, `Codex: ${OPENING_RULE}`).vm.$emit('update:modelValue', 'terminal')
     await wrapper.vm.$nextTick()
     expect(wrapper.get('.settings-opening-note').text()).toContain(
-      'Every Codex session opens in a terminal, wherever it was last open.',
+      'Valkama tries to open Codex sessions in a terminal, regardless of the previous client.',
     )
     const stored = JSON.parse(localStorage.getItem('valkama-settings') ?? '{}')
     expect(stored.sessions.codex.always).toBe('terminal')
+    expect(
+      wrapper.findAllComponents(SelectionControl).map((control) => control.props('label')),
+    ).not.toContain(`Codex: ${FALLBACK}`)
+    select(wrapper, `Codex: ${OPENING_RULE}`).vm.$emit('update:modelValue', '')
+    await wrapper.vm.$nextTick()
+    expect(select(wrapper, `Codex: ${FALLBACK}`).props('modelValue')).toBe('vscode')
   })
 
   it('asks for a custom command only once its field is left empty, and says what holds', async () => {
     const wrapper = mountGeneral()
-    select(wrapper, 'Claude Code: Always open in').vm.$emit('update:modelValue', 'custom')
+    select(wrapper, `Claude Code: ${OPENING_RULE}`).vm.$emit('update:modelValue', 'custom')
     await wrapper.vm.$nextTick()
     const field = wrapper.getComponent(VTextInput)
     // Saved as chosen: no error before the owner could type, and the row says what a press does.

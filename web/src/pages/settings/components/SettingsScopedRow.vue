@@ -17,6 +17,7 @@
  * The default slot draws the choice — a `SegmentedControl`, a `ToggleSwitch` or a number
  * field — from `value`, hands a new one to `update`, and binds `names` on it, so that the
  * row's name labels the choice and its hint describes it.
+ * When a preset comparison is present, `data-preset-difference` marks its visible value.
  */
 import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -33,6 +34,8 @@ const props = withDefaults(
     /** The value this scope holds itself; null while a space inherits the shared one. */
     own: Value | null
     scope: 'global' | 'space'
+    /** The closest preset's value, only on a row that differs from it. */
+    comparison?: string
     /** Why the last change did not hold; it stands under the choice. */
     failure?: string
     /** The shared value; only in a space's scope. */
@@ -42,7 +45,7 @@ const props = withDefaults(
     /** The words for a value, as the inherited one is said. */
     wordsOf?: (value: Value) => string
   }>(),
-  { inherited: undefined, failure: '', wordsOf: String, wide: false },
+  { comparison: '', inherited: undefined, failure: '', wordsOf: String, wide: false },
 )
 
 /** A new own value, or null to inherit the shared one again. */
@@ -59,6 +62,7 @@ defineSlots<{
 const { t } = useI18n()
 const labelId = useId()
 const hintId = useId()
+const comparisonId = useId()
 
 const inSpace = computed(() => props.scope === 'space')
 const owned = computed(() => inSpace.value && props.own !== null)
@@ -71,7 +75,9 @@ const sharedWords = computed(() =>
 )
 const names = computed(() => ({
   'aria-labelledby': labelId,
-  'aria-describedby': props.hint ? hintId : undefined,
+  'aria-describedby':
+    [props.hint ? hintId : '', props.comparison ? comparisonId : ''].filter(Boolean).join(' ') ||
+    undefined,
 }))
 
 function update(next: Value) {
@@ -111,6 +117,7 @@ function setOwned(on: boolean) {
       <ToggleSwitch
         :model-value="owned"
         :label="t('settings.scoped.ownName', { label })"
+        :aria-describedby="names['aria-describedby']"
         :on-label="t('settings.scoped.own')"
         :off-label="t('settings.scoped.own')"
         @update:model-value="setOwned"
@@ -133,10 +140,23 @@ function setOwned(on: boolean) {
         :names="names"
       />
     </div>
+    <small
+      v-if="comparison"
+      :id="comparisonId"
+      class="settings-scoped-comparison"
+      data-preset-difference
+      >{{ comparison }}</small
+    >
   </SettingsRow>
 </template>
 
 <style scoped>
+.settings-scoped-comparison {
+  color: var(--color-text);
+  font: var(--font-detail);
+  font-weight: 600;
+}
+
 .settings-scoped-mark {
   color: var(--color-text-muted);
   font: var(--font-detail);

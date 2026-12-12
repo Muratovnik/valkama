@@ -40,23 +40,22 @@ for (const { locale, title } of [
     await group.screenshot({ path: info.outputPath(`opening-${locale}-390.png`) })
   })
 
-test('"always open in" is chosen from the keyboard, said beside the family and kept', async ({
-  page,
-}, info) => {
+test('a fixed opening rule replaces the fallback and is kept', async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 1400 })
   const group = await openSection(page, 'Opening sessions and files')
-  const always = page.getByRole('combobox', { name: 'Codex: Always open in' })
+  const always = page.getByRole('combobox', { name: 'Codex: Opening rule' })
+  const fallback = page.getByRole('combobox', { name: 'Codex: Fallback client' })
+  await expect(fallback).toBeVisible()
   await always.focus()
   await page.keyboard.press('Enter')
   await page.getByRole('option', { name: 'Terminal' }).press('Enter')
   await expect(always).toBeFocused()
-  await expect(group.locator('.settings-opening-note')).toContainText(
-    'Every Codex session opens in a terminal',
-  )
+  await expect(group).toContainText('Valkama tries to open Codex sessions in a terminal')
+  await expect(fallback).toHaveCount(0)
   await group.screenshot({ path: info.outputPath('opening-override.png') })
 
   await page.reload()
-  await expect(page.getByRole('combobox', { name: 'Codex: Always open in' })).toContainText(
+  await expect(page.getByRole('combobox', { name: 'Codex: Opening rule' })).toContainText(
     'Terminal',
   )
 })
@@ -71,7 +70,7 @@ test('a place that is not installed is not offered, and the command says what it
   await expect(page.getByRole('option', { name: 'Cursor' })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
-  await page.getByRole('combobox', { name: 'Claude Code: Always open in' }).click()
+  await page.getByRole('combobox', { name: 'Claude Code: Opening rule' }).click()
   await page.getByRole('option', { name: 'Your own command' }).click()
   const command = group.getByRole('textbox', { name: 'Command' })
   await expect(command).toBeVisible()
@@ -86,7 +85,7 @@ test('a command is asked for only once the field is left empty, and what holds i
 }) => {
   await page.setViewportSize({ width: 1280, height: 1400 })
   const group = await openSection(page, 'Opening sessions and files')
-  const always = page.getByRole('combobox', { name: 'Claude Code: Always open in' })
+  const always = page.getByRole('combobox', { name: 'Claude Code: Opening rule' })
   await always.click()
   await page.getByRole('option', { name: 'Your own command' }).click()
   const command = group.getByRole('textbox', { name: 'Command' })
@@ -131,7 +130,7 @@ test('a refused command is told from its hint without colour', async ({ page }) 
   await page.emulateMedia({ forcedColors: 'active' })
   await page.setViewportSize({ width: 1280, height: 1400 })
   const group = await openSection(page, 'Opening sessions and files')
-  await group.getByRole('combobox', { name: 'Claude Code: Always open in' }).click()
+  await group.getByRole('combobox', { name: 'Claude Code: Opening rule' }).click()
   await page.getByRole('option', { name: 'Your own command' }).click()
   const command = group.getByRole('textbox', { name: 'Command' })
   // Away from the field, so that neither look is its hover.

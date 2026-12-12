@@ -8,6 +8,8 @@ export const participationMessages = {
     set: {
       label: 'Set',
       hint: 'Every row as the «{name}» set has it.',
+      closest: 'Closest set: {name}',
+      expected: 'In the closest set: {value}',
       names: {
         minimal: 'Minimal',
         default: 'Default',
@@ -105,6 +107,8 @@ export const participationMessages = {
     set: {
       label: 'Набор',
       hint: 'Значения всех строк набора «{name}».',
+      closest: 'Ближайший набор: {name}',
+      expected: 'В ближайшем наборе: {value}',
       names: {
         minimal: 'Минимальное',
         default: 'По умолчанию',

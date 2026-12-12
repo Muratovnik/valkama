@@ -131,11 +131,11 @@ describe('SettingsAlerts settings', () => {
   it.each([
     [
       'en',
-      'Valkama shows a Windows notification when an agent is waiting for you, even with its window closed. A click opens the work item.',
+      'Windows can show notifications for the selected events even when Valkama is closed. Clicking a work item notification opens its card.',
     ],
     [
       'ru',
-      'Valkama покажет оповещение Windows, когда агент ждёт вас, даже при закрытом окне. Клик открывает карточку задачи.',
+      'Windows может показывать оповещения о выбранных событиях даже при закрытом окне Valkama. Клик по оповещению о задаче открывает её карточку.',
     ],
   ])(
     'says on the switch that a notification comes with the window closed (%s)',
