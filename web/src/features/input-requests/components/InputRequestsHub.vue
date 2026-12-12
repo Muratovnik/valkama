@@ -50,6 +50,8 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const RequestList = requestListView.component
 const sequence = ref(false)
+const kindTab = ref('all')
+const pinnedRequest = ref('')
 const drafts = ref<Record<string, RequestDraft>>({})
 /** The list on show; until its code is resident it holds nothing a reader is in. */
 const list = ref<Partial<InstanceType<typeof RequestList>> | null>(null)
@@ -134,6 +136,8 @@ watch(
     />
     <RequestList
       ref="list"
+      v-model:kind-tab="kindTab"
+      v-model:pinned-request="pinnedRequest"
       :sequence="sequence"
       :entries="inPlace"
       :answered="answered"

@@ -34,6 +34,7 @@ import { vReferencePreview } from '@/shared/ui/referencePreviewAnchors.ts'
 import RichImage from '@/shared/ui/RichImage.vue'
 import { SLASH_BREAK, slashPieces } from '@/shared/ui/slashBreaks.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import { WHOLE_WORD } from '@/shared/ui/wholeWords.ts'
 
 const props = defineProps<{ nodes: readonly RichInline[] }>()
 defineOptions({ name: 'RichInlines' })
@@ -53,6 +54,16 @@ const ReferenceWords: FunctionalComponent<{ path: boolean; text: string }> = ({ 
     ),
   )
 }
+
+const COMMAND_FLAG = /((?<![\p{L}\p{N}_-])--\p{L}[\p{L}\p{N}_-]*)/gu
+const hasCommandFlag = (text: string) => text.includes('--')
+const CommandWords: FunctionalComponent<{ text: string }> = ({ text }) =>
+  h(
+    Fragment,
+    text
+      .split(COMMAND_FLAG)
+      .map((part, index) => (index % 2 ? h('span', { class: WHOLE_WORD }, part) : part)),
+  )
 
 const resolve = useReferenceLinks()
 /** What a reference links to here, or null where it is text. */
@@ -144,7 +155,11 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
   <template
     v-for="(node, index) in nodes"
     :key="index"
-    ><template v-if="node.kind === 'text'">{{ node.text }}</template
+    ><template v-if="node.kind === 'text'"
+      ><CommandWords
+        v-if="hasCommandFlag(node.text)"
+        :text="node.text"
+      /><template v-else>{{ node.text }}</template></template
     ><br v-else-if="node.kind === 'break'" /><strong
       v-else-if="node.kind === 'strong'"
       class="rich-strong"
@@ -173,7 +188,10 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
       v-else-if="node.kind === 'code'"
       class="rich-code"
       :class="tight(index)"
-      >{{ node.text }}</code
+      ><CommandWords
+        v-if="hasCommandFlag(node.text)"
+        :text="node.text"
+      /><template v-else>{{ node.text }}</template></code
     ><template v-else-if="linkFor(node.reference)"
       ><a
         v-reference-preview="previewFor(node.reference)"

@@ -25,7 +25,7 @@ import {
   validatePlanningWorkItemBriefPayload,
   validatePlanningWorkItemPayload,
 } from '@/shared/api/platformPlanningPayload.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { i18n, messages } from '@/shared/i18n/index.ts'
 
 import brief from '../fixtures/server/card-brief.json'
 import card from '../fixtures/server/card.json'
@@ -122,7 +122,16 @@ function list(entry: InputRequestEntry) {
       },
     },
     attachTo: document.body,
-    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+    global: {
+      plugins: [
+        createI18n({
+          legacy: false,
+          locale: 'en',
+          messages,
+          datetimeFormats: i18n.global.datetimeFormats.value,
+        }),
+      ],
+    },
   })
   wrappers.push(wrapper)
   return wrapper
@@ -138,6 +147,70 @@ beforeEach(() => {
 afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
   document.body.replaceChildren()
+})
+
+it('keeps the review decision available with the full outcome folded', async () => {
+  const task = taskQuestion()
+  const summary = 'The export includes each field.\n\nThe verification log records the result.'
+  const condition = 'A failed export preserves the previous file'
+  const title = 'Check ready/loading/permission-denied/unavailable'
+  vi.mocked(fetchWorkItem).mockResolvedValue({
+    ...taskCard(null),
+    summary: { done: summary, next: '' },
+    checklist: [step('00000000-0000-4000-8000-000000000903', condition)],
+  })
+  const wrapper = list({
+    ...task,
+    request: {
+      ...task.request,
+      title,
+      prompt: 'Can the export be accepted?',
+      prompt_message: null,
+      purpose: 'review',
+      fields: [
+        {
+          id: 'answer',
+          label: 'Decision',
+          type: 'choice',
+          required: true,
+          options: [
+            { id: 'accept', label: 'Accept' },
+            { id: 'return', label: 'Return' },
+          ],
+        },
+      ],
+    },
+  })
+  await flushPromises()
+
+  const heading = wrapper.get('h3')
+  expect(heading.text()).toBe(title)
+  expect(heading.findAll('.slash-break').map((piece) => piece.text())).toEqual([
+    'Check ready/',
+    'loading/',
+    'permission-denied/',
+  ])
+  const outcome = wrapper.get('[data-kind-part="outcome"]')
+  const toggle = outcome.get('button[aria-expanded]')
+  const details = outcome.get(`#${toggle.attributes('aria-controls')}`)
+  expect(toggle.text()).toBe('Task outcome')
+  expect(toggle.attributes('aria-expanded')).toBe('false')
+  expect(details.isVisible()).toBe(false)
+  expect(wrapper.text()).toContain('Can the export be accepted?')
+  const accept = present(
+    wrapper.findAll('button').find((button) => button.text() === 'Accept'),
+    'Accept review',
+  )
+  expect(accept.isVisible()).toBe(true)
+  expect(accept.attributes('disabled')).toBeUndefined()
+
+  await toggle.trigger('click')
+  expect(toggle.attributes('aria-expanded')).toBe('true')
+  expect(details.isVisible()).toBe(true)
+  expect(details.text()).toContain('The export includes each field.')
+  expect(details.text()).toContain('The verification log records the result.')
+  expect(details.text()).toContain(condition)
+  expect(answerInputRequest).not.toHaveBeenCalled()
 })
 
 describe('a question about a task in a goal', () => {

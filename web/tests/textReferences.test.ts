@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { splitReferences, wholeReference } from '@/shared/lib/textReferences.ts'
+import { splitReferences, wholeDocument, wholeReference } from '@/shared/lib/textReferences.ts'
 
 const values = (text: string) =>
   splitReferences(text).flatMap((run) => (typeof run === 'string' ? [] : [run.value]))
@@ -51,5 +51,27 @@ describe('candidate references', () => {
     expect(wholeReference(' MAIN-12 ')).toEqual({ kind: 'work-item', value: 'MAIN-12' })
     expect(wholeReference('MAIN-12 MAIN-13')).toBeNull()
     expect(wholeReference('npm test')).toBeNull()
+  })
+
+  it.each([
+    'tmp/records/build-{unit,web}/report.json',
+    'tmp/records/{fast,{unit,web}}/report.json',
+    'tmp/records/{MAIN-12,MAIN-13}/a1b2c3d/report.json',
+    'tmp/records/build-{1..3}/report.json',
+  ])(
+    'keeps the shell expansion %s as selectable text and still links the next path',
+    (expansion) => {
+      const text = `See (${expansion}),docs/guide.md and MAIN-18.`
+      const runs = splitReferences(text)
+      expect(runs.map((run) => (typeof run === 'string' ? run : run.value)).join('')).toBe(text)
+      expect(values(text)).toEqual(['docs/guide.md', 'MAIN-18'])
+      expect(wholeDocument(expansion)).toBeNull()
+    },
+  )
+
+  it('still finds a literal braced directory with no alternatives', () => {
+    const path = 'docs/{literal}/report.md'
+    expect(values(path)).toEqual([path])
+    expect(wholeDocument(path)?.value).toBe(path)
   })
 })

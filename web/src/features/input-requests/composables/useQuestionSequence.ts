@@ -11,8 +11,9 @@ export function useQuestionSequence(
   shown: Readonly<Ref<InputRequestEntry[]>>,
   props: { drafts: Record<string, RequestDraft>; sequence: boolean; waiting: ReadonlySet<string> },
   write: (id: string, value: RequestDraft) => void,
+  pinned = ref(''),
 ) {
-  const pinned = ref('')
+  const returning = pinned.value
   const queue = computed(() =>
     shown.value.filter(
       (entry) =>
@@ -31,9 +32,9 @@ export function useQuestionSequence(
   )
   watch(
     () => (props.sequence && current.value ? requestIdentity(current.value) : ''),
-    (id) => {
+    (id, previous) => {
       pinned.value = id
-      if (!id || !current.value) return
+      if (!id || !current.value || (previous === undefined && id === returning)) return
       const draft = props.drafts[id]
       if (!draft || draft.changing !== null) return
       const texts = new Set(

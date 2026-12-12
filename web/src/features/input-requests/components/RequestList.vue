@@ -116,6 +116,8 @@ const emit = defineEmits<{
   updated: [entry: InputRequestEntry]
 }>()
 const { t } = useI18n()
+const kindTab = defineModel<string>('kindTab', { default: 'all' })
+const pinnedRequest = defineModel<string>('pinnedRequest', { default: '' })
 const busyMark = computed(() => props.loading || undefined)
 // A poll runs every half minute. Once there is an answer it stays on screen
 // while the next one is read, so neither the empty message nor a "checking"
@@ -144,19 +146,6 @@ const drafted = computed(() =>
 const { shown: firstShown, held: firstHeld } = useLoadingPresence(
   () => props.loading && !props.result,
 )
-/** What the refresh beside it would change: the first read, its failure, or the count. */
-const statusText = computed(() => {
-  if (firstHeld.value) return firstShown.value ? t('platform.states.loading') : ''
-  if (props.failed) return t(drafted.value ? 'requests.error' : 'requests.errorBare')
-  if (waiting.value)
-    return t(incomplete.value ? 'requests.countIncomplete' : 'requests.count', {
-      count: waiting.value,
-    })
-  // The questions below stay to say how they ended: none of them waits, and the line says that
-  // of them rather than that there are none.
-  if (all.value.length) return t('requests.noneWaiting')
-  return ''
-})
 /** Each question as the record of its kind, its answers in the person's words. */
 const records = computed(
   () =>
@@ -173,7 +162,18 @@ const tabIds = useTabIds()
 const kinds = useKindTabs(
   () => props.entries.map((entry) => recordOf(entry)),
   () => props.waiting,
+  kindTab,
 )
+const statusText = computed(() => {
+  if (firstHeld.value) return firstShown.value ? t('platform.states.loading') : ''
+  if (props.failed) return t(drafted.value ? 'requests.error' : 'requests.errorBare')
+  if (waiting.value) {
+    if (incomplete.value) return t('requests.countIncomplete', { count: waiting.value })
+    if (kinds.offered.value || props.sequence) return ''
+    return t('requests.count', { count: waiting.value })
+  }
+  return all.value.length ? t('requests.noneWaiting') : ''
+})
 /** The panel is named by its tab only while tabs stand over it. */
 const panelTabs = computed(() => (kinds.offered.value ? tabIds : null))
 const inTab = (entry: InputRequestEntry) => kinds.shows(recordOf(entry).kind)
@@ -181,8 +181,11 @@ const inTab = (entry: InputRequestEntry) => kinds.shows(recordOf(entry).kind)
 const shown = computed(() => props.entries.filter((entry) => inTab(entry)))
 const shownAnswered = computed(() => props.answered.filter((entry) => inTab(entry)))
 const shownAll = computed(() => [...shown.value, ...shownAnswered.value])
-const { pinned, queue, index, visible } = useQuestionSequence(shown, props, (id, value) =>
-  emit('draft', id, value),
+const { pinned, queue, index, visible } = useQuestionSequence(
+  shown,
+  props,
+  (id, value) => emit('draft', id, value),
+  pinnedRequest,
 )
 async function step(by: number) {
   const next = queue.value[index.value + by]
@@ -334,7 +337,7 @@ defineExpose({ holdsFocus, holdsReader })
     <!-- Stands from the start of the first read, so the wait's word, written into its
          status line only once the wait is shown, is announced. -->
     <div
-      v-if="statusText || firstHeld"
+      v-if="statusText || firstHeld || waiting"
       class="request-toolbar"
     >
       <p
@@ -347,17 +350,38 @@ defineExpose({ holdsFocus, holdsReader })
         {{ statusText }}
       </p>
       <p
-        v-else
+        v-else-if="statusText || firstHeld"
         class="request-status"
         role="status"
       >
         {{ statusText }}
       </p>
       <slot name="mode" />
+      <div
+        v-if="sequence && queue.length"
+        class="sequence-nav"
+        role="group"
+        :aria-label="t('requests.kinds.sequence')"
+      >
+        <VButton
+          size="compact"
+          :disabled="firstQuestion"
+          @click="step(-1)"
+          >{{ t('requests.hub.previous') }}</VButton
+        >
+        <span role="status">{{ t('requests.hub.place', { n: index + 1, m: queue.length }) }}</span>
+        <VButton
+          size="compact"
+          :disabled="lastQuestion"
+          @click="step(1)"
+          >{{ t('requests.hub.next') }}</VButton
+        >
+      </div>
       <!-- Not disabled while a read runs: the focused button would drop focus to
            the page, and a second press while one is running starts nothing. -->
       <VButton
         v-tooltip.name="t('requests.refresh')"
+        class="request-refresh"
         variant="ghost"
         :aria-label="t('requests.refresh')"
         icon
@@ -408,26 +432,6 @@ defineExpose({ holdsFocus, holdsReader })
             @open="emit('open', $event)"
           />
         </VDisclosure>
-        <div
-          v-if="sequence && queue.length"
-          class="sequence-nav"
-        >
-          <VButton
-            size="compact"
-            :disabled="firstQuestion"
-            @click="step(-1)"
-            >{{ t('requests.hub.previous') }}</VButton
-          >
-          <span role="status">{{
-            t('requests.hub.place', { n: index + 1, m: queue.length })
-          }}</span>
-          <VButton
-            size="compact"
-            :disabled="lastQuestion"
-            @click="step(1)"
-            >{{ t('requests.hub.next') }}</VButton
-          >
-        </div>
         <RequestRecommendedAll
           v-if="recommendAll && !sequence"
           :draft-of="recordDraft"
@@ -520,6 +524,10 @@ defineExpose({ holdsFocus, holdsReader })
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-2);
   align-items: center;
+}
+
+.request-refresh {
+  margin-inline-start: auto;
 }
 
 .request-status,

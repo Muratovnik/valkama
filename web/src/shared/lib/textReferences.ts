@@ -315,6 +315,48 @@ const RUN_END = /[\s,;]/u
 const ANGLED = /<[^<>\n]*>/gu
 /** What goes on with a path after a name in angle brackets: a separator or an extension. */
 const PATH_GOES_ON = /^(?:[/\\]|\.\p{L})/u
+const BRACE_SEQUENCE = /^(?:-?\d+\.\.-?\d+|[A-Za-z]\.\.[A-Za-z])(?:\.\.-?\d+)?$/u
+
+/**
+ * Keep a shell word with a brace expansion out of the reference search. The
+ * mask has the same offsets as the words drawn by cut(), so none of the
+ * command's characters change and a path after its separating comma still links.
+ */
+function maskBraceExpansions(line: string): string {
+  if (!line.includes('{') || !line.includes('}')) return line
+  const groups: { alternatives: boolean; start: number }[] = []
+  let wordStart = 0
+  let expanded = false
+  let copied = 0
+  let masked = ''
+  function finishWord(end: number) {
+    if (expanded) {
+      masked += line.slice(copied, wordStart) + ' '.repeat(end - wordStart)
+      copied = end
+    }
+    wordStart = end + 1
+    expanded = false
+    groups.length = 0
+  }
+  for (let index = 0; index < line.length; index += 1) {
+    const character = line.charAt(index)
+    if (character === ',') {
+      const group = groups.at(-1)
+      if (group) group.alternatives = true
+      else finishWord(index)
+    } else if (character === '{') {
+      groups.push({ alternatives: false, start: index + 1 })
+    } else if (character === '}') {
+      const group = groups.pop()
+      if (group)
+        expanded ||= group.alternatives || BRACE_SEQUENCE.test(line.slice(group.start, index))
+    } else if (RUN_END.test(character) || character === '<' || character === '>') {
+      finishWord(index)
+    }
+  }
+  finishWord(line.length)
+  return masked + line.slice(copied)
+}
 
 /**
  * Where the tags of a line stand, as [start, end) pairs. A name in angle brackets is a
@@ -346,14 +388,13 @@ function inTemplate(line: string, start: number, end: number): boolean {
 }
 
 /** Every path in a prose text. */
-function pathsIn(text: string, around: Around): Found[] {
+function pathsIn(text: string, line: string, from: number): Found[] {
   const found: Found[] = []
-  const line = around.before + text + around.after
   for (const match of text.matchAll(PROSE_PATH)) {
     const { path = '', suffix = '', tail = '' } = match.groups ?? {}
     const value = suffix ? path + suffix : path + tail
     if (match[0].length > MAX_PATH) continue
-    const at = around.before.length + match.index
+    const at = from + match.index
     if (inTemplate(line, at, at + match[0].length)) continue
     const { bare } = writtenParts(value)
     const item = bare.startsWith('/open/') && addressedItem(bare)
@@ -406,9 +447,13 @@ export function splitIdentifiers(text: string): TextRun[] {
  * to the identifiers. `around` is what the lexer cut off either side of it.
  */
 export function splitReferences(text: string, around: Around = NOTHING_AROUND): TextRun[] {
-  const paths = pathsIn(text, around)
-  if (paths.length === 0) return splitIdentifiers(text)
-  const outside = identifiersIn(text).filter((identifier) =>
+  const from = around.before.length
+  const line = maskBraceExpansions(around.before + text + around.after)
+  const candidates = line.slice(from, from + text.length)
+  const paths = pathsIn(candidates, line, from)
+  const identifiers = identifiersIn(candidates)
+  if (paths.length === 0) return cut(text, identifiers)
+  const outside = identifiers.filter((identifier) =>
     paths.every(({ end, start }) => identifier.end <= start || identifier.start >= end),
   )
   return cut(
@@ -483,6 +528,7 @@ export function wholeDocument(text: string): DocumentReference | null {
   const value = text.trim()
   if (!value || value.length > MAX_PATH || value.startsWith('@')) return null
   if (/[\p{C}<>|*?"\u{60}]/u.test(value)) return null
+  if (maskBraceExpansions(value) !== value) return null
   const { bare } = writtenParts(value)
   const spaced = DRIVE.test(bare) || NETWORK.test(bare)
   if (!spaced && /\s/u.test(bare)) return null

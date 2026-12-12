@@ -40,6 +40,7 @@ import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { holderName } from '@/shared/lib/actor.ts'
 import RichText from '@/shared/ui/RichText.vue'
+import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -99,10 +100,6 @@ const consentWord = (answer: string) =>
 const parts = computed(() => {
   const found = item.value
   const said = {
-    outcome: () =>
-      props.kind === 'review' && found
-        ? { text: words(found.summary?.done) || t('requests.kinds.noOutcome') }
-        : null,
     description: () =>
       (props.kind === 'goal' || props.kind === 'task') && words(found?.description)
         ? { text: words(found?.description), bare: true }
@@ -258,15 +255,24 @@ const parts = computed(() => {
       </dl>
     </section>
     <template v-if="kind === 'review' && item">
-      <RequestReviewSources
-        :item="item"
-        :space="planningSpaceEntity(entry.target.space_ref).resource_id"
-        :related="related"
-        :partial="partial"
-        @condition="emit('condition', $event)"
-        @question="emit('question', $event)"
-      />
-      <WorkItemChecks :item="item" />
+      <VDisclosure
+        heading="h4"
+        data-kind-part="outcome"
+      >
+        <template #summary>{{ t('requests.kinds.outcome') }}</template>
+        <div class="kind-review-evidence">
+          <RichText :source="words(item.summary?.done) || t('requests.kinds.noOutcome')" />
+          <RequestReviewSources
+            :item="item"
+            :space="planningSpaceEntity(entry.target.space_ref).resource_id"
+            :related="related"
+            :partial="partial"
+            @condition="emit('condition', $event)"
+            @question="emit('question', $event)"
+          />
+          <WorkItemChecks :item="item" />
+        </div>
+      </VDisclosure>
       <ReviewNoteDrafts
         v-if="entry.target.writable"
         :entry="entry"
@@ -292,6 +298,14 @@ const parts = computed(() => {
   gap: var(--space-1);
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.kind-review-evidence {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+  font: var(--font-detail);
 }
 
 .kind-label,

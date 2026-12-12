@@ -159,6 +159,49 @@ for (const width of WIDTHS) {
       ])
   })
 
+  test(`at ${width}px a long review outcome keeps the question and its decision in view`, async ({
+    page,
+  }) => {
+    const prompt = 'Can the export be accepted?'
+    const last = 'The final check confirmed recovery from a failed export.'
+    const done = [
+      ...Array.from(
+        { length: 16 },
+        (_, index) => `Check ${index + 1} compared the exported fields with the selected source.`,
+      ),
+      last,
+    ].join('\n\n')
+    const { record, requests } = await openKinds(
+      page,
+      [ofPurpose('review', { prompt, prompt_message: null }), ofPurpose(null)],
+      width,
+      {
+        prepare: () =>
+          page.route('**/api/modules/planning/work-item?*', (route) => {
+            const query = new URL(route.request().url()).searchParams
+            if (query.get('reference') !== workItemRef.reference || query.get('brief') === 'true')
+              return route.fallback()
+            return route.fulfill({
+              json: itemAnswer(spaceScope, workItemRef, {
+                ...workItem,
+                summary: { done, next: '' },
+              }),
+            })
+          }),
+      },
+    )
+    const review = record(prompt)
+    const outcome = review.getByRole('button', { name: 'Task outcome', exact: true })
+    await expect(outcome).toHaveAttribute('aria-expanded', 'false')
+    await expect(review.getByText(prompt, { exact: true })).toBeInViewport()
+    await expect(review.getByRole('button', { name: 'Accept', exact: true })).toBeInViewport()
+    await expect(review.getByText(last, { exact: true })).toBeHidden()
+
+    await outcome.click()
+    await expect(review.getByText(last, { exact: true })).toBeVisible()
+    expect(requests.writes).toHaveLength(0)
+  })
+
   test(`at ${width}px a question its card's close withdrew says why, with what was left unsent`, async ({
     page,
   }) => {
