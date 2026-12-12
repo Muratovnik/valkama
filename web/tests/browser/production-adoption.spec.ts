@@ -129,8 +129,7 @@ test('a required boolean remains unanswered until No is submitted and confirmed'
   const backend = await installBackend(page)
   const requests = await installInputRequestBackend(page)
   await page.goto('/')
-  // In the compact rail the waiting count rides the icon's corner as a badge:
-  // it used to stay in the row and squeeze the glyph, in the hint's grey.
+  // The top bar centres the icon and the count together, without squeezing the glyph.
   const opener = page.getByRole('button', { name: /^Needs my answer/ })
   await expect(opener.locator('.action-count')).toHaveText('1')
   const [box, glyph, count] = await Promise.all(
@@ -139,8 +138,12 @@ test('a required boolean remains unanswered until No is submitted and confirmed'
     ),
   )
   expect(glyph.width).toBe(20)
-  expect(glyph.x + glyph.width / 2).toBeCloseTo(box.x + box.width / 2, 0)
-  expect([count.y - box.y, box.x + box.width - (count.x + count.width)]).toEqual([0, 0])
+  expect(count.x - (glyph.x + glyph.width)).toBeCloseTo(4, 0)
+  expect(glyph.x - box.x).toBeCloseTo(box.x + box.width - (count.x + count.width), 0)
+  for (const part of [glyph, count]) {
+    expect(part.y + part.height / 2).toBeCloseTo(box.y + box.height / 2, 0)
+    expect(part.y).toBeGreaterThanOrEqual(box.y)
+  }
   await expect(opener.locator('.action-count')).toHaveCSS('font-weight', '600')
   await opener.click()
   const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })

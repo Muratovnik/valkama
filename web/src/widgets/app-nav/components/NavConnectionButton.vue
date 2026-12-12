@@ -49,7 +49,11 @@ import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = withDefaults(
-  defineProps<{ connection?: 'connecting' | 'live' | 'reconnecting'; refreshing?: boolean }>(),
+  defineProps<{
+    connection?: 'connecting' | 'live' | 'reconnecting'
+    refreshing?: boolean
+    top?: boolean
+  }>(),
   { connection: 'connecting', refreshing: false },
 )
 
@@ -147,6 +151,7 @@ function press(toggle: (event?: Event) => void, event: MouseEvent) {
   <div
     v-if="lost"
     class="nav-tip"
+    :class="{ 'nav-tip-top': top }"
   >
     <InfoTip
       ref="tip"
@@ -295,6 +300,18 @@ function press(toggle: (event?: Event) => void, event: MouseEvent) {
 .nav-tip {
   display: grid;
   min-width: 0;
+}
+
+/* A control in the top bar has a touch target, even on a wide phone. Its own
+   container selects the same compact layout and tap behaviour as a narrow rail. */
+.nav-tip-top {
+  flex: 0 0 var(--size-control-target);
+  min-block-size: var(--size-control-target);
+  container: nav / inline-size;
+
+  .nav-refresh {
+    min-block-size: var(--size-control-target);
+  }
 }
 
 .nav-tip-text {

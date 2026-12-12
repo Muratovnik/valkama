@@ -205,7 +205,7 @@ for (const width of [390, 320] as const)
     test.describe(`the narrow rail at ${String(width)} in ${lang}`, () => {
       test.use({ locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
 
-      test('its Refresh that brings the connection back gives the focus to the entry on show', async ({
+      test('its Refresh that brings the connection back gives focus to the sections menu', async ({
         page,
       }) => {
         await page.setViewportSize({ width, height: 844 })
@@ -220,7 +220,7 @@ for (const width of [390, 320] as const)
 
         release()
         await expect(rail).toHaveCount(0)
-        const entry = entryOnShow(page)
+        const entry = page.locator('.nav-head .nav-destinations')
         await frames(entry)
         await focusedByKey(entry)
         expect(

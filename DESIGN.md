@@ -826,9 +826,9 @@ and only fades the end of a strip that scrolls on past it.
 The expanded navigation shows icon, label, and optional count, and the count
 stands next to the label it belongs to. It sat in a track pushed to the rail's
 far edge, which put a two-word entry's own number an inch away from it and made
-a right-hand column of six numbers that means nothing read on its own. Only the
-compact state moves a count to the top-right of the icon box, which is the one
-place left once the label is gone; it never reserves unexplained space below it.
+a right-hand column of six numbers that means nothing read on its own. In the top
+bar the icon and the count share one line and are centred as a pair. The queue
+and waiting questions remain directly reachable even with the sections menu closed.
 
 Work, Analytics and Settings own distinct icons. Settings is a destination like any other, in
 the navigation landmark, and stands in the rail's footer at its floor, under the
@@ -838,7 +838,11 @@ left it half way up; in the footer it is in one place whatever the list holds, a
 a lost connection said above it does not move it. A lost connection is said there
 and only there: the dot and the word change, the tooltip says that the app
 reconnects by itself and what the button does, and assistive technology hears
-it once. On a narrow rail the word is gone, so a press on the dot while the
+it once. On narrow windows the same control stands in the top bar, outside the
+sections menu. It has a full touch target and leaves the workspace in place.
+While the connection is lost, the queue can drop its label to make room for the
+warning and both counts. On recovery, focus on the warning returns to the sections
+button. The connection word is gone, so a press on the dot while the
 connection is lost opens the same sentence in a panel, which keeps the refresh
 as its one action; the wide rail refreshes on the press as it always did. A
 paragraph about paused updates once stood in the flow over the views and moved

@@ -46,6 +46,8 @@ export async function titleOwnsTheLine(row: Locator) {
 }
 
 export interface LiveStreams {
+  /** Mark the last frame stale without removing its destinations. */
+  drop: () => Promise<void>
   /** Make this the current frame and deliver it as `event: live` to every open stream. */
   live: (frame: LiveFrame) => Promise<void>
   /** The streams the page has made since it loaded, open or closed, by address. */
@@ -56,6 +58,7 @@ export interface LiveStreams {
 
 type Streams = {
   current: (data: string) => void
+  drop: () => void
   live: (data: string) => void
   made: () => string[]
   open: () => string[]
@@ -124,6 +127,9 @@ export async function installLiveStreams(
         },
         open: () => open.map((stream) => stream.url),
         made: () => [...made],
+        drop: () => {
+          for (const stream of [...open]) stream.fire(new Event('error'))
+        },
         live: (data: string) => {
           current = data
           for (const stream of open) stream.fire(new MessageEvent('live', { data }))
@@ -132,6 +138,8 @@ export async function installLiveStreams(
     })
   }, options.sendOnOpen ?? true)
   return {
+    drop: () =>
+      page.evaluate(() => (window as unknown as { __liveStreams: Streams }).__liveStreams.drop()),
     live: (frame) =>
       page.evaluate((data) => {
         ;(window as unknown as { __liveStreams: Streams }).__liveStreams.live(data)

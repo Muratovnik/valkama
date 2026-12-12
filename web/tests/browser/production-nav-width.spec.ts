@@ -163,20 +163,31 @@ for (const locale of ['en-US', 'ru-RU']) {
       await expect(requests).toContainText('99+')
       await expect(queue).toContainText('99+')
 
-      for (const width of [320, 341, 360, 385, 390, 704]) {
-        await page.setViewportSize({ width, height: 844 })
-        await expect
-          .poll(() =>
-            head.evaluate((bar) => ({
-              document: document.documentElement.scrollWidth,
-              controls: [...bar.querySelectorAll('button')].map((button) => {
-                const { left, right, width, height } = button.getBoundingClientRect()
-                return left >= 0 && right <= innerWidth && width >= 44 && height >= 44
+      const checkWidths = async (count: number) => {
+        for (const width of [320, 341, 360, 385, 390, 456, 457, 704]) {
+          await page.setViewportSize({ width, height: 844 })
+          await expect
+            .poll(() =>
+              head.evaluate((bar) => {
+                let edge = 0
+                const controls = [...bar.querySelectorAll('button')].map((button) => {
+                  const { left, right, width, height } = button.getBoundingClientRect()
+                  const clear = left >= edge && right <= innerWidth && width >= 44 && height >= 44
+                  edge = right
+                  return clear
+                })
+                return { document: document.documentElement.scrollWidth, controls }
               }),
-            })),
-          )
-          .toEqual({ document: width, controls: [true, true, true, true] })
+            )
+            .toEqual({ document: width, controls: Array.from({ length: count }, () => true) })
+        }
       }
+      await checkWidths(4)
+      await streams.drop()
+      await expect(head.locator('.nav-refresh')).toBeVisible()
+      await expect(requests).toContainText('99+')
+      await expect(queue).toContainText('99+')
+      await checkWidths(5)
     })
   })
 }

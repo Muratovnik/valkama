@@ -2,19 +2,8 @@
 /**
  * The navigation rail: the brand, the destinations, and whether the app is live.
  *
- * The rail owns its own width and declares the `nav` container, which is the one
- * fact its contents cannot work out for themselves — at 260px an entry has room
- * for a word and at 64px it has none, and only the rail knows which it is. So
- * this file asks the window exactly once, about itself, and every reaction to the
- * answer is a container query here or in the part it belongs to.
- *
- * What the rail hands out is a list of destinations and the connection control.
- * Their rules used to live in `app/styles/shell.css`, where a stylesheet outside
- * this component named `.app-nav-item`, `.nav-label`, `.connection-dot` and a
- * bare `svg` inside a `VIcon` — 190 lines describing this component's insides
- * from a file that could not see them, which is the failure scoped styles exist
- * to prevent. Splitting the parts out is what made bringing the rules home
- * possible without this file growing past what one screen holds.
+ * The viewport determines placement. The rail and the menu each declare a
+ * `nav` container so their entries can respond to the width actually available.
  *
  * Its width is the reader's: its right edge is a window splitter, dragged or stepped
  * with the arrow keys between the narrowest and the widest the window leaves it, and
@@ -179,6 +168,10 @@ const rail = useTemplateRef<HTMLElement>('rail')
 const railPointerOpen = computed(overlayAllowsPagePointer)
 /** The connection came back under focus: focus goes to the entry on show, else the first one. */
 function settle() {
+  if (iconsOnly.value && !menuOpen.value) {
+    placeFocus(rail.value?.querySelector<HTMLElement>('.nav-destinations'))
+    return
+  }
   const nav = menuBody.value ?? rail.value
   const entries = nav?.querySelectorAll<HTMLElement>('.app-nav-frame button, .app-nav-frame a')
   const current = nav?.querySelector<HTMLElement>('.app-nav-frame [aria-current]')
@@ -222,7 +215,10 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
     :data-navigation="navPlacement"
     :style="railStyle"
   >
-    <div class="nav-head">
+    <div
+      class="nav-head"
+      :class="{ 'has-warning': iconsOnly && troubled }"
+    >
       <button
         v-tooltip.detail="t('navigation.home')"
         class="app-brand"
@@ -240,8 +236,18 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
           >{{ t('app.title') }}</span
         >
       </button>
+      <!-- The menu is unmounted when closed. The connection must still announce a loss. -->
+      <NavConnectionButton
+        v-if="iconsOnly"
+        :connection="connection"
+        :refreshing="refreshing"
+        top
+        @refresh="emit('refresh')"
+        @settled="settle"
+      />
       <NavWorkGroup
         v-if="iconsOnly && liveTarget"
+        :beside-warning="troubled"
         :fold-id="liveFoldId"
         :list-id="liveListId"
         :open="navOpen"
@@ -371,9 +377,10 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
            and a lost connection said above it does not move it. -->
         <div
           class="nav-utility"
-          :class="{ 'is-quiet': !troubled }"
+          :class="{ 'is-quiet': iconsOnly || !troubled }"
         >
           <NavConnectionButton
+            v-if="!iconsOnly"
             :connection="connection"
             :refreshing="refreshing"
             @refresh="emit('refresh')"
@@ -480,6 +487,8 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
    is the list of work going on now. Everything else keeps its height, so the list gives
    way first and scrolls, and the foot under it stays in sight. */
 .app-nav {
+  --nav-section-icon-width: 22px;
+
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
@@ -498,7 +507,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 }
 
 .nav-live-group {
-  --nav-label-start: var(--space-3);
+  --nav-label-start: calc(2 * var(--space-3) + var(--nav-section-icon-width));
 
   display: flex;
   flex-direction: column;
@@ -557,6 +566,10 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 }
 
 @container nav (width <= 384px) {
+  .nav-across .nav-head.has-warning {
+    padding-inline: var(--space-2);
+  }
+
   .nav-across .nav-head .nav-destinations {
     min-width: var(--size-control-target);
     padding-inline: var(--space-1);

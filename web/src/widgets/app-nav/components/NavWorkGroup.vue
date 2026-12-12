@@ -46,6 +46,8 @@ const props = defineProps<{
   open: NavOpen
   shown: NavShown | null
   target: NavTarget
+  /** The connection warning needs its own touch target in the same row. */
+  besideWarning?: boolean
   /** The top bar opens the queue in its own labelled panel. */
   compact?: boolean
 }>()
@@ -131,7 +133,7 @@ const countWords = computed(() => t('liveWork.open', { count: store.count }))
 <template>
   <div
     class="nav-work"
-    :class="{ 'nav-work-compact': compact }"
+    :class="{ 'nav-work-compact': compact, 'beside-warning': besideWarning }"
   >
     <!-- The keys land here on their way up from the controls inside the list. -->
     <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
@@ -274,6 +276,7 @@ const countWords = computed(() => t('liveWork.open', { count: store.count }))
   justify-content: center;
   align-items: center;
   width: auto;
+  min-inline-size: var(--size-control-target);
   min-block-size: var(--size-control-target);
   padding-inline: var(--space-2);
 }
@@ -295,6 +298,18 @@ const countWords = computed(() => t('liveWork.open', { count: store.count }))
 
   .nav-work-compact & {
     display: inline;
+  }
+}
+
+/* The offline control needs one more touch target in the same row. The
+   queue keeps its icon, its accessible name and its count beside it. */
+@container nav (width <= 456px) {
+  .nav-work-compact.beside-warning .nav-work-rail-label {
+    display: none;
+  }
+
+  .nav-work-compact.beside-warning .nav-work-rail-icon {
+    display: block;
   }
 }
 </style>

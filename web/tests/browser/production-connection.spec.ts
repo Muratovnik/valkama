@@ -56,6 +56,7 @@ for (const viewport of [
 
       await stream.drop()
       await expect(rail).toHaveAttribute('data-tone', 'warning')
+      await expect(rail).toBeInViewport({ ratio: 1 })
       expect(await place()).toEqual(before)
       // Said where the connection is said, and to assistive technology once.
       await expect(page.getByRole('status').filter({ hasText: LOST })).toHaveCount(1)
@@ -100,7 +101,8 @@ test('a press on a lost connection on a narrow rail says why, and Escape closes 
   const read = page.waitForResponse((response) => response.url().includes('/api/planning?'))
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
   const response = await read
-  await stream.deliver(await response.text())
+  const model = await response.text()
+  await stream.deliver(model)
   const rail = page.locator('.nav-refresh')
   await expect(rail).toHaveCount(0)
 
@@ -130,6 +132,10 @@ test('a press on a lost connection on a narrow rail says why, and Escape closes 
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
   await expect(rail).toBeFocused()
+
+  await stream.deliver(model)
+  await expect(rail).toHaveCount(0)
+  await expect(page.locator('.nav-destinations')).toBeFocused()
 })
 
 /** Where the word is shown, the press is still the refresh: the panel is for the narrow rail only. */
