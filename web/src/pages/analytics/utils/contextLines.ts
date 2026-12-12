@@ -169,6 +169,20 @@ function together(parts: readonly ContextFigures[]): ContextFigures {
 
 const sourceOf = (row: ContextRow) => row.group.context_source
 
+/** Recover rounded 0 and 1 from the same token kinds and complete listing as the server. */
+function listingShares(listing: readonly ContextListing[]) {
+  const entries = listing.map((row) => ({ row, figures: figuresOf(row) }))
+  const whole = entries.reduce((sum, { figures }) => sum + figures.tokens, 0)
+  return {
+    whole,
+    entries: entries.map(({ row, figures }) => ({
+      row,
+      figures,
+      share: whole > 0 && (row.share === 0 || row.share === 1) ? figures.tokens / whole : row.share,
+    })),
+  }
+}
+
 interface SkillFigures {
   cost: number | null
   count: number | null
@@ -205,9 +219,9 @@ export function observedSkills(usage: ContextUsage) {
     return skill
   }
 
-  for (const share of usage.listing) {
-    const skill = named(share.skill)
-    if (skill) skill.listing = { ...skillFigures(share, null), share: share.share }
+  for (const { row, share } of listingShares(usage.listing).entries) {
+    const skill = named(row.skill)
+    if (skill) skill.listing = { ...skillFigures(row, null), share }
   }
   for (const row of usage.rows) {
     const { class: klass, subject, unknown } = sourceOf(row)
@@ -224,23 +238,22 @@ export function observedSkills(usage: ContextUsage) {
 
 /** The shares of the listing under its line: the first by tokens, then the rest as one line. */
 function shareLines(parent: ContextLine, listing: readonly ContextListing[]): ContextLine[] {
-  const line = (share: ContextListing, at: number): ContextLine => ({
+  const { entries, whole } = listingShares(listing)
+  const shown = entries.slice(0, LISTING_SHOWN).map(({ row, figures, share }, at): ContextLine => ({
     // A listing version no share was kept for names no skill: its place names its line.
-    id: share.skill === null ? `${parent.id}|unkept:${at}` : `${parent.id}|share:${share.skill}`,
+    id: row.skill === null ? `${parent.id}|unkept:${at}` : `${parent.id}|share:${row.skill}`,
     parentId: parent.id,
     klass: parent.klass,
     role: 'share',
-    subject: share.skill,
-    figures: figuresOf(share),
+    subject: row.skill,
+    figures,
     window: null,
-    share: share.share,
+    share,
     count: 0,
-  })
-  const shown = listing.slice(0, LISTING_SHOWN).map((share, at) => line(share, at))
-  const left = listing.slice(LISTING_SHOWN)
+  }))
+  const left = entries.slice(LISTING_SHOWN)
   if (!left.length) return shown
-  const figures = together(left.map((share) => figuresOf(share)))
-  const whole = together(listing.map((share) => figuresOf(share))).tokens
+  const figures = together(left.map((entry) => entry.figures))
   return [
     ...shown,
     {

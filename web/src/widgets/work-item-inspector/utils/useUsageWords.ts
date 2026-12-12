@@ -60,8 +60,9 @@ export function useUsageWords() {
    */
   function cost(usd: number | null, incomplete = false): string {
     if (usd === null) return ''
-    if (usd > 0 && usd < LEAST_COST) return `<\u{A0}${money(LEAST_COST)}`
-    return `${ESTIMATE}${money(usd)}${incomplete ? INCOMPLETE : ''}`
+    const amount =
+      usd > 0 && usd < LEAST_COST ? `<\u{A0}${money(LEAST_COST)}` : `${ESTIMATE}${money(usd)}`
+    return `${amount}${incomplete ? INCOMPLETE : ''}`
   }
 
   /** Percentage points, not a ratio. A share that rounds to an endpoint must not look

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** The value of each definition is identified by its `data-figure`: listing, load or window. */
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -124,7 +125,9 @@ const number = computed(() => new Intl.NumberFormat(locale.value))
 function figure(key: (typeof measures)[number], skill: ObservedSkill) {
   const part = skill[key]
   if (!part) return say('unobserved')
-  const cost = usageWords.cost(part.cost, part.unpriced > 0) || say('noPrice')
+  const priced = usageWords.cost(part.cost)
+  const cost =
+    priced && part.unpriced > 0 ? say('partialCost', { cost: priced }) : priced || say('noPrice')
   const tokens = words.scale('tokens', part.tokens)
   if (key === 'listing') {
     const share = skill.listing?.share
@@ -189,13 +192,13 @@ function figure(key: (typeof measures)[number], skill: ObservedSkill) {
           {{ say('partial') }}
         </p>
         <p
-          v-if="usage && !observed.size"
+          v-if="!status && usage && !observed.size"
           class="skill-watch-note"
         >
           {{ say('noObserved') }}
         </p>
         <p
-          v-else-if="(observed.size || pinned.size) && !shown.length"
+          v-if="!status && usage && (observed.size || pinned.size) && !shown.length"
           class="skill-watch-note"
         >
           {{ say('noMatches') }}
@@ -232,7 +235,12 @@ function figure(key: (typeof measures)[number], skill: ObservedSkill) {
               :key="key"
             >
               <dt>{{ say(key) }}</dt>
-              <dd class="skill-watch-value">{{ figure(key, skill) }}</dd>
+              <dd
+                class="skill-watch-value"
+                :data-figure="key"
+              >
+                {{ figure(key, skill) }}
+              </dd>
             </div>
           </dl>
           <p
