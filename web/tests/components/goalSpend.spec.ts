@@ -10,7 +10,7 @@ import { createI18n } from 'vue-i18n'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import GoalSpendLine from '@/widgets/work-item-inspector/components/GoalSpendLine.vue'
+import InspectorCardUsage from '@/widgets/work-item-inspector/components/InspectorCardUsage.vue'
 import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
@@ -201,17 +201,65 @@ const figures = () =>
     part.textContent.trim(),
   ])
 
+const tree = (all = spentOf(14_400, 50_000)) =>
+  noUsage({
+    reference: 'MAIN-1',
+    scope: 'tree',
+    elapsed_seconds: 3600,
+    agent_seconds: all.agent_seconds,
+    estimated_api_cost_usd: all.estimated_api_cost_usd,
+    tokens: all.tokens,
+  })
+
 describe('a goal’s card', () => {
+  it('distinguishes overlapping time from agent totals and counts each figure once', async () => {
+    serveGoalVolumes(ROWS)
+    const card = mountSummary(tree(), { container: true, part: InspectorCardUsage, locale: 'ru' })
+    await flushPromises()
+    expect(card.get('.usage-line').text()).toContain('Время с подзадачами')
+    expect(card.get('.usage-line').text()).toContain('Стоимость')
+    expect(card.text()).toContain('Время агентов и токены')
+    expect(figures()).toEqual([
+      ['spent', 'Без отменённых 2\u{A0}ч · 30\u{A0}тыс. токенов'],
+      ['spent-all', 'С отменёнными 4\u{A0}ч · 50\u{A0}тыс. токенов'],
+    ])
+    expect(card.text().split('50\u{A0}тыс.')).toHaveLength(2)
+    expect(card.text().split('4\u{A0}ч')).toHaveLength(2)
+  })
+
+  it('keeps only the primary figures when cancelled work changes nothing', async () => {
+    const all = spentOf(7200, 30_000)
+    serveGoalVolumes([{ ...goal, spent_with_cancelled: all }])
+    const card = mountSummary(tree(all), { container: true, part: InspectorCardUsage })
+    await flushPromises()
+    expect(card.get('.usage-line').text()).toContain('Agent time')
+    expect(card.get('.usage-line').text()).toContain('30K')
+    expect(figures()).toEqual([])
+    expect(card.get('a').text()).toBe('Timeline')
+  })
+
+  it('does not pair a stale breakdown with a different tree total', async () => {
+    serveGoalVolumes(ROWS)
+    const card = mountSummary(tree(spentOf(14_400, 50_001)), {
+      container: true,
+      part: InspectorCardUsage,
+    })
+    await flushPromises()
+    expect(card.get('.usage-line').text()).toContain('Agent time')
+    expect(card.get('[role="status"]').text()).toContain('totals differ')
+    expect(figures()).toEqual([])
+  })
+
   it('says both numbers of the goal, read by its reference', async () => {
     const asked = serveGoalVolumes(ROWS)
     mountSummary(noUsage({ reference: 'MAIN-1', scope: 'tree' }), {
       container: true,
-      part: GoalSpendLine,
+      part: InspectorCardUsage,
     })
     await flushPromises()
     expect(asked).toEqual([['MAIN-1']])
     expect(figures()).toEqual([
-      ['spent', 'Spent 2\u{A0}h · 30K tokens'],
+      ['spent', 'Excluding cancelled 2\u{A0}h · 30K tokens'],
       ['spent-all', 'Including cancelled 4\u{A0}h · 50K tokens'],
     ])
   })
@@ -220,10 +268,10 @@ describe('a goal’s card', () => {
     serveGoalVolumes(ROWS)
     mountSummary(noUsage({ reference: 'MAIN-2', scope: 'tree' }), {
       container: true,
-      part: GoalSpendLine,
+      part: InspectorCardUsage,
     })
     await flushPromises()
-    expect(figures()).toEqual([['spent', 'Spent —']])
+    expect(figures()).toEqual([['spent', 'Agent time and tokens —']])
     expect(
       document.querySelector('[data-spend="spent"]')?.getAttribute('aria-description'),
     ).toContain('Not counted')
@@ -231,7 +279,7 @@ describe('a goal’s card', () => {
 
   it('asks nothing and says nothing on a task’s card', async () => {
     const asked = serveGoalVolumes(ROWS)
-    mountSummary(noUsage({ reference: 'MAIN-3' }), { part: GoalSpendLine })
+    mountSummary(noUsage({ reference: 'MAIN-3' }), { part: InspectorCardUsage })
     await flushPromises()
     expect(asked).toEqual([])
     expect(figures()).toEqual([])

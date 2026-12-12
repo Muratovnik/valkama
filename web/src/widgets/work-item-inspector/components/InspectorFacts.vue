@@ -39,11 +39,10 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import GoalSpendLine from '@/widgets/work-item-inspector/components/GoalSpendLine.vue'
+import InspectorCardUsage from '@/widgets/work-item-inspector/components/InspectorCardUsage.vue'
 import InspectorHindrances from '@/widgets/work-item-inspector/components/InspectorHindrances.vue'
 import InspectorHolderRows from '@/widgets/work-item-inspector/components/InspectorHolderRows.vue'
 import InspectorStateRow from '@/widgets/work-item-inspector/components/InspectorStateRow.vue'
-import InspectorUsageLine from '@/widgets/work-item-inspector/components/InspectorUsageLine.vue'
 import { isBlocked } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
 import type { FactChange } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
 
@@ -320,8 +319,7 @@ defineExpose({ actionCell, requestMove })
     </div>
     <MissingPlaces class="card-missing" />
     <div class="card-usage">
-      <InspectorUsageLine @details="emit('usage')" />
-      <GoalSpendLine />
+      <InspectorCardUsage @details="emit('usage')" />
     </div>
   </div>
 </template>

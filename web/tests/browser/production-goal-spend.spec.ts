@@ -14,7 +14,7 @@ import { readAddress } from '@/shared/api/analyticsAddress.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { richUsage, usageAnswer } from '../fixtures/usage.ts'
+import { noUsage, usageAnswer } from '../fixtures/usage.ts'
 import { goalRow, goalVolumesAnswer, spentOf } from '../support/volumesDouble.ts'
 import { record, shortfalls } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
@@ -37,6 +37,8 @@ const NB = '\u{A0}'
 const WORDS = {
   en: {
     goal: [`Spent 2${NB}h · 30K tokens`, `Including cancelled 4${NB}h · 50K tokens`],
+    agents: 'Agent time and tokens',
+    excluding: `Excluding cancelled 2${NB}h · 30K tokens`,
     stage: [`Spent 1${NB}h · 10K tokens`],
     sessions: 'Sessions in this item and its contents',
     timeline: 'Timeline',
@@ -45,6 +47,8 @@ const WORDS = {
     percent: `≈${NB}10% of the week`,
   },
   ru: {
+    agents: 'Время агентов и токены',
+    excluding: `Без отменённых 2${NB}ч · 30${NB}тыс. токенов`,
     goal: [
       `Потрачено 2${NB}ч · 30${NB}тыс. токенов`,
       `С отменёнными 4${NB}ч · 50${NB}тыс. токенов`,
@@ -65,11 +69,12 @@ const ITEMS = [
   brief(3, stateOf(1), { title: 'Write the notes', parent_id: identity(2) }),
   brief(4, stateOf(1), { title: 'Tidy up', parent_id: identity(1) }),
 ]
+const ALL = spentOf(14_400, 50_000)
 const GOAL = {
   ...goalRow({
     reference: 'MAIN-1',
     spent: spentOf(7200, 30_000),
-    spentWithCancelled: spentOf(14_400, 50_000),
+    spentWithCancelled: ALL,
   }),
   work_item_id: identity(1),
 }
@@ -156,9 +161,15 @@ for (const size of SIZES) {
       await page.route('**/api/modules/planning/work-item?*', (route) =>
         route.fulfill({ json: itemAnswer(spaceScope, workItemRef, READ_DOWN_GOAL) }),
       )
-      const usage = richUsage({
+      // Three sessions overlap for an hour. The card and goal-volumes describe one tree.
+      const usage = noUsage({
         reference: workItemRef.reference,
         scope: 'tree',
+        agent_seconds: ALL.agent_seconds,
+        elapsed_seconds: 10_800,
+        tokens: ALL.tokens,
+        quality: ALL.quality,
+        estimated_api_cost_usd: ALL.estimated_api_cost_usd,
         sessions: 3,
         quota: {
           weeks: [
@@ -187,11 +198,19 @@ for (const size of SIZES) {
       )
       const drawer = page.locator('.drawer')
       await expect(drawer.locator('[data-part="goal-spend"] [data-spend]')).toHaveText([
-        ...words.goal,
+        words.excluding,
+        words.goal[1],
+      ])
+      await expect(drawer.getByText(words.agents, { exact: true })).toBeVisible()
+      // Spend includes both token and time amounts. Neither is repeated above it.
+      const facts = drawer.locator('.usage-line [data-fact]')
+      expect(await facts.evaluateAll((items) => items.map((item) => item.dataset.fact))).toEqual([
+        'time',
+        'cost',
       ])
       expect(asked).toEqual([[workItemRef.reference]])
       const measures = drawer.locator('.usage-line [data-fact], .goal-spend [data-spend]')
-      await expect(measures).toHaveCount(6)
+      await expect(measures).toHaveCount(4)
       const crowded = await measures.evaluateAll((parts) => {
         const bounds = parts.map((part) => part.getBoundingClientRect())
         return bounds.some((a, index) =>
