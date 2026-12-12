@@ -1,5 +1,3 @@
-import { createI18n } from 'vue-i18n'
-
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -13,7 +11,8 @@ import {
 
 import { validateHistory } from '@/shared/api/executionModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n, messages } from '@/shared/i18n/index.ts'
+import type { AppLocale } from '@/shared/i18n/index.ts'
 import { useSettingsStore } from '@/shared/stores/settingsStore.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
@@ -41,14 +40,8 @@ vi.mock('@/shared/api/executionApi.ts', async (load) => ({
   fetchExecutionHistory: vi.fn(),
 }))
 
-function plugins(locale = 'en') {
-  return [
-    createI18n({
-      legacy: false,
-      locale,
-      messages,
-    }),
-  ]
+function plugins(locale: AppLocale = 'en') {
+  return [createAppI18n(locale)]
 }
 
 /** What an event carries when no call proved who wrote it. */
@@ -160,7 +153,7 @@ describe('recorded history', () => {
       missing: 'Это событие недоступно',
       readOnly: 'основном хранилище',
     },
-  ])(
+  ] as const)(
     'only offers a retry for an exact-event read failure in $locale',
     async ({ locale, failed, retry, missing, readOnly }) => {
       const fetch = vi

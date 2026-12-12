@@ -4,7 +4,6 @@
  */
 import { createPinia } from 'pinia'
 import { defineComponent, h } from 'vue'
-import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { vi } from 'vitest'
@@ -13,7 +12,7 @@ import OpenAction from '@/features/session-open/OpenAction.vue'
 import { provideOpenNotice } from '@/features/session-open/openNotice.ts'
 
 import type { Executor } from '@/shared/api/executorModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 export const SESSION = '6f1c2a8e-0000-4000-8000-000000000001'
 export const FOLDER_LINK = 'vscode://file/C:/work/example-project'
@@ -72,7 +71,7 @@ export function answerPlans(...bodies: unknown[]) {
 }
 
 export function mountAction(props: Record<string, unknown>, locale: 'en' | 'ru' = 'en') {
-  const i18n = createI18n({ legacy: false, locale, fallbackLocale: 'en', messages })
+  const i18n = createAppI18n(locale)
   const render = () => h(OpenAction, { session: SESSION, name: NAME, ...props })
   const Host = defineComponent({
     setup() {

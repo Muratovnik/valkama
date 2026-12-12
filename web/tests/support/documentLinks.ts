@@ -7,7 +7,6 @@
  */
 import { defineComponent, h } from 'vue'
 import type { Component, PropType } from 'vue'
-import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { vi } from 'vitest'
@@ -23,7 +22,7 @@ import type { DocumentOpener } from '@/entities/project-document/documentLinks.t
 
 import { resolveDocuments } from '@/shared/api/documentApi.ts'
 import type { DocumentBase, ResolvedPath } from '@/shared/api/documentApi.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import type { RichInline } from '@/shared/lib/richText.ts'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 
@@ -129,7 +128,7 @@ export function underShell(content: Component, opener: Partial<DocumentOpener> =
     },
     {
       attachTo: document.body,
-      global: { plugins: [createI18n({ legacy: false, locale: 'ru', messages })] },
+      global: { plugins: [createAppI18n('ru')] },
     },
   )
   mounted.push(wrapper)
