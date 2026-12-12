@@ -19,13 +19,12 @@ desktop source record or checkout-path fallback. Each step of opening the
 window is logged, with its time, to `%TEMP%\valkama-desktop.log`.
 
 With the app installed on Windows, a link to a work item followed from outside a
-browser page opens the card in this window, at first start or on top of a running
-window, and the browser tab closes itself where the browser allows it. The window
+browser page asks the app to show the card, at first start or in an open window. The
+browser tab keeps a link to the same card if the app cannot show it. The window
 comes up above what is in use; while you are working elsewhere, Windows keeps the
-keyboard there until you click it. The page in the tab offers to open the item in
-the browser instead;
-[the address of a work item](../connection-contract.md#the-address-of-a-work-item)
-states when this happens.
+keyboard there until you click it.
+[The address of a work item](../connection-contract.md#the-address-of-a-work-item)
+explains when a link starts the app.
 
 ## The tray icon
 
@@ -38,8 +37,10 @@ refusal in a dialog, deciding off the icon's thread. When a listener owned by
 the managed shim is older than the launcher's current source, the dialog says
 which half drifted and offers to restart it. A listener whose managed process
 ownership cannot be verified is refused and left untouched — holding the port
-or returning Valkama-shaped JSON is not stop authority. Clicks, the steps they
-took and how they ended are logged to `%TEMP%\valkama-tray.log`.
+or returning Valkama-shaped JSON is not stop authority. **Restart the server** in
+the tray menu waits for the replacement listener to answer before opening the app
+or browser. Clicks, the steps they took and how they ended are logged to
+`%TEMP%\valkama-tray.log`.
 
 `launcher install` moves the icon along with the session that holds it: its script
 restarts from the new release, so two icons can stand side by side for up to two

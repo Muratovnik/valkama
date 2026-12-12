@@ -1,10 +1,9 @@
 """Hand a work item's address to the desktop app installed on this machine.
 
 An agent client's chat keeps a link only for ordinary schemes and opens it in the
-default browser, so a click always reaches this listener through a new tab. What can
-still go away is the tab: the listener starts the app with the card's route, and
-answers a page that closes the tab it was opened in. The surface decides whether a
-request may do that; this module knows where the app is and how it is started.
+default browser, so a click reaches the listener through a new tab. The listener
+starts the app with the card's route and returns a fallback link for opening the card
+in the browser. This module owns the desktop launch and the fallback page.
 
 It also knows what the app was built from. `launcher install` publishes the server
 and the web build, but the window is a separate artifact, and its version does not
@@ -48,26 +47,22 @@ REVEAL_QUESTION = "reveal=question"
 
 _MESSAGES = {
     "en": {
-        "opened": "{reference} opened in the Valkama app",
-        "questions": "Questions waiting for your answer opened in the Valkama app",
-        "close": "You can close this tab.",
+        "requested": "Sent {reference} to the Valkama app",
+        "questions": "Sent your request to open pending questions to the Valkama app",
+        "fallback": "If the app cannot show it, use this tab.",
         "here": "Open it here instead",
     },
     "ru": {
-        "opened": "{reference} открыта в приложении Valkama",
-        "questions": "Вопросы, ждущие вашего ответа, открыты в приложении Valkama",
-        "close": "Эту вкладку можно закрыть.",
+        "requested": "Ссылка на {reference} передана приложению Valkama",
+        "questions": "Запрос на открытие вопросов передан приложению Valkama",
+        "fallback": "Если нужная страница не открылась в приложении, откройте её в этой вкладке.",
         "here": "Открыть здесь, в браузере",
     },
 }
 
 # The address bar keeps the browser's copy, so a reload, a duplicated tab or a restored
-# session shows the card instead of starting the app again. A tab with history of its
-# own, or a browser that lets no page close it, stays open and reads as it should.
-_SCRIPT = (
-    "history.replaceState(null, '', document.querySelector('a').getAttribute('href'));"
-    "window.close();"
-)
+# session shows the card instead of starting the app again.
+_SCRIPT = "history.replaceState(null, '', document.querySelector('a').getAttribute('href'));"
 
 # The literals are written by web/scripts/sync-tokens.mjs from tokens.css: a page that
 # loads none of the app's files resolves no custom property of it.
@@ -137,7 +132,7 @@ def _language(accept_language: str | None) -> str:
     return "ru" if any(item.strip().lower().startswith("ru") for item in languages) else "en"
 
 
-def opened_page(
+def handoff_page(
     reference: str, accept_language: str | None, *, reveal_question: bool = False
 ) -> tuple[bytes, str]:
     """The page answered for what the app was started on, and its content policy.
@@ -149,7 +144,9 @@ def opened_page(
     language = _language(accept_language)
     text = _MESSAGES[language]
     name = html.escape(reference)
-    heading = text["questions"] if reference == QUESTIONS else text["opened"].format(reference=name)
+    heading = (
+        text["questions"] if reference == QUESTIONS else text["requested"].format(reference=name)
+    )
     order = html.escape(f"&{REVEAL_QUESTION}") if reveal_question else ""
     page = f"""<!doctype html>
 <html lang="{language}">
@@ -162,7 +159,7 @@ def opened_page(
 <main>
 <p class="brand">Valkama</p>
 <h1>{heading}</h1>
-<p>{text["close"]}</p>
+<p>{text["fallback"]}</p>
 <p><a href="/open/{name}?in=browser{order}">{text["here"]}</a></p>
 </main>
 <script>{_SCRIPT}</script>
@@ -352,8 +349,8 @@ __all__ = [
     "QUESTIONS",
     "REINSTALL",
     "REVEAL_QUESTION",
+    "handoff_page",
     "installed_path",
     "open_card",
-    "opened_page",
     "packed_sources",
 ]

@@ -9,7 +9,7 @@ const test = require('node:test')
 const { setImmediate } = require('node:timers/promises')
 const vm = require('node:vm')
 
-function runDesktop() {
+function runDesktop({ args = [], open = () => Promise.resolve() } = {}) {
   const localAppData = path.resolve('fake-local-app-data')
   const directory = path.join(localAppData, 'Valkama', 'bin')
   const python = path.join(localAppData, 'python.exe')
@@ -46,15 +46,21 @@ function runDesktop() {
     isVisible() {
       return true
     }
+    isMinimized() {
+      return false
+    }
+    setAlwaysOnTop() {}
+    show() {}
+    focus() {}
     loadURL(url) {
       loads.push(url)
-      return Promise.resolve()
+      return open(url)
     }
   }
   const main = readFileSync(path.join(__dirname, 'main.js'), 'utf8')
   vm.runInNewContext(main, {
     __dirname,
-    process: { argv: ['Valkama.exe'], env: { LOCALAPPDATA: localAppData }, uptime: () => 1 },
+    process: { argv: ['Valkama.exe', ...args], env: { LOCALAPPDATA: localAppData }, uptime: () => 1 },
     require(name) {
       if (name === 'electron') {
         return { app, BrowserWindow, ipcMain, Menu: { setApplicationMenu() {} } }
@@ -108,19 +114,45 @@ function runDesktop() {
   }
 }
 
+function retry(desktop) {
+  const failurePage = decodeURIComponent(desktop.loads.at(-1))
+  const retryLink = failurePage.match(/href="([^"]+\/retry)"/)?.[1]
+  assert.ok(retryLink)
+  desktop.windows[0].webContents.emit('will-navigate', {}, retryLink)
+}
+
 test('Retry recovers a repaired launcher in the same desktop window', async () => {
   const desktop = runDesktop()
   await setImmediate()
   assert.deepEqual(desktop.established, [null])
   assert.equal(desktop.windows.length, 1)
-  const failurePage = decodeURIComponent(desktop.loads.at(-1))
-  assert.match(failurePage, /missing launcher/)
-  const retryLink = failurePage.match(/href="([^"]+\/retry)"/)?.[1]
-  assert.ok(retryLink)
+  assert.match(decodeURIComponent(desktop.loads.at(-1)), /missing launcher/)
   const shim = desktop.restoreLauncher()
-  desktop.windows[0].webContents.emit('will-navigate', {}, retryLink)
+  retry(desktop)
   await setImmediate()
   assert.deepEqual(desktop.established, [null, shim])
   assert.equal(desktop.windows.length, 1)
   assert.equal(desktop.loads.at(-1), 'http://127.0.0.1:8642/')
+})
+
+test('Retry keeps the requested card when its first navigation fails', async () => {
+  const card = 'http://127.0.0.1:8642/open/MAIN-1?in=browser&reveal=question'
+  let rejectLoad = true
+  const desktop = runDesktop({
+    args: ['valkama://open/MAIN-1?reveal=question'],
+    open(url) {
+      if (url === card && rejectLoad) {
+        rejectLoad = false
+        return Promise.reject(new Error('connection reset'))
+      }
+      return Promise.resolve()
+    },
+  })
+  desktop.restoreLauncher()
+  await setImmediate()
+  assert.equal(desktop.loads.at(-2), card)
+  assert.match(decodeURIComponent(desktop.loads.at(-1)), /connection reset/)
+  retry(desktop)
+  await setImmediate()
+  assert.equal(desktop.loads.at(-1), card)
 })

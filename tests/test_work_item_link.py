@@ -470,9 +470,10 @@ class WorkItemLinkInAppTests(LinkedStoreCase):
         self.assertIsNone(response.getheader("Location"))
         self.assertEqual("no-store", response.getheader("Cache-Control"))
         self.assertIn("text/html", response.getheader("Content-Type") or "")
-        self.assertIn("MAIN-1", body)
+        self.assertIn("Sent MAIN-1 to the Valkama app", body)
         self.assertIn('href="/open/MAIN-1?in=browser"', body)
-        self.assertIn("window.close()", body)
+        self.assertIn("history.replaceState(", body)
+        self.assertNotIn("window.close()", body)
 
         [(argv, options)] = self.started
         self.assertEqual([str(self.app), f"--open-path={route}"], argv)
@@ -500,8 +501,7 @@ class WorkItemLinkInAppTests(LinkedStoreCase):
         body = response.read().decode("utf-8")
         self.assertEqual(200, response.status)
         self.assertIn('href="/open/questions?in=browser"', body)
-        self.assertNotIn("questions opened", body, "the word is not an item's name")
-        self.assertIn("Questions waiting for your answer", body)
+        self.assertIn("Sent your request to open pending questions to the Valkama app", body)
         [(argv, _options)] = self.started
         self.assertEqual(
             [str(self.app), "--open-path=/modules/planning/global?panel=questions"], argv

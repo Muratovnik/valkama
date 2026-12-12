@@ -44,6 +44,7 @@ describe('the router leave guard', () => {
   afterEach(async () => {
     unregister?.()
     unregister = null
+    vi.unstubAllGlobals()
     await router.replace(serializePlatformRoute(board))
   })
 
@@ -85,5 +86,42 @@ describe('the router leave guard', () => {
     unregister = null
     await router.push(serializePlatformRoute(settings))
     expect(router.currentRoute.value.fullPath).toBe(serializePlatformRoute(settings))
+  })
+
+  it('keeps the newer navigation when a toast lookup fails late', async () => {
+    let handOver: (href: string) => void = () => {
+      throw new Error('desktop route bridge did not register')
+    }
+    vi.stubGlobal('valkamaDesktop', {
+      onOpenRoute(listener: typeof handOver) {
+        handOver = listener
+      },
+    })
+    let respond: (response: Response) => void = () => {
+      throw new Error('toast lookup did not start')
+    }
+    const fetch = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          respond = resolve
+        }),
+    )
+    vi.stubGlobal('fetch', fetch)
+    const scope = effectScope()
+    const navigation = scope.run(() => usePlatformNavigation(() => 'invalid'))
+    try {
+      handOver('/open/MAIN-2?in=browser')
+      expect(fetch).toHaveBeenCalledTimes(1)
+      navigation?.writeRoute(settings)
+      await flushPromises()
+      expect(navigation?.activeModule.value).toBe('settings')
+
+      respond(new Response(null, { status: 404 }))
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe(serializePlatformRoute(settings))
+      expect(navigation?.workItemLink.value).toBeNull()
+    } finally {
+      scope.stop()
+    }
   })
 })

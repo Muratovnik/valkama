@@ -1264,8 +1264,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._send_asset("index.html", status)
 
-    def _opened_in_app(self, text: str, location: str, query: str) -> bool:
-        """Answer from the desktop app when this is a person's click and the app can take it."""
+    def _hand_off_to_app(self, text: str, location: str, query: str) -> bool:
+        """Start the app for this navigation and keep the browser's fallback link."""
 
         if "browser" in parse_qs(query).get("in", []):
             return False
@@ -1274,7 +1274,7 @@ class Handler(BaseHTTPRequestHandler):
             return False
         if not desktop_app.open_card(location, port=self.server.server_port):
             return False
-        page, policy = desktop_app.opened_page(
+        page, policy = desktop_app.handoff_page(
             reference,
             self.headers.get("Accept-Language"),
             reveal_question=location.endswith(f"&{desktop_app.REVEAL_QUESTION}"),
@@ -1331,7 +1331,7 @@ class Handler(BaseHTTPRequestHandler):
         self._lead_to(text, location, query)
 
     def _lead_to(self, text: str, location: str, query: str) -> None:
-        if self._opened_in_app(text, location, query):
+        if self._hand_off_to_app(text, location, query):
             return
         self._send(
             302,

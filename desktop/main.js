@@ -103,6 +103,7 @@ let mainWindow = null
 let offeredActions = []
 /** The one startup in flight, so a second request joins it instead of racing it. */
 let starting = null
+let loadingValkama = null
 let focusWhenCreated = false
 let uiLoadedOnce = false
 /** The card a launch asked for, until Valkama can be shown; the newest launch wins. */
@@ -362,6 +363,7 @@ async function showContextMenu(webContents, params) {
 
 function showStartupPage(state) {
   if (!mainWindow) return
+  loadingValkama = null
   showingValkama = false
   offeredActions = state.phase === 'stale' ? ['restart'] : state.phase === 'failed' ? ['retry'] : []
   const shown = Date.now()
@@ -386,17 +388,29 @@ function launcherDetail(result, launcherCandidate) {
 }
 
 function loadValkama() {
+  const window = mainWindow
+  const request = requestedPath
+  const replacingPage = showingValkama && uiLoadedOnce
   offeredActions = []
   showingValkama = true
-  const address = requestedPath ? openPathUrl(URL, requestedPath) : URL
-  requestedPath = null
+  const address = request ? openPathUrl(URL, request) : URL
   const loadStarted = Date.now()
-  void mainWindow.loadURL(address).then(
+  const loading = window.loadURL(address)
+  loadingValkama = loading
+  void loading.then(
     () => {
+      if (window !== mainWindow || loadingValkama !== loading) return
+      loadingValkama = null
+      if (requestedPath === request) requestedPath = null
       log('ui-loaded', { ms: Date.now() - loadStarted, first: !uiLoadedOnce })
       uiLoadedOnce = true
     },
-    (error) => log('ui-load-failed', { ms: Date.now() - loadStarted, error: error?.message }),
+    (error) => {
+      if (window !== mainWindow || loadingValkama !== loading) return
+      loadingValkama = null
+      log('ui-load-failed', { ms: Date.now() - loadStarted, error: error?.message })
+      if (!replacingPage) showStartupPage({ phase: 'failed', detail: error?.message })
+    },
   )
 }
 
