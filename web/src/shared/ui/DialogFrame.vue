@@ -251,8 +251,7 @@ function keepClear() {
           >
           <DialogWriteNotice
             v-if="writeUnconfirmed"
-            :writing="false"
-            @acknowledge="emit('acknowledge-write')"
+            part="warning"
           />
           <p
             v-else-if="error"
@@ -270,7 +269,13 @@ function keepClear() {
         <DialogWriteNotice
           v-if="writing"
           class="dialog-frame-writing"
-          writing
+          part="status"
+        />
+        <!-- An action in the sticky warning took the room the focused field needed on shorter windows. -->
+        <DialogWriteNotice
+          v-else-if="writeUnconfirmed"
+          part="retry"
+          @acknowledge="emit('acknowledge-write')"
         />
         <slot name="footer" />
       </footer>

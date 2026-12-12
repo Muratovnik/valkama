@@ -3,36 +3,36 @@ import { useI18n } from 'vue-i18n'
 
 import VButton from '@/shared/ui/VButton.vue'
 
-defineProps<{ writing: boolean }>()
+defineProps<{ part: 'status' | 'warning' | 'retry' }>()
 const emit = defineEmits<{ acknowledge: [] }>()
 const { t } = useI18n()
 </script>
 
 <template>
   <div
-    v-if="writing"
+    v-if="part === 'status'"
     role="status"
   >
     {{ t('dialogWrite.waiting') }}
   </div>
-  <div v-else>
-    <p
-      class="write-notice"
-      role="alert"
-    >
-      {{ t('dialogWrite.unconfirmed') }}
-    </p>
-    <VButton
-      type="button"
-      @click="emit('acknowledge')"
-    >
-      {{ t('dialogWrite.acknowledge') }}
-    </VButton>
-  </div>
+  <p
+    v-else-if="part === 'warning'"
+    class="write-notice"
+    role="alert"
+  >
+    {{ t('dialogWrite.unconfirmed') }}
+  </p>
+  <VButton
+    v-else
+    type="button"
+    @click="emit('acknowledge')"
+  >
+    {{ t('dialogWrite.acknowledge') }}
+  </VButton>
 </template>
 
 <style scoped>
 .write-notice {
-  margin: 0 0 var(--space-3);
+  margin: 0;
 }
 </style>

@@ -314,6 +314,7 @@ test('a pending create keeps the same draft through every way of dismissing the 
 
   write.release()
   await expect(dialog).toHaveCount(0)
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
   await page.getByRole('button', { name: words.open, exact: true }).first().click()
   await expect(title).toBeFocused()
   await expect(title).toHaveValue('')
