@@ -33,6 +33,7 @@ it('subscribes to the exact project and store and commits validated snapshots', 
   const url = new URL(source.url, 'http://127.0.0.1')
   expect(Object.fromEntries(url.searchParams)).toEqual({
     view: 'planning',
+    turns: '1',
     project: projectId,
     ...spaceRef,
   })
@@ -168,6 +169,7 @@ it('opens the live view alone for a page with no space stream', () => {
   if (!source) throw new Error('Expected an event source')
   expect(Object.fromEntries(new URL(source.url, 'http://127.0.0.1').searchParams)).toEqual({
     view: 'live',
+    turns: '1',
   })
   expect(callbacks.connection).toHaveBeenLastCalledWith('connecting')
   source.dispatchEvent(new MessageEvent('live', { data: JSON.stringify(busyFrame()) }))

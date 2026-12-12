@@ -167,7 +167,9 @@ const mainStyle = computed(() =>
 )
 /** A pane beside it makes what the surface holds one of two regions, each with its name. */
 const mainRegion = computed(() =>
-  props.pane ? ({ 'role': 'region', 'aria-labelledby': mainNameId } as const) : {},
+  props.pane
+    ? ({ 'role': 'region', 'aria-labelledby': mainNameId, 'inert': hideMain.value } as const)
+    : {},
 )
 
 /**
@@ -369,7 +371,6 @@ onUnmounted(release)
           >
           <div
             class="overlay-pane-main"
-            :inert="hideMain"
             :style="mainStyle"
             data-overlay-pane
             v-bind="mainRegion"

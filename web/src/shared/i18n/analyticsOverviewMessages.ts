@@ -14,7 +14,7 @@ export const analyticsOverviewMessages = {
       up: 'Rose most',
       down: 'Fell most',
       still: 'Compared with {period}, no task moved.',
-      incomplete: 'The available measurements do not establish a change from {period}.',
+      incomplete: 'The available measurements do not establish a change from {period}',
       partial: 'Some work lacks comparable measurements.',
       unread: 'The period before could not be loaded, so nothing is compared.',
       newly: 'Nothing before',
@@ -42,7 +42,7 @@ export const analyticsOverviewMessages = {
       down: 'Упало сильнее всего',
       still: 'По сравнению с периодом {period} ни одна задача не изменилась.',
       incomplete:
-        'По имеющимся измерениям нельзя установить изменение по сравнению с периодом {period}.',
+        'По имеющимся измерениям нельзя установить изменение по сравнению с периодом {period}',
       partial: 'Для части работы нет сопоставимых измерений.',
       unread: 'Не удалось загрузить прошлый период, поэтому сравнения нет.',
       newly: 'Раньше ничего',

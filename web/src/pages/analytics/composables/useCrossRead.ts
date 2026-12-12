@@ -47,7 +47,7 @@ export function useCrossRead(options: {
   const failedAgain = computed(() => state.value.status === 'failed' && state.value.usage !== null)
   usePanelPartFailed(() => failedAgain.value)
   let reading: AbortController | null = null
-  let shownFor: { basis: Usage; key: string } | null = null
+  let shownFor: string | null = null
 
   async function read() {
     reading?.abort()
@@ -56,6 +56,7 @@ export function useCrossRead(options: {
     const across = options.across()
     const by = usage && pageDimensionOf(usage)
     if (!usage || !across || !by || across === by) {
+      shownFor = null
       state.value = { status: 'off' }
       return
     }
@@ -80,8 +81,8 @@ export function useCrossRead(options: {
       shared.key(currentQuery),
       previousQuery && shared.key(previousQuery),
     ])
-    const kept =
-      'usage' in shown && shownFor?.key === key && shownFor.basis === usage ? shown.usage : null
+    // A refresh replaces the base object even when both scoped periods are identical.
+    const kept = 'usage' in shown && shownFor === key ? shown.usage : null
     state.value = { status: 'reading', usage: kept }
     try {
       const [now, before] = await Promise.all([
@@ -101,7 +102,7 @@ export function useCrossRead(options: {
       }
       if (controller.signal.aborted) return
       places.take([by, across], now, filters)
-      shownFor = { key, basis: usage }
+      shownFor = key
       state.value = { status: 'ready', usage: crossed }
     } catch {
       if (!controller.signal.aborted) state.value = { status: 'failed', usage: kept }

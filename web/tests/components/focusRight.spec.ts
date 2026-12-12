@@ -3,9 +3,9 @@ import { beforeEach, expect, it } from 'vitest'
 import { grantFocus, latestFocusRight, NO_FOCUS_RIGHT } from '@/shared/lib/focusRight.ts'
 
 // A field the person types in, and the place an action would land.
-const field = document.body.appendChild(document.createElement('textarea'))
-const landing = document.body.appendChild(document.createElement('button'))
-const other = document.body.appendChild(document.createElement('button'))
+const field = document.createElement('textarea')
+const landing = document.createElement('button')
+const other = document.createElement('button')
 
 /** A press or a key reaches the page, then its own focus follows, as the browser orders them. */
 const press = (focused?: HTMLElement) => {
@@ -19,6 +19,7 @@ const key = (name: string, focused?: HTMLElement) => {
 const land = (right: ReturnType<typeof grantFocus>) => right.take(() => landing.focus())
 
 beforeEach(() => {
+  document.body.append(field, landing, other)
   ;(document.activeElement as HTMLElement | null)?.blur()
   other.focus()
 })

@@ -250,6 +250,19 @@ describe('the split of a section', () => {
     expect(pairs()).toEqual(shown)
   })
 
+  it('clears the previous pairs when a different split cannot be read', async () => {
+    stubAnalyticsReads((query) =>
+      query.get('group_by') === 'model,effort' ? { status: 500 } : serveUsage(WORLD, query),
+    )
+    const page = await mountAnalytics({ routeState: { by: 'model', across: 'role' } })
+    const pairs = () => text(page, '.spending-table tbody th')
+    expect(pairs()).toContain('model-a · Main agent')
+    await page.setProps({ routeState: { by: 'model', across: 'effort' } })
+    await flushPromises()
+    expect(pairs()).not.toContain('model-a · Main agent')
+    expect(text(page, '.spending-bars .ranked-label')).not.toContain('model-a · Main agent')
+  })
+
   it('is chosen in the section’s heading, written into the address as a step, and taken out with none', async () => {
     stubAnalyticsReads((query) => serveUsage(WORLD, query))
     const page = await mountAnalytics({ routeState: { by: 'model' } })
