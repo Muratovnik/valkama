@@ -41,12 +41,15 @@ type Measure = 'cost' | 'time' | 'tokens'
  * Every word a change cell may say under `measure`, as the messages of `locale` write it: what
  * it says of a figure absent (`absent`) is said only under the measure that names it.
  */
-function changeWords(locale: keyof typeof messages, measure: Measure): string[] {
+function changeWords(locale: keyof typeof messages, measure: Measure) {
   const leaves = (node: unknown): string[] =>
     typeof node === 'string' ? [node] : Object.values(node as object).flatMap((one) => leaves(one))
   const { absent, ...rest } = messages[locale].analytics.table.moved
   const said = measure in absent ? absent[measure as keyof typeof absent] : {}
-  return [...leaves(rest), ...leaves(said)].map((one) => one.replace('{change}', WIDE_SHARE))
+  return [...leaves(rest), ...leaves(said)].map((one) => ({
+    text: one.replace('{change}', WIDE_SHARE),
+    words: !one.includes('{change}'),
+  }))
 }
 
 /**
@@ -54,14 +57,20 @@ function changeWords(locale: keyof typeof messages, measure: Measure): string[] 
  * — its headings may take a second line (`useTableFit`) — and answers how far the change's
  * heading ends past the frame's visible end, and how many cells were set.
  */
-const changeWith = (page: Page, words: string) =>
-  page.evaluate(async (said) => {
+const changeWith = (page: Page, change: { text: string; words: boolean }) =>
+  page.evaluate(async ({ text, words }) => {
     const frame = document.querySelector<HTMLElement>('.spending-table [data-region="table-frame"]')
     const table = frame?.querySelector('table')
     if (!frame || !table) throw new Error('no table')
     const cells = [...table.querySelectorAll<HTMLTableCellElement>('td[data-measure="change"]')]
-    // A change without a figure is its words alone, with no remark under them.
-    for (const cell of cells) cell.textContent = said
+    // Match SpendingTableFigure: a percentage stays on one line, words may wrap.
+    for (const cell of cells) {
+      cell.toggleAttribute('data-words', words)
+      cell.textContent = text
+    }
+    // Direct DOM edits bypass the model watch. Invalidate the cached widths
+    // through the same full remeasurement as a change of font metrics.
+    document.fonts.dispatchEvent(new Event('loadingdone'))
     for (let step = 0; step < 3; step += 1) await new Promise((done) => requestAnimationFrame(done))
     frame.scrollLeft = 0
     const column = cells[0]?.cellIndex ?? -1
@@ -75,7 +84,7 @@ const changeWith = (page: Page, words: string) =>
       ),
       past: Math.round(((heading?.getBoundingClientRect().right ?? Infinity) - end) * 10) / 10,
     }
-  }, words)
+  }, change)
 
 for (const locale of ['ru', 'en'] as const)
   test.describe(`in ${locale}`, () => {
@@ -97,8 +106,9 @@ for (const locale of ['ru', 'en'] as const)
           await openReport(page, width, pageAt({ by: 'work_item', period: 'today', measure }))
           await page.evaluate(() => document.fonts.ready)
           const seen: Record<string, unknown> = {}
-          for (const said of words) {
-            const { set, past, columns } = await changeWith(page, said)
+          for (const change of words) {
+            const said = change.text
+            const { set, past, columns } = await changeWith(page, change)
             seen[`${said} columns`] = columns
             // Sixteen tasks and the total.
             expect(set, 'the change cells set').toBe(17)

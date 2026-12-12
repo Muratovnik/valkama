@@ -3,10 +3,9 @@
  * row, in the real app over the browser double. The oracle is the requirement (`DESIGN.md`,
  * Analytics): the table is held to about the window's height so it and its heading line stand in
  * the window together, and one taller than that by less than a row stands at its own height
- * instead of scrolling by the sliver; taller by more, it scrolls inside its frame. The fourteen
- * tasks of the fixture are about a pixel taller than the hold at 1280×768 and some twenty at
- * 1280×750, where they stand at their own height, and taller by more than a row at 1280×600, where
- * they scroll by more than one. Each run prints what it measured.
+ * instead of scrolling by the sliver; taller by more, it scrolls inside its frame. A heading may
+ * wrap to a different number of lines. Check the original windows and resize from the measured
+ * height to exercise both a pixel of overflow and half a row.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -28,6 +27,10 @@ async function held(page: Page, height: number) {
   await page.goto(TASK_REPORT)
   await expect(page.locator('.section-table-frame tbody tr')).toHaveCount(ROWS)
   await page.evaluate(() => document.fonts.ready)
+  return measure(page)
+}
+
+function measure(page: Page) {
   return page.evaluate(() => {
     const frame = document.querySelector<HTMLElement>('.section-table-frame')
     const table = frame?.querySelector('table')
@@ -48,13 +51,25 @@ async function held(page: Page, height: number) {
   })
 }
 
-for (const height of [768, 750])
-  test(`at 1280×${height} a table a sliver taller than its hold stands at its own height`, async ({
+for (const [height, overflow, target] of [
+  [768, 'a pixel', () => 1],
+  [750, 'half a row', (row: number) => row / 2],
+] as const)
+  test(`at 1280×${height} and with ${overflow} of overflow the table stands at its own height`, async ({
     page,
   }, info) => {
-    const at = await held(page, height)
-    await record(info, `table held 1280x${height}`, at)
+    const initial = await held(page, height)
+    await record(info, `table held 1280x${height}`, initial)
+    expect(initial.scroll).toBe(0)
+    const excess = target(initial.shortest)
+    const resized = Math.floor(height + initial.table - initial.hold - excess)
+    await page.setViewportSize({ width: 1280, height: resized })
+    await expect.poll(() => measure(page)).toMatchObject({ scroll: 0 })
+    const at = await measure(page)
+    await record(info, `table held 1280x${resized} with ${overflow} of overflow`, at)
     expect(at.table, 'the table no taller than its hold').toBeGreaterThan(at.hold)
+    expect(at.table - at.hold).toBeGreaterThanOrEqual(excess)
+    expect(at.table - at.hold).toBeLessThan(excess + 1)
     expect(at.table - at.hold, 'the table taller than its hold by a row').toBeLessThan(at.shortest)
     expect(at.scroll, 'the table scrolls up and down by a sliver').toBe(0)
   })

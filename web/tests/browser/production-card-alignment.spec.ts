@@ -168,6 +168,7 @@ function factBaselines(page: Page) {
       const onFirstLine = words.filter((word) => Math.abs(measure(word).top - firstLine) < 12)
       return {
         fact: row.dataset.fact ?? '',
+        wrapped: words.slice(onFirstLine.length).map((word) => word.textContent?.trim() ?? ''),
         words: [label, ...onFirstLine].map((word) => ({
           baseline: measure(word).baseline,
           text: word.textContent?.trim() ?? '',
@@ -179,15 +180,22 @@ function factBaselines(page: Page) {
 
 for (const locale of ['ru', 'en'] as const) {
   for (const width of [1280, 390]) {
+    const russian = locale === 'ru'
+    const wraps = russian && width === 390
+    const line = russian ? ['Состояние', 'Проверка'] : ['State', 'Review']
+    const action = russian ? 'Ответить' : 'Answer'
+    const firstLine = wraps ? line : [...line, action]
+    const nextLine = wraps ? [action] : []
+
     test(`a row's name and its value's words share a baseline, ${locale} at ${width}px`, async ({
       page,
     }) => {
-      await openCard(page, locale, width, FULL_HEAD)
+      const drawer = await openCard(page, locale, width, FULL_HEAD)
       const rows = await factBaselines(page)
       console.info(`facts ${locale} ${width}px`, JSON.stringify(rows))
       // The priority, the state and «Answer», the labels, the holder and the parent, each with
-      // its name, in the registry's order; «Answer» is short enough to stay on the state's line
-      // on a phone.
+      // its name, in the registry's order. On a Russian phone the longer holder label
+      // leaves the answer its own line below the state in the same column.
       expect(rows.map(({ fact }) => fact)).toEqual([
         'priority',
         'state',
@@ -195,9 +203,26 @@ for (const locale of ['ru', 'en'] as const) {
         'holder',
         'parent',
       ])
-      expect(rows[1]?.words.map(({ text }) => text)).toEqual(
-        locale === 'ru' ? ['Состояние', 'Проверка', 'Ответить'] : ['State', 'Review', 'Answer'],
-      )
+      const answer = drawer.locator('.card-question')
+      await expect(answer).toBeVisible()
+      await expect(answer).toHaveAccessibleName(action)
+      const insideValue = await answer.evaluate((button) => {
+        const value = button.closest('.card-row-value')?.getBoundingClientRect()
+        const word = button.querySelector('.card-question-word')
+        if (!value || !word) throw new Error('answer outside the state row')
+        const box = button.getBoundingClientRect()
+        return (
+          box.left >= value.left &&
+          box.right <= value.right &&
+          box.top >= value.top &&
+          box.bottom <= value.bottom &&
+          word.scrollWidth <= word.clientWidth
+        )
+      })
+      expect(insideValue).toBe(true)
+      const state = rows[1]
+      expect(state?.words.map(({ text }) => text)).toEqual(firstLine)
+      expect(state?.wrapped).toEqual(nextLine)
       for (const [first, ...rest] of rows.map(({ words }) => words))
         for (const other of rest)
           expect(

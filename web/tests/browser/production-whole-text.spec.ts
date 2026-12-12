@@ -126,7 +126,9 @@ const laidOver = (anchor: Locator, rows: string) =>
 const isCut = (anchor: Locator) =>
   anchor.evaluate((element) =>
     [element, ...element.querySelectorAll('*')].some(
-      (box) => box.scrollWidth > box.clientWidth + 0.5,
+      (box) =>
+        box.scrollWidth > box.clientWidth + 0.5 ||
+        (box.classList.contains('two-lines') && box.scrollHeight > box.clientHeight + 1),
     ),
   )
 

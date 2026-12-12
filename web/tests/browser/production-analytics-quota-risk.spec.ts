@@ -77,6 +77,19 @@ async function weekEntry(page: Page) {
   return entry
 }
 
+type Box = { height: number; width: number; x: number; y: number }
+
+/** Beside the report the forecast has a line of its own. The full-width list puts it after the name. */
+function expectForecastPosition(width: number, words: Box, name: Box) {
+  if (width === 1440) {
+    expect(Math.abs(words.x - name.x)).toBeLessThan(1)
+    expect(Math.abs(words.y - (name.y + name.height))).toBeLessThan(1)
+  } else {
+    expect(words.x, 'the words after the name').toBeGreaterThan(name.x + name.width)
+    expect(Math.abs(words.y + words.height / 2 - (name.y + name.height / 2))).toBeLessThan(2)
+  }
+}
+
 for (const lang of ['en', 'ru'] as const)
   for (const width of [1440, 1024])
     test(`at ${width}px in ${lang} the week's tile names the window that runs out before its reset, not the most spent`, async ({
@@ -102,8 +115,7 @@ for (const lang of ['en', 'ru'] as const)
       const label = await entry.locator('[data-mark="track"]').getAttribute('aria-label')
       expect(label, `the bar's words: ${label}`).toContain(said.bar)
 
-      // The words stand whole inside their entry, on the line of the section's name, and the rail
-      // is as wide as it was: the part of the day once widened it by a fifth.
+      // Replacing a short status with the forecast keeps the entry's size.
       const words = present(await runsOut.boundingBox(), 'the run-out words')
       const box = present(await entry.boundingBox(), 'the week’s entry')
       const name = present(
@@ -116,7 +128,7 @@ for (const lang of ['en', 'ru'] as const)
       expect(words.x + words.width, 'the words end inside the entry').toBeLessThanOrEqual(
         box.x + box.width,
       )
-      expect(words.x, 'the words after the name').toBeGreaterThan(name.x + name.width)
-      expect(Math.abs(words.y + words.height / 2 - (name.y + name.height / 2))).toBeLessThan(2)
+      expect(Math.abs(box.height - before.height)).toBeLessThan(1)
+      expectForecastPosition(width, words, name)
       await expectNoSilentClipping(page, `rail at ${width}px in ${lang}`, '.analytics-rail')
     })
