@@ -6,6 +6,11 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 
 export type AttachedCommit = NonNullable<WorkItem['commits']>[number]
 
+/** Only a full attachment identity can select an immutable patch. */
+export function hasCommitFiles(commit: AttachedCommit, item?: WorkItem): boolean {
+  return Boolean(item && commit.repository && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(commit.hash))
+}
+
 /** As much of a hash as names a commit to a reader: git's own short form. */
 const SHORT_HASH = 8
 
