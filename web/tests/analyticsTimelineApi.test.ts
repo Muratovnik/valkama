@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
-import { fetchTimeline, TimelineSelectionRejected } from '@/shared/api/analyticsTimelineApi.ts'
+import { fetchTimeline } from '@/shared/api/analyticsTimelineApi.ts'
 
 import { requestUrl } from './support/request.ts'
 
@@ -11,6 +11,12 @@ it('distinguishes a refused scope from a server failure, including when both car
   const fetchMock = vi
     .fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json(refusal, { status: 400 }))
+    .mockResolvedValueOnce(
+      Response.json(
+        { error: { code: 'not_found', message: 'Unknown work item' } },
+        { status: 404 },
+      ),
+    )
     .mockResolvedValueOnce(Response.json(refusal, { status: 503 }))
   vi.stubGlobal('fetch', fetchMock)
   const query = {
@@ -20,7 +26,8 @@ it('distinguishes a refused scope from a server failure, including when both car
     utcOffset: 180,
     width: 384,
   }
-  await expect(fetchTimeline(query)).rejects.toBeInstanceOf(TimelineSelectionRejected)
+  await expect(fetchTimeline(query)).rejects.toMatchObject({ reason: 'request' })
+  await expect(fetchTimeline(query)).rejects.toMatchObject({ reason: 'scope' })
   await expect(fetchTimeline(query)).rejects.toThrow('HTTP 503')
 })
 

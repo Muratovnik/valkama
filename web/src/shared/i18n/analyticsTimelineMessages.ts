@@ -25,6 +25,7 @@ export const analyticsTimelineMessages = {
     readFailed: 'The timeline could not load',
     selectionRejected:
       'This scope could not be opened. Check the ID or reference, or choose another scope.',
+    requestRejected: 'This timeline request was rejected. Check the period and the selected scope.',
     retry: 'Try again',
     unavailable: '{count} run unavailable | {count} runs unavailable',
     selectedCall: 'Selected call: {tool}',
@@ -137,6 +138,7 @@ export const analyticsTimelineMessages = {
     readFailed: 'Шкала не загрузилась',
     selectionRejected:
       'Не удалось открыть выбранный охват. Проверьте идентификатор или номер либо выберите другой охват.',
+    requestRejected: 'Запрос шкалы отклонён. Проверьте период и выбранный охват.',
     retry: 'Повторить',
     unavailable:
       '{count} прогон недоступен | {count} прогона недоступны | {count} прогонов недоступно',

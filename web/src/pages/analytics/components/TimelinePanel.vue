@@ -34,7 +34,12 @@ const frame = ref<HTMLElement | null>(null)
 const { width } = useElementSize(frame)
 const resolution = computed(() => Math.min(4096, Math.ceil(width.value / 128) * 128))
 const reading = ref(false)
-const failure = ref<'selection' | 'read' | null>(null)
+const failure = ref<'scope' | 'request' | 'read' | null>(null)
+const rejection = computed(() => {
+  if (failure.value === 'scope') return t('analytics.timeline.selectionRejected')
+  if (failure.value === 'request') return t('analytics.timeline.requestRejected')
+  return null
+})
 const noPeriod = ref(false)
 const reload = ref(0)
 const data = shallowRef<TimelineRead | null>(null)
@@ -81,7 +86,7 @@ watch(
       if (!controller.signal.aborted) data.value = timeline
     } catch (error) {
       if (!controller.signal.aborted)
-        failure.value = error instanceof TimelineSelectionRejected ? 'selection' : 'read'
+        failure.value = error instanceof TimelineSelectionRejected ? error.reason : 'read'
     } finally {
       if (!controller.signal.aborted) reading.value = false
     }
@@ -256,11 +261,11 @@ const open = (reference: string) =>
         compact
       />
       <p
-        v-if="failure === 'selection'"
+        v-if="rejection"
         class="timeline-coverage"
         role="status"
       >
-        {{ t('analytics.timeline.selectionRejected') }}
+        {{ rejection }}
       </p>
       <div
         v-if="failure === 'read'"

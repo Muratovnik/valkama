@@ -145,74 +145,112 @@ async function serveWaits(page: Page) {
 
 test.use({ timezoneId: 'UTC' })
 
-test('a refused goal asks for a scope correction and its timeline uses localized state names', async ({
-  page,
-}) => {
-  await serve(page, WORLD)
-  await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
-  await page.setViewportSize({ width: 1280, height: 900 })
-  const goal = '00000000-0000-4000-8000-000000000401'
-  const categories = ['container', 'ready', 'completed', 'cancelled']
-  await page.route('**/api/analytics/timeline?*', (route) => {
-    const ref = new URL(route.request().url()).searchParams.get('id')
-    if (ref !== 'MAIN-401')
-      return route.fulfill({
-        status: 400,
-        json: { error: { code: 'invalid_request', message: 'Unknown work item' } },
-      })
-    return route.fulfill({
-      json: {
-        ...REPORT,
-        timeline: {
-          ...RANGE,
-          scope: 'goal',
-          tracks: [],
-          coverage: { current: 0, total: 0, unavailable: {} },
-          item_strips: [
-            {
-              work_item_id: goal,
-              parent_id: null,
-              states: categories.map((category, index) => ({
-                category,
-                start_at: new Date(MOMENT + index * 3_600_000).toISOString(),
-                end_at: new Date(MOMENT + (index + 1) * 3_600_000).toISOString(),
-                unknown_reason: null,
-              })),
-              holders: [],
-              questions: [],
-              held_idle: [],
-            },
-          ],
-          items: { [goal]: { reference: 'MAIN-401', title: 'Цель', own: true } },
-          client_limits: {},
-          seconds_by_state: {},
-          agent_seconds: 0,
-          timeline_agent_seconds: 0,
-          unread_agent_seconds: 0,
-          more_tracks: { count: 0, seconds_by_state: {} },
-          idle_folds: [],
-        },
-      },
-    })
-  })
-  await openPanel(
+const scopeWords = {
+  en: {
+    request: 'This timeline request was rejected. Check the period and the selected scope.',
+    scope: 'This scope could not be opened. Check the ID or reference, or choose another scope.',
+    retry: 'Try again',
+    goal: 'Goal reference',
+    show: 'Show timeline',
+    states: ['Accepted', 'Ready', 'Done', 'Cancelled'],
+  },
+  ru: {
+    request: 'Запрос шкалы отклонён. Проверьте период и выбранный охват.',
+    scope:
+      'Не удалось открыть выбранный охват. Проверьте идентификатор или номер либо выберите другой охват.',
+    retry: 'Повторить',
+    goal: 'Номер цели',
+    show: 'Показать шкалу',
+    states: ['Принято', 'Готово к работе', 'Выполнено', 'Отменено'],
+  },
+}
+
+for (const locale of ['en', 'ru'] as const) {
+  test(`in ${locale} the timeline distinguishes request refusals and localizes the goal states`, async ({
     page,
-    pageAt({
-      by: 'timeline',
-      period: 'today',
-      open: 'section',
-      timeline: JSON.stringify({ scope: 'goal', references: ['MAIN-999'] }),
-    }),
-  )
-  await expect(
-    page.getByText('Не удалось открыть выбранный охват.', { exact: false }),
-  ).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Повторить', exact: true })).toHaveCount(0)
-  await page.getByRole('textbox', { name: 'Номер цели' }).fill('MAIN-401')
-  await page.getByRole('button', { name: 'Показать шкалу' }).click()
-  for (const name of ['Принято', 'Готово к работе', 'Выполнено', 'Отменено'])
-    await expect(page.getByRole('img', { name: new RegExp(name, 'u') })).toBeVisible()
-})
+  }) => {
+    await serve(page, WORLD)
+    await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
+    await page.setViewportSize({ width: 1280, height: 900 })
+    const goal = '00000000-0000-4000-8000-000000000401'
+    const categories = ['container', 'ready', 'completed', 'cancelled']
+    await page.route('**/api/analytics/timeline?*', (route) => {
+      const ref = new URL(route.request().url()).searchParams.get('id')
+      if (ref === 'MAIN-404')
+        return route.fulfill({
+          status: 404,
+          json: { error: { code: 'not_found', message: 'Unknown work item' } },
+        })
+      if (ref !== 'MAIN-401')
+        return route.fulfill({
+          status: 400,
+          json: {
+            error: {
+              code: 'invalid_request',
+              message: 'the period holds more than 2400 steps of one day',
+            },
+          },
+        })
+      return route.fulfill({
+        json: {
+          ...REPORT,
+          timeline: {
+            ...RANGE,
+            scope: 'goal',
+            tracks: [],
+            coverage: { current: 0, total: 0, unavailable: {} },
+            item_strips: [
+              {
+                work_item_id: goal,
+                parent_id: null,
+                states: categories.map((category, index) => ({
+                  category,
+                  start_at: new Date(MOMENT + index * 3_600_000).toISOString(),
+                  end_at: new Date(MOMENT + (index + 1) * 3_600_000).toISOString(),
+                  unknown_reason: null,
+                })),
+                holders: [],
+                questions: [],
+                held_idle: [],
+              },
+            ],
+            items: { [goal]: { reference: 'MAIN-401', title: 'Цель', own: true } },
+            client_limits: {},
+            seconds_by_state: {},
+            agent_seconds: 0,
+            timeline_agent_seconds: 0,
+            unread_agent_seconds: 0,
+            more_tracks: { count: 0, seconds_by_state: {} },
+            idle_folds: [],
+          },
+        },
+      })
+    })
+    await openPanel(
+      page,
+      pageAt({
+        by: 'timeline',
+        period: 'today',
+        open: 'section',
+        timeline: JSON.stringify({ scope: 'goal', references: ['MAIN-999'] }),
+      }),
+    )
+    const words = scopeWords[locale]
+    const reference = page.getByRole('textbox', { name: words.goal })
+    const show = page.getByRole('button', { name: words.show })
+    const retry = page.getByRole('button', { name: words.retry, exact: true })
+    await expect(page.getByText(words.request, { exact: true })).toBeVisible()
+    await expect(retry).toHaveCount(0)
+    await reference.fill('MAIN-404')
+    await show.click()
+    await expect(page.getByText(words.scope, { exact: true })).toBeVisible()
+    await expect(retry).toHaveCount(0)
+    await reference.fill('MAIN-401')
+    await show.click()
+    for (const name of words.states)
+      await expect(page.getByRole('img', { name: new RegExp(name, 'u') })).toBeVisible()
+  })
+}
 
 for (const width of [1280, 390]) {
   test(`at ${width}px waiting totals and rankings use the scope, and Enter opens the longest example`, async ({
@@ -271,10 +309,10 @@ for (const width of [1280, 390]) {
       '7 s',
       '7 s · Nov 11, 2026, 12:30 PM',
     ])
-    const units = page.getByRole('button', { name: 'Durations in seconds' })
-    await units.focus()
-    await page.keyboard.press('Space')
-    await expect(units).toHaveAttribute('aria-pressed', 'true')
+    const units = page.getByRole('radiogroup', { name: 'Duration format' })
+    await units.getByRole('radio', { name: 'Compact', exact: true }).focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(units.getByRole('radio', { name: 'Seconds', exact: true })).toBeChecked()
     await expect(shell.getByRole('cell').nth(2)).toHaveText('124.123456 s')
     await expect(chart.locator('.ranked-value')).toHaveText(['160.25 s', '64.1 s'])
     expect(Object.fromEntries(requests.at(-1) ?? [])).toMatchObject({
