@@ -68,6 +68,55 @@ again.
    items. Its summary gives merged, groups and their answers, decisions asked,
    goals blocked for capacity, marked.
 
+## Large stacks
+
+Start with `valkama triage export --space KEY`. It prints the entire unseen
+stack as UTF-8 JSON Lines, in the same order as `list_work_items`. Save it once
+as the inventory. Use `reference` as the key. It gives the same `priority`,
+`labels`, `projects`, `source`, `parent` and `links` as the tools.
+`parent_title` and `parent_source` identify the existing home, and
+`description_chars` tells you whether the excerpt was cut. Open the full
+card only where the excerpt or link evidence leaves a decision open.
+
+Collect repeated issues for review using `duplicates` links and the ranked
+`similar` hints, which also include open work outside the stack. Give one
+reviewer all candidates for a repeat when possible. Read the cards to check
+the cause and place before proposing a merge. A match by words is only a
+lead. A chain of suggestions can contain separate defects. For uncertain
+repeats, use step 4, even if the candidates came out next to one another.
+
+Divide the remaining inventory by accepted work and intended outcome. An
+explicit task in an accepted plan takes precedence over current parentage,
+which takes precedence over a new group. Use `source`, the parent and links
+to find evidence, and read the accepted goal or stage's description and
+conditions and the plan's source when needed. A project, label or similar
+title helps find the place to read. A move needs a condition or plan unit that
+requires the work. If two homes still seem plausible, leave the item out of a
+new group while you settle its home. Use `check_home` to carry the suggested
+home, the evidence for it and what someone must verify before moving the item.
+
+Use the same proposal fields for every batch:
+
+| Field | What to provide |
+|---|---|
+| `reference`, `revision` | The inventory item and the revision reviewed |
+| `priority`, `labels` | The proposed values, using the tool's field names |
+| `action` | `merge`, `decide_repeat`, `move_under_goal`, `check_home`, `keep_parent`, `move_out`, `group`, `review_goal` or `mark_seen` |
+| `target` | The survivor, older repeat, accepted goal or stage, or proposed group key, where the action needs one |
+| `why` | Evidence for the action. For a move, cite the plan unit or the accepting goal's condition |
+
+Use a unique group key across batches and write the intended outcome and
+conditions once for that key. Before writing, reconcile the proposals against
+the inventory so every reference has one disposition and every group has its
+actual members. Re-read changed cards and the target of a proposed move.
+`move_under_goal` uses `apply_work_item_changes` with `update.parent`, subject
+to the existing rules for writes into accepted goals and stages.
+
+After a batch of writes, read back the changed fields, parents, links and
+comments through the normal item reads and compare them against the proposals.
+Keep writes that wait for the owner separate from changes already present on
+the card. Finish with the unseen-stack check in step 8.
+
 ## Capacity for accepted work
 
 Open work with `acceptance` set, whose cause came back after `acceptance.at` in

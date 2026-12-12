@@ -27,7 +27,7 @@ sys.path.insert(0, ROOT)
 from server import cli, store, store_backups
 from server.hooks import ingest
 from server.ops import configuration
-from server.planning import service
+from server.planning import read_model, service
 from server.projects import scopes
 from server.telemetry import liveness, usage_collect
 from tests import usage_fixtures
@@ -325,6 +325,114 @@ class ExportTests(CliTestCase):
         with self.assertRaises(SystemExit) as stopped:
             self.invoke("export", "--output", missing)
         self.assertIn("cannot write", str(stopped.exception.code))
+
+
+class TriageExportTests(CliTestCase):
+    def rows(self) -> list[dict]:
+        output = self.invoke("triage", "export", "--space", SPACE_KEY)
+        return [json.loads(line) for line in output.splitlines()]
+
+    def test_inventory_uses_the_mcp_stack_order_and_leaves_the_store_untouched(self) -> None:
+        parent = self.item(
+            "Принятая цель",
+            kind="goal",
+            acceptance="assignment",
+            source="docs/plan.md#kb:plan",
+        )
+        description = "Сбой при сохранении\n" * 50
+        under_parent = self.item(
+            "Проверка сохранения",
+            parent=parent,
+            state="triage",
+            priority="high",
+            labels=["storage"],
+            description=description,
+            source="docs/plan.md#kb:save",
+        )
+        proposal = self.item("A goal awaiting acceptance", kind="goal")
+        below_proposal = self.item("Unaccepted goal's work", parent=proposal)
+        marked = self.item("Already reviewed")
+        service.mark_triage(self.conn, marked, True, author="reviewer")
+        service.link_work_items(self.conn, under_parent, proposal, "relates-to")
+        service.create_planning_space(self.conn, name="Elsewhere", key="ELS")
+        elsewhere = service.create_work_item(self.conn, space="ELS", title="Another space")
+        for index in range(229):
+            service.create_work_item(self.conn, space=SPACE_KEY, title=f"Finding {index}")
+        self.conn.commit()
+        version_before = self.conn.execute("PRAGMA data_version").fetchone()[0]
+
+        rows = self.rows()
+
+        self.assertEqual(231, len(rows))
+        references = [row["reference"] for row in rows]
+        first_page = service.list_work_items_page(self.conn, space=SPACE_KEY, triage_stack="unseen")
+        self.assertTrue(first_page["truncated"])
+        last_page = service.list_work_items_page(
+            self.conn, space=SPACE_KEY, triage_stack="unseen", offset=first_page["next_offset"]
+        )
+        self.assertFalse(last_page["truncated"])
+        listed = first_page["work_items"] + last_page["work_items"]
+        self.assertEqual([row["reference"] for row in listed], references)
+        self.assertEqual(len(references), len(set(references)))
+        self.assertFalse({parent, below_proposal, marked, elsewhere["reference"]} & set(references))
+        card = read_model.card(self.conn, read_model.item_row(self.conn, under_parent))
+        row = rows[references.index(under_parent)]
+        for field in (
+            "reference",
+            "priority",
+            "labels",
+            "parent",
+            "projects",
+            "source",
+            "state",
+            "revision",
+        ):
+            self.assertEqual(card[field], row[field], field)
+        self.assertEqual("Принятая цель", row["parent_title"])
+        self.assertEqual("docs/plan.md#kb:plan", row["parent_source"])
+        self.assertEqual(card["description"][:600], row["description"])
+        self.assertEqual(len(card["description"]), row["description_chars"])
+        self.assertEqual(
+            read_model.links(
+                self.conn, read_model.item_row(self.conn, under_parent)["work_item_id"]
+            ),
+            row["links"],
+        )
+        self.assertEqual(version_before, self.conn.execute("PRAGMA data_version").fetchone()[0])
+
+    def test_hint_can_find_an_accepted_repeat_and_surface_ambiguous_neighbors(self) -> None:
+        accepted = self.item(
+            "Dental compressor pressure gauge freezes",
+            acceptance="assignment",
+        )
+        repeat = self.item("Dental compressor pressure gauge freezes")
+        ambiguous = self.item("Elevator door latches stall")
+        first = self.item("Elevator door latches stall after reset")
+        second = self.item("Elevator door latches stall when cold")
+        service.link_work_items(self.conn, repeat, ambiguous, "relates-to")
+        self.conn.commit()
+
+        by_ref = {row["reference"]: row for row in self.rows()}
+        self.assertNotIn(accepted, by_ref)
+        self.assertEqual(
+            [{"reference": accepted, "title": "Dental compressor pressure gauge freezes"}],
+            by_ref[repeat]["similar"],
+        )
+        self.assertEqual(
+            {first, second}, {hint["reference"] for hint in by_ref[ambiguous]["similar"]}
+        )
+        self.assertEqual({ambiguous}, {end["reference"] for end in by_ref[repeat]["links"]})
+        self.assertIsNone(by_ref[repeat]["parent"])
+
+    def test_empty_space_prints_nothing_and_a_refusal_exits_nonzero(self) -> None:
+        self.assertEqual("", self.invoke("triage", "export", "--space", SPACE_NAME))
+        with self.assertRaisesRegex(SystemExit, "triage export: no planning space named ABSENT"):
+            self.invoke("triage", "export", "--space", "ABSENT")
+        absent = str(Path(self.home.name) / "missing.sqlite3")
+        with mock.patch.dict(os.environ, {"VALKAMA_DB": absent}):
+            with self.assertRaisesRegex(SystemExit, "triage export: unable to open database file"):
+                self.invoke("triage", "export", "--space", SPACE_KEY)
+        self.assertFalse(Path(absent).exists())
 
 
 class RoutingTests(CliTestCase):
