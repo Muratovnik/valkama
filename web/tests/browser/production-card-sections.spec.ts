@@ -270,8 +270,11 @@ for (const [width, height] of [
 }
 
 async function focusEndOfHead(drawer: Locator) {
-  // The holder's detail hint is the last tab stop on this card, after the label buttons.
+  // Start keyboard navigation in the fixed bar. The holder's hint only becomes a tab
+  // stop on the first Tab, and it follows the last button in the head.
   const holder = drawer.locator('.drawer-frame-lead .card-holder-name')
+  await expect(holder).toBeAttached()
+  await drawer.locator('.drawer-frame-close').press('Shift+Tab')
   await expect(holder).toHaveAttribute('tabindex', '0')
   await holder.evaluate((node) => (node as HTMLElement).focus({ preventScroll: true }))
   await expect(holder).toBeFocused()
