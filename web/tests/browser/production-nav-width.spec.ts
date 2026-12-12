@@ -13,7 +13,8 @@ import type { Locator, Page } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { busyFrame, liveRow as frameRow } from '../support/liveFrame.ts'
+import { requestEntry, requestList } from '../support/inputRequests.ts'
+import { busyFrame, liveRow as frameRow, liveFrame, liveSpace } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { installLiveStreams } from './liveWorkPage.ts'
 import { globalScope } from './planningFixtures.ts'
@@ -129,6 +130,56 @@ test('the phone gives the workspace its full width and opens labelled destinatio
   await expect(destinations).toHaveCount(0)
   await expect(menu).toBeFocused()
 })
+
+for (const locale of ['en-US', 'ru-RU']) {
+  test.describe(`compact navigation in ${locale}`, () => {
+    test.use({ locale })
+
+    test('the top controls and both counts fit at narrow widths', async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 844 })
+      await installBackend(page)
+      const request = requestEntry()
+      const entries = Array.from({ length: 100 }, (_, index) => ({
+        ...request,
+        request: {
+          ...request.request,
+          request_id: `22222222-2222-4222-8222-${String(index).padStart(12, '0')}`,
+        },
+      }))
+      await page.route('**/api/modules/planning/requests?*', (route) =>
+        route.fulfill({ json: requestList(entries) }),
+      )
+      const streams = await installLiveStreams(page)
+      await page.goto(SETTINGS)
+      await expect.poll(() => streams.open()).toHaveLength(1)
+      const rows = Array.from({ length: 100 }, (_, index) =>
+        frameRow(`MAIN-${index + 1}`, { state: 'working' }),
+      )
+      await streams.live(liveFrame([liveSpace('MAIN', rows)]))
+
+      const head = page.locator('.nav-head')
+      const requests = head.getByRole('button', { name: /^(Needs my answer|Ждут моего ответа)/u })
+      const queue = head.locator('.nav-work-rail')
+      await expect(requests).toContainText('99+')
+      await expect(queue).toContainText('99+')
+
+      for (const width of [320, 341, 360, 385, 390, 704]) {
+        await page.setViewportSize({ width, height: 844 })
+        await expect
+          .poll(() =>
+            head.evaluate((bar) => ({
+              document: document.documentElement.scrollWidth,
+              controls: [...bar.querySelectorAll('button')].map((button) => {
+                const { left, right, width, height } = button.getBoundingClientRect()
+                return left >= 0 && right <= innerWidth && width >= 44 && height >= 44
+              }),
+            })),
+          )
+          .toEqual({ document: width, controls: [true, true, true, true] })
+      }
+    })
+  })
+}
 
 test('a name the rail cuts says itself whole over its place, and one it does not cut shows none', async ({
   page,

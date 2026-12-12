@@ -268,6 +268,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
         @click="menuOpen = true"
       >
         <VIcon
+          class="nav-destinations-icon"
           name="menu"
           :size="18"
         />
@@ -546,12 +547,26 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 
 .nav-across .app-brand {
   flex: 0 0 var(--size-control-target);
+  min-block-size: var(--size-control-target);
   margin-inline-end: auto;
 }
 
-.nav-destinations {
+.nav-across .nav-head .nav-destinations {
   flex: none;
   min-height: var(--size-control-target);
+}
+
+@container nav (width <= 384px) {
+  .nav-across .nav-head .nav-destinations {
+    min-width: var(--size-control-target);
+    padding-inline: var(--space-1);
+  }
+
+  /* The destinations already have a visible label. Give the room beside it
+     to the queue and the waiting-answer count. */
+  .nav-destinations-icon {
+    display: none;
+  }
 }
 
 .nav-across .brand-name {

@@ -278,6 +278,18 @@ const countWords = computed(() => t('liveWork.open', { count: store.count }))
   padding-inline: var(--space-2);
 }
 
+@container nav (width <= 400px) {
+  .nav-work-compact .nav-work-rail {
+    padding-inline: var(--space-1);
+  }
+}
+
+@container nav (width <= 340px) {
+  .nav-work-compact .nav-work-rail-icon {
+    display: none;
+  }
+}
+
 .nav-work-rail-label {
   display: none;
 
