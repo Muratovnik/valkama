@@ -167,7 +167,7 @@ watch(
     <slot name="results" />
     <template #actions="{ scroller }">
       <RequestNavigator
-        v-if="!sequence"
+        v-if="!sequence && waiting.size > 1"
         :scroller="scroller"
       />
     </template>

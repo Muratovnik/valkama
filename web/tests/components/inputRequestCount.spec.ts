@@ -56,11 +56,13 @@ describe('waiting count while a source is unavailable', () => {
     const wholeRu = hub('ru')
     await flushPromises()
     expect(wholeRu.get('.request-status').text()).toBe('Ждут ответа: 2')
+    expect(wholeRu.get('.request-status').classes()).toContain('visually-hidden')
     expect(wholeRu.emitted('count')?.at(-1)).toEqual([{ value: 2, incomplete: false }])
 
     vi.mocked(fetchInputRequests).mockResolvedValue({ ...requestList(twoQuestions()), coverage })
     const partialRu = hub('ru')
     await flushPromises()
     expect(partialRu.get('.request-status').text()).toBe('Ждут ответа: 2+')
+    expect(partialRu.get('.request-status').classes()).not.toContain('visually-hidden')
   })
 })

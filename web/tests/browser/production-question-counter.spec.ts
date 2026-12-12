@@ -136,6 +136,28 @@ const missesAcross44 = (control: Locator) =>
   })
 
 for (const locale of ['en', 'ru'] as const) {
+  test(`one visible total, then no navigation for a single question, ${locale}`, async ({
+    page,
+  }) => {
+    const { dialog, group, place, requests, words } = await openList(
+      page,
+      blocks(2, 1),
+      390,
+      locale,
+    )
+    const status = dialog.locator('.request-status[role="status"]')
+    await expect(place).toHaveText(`${words.place} 1 ${words.of} 2`)
+    await expect(status).toHaveCSS('clip-path', 'inset(50%)')
+    const announcement = await box(status)
+    expect(announcement.height).toBeLessThanOrEqual(1)
+    requests.settle(id(1), { status: 'answered', answers: { f0: 'move' }, answered_by: 'user' })
+    await page.clock.runFor(POLL)
+    await expect(group).toHaveCount(0)
+    await expect(status).toHaveText(locale === 'ru' ? 'Ждут ответа: 1' : 'Waiting for an answer: 1')
+    await expect(status).toHaveCSS('clip-path', 'none')
+    await expect(status).toBeInViewport()
+  })
+
   for (const width of [1280, 390] as const) {
     test(`the count and both steps stand on one line and keep their place as a number grows, ${locale} at ${width}`, async ({
       page,

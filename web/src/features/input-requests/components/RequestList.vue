@@ -164,6 +164,11 @@ const kinds = useKindTabs(
   () => props.waiting,
   kindTab,
 )
+// The header states the position in a list. Announce changes to its size without
+// repeating that number visually. A lower bound must stay visible even there.
+const announcedOnly = computed(
+  () => waiting.value > 1 && !incomplete.value && !props.failed && !firstHeld.value,
+)
 const statusText = computed(() => {
   if (firstHeld.value) return firstShown.value ? t('platform.states.loading') : ''
   if (props.failed) return t(drafted.value ? 'requests.error' : 'requests.errorBare')
@@ -353,6 +358,7 @@ defineExpose({ holdsFocus, holdsReader })
         v-else-if="statusText || firstHeld"
         class="request-status"
         role="status"
+        :class="{ 'visually-hidden': announcedOnly }"
       >
         {{ statusText }}
       </p>
@@ -530,7 +536,7 @@ defineExpose({ holdsFocus, holdsReader })
   margin-inline-start: auto;
 }
 
-.request-status,
+.request-status:not(.visually-hidden),
 .request-error {
   flex: 1 1 10ch;
   min-width: min(10ch, 100%);

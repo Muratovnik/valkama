@@ -37,17 +37,17 @@ export function useKindTabs(
   watch(tab, (shown) => {
     chosen.value = shown
   })
-  const waits = (kind: Tab) =>
+  const waits = (kind: QuestionKind) =>
     records().filter(
-      (record) =>
-        (kind === 'all' || record.kind === kind) && waiting().has(requestIdentity(record.entry)),
+      (record) => record.kind === kind && waiting().has(requestIdentity(record.entry)),
     ).length
-  const options = computed(() =>
-    (['all', ...kinds.value] as Tab[]).map((value) => ({
+  const options = computed(() => [
+    { value: 'all', label: t('requests.kinds.all') },
+    ...kinds.value.map((value) => ({
       value,
       label: t('requests.kinds.tab', { kind: t(`requests.kinds.${value}`), n: waits(value) }),
     })),
-  )
+  ])
   /** Whether a question of this kind stands in the tab shown. */
   const shows = (kind: QuestionKind) => tab.value === 'all' || tab.value === kind
   return { chosen, offered, options, shows, tab }

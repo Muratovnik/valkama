@@ -241,7 +241,7 @@ for (const width of WIDTHS) {
     const { dialog, record, requests } = await openKinds(page, entries, width)
     const tabs = dialog.getByRole('tablist', { name: 'Kinds of question' }).getByRole('tab')
     // A tab per kind the list holds, with how many of it wait; none for a kind it does not hold.
-    await expect(tabs).toHaveText(['All 4', 'Choice 1', 'Review 2', 'Goals 1'])
+    await expect(tabs).toHaveText(['All', 'Choice 1', 'Review 2', 'Goals 1'])
     const place = dialog.locator('.request-navigator-now')
     await expect(place).toHaveText('Question 1 of 4')
 
@@ -263,7 +263,7 @@ for (const width of WIDTHS) {
       })
     await page.clock.runFor(POLL)
     await expect(record('First review')).toHaveCount(0)
-    await expect(tabs).toHaveText(['All 2', 'Choice 1', 'Goals 1'])
+    await expect(tabs).toHaveText(['All', 'Choice 1', 'Goals 1'])
     await expect(tabs.filter({ hasText: 'All' })).toHaveAttribute('aria-selected', 'true')
     await expect(record('A goal')).toHaveCount(1)
     await expect(place).toHaveText('Question 1 of 2')
