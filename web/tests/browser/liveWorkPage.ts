@@ -128,7 +128,9 @@ export async function installLiveStreams(
         open: () => open.map((stream) => stream.url),
         made: () => [...made],
         drop: () => {
-          for (const stream of [...open]) stream.fire(new Event('error'))
+          // A listener can close its stream and splice the open list.
+          const connected = open.slice()
+          for (const stream of connected) stream.fire(new Event('error'))
         },
         live: (data: string) => {
           current = data
