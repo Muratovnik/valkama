@@ -245,18 +245,28 @@ for (const [width, height] of SIZES)
       const placed = await page.evaluate(() => {
         const panel = document.querySelector<HTMLElement>('.analytics-panel')
         const table = document.querySelector('.spending-table')
-        const frame = document.querySelector<HTMLElement>('.section-table-frame')
+        const frame = table?.querySelector<HTMLElement>('[data-region="table-frame"]')
         if (!panel || !table || !frame) throw new Error('no table')
         const shown = panel.getBoundingClientRect()
         const box = table.getBoundingClientRect()
         return {
           panel: { top: Math.round(shown.top), bottom: Math.round(shown.top + panel.clientHeight) },
           table: { top: Math.round(box.top), bottom: Math.round(box.bottom) },
-          frame: { holds: frame.scrollHeight, shows: frame.clientHeight },
+          frame: {
+            holds: frame.scrollHeight,
+            shows: frame.clientHeight,
+            visible:
+              Math.min(frame.getBoundingClientRect().bottom, shown.top + panel.clientHeight) -
+              Math.max(frame.getBoundingClientRect().top, shown.top),
+          },
         }
       })
       await record(info, `table in the window ${width}x${height}`, placed)
       expect(placed.frame.holds, 'a frame that holds every row').toBeGreaterThan(placed.frame.shows)
+      expect(
+        placed.frame.visible,
+        'the long table uses at least half the panel',
+      ).toBeGreaterThanOrEqual((placed.panel.bottom - placed.panel.top) / 2)
       expect(placed.table.top).toBeGreaterThanOrEqual(placed.panel.top)
       expect(placed.table.bottom).toBeLessThanOrEqual(placed.panel.bottom)
     })

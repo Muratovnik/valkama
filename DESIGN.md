@@ -1504,6 +1504,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   same period asks for it again. Crossing a period keeps its one hint, its words and its place; the next period's stands
   beside its own column at the same height, so moving along the plot moves the hint sideways
   only. Keep the period clear except for the narrow-window fallback under Hints.
+  The ground between two segments can take up to 2px from the upper segment, and only from
+  the part of its height above 2px. A smaller share takes its full height on the common scale.
+  A share smaller than a screen pixel may have no pixel of its own. Its series action remains
+  available from its figure in the period table and through the chart's arrow keys.
   Segments still lift under the pointer and
   act when pressed. Every series mark lifts one way under the pointer or the keyboard — a ring's
   sector, a ranked row's bar, a small chart's column, a period's stack and a segment of it: its
@@ -3813,9 +3817,10 @@ the window, a section once stacked three scrolls in one column — the panel, it
 table — and left the table eight rows of a 44-row list; held at its full height instead, the
 table's heading row was moved along the panel's scroll and shook behind its rows.
 
-The bar, the rail and the panel stand on one grid of columns. The edge of the rail's entry
-boxes, the bar's first control and the page's heading share one left line, the bar's next
-group stands on the panel's line, and the bar and the panel end on one right edge. Each part
+The bar, the rail and the panel share the page's outer grid. The edge of the rail's entry
+boxes, the bar's first control and the page's heading share one left line. Entry names sit
+inside their boxes. Within the bar, the filters follow the period controls when they share a
+row. The bar and the panel end on one right edge. Each part
 kept an inset of its own, which put four left edges within 20px — the chosen entry's box, the
 heading, the entry's words and the bar's period switch — and the one entry drawn as a box
 stood out past the bar over it. The rail is as wide as its entries need, within a range rather

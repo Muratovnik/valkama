@@ -428,8 +428,9 @@ export function stackColumns(
 }
 
 /**
- * A segment's place in its stack, as shares of the stack's height, with a 2px gap of ground
- * under every segment but the lowest: neighbours are told apart by the gap, not by a line.
+ * A segment's place in its stack, as shares of the stack's height. Ground under a segment may
+ * take one gap at most and only the height in excess of that gap's size. Keep the segment's top
+ * on the same scale: a small share gets its full height, and a large one leaves the usual gap.
  */
 export function segmentPlace(one: StackedColumn, at: number) {
   const segment = one.segments[at]
@@ -437,9 +438,10 @@ export function segmentPlace(one: StackedColumn, at: number) {
   const start = `${(segment.start / one.drawn) * 100}%`
   const size = `${(segment.value / one.drawn) * 100}%`
   if (at === 0) return { insetBlockEnd: start, blockSize: size }
+  const gap = `clamp(0px, ${size} - var(--space-half), var(--space-half))`
   return {
-    insetBlockEnd: `calc(${start} + var(--space-half))`,
-    blockSize: `max(0px, calc(${size} - var(--space-half)))`,
+    insetBlockEnd: `calc(${start} + ${gap})`,
+    blockSize: `calc(${size} - ${gap})`,
   }
 }
 

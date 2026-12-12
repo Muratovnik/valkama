@@ -24,6 +24,8 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
+import { value } from '../fixtures/analytics.ts'
+import type { TimedStretch } from '../fixtures/analytics.ts'
 import { openReport, pageAt, record } from './analyticsPage.ts'
 import type { Parts, Shown } from './dayHintPage.ts'
 import {
@@ -50,6 +52,37 @@ const NARROWEST = 664
 const OFFSET = 6
 
 const WIDTHS = [1440, 1280, NARROWEST]
+
+const launchWeek: TimedStretch[] = [
+  { day: 9, kind: 'interactive', hours: 2 },
+  { day: 10, kind: 'interactive', hours: 9 },
+  { day: 11, kind: 'interactive', hours: 2 },
+  { day: 11, kind: 'automated', hours: 1 },
+  { day: 12, kind: 'automated', hours: 4 },
+].map(({ day, kind, hours }) => ({
+  at: new Date(2026, 10, day - 7, 10),
+  group: { launch_class: value(kind) },
+  spend: { seconds: hours * 3600 },
+}))
+
+interface DayCase {
+  by: string
+  width: number
+  address?: string
+  answer?: TimedStretch[]
+  index?: number
+}
+
+const DAY_CASES: DayCase[] = [
+  ...WIDTHS.map((width) => ({ width, by: 'work_item' })),
+  {
+    width: 1440,
+    by: 'launch_class',
+    answer: launchWeek,
+    address: pageAt({ by: 'launch_class', period: 'custom', from: '2026-11-02', to: '2026-11-08' }),
+    index: 2,
+  },
+] as const
 
 /**
  * Which day each point across the gap between day `index` and the next one is, from a pixel
@@ -118,12 +151,14 @@ async function dayToCross(page: Page, days: Locator) {
   return best.index
 }
 
-for (const width of WIDTHS)
-  test(`a day gives one hint across all of it and the next day its own, beside each, at ${width}px`, async ({
+for (const dayCase of DAY_CASES)
+  test(`a day gives one hint across all of it and the next day its own, beside each, at ${dayCase.width}px for ${dayCase.by}`, async ({
     page,
   }, info) => {
-    const days = await openDays(page, width)
-    const index = await dayToCross(page, days)
+    const { width, by, address, answer } = dayCase
+    const days = await openDays(page, width, answer, address ?? pageAt({ by }))
+    await expect(page.locator(`[data-section="${by}"]`)).toHaveAttribute('aria-current', 'page')
+    const index = dayCase.index ?? (await dayToCross(page, days))
     const parts = await dayParts(page, index)
     const [foot, upper] = parts.segments
     expect(foot && upper, 'the day holds two segments').toBeTruthy()
@@ -196,7 +231,7 @@ for (const width of WIDTHS)
       next: besideStack(next.box, nextParts, width),
       first: besideStack(opening.box, firstParts, width),
     }
-    await record(info, `day-hint-${width}`, {
+    await record(info, `day-hint-${by}-${width}`, {
       index,
       parts,
       gap,

@@ -70,6 +70,18 @@ Each command below runs in `web/`:
   which names its record in `VALKAMA_RUN_RECORD`, it refuses more than 10 specs
   but `--list`: only a record carries the run onto later commits.
 
+For the Analytics and Work measurements of panel and table room, clipping,
+hover reach and stability, and the Work board's signs, run this selection from
+`web/`:
+
+```powershell
+npm run test:browser:allowed -- --specs=../.agents/observable-ui.specs
+```
+
+The runner refuses missing files and reports collected and executed tests.
+`--list` is a collection check. Use the run report and the measurement
+attachments to confirm the intended state was exercised.
+
 The specs that use the system clipboard are named in
 `web/tests/browser/clipboardSpecs.ts`, and they run only when asked for: with
 `VALKAMA_BROWSER_CLIPBOARD=1` or through the runner's `--with-clipboard=<spec name>`,
