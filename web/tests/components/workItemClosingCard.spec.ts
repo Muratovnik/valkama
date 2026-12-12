@@ -34,7 +34,7 @@ const reread = () => Promise.resolve()
 
 vi.mock('@/shared/api/planningClosingApi.ts', () => ({ cancelWorkItem: vi.fn() }))
 
-const i18n = () => createI18n({ legacy: false, locale: 'en', messages, missingWarn: false })
+const i18n = (locale = 'en') => createI18n({ legacy: false, locale, messages, missingWarn: false })
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const STATES = [
   ['dev', 'Dev', 'active'],
@@ -155,14 +155,32 @@ describe("an accepted open goal's state menu", () => {
   })
 })
 
-const strip = (item: WorkItem) =>
+const strip = (item: WorkItem, locale = 'en') =>
   mount(CancelReasonStrip, {
     props: { item, state: { key: 'dropped', name: 'Dropped' } },
-    global: { plugins: [i18n()] },
+    global: { plugins: [i18n(locale)] },
     attachTo: document.body,
   })
 
 describe('the reason a cancel asks in place', () => {
+  it.each([
+    [task(), 'Отменить задачу'],
+    [goal(null), 'Отменить цель'],
+    [{ ...goal(null), kind: 'stage' as const }, 'Отменить этап'],
+  ] as const)(
+    'names the irreversible choice and the exit separately in Russian: %s',
+    async (item, action) => {
+      const wrapper = strip(item, 'ru')
+      const leave = wrapper.get('button.confirm-cancel')
+      expect(leave.text()).toBe('Оставить как есть')
+      expect(wrapper.get('button.confirm-go').text()).toBe(action)
+      await leave.trigger('click')
+      expect(wrapper.emitted('close')).toHaveLength(1)
+      expect(cancelWorkItem).not.toHaveBeenCalled()
+      wrapper.unmount()
+    },
+  )
+
   it('sends nothing without a reason, and cancels with it as the summary’s why', async () => {
     vi.mocked(cancelWorkItem).mockResolvedValue()
     const item = { ...task(), summary: { done: 'Half the tray', next: 'The rest' } }

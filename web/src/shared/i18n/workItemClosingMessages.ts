@@ -109,7 +109,7 @@ export const workItemClosingMessages = {
         question: 'Отменить {reference}? Карточка закроется как «{state}».',
         reasonMissing: 'Скажите, почему задача отменяется.',
         confirm: 'Отменить задачу',
-        keep: 'Отмена',
+        keep: 'Оставить как есть',
         reopen: 'Карточка изменилась. Откройте её заново и повторите попытку.',
       },
       cancelGoal: {
