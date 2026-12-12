@@ -1,6 +1,7 @@
 import { readCancelList } from '@/shared/api/inputRequestAction.ts'
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
 import {
+  validateExecutorQuestionPage,
   validateInputRequestDetail,
   validateInputRequestList,
 } from '@/shared/api/inputRequestModel.ts'
@@ -171,6 +172,45 @@ export async function fetchInputRequest(
   })
   return validateInputRequestDetail(
     await request(`/api/modules/planning/request?${parameters}`, { signal }),
+  )
+}
+
+const EXECUTOR_QUESTIONS = '/api/modules/planning/request/to-executor'
+
+/** Sent by the owner from this card only. */
+export async function fetchExecutorQuestions(
+  target: PlanningTarget,
+  offset: number,
+  signal: AbortSignal,
+) {
+  const parameters = new URLSearchParams({
+    scope_kind: 'space',
+    ...serializePlanningTarget(target),
+    reference: target.reference,
+    offset: String(offset),
+  })
+  return validateExecutorQuestionPage(
+    await request(`${EXECUTOR_QUESTIONS}?${parameters}`, { signal }),
+  )
+}
+
+export interface ExecutorQuestion {
+  expected_revision: number
+  id: string
+  prompt: string
+  request_id: string
+  session: string
+}
+
+/** Keep the same request ID when it is uncertain whether the server accepted a send. */
+export async function sendExecutorQuestion(target: PlanningTarget, question: ExecutorQuestion) {
+  return validateInputRequestDetail(
+    await request(EXECUTOR_QUESTIONS, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(15_000),
+      body: JSON.stringify({ ...serializePlanningTarget(target), ...question }),
+    }),
   )
 }
 

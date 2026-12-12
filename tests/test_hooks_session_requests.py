@@ -26,8 +26,10 @@ from server.hooks import notify
 from server.planning import (
     api,
     calls,
+    interactions,
     model,
     participation,
+    person_events,
     questions,
     read_model,
     request_model,
@@ -129,6 +131,35 @@ class Asked(Harness):
 
 
 class AskedOfASessionTests(Asked):
+    def test_a_question_from_the_card_reaches_only_its_executor(self) -> None:
+        self.agent("apply_work_item_changes", AS_F, id=self.t2, subscribe=True)
+        self.settle(F)
+        item = service.get_work_item(self.conn, self.t2)
+        with calls.bind(calls.browser(), interactions.EXECUTOR_QUESTIONS_PATH):
+            asked = requests.ask_executor(
+                self.conn,
+                self.t2,
+                expected_revision=item["revision"],
+                expected_session=B,
+                request_id=model.new_id(),
+                prompt=PROMPT,
+            )
+        self.conn.commit()
+        told = self.hook(B)
+        assert told is not None
+        self.assertIn(f"answer_work_item_request id={asked['request_id']}", told)
+        self.assertEqual(1, told.count(PROMPT))
+        self.assertIsNone(self.hook(B), "the question was delivered once")
+        self.nothing_for(A, F, C, E)
+        self.agent("claim_work_item", AS_E, id=self.t2, force=True)
+        self.assertNotIn(PROMPT, self.hook(E) or "")
+        self.assertFalse(
+            any(
+                entry.get("request_id") == asked["request_id"]
+                for _, entry in person_events.since_call(self.conn, item["work_item_id"], 0)
+            )
+        )
+
     def test_the_session_asked_wakes_with_its_request_and_nobody_else_hears_it(self) -> None:
         """O13, the hook's part: Valkama asks B and E on G, which both work under."""
 

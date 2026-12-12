@@ -22,7 +22,7 @@ from urllib.parse import urlencode
 
 from server import http_surface, mcp_surface, store
 from server.hooks import ingest, normalize
-from server.planning import calls, requests, service, tools
+from server.planning import calls, interactions, model, requests, service, tools
 from server.planning.routing import PlanningRouting
 from server.projects import project_registry, scopes
 from server.store_identity.metadata import read_store_metadata
@@ -400,6 +400,104 @@ class PlanningScopeHttpTests(unittest.TestCase):
         )
         self.assertEqual(409, status, refusal)
         self.assertEqual("revision_conflict", refusal["error"]["code"])
+
+    def test_owner_questions_to_the_executor_over_http(self) -> None:
+        self.enterContext(mock.patch.object(http_surface.alert_emit, "after_write"))
+        self.enterContext(mock.patch.object(http_surface.watchers.WATCHERS, "publish"))
+        route = interactions.EXECUTOR_QUESTIONS_PATH
+        reference = "SAME-1"
+        holder = calls.Identity(
+            state=calls.CONFIRMED, source=calls.CODEX_META, session_id="example-executor"
+        )
+        next_holder = calls.Identity(
+            state=calls.CONFIRMED, source=calls.CODEX_META, session_id="example-successor"
+        )
+        query = urlencode({"scope_kind": "space", **self.refs["primary"], "reference": reference})
+        with contextlib.closing(store.connect()) as conn:
+            row = service.get_work_item(conn, reference)
+            send = {
+                **self.refs["primary"],
+                "id": row["work_item_id"],
+                "expected_revision": row["revision"],
+                "session": holder.session_id,
+                "request_id": model.new_id(),
+                "prompt": "What is left?\nPlease include the test result.",
+            }
+            self.assertEqual(409, self.request(route, send)[0], "no holder")
+            with calls.bind(holder, "claim_work_item"):
+                item = service.claim_work_item(conn, reference)
+            conn.commit()
+            self.assertEqual(409, self.request(route, send)[0], "claim changed since the read")
+            send["expected_revision"] = item["revision"]
+            status, written = self.request(route, send)
+            self.assertEqual(200, status, written)
+            question = written["request"]
+            self.assertEqual(
+                (send["request_id"], holder.session_id, "pending"),
+                (question["request_id"], question["addressee"], question["status"]),
+            )
+            self.assertEqual(send["prompt"], question["prompt"])
+            self.assertEqual((200, written), self.request(route, send), "same send, same row")
+            self.assertEqual(409, self.request(route, {**send, "prompt": "Another question"})[0])
+            self.assertEqual(409, self.request(route, {**send, **self.refs["attached"]})[0])
+
+            ordinary_status, inbox = self.request(
+                "/api/modules/planning/requests?scope_kind=global"
+            )
+            self.assertEqual(200, ordinary_status, inbox)
+            self.assertEqual([], inbox["items"])
+            for identity, available in ((holder, [question["request_id"]]), (next_holder, [])):
+                with calls.bind(identity, "list_work_item_requests"):
+                    pending = requests.list_page(conn, addressed=True)["requests"]
+                    self.assertEqual(available, [entry["request_id"] for entry in pending])
+
+            with calls.bind(next_holder, "claim_work_item"):
+                reassigned = service.claim_work_item(conn, reference, force=True)
+            conn.commit()
+            self.assertEqual(
+                (200, written), self.request(route, send), "a retry is never redirected"
+            )
+            fresh = {
+                **send,
+                "request_id": model.new_id(),
+                "expected_revision": reassigned["revision"],
+            }
+            self.assertEqual(409, self.request(route, fresh)[0], "different current holder")
+            conn.execute(
+                "UPDATE sessions SET last_seen='2000-01-01T00:00:00Z' WHERE id=?",
+                (next_holder.session_id,),
+            )
+            conn.commit()
+            self.assertEqual(
+                409, self.request(route, {**fresh, "session": next_holder.session_id})[0], "quiet"
+            )
+            refused_body = {
+                **self.refs["primary"],
+                "id": question["request_id"],
+                "expected_revision": question["revision"],
+                "answers": {"answer": "The tests passed."},
+            }
+            self.assertEqual(
+                403, self.request("/api/modules/planning/request/answer", refused_body)[0]
+            )
+            with calls.bind(holder, "answer_work_item_request"):
+                requests.resolve(
+                    conn,
+                    question["request_id"],
+                    status="answered",
+                    expected_revision=question["revision"],
+                    answers={"answer": "The tests passed."},
+                )
+            conn.commit()
+
+        status, history = self.request(f"{route}?{query}")
+        self.assertEqual(200, status, history)
+        (entry,) = history["items"]
+        result = entry["request"]
+        self.assertEqual(
+            (send["request_id"], "answered", {"answer": "The tests passed."}),
+            (result["request_id"], result["status"], result["answers"]),
+        )
 
     def test_request_exact_attached_reads_are_readonly_and_mutations_never_hit_primary(
         self,

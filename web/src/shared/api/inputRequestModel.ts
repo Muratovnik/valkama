@@ -289,3 +289,12 @@ export function validateInputRequestDetail(value: unknown): InputRequestEntry {
 export function validateInputRequestList(value: unknown): InputRequestList {
   return listSchema.parse(value)
 }
+
+const executorQuestionPageSchema = strictObject({
+  items: boundedList(entrySchema, 5),
+  next_offset: positiveInt().nullable(),
+})
+
+export function validateExecutorQuestionPage(value: unknown) {
+  return executorQuestionPageSchema.parse(value)
+}

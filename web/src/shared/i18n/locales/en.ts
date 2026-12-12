@@ -716,6 +716,7 @@ export const en = {
   },
   workItem: {
     agents: workItemAgentMessages.en.agents,
+    executorQuestions: workItemAgentMessages.en.executorQuestions,
     closeActions: workItemClosingMessages.en.closeActions,
     dividing: workItemDividingMessages.en.dividing,
     usage: workItemUsageMessages.en.usage,
@@ -837,6 +838,7 @@ export const en = {
       takeOver: 'Take over',
     },
     discard: {
+      executorQuestion: 'question to the executor',
       question: 'Unsaved changes will be lost: {drafts}.',
       confirm: 'Discard',
       keep: 'Keep editing',

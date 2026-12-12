@@ -80,6 +80,15 @@ _ASKED_THIS_HOUR = (
     " AND e.created_at >= strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 hour')"
 )
 
+#: The author of an outgoing question is the browser call that wrote it, never the
+#: name it signed. Match the request across merges, which keep that event in place.
+_BROWSER_ASKED = (
+    "r.addressee IS NOT NULL AND EXISTS (SELECT 1 FROM work_item_events e"
+    " JOIN execution_events c ON c.id = e.call_id"
+    " WHERE e.action = 'request_created' AND e.detail = r.request_id"
+    " AND c.identity_source = ?)"
+)
+
 
 @contextlib.contextmanager
 def _transaction(conn: sqlite3.Connection) -> Iterator[None]:
@@ -456,6 +465,7 @@ def list_page(
     addressed: bool = False,
     session: str | None = None,
     within: tuple[Sequence[str], Sequence[object]] | None = None,
+    outgoing: bool = False,
 ) -> dict:
     """One page of requests, at most `PAGE` of them, and whether more follow.
 
@@ -471,6 +481,7 @@ def list_page(
     session the call in progress proved, and refuses a call that proved none.
     `session` names that session instead, for a reader with no call of its own, the
     note a session start gets (`waiting_items`); no surface passes it.
+    `outgoing` is the browser's separate, item-scoped list of questions it asked.
     `within` keeps the requests on the items that conditions on `work_items i` hold,
     with their parameters, such as the items a read of a space holds as its board does.
     """
@@ -514,7 +525,12 @@ def list_page(
         # format `now` writes.
         clauses.append("r.status='answered' AND r.resolved_at>?")
         parameters.append(after)
-    if not addressed:
+    if outgoing:
+        if reference is None or addressed:
+            raise model.PlanningError("outgoing requests require one work item")
+        clauses.append(_BROWSER_ASKED)
+        parameters.append(calls.BROWSER)
+    elif not addressed:
         clauses.append(questions.OWNER_ASKED if not lists else "r.addressee IS NULL")
     # Effective expiry depends on item/execution state. Filter after projection,
     # fetching in pages so terminal history cannot hide a pending request.
@@ -831,6 +847,7 @@ def ask_sessions(
     expires_at: object = None,
     author: str | None = None,
     kind: object = "question",
+    request_id: str | None = None,
 ) -> list[dict]:
     """Ask agent sessions instead of the owner: one request on the item for each, in one write.
 
@@ -853,6 +870,8 @@ def ask_sessions(
     identities: list[str] = []
     with _transaction(conn):
         asked = _addressees(conn, sessions)
+        if request_id is not None and len(asked) != 1:
+            raise model.PlanningError("a request id names one question")
         item = read_model.item_row(conn, reference)
         live = "a request requires a live work item and future deadline"
         _refuse_closed(conn, item, live)
@@ -866,12 +885,68 @@ def ask_sessions(
                 author=author,
                 expires_at=deadline,
                 addressee=session,
+                request_id=request_id,
             )
             if _expired(conn, _row(conn, identity), request_model.now()):
                 raise model.PlanningError(live)
             identities.append(identity)
     words.bring_current(conn)
     return [get(conn, identity) for identity in identities]
+
+
+def ask_executor(
+    conn: sqlite3.Connection,
+    reference: str,
+    *,
+    expected_revision: int,
+    expected_session: object,
+    request_id: object,
+    prompt: object,
+) -> dict:
+    """Ask the current top-level holder from the browser, using a stable request id.
+
+    Check the item's revision and lease under the write lock. Replaying a send whose
+    response was lost returns that same question, even if the holder has since changed.
+    """
+
+    if not calls.by_person():
+        raise model.OwnerOnlyError("only the owner's browser can ask the current executor")
+    session = model.text_field(expected_session, "session", limit=SESSION_ID_LIMIT)
+    identity = model.identifier(request_id, "request_id")
+    text = model.multiline_field(prompt, "prompt", limit=PROMPT_LIMIT)
+    with _transaction(conn):
+        item = read_model.item_row(conn, reference)
+        prior = conn.execute(
+            f"SELECT r.work_item_id, r.addressee, r.prompt, {_BROWSER_ASKED}"  # noqa: S608
+            " FROM work_item_requests r WHERE r.request_id = ?",
+            (calls.BROWSER, identity),
+        ).fetchone()
+        if prior is not None:
+            if tuple(prior) != (item["work_item_id"], session, text, 1):
+                raise model.WorkflowGuardError("request id already names a different question")
+            return get(conn, identity)
+        actual = int(item["revision"])
+        if actual != expected_revision:
+            raise model.RevisionConflictError(expected_revision, actual)
+        claim = leases.lease(conn, item, settings=participation.load(conn))
+        if (
+            claim is None
+            or claim.state != leases.LIVE
+            or claim.agent_id is not None
+            or claim.session_id != session
+        ):
+            raise model.WorkflowGuardError("the work item no longer has that active executor")
+        return ask_sessions(
+            conn,
+            str(item["work_item_id"]),
+            sessions=[session],
+            prompt=text,
+            fields=[
+                {"id": "answer", "label": "Answer", "type": "text", "required": True, "options": []}
+            ],
+            author=calls.OWNER_ACTOR,
+            request_id=identity,
+        )[0]
 
 
 def _addressees(conn: sqlite3.Connection, sessions: object) -> list[str]:

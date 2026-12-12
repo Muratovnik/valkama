@@ -385,6 +385,7 @@ def ask(
     addressee: str | None = None,
     comment_id: int | None = None,
     action_id: str | None = None,
+    request_id: str | None = None,
 ) -> str:
     """Insert one request on an item and its `request_created`; answer its id.
 
@@ -398,7 +399,7 @@ def ask(
 
     if purpose is not None:
         model.enum_field(purpose, frozenset(request_model.PURPOSES), "purpose")
-    identity = model.new_id()
+    identity = request_id if request_id is not None else model.new_id()
     key, values = (
         (prompt.key, model.dumps(dict(prompt.values)))
         if isinstance(prompt, composed.Text)
