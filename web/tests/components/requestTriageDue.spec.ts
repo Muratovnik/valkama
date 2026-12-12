@@ -17,7 +17,8 @@ import { requestListView } from '@/features/input-requests/utils/requestListView
 import { answerInputRequest, fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestList } from '@/shared/api/inputRequestModel.ts'
 import { validateInputRequestDetail } from '@/shared/api/inputRequestModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { i18n, messages } from '@/shared/i18n/index.ts'
+import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 
 import group from '../fixtures/server/request-triage-group.json'
 import { answered, requestEntry, requestList } from '../support/inputRequests.ts'
@@ -57,7 +58,14 @@ function hub(list: InputRequestList, locale: 'en' | 'ru' = 'en') {
     props: { open: true },
     attachTo: document.body,
     global: {
-      plugins: [createI18n({ legacy: false, locale, messages })],
+      plugins: [
+        createI18n({
+          legacy: false,
+          locale,
+          messages,
+          datetimeFormats: i18n.global.datetimeFormats.value,
+        }),
+      ],
       stubs: { teleport: true },
     },
   })
@@ -131,6 +139,70 @@ describe('the line «time to triage»', () => {
     expect(lines(wrapper)).toEqual([])
     await tab('Triage').trigger('click')
     expect(lines(wrapper).map(([key]) => key)).toEqual(['MAIN'])
+  })
+
+  it('restores the kind, question and draft after opening findings and returning', async () => {
+    const first = validateInputRequestDetail(structuredClone(group))
+    const second = validateInputRequestDetail(structuredClone(group))
+    second.request.request_id = '55555555-5555-4555-8555-555555555555'
+    second.request.title = 'Second group'
+    const wrapper = hub({
+      ...requestList([first, second, requestEntry()]),
+      triage_due: [MAIN],
+    })
+    await flushPromises()
+    const control = (label: string) =>
+      present(
+        wrapper.findAll('button').find((button) => button.text() === label),
+        label,
+      )
+    const triageTab = () =>
+      present(
+        wrapper.findAll('[role="tab"]').find((tab) => tab.text() === 'Triage 2'),
+        'Triage 2',
+      )
+    expect(wrapper.text()).not.toContain('Waiting for an answer: 3')
+    await triageTab().trigger('click')
+    await control('One question at a time').trigger('click')
+    const navigation = () => wrapper.get('[role="group"][aria-label="One question at a time"]')
+    const activeId = () => wrapper.get('[data-visible-request]').attributes('data-visible-request')
+    const firstId = activeId()
+    expect(navigation().get('[role="status"]').text()).toBe('Question 1 of 2')
+    await control('Next question').trigger('click')
+    const chosenId = activeId()
+    expect(navigation().get('[role="status"]').text()).toBe('Question 2 of 2')
+    expect(chosenId).not.toBe(firstId)
+    const finding = () =>
+      wrapper.get('[data-findings]').get<HTMLInputElement>('input[type="checkbox"]')
+    const decision = () =>
+      present(
+        wrapper
+          .findAllComponents(ChoiceSelect)
+          .find((choice) => choice.props('label') === 'Choose an answer'),
+        'Choose an answer',
+      )
+    expect(finding().element.checked).toBe(true)
+    await finding().setValue(false)
+    await decision().vm.$emit('update:modelValue', 'later')
+    await flushPromises()
+    const day = '2099-01-21'
+    await wrapper.get('input[type="date"]').setValue(day)
+
+    await control('Spaces with findings to review (1)').trigger('click')
+    await control('Show findings').trigger('click')
+    expect(wrapper.emitted('open')).toHaveLength(1)
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+
+    expect(triageTab().attributes('aria-selected')).toBe('true')
+    expect(navigation().get('[role="status"]').text()).toBe('Question 2 of 2')
+    expect(activeId()).toBe(chosenId)
+    expect(finding().element.checked).toBe(false)
+    await decision().vm.$emit('update:modelValue', 'later')
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe(day)
+    expect(answerInputRequest).not.toHaveBeenCalled()
   })
 
   it('takes no answer, and focus does not go to it after the last question is answered', async () => {

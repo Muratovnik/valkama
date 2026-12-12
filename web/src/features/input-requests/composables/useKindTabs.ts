@@ -21,9 +21,9 @@ type Tab = 'all' | QuestionKind
 export function useKindTabs(
   records: () => readonly QuestionRecord[],
   waiting: () => ReadonlySet<string>,
+  chosen = ref<string>('all'),
 ) {
   const { t } = useI18n()
-  const chosen = ref<string>('all')
   const kinds = computed(() =>
     KIND_ORDER.filter((kind) => records().some((record) => record.kind === kind)),
   )
