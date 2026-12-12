@@ -1663,12 +1663,12 @@ class OwnerLikeReportTests(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def test_the_owners_installation_is_green_with_three_things_not_set_up(self) -> None:
+    def test_the_owners_installation_is_green_with_four_checks_off(self) -> None:
         report = doctor.diagnose(probe=False)
         every = checks_of(report)
         self.assertEqual("ok", report["status"])
         self.assertEqual(
-            {"ok": len(every) - 3, "off": 3, "warn": 0, "fail": 0, "unknown": 0},
+            {"ok": len(every) - 4, "off": 4, "warn": 0, "fail": 0, "unknown": 0},
             report["summary"],
         )
         self.assertEqual(len(every), sum(report["summary"].values()))
@@ -1677,6 +1677,7 @@ class OwnerLikeReportTests(unittest.TestCase):
                 "adapter-claude-journal-telemetry": "adapter-unconfigured",
                 "adapter-codex-rollout-telemetry": "adapter-unconfigured",
                 "knowledge-roots": "knowledge-roots-missing",
+                "quota-poll": "quota-poll-off",
             },
             {
                 check["id"]: check["presentation"]["code"]
@@ -1714,7 +1715,7 @@ class OwnerLikeReportTests(unittest.TestCase):
         with contextlib.redirect_stdout(output):
             cli.main(["doctor", "--no-probe", "--json"])
         report = json.loads(output.getvalue())
-        self.assertEqual(3, report["summary"]["off"])
+        self.assertEqual(4, report["summary"]["off"])
         self.assertEqual(2, len(report["facts"]))
 
 
