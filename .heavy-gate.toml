@@ -26,8 +26,28 @@ project = "valkama"
 commands = ["python tests/run_record.py run"]
 cwd = "--cwd"
 
+# The npm scripts take their own leases through tests/staticCheck.ts.
+# Full direct CLI runs match here too. Individual ESLint files and a TypeScript
+# check of a named project with -p are outside these full-run declarations.
+[[kind]]
+name = "web-eslint"
+commands = ["eslint .", "npx eslint .", "node web/node_modules/eslint/bin/eslint.js ."]
+except = ["--help", "-h", "--version", "-v", "--print-config"]
+seed = { cores = 2.0, memory_gb = 3.0 }
+
+[[kind]]
+name = "web-vue-tsc"
+commands = [
+    "vue-tsc --build", "vue-tsc -b",
+    "npx vue-tsc --build", "npx vue-tsc -b",
+    "node web/node_modules/vue-tsc/bin/vue-tsc.js --build",
+    "node web/node_modules/vue-tsc/bin/vue-tsc.js -b",
+]
+except = ["--help", "-h", "--version", "-v", "--dry", "--clean"]
+seed = { cores = 2.0, memory_gb = 4.0 }
+
 # Hook-only: `npm run test:browser:allowed` with no `--specs`, `--project` or `--list`,
-# the whole browser suite. Its lease is `browser-suite`'s.
+# the whole browser suite. The runner leases its selected workload separately.
 [[kind]]
 name = "browser-suite-whole"
 commands = ["node web/tests/browser/allowedRun.ts"]
@@ -36,15 +56,38 @@ self_gated = true
 level = "integration"
 handoff = "python tests/run_record.py run --out DIR --cwd web -- npm run test:browser:allowed -- --specs=FILE"
 
-# `npm run test:browser:allowed`: the whole browser suite or a batch of it, on the
-# 16 Playwright workers its configuration gives. Seed: 13.3 cores with the browsers
-# at its peak; 3.1 GB, the job's peak for one spec on 4 workers.
+# Legacy allowed runner, whose history contains runs without a worker count.
 [[kind]]
 name = "browser-suite"
+commands = []
+self_gated = true
+seed = { cores = 13.3, memory_gb = 3.1 }
+
+# The allowed runner computes the selected files and caps Playwright at K.
+# The memory reserve covers six workers and scales for larger allowances.
+[[kind]]
+name = "browser-suite-workers"
 commands = ["node web/tests/browser/allowedRun.ts"]
 except = ["--list"]
 self_gated = true
-seed = { cores = 13.3, memory_gb = 3.1 }
+workers = { min = 1, want = 6, max = 16 }
+seed = { cores = 11.2, memory_gb = 6.7 }
+
+# Small selections keep their own history. The seed includes the shared web servers.
+[[kind]]
+name = "browser-small"
+commands = []
+self_gated = true
+workers = { min = 1, want = 6, max = 16 }
+seed = { cores = 13.2, memory_gb = 5.0 }
+
+# Server specs share one store. The fixed seed includes the preceding build.
+[[kind]]
+name = "browser-server"
+commands = []
+self_gated = true
+workers = { min = 1, want = 1, max = 1, per_worker = false }
+seed = { cores = 4.9, memory_gb = 2.8 }
 
 # `npm run test:unit`, the last step of `npm test`: the whole Vitest suite, with K
 # workers. A run given files or `-t` takes no lease; chosen files have their own

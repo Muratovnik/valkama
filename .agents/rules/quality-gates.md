@@ -309,10 +309,22 @@ its modules, which runs K processes at once of the 8 it wants by default (half
 the CPUs on a smaller machine); `unittest-suite`, the whole unittest suite in one
 process, from its package's `load_tests` until its process ends; `vitest-suite`,
 `npm run test:unit`, whose `--maxWorkers` becomes K, the share the gate gives of
-the 8 workers it wants or the count the caller gave; `browser-suite`,
-`npm run test:browser:allowed` but `--list`, sized by its number of specs; and
-`browser-targeted`, one spec or a probe. The gate admits a run by what earlier
+the 8 workers it wants or the count the caller gave; `browser-suite-workers`,
+`browser-small` and `browser-server`, the kinds for `npm run test:browser:allowed`
+except under `--list`, sized by the files the selected projects take. The runner
+asks for Playwright's configured or requested workers up to the selection's
+capacity and passes the gate's allowance to Playwright. Up to ten ordinary
+files and the real-server project have their own histories. A full real-server
+run goes through `run_record.py run` with `--project=server`. A direct browser
+run uses `browser-targeted` for one spec or a probe. The gate admits a run by what earlier
 runs of its kind and size used, beside others while the machine has room.
+The web scripts lease `web-eslint` for the full ESLint pass in `lint:js` and
+`format`, and `web-vue-tsc` for the Vue TypeScript check in `typecheck` and
+`build`. The build releases that lease before Vite starts. The server browser
+build runs under its existing browser lease, which reserves for the preceding
+build. Help, version and other short CLI queries go direct. To check a specific
+ESLint file or TypeScript project, run `npx eslint FILE` or `npx vue-tsc -p PROJECT`
+from `web/`.
 In an agent's session a run that finds no room exits 75 at once and says why;
 `HEAVY_GATE_WAIT=1` makes it wait instead, saying why every minute.
 `windows/release.py check` and `tests/isolated.py gates` set it for all stages
@@ -349,7 +361,7 @@ Python says so and runs without one. What a holder starts runs under its lease:
 in `logs/web-test.log`. The gate says on stderr what it admitted:
 
 ```text
-heavy-gate: admitted valkama:browser-suite after 41 s: K=16, profile 13.3 cores 3.1 GB, machine 4 of 32 busy, alone
+heavy-gate: admitted valkama:browser-suite-workers after 41 s: K=6, profile 11.2 cores 6.7 GB, machine 4 of 32 busy, alone
 ```
 
 Branches from before the gate still share the machine through the earlier lock,
