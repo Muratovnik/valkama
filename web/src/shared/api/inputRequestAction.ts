@@ -60,7 +60,7 @@ const cancelListShape = {
   dependents: z.array(dependentSchema),
   list_token: z.string().min(1).max(64),
 }
-const cancelListSchema = strictObject(cancelListShape)
+export const cancelListSchema = strictObject(cancelListShape)
 export type CancelList = z.infer<typeof cancelListSchema>
 
 /**

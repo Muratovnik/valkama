@@ -112,6 +112,198 @@ class PlanningScopeHttpTests(unittest.TestCase):
         finally:
             client.close()
 
+    def test_goal_cancel_preview_retries_without_writing_after_its_last_child_closes(self) -> None:
+        create = "/api/planning/work-items"
+        apply = "/api/planning/work-item/apply"
+        reason = "The plan changed"
+        summary = {"done": "Cancelled", "next": "Nothing", "why": reason}
+        status, goal = self.request(create, {"space": "SAME", "title": "Release", "kind": "goal"})
+        self.assertEqual(200, status, goal)
+        reference = goal["reference"]
+        status, other_goal = self.request(
+            create, {"space": "SAME", "title": "Separate release", "kind": "goal"}
+        )
+        self.assertEqual(200, status, other_goal)
+        status, other = self.request(
+            "/api/planning/work-item/cancel-preview?" + urlencode({"id": other_goal["reference"]})
+        )
+        self.assertEqual(200, status, other)
+        self.assertEqual([], other["cancels"])
+        status, child = self.request(
+            create, {"space": "SAME", "title": "Prepare checklist", "parent": reference}
+        )
+        self.assertEqual(200, status, child)
+        child_ref = child["reference"]
+        preview = f"/api/planning/work-item/cancel-preview?id={reference}"
+
+        with contextlib.closing(store.connect()) as reader:
+            version = reader.execute("PRAGMA data_version").fetchone()[0]
+            status, full = self.request(preview)
+            self.assertEqual(200, status, full)
+            self.assertEqual([child_ref], [row["reference"] for row in full["cancels"]])
+            self.assertEqual(version, reader.execute("PRAGMA data_version").fetchone()[0])
+
+            status, result = self.request(
+                apply,
+                {
+                    "id": child_ref,
+                    "summary": summary,
+                    "transition": {"state": "cancelled", "reason": reason},
+                },
+            )
+            self.assertEqual(200, status, result)
+            version = reader.execute("PRAGMA data_version").fetchone()[0]
+            before = service.get_work_item(reader, reference)
+            self.assertEqual("awaiting_confirmation", before["container_state"])
+            self.assertIsNone(before["summary"])
+            status, empty = self.request(preview)
+            self.assertEqual(200, status, empty)
+            self.assertEqual([], empty["cancels"])
+            self.assertNotEqual(full["list_token"], empty["list_token"])
+            self.assertNotEqual(other["list_token"], empty["list_token"])
+            self.assertEqual((200, empty), self.request(preview))
+            self.assertEqual(version, reader.execute("PRAGMA data_version").fetchone()[0])
+            self.assertEqual(before, service.get_work_item(reader, reference))
+
+            cancel = {
+                "id": reference,
+                "summary": summary,
+                "transition": {
+                    "state": "cancelled",
+                    "reason": reason,
+                },
+            }
+            for token in (full["list_token"], other["list_token"]):
+                cancel["transition"]["cancels"] = token
+                status, refusal = self.request(apply, cancel)
+                self.assertEqual(409, status, refusal)
+                self.assertEqual("cancel_list", refusal["error"]["code"])
+                self.assertEqual(empty["list_token"], refusal["error"]["list_token"])
+                self.assertEqual(version, reader.execute("PRAGMA data_version").fetchone()[0])
+                self.assertEqual(before, service.get_work_item(reader, reference))
+
+            cancel["transition"]["cancels"] = empty["list_token"]
+            status, result = self.request(apply, cancel)
+            self.assertEqual(200, status, result)
+            closed = service.get_work_item(reader, reference)
+            self.assertEqual("cancelled", closed["state"]["category"])
+            self.assertEqual(reason, closed["summary"]["why"])
+
+    def test_stage_cancel_preview_token_is_checked_against_new_open_work(self) -> None:
+        create = "/api/planning/work-items"
+        status, goal = self.request(create, {"space": "SAME", "title": "Release", "kind": "goal"})
+        self.assertEqual(200, status, goal)
+        status, stage = self.request(
+            create,
+            {"space": "SAME", "title": "Build", "kind": "stage", "parent": goal["reference"]},
+        )
+        self.assertEqual(200, status, stage)
+        reference = stage["reference"]
+        preview = f"/api/planning/work-item/cancel-preview?id={reference}"
+        status, empty = self.request(preview)
+        self.assertEqual(200, status, empty)
+        self.assertEqual([], empty["cancels"])
+        status, child = self.request(
+            create, {"space": "SAME", "title": "Compile", "parent": reference}
+        )
+        self.assertEqual(200, status, child)
+        reason = "Use the published version"
+        cancel = {
+            "id": reference,
+            "summary": {"done": "Cancelled", "next": "Nothing", "why": reason},
+            "transition": {"state": "cancelled", "reason": reason, "cancels": empty["list_token"]},
+        }
+        apply = "/api/planning/work-item/apply"
+
+        with contextlib.closing(store.connect()) as reader:
+            version = reader.execute("PRAGMA data_version").fetchone()[0]
+            status, refusal = self.request(apply, cancel)
+            self.assertEqual(409, status, refusal)
+            self.assertEqual("cancel_list", refusal["error"]["code"])
+            self.assertEqual(
+                [child["reference"]], [row["reference"] for row in refusal["error"]["cancels"]]
+            )
+            self.assertEqual(version, reader.execute("PRAGMA data_version").fetchone()[0])
+            self.assertTrue(service.get_work_item(reader, reference)["open"])
+            self.assertTrue(service.get_work_item(reader, child["reference"])["open"])
+
+            cancel["transition"]["cancels"] = refusal["error"]["list_token"]
+            status, result = self.request(apply, cancel)
+            self.assertEqual(200, status, result)
+            self.assertFalse(service.get_work_item(reader, reference)["open"])
+            self.assertFalse(service.get_work_item(reader, child["reference"])["open"])
+            self.assertTrue(service.get_work_item(reader, goal["reference"])["open"])
+
+            version = reader.execute("PRAGMA data_version").fetchone()[0]
+            accepted = service.get_work_item(reader, reference)
+            cancel["summary"] = {
+                "done": "Cancelled elsewhere",
+                "next": "Nothing",
+                "why": "Another window had a different reason",
+            }
+            cancel["transition"]["reason"] = "Another window had a different reason"
+            status, refusal = self.request(apply, cancel)
+            self.assertEqual(409, status, refusal)
+            self.assertEqual("workflow_guard", refusal["error"]["code"])
+            self.assertEqual(version, reader.execute("PRAGMA data_version").fetchone()[0])
+            self.assertEqual(accepted, service.get_work_item(reader, reference))
+
+    def test_cancel_preview_refuses_foreign_scope_parameters(self) -> None:
+        status, goal = self.request(
+            "/api/planning/work-items", {"space": "SAME", "title": "Release", "kind": "goal"}
+        )
+        self.assertEqual(200, status, goal)
+        preview = "/api/planning/work-item/cancel-preview?" + urlencode({"id": goal["reference"]})
+        for key, value in self.refs["attached"].items():
+            with self.subTest(parameter=key):
+                status, body = self.request(preview + "&" + urlencode({key: value}))
+                self.assertEqual(400, status, body)
+                self.assertEqual("invalid_request", body["error"]["code"])
+
+    def test_a_stale_in_place_goal_cancel_cannot_overwrite_the_first_reason(self) -> None:
+        status, goal = self.request(
+            "/api/planning/work-items", {"space": "SAME", "title": "Release", "kind": "goal"}
+        )
+        self.assertEqual(200, status, goal)
+        reference, revision = goal["reference"], goal["revision"]
+        apply = "/api/planning/work-item/apply"
+        reason = "The plan changed"
+        status, result = self.request(
+            apply,
+            {
+                "id": reference,
+                "expected_revision": revision,
+                "summary": {"done": "Cancelled", "next": "Nothing", "why": reason},
+                "transition": {"state": "cancelled", "reason": reason},
+            },
+        )
+        self.assertEqual(200, status, result)
+        self.assertEqual(reason, result["summary"]["why"])
+
+        with contextlib.closing(store.connect()) as reader:
+            version = reader.execute("PRAGMA data_version").fetchone()[0]
+            accepted = service.get_work_item(reader, reference)
+            status, refusal = self.request(
+                apply,
+                {
+                    "id": reference,
+                    "expected_revision": revision,
+                    "summary": {"done": "Cancelled again", "next": "Nothing", "why": "Duplicate"},
+                    "transition": {"state": "cancelled", "reason": "Duplicate"},
+                },
+            )
+            self.assertEqual(409, status, refusal)
+            self.assertEqual("revision_conflict", refusal["error"]["code"])
+            self.assertEqual(version, reader.execute("PRAGMA data_version").fetchone()[0])
+            self.assertEqual(accepted, service.get_work_item(reader, reference))
+
+    def test_cancel_preview_does_not_create_a_missing_store(self) -> None:
+        missing = self.root / "missing.sqlite3"
+        with mock.patch.dict(os.environ, {"VALKAMA_DB": str(missing)}):
+            status, body = self.request("/api/planning/work-item/cancel-preview?id=SAME-1")
+        self.assertEqual(503, status, body)
+        self.assertFalse(missing.exists())
+
     def test_inbox_and_changes_keep_the_exact_primary_space_over_http(self) -> None:
         scope = urlencode(self.refs["primary"])
         for route in ("turn-results", "space-changes"):
