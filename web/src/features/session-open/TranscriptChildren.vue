@@ -96,7 +96,6 @@ function show(target: TranscriptTarget, event: MouseEvent) {
   grid-template-columns: minmax(0, 1fr);
   min-height: 0;
   padding: var(--space-2) var(--space-dialog-inset);
-  border-bottom: 1px solid var(--color-rule);
   overflow: auto;
   overscroll-behavior: contain;
 }
