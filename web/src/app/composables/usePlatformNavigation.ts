@@ -322,8 +322,13 @@ export function usePlatformNavigation(
     const stillCurrent = () => request === navigationVersion && router.currentRoute.value === from
     try {
       const response = await secureFetch(address)
-      if (stillCurrent() && response.ok && response.redirected) {
-        if (moveToAddress(new URL(response.url))) return
+      if (
+        stillCurrent() &&
+        response.ok &&
+        response.redirected &&
+        moveToAddress(new URL(response.url))
+      ) {
+        return
       }
     } catch {
       // The shell asks again below, and says what it finds.

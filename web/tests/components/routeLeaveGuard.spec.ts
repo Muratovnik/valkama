@@ -18,6 +18,8 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { registerLeaveCheck } from '@/shared/lib/leaveGuard.ts'
 
+import { deferred } from '../fixtures/workItem.ts'
+
 const board: PlatformRoute = {
   module_id: 'planning',
   scope: {
@@ -89,34 +91,25 @@ describe('the router leave guard', () => {
   })
 
   it('keeps the newer navigation when a toast lookup fails late', async () => {
-    let handOver: (href: string) => void = () => {
-      throw new Error('desktop route bridge did not register')
-    }
+    let handOver: ((href: string) => void) | undefined
     vi.stubGlobal('valkamaDesktop', {
-      onOpenRoute(listener: typeof handOver) {
+      onOpenRoute(listener: (href: string) => void) {
         handOver = listener
       },
     })
-    let respond: (response: Response) => void = () => {
-      throw new Error('toast lookup did not start')
-    }
-    const fetch = vi.fn(
-      () =>
-        new Promise<Response>((resolve) => {
-          respond = resolve
-        }),
-    )
+    const lookup = deferred<Response>()
+    const fetch = vi.fn(() => lookup.promise)
     vi.stubGlobal('fetch', fetch)
     const scope = effectScope()
     const navigation = scope.run(() => usePlatformNavigation(() => 'invalid'))
     try {
-      handOver('/open/MAIN-2?in=browser')
+      handOver?.('/open/MAIN-2?in=browser')
       expect(fetch).toHaveBeenCalledTimes(1)
       navigation?.writeRoute(settings)
       await flushPromises()
       expect(navigation?.activeModule.value).toBe('settings')
 
-      respond(new Response(null, { status: 404 }))
+      lookup.resolve(new Response(null, { status: 404 }))
       await flushPromises()
       expect(router.currentRoute.value.fullPath).toBe(serializePlatformRoute(settings))
       expect(navigation?.workItemLink.value).toBeNull()
