@@ -13,6 +13,7 @@ from .transcript_text import block, command_text, text_parts, thread_uuid, tool_
 
 _ROLLOUT_TIME = re.compile(r"rollout-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-")
 _DIRECTORY_LIMIT = 1024
+_ROLLOUT_DATE_ERRORS = (ValueError, OverflowError, OSError)
 
 
 def transcript_scope(row: dict) -> tuple[str, int | None]:
@@ -83,7 +84,7 @@ def _rollout_folders(parent: Path, child: str) -> list[Path]:
         # include the adjacent days instead of assuming the writer's timezone.
         date.fromisoformat("-".join(parent.parts[-3:]))
         day = datetime.fromtimestamp((ident.int >> 80) / 1000, UTC).date()
-    except ValueError, OverflowError, OSError:
+    except _ROLLOUT_DATE_ERRORS:
         return folders
     for offset in (0, -1, 1):
         try:

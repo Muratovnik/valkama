@@ -26,6 +26,7 @@ import { inputRequestMessages } from '@/shared/i18n/inputRequestMessages.ts'
 import { listFindMessages } from '@/shared/i18n/listFindMessages.ts'
 import { liveWorkMessages } from '@/shared/i18n/liveWorkMessages.ts'
 import { mcpActivityMessages } from '@/shared/i18n/mcpActivityMessages.ts'
+import { memoryMessages } from '@/shared/i18n/memoryMessages.ts'
 import { memoryProviderMessages } from '@/shared/i18n/memoryProviderMessages.ts'
 import { mentionMessages } from '@/shared/i18n/mentionMessages.ts'
 import { openMessages } from '@/shared/i18n/openMessages.ts'
@@ -598,35 +599,7 @@ export const ru = {
       truncated: 'Прикреплено больше, чем показано на странице.',
     },
   },
-  memory: {
-    sourceFailed: 'Не удалось проверить документы проекта.',
-    sourceRetry: 'Проверить снова',
-    openDiagnostics: 'Диагностика',
-    gap: {
-      knowledge_root_absent: 'В проекте нет папки docs/, искать негде.',
-      project_unmapped: 'У проекта не указана корневая папка.',
-      project_unregistered: 'Проект не зарегистрирован в Valkama.',
-    },
-
-    heading: 'Память',
-    none: 'К задаче пока не прикреплены материалы из базы знаний.',
-    viewRelations: 'Посмотреть связи и свидетельства',
-    attached: 'Прикреплено',
-    search: 'Искать в знаниях',
-    searchHint: 'собственные документы проекта',
-    searchDefault: 'документы проекта пространства по умолчанию',
-    searchIn: 'Ищет в {root}',
-    scope:
-      'Поиск ограничен документами в этой папке. Источники задачи и коммиты находятся во вкладке «Связи».',
-    searching: 'Ищем в документах проекта…',
-    searchAction: 'Найти',
-    noProject: 'У пространства нет проекта, по знаниям которого можно искать.',
-    technicalDetails: 'Технические сведения',
-    provider: 'Ответил {provider} · {capabilities}',
-    unavailable: 'Провайдер не отвечает.',
-    noResults: 'Совпадений нет.',
-    attach: 'Прикрепить',
-  },
+  memory: memoryMessages.ru,
   usage: {
     heading: 'Потребление',
     noAdapter: 'локальный источник отсутствует',

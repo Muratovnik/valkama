@@ -16,6 +16,11 @@ afterEach(() => {
 const reviewAgent = () => 'Review agent'
 const openLabel = () => 'Open session'
 const identity = { client: 'claude', session_id: 'fiction-session', agent_id: 'fiction-review' }
+const mountConversation = () =>
+  mount(TranscriptConversation, {
+    props: { target: identity, active: true },
+    global: { plugins: [i18n] },
+  })
 const page = (entries: object[], before: string | null, after: string, live = true) => ({
   state: 'ready',
   skipped: 0,
@@ -33,10 +38,7 @@ it('renders conversation Markdown and keeps raw markup inert while following a l
     'fetch',
     vi.fn(async () => Response.json(page([{ ...message('one'), text }], null, 'head'))),
   )
-  const wrapper = mount(TranscriptConversation, {
-    props: { target: identity, active: true },
-    global: { plugins: [i18n] },
-  })
+  const wrapper = mountConversation()
   try {
     await flushPromises()
     expect(wrapper.get('li strong.rich-strong').text()).toBe('Decided')
@@ -61,10 +63,7 @@ it('resumes a retry interrupted by session details and ignores its late answer',
     .mockReturnValueOnce(delayed)
     .mockResolvedValueOnce(Response.json(page([message('resumed')], null, 'tail', false)))
   vi.stubGlobal('fetch', get)
-  const wrapper = mount(TranscriptConversation, {
-    props: { target: identity, active: true },
-    global: { plugins: [i18n] },
-  })
+  const wrapper = mountConversation()
   try {
     await flushPromises()
     await wrapper.get('button').trigger('click')
@@ -99,10 +98,7 @@ it('preserves the reader position across earlier pages and new entries and clear
     return Response.json(page([message('recent')], 'older', 'head'))
   })
   vi.stubGlobal('fetch', get)
-  const wrapper = mount(TranscriptConversation, {
-    props: { target: identity, active: true },
-    global: { plugins: [i18n] },
-  })
+  const wrapper = mountConversation()
   try {
     await flushPromises()
     expect(wrapper.get('li').text()).toContain('recent')
@@ -154,10 +150,7 @@ it('keeps the conversation on a failed prepend and resumes from the same cursor'
     .mockReturnValueOnce(delayed)
     .mockResolvedValueOnce(Response.json(page([message('older')], null, 'mid', false)))
   vi.stubGlobal('fetch', get)
-  const wrapper = mount(TranscriptConversation, {
-    props: { target: identity, active: true },
-    global: { plugins: [i18n] },
-  })
+  const wrapper = mountConversation()
   try {
     await flushPromises()
     const region = wrapper.get('[role="region"]')
@@ -258,10 +251,7 @@ it('explains why an older fork can show only part of its conversation even on an
         visibility: 'verified_thread_only',
       }),
     )
-    const wrapper = mount(TranscriptConversation, {
-      props: { target: identity, active: true },
-      global: { plugins: [i18n] },
-    })
+    const wrapper = mountConversation()
     try {
       await flushPromises()
       expect(wrapper.get('[role="status"]').text()).toBe(i18n.global.t('transcript.verifiedOnly'))
@@ -288,10 +278,7 @@ it('bounds a long live tail and keeps the backward cursor of its replacement pag
     first++
     return Response.json(page(ids, `start-${String(first)}`, String(next)))
   })
-  const wrapper = mount(TranscriptConversation, {
-    props: { target: identity, active: true },
-    global: { plugins: [i18n] },
-  })
+  const wrapper = mountConversation()
   try {
     await flushPromises()
     for (let count = 0; count < 8; count++) {
@@ -333,10 +320,7 @@ it.each([30, 31, 68])(
         has_newer: next < ids.length,
       })
     })
-    const wrapper = mount(TranscriptConversation, {
-      props: { target: identity, active: true },
-      global: { plugins: [i18n] },
-    })
+    const wrapper = mountConversation()
     try {
       await flushPromises()
       expect(wrapper.get('li').text()).toContain('line-0')
@@ -384,10 +368,7 @@ it('matches reversed results to calls on an earlier page by identity', async () 
           ),
     )
   })
-  const wrapper = mount(TranscriptConversation, {
-    props: { target: identity, active: true },
-    global: { plugins: [i18n] },
-  })
+  const wrapper = mountConversation()
   try {
     await flushPromises()
     expect(wrapper.findAll('li')).toHaveLength(2)

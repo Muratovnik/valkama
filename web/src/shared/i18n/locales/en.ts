@@ -26,6 +26,7 @@ import { inputRequestMessages } from '@/shared/i18n/inputRequestMessages.ts'
 import { listFindMessages } from '@/shared/i18n/listFindMessages.ts'
 import { liveWorkMessages } from '@/shared/i18n/liveWorkMessages.ts'
 import { mcpActivityMessages } from '@/shared/i18n/mcpActivityMessages.ts'
+import { memoryMessages } from '@/shared/i18n/memoryMessages.ts'
 import { memoryProviderMessages } from '@/shared/i18n/memoryProviderMessages.ts'
 import { mentionMessages } from '@/shared/i18n/mentionMessages.ts'
 import { openMessages } from '@/shared/i18n/openMessages.ts'
@@ -598,35 +599,7 @@ export const en = {
       truncated: 'More are attached than this page shows.',
     },
   },
-  memory: {
-    sourceFailed: "The project's documents could not be checked.",
-    sourceRetry: 'Check again',
-    openDiagnostics: 'Diagnostics',
-    gap: {
-      knowledge_root_absent: 'The project has no docs/ folder to search.',
-      project_unmapped: 'The project has no root folder registered.',
-      project_unregistered: 'The project is not registered with Valkama.',
-    },
-
-    heading: 'Memory',
-    none: 'No knowledge references attached.',
-    viewRelations: 'View task links and evidence',
-    attached: 'Attached',
-    search: 'Search knowledge',
-    searchHint: "the project's own documents",
-    searchDefault: "the documents of the space's default project",
-    searchIn: 'Searches {root}',
-    scope:
-      'Only project documents in this folder are searched. See Links for task sources and commits.',
-    searching: 'Searching project documents…',
-    searchAction: 'Search',
-    noProject: 'This space has no project whose knowledge could be searched.',
-    technicalDetails: 'Technical details',
-    provider: 'Answered by {provider} · {capabilities}',
-    unavailable: 'This provider is not answering.',
-    noResults: 'Nothing matched.',
-    attach: 'Attach',
-  },
+  memory: memoryMessages.en,
   usage: {
     heading: 'Usage',
     noAdapter: 'no local source',
