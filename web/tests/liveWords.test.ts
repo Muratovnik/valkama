@@ -7,7 +7,13 @@ import { createI18n } from 'vue-i18n'
 import { describe, expect, it } from 'vitest'
 
 import type { ItemEntry, LiveEntry } from '@/widgets/app-nav/utils/liveList.ts'
-import { rowHidden, rowSentence, secondLine } from '@/widgets/app-nav/utils/liveWords.ts'
+import {
+  longFoldLabel,
+  rowHidden,
+  rowSentence,
+  rowStatus,
+  secondLine,
+} from '@/widgets/app-nav/utils/liveWords.ts'
 import type { Words } from '@/widgets/app-nav/utils/liveWords.ts'
 
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
@@ -64,7 +70,7 @@ describe('the hint a row adds to what it draws', () => {
 
   it('says a state with no time as the state alone, and nothing under a minute', () => {
     const entry = item('MAIN-2', null, { state: 'waiting', asks: true, since: ago(30_000) })
-    expect(rowHidden(words, entry, NOW, 1)).toBe('asking')
+    expect(rowHidden(words, entry, NOW, 1)).toBe('needs input')
   })
 
   it.each([
@@ -126,7 +132,7 @@ describe('the hint a row adds to what it draws', () => {
         since: ago(2 * 60 * MINUTE),
       }),
     }
-    expect(rowHidden(words, entry, NOW, 1)).toBe('example-project\nwaiting · 2\u{A0}h')
+    expect(rowHidden(words, entry, NOW, 1)).toBe('example-project\nno activity seen · 2\u{A0}h')
     expect(rowHidden(words, entry, NOW, 2)).toBe('')
   })
 
@@ -140,7 +146,7 @@ describe('the hint a row adds to what it draws', () => {
         since: ago(2 * 60 * MINUTE),
       }),
     }
-    expect(rowHidden(words, entry, NOW, 1)).toBe('waiting · 2\u{A0}h')
+    expect(rowHidden(words, entry, NOW, 1)).toBe('no activity seen · 2\u{A0}h')
   })
 })
 
@@ -171,7 +177,50 @@ describe('the accessible name of a row', () => {
       }),
     }
     expect(rowSentence(words, entry, NOW)).toBe(
-      'Session “Compare two exports” in example-project: waiting for 2\u{A0}h — no current activity detected',
+      'Session “Compare two exports” in example-project: no activity seen for 2\u{A0}h',
     )
   })
 })
+
+it.each([
+  {
+    locale: 'en',
+    fold: '4 h+ · 1 needs input · 1 with a completed turn · 1 without detected activity',
+    completed: /turn completed 5\s*h ago/u,
+  },
+  {
+    locale: 'ru',
+    fold: '4 ч+ · 1 нужно участие · 1 завершил ход · 1 без признаков работы',
+    completed: /ход завершён 5\s*ч назад/u,
+  },
+] as const)(
+  'separates input, recorded completion and missing evidence in $locale',
+  ({ locale, fold, completed }) => {
+    const since = ago(5 * 60 * MINUTE)
+    const common = { since, state: 'waiting' as const, long: true }
+    const asking: LiveEntry = {
+      kind: 'session',
+      session: liveSession('ask', { ...common, asks: true }),
+    }
+    const ended: LiveEntry = { kind: 'session', session: liveSession('end', common) }
+    const quiet: LiveEntry = { kind: 'session', session: liveSession('idle', common) }
+    const turns = {
+      ask: { state: 'waiting' as const, since },
+      end: { state: 'waiting' as const, since },
+      idle: { state: 'waiting' as const, since: ago(6 * 60 * MINUTE) },
+    }
+    i18n.global.locale.value = locale
+    try {
+      expect([asking, ended, quiet].map((entry) => rowStatus(entry, turns))).toEqual([
+        'asks',
+        'turnComplete',
+        'waiting',
+      ])
+      expect(rowStatus(ended, undefined)).toBe('waiting')
+      expect(rowSentence({ ...words, turns }, ended, NOW)).toMatch(completed)
+      expect(longFoldLabel(words.t, [asking, ended, quiet], turns)).toBe(fold)
+    } finally {
+      i18n.global.locale.value = 'en'
+    }
+  },
+)

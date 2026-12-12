@@ -20,6 +20,8 @@ import { iconGlyph } from '@/shared/ui/iconGlyph.ts'
 const props = withDefaults(
   defineProps<{
     sign: LiveSign
+    /** A waiting row without a confirmed turn end. */
+    idle?: boolean
     /** The glyph's box, as `VIcon` takes it. */
     size?: number
     /** The working sign holds still: its host draws nothing that moves. */
@@ -29,7 +31,10 @@ const props = withDefaults(
 )
 
 const glyph = computed(() =>
-  iconGlyph(`session-${props.sign}`, { size: props.size, strokeWidth: 2 }),
+  iconGlyph(props.idle ? 'session-idle' : `session-${props.sign}`, {
+    size: props.size,
+    strokeWidth: 2,
+  }),
 )
 </script>
 
@@ -38,7 +43,7 @@ const glyph = computed(() =>
     :is="glyph"
     class="session-sign"
     aria-hidden="true"
-    :class="[`session-sign-${sign}`, { still }]"
+    :class="[`session-sign-${sign}`, { 'session-sign-idle': idle, still }]"
     :data-tone="statePresentation('session-sign', sign).tone"
   />
 </template>

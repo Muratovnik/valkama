@@ -121,7 +121,7 @@ describe('the order of the list', () => {
     expect(outside.find('a').exists()).toBe(false)
     // Its long wait folds under a fold of its own, kept on the device apart from any space's.
     const fold = outside.get('.nav-fold-toggle')
-    expect(fold.text()).toBe('1 more waiting for hours')
+    expect(fold.text()).toBe('4 h+ · 1 without detected activity')
     await fold.trigger('click')
     expect(stored()).toEqual({ 'long:': true })
   })
@@ -206,13 +206,13 @@ describe('the folds', () => {
   it('names each fold by what it holds, in Russian with each plural form', () => {
     expect(folds(rail(folded(1, 1, 1), 'ru').wrapper)).toEqual([
       'ещё 1\u{A0}у сессии',
-      'ещё 1\u{A0}давно ждёт',
+      '4 ч+ · 1 без признаков работы',
       'ещё 1\u{A0}молчит больше суток',
     ])
     fresh()
     expect(folds(rail(folded(2, 3, 4), 'ru').wrapper)).toEqual([
       'ещё 2\u{A0}у сессий',
-      'ещё 3\u{A0}давно ждут',
+      '4 ч+ · 3 без признаков работы',
       'ещё 4\u{A0}молчат больше суток',
     ])
     fresh()
@@ -227,7 +227,7 @@ describe('the folds', () => {
     fresh()
     expect(folds(rail(folded(2, 2, 2)).wrapper)).toEqual([
       '2 more held by sessions',
-      '2 more waiting for hours',
+      '4 h+ · 2 without detected activity',
       '2 more silent for over a day',
     ])
   })

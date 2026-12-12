@@ -211,5 +211,5 @@ test('a phone distinguishes sessions with the same title and puts the one asking
   const sessions = page.locator(within).getByRole('button', { name: new RegExp(sharedTitle, 'u') })
   await expect(sessions).toHaveCount(2)
   await expect(sessions.first()).toHaveAccessibleName(/00000312.*awaiting an answer/u)
-  await expect(sessions.last()).toHaveAccessibleName(/00000311.*no current activity detected/u)
+  await expect(sessions.last()).toHaveAccessibleName(/00000311.*no activity seen/u)
 })

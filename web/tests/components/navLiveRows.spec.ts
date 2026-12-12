@@ -87,8 +87,8 @@ describe('the second line', () => {
       ),
     ).toEqual([
       'работает 5\u{A0}мин · Structured answers',
-      'спрашивает 3\u{A0}мин',
-      'ждёт 2\u{A0}ч',
+      'нужно участие 3\u{A0}мин',
+      'нет признаков работы 2\u{A0}ч',
       'работает 25\u{A0}мин · example-project',
     ])
     // The goal leaves the first line of a row with two: the row says it once, on its second.
@@ -125,8 +125,8 @@ describe('the second line', () => {
       ),
     ).toEqual([
       'working 5\u{A0}min · Structured answers',
-      'asking 3\u{A0}min',
-      'waiting 2\u{A0}h',
+      'needs input 3\u{A0}min',
+      'no activity seen 2\u{A0}h',
       'working 25\u{A0}min · example-project',
     ])
   })
@@ -144,12 +144,12 @@ describe('the second line', () => {
       'ru',
     )
     expect(drawn(wrapper).map((name) => detailOf(row(wrapper, String(name))))).toEqual([
-      'ждёт',
-      'ждёт 1\u{A0}мин',
-      'ждёт 59\u{A0}мин',
-      'ждёт 1\u{A0}ч',
-      'ждёт 41\u{A0}дн.',
-      'ждёт',
+      'нет признаков работы',
+      'нет признаков работы 1\u{A0}мин',
+      'нет признаков работы 59\u{A0}мин',
+      'нет признаков работы 1\u{A0}ч',
+      'нет признаков работы 41\u{A0}дн.',
+      'нет признаков работы',
     ])
   })
 
@@ -183,11 +183,9 @@ describe('the sentence a row says', () => {
     const named = (name: string) =>
       row(wrapper, name).querySelector('.nav-row-link')?.getAttribute('aria-label')
     expect(named('MAIN-2')).toBe(
-      'MAIN-2 Work MAIN-2: asking for 3\u{A0}min — the session stopped in the middle of a turn for a permission or an answer',
+      'MAIN-2 Work MAIN-2: needs input for 3\u{A0}min — a request interrupted the turn',
     )
-    expect(named('MAIN-3')).toBe(
-      'MAIN-3 Work MAIN-3: waiting for 2\u{A0}h — no current activity detected, 2 agents',
-    )
+    expect(named('MAIN-3')).toBe('MAIN-3 Work MAIN-3: no activity seen for 2\u{A0}h, 2 agents')
     expect(named('MAIN-1')).toBe(
       'MAIN-1 Work MAIN-1, part of Structured answers: working for 5\u{A0}min',
     )
@@ -207,9 +205,11 @@ describe('the sentence a row says', () => {
       'MAIN-8 Work MAIN-8: у сессии — сессия активна, по этой задаче нет признаков работы',
     )
     const session = row(wrapper, 'Compare two exports')
-    expect(session.querySelector('.nav-row-detail')?.textContent).toBe('ждёт 2\u{A0}ч')
+    expect(session.querySelector('.nav-row-detail')?.textContent).toBe(
+      'нет признаков работы 2\u{A0}ч',
+    )
     expect(session.querySelector('.nav-row-link')?.getAttribute('aria-label')).toBe(
-      'Сессия «Compare two exports»: ждёт уже 2\u{A0}ч — нет признаков работы',
+      'Сессия «Compare two exports»: нет признаков работы уже 2\u{A0}ч',
     )
   })
 })
@@ -264,7 +264,7 @@ describe('a session’s row', () => {
     )
     expect(drawn(wrapper)).toEqual(['Compare two exports', 'tools', 'Сессия без названия'])
     // A session named by its folder does not say the folder twice.
-    expect(detailOf(row(wrapper, 'tools'))).toBe('ждёт 2\u{A0}мин')
+    expect(detailOf(row(wrapper, 'tools'))).toBe('нет признаков работы 2\u{A0}мин')
     // The glyph of a session stands in the number's column, and the row has no card or pin.
     const session = row(wrapper, 'tools')
     expect(session.querySelector('.nav-row-numeral .nav-row-glyph')).not.toBeNull()

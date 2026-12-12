@@ -45,12 +45,14 @@ import NavWorkRows from '@/widgets/app-nav/components/NavWorkRows.vue'
 import type { NavNode, NavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
 import { liveList, matchingWork, rowNumber } from '@/widgets/app-nav/utils/liveList.ts'
 import type { LiveEntry, LiveList } from '@/widgets/app-nav/utils/liveList.ts'
+import { longFoldLabel } from '@/widgets/app-nav/utils/liveWords.ts'
 
 import type { LiveSession } from '@/shared/api/liveFrameModel.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { ShownSpace } from '@/shared/lib/liveWorkRows.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -78,6 +80,7 @@ const props = defineProps<{
 const emit = defineEmits<{ go: [route: PlatformRoute] }>()
 
 const { t } = useI18n()
+const store = useLiveWorkStore()
 
 /** Search opens matching branches temporarily. Ending it restores the device's folds. */
 const search = useTemplateRef<InstanceType<typeof VTextInput>>('search')
@@ -133,7 +136,9 @@ function foldsOf(list: LiveList, key: string, at: string): Fold[] {
     const node: NavNode = `${kind}:${key}`
     const id = `${props.prefix}-${kind}-${at}`
     const count = list[kind].length
-    const [open, said] = [isOpen(node), t(words, { count }, count)]
+    const open = isOpen(node)
+    const said =
+      kind === 'long' ? longFoldLabel(t, list.long, store.frame?.turns) : t(words, { count }, count)
     return { entries: list[kind], fold: `${id}-fold`, id, node, open, words: said }
   })
 }

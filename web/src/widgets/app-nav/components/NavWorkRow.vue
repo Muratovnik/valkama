@@ -44,7 +44,13 @@ import NavWorkPin from '@/widgets/app-nav/components/NavWorkPin.vue'
 import { useRowOpen } from '@/widgets/app-nav/composables/useRowOpen.ts'
 import { rowNumber } from '@/widgets/app-nav/utils/liveList.ts'
 import type { ItemEntry, LiveEntry } from '@/widgets/app-nav/utils/liveList.ts'
-import { rowHidden, rowSentence, rowTitle, secondLine } from '@/widgets/app-nav/utils/liveWords.ts'
+import {
+  rowHidden,
+  rowSentence,
+  rowStatus,
+  rowTitle,
+  secondLine,
+} from '@/widgets/app-nav/utils/liveWords.ts'
 
 import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 
@@ -52,7 +58,6 @@ import { clientGlyph } from '@/entities/work-item/utils/facetExecutor.ts'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
-import { liveSign } from '@/shared/lib/liveSign.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
@@ -79,8 +84,16 @@ const now = useMinuteClock()
 
 const row = computed(() => (props.entry.kind === 'item' ? props.entry.row : null))
 const session = computed(() => (props.entry.kind === 'session' ? props.entry.session : null))
+const turns = computed(() => (store.stale ? undefined : store.frame?.turns))
 /** The item's state as the owner has states named; a row carries its name alone. */
-const words = { d, t, stateName: (item: ItemEntry['row']) => stateName({ name: item.state_name }) }
+const words = {
+  d,
+  t,
+  stateName: (item: ItemEntry['row']) => stateName({ name: item.state_name }),
+  get turns() {
+    return turns.value
+  },
+}
 
 /** How many holds this row has on its item: a row folded away or closed with it lets go. */
 let holds = 0
@@ -99,10 +112,11 @@ const muted = computed(() => {
   return fading || state === 'quiet' || is_terminal || (state === null && pinned)
 })
 /** What the session is doing, while the frame still has the row. */
-const sign = computed(() => {
-  const live = row.value ?? session.value
-  return store.stale || live === null || row.value?.fading ? null : liveSign(live.state, live.asks)
-})
+const status = computed(() =>
+  store.stale || row.value?.fading ? null : rowStatus(props.entry, turns.value),
+)
+const sign = computed(() => (status.value === 'turnComplete' ? 'waiting' : status.value))
+const idleSign = computed(() => status.value === 'waiting')
 
 const title = computed(() => rowTitle(t, props.entry))
 const goal = computed(() =>
@@ -111,7 +125,7 @@ const goal = computed(() =>
 const stale = computed(() => store.stale && !row.value?.fading && row.value?.state !== null)
 const detail = computed(() => {
   if (props.lines !== 2) return ''
-  return stale.value ? t('liveWork.stale') : secondLine(t, props.entry, now.value)
+  return stale.value ? t('liveWork.stale') : secondLine(t, props.entry, now.value, turns.value)
 })
 const sentence = computed(() =>
   stale.value
@@ -242,7 +256,10 @@ function press(event: MouseEvent) {
           class="nav-row-sign"
           aria-hidden="true"
         >
-          <SessionSign :sign="sign" />
+          <SessionSign
+            :sign="sign"
+            :idle="idleSign"
+          />
         </span>
       </span>
     </NavWorkLink>
