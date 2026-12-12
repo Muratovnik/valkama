@@ -41,10 +41,9 @@ interface TransitionFields {
 
 type TransitionChange = { state: string } & TransitionFields
 
-export interface StateMove {
+export interface StateMove extends TransitionFields {
   key: string
   name: string
-  change: TransitionChange
 }
 
 /** What the card's head changes in place: the state, by its key, the priority or the labels. */
@@ -176,14 +175,14 @@ export function useInspectorWrites(options: {
   }
 
   function moveTo(change: TransitionChange) {
-    const stateKey = change.state
+    const { state: stateKey, ...fields } = change
     if (!stateKey) return
     const id = options.reference()
     const target = options.workflow()?.states.find((entry) => entry.key === stateKey)
     const state = target ? nameOf(target) : stateKey
     void write(() => transitionWorkItem({ id, ...change }), {
       title: t('workItem.refusal.transition', { state }),
-      move: { key: stateKey, name: state, change },
+      move: { key: stateKey, name: state, ...fields },
       force: {
         label: t('workItem.refusal.force.transition'),
         overrides: 'workflow_guard',
