@@ -35,8 +35,8 @@ export const DETAIL_TOOLTIPS = new Map([
     'the holder as it was written, where the line shortens its session to the start',
   ],
   [
-    'features/session-open/OpenAction.vue <VButton> v-tooltip.detail="{ ...tooltip, words: name }"',
-    'what a press does and, under it, what the signs beside the name say — the client, the state the session is in and that a setting chose the place; the button shows the holder; while its own words are cut, they come first, whole',
+    'features/session-open/OpenAction.vue <VButton> v-tooltip.detail="tooltip"',
+    'what a press does and what the signs beside the name say; only the clipped caption comes first, since the identifier can have its own transcript button',
   ],
   [
     'pages/analytics/components/AnalyticsBar.vue <p> v-tooltip.detail="freshHint"',

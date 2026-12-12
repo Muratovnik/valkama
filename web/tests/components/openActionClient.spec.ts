@@ -25,6 +25,7 @@ import {
   plan,
   resetOutsideWorld,
   restoreOutsideWorld,
+  SESSION,
   terminal,
   vscode,
   windowSteps,
@@ -86,6 +87,27 @@ describe("the executor's sign is its client's, as a tile draws it", () => {
     expect(button.find('[data-mark="place"]').exists()).toBe(false)
     expect(button.attributes('aria-label')).toContain('в терминале')
     expect(tooltipOf(button.element)?.note).toBe('Claude Code · открыта в терминале')
+    wrapper.unmount()
+  })
+
+  it('uses the rendered executor caption for its hint while retaining the separate transcript ID', async () => {
+    answerPlans(plan(vscode, { ...vscode, source: 'recorded' }, windowSteps, 'live'))
+    const actor = 'claude agent reviewer'
+    const short = '6f1c2a8e-0000'
+    const name = `${actor} · ${short}`
+    const wrapper = mountAction({ actor, name, executor: executor(vscode, 'live') }, 'en', true)
+    await flushPromises()
+    const button = wrapper.get('button.open-action')
+    expect(button.get('.open-action-name').text()).toBe(actor)
+    expect(button.attributes('aria-label')).toContain(name)
+    expect(tooltipOf(button.element)).toMatchObject({
+      text: 'Open in VS Code',
+      note: 'Claude Code · open',
+      words: actor,
+    })
+    const transcript = wrapper.get(`button[aria-label="Read transcript for ${name}"]`)
+    expect(transcript.text()).toBe(short)
+    expect(tooltipOf(transcript.element)?.note).toBe(SESSION)
     wrapper.unmount()
   })
 })
