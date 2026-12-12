@@ -171,9 +171,10 @@ for (const width of WIDTHS) {
       ),
       last,
     ].join('\n\n')
-    const { record, requests } = await openKinds(
+    const choice = ofPurpose(null)
+    const { dialog, record, requests } = await openKinds(
       page,
-      [ofPurpose('review', { prompt, prompt_message: null }), ofPurpose(null)],
+      [choice, ofPurpose('review', { prompt, prompt_message: null })],
       width,
       {
         prepare: () =>
@@ -190,6 +191,10 @@ for (const width of WIDTHS) {
           }),
       },
     )
+    const queue = dialog.locator('[data-request-waiting]')
+    await expect(queue).toHaveCount(2)
+    await expect(queue.first().getByText(prompt, { exact: true })).toBeVisible()
+
     const review = record(prompt)
     const outcome = review.getByRole('button', { name: 'Task outcome', exact: true })
     await expect(outcome).toHaveAttribute('aria-expanded', 'false')
