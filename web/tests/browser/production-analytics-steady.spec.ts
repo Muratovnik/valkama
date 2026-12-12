@@ -16,7 +16,7 @@ import type { Page } from '@playwright/test'
 import { openReport, record, serve } from './analyticsPage.ts'
 import { drawAllLined } from './drawnViews.ts'
 import { expectNoLineOverPlot } from './plotWords.ts'
-import { STEADY } from './served/analyticsSteady.ts'
+import { on, STEADY } from './served/analyticsSteady.ts'
 import { test } from './test.ts'
 
 const WIDTHS = [1440, 1024]
@@ -73,6 +73,49 @@ function moves(name: string, before: Layout, now: Layout): string[] {
     )
   return [...height, ...boxes]
 }
+
+test('a long Monday hint and shorter Tuesday hint leave the weekly chart steady at 1440×985', async ({
+  page,
+}, info) => {
+  const week = STEADY.map((stretch) => ({
+    ...stretch,
+    at: on([1, 0, 2][stretch.at.getDate() - 9] ?? 2),
+  }))
+  await serve(page, week)
+  const analytics = await openReport(page, 1440)
+  await page.setViewportSize({ width: 1440, height: 985 })
+  await drawAllLined(analytics)
+  const days = analytics.locator('.spending-days [data-chart="periods"]')
+  const monday = days.locator('[data-cell="0:"]')
+  const tuesday = days.locator('[data-cell="1:"]')
+  const hint = page.getByRole('tooltip')
+  await days.locator('[data-region="field"]').scrollIntoViewIfNeeded()
+  await page.evaluate(() => document.fonts.ready)
+  await page.mouse.move(0, 0)
+  await expect(hint).toHaveCount(0)
+  const before = await layout(page)
+  await monday.hover({ position: { x: 2, y: 2 } })
+  await expect(hint).toContainText('Rework the import')
+  const longText = await hint.textContent()
+  const long = longText?.trim().length ?? 0
+  const whileLong = await layout(page)
+  await tuesday.hover({ position: { x: 2, y: 2 } })
+  await expect(hint).toContainText('Fix')
+  const shortText = await hint.textContent()
+  const short = shortText?.trim().length ?? 0
+  const whileShort = await layout(page)
+  await page.mouse.move(0, 0)
+  await expect(hint).toHaveCount(0)
+  const moved = [
+    ...moves('long Monday hint', before, whileLong),
+    ...moves('short Tuesday hint', before, whileShort),
+    ...moves('pointer outside', before, await layout(page)),
+  ]
+  await record(info, 'weekly-hover-1440x985', { long, short, moved })
+  expect(short, 'the shorter hint is present').toBeGreaterThan(0)
+  expect(long, 'Monday has considerably more text').toBeGreaterThan(4 * short)
+  expect(moved, 'parts that moved under the pointer').toEqual([])
+})
 
 for (const width of WIDTHS)
   test(`nothing moves as the pointer passes the days and the bars at ${width}px`, async ({

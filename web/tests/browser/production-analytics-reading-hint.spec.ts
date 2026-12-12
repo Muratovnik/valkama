@@ -30,6 +30,13 @@ import { test } from './test.ts'
 
 /** The room between a hint and what it stands against (`OFFSET` in `hintPlacement.ts`). */
 const OFFSET = 6
+const ZERO_READING = /(?:^|[^\d.])0\s*%/u
+const SHARES = /\d+(?:[.,]\d+)?\s?%/gu
+
+function saysShare(hint: string | undefined, words: string) {
+  const wanted = shareOf(words).replaceAll(/\s/gu, '')
+  return (hint?.match(SHARES) ?? []).some((share) => share.replaceAll(/\s/gu, '') === wanted)
+}
 
 interface Box {
   bottom: number
@@ -157,10 +164,10 @@ async function reachOf(page: Page, line: Locator, index: number) {
   ] as const) {
     const hint = await pointAt(page, x, y).catch(() => null)
     // Beside a place, the place's hint, which says the reading's share.
-    const found = nearPlace ? hint?.text.includes(shareOf(words)) : hint?.text === words
+    const found = nearPlace ? saysShare(hint?.text, words) : hint?.text === words
     if (!found) missed.push(`${words}: ${part} showed ${hint?.text ?? 'none'}`)
   }
-  return { outside: inside ? [] : [`${words}: ${JSON.stringify({ mark, field })}`], missed }
+  return { outside: inside ? [] : [`${words}: ${JSON.stringify({ mark, field })}`], missed, words }
 }
 
 for (const width of [1440, 1280, 360])
@@ -186,7 +193,9 @@ for (const width of [1440, 1280, 360])
         const at = middleOf(mark)
         const hint = await pointAt(page, at.x, at.y)
         beside.push({ words, hint: hint?.text })
-        expect(hint?.text, `${words}: the place beside it says its share`).toContain(shareOf(words))
+        expect(saysShare(hint?.text, words), `${words}: the place beside it says its share`).toBe(
+          true,
+        )
       }
       for (const { index } of readings.filter(({ nearPlace }) => !nearPlace)) {
         const before = await readingAt(line, index)
@@ -233,12 +242,14 @@ test('every part of a mark takes the pointer for its reading, and the marks stan
   const lines = page.locator('[data-window] [data-chart="steps"]')
   await expect(lines).toHaveCount(3)
   const readings: number[] = []
+  const readingWords: string[] = []
   for (const line of await lines.all()) {
     await line.evaluate((figure) => figure.scrollIntoView({ block: 'center' }))
     const count = await line.locator('[data-reading]').count()
     readings.push(count)
     for (let index = 0; index < count; index += 1) {
       const reading = await reachOf(page, line, index)
+      readingWords.push(reading.words)
       outside.push(...reading.outside)
       missed.push(...reading.missed)
     }
@@ -252,7 +263,18 @@ test('every part of a mark takes the pointer for its reading, and the marks stan
       }),
     )
   }
-  await record(info, 'reading-reach', { missed, outside, floors, readings })
+  const zeroReadings = readingWords.filter((words) => ZERO_READING.test(words))
+  const nonzeroReadings = readingWords.filter((words) => !ZERO_READING.test(words))
+  await record(info, 'reading-reach', {
+    missed,
+    outside,
+    floors,
+    readings,
+    zeroReadings,
+    nonzeroReadings,
+  })
+  expect(zeroReadings, 'the samples include a reading of exactly zero').not.toHaveLength(0)
+  expect(nonzeroReadings, 'the samples include an ordinary reading above zero').not.toHaveLength(0)
   // Every line has its readings to point at.
   expect(
     readings.filter((count) => count === 0),
