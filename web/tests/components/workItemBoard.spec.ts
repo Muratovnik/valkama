@@ -174,12 +174,12 @@ describe('a tile on the board is never placed by hand', () => {
     ).toEqual(['MAIN-10', 'MAIN-11', 'MAIN-12'])
   })
 
-  it('sends a tile dropped in another column as that state alone, and says it went last', async () => {
+  it('sends only the target state, leaving the live confirmation blank until the move is settled', async () => {
     const wrapper = board()
     drop(wrapper, 'MAIN-10', 'todo')
     expect(wrapper.emitted('place')).toEqual([[{ reference: 'MAIN-10', state: 'todo' }]])
     await flushPromises()
-    expect(live(wrapper)).toBe('MAIN-10 moved: 2 of 2 in Todo')
+    expect(live(wrapper)).toBe('')
   })
 
   it('draws a column a page at a time, its count the whole state’s', () => {

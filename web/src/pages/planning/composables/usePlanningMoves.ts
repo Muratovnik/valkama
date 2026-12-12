@@ -2,7 +2,7 @@ import { computed, shallowRef } from 'vue'
 import type { Ref } from 'vue'
 
 import { placeLocally } from '@/widgets/work-item-views/utils/boardOrder.ts'
-import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
+import type { BoardMove, ConfirmedBoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 
 import { stateMovePrompt } from '@/entities/work-item/utils/stateMovePrompt.ts'
 
@@ -39,8 +39,9 @@ interface MoveOptions {
  */
 export function usePlanningMoves(options: MoveOptions) {
   const pending = shallowRef<BoardMove[]>([])
+  const confirmed = shallowRef<ConfirmedBoardMove[]>([])
   /** What the store said about an item after a move, until the next read says it. */
-  const answered = new Map<string, { revision: number; state: string | null }>()
+  const answered = new Map<string, { itemId: string; revision: number; state: string | null }>()
   let queue: Promise<void> = Promise.resolve()
   let refused = false
 
@@ -67,11 +68,31 @@ export function usePlanningMoves(options: MoveOptions) {
         state: move.state,
         expected_revision: revision,
       })
-      answered.set(move.reference, { revision: answer.revision, state: answer.state?.key ?? null })
+      answered.set(move.reference, {
+        itemId: item.work_item_id,
+        revision: answer.revision,
+        state: answer.state?.key ?? null,
+      })
     } catch (error) {
       refused = true
       options.notice(error instanceof Error ? error.message : String(error))
     }
+  }
+
+  /** Publish only after the overlay clears; another queued move can change the visible order. */
+  function confirmRead() {
+    const read = options.model.value?.work_items ?? []
+    confirmed.value = read.flatMap((item) => {
+      const answer = answered.get(item.reference)
+      const state = item.state?.key
+      return state &&
+        answer?.itemId === item.work_item_id &&
+        answer.state === state &&
+        item.revision >= answer.revision
+        ? [{ reference: item.reference, itemId: item.work_item_id, state }]
+        : []
+    })
+    answered.clear()
   }
 
   /** Draw a move now and send it after the ones already waiting. */
@@ -102,9 +123,9 @@ export function usePlanningMoves(options: MoveOptions) {
         await options.reload()
         pending.value = pending.value.slice(pending.value.indexOf(move) + 1)
         refused = false
-        if (pending.value.length === 0) answered.clear()
+        if (pending.value.length === 0) confirmRead()
       })
   }
 
-  return { model, place }
+  return { confirmed, model, place }
 }

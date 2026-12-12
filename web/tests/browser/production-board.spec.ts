@@ -212,6 +212,7 @@ test('a drag moves a tile across columns inside its lane, never within one', asy
   expect(writes[0].body).not.toHaveProperty('rank')
   await expect.poll(() => tiles(cell(goal, 'dev'))).toEqual(['MAIN-405', 'MAIN-403'])
   await expect.poll(() => tiles(cell(goal, 'backlog'))).toEqual(['MAIN-402', 'MAIN-404'])
+  await expect(page.locator('[data-board-placement]')).toHaveText('MAIN-403 moved: 2 of 2 in Dev')
   // A tile never crosses into another lane: the lanes do not share a list.
   const loose = page.locator('li[data-reference="MAIN-430"]')
   await drag(page, { from: tile('MAIN-402'), to: loose, where: 'top', refused: true })
@@ -238,6 +239,7 @@ test('a refused drop leaves the tile where it was and says why', async ({ page }
   await expect
     .poll(() => tiles(cell(goal, 'backlog')))
     .toEqual(['MAIN-402', 'MAIN-403', 'MAIN-404'])
+  await expect(page.locator('[data-board-placement]')).toBeEmpty()
 })
 
 test('Alt+Arrow on a focused tile moves nothing and writes nothing', async ({ page }) => {

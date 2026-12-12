@@ -43,10 +43,9 @@ import { walkFocus } from '@/shared/lib/moveFocus.ts'
 import { NAVIGATION_KEYS } from '@/shared/lib/navigationKeys.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 
-/** Where a move left the tile, for the sentence that announces it. */
+/** The drop's provisional place, so a lane can expand its destination cell. */
 export interface StackLanding {
   position: number
-  total: number
 }
 
 const props = defineProps<{
@@ -149,9 +148,8 @@ function dropped(event: SortableEvent) {
   const oldIndex = event.oldIndex ?? 0
   const reference = item.dataset.reference
   const state = to.dataset.state
-  const total = to.children.length
-  // Last in the stack it went to, or first where the newest close leads.
-  const landing = { position: to.dataset.order === 'closing' ? 1 : total, total }
+  // The optimistic drop stands last, or first where the newest close leads.
+  const landing = { position: to.dataset.order === 'closing' ? 1 : to.children.length }
   // Back where Vue put it; the move is drawn from the data that comes back.
   item.remove()
   from.insertBefore(item, from.children[oldIndex] ?? null)

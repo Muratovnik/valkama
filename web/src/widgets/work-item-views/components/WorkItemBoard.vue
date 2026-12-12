@@ -28,7 +28,6 @@ import { usePreferredReducedMotion } from '@vueuse/core'
 import WorkItemColumn from '@/widgets/work-item-views/components/WorkItemColumn.vue'
 import WorkItemColumnFold from '@/widgets/work-item-views/components/WorkItemColumnFold.vue'
 import WorkItemLanes from '@/widgets/work-item-views/components/WorkItemLanes.vue'
-import type { StackLanding } from '@/widgets/work-item-views/components/WorkItemStack.vue'
 import { useColumnFit } from '@/widgets/work-item-views/composables/useColumnFit.ts'
 import { useColumnFolds } from '@/widgets/work-item-views/composables/useColumnFolds.ts'
 import {
@@ -41,7 +40,7 @@ import {
 import { boardLanes } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardGrouping } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import { newestClosedFirst } from '@/widgets/work-item-views/utils/boardOrder.ts'
-import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
+import type { BoardMove, ConfirmedBoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 import { orderedWork, QUEUE_ORDER } from '@/widgets/work-item-views/utils/workOrder.ts'
 import type { ViewSort } from '@/widgets/work-item-views/utils/workOrder.ts'
 
@@ -64,6 +63,7 @@ const props = withDefaults(
     items: WorkItemBrief[]
     links: PlanningEdge[]
     workflow: PlanningWorkflow
+    confirmedMoves?: readonly ConfirmedBoardMove[]
     /** The filter in force, so a label chip already in it offers to come out. */
     filter?: WorkFilter
     /** A queue or search filter narrowed `items`. */
@@ -80,6 +80,7 @@ const props = withDefaults(
     /** The planning space, which names goals outside the scope and owns the folded lanes. */
     spaceId?: string
     spaceItems?: WorkItemBrief[]
+    visible?: boolean
     writable?: boolean
   }>(),
   {
@@ -92,6 +93,7 @@ const props = withDefaults(
     sort: () => QUEUE_ORDER,
     spaceId: '',
     spaceItems: undefined,
+    visible: true,
     writable: true,
   },
 )
@@ -299,11 +301,6 @@ function showColumn(stateId: string) {
   if (track) showAcross(track)
 }
 
-function stateName(key: string): string {
-  const state = props.workflow.states.find((entry) => entry.key === key)
-  return state ? nameOf(state) : key
-}
-
 function announce(text: string) {
   // Cleared first so the same sentence twice in a row is read twice.
   announcement.value = ''
@@ -312,23 +309,41 @@ function announce(text: string) {
   })
 }
 
-function placed(move: BoardMove, landing: StackLanding) {
-  announce(
-    t('workItem.order.moved', {
-      reference: move.reference,
-      position: landing.position,
-      total: landing.total,
-      state: stateName(move.state),
-    }),
-  )
+function requestMove(move: BoardMove) {
+  announcement.value = ''
   emit('place', move)
 }
+
+/** Only the current sorted column or lane can say where the confirmed item stands. */
+function moveWords(move: ConfirmedBoardMove): string {
+  const column = columns.value.find(({ state }) => state.key === move.state)
+  const named = { reference: move.reference, state: column ? nameOf(column.state) : move.state }
+  const inLane = lanes.value.find((lane) =>
+    lane.items.some((item) => item.work_item_id === move.itemId),
+  )
+  const items = grouped.value
+    ? inLane?.items.filter((item) => item.state?.key === move.state)
+    : column?.items
+  const index = items?.findIndex((item) => item.work_item_id === move.itemId) ?? -1
+  return items && index >= 0
+    ? t('workItem.order.moved', { ...named, position: index + 1, total: items.length })
+    : t('workItem.order.movedToState', named)
+}
+
+watch(
+  () => props.confirmedMoves,
+  (moves) => {
+    if (moves?.length) announce(moves.map((move) => moveWords(move)).join('. '))
+  },
+  { flush: 'post' },
+)
 
 defineExpose({ columnChoices, showColumn })
 </script>
 
 <template>
   <div
+    v-show="props.visible"
     ref="root"
     class="work-item-board"
     :class="{ dragging, grouped }"
@@ -362,7 +377,7 @@ defineExpose({ columnChoices, showColumn })
       @filter="emit('filter', $event)"
       @fold="fold"
       @open="emit('open', $event)"
-      @place="placed"
+      @place="requestMove"
     />
     <template v-else>
       <template
@@ -391,7 +406,7 @@ defineExpose({ columnChoices, showColumn })
           @dragging="dragging = $event"
           @filter="emit('filter', $event)"
           @open="emit('open', $event)"
-          @place="placed"
+          @place="requestMove"
         />
       </template>
     </template>
@@ -401,14 +416,15 @@ defineExpose({ columnChoices, showColumn })
     >
       {{ t('workItem.order.hint') }}
     </p>
-    <p
-      class="visually-hidden"
-      role="status"
-      aria-live="polite"
-    >
-      {{ announcement }}
-    </p>
   </div>
+  <p
+    class="visually-hidden"
+    role="status"
+    aria-live="polite"
+    data-board-placement
+  >
+    {{ announcement }}
+  </p>
 </template>
 
 <style scoped>

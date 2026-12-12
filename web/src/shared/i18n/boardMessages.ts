@@ -36,6 +36,7 @@ export const boardMessages = {
     order: {
       hint: 'Arrow keys move focus between work items.',
       moved: '{reference} moved: {position} of {total} in {state}',
+      movedToState: '{reference} moved to {state}',
     },
     withheld: {
       held: 'The queue does not give it: it or a condition of it is held',
@@ -92,6 +93,7 @@ export const boardMessages = {
     order: {
       hint: 'Стрелки переводят фокус между задачами.',
       moved: '{reference}: {position} из {total} в «{state}»',
+      movedToState: '{reference}: перенос в «{state}» выполнен',
     },
     withheld: {
       held: 'Очередь её не выдаёт: её или её условие держат',

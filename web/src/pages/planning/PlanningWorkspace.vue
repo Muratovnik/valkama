@@ -37,7 +37,7 @@ import WorkItemBoard from '@/widgets/work-item-views/components/WorkItemBoard.vu
 import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
 import { standsAsTile } from '@/widgets/work-item-views/utils/boardColumns.ts'
 import { boardLanes } from '@/widgets/work-item-views/utils/boardLanes.ts'
-import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
+import type { BoardMove, ConfirmedBoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 import { visitNeighbours } from '@/widgets/work-item-views/utils/listVisit.ts'
 import type { ListVisit } from '@/widgets/work-item-views/utils/listVisit.ts'
 import { orderedWork } from '@/widgets/work-item-views/utils/workOrder.ts'
@@ -80,6 +80,8 @@ const props = defineProps<{
   chainFailure?: { message: string; retryable: boolean } | null
   /** The route names a chain whose first read is still in flight. */
   chainPending?: boolean
+  /** Board moves confirmed by the write and the following read. */
+  confirmedBoardMoves?: readonly ConfirmedBoardMove[]
   /** Moves each time the card asks for the graph, which then takes focus. */
   graphFocus?: number
   /** How the address groups the views; a view that does not offer it draws none. */
@@ -368,6 +370,7 @@ const triageQueue = computed(() =>
 )
 const bar = useTemplateRef<InstanceType<typeof PlanningWorkspaceBar>>('bar')
 const board = useTemplateRef<InstanceType<typeof WorkItemBoard>>('board')
+const boardVisible = computed(() => matchedItems.value.length > boardContainers.value.length)
 const boardColumns = computed(() =>
   stageView.value === 'kanban' && matchedItems.value.length
     ? board.value?.columnChoices
@@ -536,8 +539,9 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
         </ul>
         <WorkItemBoard
           v-if="stageView === 'kanban' && model.workflow"
-          v-show="matchedItems.length > boardContainers.length"
           ref="board"
+          :visible="boardVisible"
+          :confirmed-moves="confirmedBoardMoves"
           :workflow="model.workflow"
           :items="visibleItems"
           :scope-items="scopeItems"

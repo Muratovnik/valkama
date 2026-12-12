@@ -85,7 +85,7 @@ describe('a move from the board', () => {
 
   it('is a transition naming only the state, drawn last there until the next read', async () => {
     transition.mockResolvedValue(answer(2, 'todo'))
-    const { moves, read, reload } = setUp()
+    const { model, moves, read, reload } = setUp()
     moves.place({ reference: 'MAIN-1', state: 'todo' })
     expect(drawn(moves)).toEqual(['MAIN-2', 'MAIN-3', 'MAIN-10', 'MAIN-1'])
     await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
@@ -93,8 +93,16 @@ describe('a move from the board', () => {
     expect(transition.mock.calls[0][0]).not.toHaveProperty('rank')
     // Still drawn while the read is in flight, gone once it has landed.
     expect(drawn(moves)).toEqual(['MAIN-2', 'MAIN-3', 'MAIN-10', 'MAIN-1'])
+    expect(moves.confirmed.value).toEqual([])
+    model.value = {
+      ...model.value,
+      work_items: [boardItem(1, 'todo', { revision: 2 }), ...model.value.work_items.slice(1)],
+    }
     read.resolve()
     await vi.waitFor(() => expect(drawn(moves)).toEqual(['MAIN-1', 'MAIN-2', 'MAIN-3', 'MAIN-10']))
+    expect(moves.confirmed.value).toEqual([
+      { itemId: boardId(1), reference: 'MAIN-1', state: 'todo' },
+    ])
   })
 
   it('sends nothing for a move to the state the item already stands in', async () => {
@@ -105,10 +113,24 @@ describe('a move from the board', () => {
     expect(transition).not.toHaveBeenCalled()
   })
 
+  it('does not confirm a write when the next read has not reached its revision', async () => {
+    transition.mockResolvedValue(answer(2, 'todo'))
+    const { model, moves, read, reload } = setUp()
+    moves.place({ reference: 'MAIN-1', state: 'todo' })
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    model.value = {
+      ...model.value,
+      work_items: [boardItem(1, 'todo'), ...model.value.work_items.slice(1)],
+    }
+    read.resolve()
+    await vi.waitFor(() => expect(moves.model.value).toBe(model.value))
+    expect(moves.confirmed.value).toEqual([])
+  })
+
   it('sends two moves of one item one after another, the second at the revision the first named', async () => {
     const first = deferred<WorkItem>()
     transition.mockReturnValueOnce(first.promise).mockResolvedValueOnce(answer(3, 'dev'))
-    const { moves, reload } = setUp()
+    const { model, moves, read, reload } = setUp()
     moves.place({ reference: 'MAIN-1', state: 'todo' })
     moves.place({ reference: 'MAIN-1', state: 'dev' })
     expect(drawn(moves)).toEqual(['MAIN-2', 'MAIN-3', 'MAIN-10', 'MAIN-1'])
@@ -121,16 +143,29 @@ describe('a move from the board', () => {
       expected_revision: 2,
     })
     await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    model.value = {
+      ...model.value,
+      work_items: [boardItem(1, 'dev', { revision: 3 }), ...model.value.work_items.slice(1)],
+    }
+    read.resolve()
+    await vi.waitFor(() =>
+      expect(moves.confirmed.value).toEqual([
+        { itemId: boardId(1), reference: 'MAIN-1', state: 'dev' },
+      ]),
+    )
   })
 
   it('stops the moves still waiting when one is refused, and says why', async () => {
     transition.mockRejectedValueOnce(new Error('work item is at revision 4, not 1'))
-    const { moves, notice, reload } = setUp()
+    const { moves, notice, read, reload } = setUp()
     moves.place({ reference: 'MAIN-1', state: 'todo' })
     moves.place({ reference: 'MAIN-2', state: 'todo' })
     await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
     expect(notice).toHaveBeenCalledWith('work item is at revision 4, not 1')
     expect(transition).toHaveBeenCalledOnce()
+    read.resolve()
+    await vi.waitFor(() => expect(drawn(moves)).toEqual(['MAIN-1', 'MAIN-2', 'MAIN-3', 'MAIN-10']))
+    expect(moves.confirmed.value).toEqual([])
   })
 
   it('is neither drawn nor sent where nothing may be written', () => {
