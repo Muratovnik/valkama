@@ -27,6 +27,7 @@ import { test } from './test.ts'
 
 const SIZES = [
   { lang: 'en', width: 1280, height: 800 },
+  { lang: 'ru', width: 720, height: 844 },
   { lang: 'en', width: 390, height: 844 },
   { lang: 'ru', width: 390, height: 844 },
 ] as const
@@ -183,6 +184,23 @@ for (const size of SIZES) {
         ...words.goal,
       ])
       expect(asked).toEqual([[workItemRef.reference]])
+      const measures = drawer.locator('.usage-line [data-fact], .goal-spend [data-spend]')
+      await expect(measures).toHaveCount(6)
+      const crowded = await measures.evaluateAll((parts) => {
+        const bounds = parts.map((part) => part.getBoundingClientRect())
+        return bounds.some((a, index) =>
+          bounds
+            .slice(index + 1)
+            .some(
+              (b) =>
+                a.top < b.bottom + 5 &&
+                b.top < a.bottom + 5 &&
+                a.left < b.right + 8 &&
+                b.left < a.right + 8,
+            ),
+        )
+      })
+      expect(crowded).toBe(false)
       expect(await sideways(page)).toBeLessThanOrEqual(0)
       await page.screenshot({ path: info.outputPath(`card-${tag}.png`), animations: 'disabled' })
 

@@ -394,15 +394,14 @@ it('matches reversed results to calls on an earlier page by identity', async () 
     await region.trigger('scroll')
     await flushPromises()
     const rows = wrapper.findAll('li').map((row) => row.text())
-    expect(rows).toHaveLength(4)
-    expect(rows[2]).toContain(i18n.global.t('transcript.error'))
-    expect(rows[2]).not.toContain('Search')
-    expect(wrapper.findAll('li')[2]?.attributes('aria-description')).toBe('Search')
+    expect(rows).toHaveLength(3)
+    expect(rows[1]).toContain(i18n.global.t('transcript.error'))
+    expect(rows[2]).toContain(i18n.global.t('transcript.ok'))
+    expect(wrapper.findAll('li')[1]?.attributes('data-transcript-result')).toBe('result2')
     for (const [index, name, pair] of [
       [0, 'Read', '#aaaaaaaa'],
       [1, 'Search', '#bbbbbbbb'],
-      [2, i18n.global.t('transcript.result'), '#bbbbbbbb'],
-      [3, 'Read', '#aaaaaaaa'],
+      [2, 'Read', '#aaaaaaaa'],
     ] as const) {
       expect(rows[index]).toContain(name)
       expect(rows[index]).toContain(pair)

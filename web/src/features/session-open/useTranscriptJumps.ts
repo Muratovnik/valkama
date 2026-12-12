@@ -27,7 +27,10 @@ export function useTranscriptJumps(
     const box = feed.value
     if (!box || !box.clientHeight) return
     const rows = [...box.querySelectorAll<HTMLElement>('[data-transcript-entry]')]
-    const row = rows.find((element) => element.dataset.transcriptEntry === id)
+    const row = rows.find(
+      (element) =>
+        element.dataset.transcriptEntry === id || element.dataset.transcriptResult === id,
+    )
     if (!row) return
     const top = box.getBoundingClientRect().top
     if (!place.value && !back) {

@@ -18,15 +18,16 @@ withDefaults(
     /** `label` stands with its figure, in the quieter ink. Both wrap together when they fit. */
     facts: readonly { key: string; text: string; label?: string; why?: string }[]
     columns?: boolean
+    summary?: boolean
   }>(),
-  { columns: false },
+  { columns: false, summary: false },
 )
 </script>
 
 <template>
   <span
     class="usage-facts"
-    :class="{ 'in-columns': columns }"
+    :class="{ 'in-columns': columns, 'usage-summary': summary }"
     data-hint-walk
   >
     <span
@@ -75,6 +76,30 @@ withDefaults(
 
 .usage-fact-label {
   color: var(--color-text-tertiary);
+}
+
+/* A card summary can span several lines. Each reading travels with its own label. */
+.usage-facts.usage-summary {
+  gap: var(--space-2) var(--space-5);
+  align-items: baseline;
+  overflow: visible;
+
+  .usage-fact {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    padding: 0;
+    margin: 0;
+    color: var(--color-text);
+
+    &::before {
+      content: none;
+    }
+  }
+
+  .usage-fact-label {
+    color: var(--color-text-muted);
+  }
 }
 
 @container drawer (width >= 560px) {

@@ -79,7 +79,10 @@ const explanation = computed(() => {
       :aria-description="explanation"
       @click="emit('details')"
     >
-      <UsageFacts :facts="facts" />
+      <UsageFacts
+        :facts="facts"
+        summary
+      />
     </button>
     <ScreenLink
       v-if="timeline"
@@ -100,7 +103,7 @@ const explanation = computed(() => {
 .usage-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-half) var(--space-3);
+  gap: var(--space-2) var(--space-4);
   align-items: baseline;
   font: var(--font-detail);
 }
@@ -122,7 +125,7 @@ const explanation = computed(() => {
   cursor: pointer;
 
   &:hover {
-    color: var(--color-text);
+    background: var(--color-surface-hover);
   }
 
   &:focus-visible {
