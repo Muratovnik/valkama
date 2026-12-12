@@ -40,8 +40,8 @@ const props = defineProps<{
   error: string
   executions: readonly Execution[]
   loading: boolean
-  historyStale?: boolean
   writable: boolean
+  historyStale?: boolean
   identity?: string
   /** What the last stop said when it did not end the launch, under the button pressed. */
   stopNotice?: string

@@ -216,10 +216,10 @@ function submit() {
         :label="t('launch.client')"
       >
         <SelectionControl
-          :model-value="client"
           mode="combobox"
           :options="clientOptions"
           :label="t('launch.client')"
+          :model-value="client"
           @update:model-value="selectClient"
         />
       </VField>
