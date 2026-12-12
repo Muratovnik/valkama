@@ -175,7 +175,7 @@ const ringWords = computed<DonutWords>(() => ({
 }))
 const formatValue = (amount: number) => words.scale(props.measure, amount)
 const scaleLabel = computed(() => {
-  const maximum = Math.max(0, ...bars.value.map((row) => row.value))
+  const maximum = whole.value
   return maximum > 0 ? t('analytics.panel.bars.scale', { max: formatValue(maximum) }) : ''
 })
 </script>
@@ -210,6 +210,7 @@ const scaleLabel = computed(() => {
         v-if="view !== 'ring'"
         :label="title"
         :rows="bars"
+        :whole="whole"
         :words="barWords"
         :rank-all="!listOnly"
         :free-text="listOnly"

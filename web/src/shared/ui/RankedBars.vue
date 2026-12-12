@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * One measure broken down by one dimension, largest first: a row is a name, its value as the
- * reader reads it, and a bar as long as its share of the longest category. The rows that are not
+ * reader reads it, and a bar showing its share of the total when supplied. Other rankings
+ * compare values with the longest category. The rows that are not
  * categories — the folded tail, work with no task, work nobody can place — close the chart in a
  * list of their own, under names that say what they are, with their figures and no bar: they are
  * never ranked among the categories and never set their scale, except in a list of free text,
@@ -71,13 +72,22 @@ const props = defineProps<{
   freeText?: boolean
   /** Rank work with no value and unknown work by their figures, with a bar (`rankRows`). */
   rankAll?: boolean
+  /** The denominator of the share next to each bar, including unlisted values. */
+  whole?: number
 }>()
 
 const emit = defineEmits<{ follow: [key: string, press: MouseEvent]; select: [key: string] }>()
 
-const placed = computed(() =>
-  rankRows(props.rows, props.rankAll, props.freeText, props.distributionMax),
-)
+const placed = computed(() => {
+  const { distributionMax, whole } = props
+  const scale = distributionMax === undefined ? undefined : { distributionMax }
+  return rankRows(
+    props.rows,
+    props.rankAll,
+    props.freeText,
+    whole === undefined ? scale : { whole },
+  )
+})
 /** Whether the rows are pairs, whose names take a line of their own; a dense chart keeps its. */
 const pairs = computed(() => !props.dense && props.rows.some((row) => row.labelEnd))
 /** Names of free text on lines of their own, two at most; a dense chart keeps its one line. */

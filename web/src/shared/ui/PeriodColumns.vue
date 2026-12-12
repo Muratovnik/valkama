@@ -160,6 +160,8 @@ const acting = computed(
   () => props.columns.some((column) => column.action) || props.series.some((one) => markActs(one)),
 )
 const frame = ref<HTMLElement | null>(null)
+const legendSeries = ref<string | null>(null)
+const segmentPointed = (segment: StackSegment) => segment.series.key === legendSeries.value
 const plot = ref<HTMLElement | null>(null)
 const field = ref<HTMLElement | null>(null)
 /** The period a live span keeps in view: the one still running, else its last. */
@@ -339,6 +341,7 @@ function focus(event: FocusEvent, index: number, at: number | null) {
         :change="keys.change"
         :unseen="keys.unseen"
         :hints="legendHints"
+        @point="(key) => (legendSeries = key)"
         @follow="(key, event) => emit('follow', key, event)"
         @select="(key) => emit('series', key)"
       />
@@ -420,7 +423,10 @@ function focus(event: FocusEvent, index: number, at: number | null) {
                     v-for="(segment, at) in one.segments"
                     :key="segment.series.key"
                     class="period-segment series-fill"
-                    :class="{ hatched: one.column.incomplete }"
+                    :class="{
+                      'hatched': one.column.incomplete,
+                      'series-pointed': segmentPointed(segment),
+                    }"
                     :data-slot="segment.series.slot"
                     :data-series="segment.series.key"
                     :data-tooltip-row="segment.series.key"
@@ -579,7 +585,11 @@ function focus(event: FocusEvent, index: number, at: number | null) {
     cursor: pointer;
   }
 
-  &:is(:hover, :focus-visible),
+  &.series-pointed {
+    outline: 1px solid var(--color-text);
+  }
+
+  &:is(:hover, :focus-visible, .series-pointed),
   .period-column:is(:hover, :focus-visible) + .period-stack > & {
     background: var(--series-lifted);
   }

@@ -20,8 +20,9 @@ const row = (key: string, value: number, kind?: RankedRow['kind']): RankedRow =>
 
 describe('ranked rows', () => {
   test('ordered duration bins keep their order and the same count has the same width across groups', () => {
-    const first = rankRows([row('short', 10), row('long', 50)], false, false, 100)
-    const second = rankRows([row('short', 100), row('long', 50)], false, false, 100)
+    const scale = { distributionMax: 100 }
+    const first = rankRows([row('short', 10), row('long', 50)], false, false, scale)
+    const second = rankRows([row('short', 100), row('long', 50)], false, false, scale)
     assert.deepEqual(
       first.ranked.map(({ key, length }) => [key, length]),
       [
@@ -36,6 +37,25 @@ describe('ranked rows', () => {
         ['long', 0.5],
       ],
     )
+  })
+
+  test('a share is measured against all work even when only the leaders are visible', () => {
+    const rows = [row('small', 5), row('leader', 30), row('none', 10, 'none')]
+    const first = rankRows(rows, false, true, { whole: 100 })
+    const second = rankRows(rows, false, true, { whole: 50 })
+    assert.deepEqual(
+      first.ranked.map(({ length }) => length),
+      [0.3, 0.05],
+    )
+    assert.deepEqual(
+      first.rest.map(({ length }) => length),
+      [0.1],
+    )
+    assert.deepEqual(
+      second.ranked.map(({ length }) => length),
+      [0.6, 0.1],
+    )
+    assert.equal(rankRows([row('zero', 0)], false, false, { whole: 0 }).ranked[0]?.length, 0)
   })
 
   test('categories stand largest first, and a bar is its value over the longest', () => {

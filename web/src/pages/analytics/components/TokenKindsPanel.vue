@@ -172,6 +172,7 @@ const formatValue = (amount: number) => words.scale('tokens', amount)
               v-else
               :label="barsTitle"
               :rows="bars"
+              :whole="counted"
               :words="barWords"
             />
           </template>

@@ -428,6 +428,7 @@ const showTable = () => table.value?.reveal()
                 <RankedBars
                   :label="barsTitle"
                   :rows="barRows"
+                  :whole="totalTokens"
                   :words="barWords"
                 />
               </template>

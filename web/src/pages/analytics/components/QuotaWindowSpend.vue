@@ -348,6 +348,7 @@ const again = computed(() => {
             v-else-if="shown === 'chart'"
             :label="chartLabel"
             :rows="rows"
+            :whole="partsWhole"
             :words="barWords"
             :rank-all="!listOnly"
             :free-text="listOnly"

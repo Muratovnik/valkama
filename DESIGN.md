@@ -3975,6 +3975,12 @@ keeps every boundary. Where two numbers would overlap, the history under the str
 each change and its time. The quota hint explains the estimate. Any unattributed share stays
 visible. Context bars share one scale, with percentages and costs available as text.
 
+On the Analytics page a bar beside a percentage draws that share of the whole, including
+work outside the visible ranking. This holds for the overview, token kinds, context classes,
+quota spend and dimension reports. Ordered pause bins keep the same count scale across groups.
+Pointing to or focusing a period legend entry outlines that series across the plot, so a
+reader can follow the same value even when neighbouring colours are close.
+
 The conversation names a tool once for an adjacent call and result with the same full pair ID.
 A separated result keeps the name. Long tool names and messages can be expanded with the
 keyboard. Each input and result opens separately. Long output scrolls in a focusable area

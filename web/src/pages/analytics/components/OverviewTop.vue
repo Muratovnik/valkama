@@ -150,6 +150,7 @@ const barWords = computed(() => ({
       v-if="values && !shown"
       :label="heading"
       :rows="rows"
+      :whole="whole"
       :words="barWords"
       :dense="!taskNames"
       :free-text="taskNames"

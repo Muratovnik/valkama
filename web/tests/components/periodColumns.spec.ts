@@ -106,6 +106,22 @@ describe('period columns that open nothing', () => {
     ).toBe(false)
   })
 
+  it('traces a legend entry across the periods by pointer and keyboard', async () => {
+    const chart = mountColumns()
+    const entry = chart.get('.chart-entry')
+    for (const [enter, leave] of [
+      ['pointerenter', 'pointerleave'],
+      ['focusin', 'focusout'],
+    ] as const) {
+      await entry.trigger(enter)
+      expect(
+        chart.findAll('.series-pointed').map((part) => part.attributes('data-series')),
+      ).toEqual(['ci', 'ci'])
+      await entry.trigger(leave)
+      expect(chart.find('.series-pointed').exists()).toBe(false)
+    }
+  })
+
   it('stacks each period in the order of its series, with nothing drawn for a series it lacks', () => {
     const chart = mountColumns()
 
