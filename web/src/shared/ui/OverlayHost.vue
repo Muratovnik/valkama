@@ -319,7 +319,7 @@ onUnmounted(release)
         :class="[
           `overlay-${variant}`,
           `overlay-layer-${layer}`,
-          { 'is-passive': !interactive, 'allows-page-pointer': pageClip },
+          { 'is-passive': !interactive, 'allows-page-pointer': pageClip, 'is-top': active },
         ]"
       >
         <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->

@@ -51,8 +51,6 @@ provideReferenceLinks((reference, parent) => {
   }
 })
 
-/** One array per block, made once per text, so a new mark does not draw every block again. */
-const singles = computed(() => props.document.blocks.map((entry) => [entry.block]))
 const facts = computed(() => props.document.facts.join(' · '))
 const isMarked = (index: number) => props.marked.has(index)
 const startsSection = (index: number) => props.document.blocks[index]?.block.kind === 'heading'
@@ -68,6 +66,19 @@ const titleInHead = computed(() => {
   )
 })
 const usesHead = (index: number) => index === 0 && titleInHead.value
+
+/** On a page the sole title is h1. Its sections start directly at h2.
+ * The same title in a drawer is h2 and keeps the file's usual outline. */
+const sectionLevel = { 2: 2, 3: 2, 4: 3, 5: 4, 6: 5 } as const
+const singles = computed(() => {
+  const promote = props.centred && titleInHead.value
+  return props.document.blocks.map(({ block }) =>
+    promote && block.kind === 'heading' && block.level
+      ? [{ ...block, level: sectionLevel[block.level] }]
+      : [block],
+  )
+})
+
 /** A table or a block of code is scanned, not read along, and takes the column's width. */
 const isWide = (index: number) => {
   const kind = props.document.blocks[index]?.block.kind

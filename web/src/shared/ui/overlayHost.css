@@ -5,10 +5,20 @@
 
 .overlay-layer-drawer {
   z-index: 90;
+
+  &.is-top {
+    z-index: 91;
+  }
 }
 
+/* A host teleported earlier can open later, as when a commit opens a document.
+   The layer owning focus and Escape also owns the pointer, in either DOM order. */
 .overlay-layer-command {
   z-index: 100;
+
+  &.is-top {
+    z-index: 101;
+  }
 }
 
 .overlay-scrim {

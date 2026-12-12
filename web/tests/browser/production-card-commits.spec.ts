@@ -10,6 +10,8 @@ import { settled } from './documentBeside.ts'
 import { now, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
+
 /**
  * A card's commits in «Связи»: each by its repository and its hash, with its project's name,
  * the one attached by hand marked as such, and each opening what git says of it through
@@ -209,7 +211,6 @@ const labels = {
 }
 
 test.describe('reading the patch beside its file list', () => {
-  test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
   for (const [locale, words] of Object.entries(labels)) {
     for (const width of [390, 720, 1280]) {
       test(`${locale} at ${width}px, return from a working copy and another file by keyboard`, async ({
