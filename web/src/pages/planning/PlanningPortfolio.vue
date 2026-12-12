@@ -95,23 +95,23 @@ function projectsLine(space: PortfolioSpace): string {
         <small class="space-key">{{ space.space_ref.space_key }}</small>
       </header>
       <dl
-        class="space-numbers"
+        class="space-numbers metric-group"
         :aria-label="t('platform.planning.numbers')"
       >
         <div
           v-for="number in numbersOf(space)"
           :key="number.key"
-          class="space-number"
+          class="metric"
           :data-number="number.key"
         >
           <dt
-            class="number-label"
+            class="metric-label"
             data-part="label"
           >
             {{ number.label }}
           </dt>
           <dd
-            class="number-figure"
+            class="metric-value"
             data-part="figure"
           >
             {{ number.figure }}
@@ -167,6 +167,7 @@ function projectsLine(space: PortfolioSpace): string {
   <UnplacedProjects />
 </template>
 
+<style scoped src="@/shared/ui/metricGroup.css"></style>
 <style scoped>
 /* Cards of 280px at least, as many to a row as fit; never wider than the frame, where a phone's
    is narrower: at 320px a card of 280 stood in a frame of 256 and scrolled it 44px sideways. */
@@ -206,28 +207,16 @@ function projectsLine(space: PortfolioSpace): string {
 /* Four numbers in two rows of two, as a card is never wide enough for four in a row of whole
    words: a column is never narrower than its longest word, which is never broken. */
 .space-numbers {
-  display: grid;
   grid-template-columns: repeat(2, minmax(min-content, 1fr));
   gap: var(--space-2) var(--space-3);
-  margin: 0;
 }
 
-.space-number {
-  display: grid;
-  gap: var(--space-half);
-  align-content: start;
-}
-
-.number-label {
-  color: var(--color-text-muted);
-  font: var(--font-detail);
+.metric-label {
   overflow-wrap: normal;
 }
 
-.number-figure {
-  margin: 0;
+.metric-value {
   font: var(--font-section-title);
-  font-variant-numeric: tabular-nums;
 }
 
 .numbers-absent {

@@ -791,6 +791,15 @@ and only fades the end of a strip that scrolls on past it.
   so it takes the inset outside the column as other rows do: its name and its bar start on the
   heading's edge. Inset inside, every ranked name stood 8px in from its section's heading, in
   the page and in the value panel.
+- Summaries in the inspector, Analytics and the portfolio share `metricGroup.css`.
+  Each value starts under its own label. In one row, all values start at the same height
+  even when one label wraps. Test long translated labels, missing values and the occupied
+  width of each figure in the actual panel. A check for horizontal overflow alone misses
+  ragged columns and detached units.
+- Text actions that open a section or reveal further text use the flush text button at a
+  column edge. Both the hover fill and the first glyph start within the column, including
+  in a narrow panel. Long summaries may wrap. Keep a section's actions in the section
+  whose content they affect, using its own spacing.
 - A disclosure's chevron is the icon layer's `disclosure-closed` and `disclosure-open`: the
   set's chevron drawn from its square's start edge, so the square stands on the column's
   edge, the stroke starts there in both states, and the words after the square keep their
@@ -3861,7 +3870,7 @@ periods wrapping in what it leaves. Standing at that end whatever their count, i
 not a button; it takes no ground, edge or pressed state of its own, the track's ground under it
 being the periods'; it is set a size under the periods' names, in the caption size, 12px against
 their 13, in the muted ink it has elsewhere and never a lighter one; it sits on the last line's
-height against its column's end, its right edge on the right edge of the refresh under it, where
+height with an inset from the end of the track, where
 a period's name stands in the middle of its column; and assistive technology reads it as the
 freshness, outside the choice, which holds the periods alone. A small clock of the type's size
 stands before it there in every state, before a live period's mark, so the age reads as a time;

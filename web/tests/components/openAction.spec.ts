@@ -149,11 +149,14 @@ describe('what stands before any press', () => {
     )
     const wrapper = mountAction({ executor: executor(terminal, 'live') })
     await flushPromises()
-    expect(read(wrapper).shown).toBe(`${NAME} Claude Code · running`)
+    expect(read(wrapper).shown).toBe(
+      `${NAME} Claude Code · Session open · current activity unknown`,
+    )
     expect(read(wrapper).name).toContain('is running in a terminal')
     // The client and that it runs are glyphs: the button's words are its name alone.
     expect(read(wrapper).glyphs).toEqual(['client', 'live'])
-    expect(wrapper.find('[data-mark="live"] .session-sign-working').exists()).toBe(true)
+    expect(wrapper.find('[data-mark="live"] .session-sign-working').exists()).toBe(false)
+    expect(wrapper.find('[data-mark="live"] svg').exists()).toBe(true)
     expect(wrapper.get('button.open-action .open-action-words').text()).toBe(NAME)
     expect(wrapper.find('.open-action [data-mark="client"] svg').exists()).toBe(true)
     // Below the action, the hint names the client and where the session is running.
@@ -255,7 +258,9 @@ describe('what stands before any press', () => {
   it('says running in a terminal before any plan has answered', () => {
     answerPlans(new Promise(() => {}))
     const wrapper = mountAction({ executor: executor(terminal, 'live') })
-    expect(read(wrapper).shown).toBe(`${NAME} Claude Code · running`)
+    expect(read(wrapper).shown).toBe(
+      `${NAME} Claude Code · Session open · current activity unknown`,
+    )
     expect(read(wrapper).note).toBe('Claude Code · running in a terminal')
     wrapper.unmount()
   })

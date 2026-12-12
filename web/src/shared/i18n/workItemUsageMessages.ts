@@ -86,7 +86,7 @@ export const workItemUsageMessages = {
       work: 'Затраченное время',
       breakdown: 'Разбивка расходов',
       calculation: 'Как считали показатели',
-      workTree: 'Затраченное время с подзадачами',
+      workTree: 'Время с подзадачами',
       allAgents: 'Время агентов',
       cost: 'Стоимость',
       tokensLabel: 'Токены',

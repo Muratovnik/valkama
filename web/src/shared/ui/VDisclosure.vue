@@ -62,6 +62,7 @@ const chevron = computed(() => (open.value ? 'disclosure-open' : 'disclosure-clo
         <CollapsibleTrigger as-child>
           <VButton
             class="disclosure-toggle"
+            flush
             variant="text"
             size="inline"
             :aria-controls="bodyId"
@@ -102,15 +103,10 @@ const chevron = computed(() => (open.value ? 'disclosure-open' : 'disclosure-clo
   background: var(--color-disclosure-head);
 }
 
-/* Bare at rest, its chevron where the content it opens starts: the margin takes back the
-   inset the toggle's fill keeps under the pointer, and the glyph is drawn from its square's
-   edge, folded and open. */
-.disclosure-toggle {
-  margin-inline-start: calc(-1 * var(--space-fill-inset));
-}
-
 .disclosure-summary {
   display: inline-flex;
+  min-width: 0;
+  flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
   font: var(--font-disclosure);

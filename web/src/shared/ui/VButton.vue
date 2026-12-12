@@ -25,6 +25,8 @@ const props = withDefaults(
      * `--size-control-target` whatever it draws.
      */
     reach?: boolean
+    /** A text action on the leading edge of a column. Its hover fill stays inside. */
+    flush?: boolean
     /**
      * `compact` rides a dense header beside the compact controls, as
      * `SegmentedControl` and `ChoiceSelect` do. `inline` rides a line of content — a
@@ -42,6 +44,7 @@ const props = withDefaults(
     size: 'default',
     icon: false,
     reach: false,
+    flush: false,
   },
 )
 
@@ -52,7 +55,7 @@ const reaching = computed(() => props.reach || (props.icon && props.size !== 'in
 <template>
   <button
     class="button reach-box"
-    :class="[`variant-${variant}`, `size-${size}`, { 'icon-only': icon, 'reach': reaching }]"
+    :class="[`variant-${variant}`, `size-${size}`, { 'icon-only': icon, 'reach': reaching, flush }]"
     :type="type"
     :disabled="disabled"
   >
@@ -185,6 +188,16 @@ const reaching = computed(() => props.reach || (props.icon && props.size !== 'in
     min-height: var(--size-control-inline);
     padding: 0 var(--space-fill-inset);
     font-size: var(--font-size-dense);
+  }
+
+  &.variant-text.flush {
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 100%;
+    padding-inline-start: 0;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   /* Square at whichever height the size gives it, so an icon sits centred

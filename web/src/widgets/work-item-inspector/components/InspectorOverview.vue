@@ -334,7 +334,9 @@ defineExpose({
       @read-questions="readQuestions"
       @refresh="emit('refresh')"
       @resume="(stateKey) => emit('resume', stateKey)"
-    />
+    >
+      <template #executor><slot name="executor" /></template>
+    </InspectorDiscussion>
   </div>
 </template>
 

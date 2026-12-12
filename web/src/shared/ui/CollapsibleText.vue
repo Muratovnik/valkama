@@ -147,6 +147,7 @@ const toggleLabel = computed(() =>
     <VButton
       v-if="overflowing"
       class="collapsible-toggle"
+      flush
       size="inline"
       variant="text"
       :aria-expanded="expanded"
@@ -187,10 +188,8 @@ const toggleLabel = computed(() =>
    and not the ghost's fill its actions wear. Under a thread's root it stood as a third chip
    of one height and one fill beside Reply and Resolve and Show more replies, and nothing said
    which of them changed the thread. Bare at rest, its words start where the text starts, so
-   it reads as the text's own end: the margin takes back the inset its fill keeps under the
-   pointer. */
+   it reads as the text's own end. */
 .collapsible-toggle {
   justify-self: start;
-  margin-inline-start: calc(-1 * var(--space-fill-inset));
 }
 </style>

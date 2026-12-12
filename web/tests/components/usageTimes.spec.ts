@@ -19,13 +19,12 @@ afterEach(() => {
 
 const words = (text: string) => text.replaceAll(/\s+/gu, ' ').trim()
 
-/** Each fact of the card's line by its key: its label, if it has one, and its figure. */
+/** Each reading has both a label and a figure. */
 const facts = (line: VueWrapper) =>
   Object.fromEntries(
     line.findAll('[data-fact]').map((fact) => {
-      const label = fact.find('.usage-fact-label')
-      const said = label.exists() ? words(label.text()) : ''
-      return [fact.attributes('data-fact'), [said, words(fact.text()).slice(said.length).trim()]]
+      const label = words(fact.get('.metric-label').text())
+      return [fact.attributes('data-fact'), [label, words(fact.get('.metric-value').text())]]
     }),
   )
 
@@ -36,6 +35,8 @@ describe('the two times on the card', () => {
     const said = facts(line)
     expect(said.time).toEqual(['Time spent', '7 h 38 min'])
     expect(said.agents).toEqual(['Agent time', '11 h 14 min'])
+    expect(said.tokens).toEqual(['Tokens', '18.3M'])
+    expect(said.cost[0]).toBe('Cost')
     expect(Object.keys(said)).toEqual(['time', 'agents', 'cost', 'tokens'])
   })
 

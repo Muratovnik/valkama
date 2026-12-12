@@ -27,6 +27,7 @@ import { test } from './test.ts'
 
 const SIZES = [
   { lang: 'en', width: 1280, height: 800 },
+  { lang: 'ru', width: 1280, height: 844 },
   { lang: 'ru', width: 720, height: 844 },
   { lang: 'en', width: 390, height: 844 },
   { lang: 'ru', width: 390, height: 844 },

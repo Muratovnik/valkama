@@ -64,7 +64,8 @@ test('the line says the time, the estimated cost and the tokens processed anew',
     'Agent time ≈\u{A0}11\u{A0}h\u{A0}14\u{A0}min',
   )
   await expect(line(page)).toContainText('≈\u{A0}$240.67')
-  await expect(line(page)).toContainText('18.3M\u{A0}tokens')
+  await expect(line(page).locator('[data-fact="tokens"] .metric-label')).toHaveText('Tokens')
+  await expect(line(page).locator('[data-fact="tokens"] .metric-value')).toHaveText('18.3M')
   expect(asked.map((url) => url.searchParams.get('scope'))).toEqual(['item'])
   expect(asked[0].searchParams.get('id')).toBe(workItemRef.reference)
   // Named for the reader who cannot hover: the tab says the same in words.
