@@ -9,10 +9,9 @@
  *
  * In the bars, the small charts' names, the day chart's legend and the table, every name is its
  * whole pair, and the separator and the second part are inside every box that clips them. The
- * small charts' names at 1280 in English are cut, so the run holds the cut case and not only
- * names that fit. It was held at 1200 until the context composition's entry widened the rail
- * by 32px and the panel beside it narrowed: the small charts then stood fewer to a row, wider,
- * and every name at 1200 fit, where at 1280 two are cut. The bars give a pair's name a line of
+ * small charts hold the common pairs whole. A second read pairs an unusually long model with
+ * an effort, so the cut case does not depend on how many small charts fit in a row at a rail
+ * breakpoint. The bars give a pair's name a line of
  * its own, where these pairs fit; the task pairs' spec holds their cut case, with titles longer than any line. A cut name is said whole in
  * its hint, or in the table, where it is all its hint says, laid whole over itself, and each name
  * of the table, its row's control, is named by its whole pair, as a cut one is too. Each run
@@ -145,15 +144,23 @@ const hintsShort = (hints: Record<string, Awaited<ReturnType<typeof hintOfCut>>>
     .filter(([, one]) => one && !one.hint.includes(one.pair))
     .map(([where]) => where)
 
-/** The width whose small charts hold a cut name in English (the file's docstring). */
-const CUT_WIDTH = 1280
-
-/**
- * Whether the small charts hold a cut name in English at `CUT_WIDTH`, so the run holds the cut
- * case; elsewhere a name may fit or not, and nothing is held there.
- */
-const cutWhereHeld = (locale: string, width: number, measured: Record<string, Measured>) =>
-  locale !== 'en' || width !== CUT_WIDTH || (measured.multiples ?? []).some((one) => one.cut)
+test('a long model in a small chart keeps its effort and reveals the full pair', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('valkama-locale', 'en'))
+  await serve(page, ONE_LONG)
+  await openReport(page, 390, SPLIT)
+  const place = page.locator(PLACES.multiples)
+  await expect(place).toHaveCount(2)
+  await page.evaluate(() => document.fonts.ready)
+  const measured = await pairNames(page, PLACES.multiples)
+  expect(measured.map(({ words, cut, hidden }) => ({ words, cut, hidden }))).toEqual([
+    { words: `${LONG_MODEL} · high`, cut: true, hidden: 0 },
+    { words: `${SHORT_MODEL} · high`, cut: false, hidden: 0 },
+  ])
+  const hint = await hintOfCut(page, place, measured)
+  expect(hint?.hint).toContain(`${LONG_MODEL} · high`)
+})
 
 for (const locale of ['en', 'ru'] as const)
   for (const size of SIZES)
@@ -185,8 +192,7 @@ for (const locale of ['en', 'ru'] as const)
       }
       // A cut name says its whole pair in its hint.
       expect(hintsShort(hints)).toEqual([])
-      // The cut case: in English at 1280 the small charts' names are cut.
-      expect(cutWhereHeld(locale, size.width, measured)).toBe(true)
+      expect(measured.multiples.filter((one) => one.cut).map((one) => one.words)).toEqual([])
       // The table cuts none: the id stands whole, and the effort in the room kept after it.
       expect(measured.table.filter((one) => one.cut).map((one) => one.words)).toEqual([])
 

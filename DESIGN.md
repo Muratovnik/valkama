@@ -1288,7 +1288,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   at its top right, 6px past it and over it. Where the chart's frame (`data-hint-frame`, else
   the window) has no room on the right it stands mirrored on the left, where the window has no
   room over a point under it, and where neither side has room, as in a phone's narrow chart,
-  over the mark, centred. Every mark asks for the room of the widest hint, not of its own, so
+  over the mark, centred. If that box would cover the chart's own heading and the hint fits
+  below the mark, keep the same centre below the mark. Every mark asks for the room of the widest hint, not of its own, so
   along a chart the side changes once and never jumps between neighbours; a frame with that
   room on neither side gives the roomier side of the window. A point asks by its own hint's
   width; a column of nothing asks as its neighbours do. A mark's hint lets the pointer through to what it covers, which may be the next mark

@@ -54,7 +54,7 @@ import { HoverCardContent, HoverCardPortal, HoverCardRoot, VisuallyHidden } from
 import { useCutTextStops } from '@/shared/ui/cutTextStops.ts'
 import { cutTogetherOf, focusAnchorOf, focusDetailsOf } from '@/shared/ui/focusWords.ts'
 import { focusedPart, pointedPart, shownHint, useHintKind } from '@/shared/ui/hintManager.ts'
-import { EDGE, hintPlaceOf, OFFSET } from '@/shared/ui/hintPlacement.ts'
+import { clearsHeadingBelow, EDGE, hintPlaceOf, OFFSET } from '@/shared/ui/hintPlacement.ts'
 import { previewAnchorOf } from '@/shared/ui/referencePreviewAnchors.ts'
 import {
   inTooltipArea,
@@ -253,8 +253,16 @@ function measureDrawn() {
     placeAgain?.()
     return
   }
-  const { top, bottom } = now.reference.getBoundingClientRect()
-  held.value = height > Math.max(top, tallest - bottom) - OFFSET - EDGE
+  const box = now.reference.getBoundingClientRect()
+  held.value = height > Math.max(box.top, tallest - box.bottom) - OFFSET - EDGE
+  if (
+    now.side === 'top' &&
+    now.align === 'center' &&
+    now.markElement &&
+    clearsHeadingBelow(now.markElement, box, height, tallest)
+  ) {
+    place.value = { ...now, side: 'bottom' }
+  }
 }
 
 // The shown hint is measured as soon as it is drawn, before the window shows it, and again when

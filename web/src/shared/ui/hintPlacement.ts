@@ -97,6 +97,21 @@ const WIDEST_IN_ROW = 2 * WIDEST
 export const OFFSET = 6
 export const EDGE = 8
 
+/** When the sides are full, keep the chart's own heading readable if the hint fits below. */
+export function clearsHeadingBelow(
+  mark: Element,
+  { top, bottom }: Box,
+  height: number,
+  windowHeight: number,
+): boolean {
+  if (bottom + OFFSET + height > windowHeight - EDGE) return false
+  const head = mark.closest('[data-hint-frame]')?.querySelector(':scope > [data-region="head"]')
+  if (!head) return false
+  const heading = head.getBoundingClientRect()
+  const end = top - OFFSET
+  return end > heading.top && end - height < heading.bottom && bottom + OFFSET >= heading.bottom
+}
+
 /** A box in the window's coordinates, as `getBoundingClientRect` gives it. */
 export interface Box {
   bottom: number

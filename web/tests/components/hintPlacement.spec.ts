@@ -6,7 +6,12 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { hintListOf, hintPlaceOf, hintRowOf } from '@/shared/ui/hintPlacement.ts'
+import {
+  clearsHeadingBelow,
+  hintListOf,
+  hintPlaceOf,
+  hintRowOf,
+} from '@/shared/ui/hintPlacement.ts'
 
 /** Gives an element the box it would have, in the window's coordinates. */
 function at(element: Element, [left, top, width, height]: [number, number, number, number]) {
@@ -167,6 +172,22 @@ describe('a hint aside of a list', () => {
     expect(edges('.two')).toEqual({ left: 400, right: 460, top: 56 })
     // A small chart's name, its own mark.
     expect(edges('.three')).toEqual({ left: 300, right: 460, top: 80 })
+  })
+
+  it('keeps a wrapped chart heading clear when the centred hint fits below its mark', () => {
+    document.body.innerHTML = `
+      <figure data-hint-frame>
+        <div data-region="head"></div>
+        <div><span data-hint-mark></span></div>
+      </figure>`
+    at(one('[data-region="head"]'), [10, 100, 320, 52])
+    const mark = one('[data-hint-mark]')
+    const box = new DOMRect(160, 200, 3, 80)
+    expect(clearsHeadingBelow(mark, box, 54, 348)).toBe(true)
+    expect(clearsHeadingBelow(mark, box, 54, 347)).toBe(false)
+    expect(clearsHeadingBelow(mark, box, 42, 348)).toBe(false)
+    one('[data-region="head"]').remove()
+    expect(clearsHeadingBelow(mark, box, 54, 348)).toBe(false)
   })
 
   it('stands over a mark drawn with no height at its top right, as at a point on its floor', () => {
