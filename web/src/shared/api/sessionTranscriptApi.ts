@@ -61,6 +61,7 @@ async function read(
   if (target.client) params.set('client', target.client)
   if (target.agent_id) params.set('agent_id', target.agent_id)
   if (target.via) params.set('via', target.via)
+  if (!cursor || 'after' in cursor) params.set('children', '1')
   if (cursor) for (const [name, value] of Object.entries(cursor)) params.set(name, value)
   const { payload, response } = await readJsonResponse(`/api/session-transcript?${params}`, {
     cache: 'no-store',

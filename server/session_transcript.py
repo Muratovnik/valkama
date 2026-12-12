@@ -20,7 +20,17 @@ from .transcript_window import MAX_ANCESTORS, MAX_LINE, Source, StaleError, Wind
 
 _MAX_HEADER = 2 * 1024 * 1024
 _ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
-_FIELDS = {"session_id", "agent_id", "client", "before", "after", "detail", "via", "progress"}
+_FIELDS = {
+    "session_id",
+    "agent_id",
+    "client",
+    "before",
+    "after",
+    "detail",
+    "via",
+    "progress",
+    "children",
+}
 _SESSION = (
     "SELECT id, client, status, transcript_path, parent_session_id, agent_id"
     " FROM sessions WHERE id = ?"
@@ -42,6 +52,10 @@ def _query(parameters: Mapping[str, list[str]]) -> dict[str, str]:
     if "client" in fields and not _ID.fullmatch(fields["client"]):
         raise InvalidQueryError
     if len(fields.keys() & {"before", "after", "detail"}) > 1:
+        raise InvalidQueryError
+    if "children" in fields and (
+        fields["children"] != "1" or fields.keys() & {"before", "detail", "progress"}
+    ):
         raise InvalidQueryError
     if "progress" in fields and (
         fields["progress"] != "tools"
@@ -259,7 +273,8 @@ def read(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> tuple
             if "detail" in fields:
                 return 200, window.detail(fields["detail"])
             page = window.page(fields.get("before", ""), fields.get("after", ""))
-            if "before" not in fields:
+            # Tabs opened before an upgrade validate the page against a closed schema.
+            if "children" in fields:
                 page["children"] = _children(conn, verified)
             return 200, page
     except StaleError:

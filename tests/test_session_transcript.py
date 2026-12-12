@@ -358,8 +358,13 @@ class TranscriptTests(unittest.TestCase):
         self.conn.execute("UPDATE sessions SET agent_id='wrong' WHERE id=?", (conflicting,))
         self.conn.execute("UPDATE sessions SET label='Check copy' WHERE id=?", (one,))
         before = self.conn.total_changes
+        self.assertNotIn("children", self.read())
+        with self.assertRaises(session_transcript.InvalidQueryError):
+            self.read(children="all")
+        with self.assertRaises(session_transcript.InvalidQueryError):
+            self.read(children="1", before="earlier")
         with mock.patch("server.session_transcript.open", wraps=open) as opener:
-            page = self.read()
+            page = self.read(children="1")
         opener.assert_called_once_with(str(self.path), "rb")
         self.assertEqual(before, self.conn.total_changes)
         children = {c["target"]["agent_id"]: c for c in page["children"]}
@@ -373,7 +378,8 @@ class TranscriptTests(unittest.TestCase):
         self.conn.execute(
             "UPDATE sessions SET status='ended', ended_at='2026-11-01T10:32:10Z' WHERE id=?", (one,)
         )
-        changed = self.read(after=page["after"])
+        self.assertNotIn("children", self.read(after=page["after"]))
+        changed = self.read(after=page["after"], children="1")
         self.assertEqual([], changed["entries"])
         ended = [c["target"]["agent_id"] for c in changed["children"] if c["ended_at"]]
         self.assertEqual(["worker"], ended)

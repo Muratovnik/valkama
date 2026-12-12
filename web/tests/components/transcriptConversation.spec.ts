@@ -123,6 +123,9 @@ it('preserves the reader position across earlier pages and new entries and clear
     expect(
       get.mock.calls.map(([url]) => new URL(url, 'http://localhost').searchParams.get('after')),
     ).toEqual([null, null, 'head'])
+    expect(
+      get.mock.calls.map(([url]) => new URL(url, 'http://localhost').searchParams.get('children')),
+    ).toEqual(['1', null, '1'])
     feed.scrollTop = 0
     await wrapper.get('[role="region"]').trigger('scroll')
     const priorRead = get.mock.calls.at(-1)?.[1]?.signal
