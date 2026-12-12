@@ -614,11 +614,11 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
   display: grid;
   flex: 1 1 auto;
   min-height: 0;
-}
 
-.workspace-stage.with-board-matches {
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: var(--space-2);
+  &.with-board-matches {
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: var(--space-2);
+  }
 }
 
 .board-matches {
