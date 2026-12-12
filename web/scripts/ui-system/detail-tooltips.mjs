@@ -91,10 +91,6 @@ export const DETAIL_TOOLTIPS = new Map([
     'where a chosen colour is kept, which the swatch does not say; it stood as a paragraph over the group',
   ],
   [
-    `pages/settings/components/SettingsOpening.vue <small> v-tooltip.detail="t('open.settings.lastPlaceHint')"`,
-    'which place «the place» is, the last one a session was open in; it stood as a paragraph over the group',
-  ],
-  [
     'pages/volumes/components/VolumesCommits.vue <td> v-tooltip.detail="row.sessionWhole"',
     'the whole session id, of which the row prints the start',
   ],

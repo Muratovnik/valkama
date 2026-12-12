@@ -69,8 +69,10 @@ describe('SettingsGeneral opening sessions and files', () => {
     expect(heads.length).toBeGreaterThan(0)
     for (const head of heads) expect(head.said).toBe(head.heading)
     expect(wrapper.findAll('.settings-opening-fallback').map((hint) => hint.text())).toEqual(
-      new Array(2).fill(
-        'Used with the last-client rule if there is no recorded client or it cannot open the session.',
+      Array.from(
+        { length: 2 },
+        () =>
+          'Used with the last-client rule if there is no recorded client or it cannot open the session.',
       ),
     )
     expect(values(wrapper, `Claude Code: ${FALLBACK}`)).toEqual([
