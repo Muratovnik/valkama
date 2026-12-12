@@ -150,7 +150,7 @@ test('the rail’s list stands on one grid at 1280', async ({ page }) => {
   await page.locator('.nav-tree-fold').first().click()
   expect(await nothingRinged(page, '.nav-work-list')).toEqual([])
   await page.keyboard.press('Shift+Tab')
-  const search = page.getByRole('searchbox', { name: 'Find a task or session' })
+  const search = page.getByRole('searchbox', { name: 'Filter the live queue' })
   await expect(search).toBeFocused()
   const field = await search.getAttribute('class')
   await expect.poll(() => nothingRinged(page, '.nav-work-list')).toEqual([field])
@@ -224,7 +224,7 @@ test('a phone opens the list in a panel over the page, with a finger’s rows an
   // Measured where it comes to rest: it slides in from the rail's edge.
   await settled(panel)
   await titleOwnsTheLine(liveRow(page, 'MAIN-12', '.side-panel-body'))
-  const search = panel.getByRole('searchbox', { name: 'Find a task or session' })
+  const search = panel.getByRole('searchbox', { name: 'Filter the live queue' })
   await search.fill('Notes for the owner')
   await expect(liveRow(page, 'MAIN-20', '.side-panel-body')).toBeVisible()
   await page.keyboard.press('Escape')

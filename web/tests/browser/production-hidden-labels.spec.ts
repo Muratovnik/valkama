@@ -1,15 +1,9 @@
 /**
- * A label hidden whole is not a cut text, in the built app. Where a narrow window leaves the rail
- * its icons alone and the board's action its sign, their labels stay in the page for a reader and
- * are hidden from sight; the hint of such a control names it beside it, as an icon's name does,
- * and none of its words are laid over it. At a wide window the same labels stand whole and the
- * controls show no hint.
+ * The board's Create button shows a hint beside its sign on a narrow window. The navigation menu
+ * keeps its labels visible at that width, and on a wide window the same labels appear in the rail.
  *
  * The whole of a cut text is laid from the first letter of its words on screen. A hidden label
- * has none: laid from the pixel its box keeps, the words of the rail's «Work» stood over the
- * icon in a block 33px wide that broke the word in the middle of its letters, and «New work» was
- * laid from the «+» sign before it. Every cut text on the board is pointed at besides, and the
- * whole words of each one laid start on a letter of its words a reader sees.
+ * has none. The sweep checks that the full text starts at the first visible letter when it appears.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -25,7 +19,7 @@ interface Box {
   top: number
 }
 
-/** The rail's controls whose labels the narrow window hides, with the label each holds. */
+/** The controls shared by the desktop rail and the navigation menu. */
 const RAIL = [
   { control: '.nav-item.module-planning', label: '.nav-item-label' },
   { control: 'button.work-action', label: '.action-label' },
@@ -165,31 +159,22 @@ async function openAt(page: Page, width: number) {
   await openBoard(page)
 }
 
-test.describe('at 360px, where the rail is its icons and the action its sign', () => {
+test.describe('at 360px, with the navigation menu and compact Create button', () => {
   test.beforeEach(async ({ page }) => {
     await openAt(page, 360)
   })
 
-  test('a control whose label is hidden names itself beside it, and lays no words over it', async ({
-    page,
-  }) => {
-    const rail = await boxOf(page.locator('.app-nav-shell'))
-    for (const control of RAIL) {
-      const { own, shown } = await hiddenHint(page, control)
-      // Beside the rail, past its edge, level with its row.
-      expect(shown.left, `${control.control}: past the rail`).toBeGreaterThanOrEqual(rail.right)
-      expect(Math.abs(shown.top - own.top), `${control.control}: level with its row`).toBeLessThan(
-        2,
-      )
-    }
-    // A name stands under its icon.
+  test('Create names itself beneath its icon and lays no words over it', async ({ page }) => {
     const { own, shown } = await hiddenHint(page, ACTION, CREATE_HINT)
     expect(shown.top, `${ACTION.control}: under it`).toBeGreaterThanOrEqual(own.bottom)
   })
 
-  test('the whole words of a cut text start on a letter of its words a reader sees', async ({
-    page,
-  }) => {
+  test('the navigation menu visibly labels its destinations', async ({ page }) => {
+    await page.getByRole('button', { name: 'Product areas' }).click()
+    const menu = page.getByRole('dialog', { name: 'Product areas' })
+    for (const { control, label } of RAIL) {
+      await expect(menu.locator(control).first().locator(label)).toBeVisible()
+    }
     const swept = await sweepCut(page)
     expect(swept.kinds).toEqual(expect.arrayContaining(['nav-item', 'work-action']))
     expect(swept.wrong).toEqual([])
