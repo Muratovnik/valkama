@@ -44,7 +44,7 @@ commands = [
     "node web/node_modules/vue-tsc/bin/vue-tsc.js -b",
 ]
 except = ["--help", "-h", "--version", "-v", "--dry", "--clean"]
-seed = { cores = 2.0, memory_gb = 2.5 }
+seed = { cores = 2.0, memory_gb = 4.0 }
 
 # Hook-only: `npm run test:browser:allowed` with no `--specs`, `--project` or `--list`,
 # the whole browser suite. The runner leases its selected workload separately.

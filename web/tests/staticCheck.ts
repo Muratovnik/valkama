@@ -1,16 +1,28 @@
 import { fileURLToPath } from 'node:url'
 
+import eslintPackage from 'eslint/package.json' with { type: 'json' }
+import vueTscPackage from 'vue-tsc/package.json' with { type: 'json' }
+
 import { lockAvailable, lockedCommand, spawnInherited } from './heavyLock.ts'
 
 const tools = {
-  'eslint': { cli: 'eslint/bin/eslint.js', kind: 'web-eslint' },
-  'vue-tsc': { cli: 'vue-tsc/bin/vue-tsc.js', kind: 'web-vue-tsc' },
+  'eslint': {
+    bin: eslintPackage.bin.eslint,
+    manifest: 'eslint/package.json',
+    kind: 'web-eslint',
+  },
+  'vue-tsc': {
+    bin: vueTscPackage.bin['vue-tsc'],
+    manifest: 'vue-tsc/package.json',
+    kind: 'web-vue-tsc',
+  },
 } as const
 
 type Tool = keyof typeof tools
 
 function command(tool: Tool, args: readonly string[]): string[] {
-  const cli = fileURLToPath(new URL(`../node_modules/${tools[tool].cli}`, import.meta.url))
+  const { bin, manifest } = tools[tool]
+  const cli = fileURLToPath(new URL(bin, import.meta.resolve(manifest)))
   return [process.execPath, cli, ...args]
 }
 
