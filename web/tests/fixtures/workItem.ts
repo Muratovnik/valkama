@@ -85,7 +85,7 @@ export function getButton(wrapper: VueWrapper, text: string) {
 }
 
 /** Turn the chain section to one of its readings, Contents or Chain, and wait for its read. */
-export async function chooseScope(wrapper: VueWrapper, name: 'Chain' | 'Contents') {
+export async function chooseScope(wrapper: VueWrapper, name: 'With discoveries' | 'Contents') {
   const option = wrapper.findAll('.chain-scope button').find((entry) => entry.text() === name)
   if (option === undefined) throw new Error(`Missing reading: ${name}`)
   await option.trigger('click')

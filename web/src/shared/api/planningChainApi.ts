@@ -139,6 +139,7 @@ const edgeSchema = strictObject({
   to: boundedText(UUID, 36),
   kind: enumField(['blocks', 'discovered-from'] as const),
   reference: reference().optional(),
+  title: title().optional(),
   ...linkEndState,
 }).refine(...linkEndStateSaid)
 
@@ -203,7 +204,12 @@ export async function fetchWorkItemChain(
   scope: ChainScope,
   signal?: AbortSignal,
 ): Promise<WorkItemChain> {
-  const parameters = new URLSearchParams({ id, scope, member_reasons: 'true' })
+  const parameters = new URLSearchParams({
+    id,
+    scope,
+    member_reasons: 'true',
+    blocker_titles: 'true',
+  })
   const { response, payload } = await readJsonResponse(
     `/api/planning/work-item/chain?${parameters}`,
     { signal },

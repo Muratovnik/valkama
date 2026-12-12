@@ -14,7 +14,7 @@ export const workItemChainMessages = {
       },
       scopeLabel: 'What the chain covers',
       scopeTree: 'Contents',
-      scopeChain: 'Chain',
+      scopeChain: 'With discoveries',
       showOnGraph: 'Show on graph',
       onGraph: 'On graph',
       details: 'Chart and pace',
@@ -23,6 +23,7 @@ export const workItemChainMessages = {
       refreshFailed: 'The chain could not be refreshed; this is the last answer.',
       // Contents: a goal's or a stage's work as a tree, with how much of it stands where.
       contents: {
+        total: 'Child work items',
         loadFailed: 'The contents could not be read.',
         refreshFailed: 'The contents could not be refreshed; this is the last answer.',
         byState: 'By state',
@@ -35,7 +36,7 @@ export const workItemChainMessages = {
         holder: 'Held by',
       },
       stat: {
-        total: 'Under the root',
+        total: 'Child and discovered work items',
         open: 'Open',
         noneOpen: 'Nothing open',
         workable: 'Workable',
@@ -107,7 +108,7 @@ export const workItemChainMessages = {
       },
       scopeLabel: 'Что охватывает цепочка',
       scopeTree: 'Состав',
-      scopeChain: 'Цепочка',
+      scopeChain: 'С находками',
       showOnGraph: 'Показать на графе',
       onGraph: 'На графе',
       details: 'График и темп',
@@ -115,6 +116,7 @@ export const workItemChainMessages = {
       primaryOnly: 'Цепочка доступна только для элементов основного хранилища.',
       refreshFailed: 'Не удалось обновить цепочку; показан последний ответ.',
       contents: {
+        total: 'Дочерние задачи',
         loadFailed: 'Не удалось прочитать состав.',
         refreshFailed: 'Не удалось обновить состав; показан последний ответ.',
         byState: 'По состояниям',
@@ -127,7 +129,7 @@ export const workItemChainMessages = {
         holder: 'Исполнитель',
       },
       stat: {
-        total: 'Под корнем',
+        total: 'Дочерние и найденные задачи',
         open: 'Открыто',
         noneOpen: 'Открытых нет',
         workable: 'Можно брать',

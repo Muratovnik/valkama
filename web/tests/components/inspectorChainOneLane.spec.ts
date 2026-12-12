@@ -46,7 +46,7 @@ async function openWith(...answers: Response[]) {
 /** The goal opens on its contents; these are readings of what its work grew into. */
 async function openChainWith(...answers: Response[]) {
   const wrapper = await openWith(...answers)
-  await chooseScope(wrapper, 'Chain')
+  await chooseScope(wrapper, 'With discoveries')
   return wrapper
 }
 

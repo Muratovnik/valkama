@@ -65,6 +65,9 @@ const usage = computed(() => {
   return answer && saysAnything({ ...answer, seconds: answer.agent_seconds }) ? answer : null
 })
 const recorded = computed(() => read?.usage.value)
+const sessionsLabel = computed(() =>
+  t(usage.value?.scope === 'tree' ? 'workItem.usage.sessionsTree' : 'workItem.usage.sessions'),
+)
 const mcpDimension = computed<'work_item' | undefined>(() =>
   recorded.value?.scope === 'item' ? 'work_item' : undefined,
 )
@@ -240,10 +243,15 @@ const breakdownTitle = computed(() =>
     <p class="work-usage-figures">
       <WhyWords
         class="work-usage-figure"
-        :text="`${t('workItem.usage.sessions')} ${usage.sessions}`"
-        :why="t('workItem.usage.sessionsNote')"
-        >{{ t('workItem.usage.sessions') }}
-        <span class="work-usage-value">{{ usage.sessions }}</span></WhyWords
+        :text="`${sessionsLabel} ${usage.sessions}`"
+        :why="
+          t(
+            usage.scope === 'tree'
+              ? 'workItem.usage.sessionsTreeNote'
+              : 'workItem.usage.sessionsNote',
+          )
+        "
+        >{{ sessionsLabel }} <span class="work-usage-value">{{ usage.sessions }}</span></WhyWords
       >
     </p>
     <ScreenLink

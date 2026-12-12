@@ -2641,19 +2641,22 @@ sessions, memory records and links.
 A card's chain is a tab of its own, «Цепочка», in the order Обзор · Агенты · Цепочка ·
 Исполнение · Память · Связи · Системные события, of which a card shows those it offers.
 The card offers it only where there is a chain — an item with children, or one work was
-discovered from — and for an item with no children only once the chain read has said so;
-a card on the tab whose next read finds no chain steps back to «Обзор». The chain stood in
+discovered from. A failed read also offers the tab with a local retry.
+A card on the tab whose next read successfully finds no chain steps back to «Обзор». The chain stood in
 «Связи» before, after the links and references, as a relation of the item, which put it
 under every link of a goal; the map and its hundreds of rows had held Overview's first
 screen between the next step and the description before that. The tab names it, so it has
-no heading of its own: it opens on its «Состав | Цепочка» switch and «На графе», and Back from
+no heading of its own: it opens on its «Состав | С находками» switch and «На графе», and Back from
 the graph opens the card on this tab. A goal or a stage opens on «Состав», what it holds,
-and a task on «Цепочка», what grew from it: a task holds no work. The switch stands only
+and a task on «С находками», what grew from it. The switch stands only
 where the two answer differently, by the counts the chain read gives for both scopes: where
 the work grew nothing past the root's children the two are one list, and a task with no
 children has no contents to read. A goal or a stage with no children keeps it, since it
 opens on its empty contents and the switch is its one way to its chain. The reader's choice
-holds while the card is open and comes back with it by Back. An item of an attached store
+holds while the card is open and comes back with it by Back. While a different scope is
+loading or has failed, the switch stays visible and the previous scope's data and graph
+action are hidden. A failed refresh of the current scope keeps its last successful answer.
+An item of an attached store
 has the tab only where it has children, and there it says that its chain is read in the
 primary store.
 «Состав» says first how much of the work under the root stands in each state, the chain

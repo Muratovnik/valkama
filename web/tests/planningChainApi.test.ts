@@ -27,6 +27,7 @@ describe('the chain read', () => {
       id: 'MAIN-384',
       scope: 'tree',
       member_reasons: 'true',
+      blocker_titles: 'true',
     })
     expect(chain.total).toBe(616)
     expect(chain.members).toHaveLength(616)

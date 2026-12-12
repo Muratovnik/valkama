@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
+import { isSymmetricLink } from '@/entities/work-item/utils/linkDirection.ts'
 
 import { createWorkItem, linkWorkItems } from '@/shared/api/planningApi.ts'
 import { LINK_KINDS } from '@/shared/api/planningModel.ts'
@@ -59,7 +60,7 @@ const eligible = computed(() =>
         (link) =>
           link.work_item_id === candidate.work_item_id &&
           link.kind === kind.value &&
-          link.direction === direction.value,
+          (isSymmetricLink(link.kind) || link.direction === direction.value),
       ),
   ),
 )
@@ -74,7 +75,7 @@ const ready = computed(
 )
 const hasQuery = computed(() => Boolean(query.value.trim()))
 const submitLabel = computed(() => {
-  if (created.value) return t('workItem.related.retryLink')
+  if (created.value && !busy.value) return t('workItem.related.retryLink')
   if (mode.value === 'new') return t('workItem.related.createLink')
   return t('workItem.linkAdd')
 })
@@ -135,7 +136,7 @@ async function submit() {
   if (!ready.value) return
   const sourceId = props.item.work_item_id
   const relationKind = kind.value
-  const relationDirection = direction.value
+  const incoming = !isSymmetricLink(relationKind) && direction.value === 'incoming'
   busy.value = true
   error.value = ''
   try {
@@ -149,8 +150,8 @@ async function submit() {
     const otherId = created.value?.work_item_id ?? selected.value?.work_item_id
     if (!otherId || !props.writable) return
     await linkWorkItems({
-      id: relationDirection === 'incoming' ? otherId : sourceId,
-      other: relationDirection === 'incoming' ? sourceId : otherId,
+      id: incoming ? otherId : sourceId,
+      other: incoming ? sourceId : otherId,
       kind: relationKind,
     })
     created.value = null
@@ -190,6 +191,7 @@ function close() {
         :disabled="frozen"
       />
       <ChoiceSelect
+        v-if="!isSymmetricLink(kind)"
         v-model="direction"
         :options="directionOptions"
         :label="t('workItem.related.direction')"
@@ -207,11 +209,17 @@ function close() {
         class="picker-note"
         role="status"
       >
-        {{ t('workItem.related.partial', { reference: created.reference }) }}
+        {{
+          t(busy ? 'workItem.related.linking' : 'workItem.related.partial', {
+            reference: created.reference,
+          })
+        }}
       </p>
-      <VButton @click="emit('open', created.reference)">{{
-        t('workItem.related.openCreated', { reference: created.reference })
-      }}</VButton>
+      <VButton
+        v-if="!busy"
+        @click="emit('open', created.reference)"
+        >{{ t('workItem.related.openCreated', { reference: created.reference }) }}</VButton
+      >
     </template>
     <VTextInput
       v-else-if="mode === 'new'"

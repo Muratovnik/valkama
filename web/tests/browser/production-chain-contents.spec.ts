@@ -176,7 +176,7 @@ for (const width of [1280, 390]) {
     })
 
     // The toggle turns to the chain, which draws its map, and back.
-    await section.getByRole('radio', { name: 'Chain' }).click()
+    await section.getByRole('radio', { name: 'With discoveries' }).click()
     await expect(section.locator('.branch-map')).toBeVisible()
     await expect(tree).toHaveCount(0)
     await section.getByRole('radio', { name: 'Contents' }).click()

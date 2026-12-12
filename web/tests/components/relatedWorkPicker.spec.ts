@@ -15,6 +15,7 @@ import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 
 import { workItem } from '../browser/planningFixtures.ts'
+import { deferred } from '../fixtures/workItem.ts'
 
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
@@ -39,18 +40,23 @@ const dialogStub = {
   template:
     '<form @submit.prevent="$emit(\'submit\')"><slot/><p role="alert">{{ error }}</p><slot name="footer"/></form>',
 }
-const i18n = () =>
-  createI18n({ legacy: false, locale: 'en', messages, missingWarn: false, fallbackWarn: false })
-function picker(direction: 'incoming' | 'outgoing' = 'outgoing') {
+const i18n = (locale = 'en') =>
+  createI18n({ legacy: false, locale, messages, missingWarn: false, fallbackWarn: false })
+function picker(
+  direction: 'incoming' | 'outgoing' = 'outgoing',
+  item = data(),
+  initialKind: (typeof item.links)[number]['kind'] = 'blocks',
+  locale = 'en',
+) {
   return mount(RelatedWorkPicker, {
     props: {
-      item: data(),
+      item,
       open: true,
       writable: true,
-      initialKind: 'blocks',
+      initialKind,
       initialDirection: direction,
     },
-    global: { plugins: [i18n()], stubs: { DialogFrame: dialogStub } },
+    global: { plugins: [i18n(locale)], stubs: { DialogFrame: dialogStub } },
   })
 }
 async function search(wrapper: ReturnType<typeof picker>, text = 'Candidate') {
@@ -121,6 +127,52 @@ describe('related task picker', () => {
     const wrapper = picker('outgoing')
     await search(wrapper)
     expect(wrapper.findAll('input[type="radio"]')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('excludes the inverse of an existing symmetric link but keeps another candidate', async () => {
+    const item = data()
+    item.links = [{ ...item.links[0], kind: 'relates-to', direction: 'incoming' }]
+    vi.mocked(searchPlanningWorkItems).mockResolvedValue([
+      { ...candidate(2), work_item_id: item.links[0].work_item_id },
+      candidate(3),
+    ])
+    const wrapper = picker('outgoing', item, 'relates-to')
+    await search(wrapper)
+    expect(wrapper.findAll('input[type="radio"]')).toHaveLength(1)
+    expect(wrapper.text()).toContain('Candidate 3')
+    expect(wrapper.text()).not.toContain('Candidate 2')
+    expect(wrapper.text()).not.toContain('Direction')
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['en', 'Created MAIN-7. Linking it to this task…', 'linking failed', 'Open MAIN-7'],
+    [
+      'ru',
+      'Задача MAIN-7 создана. Устанавливаем связь…',
+      'связать её не удалось',
+      'Открыть MAIN-7',
+    ],
+  ])('shows a pending link before a failed link in %s', async (locale, pending, failed, open) => {
+    const wrapper = picker('outgoing', data(), 'blocks', locale)
+    const link = deferred<void>()
+    vi.mocked(createWorkItem).mockResolvedValue({
+      ...data(),
+      work_item_id: candidate(7).work_item_id,
+      reference: 'MAIN-7',
+    })
+    vi.mocked(linkWorkItems).mockReturnValue(link.promise)
+    await modeNew(wrapper)
+    await wrapper.get('input[type="text"]').setValue('New milestone')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[role="status"]').text()).toBe(pending)
+    expect(wrapper.text()).not.toContain(open)
+    link.reject(new Error('Unavailable'))
+    await flushPromises()
+    expect(wrapper.get('[role="status"]').text()).toContain(failed)
+    expect(wrapper.text()).toContain(open)
     wrapper.unmount()
   })
 

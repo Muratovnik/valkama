@@ -117,6 +117,7 @@ export async function fetchHistoryEvent(
   const { payload, response } = await readJsonResponse(`/api/planning/work-item?${params}`, {
     signal,
   })
+  if (response.status === 404) return null
   const result = z
     .object({
       work_item: z.object({
@@ -125,7 +126,7 @@ export async function fetchHistoryEvent(
       }),
     })
     .safeParse(payload)
-  if (!response.ok || !result.success) throw new Error('Exact event is unavailable')
+  if (!response.ok || !result.success) throw new Error('Could not read the exact event')
   const { event_id: eventId, ...event } = result.data.work_item.events[0]
   if (eventId !== id) throw new Error('Unexpected history event')
   return eventSchema.parse(event)

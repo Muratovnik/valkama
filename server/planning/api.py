@@ -154,7 +154,7 @@ def error_response(error: BaseException) -> tuple[int, dict]:
         return error.status, {"error": {"code": error.code, "message": str(error)}}
     if isinstance(error, watches.WatchRefusedError):
         return error.status, {"error": {"code": error.code, "message": str(error)}}
-    if isinstance(error, model.WorkItemNotFoundError):
+    if isinstance(error, (model.WorkItemNotFoundError, model.WorkItemEventNotFoundError)):
         return 404, {"error": {"code": "not_found", "message": str(error)}}
     if isinstance(error, model.CancelListError):
         # Before the guard it is a kind of: its body is the list the caller confirms.
@@ -535,6 +535,7 @@ def _chain(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dic
             _required(parameters, "id"),
             "chain" if scope is None else scope,
             member_reasons=_switch(parameters, "member_reasons"),
+            blocker_titles=_switch(parameters, "blocker_titles"),
         ),
     }
 

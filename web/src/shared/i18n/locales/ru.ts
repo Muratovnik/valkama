@@ -758,6 +758,7 @@ export const ru = {
       title: 'Название задачи',
       createLink: 'Создать и связать',
       retryLink: 'Повторить связывание',
+      linking: 'Задача {reference} создана. Устанавливаем связь…',
       partial: 'Задача {reference} создана, но связать её не удалось. Повторите связывание.',
       openCreated: 'Открыть {reference}',
       selected: 'Выбрана: {reference}',

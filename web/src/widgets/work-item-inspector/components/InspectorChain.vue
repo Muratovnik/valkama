@@ -6,7 +6,7 @@
  *
  * It is the card's Chain tab, which the card offers only where a chain is
  * certain: an item with children, one whose read found work discovered from it,
- * or a card Back returned to this tab. So the section holds its place while the
+ * a failed read that can be retried, or a card Back returned to this tab. So the section holds its place while the
  * chain loads, and an ordinary task, offered no tab, flashes no empty section.
  * The tab names the section, so it opens on its actions, not on a heading that
  * would say «Chain» a second time under «Chain».
@@ -16,11 +16,10 @@
  * of an item with children says where its chain can be read instead of leaving
  * the reader to wonder why there is none.
  *
- * It reads in two ways, the Contents and the Chain switch. Contents is the work under the
- * root, as the tree of rows with its counts by state (`ChainContents`); Chain is what the work
- * grew into, as the branch map and the members by where they stand. The figures and the pace
- * stand in both. A goal or a stage opens on Contents and a task on Chain, which the card's read
- * decides (`useWorkItemChain`); the switch stands where the two would answer differently.
+ * Contents is the work under the root, in a tree with counts by state (`ChainContents`).
+ * With discoveries adds the work that grew from it, in the branch map and member groups.
+ * A goal or stage opens on Contents and a task on With discoveries. The switch is offered
+ * where the two scopes contain different work.
  */
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -48,6 +47,7 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{
   chain: WorkItemChain | null
   failed: boolean
+  lastRoot?: WorkItemChain['root'] | null
   loading: boolean
   /** The chain read reaches this item: it is in the primary store, not an attached one. */
   readable: boolean
@@ -100,7 +100,7 @@ const scopes = computed(() => [
  * Contents, which says so, beside the work found from it.
  */
 const twoScopes = computed(() => {
-  const root = props.chain?.root
+  const root = props.chain?.root ?? props.lastRoot
   if (!root) return false
   const { chain, tree } = root.totals
   return tree !== chain && (tree > 0 || WORK_ITEM_TREE.isContainer(root))
@@ -183,7 +183,11 @@ const stats = computed<{ key: string; label: string; value: number | null; note?
   () => {
     const chain = props.chain
     if (!chain) return []
-    const total = { key: 'total', label: t('workItem.chain.stat.total'), value: chain.total }
+    const total = {
+      key: 'total',
+      label: t(contents.value ? 'workItem.chain.contents.total' : 'workItem.chain.stat.total'),
+      value: chain.total,
+    }
     if (chain.open === 0)
       return [total, { key: 'none', label: t('workItem.chain.stat.noneOpen'), value: null }]
     const open = { key: 'open', label: t('workItem.chain.stat.open'), value: chain.open }
@@ -252,7 +256,7 @@ defineExpose({ restore, reveal, view })
          beside the board's «Chain MAIN-1 · 307», which counts the root as well,
          and in Contents scope it named a third population. -->
     <div
-      v-if="chain && !firstHeld"
+      v-if="twoScopes || (chain && !firstHeld)"
       class="chain-actions"
     >
       <SegmentedControl
@@ -265,6 +269,7 @@ defineExpose({ restore, reveal, view })
         @update:model-value="(next) => emit('scope', next)"
       />
       <VButton
+        v-if="chain && !firstHeld"
         variant="ghost"
         size="compact"
         :aria-label="t('workItem.chain.showOnGraph')"
