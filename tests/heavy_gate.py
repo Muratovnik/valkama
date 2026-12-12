@@ -349,6 +349,20 @@ def _resolved(command: Sequence[str]) -> list[str] | None:
     return [program, *command[1:]]
 
 
+def _run_child(
+    kind: str, words: Sequence[str], environment: Mapping[str, str], say: Callable[[str], None]
+) -> int:
+    if os.name == "nt" and kind in {"browser-suite", "browser-targeted"}:
+        if TYPE_CHECKING or __package__:
+            from tests import browser_clipboard
+        else:
+            import browser_clipboard
+
+        if browser_clipboard.observes(words):
+            return browser_clipboard.run(words, environment, say)
+    return subprocess.call(words, env=environment)
+
+
 def run_direct(
     kind: str,
     command: Sequence[str],
@@ -373,7 +387,7 @@ def run_direct(
     if resolved is None:
         say(f"cannot find the program {words[0]!r}")
         return EXIT_NOT_FOUND
-    return subprocess.call(resolved, env=dict(environment))
+    return _run_child(kind, resolved, dict(environment), say)
 
 
 def _located(gate: str | None, say: Callable[[str], None]) -> Gate | None:
@@ -690,7 +704,7 @@ def bridge(
             ):
                 held.close()
                 environment = {**os.environ, **legacy_lock.marker(lock)}
-                return subprocess.call(resolved, env=environment)
+                return _run_child(kind, resolved, environment, say)
         except legacy_lock.BusyError as busy:
             return _no_room(kind, busy, say)
         except legacy_lock.AbandonedError:
