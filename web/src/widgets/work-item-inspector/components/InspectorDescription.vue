@@ -31,7 +31,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
-const editing = ref(false)
+type EditSource = 'published' | 'draft'
+const editSource = ref<EditSource | null>(null)
+const editing = computed(() => editSource.value !== null)
 // Only an exact match lets a restored draft skip comparison, even after another reload.
 const revision = computed(() => String(props.item.revision))
 const compared = ref('')
@@ -47,10 +49,6 @@ function forget() {
   recovered.value = {}
   saved.forget()
 }
-function resume() {
-  draft.value = recovered.value.text ?? props.item.description
-  void edit(recovered.value.revision ?? '')
-}
 let seeded = ''
 watch(
   () => JSON.stringify([props.item.work_item_id, saved.key()]),
@@ -58,7 +56,7 @@ watch(
     recovered.value = saved.read()
     draft.value = props.item.description
     seeded = props.item.description
-    editing.value = false
+    editSource.value = null
     previewing.value = false
     mentions.forget()
   },
@@ -86,15 +84,20 @@ const editLabel = computed(() =>
 /** Edit what is written, or add the first words: the icon the action is drawn as. */
 const editGlyph = computed(() => (props.item.description ? 'edit' : 'plus'))
 /** The button that opened the editor is gone with it, so focus goes where the writing is. */
-async function edit(base: string) {
-  compared.value = base
-  editing.value = true
+async function edit(source: EditSource) {
+  if (source === 'draft') {
+    draft.value = recovered.value.text ?? props.item.description
+    compared.value = recovered.value.revision ?? ''
+  } else {
+    compared.value = revision.value
+  }
+  editSource.value = source
   await nextTick()
   editor.value?.focusAtTop()
 }
 /** The editor goes with focus inside it, and the button that opened it is back to take that. */
 function closeEditor() {
-  editing.value = false
+  editSource.value = null
   previewing.value = false
   void nextTick(() => {
     const button = opener.value?.$el as HTMLElement | undefined
@@ -121,7 +124,7 @@ function save() {
   )
 }
 function cancel() {
-  forget()
+  if (editSource.value === 'draft') forget()
   draft.value = props.item.description
   seeded = props.item.description
   mentions.forget()
@@ -153,7 +156,7 @@ const draftTitle = computed(() =>
           :size="size"
           :aria-label="editLabel"
           icon
-          @click="edit(revision)"
+          @click="edit('published')"
         >
           <VIcon :name="editGlyph" />
         </VButton>
@@ -246,7 +249,7 @@ const draftTitle = computed(() =>
       </p>
       <VButton
         size="compact"
-        @click="resume"
+        @click="edit('draft')"
         >{{ t('workItem.versions.resume') }}</VButton
       >
       <VButton

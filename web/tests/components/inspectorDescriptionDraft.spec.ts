@@ -52,6 +52,67 @@ describe('description draft recovery', () => {
     vi.mocked(updateWorkItemDescription).mockReset()
   })
 
+  it.each([
+    { path: 'without typing', change: undefined },
+    { path: 'after typing', change: 'A separate edit' },
+  ])('keeps the previous draft when a regular edit is cancelled $path', async ({ change }) => {
+    const { wrapper, saved } = recoverDescription('1')
+    await getButton(wrapper, 'Edit description').trigger('click')
+    expect(value(wrapper, 'Description')).toBe('Current text')
+    if (change !== undefined) await wrapper.get('textarea').setValue(change)
+    await getButton(wrapper, 'Cancel').trigger('click')
+
+    expect(saved.read()).toEqual({ text: 'My draft', revision: '1' })
+    expect(updateWorkItemDescription).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Current text')
+    await getButton(wrapper, 'Edit the draft').trigger('click')
+    expect(value(wrapper, 'Description')).toBe('My draft')
+    expect(getButton(wrapper, 'Save description').element.disabled).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('clears the previous draft when explicitly deleted', async () => {
+    const { wrapper, saved } = recoverDescription('1')
+    expect(wrapper.text()).toContain('My draft')
+    await getButton(wrapper, 'Delete draft').trigger('click')
+
+    expect(saved.read()).toEqual({})
+    expect(wrapper.text()).not.toContain('My draft')
+    expect(updateWorkItemDescription).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('clears the previous draft when its resumed edit is cancelled', async () => {
+    const { wrapper, saved } = recoverDescription('1')
+    await getButton(wrapper, 'Edit the draft').trigger('click')
+    expect(value(wrapper, 'Description')).toBe('My draft')
+    await wrapper.get('textarea').setValue('Revised draft')
+    await getButton(wrapper, 'Cancel').trigger('click')
+
+    expect(saved.read()).toEqual({})
+    expect(wrapper.text()).not.toContain('My draft')
+    expect(updateWorkItemDescription).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('saves a regular edit against the current revision and clears the previous draft', async () => {
+    const { wrapper, saved } = recoverDescription('1')
+    await getButton(wrapper, 'Edit description').trigger('click')
+    const editor = wrapper.get('textarea')
+    await editor.setValue('A separate edit')
+    vi.mocked(updateWorkItemDescription).mockResolvedValueOnce({ ...item, revision: 3 })
+    await editor.trigger('keydown', { key: 'Enter', ctrlKey: true })
+    await flushPromises()
+
+    expect(updateWorkItemDescription).toHaveBeenCalledExactlyOnceWith({
+      id: item.work_item_id,
+      description: 'A separate edit',
+      expected_revision: 2,
+    })
+    expect(saved.read()).toEqual({})
+    wrapper.unmount()
+  })
+
   it.each(['1', '02', 'invalid', ''])(
     'keeps restored text from revision "%s" behind the comparison until confirmed',
     async (revision) => {
