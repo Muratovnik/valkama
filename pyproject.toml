@@ -531,15 +531,14 @@ ignore_errors = true
 # green.
 [tool.coverage.run]
 branch = true
-# `tests.isolated`, `tests.commit_subjects`, `tests.heavy_gate`, `tests.legacy_lock`,
-# `tests.parallel`, `tests.run_record` and `tests.worktree` are tools that happen to
-# live beside the tests rather than tests, so they are measured like the code they
-# run beside.
+# The runner tools listed below live beside the tests. Measure their branches
+# along with the server, including Windows clipboard observation in the browser gate.
 source = [
   "server",
   "tests.isolated",
   "tests.commit_subjects",
   "tests.heavy_gate",
+  "tests.browser_clipboard",
   "tests.legacy_lock",
   "tests.parallel",
   "tests.run_record",
