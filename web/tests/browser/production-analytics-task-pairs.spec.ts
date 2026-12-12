@@ -69,6 +69,11 @@ async function openTasks(
 /** A model's name as the end of a pair. */
 const MODEL_END = / · claude-(?:opus|sonnet|fable)-5-\d$/u
 
+const NO_TASK = {
+  en: { pair: 'No task · claude-opus-5-5', detail: 'Combined total' },
+  ru: { pair: 'Без задачи · claude-opus-5-5', detail: 'Сумма по выборке' },
+} as const
+
 for (const locale of ['en', 'ru'] as const)
   for (const width of WIDTHS)
     test(`in ${locale} at ${width}, a task's pair keeps the model whole wherever it is named`, async ({
@@ -77,10 +82,19 @@ for (const locale of ['en', 'ru'] as const)
       await openTasks(page, locale, width, { split: true })
       await expect(page.locator(PLACES.bars)).toHaveCount(PAIRS)
       await expect(page.locator(PLACES.multiples)).toHaveCount(0)
+      const { pair, detail } = NO_TASK[locale]
+      const noTaskAction = page.getByRole('button', { name: pair, exact: true })
+      const noTaskRow = page
+        .locator('.spending-table')
+        .getByRole('rowheader')
+        .filter({ has: noTaskAction })
+      await expect(noTaskRow).toHaveCount(1)
+      await expect(noTaskRow.getByRole('button', { name: pair, exact: true })).toBeVisible()
+      await expect(noTaskRow.getByText(detail, { exact: true })).toBeVisible()
       const measured = {
         bars: await pairNames(page, PLACES.bars),
         legend: await pairNames(page, PLACES.legend),
-        table: await pairNames(page, PLACES.table),
+        table: await pairNames(page, PLACES.table, 'a[href], button'),
       }
       await record(info, `task pairs ${locale} ${width}`, measured)
       for (const [where, found] of Object.entries(measured)) {
