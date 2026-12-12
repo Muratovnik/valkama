@@ -687,6 +687,7 @@ export const en = {
     stopUnconfirmed:
       'The stop is not confirmed: the launch is still being watched, and you can stop it again.',
     stopRefused: 'The stop was refused: {message}',
+    historyStale: 'Could not refresh attempts. Showing the last known history.',
   },
   scope: {
     all: 'All work',

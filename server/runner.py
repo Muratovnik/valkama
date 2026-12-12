@@ -870,7 +870,7 @@ class Runner:
             )
         return out
 
-    def stop(self, reference: str) -> dict:
+    def stop(self, reference: str, *, execution_id: str | None = None) -> dict:
         """End this launch's process tree, and release the launch once it has ended.
 
         Claimed first and killed afterwards: the claim is taken under the lock, so
@@ -897,6 +897,10 @@ class Runner:
             live = self._running.get(reference)
             if live is None:
                 raise LaunchError(f"work item {reference} has no launch in this platform process")
+            if execution_id is not None and live.execution_id != execution_id:
+                raise LaunchError(
+                    f"the selected attempt is no longer the current attempt for {reference}"
+                )
             if reference in self._starting:
                 # Its launch has not recorded its start, which would come after this stop.
                 raise LaunchError(f"work item {reference} is still starting; stop it again")

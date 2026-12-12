@@ -43,8 +43,9 @@ export function useInspectorExecution(options: ExecutionOptions) {
   }
 
   /** A stop that did not end the launch is worded here too. */
-  function submitStop() {
-    void running.stop({
+  function submitStop(executionId: string) {
+    if (!options.offered()) return
+    void running.stop(executionId, {
       unconfirmed: t('execution.stopUnconfirmed'),
       refused: (message) => t('execution.stopRefused', { message }),
     })
