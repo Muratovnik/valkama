@@ -990,10 +990,11 @@ person comes first, since it is the one wait a person can end now; the rest stan
 first, an item by when it last changed (the live frame's `updated_at`) and a session by when
 it began what it does now (`since`), and two of one second stand items first, by number, then
 sessions as the frame sent them. Under them up to three rows fold the rest, each drawn only
-when it holds something and named by what it holds, in this order: «ещё N у работающих
-сессий», items held by active sessions with no detected work on those items. «ещё N давно ждут» covers items
-and sessions that have waited for over four hours; and «ещё N молчат больше суток», the items
-silent for over a day. Inside a fold the rows stand freshest first, and in «давно ждут», as in
+when it holds something. The first, «ещё N у сессий», groups items held by active sessions
+with no detected work on those items. The second, «4 ч+», gives separate counts for requests
+to a person, confirmed turn ends and rows without detected activity. The third,
+«ещё N молчат больше суток», groups the items silent for over a day.
+Inside a fold the rows stand freshest first, and in «4 ч+», as in
 the run above, a row that asks a person stands first. Each starts folded, opens in place under
 itself, and its opening is kept on the device on its own; a device that opened the quiet
 work's fold before keeps «молчат больше суток» open. Opening one moves nothing above it and
@@ -1002,7 +1003,7 @@ caption
 «Закреплённые», the pinned items not on view, by number: a pinned item on view stands with
 the work instead, once, and a pinned item that is held, waits long or is silent stands with
 the pinned. After the spaces, under the heading «Сессии вне пространств», stand the sessions
-whose folder lies under no space, with the same rows on view and their own «давно ждут».
+whose folder lies under no space, with the same rows on view and their own «4 ч+».
 «Сейчас никто не работает» stands only when no space has rows or sessions and none is
 outside, and the count on the phone's rail button is the number of rows on view, items and
 sessions. A goal, or any item the list holds only as the parent of others, is no row of
@@ -1049,9 +1050,10 @@ opens.
 A row's lead holds the sign of its session (`SessionSign`): one ring of one size and one
 stroke, 14px in the lead's column, whose inside says the state — a turning ring in the
 accent for work on the item, a question in the warning tone for a request,
-a check in the text colour for waiting, a muted paused ring for a held item
-and a faint dashed ring after a day of silence. A session's own row draws
-the same signs. A pinned
+a clock for a wait with no further evidence, a muted paused ring for a held item
+and a faint dashed ring after a day of silence. Only a confirmed turn end earns a check.
+In the rail, the session and time must match the row. A graph or tile without the
+session's turn record keeps the clock. A pinned
 item with no work and a row gone from the frame draw none. Every sign stands at one x on
 rows of one line and of two and inside the folds. The shape says the state wherever colour
 is lost, the second line and the hint say it in words, and the ring stops turning under
@@ -1602,8 +1604,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   steps from its start, flat until the next reading and never a slope between two, with steady
   use as a thin diagonal in the text ink. The share spent is a reading, final however old, so
   its fill is solid whether the window is fresh or silent, and a silent one says how long in
-  words. What the window's forecast says it reaches by the reset is not final, so both draw it
-  apart from the share spent, in the series hue of the share it continues: the bar as a hatched
+  words. The thin rail tile shows only the measured share. In a detailed chart both forms
+  draw the forecast apart from the share spent, in the hue of that share, the bar as a hatched
   tail, the line as a dashed line. On the bar it is one tail inside the
   track from the share spent to the forecast's share at the reset, 2px of ground past the fill
   and none inside the tail: a week's range to its high end, the faster pace's, its low end said
@@ -2251,12 +2253,13 @@ grouping», «By goal», «By stage» and «By project»; the list's «No groupi
 of the whole scope in one order, «By goal», its tree, and «By project»; the graph has
 none, its frames are its grouping.
 
-On the board and in the list, «Sort» offers «Queue order», «Time in state», «Updated»,
+On the board and in the list, «Sort» in the View menu opens a dialog with separate
+order and direction fields. The orders include «Queue order», «Time in state», «Updated»,
 «Created» and «Priority». The default follows the take-next queue. «Time in state»
 starts with the longest wait since a task entered its current state. Reversing the
 direction puts the shortest wait first. Tasks with no recorded entry time come last
 in both directions. «Direction» names what comes first for the selected order.
-Sorting the list from a column header also selects that column in the menu. The
+Sorting the list from a column header also selects that column in the dialog. The
 address records the order in `sort` and `desc`, omitting both for the default.
 
 «Work commands» offers bulk editing where available and opens the keyboard
@@ -2583,7 +2586,9 @@ neither a fold nor a scroll moves a column.
 A goal's or a stage's row says under its title what it spent, as its row on the Volumes page
 says it. «Spent» excludes cancelled work. «Including cancelled» appears only if time, token count
 or measurement coverage changes. Each shows agent time and the
-tokens processed anew, «—» with its hint where usage was not counted, never 0. The list reads
+tokens processed anew, «—» with its hint where usage was not counted, never 0. The list,
+card and Volumes table compare the full amounts before rounding. If compact numbers hide
+a difference, show exact token counts or the missing time units for that pair. The list reads
 those rows in one read for the goals and stages it draws, a list that draws more as it scrolls
 asking for the new ones, and a row without its figures yet, or whose read failed, has no line:
 the list never waits on them. A space of an attached store, which that read does not answer
@@ -2657,6 +2662,17 @@ commit of no known repository says git has nowhere to be asked. A hash written i
 card's text opens the same dialog where it names one commit the card carries, and is text
 where it names none or could name two. A commit is not a ref: the refs above it are
 sessions, memory records and links.
+
+Opening a memory reference reads the attached record in place. Keep its label and identifier
+visible while loading. Display returned text as plain text and mark a shortened record.
+Distinguish a missing record from an unavailable service and offer a retry where it helps.
+The Memory tab searches project documents separately. A search with no matches says what
+was searched and keeps the query available for correction.
+
+An executor question names its recipient before sending. If the executor changes, keep the
+draft and let the reader choose the new recipient explicitly. Show the pending question,
+answer or reason it ended under the same item. An accepted write alone confirms receipt by
+Valkama. Only a reply counts as an answer.
 A card's chain is a tab of its own, «Цепочка», in the order Обзор · Агенты · Цепочка ·
 Исполнение · Память · Связи · Системные события, of which a card shows those it offers.
 The card offers it only where there is a chain — an item with children, or one work was
@@ -3461,7 +3477,8 @@ task it is and the way there. There each request is a block of questions under a
 project, the task's number, which is the way to the task, and the title, that stays at the top of
 the list while any of the block is in view, over the block's own ground to its edges, and leaves
 with the block's end; what else sticks there, a review's count, stands under it, and focus never
-stays under either. The way from block to block stands in the dialog's head, on the title's line
+stays under either. When several blocks wait, the way from block to block stands in the
+dialog's head, on the title's line
 where the head is wide and on a row of its own under the way out where it is not: «Question N of
 M», where M counts the blocks still waiting and N is the one whose head stands at the top of the
 list, at the list's end the last, and two steps, to the block before and the block after. A step
@@ -3592,9 +3609,9 @@ that line, and while it scrolls it is a stop of the keyboard. A scroll of the pa
 makes still moves the answers and ends the asking. Confirming it
 sends that list's token, never the one the question was asked with, which listed the findings the
 answer cancels first; a list that changed meanwhile is refused and shown again the same way.
-Where the list holds more than one kind, tabs over it offer All and each kind it holds, each with
-how many of it wait; a kind it holds none of has no tab, and All alone would only repeat the one
-kind, so a list of one kind has none. A tab shows only its kind's questions, the answered ones
+Where the list holds more than one kind, tabs over it offer All and each kind it holds.
+The heading gives the total once. Each specific tab names its count. A single kind needs
+no tabs. A tab shows only its kind's questions, the answered ones
 put aside among them, and «Question N of M» counts what it shows. When the kind shown empties, as
 its last question is answered elsewhere, the tab goes and the list falls back to All.
 Offer sequence mode in the queue toolbar for several waiting questions.
@@ -3783,8 +3800,15 @@ not call the session ended; it only stops moving its work.
 
 The related work/session/evidence context is one grouped relationship region,
 not a decorative sequence. Execution history and native session opening stay
-inside work-item context; Memory is a typed reference there. The card's Execution
+inside work-item context. Memory is a typed reference there. The card's Execution
 tab is off by default, and a switch in Settings turns it on.
+
+Opening an item, document or commit from the conversation keeps the conversation mounted.
+Reuse the unpinned preview. Keep pinned tabs and cards with unsent changes. Readers can move
+the pane to the other side and resize the divider by pointer or keyboard. When the two panes
+no longer fit, show the selected pane and keep the other's position. Closing the preview
+returns to the same conversation. Keep addresses, session identifiers and draft text out of
+the pane's browser history entry.
 
 ### Analytics
 
@@ -3798,6 +3822,16 @@ and the work on no item whose session stands in one of its projects; a project c
 narrows it as it narrows the board, and «All spaces» reads every space of the store this
 service writes, the one store usage is counted in. The quota is each
 account's and no space's: no scope narrows it.
+
+In the environment report pair the recorded client with its environment, including in
+the legend, table, time series, selection and drill-down. Two clients using the same
+environment remain separate. A missing client stays unknown. The environment alone
+cannot identify a product. Legacy environment filters still cover all matching clients.
+
+The skill watch distinguishes a listing, a load and requests observed during use.
+Their costs can overlap. Pins are a reading aid. The project skill profile describes
+current local settings and labels uncertain availability. Its preview leaves the client
+configuration unchanged. Changing the report period affects observations alone.
 
 Show the scope of each section beside its results when it differs from the
 page selection. Timeline uses period, space and the selected references.
@@ -3943,7 +3977,9 @@ names a task, a project or a session, its chip says its dimension and «…» in
 widest chip, never the value's id, which said «Task: 00000000-0…»; any other value is named
 from its id alone, «Role: Main agent». Read again for another period, a chip keeps the name
 it had, where it said the id until the answer and put «Clear filters» on a line of its own.
-On a phone a chip that stands alone yields its room to «Clear filters» rather than wrap: the
+Above 50rem of room, a single resolved chip may use up to three quarters of the bar.
+The pending placeholder and multiple chips keep their compact width. On a phone a chip
+that stands alone yields its room to «Clear filters» rather than wrap: the
 two keep one line whatever name comes, a name the line has no room for is cut at its end with
 its hint saying it whole, as every one-line label is (Shared component grammar), and a name
 that fits has no hint; the widest chip's room, held until the first answer, is held only as far
@@ -3995,8 +4031,10 @@ quota spend and dimension reports. Ordered pause bins keep the same count scale 
 Pointing to or focusing a period legend entry outlines that series across the plot, so a
 reader can follow the same value even when neighbouring colours are close.
 
-The conversation names a tool once for an adjacent call and result with the same full pair ID.
-A separated result keeps the name. Long tool names and messages can be expanded with the
+The conversation names a tool once for a compatible adjacent call and result with a unique
+full pair ID. Ambiguous or separated results stay distinct. Consecutive tool rows in one
+minute share a visible timestamp. Each detail keeps its own time and full pair ID where
+available. Long tool names and messages can be expanded with the
 keyboard. Each input and result opens separately. Long output scrolls in a focusable area
 limited to 18 lines or 38% of the viewport height, whichever is smaller.
 
@@ -4284,9 +4322,8 @@ would end at 81% over one at 6% that ran out before its reset. The tile names it
 name, with its share, beside the section's name when it runs out where it does — a week by its
 day alone, «runs out ~Nov 24», since the rail is as wide as its entries need and the part of the
 day widened it by a fifth, which the bar's words add — and its state in words where it does not,
-and a thin `WindowBar` with
-its forecast's tail, which the bar's words and hint name «Forecast ·», since a tile has no room
-for a key. A tile with no window to name says why: no source read the work, the account in use
+and a thin `WindowBar` showing the measured share alone. Its hint and the full panel explain
+the pace and forecast. A tile with no window to name says why: no source read the work, the account in use
 has no five-hour window, the windows reset since they were read, or no reading. A source sends a
 five-hour window only for a plan that has one, so where no account's five hours stand and the
 account of the newest reading, of any window, has week readings in its current week and no

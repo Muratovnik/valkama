@@ -1523,6 +1523,18 @@ began: by its claim, by a step's claim or by the session's last claim of it.
                          "committed_at": "2026-11-20T10:31:02+03:00"}]}
 ```
 
+### Reading attached memory
+
+`GET /api/memory/record?work_item_id=<uuid>&id=<id>` reads one attached memory or lesson
+on demand. A link in prose cannot authorize this request. The primary store must still
+contain the exact item and attachment when the response is returned. The private response
+has `interface_version: "valkama-memory-api"`, `work_item_id`, `id`, plain `text` and
+`truncated`. The caller displays at most 10,000 characters, with a notice when truncated.
+Keep the response out of caches, browser history and logs. A missing record, a disconnected
+provider or an unavailable read carries a local error code. See the
+[provider boundary](decisions/0009-agent-hub-integration-and-interface-boundaries.md)
+for the scope, limits and filtering of this read.
+
 ### Pictures on an item
 
 A picture pasted into an item's text in the web
